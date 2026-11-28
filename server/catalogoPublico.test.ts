@@ -53,6 +53,14 @@ describe("textos del catálogo en el idioma de la página", () => {
     const out = await localizeProducts(r, [{ id: 9, slug: "mentoria-1-1", title: "Einzelne Heilsitzung", shortDescription: "x" }, { id: 4, slug: "healer-initiation", title: "HEALER INITIATION" }], "es");
     expect(out).toEqual([{ id: 9, slug: "mentoria-1-1", title: "Sesión individual de sanación", shortDescription: "Trabajo energético" }, { id: 4, slug: "healer-initiation", title: "HEALER INITIATION" }]);
   });
+  it("descripción larga: solo traducida; sin traducción de ese campo no viaja (la tarjeta no mezcla idiomas)", async () => {
+    const { localizeProducts } = await import("./i18nProducts");
+    const rows = [{ id: 9, slug: "mentoria-1-1", title: "Einzelne Heilsitzung", shortDescription: "x", description: "Lange deutsche Beschreibung" }];
+    expect((await localizeProducts(r, rows, "es"))[0].description).toBeNull();
+    const r2 = repo([tr("product", "9", { title: "Sesión", description: "Descripción larga en español" }, "mentoria-1-1")]);
+    expect((await localizeProducts(r2, rows, "es"))[0].description).toBe("Descripción larga en español");
+    expect((await localizeProducts(r, rows, "de"))[0].description).toBe("Lange deutsche Beschreibung");
+  });
   it("categorías traducidas; en el idioma principal, tal cual", async () => {
     const { localizeCategories } = await import("./i18nProducts");
     const cats = [{ id: 3, name: "Retreats & Seelenreisen" }, { id: 4, name: "Quantum Healer Training" }];

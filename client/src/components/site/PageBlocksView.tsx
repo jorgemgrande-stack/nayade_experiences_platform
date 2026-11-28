@@ -35,6 +35,7 @@ import { offerModeOf, publicOfferBadge, showsPrice } from "@shared/offerMode";
 import { EditionsList } from "@/components/site/Editions";
 import { SmartLink } from "@/components/site/SmartLink";
 import { cardGridClasses } from "@shared/cardGrid";
+import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
@@ -741,7 +742,7 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   return (
     <section className={cn("container py-6", b.data.align === "center" && "text-center")}>
       <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"}>
-        <SmartLink href={b.data.url || "#"} preview={preview}>
+        <SmartLink href={b.data.url || "#"} preview={preview} className="studio-cta">
           <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
         </SmartLink>
       </Button>
@@ -780,7 +781,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
           <Rich html={d.html} />
           {showButton && (
             <Button asChild>
-              <SmartLink href={d.buttonUrl || "#"} preview={preview}>
+              <SmartLink href={d.buttonUrl || "#"} preview={preview} className="studio-cta">
                 <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón (opcional)" />
               </SmartLink>
             </Button>
@@ -1234,7 +1235,7 @@ function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
   );
 }
 
-type ShopItem = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
+type ShopItem = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; description?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
 
 /** Productos reales de la tienda de la empresa (public.getExperiences): nada se copia en la página. */
 function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: boolean; preview?: boolean }) {
@@ -1306,6 +1307,9 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
                 : { text: ui.available, cls: "bg-background/90 text-foreground" };
             // El botón solo es aspecto: toda la tarjeta ya es el enlace a la ficha. Bajo petición → «Solicitar información»
             const ctaText = mode === "on_request" || mode === "priced_request" ? ui.requestInfo : ui.viewDetails;
+            // Resumen comercial: la descripción corta si ya es un resumen; si es solo una línea de categoría, esa línea y
+            // un extracto de la descripción pública (shared/productCardExcerpt.ts), para que la tarjeta no quede vacía
+            const excerpt = productCardExcerpt(p.shortDescription, p.description);
             return (
               <SmartLink key={p.id} href={site.prefix ? `/${site.prefix}${productPath(p.slug)}` : productPath(p.slug)} preview={preview} className={cn(d.layout === "carousel" ? "h-full" : grid.item, "group flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md")}>
                 <div className={cn("relative overflow-hidden bg-muted", tall ? "aspect-[16/10] md:aspect-[3/2]" : "aspect-[4/3]")}>
@@ -1314,7 +1318,8 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
                 </div>
                 <div className="flex h-full flex-col p-5 md:p-6">
                   <h3 className="break-words font-heading text-xl font-semibold leading-snug transition-colors group-hover:text-primary">{p.title}</h3>
-                  {p.shortDescription && <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{p.shortDescription}</p>}
+                  {excerpt.kicker && <p className="mt-1.5 text-sm font-medium text-primary/90">{excerpt.kicker}</p>}
+                  {excerpt.body && <p className={cn("mb-4 line-clamp-3 text-sm leading-relaxed text-muted-foreground", excerpt.kicker ? "mt-2.5" : "mt-2")}>{excerpt.body}</p>}
                   <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-4">
                     <div className="min-w-0">
                       {showPrice ? (
@@ -2075,7 +2080,13 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
 // ─── Sección con columnas ─────────────────────────────────────────────────────
 
 const SECTION_GAP: Record<string, string> = { s: "gap-4 md:gap-6", m: "gap-6 md:gap-10", l: "gap-8 md:gap-16" };
-const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: "md:items-center", bottom: "md:items-end" };
+const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: "md:items-center", bottom: "md:items-end", stretch: "md:items-stretch" };
+/**
+ * «Misma altura, botón al pie»: cada columna se estira a la altura de la fila y todo lo que envuelve a su botón
+ * (`.studio-cta`: el de un módulo de texto o un módulo botón) pasa a columna flexible, de modo que el botón baja al
+ * pie aunque el texto de al lado sea más largo. Solo desde tableta: en el móvil las columnas van una debajo de otra.
+ */
+const COLUMN_STRETCH = "md:flex md:flex-col md:[&_:has(.studio-cta)]:flex md:[&_:has(.studio-cta)]:flex-col md:[&_:has(.studio-cta)]:flex-1 md:[&_.studio-cta]:mt-auto";
 const SECTION_WIDTH: Record<string, string> = { normal: "container", wide: "container max-w-[1400px]", full: "w-full px-4 md:px-8" };
 /** Espacio vertical propio de la sección: normal (el de siempre), reducido o ninguno. Solo cambia si la persona lo elige. */
 const SECTION_VSPACE: Record<string, string> = { normal: "py-8 md:py-10", compact: "py-3 md:py-4", none: "py-0" };
@@ -2113,7 +2124,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         style={{ "--studio-cols": fr } as CSSProperties}
       >
         {b.data.columns.map((c, i) => (
-          <div key={i} className={COLUMN_CLASS} data-studio-column={ed ? i : undefined}>
+          <div key={i} className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH)} data-studio-column={ed ? i : undefined}>
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
