@@ -605,6 +605,19 @@ describe("estado de pago por los webhooks: mismas reglas que el cobro ordinario"
     expect(notices.filter((n) => n.kind === "first_charge")).toHaveLength(1);
   });
 
+  it("avisos a Dirección: el primer cobro lleva la fecha real de pago de Stripe y el pago fallido no anuncia ningún cobro", async () => {
+    const w = world();
+    const a = await agreed(1);
+    const { stripeId } = await started(w, a.subId);
+    const first = notices.find((n) => n.kind === "first_charge")!;
+    expect(first.invoice!.paidAt).toBe(gw.invoices.get(first.invoice!.id)!.paidAt! * 1000);
+    clock = (await subs.must(a.subId)).currentPeriodEnd + 60_000;
+    gw.chargeNegotiatedPeriod(stripeId, "open");
+    await deliver(w);
+    expect(notices.filter((n) => n.kind === "recurring_charge")).toHaveLength(0);
+    expect(notices.filter((n) => n.kind === "payment_failed")).toHaveLength(1);
+  });
+
   it("avisos a Dirección con webhooks fuera de orden: el mismo resultado, un aviso por hecho y el estado final correcto", async () => {
     const w = world();
     const a = await agreed(1);
