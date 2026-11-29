@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Tag, Euro, Info, MoreVertical, ListChecks } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { ProductThumb } from "./ProductThumb";
 import { Link } from "wouter";
@@ -163,7 +164,7 @@ export default function VariantsManager() {
       <PanelPageHeader
         icon={<Tag />}
         title={t("productsVariants.title")}
-        description={<>{voc.licensed ? t("productsVariants.intro.licensedDefine") : t("productsVariants.intro.ownDefine")} {voc.licensed ? t("productsVariants.intro.licensedChoose") : t("productsVariants.intro.ownChoose")}</>}
+        description={t("productsVariants.page.summary")}
         actions={<>
           <Select value={selectedExp} onValueChange={setSelectedExp}>
             <SelectTrigger className="w-56 max-w-full" aria-label={t("productsVariants.filterBy", { item })}>
@@ -181,18 +182,24 @@ export default function VariantsManager() {
           </Button>
         </>}
       />
+      <CatalogNav active="variants" />
 
-      {/* Info box */}
-      <div className="mb-6 p-4 bg-info/10 border border-info/30 rounded-xl flex gap-3 text-sm text-foreground">
-        <Info className="w-4 h-4 mt-0.5 shrink-0 text-info" />
-        <div>
+      {/* Ayuda plegable */}
+      <details className="mb-6 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium text-foreground">{t("productsVariants.page.help")}</summary>
+        <div className="mt-2 flex gap-3 text-foreground">
+        <Info className="w-4 h-4 mt-0.5 shrink-0 text-info" aria-hidden="true" />
+        <div className="max-w-3xl">
+          {voc.licensed ? t("productsVariants.intro.licensedDefine") : t("productsVariants.intro.ownDefine")} {voc.licensed ? t("productsVariants.intro.licensedChoose") : t("productsVariants.intro.ownChoose")}
+          <br />
           <strong>{t("productsVariants.info.how")}</strong> {voc.licensed ? t("productsVariants.info.licensedAdd") : t("productsVariants.info.ownAdd")} {t("productsVariants.info.replaces")}
           <br />
           {voc.licensed
             ? <><strong>{t("productsVariants.info.types")}</strong> <em>{t("productsVariants.info.licensedTypes.price")}</em> {t("productsVariants.info.licensedTypes.priceText")} <em>{t("productsVariants.info.licensedTypes.pct")}</em> {t("productsVariants.info.licensedTypes.pctText")}</>
             : <><strong>{t("productsVariants.info.types")}</strong> <em>{t("productsVariants.info.ownTypes.fixed")}</em> {t("productsVariants.info.ownTypes.fixedText")} <em>{t("productsVariants.info.ownTypes.perPerson")}</em> {t("productsVariants.info.ownTypes.perPersonText")} <em>{t("productsVariants.info.ownTypes.pct")}</em> {t("productsVariants.info.ownTypes.pctText")}</>}
         </div>
-      </div>
+        </div>
+      </details>
 
       {loadingExp || loadingVariants ? (
         <div role="status" className="text-center py-12 text-muted-foreground">{t("productsVariants.loading")}</div>
@@ -241,10 +248,10 @@ export default function VariantsManager() {
                   <div className="ml-4 sm:ml-8 border-l-2 border-primary/25 divide-y divide-border" data-variant-list>
                     {variants.map((v) => (
                       <div key={v.id} className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-                        <div className="flex-1 min-w-[10rem]">
-                          <p className="font-medium text-foreground text-sm">{v.name}</p>
+                        <div className="min-w-0 flex-1 basis-40">
+                          <p className="break-words font-medium text-foreground text-sm">{v.name}</p>
                           {v.description && (
-                            <p className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{v.description}</p>
+                            <p className="line-clamp-2 break-words text-xs text-muted-foreground">{v.description}</p>
                           )}
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {priceTypeLabels[v.priceType] ?? v.priceType}
@@ -261,17 +268,17 @@ export default function VariantsManager() {
                         {(v as { isActive?: boolean | null }).isActive === false && (
                           <StatusBadge tone="neutral">{t("productsVariants.inactive")}</StatusBadge>
                         )}
-                        <div className="flex gap-1">
+                        <div className="ml-auto flex shrink-0 gap-1">
+                          <Button size="sm" variant="outline" onClick={() => openEdit(v)} aria-label={t("productsVariants.edit")}>
+                            <Pencil className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {t("productsVariants.edit")}
+                          </Button>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button size="sm" variant="ghost" title={t("productsVariants.actions")}>
-                                <MoreVertical className="w-3.5 h-3.5" />
+                              <Button size="sm" variant="outline" className="px-2" title={t("productsVariants.actions")} aria-label={t("productsVariants.page.more", { name: v.name })}>
+                                <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
-                              <DropdownMenuItem onClick={() => openEdit(v)}>
-                                <Pencil className="w-3.5 h-3.5 mr-2" /> {t("productsVariants.edit")}
-                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => setServicesFor({ id: v.id, name: v.name })}>
                                 <ListChecks className="w-3.5 h-3.5 mr-2" /> {t("productsVariants.includedServices")}
                               </DropdownMenuItem>
@@ -350,7 +357,7 @@ export default function VariantsManager() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Label>{t("productsVariants.dialog.priceType")}</Label>
                 <Select
@@ -382,7 +389,7 @@ export default function VariantsManager() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Label>{t("productsVariants.dialog.sortOrder")}</Label>
                 <Input
@@ -402,7 +409,7 @@ export default function VariantsManager() {
                   <Label htmlFor="isRequired" className="cursor-pointer">{t("productsVariants.dialog.mandatory")}</Label>
                 </div>
               </div>
-              <div className="col-span-2 flex items-center gap-2">
+              <div className="flex items-center gap-2 sm:col-span-2">
                 <Switch
                   checked={form.isActive}
                   onCheckedChange={(v) => setForm(f => ({ ...f, isActive: v }))}
@@ -413,7 +420,7 @@ export default function VariantsManager() {
                   <p className="text-xs text-muted-foreground">{t("productsVariants.dialog.activeHelp")}</p>
                 </div>
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <Label htmlFor="validUntil">{t("productsVariants.dialog.validUntil")}</Label>
                 <Input id="validUntil" type="date" value={form.validUntil} onChange={(e) => setForm(f => ({ ...f, validUntil: e.target.value }))} />
                 <p className="text-xs text-muted-foreground mt-1">{t("productsVariants.dialog.validUntilHelp")}</p>

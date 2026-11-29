@@ -17,6 +17,14 @@ export default {
   publish: "Publicar",
   confirmDelete: "¿Eliminar este Lego Pack?",
   lineCount: "{n, plural, one {# línea} other {# líneas}}",
+  page: {
+    summary: "Paquetes de varios productos o servicios con descuento, que se venden como una sola oferta.",
+    help: "Cómo funcionan los Lego Packs",
+    helpText: "Un Lego Pack se compone de líneas: cada una es un producto o servicio con su cantidad y su descuento. Guarda el pack, añade las líneas en la pestaña «Líneas» y publícalo cuando esté listo. Las líneas opcionales las elige el cliente.",
+    more: "Más acciones del pack {title}",
+    lineMore: "Más acciones de la línea {name}",
+    menuDelete: "Eliminar",
+  },
   filter: { all: "Todos", day: "Día", school: "Escolar", company: "Empresa", hotel: "Hotel" },
   empty: { title: "No hay Lego Packs creados", text: "Crea tu primer Lego Pack para componer experiencias personalizadas." },
   toast: {

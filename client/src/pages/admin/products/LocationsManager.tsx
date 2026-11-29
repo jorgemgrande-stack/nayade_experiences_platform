@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Plus, Pencil, Trash2, MapPin, MoreVertical, Copy, PowerOff, Power, ChevronUp, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -113,6 +114,7 @@ export default function LocationsManager() {
           </Button>
         }
       />
+      <CatalogNav active="locations" />
 
       {isLoading ? (
         <div role="status" className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-muted animate-pulse rounded-xl" />)}</div>

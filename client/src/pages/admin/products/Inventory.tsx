@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
@@ -469,6 +470,7 @@ export default function Inventory() {
           </Button>
         ) : undefined}
       />
+      <CatalogNav active="inventory" />
       <details className="mb-4 rounded-xl border border-border bg-card px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium text-foreground">{t("productsInventory.page.help")}</summary>
         <p className="mt-2 max-w-3xl text-muted-foreground">{t("productsInventory.intro")}</p>
