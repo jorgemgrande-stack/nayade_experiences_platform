@@ -29,6 +29,7 @@ import { formatEditionDates } from "@shared/editions";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { fillUiText, offerBadgeText, siteUiText, untranslatedNotice } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { useContentDocumentLang } from "@/lib/documentLang";
 import {
   buildGenericCartLine,
   clampQuantity,
@@ -95,15 +96,8 @@ export default function ProductDetail() {
 
   const p = (product ?? {}) as Row;
   useDocumentMeta(product && !i18n?.redirectTo ? { title: product.title, description: str(p.metaDescription) ?? str(p.shortDescription), image: str(p.coverImageUrl) ?? str(p.image1) } : null);
-  // Idioma del documento: el de la URL (la interfaz sale en él); sin multidioma no se toca
-  useEffect(() => {
-    if (!i18n || i18n.redirectTo) return;
-    const prev = document.documentElement.lang;
-    document.documentElement.lang = i18n.locale;
-    return () => {
-      document.documentElement.lang = prev;
-    };
-  }, [i18n]);
+  // Idioma del documento: el de la URL (la interfaz sale en él); el de la URL ya lo fija SiteDocumentLang, aquí se confirma
+  useContentDocumentLang(i18n && !i18n.redirectTo ? i18n.locale : undefined);
 
   if (isLoading) {
     return (
