@@ -74,4 +74,23 @@ describe("billingNotice", () => {
     await m.service.drain(5).catch(() => undefined);
     expect(provider.sent).toHaveLength(0);
   });
+
+  it("con el límite por hora del destinatario alcanzado el aviso se retiene (pending, rate_limited_deferred) y sale después, sin quedar skipped", async () => {
+    let clock = Date.UTC(2026, 10, 28, 22, 0);
+    const store = new MemoryMailStore();
+    const provider = memoryProvider();
+    const policy = mailPolicyFromEnv({ ...ENV, MAIL_RATE_RECIPIENT_PER_HOUR: "2" } as NodeJS.ProcessEnv);
+    const m = new PlatformMailer(new MailService({ lane: "platform", store, provider, policy, now: () => clock }), policy);
+    await m.billingNotice("r:1", "A", lines);
+    await m.billingNotice("r:2", "B", lines);
+    const held = await m.billingNotice("invoice:in_9", "Cobro", lines);
+    expect(held).toMatchObject({ status: "pending", reason: "rate_limited_deferred", duplicate: false });
+    expect(provider.sent).toHaveLength(2);
+    clock += 2 * 3_600_000;
+    await m.service.drain(5);
+    expect(provider.sent).toHaveLength(3);
+    expect((await m.billingNotice("invoice:in_9", "Cobro", lines))?.duplicate).toBe(true);
+    await m.service.drain(5);
+    expect(provider.sent).toHaveLength(3);
+  });
 });

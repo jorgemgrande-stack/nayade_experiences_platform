@@ -398,7 +398,7 @@ export class FakeStripeGateway implements StripeGateway {
       const net = unit * i.quantity;
       return { id: this.next("il"), subscriptionItemId: i.id, priceId: i.priceId, quantity: i.quantity, amount: net, taxCents: this.invoiceTaxBp === null ? null : Math.round((net * this.invoiceTaxBp) / 10_000), proration: false, periodStart: sub?.currentPeriodStart ?? null, periodEnd: sub?.currentPeriodEnd ?? null };
     });
-    this.invoices.set(id, { id, status, subscriptionId: subId, customerId, amountPaid: status === "paid" ? total : 0, currency: "EUR", billingReason: reason, periodStart: 1_800_000_000 + this.seq, subtotal: amount, customerCountry: addr?.country ?? null, customerPostalCode: addr?.postalCode ?? null, customerTaxIds: this.taxIdsOf.get(customerId) ?? 0, taxCents: tax, number: `ES-${String(this.seq).padStart(4, "0")}`, total, hostedInvoiceUrl: `https://invoice.stripe.test/i/${id}`, lines });
+    this.invoices.set(id, { id, status, subscriptionId: subId, customerId, amountPaid: status === "paid" ? total : 0, currency: "EUR", billingReason: reason, periodStart: 1_800_000_000 + this.seq, subtotal: amount, customerCountry: addr?.country ?? null, customerPostalCode: addr?.postalCode ?? null, customerTaxIds: this.taxIdsOf.get(customerId) ?? 0, taxCents: tax, number: `ES-${String(this.seq).padStart(4, "0")}`, total, hostedInvoiceUrl: `https://invoice.stripe.test/i/${id}`, lines, paidAt: status === "paid" ? 1_800_000_000 + this.seq : null });
     if (sub) this.subscriptions.set(subId, { ...this.subscriptions.get(subId)!, latestInvoiceId: id });
     return id;
   }
