@@ -75,7 +75,7 @@ describe("catálogo: SEO, hreflang y selector", () => {
 
   it("idioma sin validar: 404; sin tienda localizada o con página propia «tienda»: como siempre", async () => {
     const { resolveRequest } = await import("./i18nService");
-    expect(await resolveRequest(repo(), "/fr/tienda", ORIGIN)).toEqual({ kind: "notFound" });
+    expect(await resolveRequest(repo(), "/fr/tienda", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
     const sinTienda = { ...repo(), productBySlug: undefined } as unknown as I18nRepo;
     expect((await resolveRequest(sinTienda, "/tienda", ORIGIN)).kind).toBe("passthrough");
     const conPagina = repo({ listPageTranslations: async () => [], principalPageBySlug: async (s: string) => (s === "tienda" ? { id: 5, slug: "tienda", title: "Tienda", isPublished: true, updatedAt: 1 } : null) });

@@ -7,7 +7,7 @@ import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { isMultiTenant } from "./tenant";
 import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenantSeo";
-import { applyLocaleSeo } from "./i18nHtml";
+import { applyHtmlLang, applyLocaleSeo } from "./i18nHtml";
 import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
 
@@ -139,7 +139,8 @@ async function resolveLocalizedRequest(pathname: string, host: unknown, original
     if (!h) return null;
     const [{ sqlI18nRepo }, { resolveRequest }] = await Promise.all([import("../i18nSqlRepo"), import("../i18nService")]);
     const r = await resolveRequest(sqlI18nRepo(), pathname, `https://${h}`);
-    if (r.kind === "passthrough") return null;
+    // `passthrough` se sirve como siempre, pero conserva `htmlLang` (idioma de la empresa) para el `<html lang>`
+    if (r.kind === "passthrough") return r.htmlLang ? r : null;
     if (r.kind === "redirect") {
       const q = originalUrl.includes("?") ? originalUrl.slice(originalUrl.indexOf("?")) : "";
       // Defensa en profundidad: solo rutas internas (una `/` inicial, nunca `//host` ni `\`)
@@ -259,6 +260,8 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       }
       let html = injectSeoMeta(_htmlCache, seo);
       if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog") html = applyLocaleSeo(html, i18n.seo);
+      // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
+      else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);
       if (isMultiTenant()) html = tenantSiteHtml(html, escapeHtml(brandName));
       if (route.status === 404) html = html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />');
       // Web oculta a los buscadores (empresa de demostración o web en preparación)

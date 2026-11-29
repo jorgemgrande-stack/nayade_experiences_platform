@@ -38,7 +38,7 @@ export const CLIENT_ROUTES: readonly string[] = [
 ];
 
 /** Áreas privadas: todo lo que cuelga de ellas lo resuelve el cliente. */
-export const PRIVATE_PREFIXES: readonly string[] = ["/admin", "/empleado", "/partner", "/supplier", "/gestoria"];
+export const PRIVATE_PREFIXES: readonly string[] = ["/admin", "/empleado", "/partner", "/supplier", "/gestoria", "/mi-formacion", "/comunidad"];
 
 /** En multiempresa estas rutas muestran la página propia de la empresa con ese slug (ver SingleOnlyPage). */
 export const TENANT_PAGE_ALIASES: Readonly<Record<string, string>> = {
