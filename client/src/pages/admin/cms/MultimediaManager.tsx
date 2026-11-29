@@ -125,13 +125,13 @@ export default function MultimediaManager() {
               className="pl-9 w-48"
             />
             {search && (
-              <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                <X className="w-3.5 h-3.5" />
+              <button type="button" onClick={() => setSearch("")} aria-label={tx("Limpiar búsqueda")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
-          <Button variant="outline" size="icon" onClick={() => setView(v => v === "grid" ? "list" : "grid")}>
-            {view === "grid" ? <List className="w-4 h-4" /> : <Grid3X3 className="w-4 h-4" />}
+          <Button variant="outline" size="icon" onClick={() => setView(v => v === "grid" ? "list" : "grid")} aria-label={view === "grid" ? tx("Cambiar a vista de lista") : tx("Cambiar a vista de cuadrícula")}>
+            {view === "grid" ? <List className="w-4 h-4" aria-hidden="true" /> : <Grid3X3 className="w-4 h-4" aria-hidden="true" />}
           </Button>
           <Button
             onClick={() => fileRef.current?.click()}
@@ -277,6 +277,7 @@ export default function MultimediaManager() {
                         className="h-7 px-2"
                         onClick={() => copyUrl(file.url)}
                         title={tx("Copiar URL")}
+                        aria-label={tx("Copiar URL")}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </Button>
@@ -287,8 +288,9 @@ export default function MultimediaManager() {
                         onClick={() => handleDelete(file.id, file.originalName || file.filename)}
                         disabled={deleteMutation.isPending}
                         title={tx("Eliminar")}
+                        aria-label={tx("Eliminar")}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </td>
