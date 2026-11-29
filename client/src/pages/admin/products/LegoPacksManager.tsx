@@ -393,6 +393,7 @@ export default function LegoPacksManager() {
           </div>
           <SegmentedTabs
             label={t("productsPacks.filter.all")}
+            className="flex-wrap overflow-visible"
             value={categoryFilter}
             onChange={setCategoryFilter}
             options={[

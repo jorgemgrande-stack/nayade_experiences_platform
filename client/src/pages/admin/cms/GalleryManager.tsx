@@ -224,7 +224,7 @@ export default function GalleryManager() {
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
             }`}
           >
-            {cat}
+            {cat === "Todas" ? tx("Todas") : cat}
             {cat !== "Todas" && (
               <span className="ml-1.5 text-xs opacity-70">
                 ({items.filter((i) => i.category === cat).length})
