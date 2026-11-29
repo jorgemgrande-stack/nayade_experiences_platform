@@ -146,7 +146,7 @@ function Hero({ item, brand }: { item: ConnectCatalogItem; brand: string }) {
           <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">{item.name}</h1>
         </div>
       </div>
-      <StateBadge state={item.state} long />
+      <StateBadge state={item.state} long inPlan={item.includedInPlan} />
       {lead && <p className="max-w-2xl text-xl font-bold text-foreground">{lead}</p>}
       {s.valueProposition && s.valueProposition !== lead && <p className="max-w-2xl text-base text-foreground/90">{s.valueProposition}</p>}
       {intro && <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">{intro}</p>}
@@ -325,7 +325,7 @@ function ContractPanel({
     <aside id={SHEET_ANCHORS.prices} aria-label={t("connect.sheet.panelAria")} className="cx-glow scroll-mt-20 space-y-5 rounded-3xl border-2 border-primary/60 bg-card p-5 shadow-2xl shadow-black/10 dark:shadow-black/50 sm:p-6 lg:sticky lg:top-16">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 break-words text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.name}</p>
-        <StateBadge state={item.state} />
+        <StateBadge state={item.state} inPlan={item.includedInPlan} />
       </div>
       {active ? (
         <p className="flex items-start gap-2 text-base text-foreground">

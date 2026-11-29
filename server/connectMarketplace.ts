@@ -12,7 +12,7 @@ import { consultationOf, effectiveStatus } from "./subscriptionOverview";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import type { PanelCatalogItemView } from "./panelModules";
 import { parseActivation, parseConnectCard, parseConnectOffer, parseConnectPrices } from "./connectCard";
-import { categoryOf, deriveConnectState, shownInShowcase, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "../shared/connectMarketplace";
+import { categoryOf, deriveConnectState, INCLUDED_IN_PLAN_PRODUCTS, shownInShowcase, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "../shared/connectMarketplace";
 import type { ConnectGalleryItem, ConnectImage, ConnectPrice, ConnectSheet } from "../shared/connectCard";
 import type { ConnectActivation } from "../shared/connectShowcase";
 import { isNetLegacyExtension, netProductOf, netProductOfLegacy, type NetArea, type NetSegment } from "../shared/netProducts";
@@ -76,6 +76,11 @@ export interface ConnectItem {
   conversionPlan: string | null;
   /** Módulo incluido en un paquete que la empresa tiene contratado (no se compra aparte); null si no. */
   includedIn: { key: string; name: string } | null;
+  /**
+   * La empresa ya lo tiene SIN pedido propio (plan, condiciones personalizadas o licencia de módulo): la ficha dice
+   * «Incluido en tu plan» y no ofrece contratarlo otra vez. Solo en productos de INCLUDED_IN_PLAN_PRODUCTS.
+   */
+  includedInPlan: boolean;
   /** Paquete no contratado: sus componentes que la empresa ya tiene y que el paquete sustituiría. */
   replaces: Array<{ key: string; name: string }>;
   /** Producto de Elephant Net (uno de los 7): licencia, funcionalidades por áreas y contrataciones anteriores; null si no. */
@@ -139,6 +144,8 @@ const seedBundleOf = (key: string): string[] => seedOf(key)?.draft.catalog.bundl
 
 /** Texto de la ficha de un componente cuando su paquete está contratado. */
 export const includedInText = (bundle: string) => `Incluido en ${bundle}, que ya tienes contratado: no se compra aparte.`;
+/** Texto de la ficha de un producto que la empresa ya tiene por su plan, sus condiciones o una licencia del equipo. */
+export const includedInPlanText = (product: string) => `${product} ya está incluido en tu plan o en tus condiciones: no se contrata aparte.`;
 /** Texto de la ficha de un paquete que sustituye a módulos ya contratados (el prorrateo lo calcula la vista previa). */
 export const replacesText = (names: string[]) =>
   `Sustituye a ${names.join(" y ")}, que ya tienes contratado: al contratarlo dejas de pagarlo aparte y solo se cobra la diferencia prorrateada del periodo en curso. Tus datos se conservan.`;
@@ -158,7 +165,7 @@ export function buildConnectCatalog(
   plan: string | null,
   openPathOf: (capabilities: string[]) => string | null = () => null,
   /** ¿Se aplican las licencias? En modo sombra el servidor deja leer y escribir: no se anuncia ningún plazo de consulta. */
-  opts: { enforcing?: boolean } = {},
+  opts: { enforcing?: boolean; /** Módulos con licencia vigente de la empresa (fila de módulo o capacidad que lo concede). */ licensedModules?: readonly string[] } = {},
 ): ConnectItem[] {
   const byKey = new Map(catalog.items.map((i) => [i.key, i]));
   const capsOf = (key: string) => {
@@ -235,8 +242,15 @@ export function buildConnectCatalog(
       { kind: item.kind, commercialStatus: assistedConnect ? "on_request" : item.commercialStatus, capabilities: (replaces.length > 0 && !equivalent) || heldLoose ? [] : capabilities, dependencies, plans },
       { capabilityStatus, plan, productActive, productName, consultation: consultationFor(capabilities) },
     );
-    const state = derived.state;
-    const reasons = [...derived.reasons];
+    // Licencia de módulo del equipo (sin capacidad): no se ofrece contratar lo que la empresa ya tiene
+    const moduleRef = item.kind === "module" && d?.activation.kind === "module" ? d.activation.ref : null;
+    const moduleHeld = !!moduleRef && INCLUDED_IN_PLAN_PRODUCTS.includes(item.key) && !!opts.licensedModules?.includes(moduleRef);
+    const offerable = ["available", "coming_soon", "on_request", "not_eligible"].includes(derived.state);
+    const state = moduleHeld && offerable ? "active" : derived.state;
+    const reasons = moduleHeld && offerable ? [] : [...derived.reasons];
+    // Sin pedido propio confirmado (activación «none»): lo tiene por plan, condiciones o licencia, no por una compra
+    const includedInPlan = state === "active" && INCLUDED_IN_PLAN_PRODUCTS.includes(item.key) && !includedIn && (moduleHeld || parseActivation(item.activation)?.state === "none");
+    if (includedInPlan) reasons.push(includedInPlanText(np?.name ?? item.name));
     if (isLegacy(item)) reasons.push(legacyKeptText(successor?.name ?? null));
     if (includedIn && state === "active") reasons.push(includedInText(includedIn.name));
     if (equivalent && np) reasons.push(legacyEquivalentText(np.name, replaces.map((r) => r.name)));
@@ -321,6 +335,7 @@ export function buildConnectCatalog(
       checkoutVia: null,
       conversionPlan: null,
       includedIn,
+      includedInPlan,
       replaces,
       net: np
         ? { licence: np.licence, segment: np.segment, summary: np.summary, benefits: np.benefits, areas, note: np.note ?? null, homePath: np.homePath, legacyContracted: replaces }

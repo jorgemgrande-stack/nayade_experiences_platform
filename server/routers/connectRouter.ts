@@ -31,6 +31,7 @@ import { CONNECT_EVENT_TYPES, autoplayDelay, resolveSlides, type ActivationRetry
 import { acceptEvents, forwardEvents, navOpenPathResolver, openPathResolver } from "../connectShowcase";
 import { TASK_NAV } from "../../shared/adminNav";
 import { panelExtensionSources } from "../_core/modules/panelNavigation";
+import { getModuleAccess } from "../_core/modules/runtime";
 
 export interface ConnectCatalogView {
   /** false: fuera de multiempresa (la página lo explica y ofrece contacto). En multiempresa, sin canal es un error. */
@@ -170,7 +171,9 @@ export const connectRouter = router({
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
       const conversion: ConnectConversionView | null =
         purchaseBlock === "trial" ? { enabled: (await Promise.resolve().then(() => client.conversionStatus()).catch(() => null))?.enabled === true, plan: currentPlan } : null;
-      const items = buildConnectCatalog(catalog, grants, now, currentPlan, moduleOpenPath(role), { enforcing: access.enforcing() }).map((i) => {
+      // Módulos con licencia vigente (fila de módulo o capacidad que lo concede): evita ofrecer lo que ya se tiene
+      const licensedModules = (await getModuleAccess().isModuleAvailable("learning", tenantId).catch(() => false)) ? ["learning"] : [];
+      const items = buildConnectCatalog(catalog, grants, now, currentPlan, moduleOpenPath(role), { enforcing: access.enforcing(), licensedModules }).map((i) => {
         const conversionPlan = conversion?.enabled ? conversionPlanFor(i, { currentPlan, selfServicePlans: SELF_SERVICE_PLANS }) : null;
         const checkoutVia = checkoutViaFor(i, { purchaseBlock, conversionEnabled: !!conversion?.enabled, conversionPlan });
         return { ...i, checkoutVia, conversionPlan: checkoutVia === "conversion" ? conversionPlan : null };

@@ -13,6 +13,7 @@ export default {
     on_request: "Bajo solicitud",
     coming_soon: "Próximamente",
     incident: "Suspendida o con incidencia",
+    included: "Incluido en tu plan",
   },
   statesShort: {
     available: "Disponible",

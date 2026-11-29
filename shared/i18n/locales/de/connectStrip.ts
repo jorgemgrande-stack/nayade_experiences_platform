@@ -15,6 +15,7 @@ export default {
     on_request: "Auf Anfrage",
     coming_soon: "Demnächst",
     incident: "Gesperrt oder mit Störung",
+    included: "In deinem Tarif enthalten",
   },
   statesShort: {
     available: "Verfügbar",
