@@ -149,7 +149,7 @@ describe.skipIf(!ON)("rendimiento de Essential (opt-in PERF=1, MySQL en Docker)"
     expect(subs).toEqual([]);
     const [tr] = await s.crmPool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM trial_requests WHERE state = 'active'");
     expect(Number(tr[0].n)).toBe(N_TENANTS);
-    notes.push(`Registro público: límite de 20 peticiones/hora por IP en /public/trial (registro + verificación); esta medida usa ${2 * N_TENANTS} desde una sola IP.`);
+    notes.push(`Registro público: límite de 20 peticiones/hora por IP en /public/trial (registro + verificación); esta medida hace ${2 * N_TENANTS} peticiones, cada alta con su IP simulada (X-Forwarded-For en el stack de pruebas); desde una sola IP agotaría el cupo.`);
   }, 600_000);
 
   it(`inicio de sesión: ${N_LOGINS} simultáneos repartidos entre las empresas`, async () => {

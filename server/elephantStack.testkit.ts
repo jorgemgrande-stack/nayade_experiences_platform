@@ -77,21 +77,41 @@ export const data = (r: Res) => r.json?.result?.data?.json;
 export const errCode = (r: Res) => r.json?.error?.json?.data?.code;
 
 /**
- * Verifica el alta de prueba y devuelve la respuesta con `domain`. El aprovisionamiento puede tardar más que la
- * espera del router (responde 200 con domain:null): la verificación es idempotente, así que se repite hasta tener
- * dominio (tope generoso; pausa de 6 s para no agotar el limitador de 20 peticiones/hora por IP) y, si no aparece, falla con un error claro (estado y cuerpo) en vez de «es_null».
- * `first` permite reutilizar una primera respuesta ya obtenida (p. ej. de una medición).
+ * IP de cliente simulada para el registro público de pruebas: estable por alta (email o id de prueba), de modo que cada
+ * alta cuenta contra su propio cupo del limitador (20/hora por IP) igual que en produccion, donde cada visitante tiene su IP.
+ */
+export function trialClientIp(body: unknown): string {
+  const b = (body ?? {}) as { email?: string; id?: number };
+  const h = crypto.createHash("sha256").update(String(b.email ?? b.id ?? "anon")).digest();
+  return `10.${h[0]}.${h[1]}.${h[2] || 1}`;
+}
+
+/**
+ * Verifica el alta de prueba y devuelve la respuesta con `domain`. El aprovisionamiento puede tardar mas que la espera
+ * del router (responde 200 con domain:null): la verificacion es idempotente, asi que se repite hasta tener dominio
+ * (tope `timeoutMs`) con pausa creciente (3 s a 10 s). Un 429 se espera segun Retry-After / RateLimit-Reset (tope 60 s)
+ * en vez de abandonar o martillear; otros 4xx (enlace rechazado) fallan al instante. Si no aparece dominio, lanza un
+ * error claro con estado, cuerpo y numero de intentos. `first` reutiliza una primera respuesta ya obtenida.
  */
 export async function verifyTrialDomain(s: ElephantStack, email: string, first?: Res, timeoutMs = 90_000): Promise<Res> {
   const deadline = Date.now() + timeoutMs;
   let v = first ?? (await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) }));
+  let tries = 1;
+  let pause = 3000;
   while (!(v.status === 200 && v.json?.domain)) {
-    if (v.status >= 400 && v.status < 500) break; // rechazado (enlace, o 429 del limitador horario por IP): reintentar no ayuda
-    if (Date.now() >= deadline) break;
-    await new Promise((r) => setTimeout(r, 6000));
+    if (v.status >= 400 && v.status < 500 && v.status !== 429) break;
+    let wait = pause;
+    if (v.status === 429) {
+      const hdr = Number(v.headers?.["retry-after"] ?? v.headers?.["ratelimit-reset"]);
+      wait = Number.isFinite(hdr) && hdr > 0 ? Math.min(hdr * 1000, 60_000) : Math.min(pause * 2, 60_000);
+    }
+    if (Date.now() + wait >= deadline) break;
+    await new Promise((r) => setTimeout(r, wait));
+    pause = Math.min(Math.round(pause * 1.5), 10_000);
     v = await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) });
+    tries++;
   }
-  if (!(v.status === 200 && v.json?.domain)) throw new Error(`verificación sin dominio para ${email}: ${v.status} ${v.raw}`);
+  if (!(v.status === 200 && v.json?.domain)) throw new Error(`verificacion sin dominio para ${email} tras ${tries} intento(s): ${v.status} ${v.raw}`);
   return v;
 }
 
@@ -216,6 +236,9 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     platformDomain: PLATFORM,
     perMinute: o.perMinute,
     perIpMinute: o.perMinute,
+    // Solo en el stack de pruebas: la IP del cliente sale de X-Forwarded-For (ver cp()), para que el limitador de 20/hora
+    // por IP del registro público (que sigue activo y sin tocar) no se agote entre tantas altas hechas desde 127.0.0.1
+    trustProxy: 1,
     // Como el arranque real (controlPlane/main.ts): el CRM activa contratos con el aprovisionamiento
     crm: { service: new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: PLATFORM, actor: { type: "crm", id: "crm-contracts" } }), now: () => clock.now }), store: crmStore },
     web: { store: webStore },
@@ -328,7 +351,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     cpPort,
     appPort,
     request,
-    cp: (method, p, ro = {}) => request(cpPort, method, `/cp/v1${p}`, ro),
+    cp: (method, p, ro = {}) => request(cpPort, method, `/cp/v1${p}`, p.startsWith("/public/trial") ? { ...ro, headers: { "x-forwarded-for": trialClientIp(ro.body), ...(ro.headers ?? {}) } } : ro),
     hostOf,
     q: (t, proc, input, cookie) => request(appPort, "GET", `/api/trpc/${proc}${input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify({ json: input }))}`}`, { host: hostOf(t), cookie }),
     m: (t, proc, input, cookie) => request(appPort, "POST", `/api/trpc/${proc}`, { host: hostOf(t), cookie, body: { json: input ?? null } }),
