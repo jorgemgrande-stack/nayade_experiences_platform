@@ -1371,7 +1371,7 @@ function UpcomingDatesBlock({ b, first, preview }: { b: BlockOf<"upcoming_dates"
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <EditionsList productSlug={d.productSlug} categorySlug={d.categorySlug} limit={Number(d.limit) || 6} showProduct={!d.productSlug} emptyText={d.emptyText} editing={!!ed} preview={preview} />
+      <EditionsList productSlug={d.productSlug} categorySlug={d.categorySlug} limit={Number(d.limit) || 6} showProduct={!d.productSlug} emptyText={d.emptyText} editing={!!ed} preview={preview} layout={d.layout === "editorial" ? "editorial" : "classic"} />
     </section>
   );
 }

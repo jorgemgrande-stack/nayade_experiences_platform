@@ -54,3 +54,6 @@ export function productCardExcerpt(shortDescription: string | null | undefined, 
   if (body && body.toLowerCase().startsWith(short.replace(/[.\s]+$/, "").toLowerCase())) return { kicker: null, body };
   return { kicker: short, body };
 }
+
+/** Longitud máxima del extracto en texto plano de la descripción pública que viaja a la web en listados (tarjetas de convocatorias). */
+export const PUBLIC_DESCRIPTION_EXCERPT_MAX = 400;

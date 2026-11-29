@@ -401,6 +401,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "productSlug", label: "De qué producto", kind: "product" },
     { key: "categorySlug", label: "O de qué categoría", kind: "category", advanced: true },
     { key: "limit", label: "Cuántas fechas", kind: "select", options: [{ value: "3", label: "3" }, { value: "6", label: "6" }, { value: "9", label: "9" }, { value: "12", label: "12" }] },
+    { key: "layout", label: "Presentación", kind: "select", options: [{ value: "classic", label: "Tarjetas sencillas" }, { value: "editorial", label: "Fichas con fotografía y resumen" }] },
     { key: "emptyText", label: "Texto si no hay fechas (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío, el bloque no se muestra mientras no haya fechas próximas." },
   ], { capability: "shop-catalog", note: "Muestra las próximas convocatorias reales de tus productos (las que creas en Productos › Convocatorias). Cada fecha lleva su botón para solicitar plaza; la solicitud llega a tu CRM y tú la confirmas." }),
   mod("newsletter", "marketing", "form", "newsletter boletin suscripcion suscribirse correo email inscripcion semanal", [

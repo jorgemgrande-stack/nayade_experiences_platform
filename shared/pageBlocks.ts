@@ -99,7 +99,11 @@ export interface BlockDataMap {
   /** Logos de clientes o marcas */
   logos: { title: string; logos: GalleryImage[]; grayscale: OnOff };
   /** Próximas fechas (convocatorias) de los productos reales de la tienda: de uno, de una categoría o de todos */
-  upcoming_dates: { title: string; intro: string; productSlug: string; categorySlug: string; limit: "3" | "6" | "9" | "12"; emptyText: string };
+  upcoming_dates: {
+    title: string; intro: string; productSlug: string; categorySlug: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    /** Presentación: tarjetas sencillas (como hasta ahora) o fichas editoriales con la fotografía del producto y su resumen */
+    layout: "classic" | "editorial";
+  };
   /** Inscripción a la newsletter: correo + consentimiento explícito; doble confirmación por correo (todos los textos, traducibles) */
   newsletter: {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
@@ -548,7 +552,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       ],
     },
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
-    upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "" },
+    upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
     newsletter: {
       eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
