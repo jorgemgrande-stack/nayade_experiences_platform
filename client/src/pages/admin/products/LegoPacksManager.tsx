@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { SegmentedTabs } from "@/components/admin/PanelVisual";
 import { ProductThumb } from "./ProductThumb";
@@ -378,6 +379,7 @@ export default function LegoPacksManager() {
           </Button>
         }
       />
+      <CatalogNav active="packs" />
       <details className="mb-4 rounded-xl border border-border bg-card px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium text-foreground">{t("productsPacks.page.help")}</summary>
         <p className="mt-2 max-w-3xl text-muted-foreground">{t("productsPacks.page.helpText")}</p>
