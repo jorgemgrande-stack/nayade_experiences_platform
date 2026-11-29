@@ -16,7 +16,7 @@ import { siteUiText } from "../shared/siteUiText";
 import {
   DEFAULT_LOCALE, MAX_LOCALES, isSafeRedirectTarget, publicLocales, buildConfig, contentHash, decideServing, isConfiguredLocale, isMultilingual, isReservedSlug,
   internalLinkSegments, internalProductSlugs, localeSeo, localizeBlockLinks, localizeProductLink, localizedPath, normalizeLocale, normalizeLocalizedSlug, parseLocalizedPath,
-  productRest, productSlugOfPath, untranslatedFields,
+  productRest, productSlugOfPath, requestHtmlLang, untranslatedFields,
   type Alternate, type I18nConfig, type LocaleEntry, type LocaleSeo, type PageVersion, type ServeDecision, type TranslationStatus, type UntranslatedField,
 } from "../shared/i18n";
 
@@ -565,9 +565,9 @@ export interface ResolvedPage {
 
 export type ResolvedRequest =
   /** Una sola lengua, ruta no localizable o ruta que no es una página del constructor: se sirve como siempre. */
-  | { kind: "passthrough" }
+  | { kind: "passthrough"; htmlLang?: string }
   | { kind: "redirect"; to: string; status: 301 }
-  | { kind: "notFound" }
+  | { kind: "notFound"; htmlLang?: string }
   /** Catálogo de la tienda en un idioma adicional (`/<idioma>/tienda`): las mismas reglas que `/tienda`. */
   | {
       kind: "catalog";
@@ -734,6 +734,14 @@ async function versionsOf(repo: I18nRepo, cfg: I18nConfig, page: PrincipalPage, 
  */
 export async function resolveRequest(repo: I18nRepo, pathname: string, origin: string): Promise<ResolvedRequest> {
   const cfg = await getI18nConfig(repo);
+  const r = await resolveRequestWith(cfg, repo, pathname, origin);
+  // Lo que se sirve «como siempre» (acceso, pago, blog, no encontrada…) declara igualmente el idioma de la empresa:
+  // el del prefijo público de la URL o el principal. Así ninguna ruta hereda el «es» fijo de la plantilla.
+  if (r.kind === "passthrough" || r.kind === "notFound") return { ...r, htmlLang: requestHtmlLang(cfg, pathname) };
+  return r;
+}
+
+async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: string, origin: string): Promise<ResolvedRequest> {
   if (!isMultilingual(cfg)) return { kind: "passthrough" };
   const parsed = parseLocalizedPath(pathname, cfg);
   if (parsed.redirectTo !== undefined) return safeRedirect(parsed.redirectTo);

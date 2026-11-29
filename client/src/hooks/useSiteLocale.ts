@@ -24,6 +24,8 @@ export function useSiteLocale() {
     /** Ruta de la portada en el idioma actual. */
     home: isPrefixed ? `/${first}` : "/",
     isLoading: q.isLoading,
+    /** Los idiomas de la empresa ya se conocen (sin ellos, `locale` es solo el valor por defecto). */
+    ready: !!data,
   };
 }
 

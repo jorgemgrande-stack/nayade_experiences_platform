@@ -32,7 +32,7 @@ describe("idiomas", () => {
     const repo = newRepo();
     const cfg = await getI18nConfig(repo);
     expect(cfg.locales).toEqual([]);
-    for (const p of ["/", "/nosotros", "/de/nosotros", "/tienda", "/es/nosotros"]) expect(await resolveRequest(repo, p, ORIGIN)).toEqual({ kind: "passthrough" });
+    for (const p of ["/", "/nosotros", "/de/nosotros", "/tienda", "/es/nosotros"]) expect(await resolveRequest(repo, p, ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
     expect((await sitemapAlternates(repo)).entries).toEqual([]);
   });
   it("alta: principal implícito, nuevo idioma en borrador", async () => {
@@ -169,7 +169,10 @@ describe("resolución de URLs y SEO", () => {
   });
   it("rutas de aplicación y páginas inexistentes siguen como hoy", async () => {
     const repo = await withGerman();
-    for (const p of ["/tienda", "/blog/x", "/admin/studio/inicio", "/no-existe", "/borrador"]) expect(await resolveRequest(repo, p, ORIGIN)).toEqual({ kind: "passthrough" });
+    for (const p of ["/tienda", "/blog/x", "/admin/studio/inicio", "/no-existe", "/borrador"]) expect(await resolveRequest(repo, p, ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
+    // Lo que no existe bajo un idioma público declara ese idioma; bajo uno no público, el principal
+    expect(await resolveRequest(repo, "/de/no-existe", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
+    expect(await resolveRequest(repo, "/fr/no-existe", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
   });
   it("prefijo del principal redirige; el slug del principal en otro idioma redirige a la traducción", async () => {
     const repo = await withGerman();
@@ -312,7 +315,7 @@ describe("aislamiento entre empresas", () => {
     expect((await resolveRequest(b, "/de/ueber-uns", ORIGIN)).kind).toBe("notFound");
     // y una empresa sin idiomas ni se entera
     const c = newRepo();
-    expect(await resolveRequest(c, "/de/ueber-uns", ORIGIN)).toEqual({ kind: "passthrough" });
+    expect(await resolveRequest(c, "/de/ueber-uns", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
     expect((await getI18nConfig(c)).locales).toEqual([]);
   });
 });

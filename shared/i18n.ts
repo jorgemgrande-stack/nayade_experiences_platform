@@ -75,6 +75,16 @@ export function publicLocales(cfg: I18nConfig): string[] {
   return cfg.locales.filter((l) => l.isDefault || l.status === "validated").map((l) => l.locale);
 }
 
+/**
+ * Idioma que declara el documento (`<html lang>`) en una ruta de la web de la empresa cuando la ruta no es una página,
+ * ficha ni catálogo localizados (acceso, pago, blog, «no encontrada»…): el del prefijo si es un idioma público, y si no
+ * el principal de la empresa. Nunca «es» por defecto: cada empresa declara su propio idioma.
+ */
+export function requestHtmlLang(cfg: I18nConfig, pathname: string): string {
+  const p = parseLocalizedPath(pathname, cfg);
+  return p.prefixed && publicLocales(cfg).includes(p.locale) ? p.locale : cfg.defaultLocale;
+}
+
 export function isConfiguredLocale(cfg: I18nConfig, locale: string): boolean {
   return cfg.locales.some((l) => l.locale === locale);
 }
