@@ -20,6 +20,9 @@ export interface MetricDef {
   /** De dónde sale el dato (o por qué no hay). */
   source: string;
   group: "peticiones" | "trafico" | "almacenamiento" | "usuarios" | "procesamiento" | "comunicaciones" | "exportaciones" | "integraciones" | "infraestructura";
+  /** Texto en alemán (trato de «du») de las métricas de almacenamiento rotuladas; el resto lo traduce el cliente. */
+  labelDe?: string;
+  sourceDe?: string;
 }
 
 export const METRIC_CATALOG: MetricDef[] = [
@@ -34,17 +37,20 @@ export const METRIC_CATALOG: MetricDef[] = [
   { id: "llm.own.tokens", label: "IA con cuenta propia: tokens", unit: "count", kind: "measured", source: "Core: tokens con la cuenta de IA de la empresa (los paga ella; sin coste para la plataforma)", group: "procesamiento" },
   { id: "data_export.runs", label: "Exportaciones", unit: "count", kind: "measured", source: "Core: exportaciones de datos generadas", group: "exportaciones" },
   { id: "data_export.bytes", label: "Volumen exportado", unit: "bytes", kind: "measured", source: "Core: tamaño de las exportaciones", group: "exportaciones" },
-  { id: "storage.write.bytes", label: "Ficheros subidos", unit: "bytes", kind: "measured", source: "Core: bytes escritos en el almacenamiento (no descuenta borrados)", group: "almacenamiento" },
+  { id: "storage.write.bytes", label: "Ficheros subidos (en el periodo)", unit: "bytes", kind: "measured", source: "Core: bytes escritos por storagePut en el periodo (no descuenta borrados; NO es lo ocupado ahora ni incluye las subidas del aula de Academy)", group: "almacenamiento", labelDe: "Hochgeladene Dateien (im Zeitraum)", sourceDe: "Core: im Zeitraum über storagePut geschriebene Bytes (Löschungen werden nicht abgezogen; NICHT der aktuell belegte Speicher und ohne die Uploads des Academy-Klassenzimmers)" },
   { id: "db.size.bytes", label: "Tamaño de la base de datos", unit: "bytes", kind: "calculated", source: "information_schema de la base de la empresa (datos + índices), en el momento", group: "almacenamiento" },
   { id: "users.active", label: "Usuarios activos (30 días)", unit: "count", kind: "calculated", source: "Base de la empresa: usuarios activos con inicio de sesión en los últimos 30 días", group: "usuarios" },
   { id: "users.enabled", label: "Usuarios habilitados", unit: "count", kind: "calculated", source: "Base de la empresa: usuarios no desactivados", group: "usuarios" },
   { id: "users.contracted", label: "Usuarios contratados", unit: "count", kind: "calculated", source: "Límite de usuarios del plan de la suscripción", group: "usuarios" },
-  { id: "storage.total.bytes", label: "Almacenamiento ocupado", unit: "bytes", kind: "calculated", source: "Base de la empresa: suma de los ficheros vigentes (stored_objects; sin exportaciones de datos), en el momento", group: "almacenamiento" },
+  { id: "storage.total.bytes", label: "Almacenamiento ocupado (ahora)", unit: "bytes", kind: "calculated", source: "Base de la empresa: suma de los ficheros vigentes (stored_objects; sin exportaciones de datos), en el momento", group: "almacenamiento", labelDe: "Belegter Speicher (jetzt)", sourceDe: "Datenbank des Unternehmens: Summe der gültigen Dateien (stored_objects; ohne Datenexporte), zum aktuellen Zeitpunkt" },
   { id: "email.delivered.30d", label: "Correos entregados (30 días)", unit: "count", kind: "calculated", source: "Bandeja de salida de la empresa (mail_outbox): aceptados o entregados por el proveedor", group: "comunicaciones" },
   { id: "email.problems.30d", label: "Correos con problemas (30 días)", unit: "count", kind: "calculated", source: "Bandeja de salida de la empresa: rebotados, bloqueados, con queja o fallidos", group: "comunicaciones" },
   // Elephant Academy: solo medición. Sin cuota por defecto, sin vigilancia de anomalías y sin efecto en cobro ni en cortes.
   // Una empresa sin Academy (sin sus tablas) no las muestra.
-  { id: "academy.storage.bytes", label: "Academy: almacenamiento del aula", unit: "bytes", kind: "calculated", source: "Base de la empresa: ficheros vigentes del aula (stored_objects, categoría learning-content), en el momento; ya incluidos en «Almacenamiento ocupado»", group: "almacenamiento" },
+  { id: "academy.storage.bytes", label: "Academy: almacenamiento del aula (ocupado ahora)", unit: "bytes", kind: "calculated", source: "Base de la empresa: ficheros vigentes del aula (stored_objects, categoría learning-content; activos y pendientes, sin sustituidos ni borrados), en el momento; ya incluidos en «Almacenamiento ocupado». Es un acumulado, no lo subido este mes", group: "almacenamiento", labelDe: "Academy: Speicher des Klassenzimmers (jetzt belegt)", sourceDe: "Datenbank des Unternehmens: gültige Dateien des Klassenzimmers (stored_objects, Kategorie learning-content; aktiv und ausstehend, ohne ersetzte und gelöschte), zum aktuellen Zeitpunkt; bereits im «Belegten Speicher» enthalten. Es ist ein Gesamtbestand, nicht das in diesem Monat Hochgeladene" },
+  { id: "academy.storage.files", label: "Academy: ficheros del aula (ahora)", unit: "count", kind: "calculated", source: "Base de la empresa: número de ficheros vigentes del aula (activos y pendientes)", group: "almacenamiento", labelDe: "Academy: Dateien des Klassenzimmers (jetzt)", sourceDe: "Datenbank des Unternehmens: Anzahl der gültigen Dateien des Klassenzimmers (aktiv und ausstehend)" },
+  { id: "academy.storage.pending.bytes", label: "Academy: de ello, subidas sin confirmar", unit: "bytes", kind: "calculated", source: "Base de la empresa: parte del almacenamiento del aula en estado pendiente (subida en curso o interrumpida; la limpieza las retira pasada la gracia). Ya incluido en «ocupado ahora»", group: "almacenamiento", labelDe: "Academy: davon unbestätigte Uploads", sourceDe: "Datenbank des Unternehmens: Teil des Klassenzimmer-Speichers im Status ausstehend (laufender oder abgebrochener Upload; die Bereinigung entfernt sie nach der Karenzzeit). Bereits in «jetzt belegt» enthalten" },
+  { id: "academy.storage.retained.bytes", label: "Academy: retenido pendiente de retirar", unit: "bytes", kind: "calculated", source: "Base de la empresa: ficheros del aula sustituidos o borrados cuyo contenido sigue en el bucket hasta la limpieza (NO cuentan en «ocupado ahora» pero sí ocupan bucket)", group: "almacenamiento", labelDe: "Academy: zurückgehalten, noch zu entfernen", sourceDe: "Datenbank des Unternehmens: ersetzte oder gelöschte Dateien des Klassenzimmers, deren Inhalt bis zur Bereinigung im Bucket bleibt (zählen NICHT zu «jetzt belegt», belegen aber Bucket-Platz)" },
   { id: "academy.delivery.bytes", label: "Academy: tráfico de contenido", unit: "bytes", kind: "measured", source: "Core: bytes de contenido del aula entregados (tamaño del recurso servido; con URL prefirmada, el tamaño del recurso al emitirla); ya incluidos en «Tráfico saliente» cuando lo envía el Core", group: "trafico" },
   { id: "academy.students.active", label: "Academy: alumnos con matrícula activa", unit: "count", kind: "calculated", source: "Base de la empresa: alumnos distintos con matrícula activa y en ventana de fechas (learning_enrollments), en el momento", group: "usuarios" },
   { id: "jobs.queued", label: "Trabajos en cola", unit: "count", kind: "unavailable", source: "No hay cola por empresa medida (solo la duración de las tareas)", group: "procesamiento" },
@@ -63,7 +69,7 @@ export interface TenantMetric extends MetricDef {
 
 export interface TenantDbProbe {
   /** Tamaño de la base (datos + índices) y usuarios, con las credenciales PROPIAS de la empresa. */
-  (tenantId: string): Promise<{ dbSizeBytes: number; usersEnabled: number; usersActive30d: number; storageBytes?: number | null; emailDelivered30d?: number | null; emailProblems30d?: number | null; academyStorageBytes?: number | null; academyStudentsActive?: number | null } | null>;
+  (tenantId: string): Promise<{ dbSizeBytes: number; usersEnabled: number; usersActive30d: number; storageBytes?: number | null; emailDelivered30d?: number | null; emailProblems30d?: number | null; academyStorageBytes?: number | null; academyStorageFiles?: number | null; academyStoragePendingBytes?: number | null; academyStorageRetainedBytes?: number | null; academyStudentsActive?: number | null } | null>;
 }
 
 export async function tenantMetrics(
@@ -109,6 +115,9 @@ export async function tenantMetrics(
       : m.id === "email.delivered.30d" ? probe.emailDelivered30d
       : m.id === "email.problems.30d" ? probe.emailProblems30d
       : m.id === "academy.storage.bytes" ? probe.academyStorageBytes
+      : m.id === "academy.storage.files" ? probe.academyStorageFiles
+      : m.id === "academy.storage.pending.bytes" ? probe.academyStoragePendingBytes
+      : m.id === "academy.storage.retained.bytes" ? probe.academyStorageRetainedBytes
       : m.id === "academy.students.active" ? probe.academyStudentsActive
       : undefined;
     if (v === undefined || v === null) return { ...m, value: null, missing: "La base de la empresa aún no tiene este dato" };
@@ -173,12 +182,18 @@ export function mysqlTenantDbProbe(getDsn: (tenantId: string) => Promise<string 
       );
       // Academy (solo lectura): ficheros del aula y alumnos distintos con matrícula activa en ventana
       const nowMs = Date.now();
-      const as = await optional("SELECT COALESCE(SUM(size_bytes), 0) AS n FROM stored_objects WHERE status IN ('pending', 'active') AND category = 'learning-content'");
+      // Una sola lectura: vigente (activo + pendiente), de ello pendiente, y retenido (sustituido/borrado con bytes aún en el bucket)
+      const as = await optional(
+        "SELECT COALESCE(SUM(CASE WHEN status IN ('pending','active') THEN size_bytes END), 0) AS n, COALESCE(SUM(status IN ('pending','active')), 0) AS files, COALESCE(SUM(CASE WHEN status = 'pending' THEN size_bytes END), 0) AS pend, COALESCE(SUM(CASE WHEN status IN ('replaced','deleted') AND bytes_removed_at IS NULL THEN size_bytes END), 0) AS kept FROM stored_objects WHERE category = 'learning-content'",
+      );
       const an = await optional(
         `SELECT COUNT(DISTINCT user_id) AS n FROM learning_enrollments WHERE status = 'active' AND starts_at <= ${nowMs} AND (ends_at IS NULL OR ends_at > ${nowMs})`,
       );
       return {
         academyStorageBytes: an && as ? Number(as[0]?.n ?? 0) : null,
+        academyStorageFiles: an && as ? Number(as[0]?.files ?? 0) : null,
+        academyStoragePendingBytes: an && as ? Number(as[0]?.pend ?? 0) : null,
+        academyStorageRetainedBytes: an && as ? Number(as[0]?.kept ?? 0) : null,
         academyStudentsActive: an ? Number(an[0]?.n ?? 0) : null,
         dbSizeBytes: Number(size[0]?.b ?? 0),
         usersEnabled: Number(u[0]?.enabled ?? 0),
