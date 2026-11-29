@@ -96,7 +96,25 @@ export function colorFieldState(value: string, fallback: string): { swatch: stri
 /** Solo hex: los colores funcionales (rgb, hsl, oklch) no se pueden comprobar aquí y no se usan en el acceso. */
 const hex = (c: string | null | undefined) => (c && HEX.test(c) ? c : null);
 
-export function loginLook(theme: LoginThemeInput | null | undefined): LoginLook {
+/** Textos por defecto del titular y el mensaje en el idioma de la web pública (claves de `siteUiText`); sin ellos, español. */
+export interface LoginLookTexts {
+  loginWelcome: string;
+  loginWelcomeTo: string;
+  loginDefaultMessage: string;
+  /** Crédito de la plataforma («Plataforma Big Elephant») en ese idioma. */
+  poweredBy: string;
+}
+
+function poweredByOf(p: { label: string; url: string } | null | undefined, texts?: LoginLookTexts) {
+  return p ? { ...p, label: texts?.poweredBy || p.label } : null;
+}
+
+function defaultTitle(name: string | null | undefined, texts?: LoginLookTexts): string {
+  if (!name) return texts?.loginWelcome ?? "Te damos la bienvenida";
+  return texts ? texts.loginWelcomeTo.replace("{name}", name) : `Te damos la bienvenida a ${name}`;
+}
+
+export function loginLook(theme: LoginThemeInput | null | undefined, texts?: LoginLookTexts): LoginLook {
   const brand = authBrand(theme);
   if (theme && !theme.neutralSite) {
     return {
@@ -133,10 +151,10 @@ export function loginLook(theme: LoginThemeInput | null | undefined): LoginLook 
       button: BIG_ELEPHANT.redInk,
       buttonFg: WHITE,
       link: BIG_ELEPHANT.redInk,
-      title: theme.login?.title || (name ? `Te damos la bienvenida a ${name}` : "Te damos la bienvenida"),
+      title: theme.login?.title || defaultTitle(name, texts),
       titleHighlight: theme.login?.title ? "" : name,
-      message: theme.login?.message || DEFAULT_MESSAGE,
-      poweredBy: theme.poweredBy ?? null,
+      message: theme.login?.message || texts?.loginDefaultMessage || DEFAULT_MESSAGE,
+      poweredBy: poweredByOf(theme.poweredBy, texts),
     };
   }
 
@@ -166,10 +184,10 @@ export function loginLook(theme: LoginThemeInput | null | undefined): LoginLook 
     button,
     buttonFg,
     link,
-    title: theme?.login?.title || (name ? `Te damos la bienvenida a ${name}` : "Te damos la bienvenida"),
+    title: theme?.login?.title || defaultTitle(name, texts),
     titleHighlight: theme?.login?.title ? "" : name,
-    message: theme?.login?.message || DEFAULT_MESSAGE,
-    poweredBy: theme?.poweredBy ?? null,
+    message: theme?.login?.message || texts?.loginDefaultMessage || DEFAULT_MESSAGE,
+    poweredBy: poweredByOf(theme?.poweredBy, texts),
   };
 }
 
