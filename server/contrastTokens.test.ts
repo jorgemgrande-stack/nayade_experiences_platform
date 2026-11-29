@@ -90,6 +90,29 @@ describe("contraste de tokens (AA)", () => {
     for (const f of ["input.tsx", "textarea.tsx", "select.tsx", "checkbox.tsx", "radio-group.tsx"]) {
       expect(ui(f), f).toContain("border-input");
     }
-    expect(ui("button.tsx")).toContain("dark:border-input");
+    expect(ui("button.tsx")).toContain("border border-input bg-transparent shadow-xs");
+    expect(ui("button.tsx")).not.toContain("dark:border-input");
+  });
+  it("6. --input como límite de componente interactivo (lote 2): >= 3 sobre background y card (sobre muted claro: 2,96, documentado), claro y noche", () => {
+    for (const body of [light, dark]) {
+      for (const s of ["background", "card"]) {
+        expect(ratio(token(body, "input"), token(body, s)), s).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("7. --border sigue siendo decorativo (< 3) y los campos crudos/outline ya no dependen de él", () => {
+    expect(ratio(token(light, "border"), token(light, "background"))).toBeLessThan(3);
+    const src = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../client/src", f), "utf8");
+    for (const f of ["pages/admin/learning/Rules.tsx", "pages/admin/learning/Authoring.tsx", "pages/admin/learning/LearningAdmin.tsx", "pages/admin/learning/StudentProgress.tsx", "pages/admin/learning/CourseEditor.tsx"]) {
+      expect(src(f), f).not.toMatch(/<select className="[^"]*rounded-md border bg-background/);
+    }
+  });
+
+  it("8. propuesta --accent-text (no aplicada): texto naranja accesible >= 4,5 en claro; el accent actual como texto no llega", () => {
+    expect(ratio(token(light, "accent"), token(light, "background"))).toBeLessThan(4.5);
+    const proposed: Oklch = [0.55, 0.2, 42];
+    expect(ratio(proposed, token(light, "background"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(proposed, token(light, "card"))).toBeGreaterThanOrEqual(4.5);
   });
 });

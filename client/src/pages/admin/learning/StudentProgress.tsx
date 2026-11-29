@@ -49,7 +49,7 @@ export default function StudentProgress() {
   return (
     <div className="space-y-3">
       <label className="block text-sm">{t("learningManage.progress.course")}
-        <select className="mt-1 block rounded-md border bg-background px-2 py-1.5" value={current} onChange={(e) => setSel(Number(e.target.value))}>
+        <select className="mt-1 block rounded-md border border-input bg-background px-2 py-1.5" value={current} onChange={(e) => setSel(Number(e.target.value))}>
           {list.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
       </label>
