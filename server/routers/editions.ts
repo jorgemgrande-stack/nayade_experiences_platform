@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
-import { EDITION_MODES, EDITION_STATUSES, ENROLLMENT_STATUSES, EDITION_LIMITS } from "../../shared/editions";
+import { EDITION_DATE_PRECISIONS, EDITION_MODES, EDITION_STATUSES, ENROLLMENT_STATUSES, EDITION_LIMITS } from "../../shared/editions";
 import { notifyEnrollmentChange, getNotifySettings, saveNotifySettings } from "../editionsNotify";
 import { EditionError, addEnrollment, searchPeople, cancelEdition, createEdition, duplicateEdition, isMissingEditionsSchema, listEditions, listEnrollments, listUpcomingEditions, recountReserved, setEnrollmentStatus, updateEdition } from "../editionsDb";
 import { SESSION_LIMITS, SESSION_STATUSES } from "../../shared/editionSessions";
@@ -30,6 +30,8 @@ const form = z.object({
   showAvailability: z.boolean(),
   status: z.enum(EDITION_STATUSES),
   priceOverride: z.number().finite().nullable(),
+  /** Cómo presenta la web las fechas (ausente = confirmadas) */
+  datePrecision: z.enum(EDITION_DATE_PRECISIONS).optional(),
 });
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida");

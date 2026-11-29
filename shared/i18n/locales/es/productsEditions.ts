@@ -54,6 +54,11 @@ export default {
     closed: { label: "Cerrada (se ve, sin solicitudes)", short: "Cerrada", help: "Aparece en tu web pero ya no admite solicitudes." },
     cancelled: { label: "Cancelada (oculta)", short: "Cancelada", help: "No se muestra en la web. Tus inscripciones se conservan para que puedas avisar a las personas." },
   },
+  datePrecision: {
+    exact: { label: "Fechas confirmadas", help: "La web enseña las fechas reales de inicio y fin." },
+    period: { label: "Periodo orientativo (fechas por confirmar)", help: "La web enseña solo los meses («abril – septiembre de 2027 · fechas por confirmar»), sin presentarlo como una convocatoria exacta. Las fechas de arriba acotan el periodo." },
+    tba: { label: "Sin fechas definitivas (por anunciar)", help: "La web enseña «próximas fechas por anunciar». La fecha de inicio solo sirve para ordenar y para que la convocatoria no caduque." },
+  },
   mode: {
     online: { label: "Online", short: "Online" },
     presencial: { label: "Presencial", short: "Presencial" },
@@ -89,6 +94,7 @@ export default {
     fromSessions: "Esta convocatoria tiene sesiones: sus fechas se calculan solas a partir de la primera y la última sesión. Cámbialas en «Sesiones».",
     timezone: "Zona horaria de las fechas",
     mode: "Modalidad",
+    datePrecision: "Precisión de las fechas en la web",
     schedule: "Horario (texto libre, opcional)",
     schedulePlaceholder: "Por ejemplo: Martes y jueves de 18:00 a 20:00",
     place: "Lugar o enlace (opcional)",

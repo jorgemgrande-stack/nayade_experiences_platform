@@ -194,6 +194,11 @@ describe("traducciones de opciones y convocatorias", () => {
     expect(await localizeEditions(repo, editions, "en")).toEqual(editions);
     expect(await localizeEditions(repo, editions, undefined)).toEqual(editions);
 
+    // Tarjeta de convocatoria: botón y resumen del producto traducidos si los hay; la descripción larga solo viaja traducida
+    const card = [{ ...editions[0], requestCtaLabel: "Solicitar plaza", productShortDescription: "Para todos", productDescription: "Un curso para todos los niveles." }];
+    expect(await localizeEditions(repo, card, "de")).toEqual([{ ...card[0], label: "Frühling", locationNote: "Berlin", productTitle: "Yogakurs", productSlug: "yoga-kurs", productShortDescription: "Für alle", productDescription: null }]);
+    expect(await localizeEditions(repo, card, "es")).toEqual(card);
+
     // Categoría del producto (antetítulo de la tarjeta de la web): solo con traducción validada; sin categoría, tal cual
     const withCategory = [{ ...editions[0], categoryId: 4, categoryName: "Retiros" }, { ...editions[0], id: 6, categoryId: null, categoryName: null }];
     await saveContentTranslationDraft(repo, { entityType: "category", entityKey: "4", locale: "de", fields: { name: "Retreats" } });
