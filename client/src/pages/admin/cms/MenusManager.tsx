@@ -452,7 +452,7 @@ export default function MenusManager() {
                     {/* Add submenu */}
                     <AddItemRow
                       onAdd={(label, url) => addChild(root.id, label, url)}
-                      placeholder={tx("+ Añadir submenú")}
+                      placeholder={tx("Añadir submenú")}
                       compact
                     />
                   </div>

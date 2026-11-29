@@ -4,6 +4,8 @@ import AdminLayout from "@/components/AdminLayout";
 import { LayoutGrid, CheckCircle, Loader2, ArrowUp, ArrowDown, X, Plus } from "lucide-react";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useI18n } from "@/i18n/I18nProvider";
+import { formatEur } from "@/lib/money";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
@@ -33,6 +35,8 @@ const GENERIC_LABELS: Record<string, { label: string; description: string; icon:
 // ─── Componente de selección para un módulo ───────────────────────────────────
 function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: string; label: string; description: string; icon: string }) {
   const tx = useStudioText();
+  const { locale } = useI18n();
+  const moneyLocale = locale === "de" ? "de" : "es";
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -130,7 +134,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-semibold text-foreground truncate">{exp.title}</div>
-                    <div className="text-xs text-muted-foreground">{exp.basePrice}€</div>
+                    <div className="text-xs text-muted-foreground">{formatEur(exp.basePrice, { locale: moneyLocale })}</div>
                   </div>
                   <div className="flex flex-col gap-1">
                     <button
@@ -184,7 +188,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium text-foreground truncate">{exp.title}</div>
-                    <div className="text-xs text-muted-foreground">{exp.basePrice}€</div>
+                    <div className="text-xs text-muted-foreground">{formatEur(exp.basePrice, { locale: moneyLocale })}</div>
                   </div>
                   <button
                     onClick={() => toggleExperience(exp.id)}
