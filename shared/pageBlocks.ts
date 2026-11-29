@@ -110,7 +110,8 @@ export interface BlockDataMap {
   section: {
     layout: SectionLayout;
     gap: "s" | "m" | "l";
-    valign: "top" | "center" | "bottom";
+    /** Alineación vertical de las columnas; «stretch»: todas de la misma altura y, dentro, el botón de cada columna al pie (tarjetas) */
+    valign: "top" | "center" | "bottom" | "stretch";
     mobile: "stack" | "reverse";
     /** Tableta: automático (con 3–4 columnas, dos por fila), una debajo de otra o todas en fila */
     tablet: "auto" | "stack" | "columns";
