@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { buildTheme, cleanThemeValues, safeImageUrl, LOGIN_BACKGROUND_NONE, ThemeValueError, THEME_EDITABLE_KEYS, PUBLIC_THEME_KEYS } from "./_core/theme";
 import { loginLook, contrastRatio, readableOn, NEUTRAL_INK, BIG_ELEPHANT, colorFieldState } from "../shared/loginBrand";
 import { loginErrorMessage, validateEmail, validateLogin } from "../shared/authForm";
+import { siteUiText } from "../shared/siteUiText";
 import { SETUP_STEPS, markStep, nextPendingStep, parseProgress, progressPercent } from "../shared/setupWizard";
 
 const get = (o: Record<string, string>) => (k: string) => o[k];
@@ -149,6 +150,25 @@ describe("formulario de acceso", () => {
     expect(loginErrorMessage(401, undefined)).toMatch(/no son correctos/);
     expect(loginErrorMessage(429, "x")).toMatch(/Demasiados intentos/);
     expect(loginErrorMessage(500, "ECONNREFUSED 10.0.0.1:3306")).not.toMatch(/ECONN|10\.0/);
+  });
+
+  it("en la web de otro idioma, mensajes en ese idioma y nunca el texto español del servidor", () => {
+    const de = siteUiText("de");
+    expect(validateLogin("", "", de)).toEqual({ email: de.loginErrEmailEmpty, password: de.loginErrPasswordEmpty });
+    expect(validateLogin("ana@", "x", de).email).toBe(de.loginErrEmailFormat);
+    expect(loginErrorMessage(401, "Credenciales incorrectas.", de)).toBe(de.loginErrInvalid);
+    expect(loginErrorMessage(403, "Cuenta desactivada.", de)).toBe(de.loginErrForbidden);
+    expect(loginErrorMessage(429, "x", de)).toBe(de.loginErrTooMany);
+    expect(loginErrorMessage(503, "x", de)).toBe(de.loginErrService);
+    // Las pantallas públicas de acceso y «no encontrada» tienen texto propio en cada idioma, sin mezclar
+    for (const l of ["es", "de", "en"]) {
+      const t = siteUiText(l);
+      expect(t.nfTitle).toBeTruthy();
+      expect(t.loginTitle).toBeTruthy();
+    }
+    expect(siteUiText("de").nfTitle).toBe("Seite nicht gefunden");
+    expect(siteUiText("de").loginTitle).toBe("Anmelden");
+    expect(siteUiText("es").nfTitle).toBe("Página no encontrada");
   });
 });
 
