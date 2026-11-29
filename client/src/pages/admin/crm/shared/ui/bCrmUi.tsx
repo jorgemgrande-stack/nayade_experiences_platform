@@ -212,7 +212,7 @@ export function BTable<T>({ rows, columns, rowKey, caption, loading, error, onRe
   const footerCols = columns.filter((c) => c.mobile === "footer");
   const bodyCols = columns.filter((c) => c !== titleCol && c !== amountCol && c.mobile !== "hidden" && c.mobile !== "footer");
   const al = (a?: "left" | "right") => (a === "right" ? "text-right" : "text-left");
-  const checkCls = "h-4 w-4 cursor-pointer rounded border-border accent-primary";
+  const checkCls = "h-4 w-4 cursor-pointer rounded border-input accent-primary";
   return (
     <div className={cn("@container overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div className="hidden @2xl:block">

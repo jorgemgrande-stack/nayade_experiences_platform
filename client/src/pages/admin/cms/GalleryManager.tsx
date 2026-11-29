@@ -238,7 +238,7 @@ export default function GalleryManager() {
       <div
         onDrop={handleDrop}
         onDragOver={(e) => e.preventDefault()}
-        className="border-2 border-dashed border-border rounded-xl p-4 text-center text-sm text-muted-foreground hover:border-primary/50 transition-colors cursor-pointer"
+        className="border-2 border-dashed border-input rounded-xl p-4 text-center text-sm text-muted-foreground hover:border-primary/50 transition-colors cursor-pointer"
         onClick={() => fileInputRef.current?.click()}
       >
         <Upload className="w-5 h-5 mx-auto mb-1 opacity-50" />{tx("Arrastra imágenes aquí o haz clic para seleccionar (múltiple)")}</div>

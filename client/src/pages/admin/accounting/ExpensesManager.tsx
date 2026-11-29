@@ -969,7 +969,7 @@ export default function ExpensesManager() {
 
                 <div className={cn("rounded-lg border p-3", form.isOperational ? "border-border bg-muted/20" : "border-warning/40 bg-warning/10")}>
                   <label className="flex cursor-pointer items-start gap-3">
-                    <input type="checkbox" checked={form.isOperational} onChange={(e) => setForm({ ...form, isOperational: e.target.checked })} className="mt-0.5 h-4 w-4 cursor-pointer rounded border-border accent-primary" />
+                    <input type="checkbox" checked={form.isOperational} onChange={(e) => setForm({ ...form, isOperational: e.target.checked })} className="mt-0.5 h-4 w-4 cursor-pointer rounded border-input accent-primary" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {t("economyExp.form.treatmentLabel")}

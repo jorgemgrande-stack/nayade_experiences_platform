@@ -274,7 +274,7 @@ export default function SlideshowManager() {
                 <label className="block text-sm font-medium text-muted-foreground mb-1">{tx("Imagen de la diapositiva *")}</label>
                 <div
                   onClick={() => !uploading && fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-border rounded-xl overflow-hidden cursor-pointer min-h-[150px] flex items-center justify-center bg-muted/30 relative hover:border-primary/40 transition-colors"
+                  className="border-2 border-dashed border-input rounded-xl overflow-hidden cursor-pointer min-h-[150px] flex items-center justify-center bg-muted/30 relative hover:border-primary/40 transition-colors"
                 >
                   {previewUrl ? (
                     <>

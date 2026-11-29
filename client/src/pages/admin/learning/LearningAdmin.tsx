@@ -203,7 +203,7 @@ function PendingQuotes() {
             key: "actions", header: t("learningAdmin.enrollments.actions"), align: "right",
             cell: (p) => p.needsTermsMinDays != null ? (
               <span className="inline-flex items-center gap-2">
-                <input aria-label={t("learningAdmin.pendingQuotes.days")} type="number" min={1} max={365} className="h-8 w-16 rounded-md border bg-background px-2 text-sm" value={days[p.quoteId] ?? ""} onChange={(e) => setDays({ ...days, [p.quoteId]: e.target.value })} />
+                <input aria-label={t("learningAdmin.pendingQuotes.days")} type="number" min={1} max={365} className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm" value={days[p.quoteId] ?? ""} onChange={(e) => setDays({ ...days, [p.quoteId]: e.target.value })} />
                 <Button size="sm" variant="outline" disabled={busy != null || !(Number(days[p.quoteId]) >= 1)} onClick={() => void confirmTerms(p)}>{t("learningAdmin.pendingQuotes.confirm")}</Button>
               </span>
             ) : <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void grant(p)}>{t("learningAdmin.pendingQuotes.grant")}</Button>,
@@ -362,7 +362,7 @@ function Demo() {
       <label className="block text-sm">{t("learningAdmin.demo.name")}<Input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="block text-sm">{t("learningAdmin.demo.email")}<Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="block text-sm">{t("learningAdmin.demo.course")}
-        <select className="mt-1 w-full rounded-md border bg-background p-2" value={courseId} onChange={(e) => { setCourseId(Number(e.target.value)); setModuleIds([]); }}>
+        <select className="mt-1 w-full rounded-md border border-input bg-background p-2" value={courseId} onChange={(e) => { setCourseId(Number(e.target.value)); setModuleIds([]); }}>
           <option value={0}>{t("learningAdmin.demo.choose")}</option>{(courses.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
       </label>
@@ -390,7 +390,7 @@ function Tecnica() {
       <label className="block text-sm">{t("learningAdmin.demo.name")}<Input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="block text-sm">{t("learningAdmin.tech.testEmail")}<Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="block text-sm">{t("learningAdmin.demo.course")}
-        <select className="mt-1 w-full rounded-md border bg-background p-2" value={courseId} onChange={(e) => { setCourseId(Number(e.target.value)); setModuleIds([]); }}>
+        <select className="mt-1 w-full rounded-md border border-input bg-background p-2" value={courseId} onChange={(e) => { setCourseId(Number(e.target.value)); setModuleIds([]); }}>
           <option value={0}>{t("learningAdmin.demo.choose")}</option>{(courses.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
       </label>

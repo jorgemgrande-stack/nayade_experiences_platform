@@ -223,7 +223,7 @@ export function CrmTable<T>({ rows, columns, rowKey, rowId, caption, selection, 
     selection && rowId ? (
       <input
         type="checkbox"
-        className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+        className="h-4 w-4 cursor-pointer rounded border-input accent-primary"
         aria-label={t("crmOpps.seleccionarFila", { name })}
         checked={selection.selected.has(rowId(r))}
         onChange={(e) => selection.onToggle(rowId(r), e.target.checked)}
@@ -238,7 +238,7 @@ export function CrmTable<T>({ rows, columns, rowKey, rowId, caption, selection, 
             <tr>
               {selection && (
                 <th scope="col" className="w-10 px-3 py-2.5">
-                  <input type="checkbox" className="h-4 w-4 cursor-pointer rounded border-border accent-primary" aria-label={t("crmOpps.seleccionarTodos")} checked={allChecked} onChange={(e) => selection.onToggleAll(e.target.checked)} />
+                  <input type="checkbox" className="h-4 w-4 cursor-pointer rounded border-input accent-primary" aria-label={t("crmOpps.seleccionarTodos")} checked={allChecked} onChange={(e) => selection.onToggleAll(e.target.checked)} />
                 </th>
               )}
               {columns.map((c) => (
