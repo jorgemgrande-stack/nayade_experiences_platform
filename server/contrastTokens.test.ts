@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * Contraste WCAG 2.x de los tokens de client/src/index.css (fila 22 del registro maestro).
+ * Texto normal: 4,5:1 (AA). Límite de componentes de interfaz: 3:1 (WCAG 1.4.11).
+ * OKLCH -> sRGB lineal con la conversión de Ottosson; fuera de gamut se recorta.
+ */
+const css = readFileSync(path.resolve(import.meta.dirname, "../client/src/index.css"), "utf8");
+
+type Oklch = [number, number, number];
+
+function parseOklch(v: string): Oklch {
+  const m = v.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)/);
+  if (!m) throw new Error(`No es oklch: ${v}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function luminance([L, C, h]: Oklch): number {
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clip = (x: number) => Math.min(1, Math.max(0, x));
+  const r = clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const g = clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const bl = clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+}
+
+export function ratio(a: Oklch, b: Oklch): number {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** Cuerpo del primer bloque cuyo selector es exactamente `selector`. */
+function block(selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`Sin bloque ${selector}`);
+  return css.slice(start, css.indexOf("\n}", start));
+}
+
+function token(body: string, name: string): Oklch {
+  const m = body.match(new RegExp(String.raw`--${name}:\s*(oklch\([^)]*\))`));
+  if (!m) throw new Error(`Sin token --${name}`);
+  return parseOklch(m[1]);
+}
+
+const light = block(":root");
+const dark = block(".dark");
+
+function slate400Dark(): Oklch {
+  const m = css.match(/\.dark \.text-gray-400, \.dark \.text-slate-400 \{ color: (oklch\([^)]*\))/);
+  if (!m) throw new Error("Sin override slate-400");
+  return parseOklch(m[1]);
+}
+
+describe("contraste de tokens (AA)", () => {
+  it("1. accent-foreground / accent y accent como texto (claro) >= 4,5", () => {
+    expect(ratio(token(light, "accent-foreground"), token(light, "accent"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(token(light, "accent"), token(light, "background"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("2. destructive-foreground / destructive (noche) >= 4,5, y destructive como texto sigue >= 4,5", () => {
+    expect(ratio(token(dark, "destructive-foreground"), token(dark, "destructive"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(token(dark, "destructive"), token(dark, "background"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("3. borde de campo (--input) / fondo >= 3 en claro y noche", () => {
+    expect(ratio(token(light, "input"), token(light, "background"))).toBeGreaterThanOrEqual(3);
+    expect(ratio(token(light, "input"), token(light, "card"))).toBeGreaterThanOrEqual(3);
+    expect(ratio(token(dark, "input"), token(dark, "background"))).toBeGreaterThanOrEqual(3);
+    expect(ratio(token(dark, "input"), token(dark, "card"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("4. text-slate-400 en noche >= 4,5 sobre fondo, tarjeta, slate-50 y slate-100", () => {
+    const fg = slate400Dark();
+    const surfaces: Oklch[] = [token(dark, "background"), token(dark, "card"), [0.13, 0.02, 240], [0.16, 0.025, 240]];
+    for (const s of surfaces) expect(ratio(fg, s)).toBeGreaterThanOrEqual(4.5);
+  });
+});
