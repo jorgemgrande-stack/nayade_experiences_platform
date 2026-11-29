@@ -62,8 +62,8 @@ function InlineEdit({
           className={`h-7 text-sm px-2 w-40 ${className}`}
           placeholder={tx(placeholder)}
         />
-        <button onClick={save} className="text-success hover:text-success"><Check className="w-4 h-4" /></button>
-        <button onClick={cancel} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+        <button type="button" onClick={save} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-4 h-4" aria-hidden="true" /></button>
+        <button type="button" onClick={cancel} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" aria-hidden="true" /></button>
       </span>
     );
   }
@@ -101,8 +101,8 @@ function InlineUrl({ value, onSave }: { value: string | null; onSave: (v: string
           className="h-6 text-xs px-2 w-48"
           placeholder={tx("/contacto o https://…")}
         />
-        <button onClick={save} className="text-success hover:text-success"><Check className="w-3.5 h-3.5" /></button>
-        <button onClick={cancel} className="text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>
+        <button type="button" onClick={save} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-3.5 h-3.5" aria-hidden="true" /></button>
+        <button type="button" onClick={cancel} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" aria-hidden="true" /></button>
       </span>
     );
   }
@@ -168,8 +168,8 @@ function AddItemRow({
         placeholder="/contacto"
         className="h-7 text-xs px-2 w-36"
       />
-      <button onClick={submit} className="text-success hover:text-success"><Check className="w-4 h-4" /></button>
-      <button onClick={() => setOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+      <button type="button" onClick={submit} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-4 h-4" aria-hidden="true" /></button>
+      <button type="button" onClick={() => setOpen(false)} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" aria-hidden="true" /></button>
     </div>
   );
 }
@@ -311,6 +311,8 @@ export default function MenusManager() {
                 <div className="flex flex-col gap-0.5 shrink-0">
                   <button
                     onClick={() => moveRoot(root, -1)}
+                    aria-label={tx("Mover arriba")}
+                    title={tx("Mover arriba")}
                     disabled={rootIdx === 0 || reorderMut.isPending}
                     className="text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors"
                   >
@@ -318,6 +320,8 @@ export default function MenusManager() {
                   </button>
                   <button
                     onClick={() => moveRoot(root, 1)}
+                    aria-label={tx("Mover abajo")}
+                    title={tx("Mover abajo")}
                     disabled={rootIdx === roots.length - 1 || reorderMut.isPending}
                     className="text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors"
                   >
@@ -367,8 +371,10 @@ export default function MenusManager() {
                         deleteMut.mutate({ id: root.id });
                     }}
                     disabled={deleteMut.isPending}
+                    aria-label={tx("Eliminar")}
+                    title={tx("Eliminar")}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </div>
@@ -386,6 +392,8 @@ export default function MenusManager() {
                         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => moveChild(child, -1)}
+                            aria-label={tx("Mover arriba")}
+                            title={tx("Mover arriba")}
                             disabled={childIdx === 0 || reorderMut.isPending}
                             className="text-muted-foreground hover:text-foreground disabled:opacity-20"
                           >
@@ -393,6 +401,8 @@ export default function MenusManager() {
                           </button>
                           <button
                             onClick={() => moveChild(child, 1)}
+                            aria-label={tx("Mover abajo")}
+                            title={tx("Mover abajo")}
                             disabled={childIdx === children.length - 1 || reorderMut.isPending}
                             className="text-muted-foreground hover:text-foreground disabled:opacity-20"
                           >
@@ -427,6 +437,8 @@ export default function MenusManager() {
                                 deleteMut.mutate({ id: child.id });
                             }}
                             className="text-destructive/60 hover:text-destructive transition-colors"
+                            aria-label={tx("Eliminar")}
+                            title={tx("Eliminar")}
                             disabled={deleteMut.isPending}
                           >
                             <Trash2 className="w-3 h-3" />
