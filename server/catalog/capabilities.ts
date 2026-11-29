@@ -5,7 +5,7 @@
  * precios, límites) está en el catálogo comercial (server/web, tipo de entrada «capability» y
  * productos).
  *
- * Catálogo oficial v1 (octubre 2026): 29 Essential + 15 Business + 3 Enterprise + 28 Extras = 75.
+ * Catálogo oficial v1 (octubre 2026): 29 Essential + 15 Business + 3 Enterprise + 28 Extras = 75; con `learning` (Elephant Academy, 29/11/2026) son 76.
  *
  * `technicalStatus` describe el CÓDIGO, no lo comercial:
  *   - partial: hay código reutilizable (hoy operativo solo en la instalación de una sola empresa)
@@ -111,6 +111,10 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
   // Tokens internos de fidelización (puntos por compras y acciones, monederos, reglas y campañas): extensión propia,
   // separada de las comunidades (social-token-net) para que cada una exija su licencia
   c("social-token-net-tokens", "Social Token Net — Tokens internos", "extra", "net", "partial"),
+  // Elephant Academy (29/11/2026): MISMO identificador que el módulo `learning` (un solo id técnico; `academy` solo es el
+  // nombre comercial). Contratar esta capacidad concede el módulo por el puente del manifiesto (entitlements.ts) y la
+  // licencia de módulo manual (Quantum) sigue valiendo porque se evalúa antes. NO está en TRPC_ROUTER_CAPABILITIES a propósito.
+  c("learning", "Elephant Academy", "extra", "operations", "partial"),
 ];
 
 export const CAPABILITY_IDS: readonly string[] = CAPABILITIES.map((x) => x.id);

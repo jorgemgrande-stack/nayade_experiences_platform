@@ -861,6 +861,23 @@ export const PRODUCT_SPECS: readonly ProductSpec[] = [
     seo: { slug: "automations", title: "Automatizaciones para empresas | Big Elephant", description: "Reglas, flujos y secuencias configurables para que los procesos de tu equipo funcionen solos." },
     admin: { pendingDecisions: [] },
   }),
+  s({
+    key: "connect-academy",
+    category: "extension",
+    longDescription: "Crea tu propia academia online: cursos con módulos y lecciones, alumnos con aula privada y formación desde tu web y tu panel.",
+    problem: "Ofrecer formación obliga a juntar herramientas separadas para el contenido, los alumnos y el acceso.",
+    forWho: "Empresas que quieren ofrecer formación o cursos a sus clientes.",
+    includes: ["Cursos con módulos y lecciones", "Texto, vídeo, audio, PDF y enlaces", "Aula privada por alumno con progreso", "Matrículas con acceso por módulos y fechas", "Editor con borrador y versiones"],
+    excludes: ["Certificados y SCORM (no incluidos)", "Límite de alumnos y cuotas por plan (pendiente de decisión)"],
+    compatibleExtensions: ["connect-campaigns"],
+    capacityRules: ["Por empresa", "Una sola definición técnica (capacidad learning) para Elephant Connect y Elephant Net"],
+    implementation: { level: 1, requirements: [], sources: ["Core (módulo learning, en uso en Quantum)"] },
+    integrations: ["Tienda y pedidos de Elephant Core"],
+    verified: { grade: "in_use", evidence: "Módulo learning operativo en una empresa real; licencia solo manual hasta la Fase 3" },
+    publicContent: { headline: "Próximamente: tu academia online.", benefits: ["Cursos, lecciones y alumnos", "Aula privada"], cta: "waitlist" },
+    seo: { slug: "academy", title: "Academia online para tu empresa | Big Elephant Academy", description: "Próximamente: crea cursos, gestiona alumnos y ofrece formación desde tu web y tu panel." },
+    admin: { pendingDecisions: ["Precio, inclusión en planes o paquetes Net y límites (Fase 3)"] },
+  }),
   // ── Paquetes de extensiones ────────────────────────────────────────────────
   s({
     key: "connect-pack-communications",
