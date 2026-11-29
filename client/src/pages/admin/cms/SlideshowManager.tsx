@@ -278,7 +278,7 @@ export default function SlideshowManager() {
                 >
                   {previewUrl ? (
                     <>
-                      <img src={previewUrl} alt="Preview" className="w-full h-36 object-cover" />
+                      <img src={previewUrl} alt={tx("Vista previa")} className="w-full h-36 object-cover" />
                       {!uploading && (
                         <button type="button" aria-label={tx("Quitar imagen")} title={tx("Quitar imagen")} onClick={(e) => { e.stopPropagation(); setPreviewUrl(""); setForm((p) => ({ ...p, imageUrl: "" })); }}
                           className="absolute top-2 right-2 bg-black/60 text-white border-none rounded-full w-6 h-6 cursor-pointer flex items-center justify-center hover:bg-black/80">

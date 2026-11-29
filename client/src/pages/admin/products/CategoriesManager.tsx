@@ -13,6 +13,7 @@ import { Plus, Pencil, Trash2, Tag, ImageIcon, X, MoreVertical, Copy, PowerOff, 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useVocabulary } from "@/lib/vocabulary";
 import { CategoryTranslationsPanel } from "./CategoryTranslationsPanel";
@@ -177,6 +178,7 @@ export default function CategoriesManager() {
           </Button>
         </>}
       />
+      <CatalogNav active="categories" />
 
       {isLoading ? (
         <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

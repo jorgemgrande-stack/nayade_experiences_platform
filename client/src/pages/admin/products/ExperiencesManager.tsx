@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
 import { PanelError, PanelEmpty, errorMessage } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { SegmentedTabs } from "@/components/admin/PanelVisual";
 import { ProductThumb } from "./ProductThumb";
@@ -536,6 +537,7 @@ export default function ExperiencesManager() {
           </Button>
         ) : undefined}
       />
+      <CatalogNav active="products" />
       <SegmentedTabs
         className="mb-4"
         label={t("productsCatalog.view.label")}

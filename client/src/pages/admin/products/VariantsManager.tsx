@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Tag, Euro, Info, MoreVertical, ListChecks } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { ProductThumb } from "./ProductThumb";
 import { Link } from "wouter";
@@ -181,6 +182,7 @@ export default function VariantsManager() {
           </Button>
         </>}
       />
+      <CatalogNav active="variants" />
 
       {/* Ayuda plegable */}
       <details className="mb-6 rounded-xl border border-border bg-card px-3 py-2 text-sm">
