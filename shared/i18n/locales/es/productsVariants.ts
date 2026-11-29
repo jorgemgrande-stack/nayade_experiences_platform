@@ -36,6 +36,11 @@ export default {
   allLicensed: "Todos los productos y servicios",
   allOwn: "Todas las experiencias",
   newVariant: "Nueva variante",
+  page: {
+    summary: "Opciones y extras de cada producto con su propio precio, que el cliente elige al comprar.",
+    help: "Cómo funcionan las variantes",
+    more: "Más acciones de la variante {name}",
+  },
   info: {
     how: "Cómo funcionan las variantes:",
     licensedAdd: "Al añadir variantes a un producto o servicio, el cliente elige una al comprarlo.",
