@@ -137,11 +137,11 @@
   --muted-foreground: oklch(0.52 0.04 230);
   /* Naranja sol / coral */
   --accent: oklch(0.70 0.20 42);
-  --accent-foreground: oklch(0.99 0.005 80);
+  --accent-foreground: oklch(0.18 0.04 230);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.88 0.04 210);
-  --input: oklch(0.90 0.03 210);
+  --input: oklch(0.64 0.03 210);
   --ring: oklch(0.38 0.18 235);
   /* Charts - tonos lago y sol */
   --chart-1: oklch(0.38 0.18 235);
@@ -181,9 +181,9 @@
   --accent: oklch(0.65 0.18 45);
   --accent-foreground: oklch(0.10 0.02 240);
   --destructive: oklch(0.65 0.22 25);
-  --destructive-foreground: oklch(0.98 0 0);
+  --destructive-foreground: oklch(0.10 0.02 240);
   --border: oklch(0.22 0.03 240);
-  --input: oklch(0.22 0.03 240);
+  --input: oklch(0.49 0.03 240);
   --ring: oklch(0.65 0.18 45);
   --chart-1: oklch(0.72 0.16 55);
   --chart-2: oklch(0.60 0.14 195);
@@ -524,7 +524,7 @@ html:not(.dark) .bg-gray-900\/80 .text-gray-500 {
 .dark .text-gray-700, .dark .text-slate-700 { color: oklch(0.82 0.010 240) !important; }
 .dark .text-gray-600, .dark .text-slate-600 { color: oklch(0.70 0.012 240) !important; }
 .dark .text-gray-500, .dark .text-slate-500 { color: oklch(0.60 0.015 240) !important; }
-.dark .text-gray-400, .dark .text-slate-400 { color: oklch(0.56 0.015 240) !important; }
+.dark .text-gray-400, .dark .text-slate-400 { color: oklch(0.60 0.015 240) !important; }
 .dark .text-gray-300, .dark .text-slate-300 { color: oklch(0.78 0.012 240) !important; }
 /* Light mode: texto claro que quedó hardcodeado y se pierde en fondos blancos */
 html:not(.dark) .text-slate-300 { color: oklch(0.45 0.06 230) !important; }
@@ -641,11 +641,11 @@ html.dark .force-light {
   --muted: oklch(0.96 0.015 80);
   --muted-foreground: oklch(0.52 0.04 230);
   --accent: oklch(0.70 0.20 42);
-  --accent-foreground: oklch(0.99 0.005 80);
+  --accent-foreground: oklch(0.18 0.04 230);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.88 0.04 210);
-  --input: oklch(0.90 0.03 210);
+  --input: oklch(0.64 0.03 210);
   --ring: oklch(0.38 0.18 235);
   --sidebar: oklch(0.97 0.015 220);
   --sidebar-foreground: oklch(0.20 0.06 235);

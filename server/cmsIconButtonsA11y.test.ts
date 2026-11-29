@@ -69,4 +69,12 @@ describe("gestores del CMS: botones de solo icono con nombre accesible", () => {
       expect(STUDIO_DE[k], k).toBeTruthy();
     }
   });
+
+  it("los interruptores (Switch) de Menús llevan nombre accesible y su traducción DE", () => {
+    const src = fs.readFileSync(path.join(ROOT, "client/src/pages/admin/cms/MenusManager.tsx"), "utf8");
+    const tags = [...src.matchAll(/<Switch\b[^>]*?\/>/gs)].map((m) => m[0]);
+    expect(tags.length).toBeGreaterThanOrEqual(2);
+    for (const t of tags) expect(t, t).toMatch(/aria-label=/);
+    expect(STUDIO_DE["Activo"]).toBeTruthy();
+  });
 });
