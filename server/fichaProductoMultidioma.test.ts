@@ -126,14 +126,14 @@ describe("resolveRequest: SEO de la ficha", () => {
     expect(es.kind === "product" && es.prefixed === false && es.seo.alternates.map((a) => a.hreflang)).toEqual(["es", "de", "x-default"]);
     expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "redirect", to: "/de/tienda/yoga-kurs", status: 301 });
     expect(await resolveRequest(repo, "/tienda/yoga-kurs", ORIGIN)).toEqual({ kind: "redirect", to: "/de/tienda/yoga-kurs", status: 301 });
-    expect(await resolveRequest(repo, "/tienda/no-existe", ORIGIN)).toEqual({ kind: "passthrough" });
-    expect(await resolveRequest(repo, "/de/tienda/no-existe", ORIGIN)).toEqual({ kind: "notFound" });
-    expect(await resolveRequest(repo, "/fr/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound" });
+    expect(await resolveRequest(repo, "/tienda/no-existe", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
+    expect(await resolveRequest(repo, "/de/tienda/no-existe", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
+    expect(await resolveRequest(repo, "/fr/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "es" });
   });
   it("sin productos en el repositorio, la tienda se comporta como antes", async () => {
     const repo = await shop({ withProducts: false });
-    expect(await resolveRequest(repo, "/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "passthrough" });
-    expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound" });
+    expect(await resolveRequest(repo, "/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
+    expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
   });
   it("una página traducida enlaza a la ficha del mismo producto en su idioma (con ?opcion=)", async () => {
     const repo = await shop();

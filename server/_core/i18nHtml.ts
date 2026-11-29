@@ -9,6 +9,18 @@ import { alternateLinksHtml, ogLocale, type Alternate } from "../../shared/i18n"
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\$/g, "&#36;");
 
+/**
+ * Solo el idioma del documento (`<html lang>` y `og:locale`), para las rutas que se sirven «como siempre» (acceso, pago,
+ * blog, «no encontrada»…) en la web de una empresa: nada de canónicas ni alternativas, que siguen siendo las de siempre.
+ */
+export function applyHtmlLang(html: string, htmlLang: string): string {
+  const lang = esc(htmlLang);
+  // `og:locale` solo si no coincide ya con el idioma (la plantilla trae «es_ES», que vale para «es»: nada cambia hoy)
+  return html
+    .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
+    .replace(/<meta property="og:locale" content="([^"]*)"/, (m, cur: string) => (cur.split("_")[0].toLowerCase() === htmlLang.toLowerCase() ? m : `<meta property="og:locale" content="${esc(ogLocale(htmlLang))}"`));
+}
+
 export function applyLocaleSeo(html: string, seo: { htmlLang: string; canonical: string; noindex: boolean; alternates: Alternate[] }): string {
   const canonical = esc(seo.canonical);
   let out = html

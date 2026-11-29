@@ -11,6 +11,7 @@ import { MetaPixelLoader } from "./components/MetaPixelLoader";
 import { GA4Loader } from "./components/GA4Loader";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./i18n/I18nProvider";
+import { SiteDocumentLang } from "./components/SiteDocumentLang";
 import { HomeGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
@@ -692,6 +693,7 @@ function App() {
           <Toaster richColors position="top-right" />
           <ScrollToTop />
           <I18nProvider>
+            <SiteDocumentLang />
             <MaintenanceGate>
               <Router />
             </MaintenanceGate>
