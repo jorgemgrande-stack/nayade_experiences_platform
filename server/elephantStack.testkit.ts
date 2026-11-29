@@ -76,6 +76,25 @@ export interface ElephantStack {
 export const data = (r: Res) => r.json?.result?.data?.json;
 export const errCode = (r: Res) => r.json?.error?.json?.data?.code;
 
+/**
+ * Verifica el alta de prueba y devuelve la respuesta con `domain`. El aprovisionamiento puede tardar más que la
+ * espera del router (responde 200 con domain:null): la verificación es idempotente, así que se repite hasta tener
+ * dominio (tope generoso; pausa de 6 s para no agotar el limitador de 20 peticiones/hora por IP) y, si no aparece, falla con un error claro (estado y cuerpo) en vez de «es_null».
+ * `first` permite reutilizar una primera respuesta ya obtenida (p. ej. de una medición).
+ */
+export async function verifyTrialDomain(s: ElephantStack, email: string, first?: Res, timeoutMs = 90_000): Promise<Res> {
+  const deadline = Date.now() + timeoutMs;
+  let v = first ?? (await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) }));
+  while (!(v.status === 200 && v.json?.domain)) {
+    if (v.status >= 400 && v.status < 500) break; // rechazado (enlace, o 429 del limitador horario por IP): reintentar no ayuda
+    if (Date.now() >= deadline) break;
+    await new Promise((r) => setTimeout(r, 6000));
+    v = await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) });
+  }
+  if (!(v.status === 200 && v.json?.domain)) throw new Error(`verificación sin dominio para ${email}: ${v.status} ${v.raw}`);
+  return v;
+}
+
 export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;

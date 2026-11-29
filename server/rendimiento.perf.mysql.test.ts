@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import crypto from "node:crypto";
 import mysql from "mysql2/promise";
-import { startElephantStack, data, DAY, type ElephantStack, type Res } from "./elephantStack.testkit";
+import { startElephantStack, verifyTrialDomain, data, DAY, type ElephantStack, type Res } from "./elephantStack.testkit";
 
 vi.mock("./mailer", async (orig) => ({ ...(await orig<typeof import("./mailer")>()), sendEmail: async () => true }));
 
@@ -132,6 +132,8 @@ describe.skipIf(!ON)("rendimiento de Essential (opt-in PERF=1, MySQL en Docker)"
     expect(reg.every((r) => r.status === 202)).toBe(true);
     const ver = await measure(`verificación + aprovisionamiento real de la BD`, N_TENANTS, N_TENANTS, (i) => s.cp("POST", "/public/trial/verify", { body: s.verificationLink(`perf${i}-${s.run}@perf${i}.example`) }).then((r) => track(r, "verificación")), is200);
     expect(ver.map((r) => r.status)).toEqual(Array(N_TENANTS).fill(200));
+    // Si alguna aprovisionó más despacio que la espera del router (domain:null), se repite la verificación hasta tener dominio
+    for (let i = 0; i < N_TENANTS; i++) ver[i] = await verifyTrialDomain(s, `perf${i}-${s.run}@perf${i}.example`, ver[i]);
     for (let i = 0; i < N_TENANTS; i++) {
       const id = String(ver[i].json.domain).split(".")[0];
       s.tenants.push(id);
