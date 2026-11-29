@@ -149,6 +149,8 @@ export interface GwInvoice {
   amountRemaining?: number | null;
   attemptCount?: number | null;
   nextPaymentAttempt?: number | null;
+  /** Momento real del pago según Stripe (`status_transitions.paid_at`, segundos); null si no lo informa. */
+  paidAt?: number | null;
 }
 
 /** Motivo del último cobro fallido de una factura (código de Stripe y mensaje del emisor). */
@@ -597,6 +599,7 @@ export function toInvoice(i: Stripe.Invoice, mode: StripeMode = "test"): GwInvoi
     amountRemaining: typeof i.amount_remaining === "number" ? i.amount_remaining : null,
     attemptCount: typeof i.attempt_count === "number" ? i.attempt_count : null,
     nextPaymentAttempt: typeof i.next_payment_attempt === "number" ? i.next_payment_attempt : null,
+    paidAt: typeof i.status_transitions?.paid_at === "number" ? i.status_transitions.paid_at : null,
   };
 }
 

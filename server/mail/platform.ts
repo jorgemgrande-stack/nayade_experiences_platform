@@ -91,12 +91,13 @@ export class PlatformMailer {
   /**
    * Aviso interno de la vida comercial de una contratación (contrato aceptado, método de pago, cobros, fallos…) al buzón de
    * Dirección (CP_BILLING_NOTICE_EMAIL; por defecto administracion@bigelephant.es). La clave identifica el hecho de negocio:
-   * repetirla no duplica el correo. Nunca lanza; el estado de entrega queda en la bandeja de salida (reintento seguro).
+   * repetirla no duplica el correo. Con el límite por hora del destinatario alcanzado el aviso se RETIENE (deferOnRateLimit) y sale
+   * en la siguiente franja con hueco, sin consumir la clave en vano. Nunca lanza; el estado de entrega queda en la bandeja de salida (reintento seguro).
    */
   async billingNotice(key: string, title: string, lines: string[]): Promise<SendResult | null> {
     const to = (process.env.CP_BILLING_NOTICE_EMAIL ?? "").trim() || "administracion@bigelephant.es";
     try {
-      return await this.send(PLATFORM_TENANT, `billing-notice:${key}`, "operational", to, this.t.opsNotice({ title, lines }));
+      return await this.send(PLATFORM_TENANT, `billing-notice:${key}`, "operational", to, this.t.opsNotice({ title, lines }), { deferOnRateLimit: true });
     } catch (e) {
       opsLog("warn", "Mail", "billing_notice_failed", { error: e instanceof Error ? e.name : "error" });
       return null;
