@@ -378,7 +378,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         if (b.data.items.length) parts.push(`<ul>${b.data.items.map((it) => `<li><strong>${esc(it.title)}</strong> ${esc(it.text)}</li>`).join("")}</ul>`);
         break;
       case "testimonials":
-        parts.push(h(2, b.data.title), ...b.data.items.map((it) => `<blockquote><p>${esc(it.quote)}</p><p>${esc([it.author, it.role].filter(Boolean).join(", "))}</p></blockquote>`));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...b.data.items.map((it) => `<blockquote><p>${esc(it.quote)}</p><p>${esc([it.author, it.role].filter(Boolean).join(", "))}</p></blockquote>`));
         break;
       case "faq":
         parts.push(h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.question)}<p>${esc(it.answer)}</p>`));

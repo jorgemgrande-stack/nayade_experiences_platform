@@ -1099,8 +1099,44 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const editing = !!ed && ed.selectedId === b.id;
+  const editorial = d.layout === "editorial";
+  const n = d.items.length;
   const cards = d.items.map((it, i) => {
     const stars = Number(it.rating) || 0;
+    const hasAuthor = !!(it.author || it.role);
+    const stripe = editorial && d.highlight === "on" && n >= 3 && i === Math.floor(n / 2) && n % 2 === 1;
+    if (editorial) {
+      // Tarjeta editorial: fondo cálido de la marca, comillas grandes decorativas, texto protagonista y autoría discreta.
+      // Sin autoría acreditada no se pinta ninguna zona vacía; las estrellas solo si hay una valoración guardada.
+      return (
+        <figure
+          key={i}
+          className={cn(
+            "relative flex h-full flex-col rounded-2xl border border-primary/15 bg-[color-mix(in_oklab,var(--primary)_7%,var(--card))] p-7 text-card-foreground shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] md:p-8",
+            stripe && "lg:-translate-y-2 lg:border-primary/30 lg:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]",
+          )}
+        >
+          <span aria-hidden className="quote-editorial pointer-events-none select-none text-6xl leading-none text-primary/45 [font-family:'Playfair_Display',Georgia,serif] md:text-7xl">&ldquo;</span>
+          {stars > 0 && (
+            <p className="mt-1 flex gap-0.5 text-primary" role="img" aria-label={`Valoración: ${stars} de 5`}>
+              {Array.from({ length: 5 }, (_, s) => (
+                <Star key={s} className={cn("h-4 w-4", s < stars ? "fill-current" : "opacity-30")} aria-hidden />
+              ))}
+            </p>
+          )}
+          <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="quote-editorial mt-1 flex-1 whitespace-pre-line text-lg leading-relaxed text-foreground [font-family:'Playfair_Display',Georgia,serif] md:text-xl" placeholder="La opinión del cliente" />
+          {(hasAuthor || editing) && (
+            <figcaption className="mt-6 flex items-center gap-3 border-t border-primary/15 pt-4">
+              {it.photoUrl && <img src={it.photoUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
+              <span className="min-w-0">
+                <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
+                <Txt k={`items.${i}.role`} value={it.role} className="block text-sm text-muted-foreground" placeholder="Programa, retiro o ciudad (opcional)" />
+              </span>
+            </figcaption>
+          )}
+        </figure>
+      );
+    }
     return (
       <figure key={i} className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
         {stars > 0 ? (
@@ -1113,7 +1149,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           <Quote className="mb-3 h-6 w-6 text-primary/60" aria-hidden />
         )}
         <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="flex-1 whitespace-pre-line text-base leading-relaxed text-foreground" placeholder="La opinión del cliente" />
-        {(it.author || it.role || editing) && (
+        {(hasAuthor || editing) && (
           <figcaption className="mt-5 flex items-center gap-3 border-t border-border pt-4 text-sm">
             {it.photoUrl && <img src={it.photoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
             <span>
@@ -1125,15 +1161,31 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       </figure>
     );
   });
+  const hasHeader = !!(d.eyebrow || d.title || d.subtitle || ed);
+  const grid = cardGridClasses(n, 3);
   return (
-    <section className="container py-10 md:py-14">
-      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título" />
+    <section className={cn("container", editorial ? "py-12 md:py-16" : "py-10 md:py-14")}>
+      {hasHeader && (
+        <div className={cn("mx-auto max-w-3xl text-center", editorial ? "mb-10 md:mb-12" : "mb-8")}>
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className="mb-3 text-sm font-semibold uppercase tracking-[0.16em] text-primary" placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "block")} placeholder="Título" />
+          <Txt k="subtitle" value={d.subtitle} as="p" multiline className={cn("mx-auto mt-4 max-w-2xl text-muted-foreground", editorial ? "text-lg italic leading-relaxed" : "text-base")} placeholder="Subtítulo (opcional)" />
+        </div>
+      )}
       {d.layout === "carousel" ? (
         <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"}>
           {cards}
         </Carousel>
+      ) : editorial ? (
+        <ul className={cn(grid.wrap, "list-none p-0")} data-layout="editorial">
+          {cards.map((c, i) => (
+            <li key={i} className={cn(grid.item, "flex")}>
+              {c}
+            </li>
+          ))}
+        </ul>
       ) : (
-        <div className={cn("grid gap-5", d.items.length > 1 && "md:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3")}>{cards}</div>
+        <div className={cn("grid gap-5", n > 1 && "md:grid-cols-2", n > 2 && "lg:grid-cols-3")}>{cards}</div>
       )}
     </section>
   );
@@ -1482,9 +1534,9 @@ const MARGIN_BOTTOM: Record<BlockStyle["marginBottom"], string> = { "0": "", s: 
 // Tipografía: se aplica a los títulos y textos de dentro del bloque (los mismos módulos, sin versiones aparte)
 const HEADING_FONT: Record<BlockStyle["headingFont"], string> = {
   auto: "",
-  display: "[&_:is(h1,h2,h3,h4)]:[font-family:Montserrat,system-ui,sans-serif]",
-  sans: "[&_:is(h1,h2,h3,h4)]:[font-family:Inter,system-ui,sans-serif]",
-  serif: "[&_:is(h1,h2,h3,h4)]:[font-family:'Playfair_Display',Georgia,serif]",
+  display: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:Montserrat,system-ui,sans-serif]",
+  sans: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:Inter,system-ui,sans-serif]",
+  serif: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:'Playfair_Display',Georgia,serif]",
 };
 const TEXT_FONT: Record<BlockStyle["textFont"], string> = {
   auto: "",
