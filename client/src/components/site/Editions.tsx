@@ -1,8 +1,8 @@
 /**
  * Convocatorias en la web pública (E-4): lista de próximas fechas de los productos REALES de la tienda (nada se copia),
- * con su estado (plazas abiertas, lista de espera, completa, cerrada) y el botón «Solicitar plaza», que abre el
- * formulario de solicitud (entra en el CRM; no hay compra ni cobro). Lo usan la ficha de producto y el bloque Studio
- * «Próximas fechas».
+ * con su estado (plazas abiertas, por solicitud, fechas por confirmar, lista de espera, completa, cerrada) y el botón
+ * de solicitud, que abre el formulario (entra en el CRM; no hay compra ni cobro). Lo usan la ficha de producto y el
+ * bloque Studio «Próximas fechas», que además puede pintarse como fichas editoriales con la fotografía del producto.
  */
 import { useState } from "react";
 import { CalendarDays, Clock, Layers, MapPin, Users } from "lucide-react";
@@ -11,12 +11,14 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ProductRequestDialog, type ProductRequestTarget } from "@/components/site/ProductRequestForm";
 import { SmartLink } from "@/components/site/SmartLink";
-import { canRequestSeat, formatEditionDates, type PublicEditionState } from "@shared/editions";
+import { canRequestSeat, type EditionDatePrecision, type PublicEditionState } from "@shared/editions";
+import { editionBadgeKind, editionBadgeText, editionCtaText, editionDateLine, stripCategory, type EditionBadgeKind } from "@shared/editionCard";
 import { formatEuros, productPath } from "@shared/storefront";
 import type { PublicEditionSession } from "@shared/editionSessions";
 import { editionSubtitle, eventDurationText, sessionsSummary, startsAtHasTime } from "@shared/editionSummary";
+import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { cardGridClasses } from "@shared/cardGrid";
-import { editionModeText, editionStateText, fillUiText, siteUiText, type SiteUiText } from "@shared/siteUiText";
+import { editionModeText, fillUiText, siteUiText, type SiteUiText } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 
 export interface PublicEditionItem {
@@ -24,6 +26,7 @@ export interface PublicEditionItem {
   experienceId: number;
   productTitle: string;
   productSlug: string;
+  productImage?: string | null;
   label: string;
   startsAt: number;
   endsAt: number | null;
@@ -39,27 +42,33 @@ export interface PublicEditionItem {
   /** Categoría del producto (antetítulo de la tarjeta), traducida al idioma de la página si hay traducción validada */
   categoryId?: number | null;
   categoryName?: string | null;
+  /** Cómo se presentan las fechas (ausente en respuestas anteriores = confirmadas) */
+  datePrecision?: EditionDatePrecision;
+  /** Modo comercial y botón del producto (deciden la insignia y el texto del botón) */
+  offerMode?: string | null;
+  requestCtaLabel?: string | null;
+  /** Resumen del producto para las fichas editoriales (en el idioma de la página; null si no hay traducción) */
+  productShortDescription?: string | null;
+  productDescription?: string | null;
 }
 
-const STATE_STYLE: Record<PublicEditionState, string> = {
+/** Presentación de la lista: tarjetas sencillas (ficha de producto, bloque clásico) o fichas editoriales con fotografía. */
+export type EditionsLayout = "classic" | "editorial";
+
+const BADGE_STYLE: Record<EditionBadgeKind, string> = {
   open: "bg-primary/10 text-primary",
+  by_request: "bg-primary/10 text-primary",
+  dates_tbc: "border border-border bg-muted text-muted-foreground",
+  coming_soon: "border border-border bg-muted text-muted-foreground",
   waitlist: "bg-secondary text-secondary-foreground",
   full: "bg-secondary text-secondary-foreground",
   closed: "bg-muted text-muted-foreground",
 };
 
-function ctaLabel(t: SiteUiText, s: PublicEditionState): string {
-  return s === "open" ? t.requestSeat : s === "closed" ? t.editionClosed : t.joinWaitlist;
-}
-
-/**
- * Tarjeta comercial de una convocatoria: categoría (o modalidad) como antetítulo, el producto como título, la etiqueta
- * de la convocatoria sin sus fechas como subtítulo, UNA línea de fechas, UNA línea de resumen de sesiones (nunca una
- * hora inventada), lugar y plazas, y un pie con precio, botón de solicitud y enlace a la ficha. La nota de horario solo
- * se pinta cuando no hay sesiones (con sesiones repetiría las fechas). `className`: la medida dentro de la rejilla.
- */
-function EditionCard({ e, onRequest, t, locale, detailHref, showProduct, preview, className }: { e: PublicEditionItem; onRequest: (e: PublicEditionItem) => void; t: SiteUiText; locale: string; detailHref: string; showProduct: boolean; preview?: boolean; className?: string }) {
+/** Lo que una tarjeta enseña de una convocatoria, calculado una vez (sin inventar nada: todo sale de los datos). */
+function useCardFacts(e: PublicEditionItem, t: SiteUiText, locale: string, showProduct: boolean) {
   const sessions = e.sessions ?? [];
+  const precision: EditionDatePrecision = e.datePrecision ?? "exact";
   const seats = e.state === "open" && e.seatsLeft != null ? (e.seatsLeft === 1 ? t.oneSeatLeft : fillUiText(t.seatsLeft, { n: e.seatsLeft })) : null;
   // En la propia ficha del producto (showProduct=false) el título es la convocatoria y no hay enlace «ver detalles»
   const subtitleRaw = editionSubtitle(e.label, e.productTitle);
@@ -67,31 +76,50 @@ function EditionCard({ e, onRequest, t, locale, detailHref, showProduct, preview
   const subtitle = showProduct ? subtitleRaw : null;
   const summary = sessions.length ? sessionsSummary(sessions, { locale, t }) : null;
   const summaryLine = summary ? [summary.count, summary.weekday, summary.time, summary.duration].filter((x): x is string => !!x).join(" · ") : null;
-  const duration = sessions.length ? null : eventDurationText(e.startsAt, e.endsAt, e.timezone, t);
+  // La duración en días solo tiene sentido con fechas confirmadas y sin sesiones
+  const duration = sessions.length || precision !== "exact" ? null : eventDurationText(e.startsAt, e.endsAt, e.timezone, t);
   // Con sesiones la hora va en el resumen; sin ellas, solo si el inicio tiene hora real (a medianoche no se pinta «00:00 h»)
-  const dates = formatEditionDates(e.startsAt, e.endsAt, e.timezone, !sessions.length && startsAtHasTime(e.startsAt, e.timezone), locale);
+  const dates = editionDateLine(t, { startsAt: e.startsAt, endsAt: e.endsAt, timezone: e.timezone, datePrecision: precision }, { locale, withTime: !sessions.length && precision === "exact" && startsAtHasTime(e.startsAt, e.timezone) });
+  const badge = editionBadgeKind({ state: e.state, datePrecision: precision, offerMode: e.offerMode, seatsLeft: e.seatsLeft });
+  const cta = editionCtaText(t, { state: e.state, offerMode: e.offerMode, requestCtaLabel: e.requestCtaLabel });
+  // «Online · Online (Zoom)» no: si el lugar ya empieza por la modalidad, basta el lugar
+  const modeText = editionModeText(t, e.mode);
+  const place = !e.locationNote ? modeText : e.locationNote.toLowerCase().startsWith(modeText.toLowerCase()) ? e.locationNote : `${modeText} · ${e.locationNote}`;
+  return { sessions, seats, title, subtitle, summaryLine, duration, dates, badge, cta, place };
+}
+
+type CardProps = { e: PublicEditionItem; onRequest: (e: PublicEditionItem, cta: string) => void; t: SiteUiText; locale: string; detailHref: string; showProduct: boolean; preview?: boolean; className?: string };
+
+/**
+ * Tarjeta sencilla (ficha de producto y bloque clásico): categoría (o modalidad) como antetítulo, el producto como
+ * título, la etiqueta de la convocatoria sin sus fechas como subtítulo, UNA línea de fechas, UNA línea de resumen de
+ * sesiones (nunca una hora inventada), lugar y plazas, y un pie con precio, botón de solicitud y enlace a la ficha.
+ * La nota de horario solo se pinta cuando no hay sesiones (con sesiones repetiría las fechas).
+ */
+function EditionCard({ e, onRequest, t, locale, detailHref, showProduct, preview, className }: CardProps) {
+  const f = useCardFacts(e, t, locale, showProduct);
   return (
     <li className={cn("flex flex-col rounded-2xl border border-border/50 bg-card p-6 text-card-foreground shadow-sm", className)} data-testid="fecha-convocatoria">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">{e.categoryName || editionModeText(t, e.mode)}</p>
-          <h3 className="mt-1 break-words font-heading text-xl font-semibold leading-snug">{title}</h3>
-          {subtitle && <p className="mt-0.5 break-words text-sm font-medium text-foreground/80">{subtitle}</p>}
+          <h3 className="mt-1 break-words font-heading text-xl font-semibold leading-snug">{f.title}</h3>
+          {f.subtitle && <p className="mt-0.5 break-words text-sm font-medium text-foreground/80">{f.subtitle}</p>}
         </div>
-        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", STATE_STYLE[e.state])} data-testid="estado-convocatoria">{editionStateText(t, e.state)}</span>
+        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", BADGE_STYLE[f.badge])} data-testid="estado-convocatoria" data-kind={f.badge}>{editionBadgeText(t, f.badge)}</span>
       </div>
       <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-        <li className="flex items-start gap-2"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="first-letter:uppercase">{dates}</span></li>
-        {summaryLine && (
+        <li className="flex items-start gap-2"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className={cn("first-letter:uppercase", f.dates.tentative && "italic")} data-testid="fechas-convocatoria">{f.dates.text}</span></li>
+        {f.summaryLine && (
           <li className="flex items-start gap-2" data-testid="sesiones-convocatoria">
             <Layers className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="break-words">{summaryLine}</span>
+            <span className="break-words">{f.summaryLine}</span>
           </li>
         )}
-        {duration && <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{duration}</span></li>}
-        {!sessions.length && e.scheduleNote && <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="line-clamp-3 whitespace-pre-line break-words">{e.scheduleNote}</span></li>}
-        <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{editionModeText(t, e.mode)}{e.locationNote ? ` · ${e.locationNote}` : ""}</span></li>
-        {seats && <li className="flex items-start gap-2"><Users className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{seats}</span></li>}
+        {f.duration && <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{f.duration}</span></li>}
+        {!f.sessions.length && e.scheduleNote && <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="line-clamp-3 whitespace-pre-line break-words">{e.scheduleNote}</span></li>}
+        <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{f.place}</span></li>
+        {f.seats && <li className="flex items-start gap-2"><Users className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{f.seats}</span></li>}
       </ul>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-4">
         <div className="min-w-0">
@@ -102,9 +130,85 @@ function EditionCard({ e, onRequest, t, locale, detailHref, showProduct, preview
             </SmartLink>
           )}
         </div>
-        <Button size="sm" className="shrink-0" disabled={!canRequestSeat(e.state)} variant={e.state === "open" ? "default" : "outline"} onClick={() => onRequest(e)} data-testid="solicitar-plaza">
-          {ctaLabel(t, e.state)}
+        <Button size="sm" className="shrink-0" disabled={!canRequestSeat(e.state)} variant={e.state === "open" ? "default" : "outline"} onClick={() => onRequest(e, f.cta)} data-testid="solicitar-plaza">
+          {f.cta}
         </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Fondo corporativo elegante cuando el producto no tiene fotografía (o no carga): degradado con los colores de la marca. */
+function BrandFallback() {
+  return (
+    <div className="absolute inset-0 bg-gradient-to-br from-primary/30 via-secondary to-primary/70" aria-hidden="true">
+      <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full border border-primary-foreground/20" />
+      <div className="absolute -bottom-14 -left-6 h-56 w-56 rounded-full border border-primary-foreground/15" />
+    </div>
+  );
+}
+
+/**
+ * Ficha editorial (bloque «Próximas fechas» con presentación «Fichas con fotografía y resumen»): fotografía del
+ * producto en proporción 4:3 (o fondo corporativo), categoría e insignia, título serif protagonista, fechas destacadas
+ * según su precisión, duración o sesiones, modalidad y lugar, un resumen breve del producto y el pie con el enlace a la
+ * ficha y el botón que corresponde al modo comercial del producto. La altura la marca la fila; el botón va al pie.
+ */
+function EditorialCard({ e, onRequest, t, locale, detailHref, showProduct, preview, className }: CardProps) {
+  const f = useCardFacts(e, t, locale, showProduct);
+  const [broken, setBroken] = useState(false);
+  const img = !broken && e.productImage ? e.productImage : null;
+  const excerpt = productCardExcerpt(e.productShortDescription, e.productDescription);
+  // La línea previa del resumen no repite la categoría (ya es el antetítulo): «Quantum Healer Training · nivel 2.» → «Nivel 2»
+  const kicker = stripCategory(excerpt.kicker, e.categoryName);
+  // La nota de horario solo cuando no hay resumen (con resumen suele repetirlo); las fechas tentativas ya lo dicen en su línea
+  const note = !f.sessions.length && !excerpt.body && e.scheduleNote ? e.scheduleNote : null;
+  return (
+    <li className={cn("group flex flex-col overflow-hidden rounded-3xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow duration-300 hover:shadow-md", className)} data-testid="fecha-convocatoria" data-layout="editorial">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+        {img ? (
+          <img src={img} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" onError={() => setBroken(true)} />
+        ) : (
+          <BrandFallback />
+        )}
+      </div>
+      <div className="flex flex-1 flex-col p-6">
+        <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 text-xs font-semibold uppercase tracking-widest text-primary">{e.categoryName || editionModeText(t, e.mode)}</p>
+          <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", BADGE_STYLE[f.badge])} data-testid="estado-convocatoria" data-kind={f.badge}>{editionBadgeText(t, f.badge)}</span>
+        </div>
+        <h3 className="mt-2 break-words font-heading text-2xl font-semibold leading-tight">{f.title}</h3>
+        {f.subtitle && <p className="mt-1 break-words text-sm font-medium text-foreground/75">{f.subtitle}</p>}
+        <p className={cn("mt-4 flex items-start gap-2 text-sm font-semibold text-foreground", f.dates.tentative && "font-medium italic text-foreground/85")}>
+          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="first-letter:uppercase" data-testid="fechas-convocatoria">{f.dates.text}</span>
+        </p>
+        <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
+          {f.summaryLine && <li className="flex items-start gap-2" data-testid="sesiones-convocatoria"><Layers className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="break-words">{f.summaryLine}</span></li>}
+          {f.duration && <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{f.duration}</span></li>}
+          <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="break-words">{f.place}</span></li>
+          {f.seats && <li className="flex items-start gap-2"><Users className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{f.seats}</span></li>}
+        </ul>
+        {(kicker || excerpt.body) && (
+          <div className="mt-4 border-t border-border/60 pt-4" data-testid="resumen-convocatoria">
+            {kicker && <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{kicker}</p>}
+            {excerpt.body && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{excerpt.body}</p>}
+          </div>
+        )}
+        {note && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{note}</p>}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-5">
+          <div className="min-w-0">
+            {e.price != null && <p className="text-lg font-semibold leading-tight">{formatEuros(e.price)}</p>}
+            {showProduct && (
+              <SmartLink href={detailHref} preview={preview} className="text-sm text-primary underline-offset-4 hover:underline">
+                {t.viewDetails}
+              </SmartLink>
+            )}
+          </div>
+          <Button size="sm" className="shrink-0" disabled={!canRequestSeat(e.state)} variant={e.state === "open" ? "default" : "outline"} onClick={() => onRequest(e, f.cta)} data-testid="solicitar-plaza">
+            {f.cta}
+          </Button>
+        </div>
       </div>
     </li>
   );
@@ -121,6 +225,7 @@ export function EditionsList({
   editing = false,
   preview,
   columns = 3,
+  layout = "classic",
 }: {
   experienceId?: number;
   productSlug?: string;
@@ -131,6 +236,7 @@ export function EditionsList({
   editing?: boolean;
   preview?: boolean;
   columns?: 2 | 3;
+  layout?: EditionsLayout;
 }) {
   // Textos fijos y convocatorias en el idioma de la página (solo traducciones validadas; sin idioma adicional, como siempre)
   const site = useSiteLocale();
@@ -143,13 +249,15 @@ export function EditionsList({
     if (emptyText) return <p className="rounded-2xl border border-dashed border-border bg-muted/40 px-6 py-8 text-center text-muted-foreground">{emptyText}</p>;
     return editing ? <p className="rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">Aquí aparecerán las próximas convocatorias de tus productos. Ahora mismo no hay ninguna abierta o con fecha futura.</p> : null;
   }
-  // Rejilla dinámica: una convocatoria centrada, dos en un contenedor acotado, tres a todo el ancho (ver shared/cardGrid)
+  // Rejilla dinámica: una convocatoria centrada, dos en un contenedor acotado, tres a todo el ancho y la última fila
+  // (p. ej. dos de cinco) centrada (ver shared/cardGrid)
   const grid = cardGridClasses(items.length, columns === 3 ? 3 : 2);
+  const Card = layout === "editorial" ? EditorialCard : EditionCard;
   return (
     <>
       <ul className={grid.wrap}>
         {items.map((e) => (
-          <EditionCard
+          <Card
             key={e.id}
             e={e}
             className={grid.item}
@@ -158,7 +266,7 @@ export function EditionsList({
             locale={site.locale}
             preview={preview}
             detailHref={site.prefix ? `/${site.prefix}${productPath(e.productSlug)}` : productPath(e.productSlug)}
-            onRequest={(x) => setTarget({ t: { productId: x.experienceId, productTitle: x.productTitle, editionId: x.id, editionLabel: x.label, withSeats: true, submitLabel: x.state === "open" ? t.requestSeat : t.joinWaitlist }, open: true })}
+            onRequest={(x, cta) => setTarget({ t: { productId: x.experienceId, productTitle: x.productTitle, editionId: x.id, editionLabel: x.label, withSeats: true, submitLabel: cta }, open: true })}
           />
         ))}
       </ul>

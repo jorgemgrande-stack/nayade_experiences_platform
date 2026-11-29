@@ -28,6 +28,19 @@ export const EDITION_STATUS_HELP: Record<EditionStatus, string> = {
   cancelled: "No se muestra en la web. Tus inscripciones se conservan para que puedas avisar a las personas.",
 };
 export const EDITION_MODE_LABELS: Record<EditionMode, string> = { online: "Online", presencial: "Presencial", hibrido: "Mixta (presencial y online)" };
+
+/**
+ * Precisión de las fechas de una convocatoria (cómo las presenta la web; las fechas guardadas no cambian):
+ * `exact` fechas confirmadas; `period` periodo orientativo (solo meses, «fechas por confirmar»); `tba` sin fechas
+ * definitivas («próximas fechas por anunciar», el inicio solo ordena).
+ */
+export const EDITION_DATE_PRECISIONS = ["exact", "period", "tba"] as const;
+export type EditionDatePrecision = (typeof EDITION_DATE_PRECISIONS)[number];
+export const DEFAULT_DATE_PRECISION: EditionDatePrecision = "exact";
+/** Valor desconocido o ausente (fila anterior a la migración 0100) = fechas confirmadas. */
+export function datePrecisionOf(v: unknown): EditionDatePrecision {
+  return v === "period" || v === "tba" ? v : "exact";
+}
 export const ENROLLMENT_STATUS_LABELS: Record<EnrollmentStatus, string> = {
   solicitada: "Solicitada",
   confirmada: "Confirmada",
@@ -156,6 +169,28 @@ export function formatEditionDates(startsAt: number, endsAt: number | null | und
   return withTime ? `${base}, ${time(startsAt)} h` : base;
 }
 
+/**
+ * Periodo orientativo, solo con meses: «abril – septiembre de 2027», «octubre de 2027», «noviembre de 2026 – enero de
+ * 2027» (alemán: «April – September 2027»). Para convocatorias con precisión `period`: nunca enseña el día.
+ */
+export function formatEditionPeriod(startsAt: number, endsAt: number | null | undefined, tz: string, locale = "es-ES"): string {
+  const zone = isValidTimeZone(tz) ? tz : "Europe/Madrid";
+  let intl = "es-ES";
+  try {
+    intl = Intl.DateTimeFormat.supportedLocalesOf([locale]).length ? locale : "es-ES";
+  } catch {
+    intl = "es-ES";
+  }
+  const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intl, { timeZone: zone, ...o }).format(new Date(ms));
+  const monthYear: Intl.DateTimeFormatOptions = { month: "long", year: "numeric" };
+  const s = partsInZone(startsAt, zone);
+  if (endsAt == null) return fmt(startsAt, monthYear);
+  const e = partsInZone(endsAt, zone);
+  if (s.y === e.y && s.mo === e.mo) return fmt(startsAt, monthYear);
+  if (s.y === e.y) return `${fmt(startsAt, { month: "long" })} – ${fmt(endsAt, monthYear)}`;
+  return `${fmt(startsAt, monthYear)} – ${fmt(endsAt, monthYear)}`;
+}
+
 // ─── Validación (panel y servidor) ───────────────────────────────────────────
 
 export interface EditionForm {
@@ -173,6 +208,8 @@ export interface EditionForm {
   status: EditionStatus;
   /** null = el precio del producto */
   priceOverride: number | null;
+  /** Cómo presenta la web las fechas (ausente = confirmadas, para formularios anteriores) */
+  datePrecision?: EditionDatePrecision;
 }
 
 /** Errores por campo (texto para la persona); vacío = válido. */
@@ -192,6 +229,7 @@ export function validateEditionForm(f: EditionForm): Partial<Record<keyof Editio
   if (f.locationNote.length > EDITION_LIMITS.location) out.locationNote = `El lugar no puede superar los ${EDITION_LIMITS.location} caracteres.`;
   if (f.capacity !== null && (!Number.isInteger(f.capacity) || f.capacity < 1 || f.capacity > EDITION_LIMITS.capacity)) out.capacity = "Las plazas deben ser un número entero mayor que 0 (o déjalo vacío si no hay límite).";
   if (f.priceOverride !== null && (!Number.isFinite(f.priceOverride) || f.priceOverride < 0)) out.priceOverride = "El precio debe ser un número igual o mayor que 0.";
+  if (f.datePrecision !== undefined && !EDITION_DATE_PRECISIONS.includes(f.datePrecision)) out.datePrecision = "La precisión de las fechas no es válida.";
   return out;
 }
 

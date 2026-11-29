@@ -25,6 +25,7 @@ import { LOCALE_META, type Translate } from "@shared/i18n/core";
 import { TONE_BADGE } from "@/lib/panelTones";
 import {
   EDITION_LIMITS,
+  EDITION_DATE_PRECISIONS,
   EDITION_MODES,
   EDITION_STATUSES,
   formatEditionDates,
@@ -32,6 +33,7 @@ import {
   utcMsToLocal,
   validateEditionForm,
   type EditionForm,
+  type EditionDatePrecision,
   type EditionMode,
   type EditionStatus,
   type EnrollmentStatus,
@@ -120,6 +122,7 @@ interface EditionItem {
   showAvailability: boolean;
   status: EditionStatus;
   priceOverride: number | null;
+  datePrecision?: EditionDatePrecision;
   counts: Record<EnrollmentStatus, number>;
   /** Sesiones no canceladas (0 = sin sesiones: las fechas son las de la convocatoria) */
   sessionCount?: number;
@@ -137,6 +140,7 @@ const emptyForm = (): EditionForm => ({
   showAvailability: false,
   status: "draft",
   priceOverride: null,
+  datePrecision: "exact",
 });
 
 const fromEdition = (e: EditionItem): EditionForm => ({
@@ -151,6 +155,7 @@ const fromEdition = (e: EditionItem): EditionForm => ({
   showAvailability: e.showAvailability,
   status: e.status,
   priceOverride: e.priceOverride,
+  datePrecision: e.datePrecision ?? "exact",
 });
 
 const seatsText = (t: Translate, e: Pick<EditionItem, "capacity" | "reserved">) => (e.capacity == null ? t("productsEditions.seats.unlimited", { reserved: e.reserved }) : t("productsEditions.seats.limited", { reserved: e.reserved, capacity: e.capacity }));
@@ -358,6 +363,14 @@ function EditionFormDialog({ experienceId, state, onClose, onSaved }: { experien
                 <SelectContent>{EDITION_MODES.map((m) => <SelectItem key={m} value={m}>{modeText(t, m, "label")}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+          </div>
+          <div>
+            <Label htmlFor="ed-precision">{t("productsEditions.form.datePrecision")}</Label>
+            <Select value={form.datePrecision ?? "exact"} onValueChange={(v) => set("datePrecision", v as EditionDatePrecision)}>
+              <SelectTrigger id="ed-precision" className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>{EDITION_DATE_PRECISIONS.map((p) => <SelectItem key={p} value={p}>{t(`productsEditions.datePrecision.${p}.label`)}</SelectItem>)}</SelectContent>
+            </Select>
+            <p className="mt-1 text-xs text-muted-foreground">{t(`productsEditions.datePrecision.${form.datePrecision ?? "exact"}.help`)}</p>
           </div>
           <div>
             <Label htmlFor="ed-schedule">{t("productsEditions.form.schedule")}</Label>
