@@ -353,6 +353,7 @@ export default function MenusManager() {
                   )}
                   <Switch
                     checked={root.isActive}
+                    aria-label={`${tx("Activo")}: ${root.label}`}
                     onCheckedChange={(v) => update(root.id, { isActive: v })}
                     className="scale-75"
                   />
@@ -428,6 +429,7 @@ export default function MenusManager() {
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
                           <Switch
                             checked={child.isActive}
+                            aria-label={`${tx("Activo")}: ${child.label}`}
                             onCheckedChange={(v) => update(child.id, { isActive: v })}
                             className="scale-[0.6]"
                           />
