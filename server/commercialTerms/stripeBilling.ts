@@ -892,7 +892,7 @@ export class NegotiatedBillingService {
       if (created && collectedCents > 0) {
         // ¿Hubo antes algún cobro real? Entonces es recurrente; si no, es el primer cobro real (también tras una prueba)
         const before = (await this.d.store.invoices(row.id, 100).catch(() => [])).some((i) => i.stripeInvoiceId !== inv.id && i.status === "paid" && i.amountPaidCents > 0);
-        await this.notify({ kind: before ? "recurring_charge" : "first_charge", key: `invoice:${inv.id}`, subscriptionId: row.subscriptionId, at: this.now(), stripeStatus: sub.status, invoice: { id: inv.id, number: inv.number ?? null, subtotalCents: inv.subtotal, taxCents: inv.taxCents ?? null, totalCents: inv.total ?? null, amountPaidCents: collectedCents, currency: inv.currency } });
+        await this.notify({ kind: before ? "recurring_charge" : "first_charge", key: `invoice:${inv.id}`, subscriptionId: row.subscriptionId, at: this.now(), stripeStatus: sub.status, invoice: { id: inv.id, number: inv.number ?? null, subtotalCents: inv.subtotal, taxCents: inv.taxCents ?? null, totalCents: inv.total ?? null, amountPaidCents: collectedCents, currency: inv.currency, paidAt: typeof inv.paidAt === "number" ? inv.paidAt * 1000 : null } });
       }
       // La última factura de la suscripción manda (la del evento puede ser anterior)
       if (!out || inv.id === sub.latestInvoiceId) out = { created, invoiceId: inv.id, reason: inv.billingReason };
