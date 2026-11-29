@@ -2,6 +2,9 @@
 export default {
   title: "Moderación de Reseñas",
   subtitle: "Gestiona las opiniones de clientes del Hotel y el SPA",
+  subtitleHotel: "Gestiona las opiniones de clientes del Hotel",
+  subtitleSpa: "Gestiona las opiniones de clientes del SPA",
+  subtitleGeneric: "Gestiona las opiniones de tus clientes",
   refresh: "Actualizar",
   status: { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" },
   stats: { total: "Total", pending: "Pendientes", approved: "Aprobadas", rejected: "Rechazadas", average: "Media" },

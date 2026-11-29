@@ -4,6 +4,7 @@
  * Entidad principal: RESERVA (no actividad suelta, no presupuesto)
  */
 import { useState, useMemo } from "react";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { productEditionsHref } from "@shared/leadWebRequest";
@@ -663,6 +664,9 @@ export default function CalendarView() {
   const monthPax = monthActivities.reduce((s, e) => s + (e.numberOfPersons || 0), 0);
   const sinMonitorTotal = monthActivities.filter(e => !e.monitorId).length;
   const monthRestaurants = allEvents.filter(e => e.eventType === "restaurant").length;
+  // Sin Restaurant Net contratado (o sin reservas de restaurante), la tarjeta sectorial no se muestra
+  const sub = usePanelSubscription();
+  const showRestaurants = sub.can("restaurant-net") || monthRestaurants > 0;
   // Días del mes con algo programado (reservas o sesiones), para la agenda
   const agendaDays = grid.filter((d) => d.getMonth() === currentDate.getMonth() && ((eventsByDay[formatDate(d)] || []).length > 0 || (sessionsByDay[formatDate(d)] || []).length > 0));
 
@@ -682,11 +686,11 @@ export default function CalendarView() {
 
         {/* Resumen del mes */}
         {!isLoading && !isError && (
-          <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className={`mb-5 grid grid-cols-2 gap-3 ${showRestaurants ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
             <MetricCard tone="info" icon={<CalendarDays />} label={t("opsCalendar.month.reservations")} value={monthActivities.length} className="bg-gradient-to-br from-primary/5 to-card" />
             <MetricCard tone="brand" icon={<Users />} label={t("opsCalendar.paxTotal")} value={monthPax} className="bg-gradient-to-br from-primary/5 to-card" />
             <MetricCard tone={sinMonitorTotal > 0 ? "danger" : "success"} icon={sinMonitorTotal > 0 ? <AlertTriangle /> : <CheckCircle />} label={t("opsCalendar.noMonitor")} value={sinMonitorTotal} className="bg-gradient-to-br from-primary/5 to-card" />
-            <MetricCard tone="success" icon={<Utensils />} label={t("opsCalendar.month.restaurant")} value={monthRestaurants} className="bg-gradient-to-br from-primary/5 to-card" />
+            {showRestaurants && <MetricCard tone="success" icon={<Utensils />} label={t("opsCalendar.month.restaurant")} value={monthRestaurants} className="bg-gradient-to-br from-primary/5 to-card" />}
           </div>
         )}
 
