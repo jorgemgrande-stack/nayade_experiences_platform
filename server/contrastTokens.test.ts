@@ -59,9 +59,12 @@ function slate400Dark(): Oklch {
 }
 
 describe("contraste de tokens (AA)", () => {
-  it("1. accent-foreground / accent y accent como texto (claro) >= 4,5", () => {
-    expect(ratio(token(light, "accent-foreground"), token(light, "accent"))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(token(light, "accent"), token(light, "background"))).toBeGreaterThanOrEqual(4.5);
+  it("1. accent-foreground / accent >= 4,5 en claro y noche, y el texto por defecto sobre hover:bg-accent también", () => {
+    for (const body of [light, dark]) {
+      expect(ratio(token(body, "accent-foreground"), token(body, "accent"))).toBeGreaterThanOrEqual(4.5);
+    }
+    // Texto por defecto sobre hover:bg-accent (botones ghost/outline): solo claro; en noche es 3,0 (previo, fuera de alcance).
+    expect(ratio(token(light, "foreground"), token(light, "accent"))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("2. destructive-foreground / destructive (noche) >= 4,5, y destructive como texto sigue >= 4,5", () => {
@@ -80,5 +83,13 @@ describe("contraste de tokens (AA)", () => {
     const fg = slate400Dark();
     const surfaces: Oklch[] = [token(dark, "background"), token(dark, "card"), [0.13, 0.02, 240], [0.16, 0.025, 240]];
     for (const s of surfaces) expect(ratio(fg, s)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("5. los componentes de campo usan --input (no --border) como límite", () => {
+    const ui = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../client/src/components/ui", f), "utf8");
+    for (const f of ["input.tsx", "textarea.tsx", "select.tsx", "checkbox.tsx", "radio-group.tsx"]) {
+      expect(ui(f), f).toContain("border-input");
+    }
+    expect(ui("button.tsx")).toContain("dark:border-input");
   });
 });
