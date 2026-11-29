@@ -46,8 +46,17 @@ vi.mock("./_core/capabilities/access", () => ({
   }),
 }));
 vi.mock("./_core/expressAuth", () => ({ resolveSessionUser: async () => world.session }));
-vi.mock("./_core/files/service", async (orig) => ({ ...(await orig<typeof import("./_core/files/service")>()), objectStorageEnabled: () => true }));
 vi.mock("./learningMaterials", () => ({ stageFile: vi.fn(async () => ({ fileId: 1, duplicateOf: null })), previewFile: async () => null }));
+// Cuerpo de las subidas: dobles que cuentan llamadas, para probar que se ALCANZA (200) o NO (0 llamadas)
+const bodyCalls = { putFile: 0, db: 0 };
+vi.mock("./_core/files/service", async (orig) => ({
+  ...(await orig<typeof import("./_core/files/service")>()),
+  objectStorageEnabled: () => true,
+  fileService: () => ({ putFile: async () => { bodyCalls.putFile++; return { objectId: "o1", contentType: "application/pdf" }; }, meta: { usedBytes: async () => 0 } }),
+}));
+vi.mock("./_core/files/limits", async (orig) => ({ ...(await orig<typeof import("./_core/files/limits")>()), learningStorageLimit: async () => ({ limitGb: 25 }) as never }));
+vi.mock("./learningDb", async (orig) => ({ ...(await orig<typeof import("./learningDb")>()), attachResourceFile: vi.fn(async () => ({ resourceId: 1, duplicateOf: null })) }));
+vi.mock("./db", async (orig) => ({ ...(await orig<typeof import("./db")>()), getDb: async () => { bodyCalls.db++; return { execute: async () => [[{ kind: "pdf" }]] } as never; } }));
 
 import { authorizeLearningWrite, hasLearningManage, learningWriteMiddleware } from "./learningAccess";
 
@@ -57,6 +66,8 @@ beforeEach(() => {
   world.grants.clear();
   world.listFails = false;
   world.session = null;
+  bodyCalls.putFile = 0;
+  bodyCalls.db = 0;
 });
 afterEach(() => {
   delete process.env.TENANT_MODE;
@@ -79,13 +90,19 @@ describe("learning.manage: quién lo tiene", () => {
     world.rbac.set(3, { perms: ["settings.manage", "crm.view"], roleKeys: ["gestor"] });
     expect(await hasLearningManage({ id: 3, role: "agente" })).toBe(false);
   });
-  it("rol RBAC con learning.manage explícito: sí", async () => {
+  it("rol RBAC con learning.manage explícito: sí (LATENTE: hoy el permiso no está sembrado, solo alcanzable cuando se siembre)", async () => {
     world.rbac.set(4, { perms: ["learning.manage"], roleKeys: ["formacion"] });
     expect(await hasLearningManage({ id: 4, role: "agente" })).toBe(true);
   });
   it("admin heredado con un rol RBAC limitado asignado: no (manda RBAC, como en settings.manage)", async () => {
     world.rbac.set(5, { perms: ["crm.view"], roleKeys: ["solo-crm"] });
     expect(await hasLearningManage({ id: 5, role: "admin" })).toBe(false);
+  });
+  it("fallo transitorio de getUserRoles (devuelve [] sin error) con un rol limitado asignado: NO abre (falla cerrado)", async () => {
+    // permisos responden (rol «solo-crm», sin settings.manage) pero la lista de roles llega vacía, como cuando getUserRoles traga un error
+    expect(await hasLearningManage({ id: 8, role: "admin" }, { permissions: async () => ["crm.view"], roles: async () => [] })).toBe(false);
+    // el admin heredado sin roles RBAC (con settings.manage) sigue pudiendo
+    expect(await hasLearningManage({ id: 8, role: "admin" }, { permissions: async () => ["settings.manage"], roles: async () => [] })).toBe(true);
   });
   it("RBAC no disponible: respaldo heredado (admin sí; el resto no)", async () => {
     world.rbac.set(6, { perms: "throw", roleKeys: [] });
@@ -116,11 +133,6 @@ describe("licencia por capacidad en solo lectura", () => {
     world.grants.set("v2", [grant("v2", "active", now - 1000)]);
     expect((await inTenant("v1", () => authorizeLearningWrite(ADMIN))).allowed).toBe(false);
     expect((await inTenant("v2", () => authorizeLearningWrite(ADMIN))).allowed).toBe(false);
-  });
-  it("aislamiento: la solo lectura de una empresa no afecta a otra", async () => {
-    world.grants.set("a", [grant("a", "read_only")]);
-    expect((await inTenant("a", () => authorizeLearningWrite(ADMIN))).allowed).toBe(false);
-    expect((await inTenant("b", () => authorizeLearningWrite(ADMIN))).allowed).toBe(true);
   });
   it("registro caído: sin LEARNING_LICENSE_ENFORCED no cambia nada; con ella se cierra", async () => {
     world.listFails = true;
@@ -164,14 +176,18 @@ describe("router learning: TODAS las mutaciones de administración quedan proteg
     world.grants.set("con", [grant("con", "read_only")]);
     const caller: any = learningRouter.createCaller(ctxFor({ id: 1, role: "admin" }));
     const leaks: string[] = [];
+    bodyCalls.db = 0;
     await inTenant("con", async () => {
       for (const name of muts) {
         const fn = name.split(".").reduce((o: any, k) => o[k], caller);
         const err = await fn({}).then(() => null, (e: any) => e);
-        if (err?.code !== "FORBIDDEN") leaks.push(`${name}:${err?.code}`);
+        // FORBIDDEN POR LA GUARDA DE LICENCIA (su mensaje), no por otro motivo
+        if (err?.code !== "FORBIDDEN" || !String(err?.message).includes("solo lectura")) leaks.push(`${name}:${err?.code}:${String(err?.message).slice(0, 40)}`);
       }
     });
     expect(leaks).toEqual([]);
+    // y ningún cuerpo de mutación llegó a ejecutarse (ninguna toca la BD sin pasar antes por getDb)
+    expect(bodyCalls.db).toBe(0);
   });
   it("licencia activa: la guarda deja pasar (el error ya es de validación de entrada)", async () => {
     const { learningRouter } = await import("./routers/learning");
@@ -230,6 +246,7 @@ describe("REST: subidas de materiales", () => {
     const s = await serve();
     try {
       for (const p of paths) {
+        bodyCalls.putFile = 0;
         world.session = null;
         expect(await s.post(p, "act"), `anónimo ${p}`).toBe(401);
         for (const role of ["user", "readonly", "agente"]) {
@@ -237,15 +254,18 @@ describe("REST: subidas de materiales", () => {
           expect(await s.post(p, "act"), `${role} ${p}`).toBe(403);
         }
         world.session = { id: 1, role: "admin" };
-        expect(await s.post(p, "act"), `admin ${p}`).not.toBe(403);
+        expect(await s.post(p, "act"), `admin ${p}`).toBe(200);
+        expect(bodyCalls.putFile).toBeGreaterThan(0);
         world.rbac.set(5, { perms: ["crm.view"], roleKeys: ["solo-crm"] });
         world.session = { id: 5, role: "admin" };
         expect(await s.post(p, "act"), `admin limitado ${p}`).toBe(403);
         world.rbac.clear();
+        const before = bodyCalls.putFile;
         world.grants.set("con", [grant("con", "read_only")]);
         world.session = { id: 1, role: "admin" };
         expect(await s.post(p, "con"), `solo lectura ${p}`).toBe(403);
-        expect(await s.post(p, "otra"), `otra empresa ${p}`).not.toBe(403);
+        expect(bodyCalls.putFile, "la subida denegada no llegó a almacenar").toBe(before);
+        expect(await s.post(p, "otra"), `otra empresa ${p}`).toBe(200);
         world.grants.clear();
       }
     } finally {

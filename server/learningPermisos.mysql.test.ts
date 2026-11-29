@@ -73,7 +73,7 @@ describe.skipIf(!URL_)("Academy 2B: permisos de escritura en servidor (matriz de
     expect((await upload("")).status).toBe(401);
   });
 
-  it("rol heredado readonly: no administra ni escribe (ni siquiera un admin degradado a solo lectura)", async () => {
+  it("rol heredado readonly (un agente y el propio admin degradados): no administra, no escribe y no sube", async () => {
     const id = await ess.userId("a", "agente");
     await sql("UPDATE users SET role = 'readonly' WHERE id = ?", [id]);
     try {
@@ -83,6 +83,16 @@ describe.skipIf(!URL_)("Academy 2B: permisos de escritura en servidor (matriz de
     } finally {
       await sql("UPDATE users SET role = 'agente' WHERE id = ?", [id]);
     }
+    const admId = await ess.userId("a", "admin");
+    await sql("UPDATE users SET role = 'readonly' WHERE id = ?", [admId]);
+    try {
+      expect(errCode(await create(adm))).toBe("FORBIDDEN");
+      expect((await upload(adm)).status).toBe(403);
+      expect((await upload(adm, "a", `/api/learning/materials/${k.res}/stage`)).status).toBe(403);
+    } finally {
+      await sql("UPDATE users SET role = 'admin' WHERE id = ?", [admId]);
+    }
+    expect((await create(adm)).status).toBe(200); // restablecido
   });
 
   it("licencia por capacidad activa: el administrador escribe", async () => {
@@ -152,7 +162,7 @@ describe.skipIf(!URL_)("Academy 2B: permisos de escritura en servidor (matriz de
     expect(Number((await ess.sql("b", "SELECT COUNT(*) AS n FROM learning_courses WHERE title = 'Cruce'"))[0].n)).toBe(0);
   });
 
-  it("los alumnos de una empresa no acceden a las matrículas ajenas dentro de la misma empresa", async () => {
+  it("un usuario no matriculado de la misma empresa no recibe el recurso (matrícula ajena)", async () => {
     const other = await ess.call("a", "GET", `/api/learning/resource/${k.res}`, { cookie: agt });
     expect(other.status).toBe(403); // el agente no está matriculado: sin acceso al recurso
   });
