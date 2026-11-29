@@ -230,8 +230,8 @@ describe("d) alumno matriculado de una empresa que pierde la licencia (derechos 
   });
 });
 
-describe("e) caracterización: learning.manage está declarado pero NO se comprueba (estado actual, sin cambiarlo)", () => {
-  it("solo aparece en el manifiesto; ningún código de servidor ni compartido lo consulta", () => {
+describe("e) learning.manage: declarado en el manifiesto y comprobado SOLO en las operaciones de escritura (Fase 2B)", () => {
+  it("solo lo consultan el manifiesto y server/learningAccess.ts (más su mención en comentarios del router y de learningRoutes.ts)", () => {
     const hits: string[] = [];
     const walk = (dir: URL) => {
       for (const d of readdirSync(dir, { withFileTypes: true })) {
@@ -243,13 +243,13 @@ describe("e) caracterización: learning.manage está declarado pero NO se compru
     };
     walk(new URL("./", import.meta.url));
     walk(new URL("../shared/", import.meta.url));
-    expect(hits).toEqual(["builtin.ts"]);
+    expect(hits.sort()).toEqual(["builtin.ts", "learning.ts", "learningAccess.ts", "learningRoutes.ts"]);
   });
-  it("la administración de Learning (`adminProcedure`) se decide por «settings.manage» o rol admin, no por learning.manage", () => {
+  it("la entrada a la administración sigue siendo «settings.manage»; learning.manage y la licencia se añaden solo a las mutaciones", () => {
     const trpc = readFileSync(new URL("./_core/trpc.ts", import.meta.url), "utf8");
     const i = trpc.indexOf("export const adminProcedure");
     expect(trpc.slice(i, i + 700)).toContain('"settings.manage"');
     expect(routerSrc).toContain("adminProcedure");
-    expect(routerSrc).not.toContain("learning.manage");
+    expect(routerSrc).toContain("learningWriteMiddleware");
   });
 });
