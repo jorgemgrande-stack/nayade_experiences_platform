@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -340,6 +341,7 @@ export default function PricingRules() {
             </Button>
           ) : undefined}
         />
+        <CatalogNav active="pricing" />
         <details className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium text-foreground">{t("productsPricing.page.help")}</summary>
           <p className="mt-2 max-w-3xl text-muted-foreground">

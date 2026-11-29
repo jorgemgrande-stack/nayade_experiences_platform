@@ -46,12 +46,15 @@ describe("Catálogo: navegación del módulo C6", () => {
     expect(de.label).toBeTruthy();
   });
 
-  it("las pantallas sin tocar por C5 la incluyen con su pestaña activa", () => {
+  it("las siete pantallas la incluyen con su pestaña activa", () => {
     const want: Record<string, string> = {
       "client/src/pages/admin/products/ExperiencesManager.tsx": "products",
       "client/src/pages/admin/products/CategoriesManager.tsx": "categories",
       "client/src/pages/admin/products/LocationsManager.tsx": "locations",
       "client/src/pages/admin/products/Inventory.tsx": "inventory",
+      "client/src/pages/admin/products/VariantsManager.tsx": "variants",
+      "client/src/pages/admin/products/LegoPacksManager.tsx": "packs",
+      "client/src/pages/admin/products/PricingRules.tsx": "pricing",
     };
     for (const [file, id] of Object.entries(want)) expect(read(file)).toContain(`<CatalogNav active="${id}" />`);
   });
