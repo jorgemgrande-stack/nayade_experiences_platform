@@ -56,6 +56,11 @@ export default {
     closed: { label: "Geschlossen (sichtbar, keine Anfragen)", short: "Geschlossen", help: "Er erscheint auf deiner Website, nimmt aber keine Anfragen mehr an." },
     cancelled: { label: "Abgesagt (ausgeblendet)", short: "Abgesagt", help: "Er wird nicht auf der Website angezeigt. Deine Anmeldungen bleiben erhalten, damit du die Personen informieren kannst." },
   },
+  datePrecision: {
+    exact: { label: "Bestätigte Termine", help: "Die Website zeigt die tatsächlichen Start- und Enddaten." },
+    period: { label: "Ungefährer Zeitraum (Termine werden noch bestätigt)", help: "Die Website zeigt nur die Monate («April – September 2027 · Termine werden noch bestätigt»), ohne es als festen Termin darzustellen. Die Daten oben grenzen den Zeitraum ein." },
+    tba: { label: "Noch keine festen Termine (werden bekannt gegeben)", help: "Die Website zeigt «Nächste Termine werden noch bekannt gegeben». Das Startdatum dient nur der Sortierung und damit der Termin nicht abläuft." },
+  },
   mode: {
     online: { label: "Online", short: "Online" },
     presencial: { label: "Vor Ort", short: "Vor Ort" },
@@ -91,6 +96,7 @@ export default {
     fromSessions: "Dieser Termin hat Einheiten: Seine Daten werden automatisch aus der ersten und der letzten Einheit berechnet. Ändere sie unter „Einheiten“.",
     timezone: "Zeitzone der Daten",
     mode: "Form",
+    datePrecision: "Genauigkeit der Termine auf der Website",
     schedule: "Zeiten (Freitext, optional)",
     schedulePlaceholder: "Zum Beispiel: Dienstag und Donnerstag von 18:00 bis 20:00",
     place: "Ort oder Link (optional)",

@@ -11,6 +11,8 @@
  */
 import { isMultilingual, normalizeLocale } from "../shared/i18n";
 import { getI18nConfig, resolveProductLocale, type ContentTranslationRow, type I18nRepo } from "./i18nService";
+import { excerptOf, PUBLIC_DESCRIPTION_EXCERPT_MAX } from "../shared/productCardExcerpt";
+
 
 /** Idioma de la ficha que se devuelve a la web (para el aviso, `lang` y el selector de idioma). */
 export interface ProductI18nInfo {
@@ -130,6 +132,10 @@ export interface EditionLikeRow {
   /** Categoría del producto (opcional): su nombre también se traduce */
   categoryId?: number | null;
   categoryName?: string | null;
+  /** Textos del producto para la tarjeta (opcionales): botón de solicitud, resumen y extracto de la descripción */
+  requestCtaLabel?: string | null;
+  productShortDescription?: string | null;
+  productDescription?: string | null;
 }
 
 /**
@@ -162,6 +168,11 @@ export async function localizeEditions<T extends EditionLikeRow>(repo: I18nRepo,
       ...(p?.fields.title ? { productTitle: p.fields.title } : {}),
       ...(p?.slug ? { productSlug: p.slug } : {}),
       ...(categoryName ? { categoryName } : {}),
+      // Textos del producto para la tarjeta: el botón y el resumen traducidos si los hay; la descripción larga solo
+      // viaja traducida (sin traducción, null: la tarjeta no mezcla idiomas)
+      ...("requestCtaLabel" in e && p?.fields.requestCtaLabel ? { requestCtaLabel: p.fields.requestCtaLabel } : {}),
+      ...("productShortDescription" in e && p?.fields.shortDescription ? { productShortDescription: p.fields.shortDescription } : {}),
+      ...("productDescription" in e ? { productDescription: excerptOf(p?.fields.description || null, PUBLIC_DESCRIPTION_EXCERPT_MAX) } : {}),
     };
   });
 }

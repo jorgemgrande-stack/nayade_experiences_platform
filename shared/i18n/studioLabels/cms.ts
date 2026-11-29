@@ -311,4 +311,10 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "Enlace del botón principal": "Link des Hauptbuttons",
   "Si se rellena, aparece el botón 'Reservar Ahora'. Si se deja vacío, solo aparece 'Solicitar Presupuesto'.": "Wenn ausgefüllt, erscheint der Button 'Reservar Ahora'. Wenn leer, erscheint nur 'Solicitar Presupuesto'.",
   "Nuevo ítem...": "Neuer Eintrag...",
+  "Limpiar búsqueda": "Suche leeren",
+  "Cambiar a vista de lista": "Zur Listenansicht wechseln",
+  "Cambiar a vista de cuadrícula": "Zur Rasteransicht wechseln",
+  "Mover arriba": "Nach oben verschieben",
+  "Mover abajo": "Nach unten verschieben",
+  "Quitar imagen": "Bild entfernen",
 };

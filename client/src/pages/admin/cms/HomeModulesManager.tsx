@@ -135,6 +135,8 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   <div className="flex flex-col gap-1">
                     <button
                       onClick={() => moveUp(exp.id)}
+                      aria-label={tx("Mover arriba")}
+                      title={tx("Mover arriba")}
                       disabled={idx === 0}
                       className="w-6 h-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-border/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                     >
@@ -142,6 +144,8 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                     </button>
                     <button
                       onClick={() => moveDown(exp.id)}
+                      aria-label={tx("Mover abajo")}
+                      title={tx("Mover abajo")}
                       disabled={idx === selectedExperiences.length - 1}
                       className="w-6 h-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-border/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                     >
@@ -150,6 +154,8 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   </div>
                   <button
                     onClick={() => toggleExperience(exp.id)}
+                    aria-label={tx("Quitar")}
+                    title={tx("Quitar")}
                     className="w-7 h-7 bg-danger/10 border border-danger/30 rounded-md flex items-center justify-center text-danger hover:bg-danger/20 transition-colors shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
