@@ -19,6 +19,14 @@ export default {
   publish: "Veröffentlichen",
   confirmDelete: "Dieses Lego Pack löschen?",
   lineCount: "{n, plural, one {# Position} other {# Positionen}}",
+  page: {
+    summary: "Pakete aus mehreren Produkten oder Leistungen mit Rabatt, die als ein Angebot verkauft werden.",
+    help: "So funktionieren Lego Packs",
+    helpText: "Ein Lego Pack besteht aus Positionen: jede ist ein Produkt oder eine Leistung mit Menge und Rabatt. Speichern Sie das Pack, fügen Sie die Positionen im Tab «Positionen» hinzu und veröffentlichen Sie es, wenn es fertig ist. Optionale Positionen wählt der Kunde.",
+    more: "Weitere Aktionen für Pack {title}",
+    lineMore: "Weitere Aktionen für Position {name}",
+    menuDelete: "Löschen",
+  },
   filter: { all: "Alle", day: "Tag", school: "Schule", company: "Unternehmen", hotel: "Hotel" },
   empty: { title: "Es gibt noch keine Lego Packs", text: "Lege dein erstes Lego Pack an, um individuelle Erlebnisse zusammenzustellen." },
   toast: {
