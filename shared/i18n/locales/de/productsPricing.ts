@@ -38,6 +38,15 @@ export default {
     to: "bis {date}",
     combinable: "Kumulierbar",
   },
+  page: {
+    summary: "Automatische Rabatte und Aufschläge nach Produkt, Kanal und Datum, mit Preistest.",
+    help: "Wie es funktioniert",
+    edit: "Bearbeiten",
+    more: "Weitere Aktionen für Regel {name}",
+    menuUp: "Priorität erhöhen",
+    menuDown: "Priorität verringern",
+    menuRemove: "Löschen",
+  },
   action: {
     deactivate: "Regel {name} deaktivieren",
     activate: "Regel {name} aktivieren",
