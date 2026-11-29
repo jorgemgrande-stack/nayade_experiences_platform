@@ -317,4 +317,5 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "Mover arriba": "Nach oben verschieben",
   "Mover abajo": "Nach unten verschieben",
   "Quitar imagen": "Bild entfernen",
+  "por-ejemplo-servicios": "zum-beispiel-leistungen",
 };

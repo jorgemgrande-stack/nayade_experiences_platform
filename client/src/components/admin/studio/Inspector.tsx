@@ -955,7 +955,7 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
                 id={anchorId}
                 value={anchor}
                 maxLength={40}
-                placeholder="por-ejemplo-servicios"
+                placeholder={tx("por-ejemplo-servicios")}
                 aria-invalid={!!anchorError}
                 onChange={(e) => {
                   const v = e.target.value.toLowerCase().replace(/\s+/g, "-");
