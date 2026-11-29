@@ -8,6 +8,7 @@
  */
 import { useEffect } from "react";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { useContentDocumentLang } from "@/lib/documentLang";
 import { useStorefront } from "@/components/StorefrontRoute";
 import type { ComponentType, ReactNode } from "react";
 import { Link, Redirect, useLocation } from "wouter";
@@ -355,15 +356,8 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   const i18n = data && "i18n" in data ? data.i18n : null;
   usePageTitle(slug === HOME_PAGE_SLUG ? null : data?.metaTitle || data?.title);
   useMetaDescription(data?.metaDescription);
-  // Idioma del documento (accesibilidad y buscadores); sin multidioma no se toca
-  useEffect(() => {
-    if (!i18n) return;
-    const prev = document.documentElement.lang;
-    document.documentElement.lang = i18n.htmlLang;
-    return () => {
-      document.documentElement.lang = prev;
-    };
-  }, [i18n]);
+  // Idioma real del contenido mostrado (en el respaldo es el principal, no el de la URL); el de la URL lo fija SiteDocumentLang
+  useContentDocumentLang(i18n?.htmlLang);
   if (q.isLoading) {
     return (
       <PublicLayout>
