@@ -8,6 +8,8 @@
  */
 import type { UsageStore } from "./types";
 
+const ACADEMY_DELIVERY = "academy.delivery.bytes";
+
 export type MetricKind = "measured" | "calculated" | "estimated" | "unavailable";
 
 export interface MetricDef {
@@ -40,6 +42,11 @@ export const METRIC_CATALOG: MetricDef[] = [
   { id: "storage.total.bytes", label: "Almacenamiento ocupado", unit: "bytes", kind: "calculated", source: "Base de la empresa: suma de los ficheros vigentes (stored_objects; sin exportaciones de datos), en el momento", group: "almacenamiento" },
   { id: "email.delivered.30d", label: "Correos entregados (30 días)", unit: "count", kind: "calculated", source: "Bandeja de salida de la empresa (mail_outbox): aceptados o entregados por el proveedor", group: "comunicaciones" },
   { id: "email.problems.30d", label: "Correos con problemas (30 días)", unit: "count", kind: "calculated", source: "Bandeja de salida de la empresa: rebotados, bloqueados, con queja o fallidos", group: "comunicaciones" },
+  // Elephant Academy: solo medición. Sin cuota por defecto, sin vigilancia de anomalías y sin efecto en cobro ni en cortes.
+  // Una empresa sin Academy (sin sus tablas) no las muestra.
+  { id: "academy.storage.bytes", label: "Academy: almacenamiento del aula", unit: "bytes", kind: "calculated", source: "Base de la empresa: ficheros vigentes del aula (stored_objects, categoría learning-content), en el momento; ya incluidos en «Almacenamiento ocupado»", group: "almacenamiento" },
+  { id: "academy.delivery.bytes", label: "Academy: tráfico de contenido", unit: "bytes", kind: "measured", source: "Core: bytes de contenido del aula entregados (tamaño del recurso servido; con URL prefirmada, el tamaño del recurso al emitirla); ya incluidos en «Tráfico saliente» cuando lo envía el Core", group: "trafico" },
+  { id: "academy.students.active", label: "Academy: alumnos con matrícula activa", unit: "count", kind: "calculated", source: "Base de la empresa: alumnos distintos con matrícula activa y en ventana de fechas (learning_enrollments), en el momento", group: "usuarios" },
   { id: "jobs.queued", label: "Trabajos en cola", unit: "count", kind: "unavailable", source: "No hay cola por empresa medida (solo la duración de las tareas)", group: "procesamiento" },
   { id: "messaging.sms_whatsapp", label: "SMS y WhatsApp", unit: "count", kind: "unavailable", source: "Sin medición de mensajería", group: "comunicaciones" },
   { id: "integrations.outbound", label: "Llamadas a integraciones", unit: "count", kind: "unavailable", source: "Sin medición de llamadas salientes (GHL, webhooks)", group: "integraciones" },
@@ -56,7 +63,7 @@ export interface TenantMetric extends MetricDef {
 
 export interface TenantDbProbe {
   /** Tamaño de la base (datos + índices) y usuarios, con las credenciales PROPIAS de la empresa. */
-  (tenantId: string): Promise<{ dbSizeBytes: number; usersEnabled: number; usersActive30d: number; storageBytes?: number | null; emailDelivered30d?: number | null; emailProblems30d?: number | null } | null>;
+  (tenantId: string): Promise<{ dbSizeBytes: number; usersEnabled: number; usersActive30d: number; storageBytes?: number | null; emailDelivered30d?: number | null; emailProblems30d?: number | null; academyStorageBytes?: number | null; academyStudentsActive?: number | null } | null>;
 }
 
 export async function tenantMetrics(
@@ -84,7 +91,9 @@ export async function tenantMetrics(
   const trend = d.usage ? trendOf(daily, METRIC_CATALOG.filter((m) => m.kind === "measured").map((m) => m.id), madridDay(now), days) : {};
   const probe = d.probe ? await d.probe(tenantId).catch(() => null) : null;
   const seats = d.seatLimit ? await d.seatLimit(tenantId).catch(() => undefined) : undefined;
-  const metrics = METRIC_CATALOG.map((m): TenantMetric => {
+  // Academy: solo se muestra si la empresa la tiene (tablas presentes) o ya hay tráfico de aula medido
+  const hasAcademy = (probe?.academyStudentsActive ?? null) !== null || (totals[ACADEMY_DELIVERY] ?? 0) > 0;
+  const metrics = METRIC_CATALOG.filter((m) => !m.id.startsWith("academy.") || hasAcademy).map((m): TenantMetric => {
     if (m.kind === "unavailable") return { ...m, value: null };
     if (m.kind === "measured") return d.usage ? { ...m, value: totals[m.id] ?? 0 } : { ...m, value: null, missing: "Medición no configurada en este entorno" };
     if (m.id === "users.contracted") {
@@ -99,6 +108,8 @@ export async function tenantMetrics(
       : m.id === "storage.total.bytes" ? probe.storageBytes
       : m.id === "email.delivered.30d" ? probe.emailDelivered30d
       : m.id === "email.problems.30d" ? probe.emailProblems30d
+      : m.id === "academy.storage.bytes" ? probe.academyStorageBytes
+      : m.id === "academy.students.active" ? probe.academyStudentsActive
       : undefined;
     if (v === undefined || v === null) return { ...m, value: null, missing: "La base de la empresa aún no tiene este dato" };
     return { ...m, value: v };
@@ -160,7 +171,15 @@ export function mysqlTenantDbProbe(getDsn: (tenantId: string) => Promise<string 
       const ml = await optional(
         "SELECT SUM(status IN ('accepted','delivered')) AS ok, SUM(status IN ('bounced','soft_bounced','blocked','complained','failed')) AS bad FROM mail_outbox WHERE created_at >= (UNIX_TIMESTAMP() - 30 * 86400) * 1000",
       );
+      // Academy (solo lectura): ficheros del aula y alumnos distintos con matrícula activa en ventana
+      const nowMs = Date.now();
+      const as = await optional("SELECT COALESCE(SUM(size_bytes), 0) AS n FROM stored_objects WHERE status IN ('pending', 'active') AND category = 'learning-content'");
+      const an = await optional(
+        `SELECT COUNT(DISTINCT user_id) AS n FROM learning_enrollments WHERE status = 'active' AND starts_at <= ${nowMs} AND (ends_at IS NULL OR ends_at > ${nowMs})`,
+      );
       return {
+        academyStorageBytes: an && as ? Number(as[0]?.n ?? 0) : null,
+        academyStudentsActive: an ? Number(an[0]?.n ?? 0) : null,
         dbSizeBytes: Number(size[0]?.b ?? 0),
         usersEnabled: Number(u[0]?.enabled ?? 0),
         usersActive30d: Number(u[0]?.active ?? 0),

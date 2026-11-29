@@ -21,6 +21,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveSessionUser } from "./_core/expressAuth";
+import { meter, Metrics } from "./_core/metering";
 import { getTenantMode, peekTenantContext } from "./_core/tenant";
 import { fileService, objectStorageEnabled, StorageUnavailableError } from "./_core/files/service";
 import { FileValidationError } from "./_core/files/service";
@@ -74,10 +75,12 @@ async function sendResource(
     const ttl = Math.min(Math.max(Number(process.env.STORAGE_SIGNED_URL_TTL_SECONDS) || 60, 5), 300);
     const url = await backend.presign(row.storageKey, ttl, { contentType: row.contentType, disposition: disposition(name, !wantsDownload) });
     await log(wantsDownload ? "download" : "redirect");
+    meter(Metrics.ACADEMY_DELIVERY_BYTES, row.sizeBytes, "byte", { via: "redirect" });
     return res.redirect(302, url);
   }
   const s = await fileService().openStream(row.objectId);
   await log(wantsDownload ? "download" : "stream");
+  meter(Metrics.ACADEMY_DELIVERY_BYTES, row.sizeBytes, "byte", { via: "stream" });
   res.setHeader("Content-Type", row.contentType);
   res.setHeader("Content-Disposition", disposition(name, !wantsDownload));
   res.setHeader("Content-Length", String(row.sizeBytes));
