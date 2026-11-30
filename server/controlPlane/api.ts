@@ -444,6 +444,8 @@ export interface ControlPlaneDeps {
      * (CP_SELF_SERVICE_CANCEL_ENABLED) y cambio de plan (CP_SELF_SERVICE_PLAN_CHANGE_ENABLED). Apagados por defecto.
      */
     selfServiceSubscription?: SelfServiceSubscriptionFlags;
+    /** Solicitudes asistidas (CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED) y piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES), aplicados a los tres controles. */
+    selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null };
     /** Detalle por línea de las facturas cobradas y reparto de reembolsos (CRM 0019). Sin él, como hasta ahora. */
     invoiceLines?: InvoiceLineStore;
   };
@@ -2962,7 +2964,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           "/commerce",
           createSubscriptionSelfServiceRouter(
             new SubscriptionSelfService({
-              flags: st.selfServiceSubscription ?? { cancel: false, planChange: false },
+              flags: { ...(st.selfServiceSubscription ?? { cancel: false, planChange: false }), ...(st.selfServiceControls ?? {}) },
               namespace: st.config.namespace,
               crmStore: d.crm.store,
               orders: d.orders.store,
@@ -3225,9 +3227,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       router.use(
         "/commerce",
         createManagementRequestsRouter({
-          enabled: () => stripe?.selfServiceSubscription?.assistedRequests === true,
+          enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
           allowed: async (t) => {
-            const pilot = stripe?.selfServiceSubscription?.pilotCompanies;
+            const pilot = stripe?.selfServiceControls?.pilotCompanies;
             if (pilot === null || pilot === undefined) return true;
             const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
             return c.length === 1 && pilot.has(c[0].id);
