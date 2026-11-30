@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { FileText, Search, Eye, Send, CheckCircle, XCircle, Clock, Mail, Download, RefreshCw, Copy, ArrowUpRight, Banknote, FileDown, Sparkles, Receipt, CreditCard, Upload, ExternalLink, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -390,7 +390,8 @@ export function QuoteDetailModal({
 
   if (isLoading) {
     return (
-      <DialogContent className="w-[95vw] max-w-2xl">
+      <DialogContent className="w-[95vw] max-w-2xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("crmQuotes.detallePresupuesto")}</DialogTitle>
         <div className="flex items-center justify-center py-12">
           <RefreshCw className="w-6 h-6 animate-spin text-warning" />
         </div>
@@ -408,7 +409,9 @@ export function QuoteDetailModal({
 
   return (
     <>
-    <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] flex flex-col overflow-hidden p-0">
+    <DialogContent showCloseButton={false} aria-describedby={undefined} className="w-[95vw] max-w-2xl max-h-[90vh] flex flex-col overflow-hidden p-0">
+      {/* Cierre propio con el anillo de foco hacia dentro: el diálogo recorta (overflow-hidden) y el anillo exterior se cortaba */}
+      <DialogClose className="absolute right-1.5 top-1.5 z-10 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-[opacity,background-color] hover:bg-accent hover:opacity-100 focus:outline-hidden focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><X className="size-4" aria-hidden /><span className="sr-only">{t("common.close")}</span></DialogClose>
       <div className="overflow-y-auto flex-1 px-6 pt-6 pb-2">
       <DialogHeader>
         <DialogTitle className="text-foreground flex items-center gap-3">
@@ -441,49 +444,49 @@ export function QuoteDetailModal({
             <h3 className="font-semibold text-foreground text-sm">{quote.title}</h3>
             {quote.description && <p className="text-xs text-foreground/60 mt-0.5">{quote.description}</p>}
           </div>
-          <table className="w-full">
+          <div className="overflow-x-auto"><table className="w-full">
             <thead>
               <tr className="bg-foreground/[0.05]">
-                <th className="text-left px-4 py-2 text-xs text-foreground/50 font-medium">{t("crmQuotes.concepto")}</th>
-                <th className="text-center px-4 py-2 text-xs text-foreground/50 font-medium">{t("crmQuotes.cant")}</th>
-                <th className="text-right px-4 py-2 text-xs text-foreground/50 font-medium">{t("crmQuotes.pUnit")}</th>
-                <th className="text-right px-4 py-2 text-xs text-foreground/50 font-medium">{t("crmQuotes.total")}</th>
+                <th className="text-left px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.concepto")}</th>
+                <th className="text-center px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.cant")}</th>
+                <th className="text-right px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.pUnit")}</th>
+                <th className="text-right px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.total")}</th>
               </tr>
             </thead>
             <tbody>
               {hasGeneral && hasReav && (
                 <tr className="border-t border-foreground/[0.08] bg-info/5">
-                  <td colSpan={4} className="px-4 py-1.5 text-xs font-semibold text-info uppercase tracking-wider">{t("crmQuotes.regimenGeneralIva21")}</td>
+                  <td colSpan={4} className="px-2 py-1.5 sm:px-4 text-xs font-semibold text-info uppercase tracking-wider">{t("crmQuotes.regimenGeneralIva21")}</td>
                 </tr>
               )}
               {(hasGeneral && hasReav ? generalItems : items).map((item, i) => (
                 <tr key={i} className="border-t border-foreground/[0.08]">
-                  <td className="px-4 py-2.5 text-sm text-foreground/80">{item.description}</td>
-                  <td className="px-4 py-2.5 text-sm text-foreground/65 text-center">{item.quantity}</td>
-                  <td className="px-4 py-2.5 text-sm text-foreground/65 text-right">{format.currency(Number(item.unitPrice), "EUR", EUR2)}</td>
-                  <td className="px-4 py-2.5 text-sm font-semibold text-warning text-right">{format.currency(Number(item.total), "EUR", EUR2)}</td>
+                  <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/80">{item.description}</td>
+                  <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/65 text-center">{item.quantity}</td>
+                  <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/65 text-right whitespace-nowrap">{format.currency(Number(item.unitPrice), "EUR", EUR2)}</td>
+                  <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold text-warning text-right whitespace-nowrap">{format.currency(Number(item.total), "EUR", EUR2)}</td>
                 </tr>
               ))}
               {hasReav && (
                 <>
                   <tr className="border-t border-foreground/[0.08] bg-warning/5">
-                    <td colSpan={4} className="px-4 py-1.5 text-xs font-semibold text-warning uppercase tracking-wider">{t("crmQuotes.reavSinIvaRegimen")}</td>
+                    <td colSpan={4} className="px-2 py-1.5 sm:px-4 text-xs font-semibold text-warning uppercase tracking-wider">{t("crmQuotes.reavSinIvaRegimen")}</td>
                   </tr>
                   {reavItems.map((item, i) => (
                     <tr key={`reav-${i}`} className="border-t border-foreground/[0.08]">
-                      <td className="px-4 py-2.5 text-sm text-foreground/80">
+                      <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/80">
                         {item.description}
                         <span className="ml-1.5 text-xs bg-warning/20 text-warning px-1.5 py-0.5 rounded">{t("crmQuotes.reav")}</span>
                       </td>
-                      <td className="px-4 py-2.5 text-sm text-foreground/65 text-center">{item.quantity}</td>
-                      <td className="px-4 py-2.5 text-sm text-foreground/65 text-right">{format.currency(Number(item.unitPrice), "EUR", EUR2)}</td>
-                      <td className="px-4 py-2.5 text-sm font-semibold text-warning text-right">{format.currency(Number(item.total), "EUR", EUR2)}</td>
+                      <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/65 text-center">{item.quantity}</td>
+                      <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm text-foreground/65 text-right whitespace-nowrap">{format.currency(Number(item.unitPrice), "EUR", EUR2)}</td>
+                      <td className="px-2 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold text-warning text-right whitespace-nowrap">{format.currency(Number(item.total), "EUR", EUR2)}</td>
                     </tr>
                   ))}
                 </>
               )}
             </tbody>
-          </table>
+          </table></div>
           <div className="px-4 py-3 border-t border-foreground/[0.12] space-y-1">
             {Number(quote.discount) > 0 && (
               <div className="flex justify-between text-sm text-foreground/60">

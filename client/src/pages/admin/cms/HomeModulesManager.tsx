@@ -112,7 +112,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {/* Columna izquierda: seleccionados */}
         <div>
           <div className="flex items-center gap-2 mb-3">

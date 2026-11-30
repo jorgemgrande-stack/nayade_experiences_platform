@@ -276,4 +276,5 @@ export default {
   paginaDePresupuestos: "Seite {v} von {ceil} · {total} Angebote",
   presupuestoCreadoYEnviado: "Angebot {quoteNumber} erstellt und an den Kunden gesendet",
   vistoPorElClienteEl: "Vom Kunden angesehen am {date}",
+  detallePresupuesto: "Angebotsdetails",
 } satisfies Mirror<typeof es>;

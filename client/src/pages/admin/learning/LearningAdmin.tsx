@@ -5,7 +5,7 @@
  * Toda acción sensible pide motivo y queda en el historial de la matrícula. Sin permisos globales de plataforma.
  */
 import { confirmAction } from "@/components/admin/ConfirmHost";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
@@ -430,15 +430,18 @@ export default function LearningAdmin() {
     { key: "settings", label: t("learningAdmin.groups.settings"), icon: Wrench, tabs: ["reglas", "demo", "tecnica"] },
   ];
   const current = groups.find((g) => g.tabs.includes(tab));
+  // Si la barra no cabe y hace scroll horizontal, la sección activa queda a la vista
+  const groupsNavRef = useRef<HTMLElement>(null);
+  useEffect(() => { groupsNavRef.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab]);
   const tabButton = ([k, label, Icon]: [Tab, string, LucideIcon]) => (
-    <button key={k} role="tab" aria-selected={tab === k} onClick={() => selectTab(k)} className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm ${tab === k ? "border-b-2 border-primary font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Icon className="h-4 w-4" aria-hidden />{label}</button>
+    <button key={k} role="tab" aria-selected={tab === k} onClick={() => selectTab(k)} className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm ${tab === k ? "border-b-2 border-primary font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Icon className="h-4 w-4" aria-hidden />{label}</button>
   );
   return (
     <AdminLayout>
       <div className="space-y-5">
         <PanelPageHeader className="mb-0" icon={<GraduationCap />} title={t("learningAdmin.title")} description={t("learningAdmin.subtitle")} actions={tab !== "crear" ? <Button onClick={() => selectTab("crear")}><BookPlus className="mr-1.5 h-4 w-4" aria-hidden />{t("learningAdmin.createCourse")}</Button> : undefined} />
         {/* Cinco grupos funcionales; las páginas de cada grupo (si hay varias) en una segunda fila. Las rutas y el parámetro ?tab= no cambian */}
-        <nav aria-label={t("learningAdmin.groups.aria")} className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1">
+        <nav ref={groupsNavRef} aria-label={t("learningAdmin.groups.aria")} className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-muted/40 p-1">
           {groups.map((g) => {
             const on = g.tabs.includes(tab);
             return (
@@ -447,7 +450,7 @@ export default function LearningAdmin() {
                 type="button"
                 aria-current={on ? "page" : undefined}
                 onClick={() => selectTab(on ? tab : g.tabs[0])}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-card font-semibold text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-card font-semibold text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >
                 <g.icon className="h-4 w-4" aria-hidden />
                 {g.label}
