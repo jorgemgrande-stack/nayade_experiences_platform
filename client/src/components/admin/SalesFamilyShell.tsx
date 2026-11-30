@@ -170,7 +170,7 @@ export function SalesFamilyShell({ active, onSelect, action, headerExtra, title,
     <div data-sales-shell="" className={cn("space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3", className)}>
       {/* Escritorio: nombre de la pantalla + acción en una fila y, debajo, las pestañas del flujo completas. Móvil: una sola fila con el nombre (que abre el selector de secciones) y la acción. */}
       <div className="flex items-center gap-2 sm:gap-3">
-        <h1 className="hidden min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground sm:block">{heading}</h1>
+        <h1 className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground max-sm:sr-only">{heading}</h1>
         <SalesSectionMenu tabs={tabs} active={active} heading={heading} onSelect={onSelect} className="min-w-0 flex-1 sm:hidden" />
         {headerExtra && <div className="flex shrink-0 items-center">{headerExtra}</div>}
         {action && <div className={cn("shrink-0 items-center justify-end gap-2", claimed ? "hidden sm:flex" : "flex")}>{action}</div>}

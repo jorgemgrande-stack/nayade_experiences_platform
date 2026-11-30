@@ -64,5 +64,6 @@ export default {
     center: "Centro de ayuda y contacto",
   },
   viewSite: "Ver sitio web",
+  moreActions: "Más acciones",
   language: { change: "Cambiar el idioma de la interfaz", interface: "Idioma de la interfaz" },
 };

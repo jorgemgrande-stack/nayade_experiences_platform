@@ -6,7 +6,7 @@ import {
   Bell, User, BedDouble, Sparkles, UtensilsCrossed, AlertCircle,
   UserPlus, FileCheck, ChevronRight, Receipt, Truck, Monitor, Tag, Ticket,
   Sun, Moon, ExternalLink, Target, MessageCircle, Bot, Mail, Building2,
-  Briefcase, Globe, CreditCard, ShoppingCart, Rocket, ArrowUpRight, HelpCircle, RefreshCw, Coins,
+  Briefcase, Globe, CreditCard, ShoppingCart, Rocket, ArrowUpRight, HelpCircle, RefreshCw, Coins, MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -78,9 +78,14 @@ const ROLE_META: Record<string, { label: string; color: string }> = {
 interface AdminLayoutProps {
   children: React.ReactNode;
   title?: string;
+  /**
+   * Contrato de encabezado, declarado de forma síncrona por la página: por defecto el título de la barra NO es un encabezado
+   * (la página trae su h1, p. ej. PageHeader o los shells). Solo las pantallas sin h1 propio lo activan para que haya exactamente uno.
+   */
+  titleAsHeading?: boolean;
 }
 
-export default function AdminLayout({ children, title }: AdminLayoutProps) {
+export default function AdminLayout({ children, title, titleAsHeading = false }: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpenState] = useState(readSidebarOpen);
   const setSidebarOpen = (open: boolean) => {
     setSidebarOpenState(open);
@@ -90,18 +95,6 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
   const asideRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const mainRef = useRef<HTMLElement>(null);
-  // Un único h1 por página: si el contenido trae el suyo, el título de la barra deja de ser encabezado.
-  const [pageHasH1, setPageHasH1] = useState(false);
-  useEffect(() => {
-    const el = mainRef.current;
-    if (!el) return;
-    const sync = () => setPageHasH1(!!el.querySelector("h1"));
-    sync();
-    const mo = new MutationObserver(sync);
-    mo.observe(el, { childList: true, subtree: true });
-    return () => mo.disconnect();
-  }, []);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [location, navigate] = useWouterLocation();
@@ -694,14 +687,14 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
           {title && (() => {
-            // Móvil (390 px): hasta dos líneas en vez de truncar; el texto completo queda en title.
-            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-0 line-clamp-2 break-words sm:line-clamp-1";
-            return pageHasH1
-              ? <div data-topbar-title="" title={title} className={cls}>{title}</div>
-              : <h1 data-topbar-title="" title={title} className={cls}>{title}</h1>;
+            // Móvil (390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
+            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-[6.5rem] flex-1 line-clamp-2 sm:line-clamp-1";
+            return titleAsHeading
+              ? <h1 id="panel-page-title" title={title} className={cls}>{title}</h1>
+              : <p id="panel-page-title" title={title} className={cls}>{title}</p>;
           })()}
           {/* Acciones: desde xl con etiqueta; por debajo, solo icono (aria-label y title) para no desbordar entre 640 y 1280 px */}
-          <div className="ml-auto flex items-center gap-1 sm:gap-2 xl:gap-3 shrink-0">
+          <div className="ml-auto flex items-center gap-0.5 sm:gap-2 xl:gap-3 shrink-0">
             {/* Prueba gratuita: días restantes (dato del servidor) */}
             {/* Terminada la prueba no se repite aquí: lo dice el aviso único de recuperación */}
             {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
@@ -728,7 +721,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
             <Button
               variant="ghost"
               size="icon"
-              className="w-9 h-9"
+              className="w-9 h-9 max-sm:hidden"
               onClick={toggleTheme}
               title={theme === "dark" ? t("shell.theme.toLight") : t("shell.theme.toDark")}
               aria-label={theme === "dark" ? t("shell.theme.toLight") : t("shell.theme.toDark")}
@@ -865,7 +858,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
             {isTaskNav && (
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-9 px-2 xl:px-3 text-xs gap-1.5" title={t("shell.help.button")} aria-label={contextHelp ? t("shell.help.onScreen", { title: contextHelp.title }) : t("shell.help.button")}>
+                  <Button variant="ghost" size="sm" className="h-9 px-2 xl:px-3 text-xs gap-1.5 max-sm:hidden" title={t("shell.help.button")} aria-label={contextHelp ? t("shell.help.onScreen", { title: contextHelp.title }) : t("shell.help.button")}>
                     <HelpCircle className="w-4 h-4" aria-hidden="true" />
                     <span className="hidden xl:inline">{t("shell.help.button")}</span>
                   </Button>
@@ -889,7 +882,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
               </Popover>
             )}
             {userRole !== "adminrest" && (
-              <Link href="/" target="_blank" title={t("shell.viewSite")} aria-label={t("shell.viewSite")}>
+              <Link href="/" target="_blank" title={t("shell.viewSite")} aria-label={t("shell.viewSite")} className="max-sm:hidden">
                 <Button variant="outline" size="sm" className="text-xs hidden xl:inline-flex whitespace-nowrap" tabIndex={-1}>
                   {t("shell.viewSite")}
                 </Button>
@@ -898,11 +891,41 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
                 </Button>
               </Link>
             )}
+            {/* <sm: tema, ayuda y «Ver sitio web» pasan a un menú para dejar sitio al título (siguen operables y con nombre accesible) */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" className="w-9 h-9 sm:hidden" title={t("shell.moreActions")} aria-label={t("shell.moreActions")}>
+                  <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-56 p-1">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={toggleTheme}
+                >
+                  {theme === "dark" ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+                  {theme === "dark" ? t("shell.theme.toLight") : t("shell.theme.toDark")}
+                </button>
+                {isTaskNav && (
+                  <Link href="/admin/ayuda" className="flex items-center gap-2 rounded px-3 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <HelpCircle className="w-4 h-4" aria-hidden="true" />
+                    {t("shell.help.button")}
+                  </Link>
+                )}
+                {userRole !== "adminrest" && (
+                  <Link href="/" target="_blank" className="flex items-center gap-2 rounded px-3 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                    {t("shell.viewSite")}
+                  </Link>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
         </header>
 
         {/* Page Content */}
-        <main ref={mainRef} id="contenido-principal" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
+        <main id="contenido-principal" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
           {children}
         </main>
