@@ -36,6 +36,7 @@ import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, dup
 import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/modules";
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
+import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
@@ -158,6 +159,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
   const [canvasKey, setCanvasKey] = useState(0);
   const [canvasReady, setCanvasReady] = useState(false);
+  const [canvasStuck, setCanvasStuck] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const publish = trpc.cms.publishPage.useMutation();
@@ -396,6 +398,19 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   };
 
   // ── Mensajes del lienzo (la versión más reciente de cada operación, sin cierres antiguos) ──
+  // Si el lienzo no avisa «listo» a tiempo (iframe bloqueado, red caída), se ofrece reintentar en vez de «Cargando» sin fin
+  useEffect(() => {
+    setCanvasStuck(false);
+    if (canvasReady) return;
+    const timer = window.setTimeout(() => setCanvasStuck(true), CANVAS_STALL_MS);
+    return () => window.clearTimeout(timer);
+  }, [canvasKey, canvasReady]);
+  const retryCanvas = () => {
+    setCanvasReady(false);
+    setCanvasKey((k) => k + 1);
+    void doc.editor.refetch();
+  };
+
   const handlerRef = useRef<(m: FromCanvas) => void>(() => {});
   handlerRef.current = (m: FromCanvas) => {
     switch (m.kind) {
@@ -685,7 +700,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               status.tone === "muted" && "bg-muted text-muted-foreground",
             )}
             title={doc.error ?? (doc.savedAt ? tx("Borrador guardado a las {time}", { time: format.time(doc.savedAt) }) : undefined)}
-            role="status"
+            role={status.tone === "error" ? "alert" : "status"}
           >
             {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden" aria-hidden />}
             <span className="sr-only md:not-sr-only">{status.label}</span>
@@ -927,6 +942,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                   <div className="absolute inset-0 flex items-center justify-center bg-background">
                     {doc.editor.error ? (
                       <PanelError className="m-4 max-w-sm" error={doc.editor.error} title={tx("No se ha podido cargar la página")} onRetry={() => void doc.editor.refetch()} />
+                    ) : canvasStuck ? (
+                      <PanelError className="m-4 max-w-sm" title={tx("El lienzo no responde")} error={null} onRetry={retryCanvas} />
                     ) : (
                       <PanelLoading label={tx("Cargando la página")} />
                     )}
