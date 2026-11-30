@@ -67,7 +67,7 @@ export default function Restaurantes() {
         <div className="container">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-8 h-8 animate-spin text-accent" />
+              <Loader2 className="w-8 h-8 animate-spin text-accent-text" />
             </div>
           ) : !restaurantes || restaurantes.length === 0 ? (
             <div className="text-center py-20">
@@ -95,13 +95,13 @@ export default function Restaurantes() {
                     {/* Contenido */}
                     <div className={i % 2 === 1 ? "lg:col-start-1 lg:row-start-1" : ""}>
                       {r.badge && (
-                        <span className="inline-block bg-accent/10 text-accent text-xs font-display font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-4">
+                        <span className="inline-block bg-accent/10 text-accent-text text-xs font-display font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-4">
                           {r.badge}
                         </span>
                       )}
                       <h2 className="text-3xl md:text-4xl font-heading font-bold text-foreground mb-2">{r.name}</h2>
                       {r.cuisine && (
-                        <p className="text-accent font-display font-semibold text-lg mb-5">{r.cuisine}</p>
+                        <p className="text-accent-text font-display font-semibold text-lg mb-5">{r.cuisine}</p>
                       )}
                       {r.shortDesc && (
                         <p className="text-muted-foreground font-display text-lg leading-relaxed mb-6">{r.shortDesc}</p>
@@ -147,7 +147,7 @@ export default function Restaurantes() {
             {(!neutral || address) && (
               <div className="flex flex-col items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                  <MapPin className="w-5 h-5 text-accent" />
+                  <MapPin className="w-5 h-5 text-accent-text" />
                 </div>
                 <h3 className="font-heading font-bold text-foreground">Ubicación</h3>
                 <p className="text-muted-foreground font-display text-sm">{neutral ? address : "Los Ángeles de San Rafael, Segovia · A 45 min de Madrid"}</p>
@@ -155,14 +155,14 @@ export default function Restaurantes() {
             )}
             <div className="flex flex-col items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                <Phone className="w-5 h-5 text-accent" />
+                <Phone className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground">Reservas telefónicas</h3>
-              <a href={phoneTel} className="text-accent font-display font-semibold hover:underline">{phone}</a>
+              <a href={phoneTel} className="text-accent-text font-display font-semibold hover:underline">{phone}</a>
             </div>
             <div className="flex flex-col items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                <Clock className="w-5 h-5 text-accent" />
+                <Clock className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground">Horario general</h3>
               <p className="text-muted-foreground font-display text-sm">Abierto todos los días · 10:00–23:00</p>

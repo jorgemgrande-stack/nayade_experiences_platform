@@ -672,7 +672,7 @@ export default function LegoPacksManager() {
                       </div>
                       <div className="rounded-lg border bg-accent/10 border-accent/30 p-3">
                         <div className="text-xs text-muted-foreground">{t("productsPacks.lines.totalFinal")}</div>
-                        <div className="text-lg font-bold text-accent">{f.currency((pricing as any).totalFinal)}</div>
+                        <div className="text-lg font-bold text-accent-text">{f.currency((pricing as any).totalFinal)}</div>
                       </div>
                     </div>
                   )}
@@ -945,7 +945,7 @@ export default function LegoPacksManager() {
                     className={cn(
                       "flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-all",
                       lineForm.sourceType === type
-                        ? "border-accent bg-accent/10 text-accent"
+                        ? "border-accent bg-accent/10 text-accent-text"
                         : "border-border hover:border-accent/50"
                     )}
                   >
@@ -983,7 +983,7 @@ export default function LegoPacksManager() {
                     }}
                     className={cn(
                       "w-full text-left px-3 py-2.5 text-sm hover:bg-muted/50 transition-colors flex items-center justify-between",
-                      lineForm.sourceId === String(opt.id) && "bg-accent/10 text-accent font-medium"
+                      lineForm.sourceId === String(opt.id) && "bg-accent/10 text-accent-text font-medium"
                     )}
                   >
                     <span>{opt.title}</span>

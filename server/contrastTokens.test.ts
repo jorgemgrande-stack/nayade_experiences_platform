@@ -109,10 +109,38 @@ describe("contraste de tokens (AA)", () => {
     }
   });
 
-  it("8. propuesta --accent-text (no aplicada): texto naranja accesible >= 4,5 en claro; el accent actual como texto no llega", () => {
+  /** --accent-text claro = color-mix(in oklab, var(--accent) P%, black): en oklab mezclar con negro escala L, a y b (el croma). */
+  function accentTextLight(): Oklch {
+    const m = light.match(/--accent-text:\s*color-mix\(in oklab,\s*var\(--accent\)\s*([\d.]+)%,\s*black\)/);
+    if (!m) throw new Error("Sin --accent-text (claro)");
+    const k = Number(m[1]) / 100;
+    const [L, C, h] = token(light, "accent");
+    return [L * k, C * k, h];
+  }
+
+  it("8. --accent-text (texto naranja): >= 4,5 sobre background y card en claro; el accent crudo no llega; en noche = accent y >= 4,5 sobre fondo y tarjeta", () => {
     expect(ratio(token(light, "accent"), token(light, "background"))).toBeLessThan(4.5);
-    const proposed: Oklch = [0.55, 0.2, 42];
-    expect(ratio(proposed, token(light, "background"))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(proposed, token(light, "card"))).toBeGreaterThanOrEqual(4.5);
+    for (const s of ["background", "card"]) expect(ratio(accentTextLight(), token(light, s)), s).toBeGreaterThanOrEqual(4.5);
+    expect(dark).toMatch(/--accent-text:\s*var\(--accent\)/);
+    for (const s of ["background", "card"]) expect(ratio(token(dark, "accent"), token(dark, s)), s).toBeGreaterThanOrEqual(4.5);
+    // la web publica fuerza claro con .force-light: debe redefinir --accent-text (si no, heredaria el valor de noche)
+    expect(css).toMatch(/html\.dark \.force-light \{[^}]*--accent-text: color-mix/);
+    expect(css).toContain("--color-accent-text: var(--accent-text)");
+  });
+
+  it("9. text-accent sin fondo oscuro: los ficheros migrados no usan text-accent crudo; solo quedan en superficies oscuras fijas", () => {
+    const src = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../client/src", f), "utf8");
+    const raw = /(?<![\w-])(?:[\w-]+:)*text-accent(?![\w-])/;
+    const migrated = ["components/AdminLayout.tsx", "components/MenuUploader.tsx", "components/PublicNav.tsx", "pages/ExperienceDetail.tsx", "pages/Experiences.tsx", "pages/RestaurantBooking.tsx", "pages/RestauranteDetail.tsx", "pages/RestauranteReservaKo.tsx", "pages/RestauranteReservaOk.tsx", "pages/Restaurantes.tsx", "pages/ReservaOk.tsx", "pages/TenantLocations.tsx", "pages/admin/products/LegoPacksManager.tsx", "pages/admin/restaurants/GlobalCalendar.tsx", "pages/admin/restaurants/RestaurantsManager.tsx", "pages/admin/settings/Settings.tsx"];
+    for (const f of migrated) expect(src(f), f).not.toMatch(raw);
+    // Locations: solo la linea del hero oscuro (imagen con degradado negro) conserva text-accent
+    const loc = src("pages/Locations.tsx").split(/\r?\n/).filter((l) => raw.test(l));
+    expect(loc).toHaveLength(1);
+    expect(loc[0]).toContain("Embalse de Los");
+    // Superficies oscuras fijas: pie de pagina (bg-lago-dark) y paginas legales (fondos oklch 0.11/0.14)
+    expect(src("components/PublicFooter.tsx")).toContain("bg-lago-dark");
+    for (const f of ["pages/CondicionesCancelacion.tsx", "pages/PoliticaCookies.tsx", "pages/PoliticaPrivacidad.tsx", "pages/TerminosCondiciones.tsx"]) {
+      expect(src(f), f).toMatch(/bg-\[oklch\(0\.1[14]_0\.0[23]_240\)\]/);
+    }
   });
 });

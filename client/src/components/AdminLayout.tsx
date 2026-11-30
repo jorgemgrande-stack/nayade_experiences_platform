@@ -525,7 +525,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
               isTaskNav || !isSingleInstall ? (
                 <span className="text-sm font-display font-semibold text-sidebar-foreground overflow-hidden text-ellipsis whitespace-nowrap">{brandName}</span>
               ) : (
-                <span className="text-xs text-accent tracking-widest uppercase font-display font-bold shrink-0">
+                <span className="text-xs text-accent-text tracking-widest uppercase font-display font-bold shrink-0">
                   {userRole === "adminrest" ? t("shell.brand.restaurants") : userRole === "controler" ? t("shell.brand.control") : t("shell.brand.admin")}
                 </span>
               )
@@ -628,7 +628,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
         <div className="border-t border-sidebar-border p-3 shrink-0">
           <div className={cn("flex items-center gap-3", !showLabels && "justify-center")}>
             <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center shrink-0" aria-hidden="true">
-              <User className="w-4 h-4 text-accent" />
+              <User className="w-4 h-4 text-accent-text" />
             </div>
             {showLabels && (
               <div className="flex-1 min-w-0">

@@ -105,20 +105,20 @@ export default function Locations() {
             {/* En coche */}
             <div className="bg-card rounded-2xl p-6 border border-border/50 shadow-sm">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center mb-4">
-                <Car className="w-5 h-5 text-accent" />
+                <Car className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground mb-2">En Coche</h3>
               <ul className="space-y-2 text-sm text-muted-foreground font-display">
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   Desde Madrid: A-6 dirección La Coruña, salida Guadarrama, N-603 hasta Los Ángeles de San Rafael. <strong className="text-foreground">~45 min</strong>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   Desde Segovia: N-603 dirección Madrid. <strong className="text-foreground">~30 min</strong>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   Aparcamiento gratuito en las instalaciones.
                 </li>
               </ul>
@@ -127,20 +127,20 @@ export default function Locations() {
             {/* En tren */}
             <div className="bg-card rounded-2xl p-6 border border-border/50 shadow-sm">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center mb-4">
-                <Train className="w-5 h-5 text-accent" />
+                <Train className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground mb-2">En Tren + Bus</h3>
               <ul className="space-y-2 text-sm text-muted-foreground font-display">
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   Tren Cercanías C-8 Madrid-Cercedilla (45 min).
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   Bus desde Cercedilla hasta Los Ángeles de San Rafael (~20 min).
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   También bus directo desde Segovia.
                 </li>
               </ul>
@@ -149,24 +149,24 @@ export default function Locations() {
             {/* Horarios */}
             <div className="bg-card rounded-2xl p-6 border border-border/50 shadow-sm">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center mb-4">
-                <Clock className="w-5 h-5 text-accent" />
+                <Clock className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground mb-2">Horarios</h3>
               <ul className="space-y-2 text-sm text-muted-foreground font-display">
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   <span><strong className="text-foreground">Temporada:</strong> Abril – Octubre 2026</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   <span><strong className="text-foreground">Deportes acuáticos:</strong> 10:00 – 20:00</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   <span><strong className="text-foreground">Restaurantes:</strong> 10:00 – 23:00</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="text-accent font-bold shrink-0">·</span>
+                  <span className="text-accent-text font-bold shrink-0">·</span>
                   <span><strong className="text-foreground">SPA & Hotel:</strong> Todo el año</span>
                 </li>
               </ul>
@@ -181,7 +181,7 @@ export default function Locations() {
           <div className="grid md:grid-cols-3 gap-6 text-center">
             <div className="flex flex-col items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                <MapPin className="w-5 h-5 text-accent" />
+                <MapPin className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground">Dirección</h3>
               <p className="text-muted-foreground font-display text-sm">
@@ -191,19 +191,19 @@ export default function Locations() {
             </div>
             <div className="flex flex-col items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                <Phone className="w-5 h-5 text-accent" />
+                <Phone className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground">Teléfono</h3>
-              <a href={phoneTel} className="text-accent font-display font-semibold hover:underline">
+              <a href={phoneTel} className="text-accent-text font-display font-semibold hover:underline">
                 {phone}
               </a>
             </div>
             <div className="flex flex-col items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                <Mail className="w-5 h-5 text-accent" />
+                <Mail className="w-5 h-5 text-accent-text" />
               </div>
               <h3 className="font-heading font-bold text-foreground">Email</h3>
-              <a href="mailto:reservas@nayadeexperiences.es" className="text-accent font-display font-semibold hover:underline text-sm">
+              <a href="mailto:reservas@nayadeexperiences.es" className="text-accent-text font-display font-semibold hover:underline text-sm">
                 reservas@nayadeexperiences.es
               </a>
             </div>
