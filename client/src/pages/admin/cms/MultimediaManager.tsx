@@ -217,10 +217,10 @@ export default function MultimediaManager() {
                 >
                   <Trash2 className="w-3 h-3 mr-1" />{" "}{tx("Eliminar")}</Button>
               </div>
-              <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5">
-                <p className="text-xs truncate text-foreground">{file.originalName || file.filename}</p>
+              <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/65 to-transparent px-2 pb-1.5 pt-4">
+                <p className="text-xs truncate text-white">{file.originalName || file.filename}</p>
                 {file.size && (
-                  <p className="text-muted-foreground text-xs">{formatSize(file.size)}</p>
+                  <p className="text-xs text-white/80">{formatSize(file.size)}</p>
                 )}
               </div>
             </div>

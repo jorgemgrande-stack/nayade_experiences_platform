@@ -274,4 +274,5 @@ export default {
   paginaDePresupuestos: "Página {v} de {ceil} · {total} presupuestos",
   presupuestoCreadoYEnviado: "Presupuesto {quoteNumber} creado y enviado al cliente",
   vistoPorElClienteEl: "Visto por el cliente el {date}",
+  detallePresupuesto: "Detalle del presupuesto",
 };

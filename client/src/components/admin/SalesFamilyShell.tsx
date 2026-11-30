@@ -247,11 +247,13 @@ const DOT: Partial<Record<Tone, string>> = { success: "bg-success", warning: "bg
  */
 export function SummaryStrip({ items, label, trailing, className }: { items: SummaryStripItem[]; label?: string; /** Control secundario al final de la franja (p. ej. «más indicadores»). */ trailing?: ReactNode; className?: string }) {
   const { t } = useI18n();
+  // Con más de cuatro cifras (p. ej. Gastos, seis) en pantallas medianas se reparten en dos filas de tres: en una sola fila se truncaban con puntos suspensivos
+  const many = items.length > 4;
   return (
     <section aria-label={label ?? t("salesShell.summaryLabel")} className={cn("relative overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/[0.14] via-primary/[0.04] to-transparent" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary/60 via-primary/15 to-transparent" />
-      <div className="relative -mb-px -mr-px grid grid-cols-2 sm:flex">
+      <div className={cn("relative -mb-px -mr-px grid grid-cols-2", many ? "sm:grid-cols-3 xl:flex" : "sm:flex")}>
         {items.map((it, idx) => {
           const body = (
             <>
@@ -266,7 +268,8 @@ export function SummaryStrip({ items, label, trailing, className }: { items: Sum
             </>
           );
           const cls = cn(
-            "block min-w-0 border-b border-r border-border/70 px-4 py-2.5 text-left sm:flex-1 sm:border-b-0",
+            "block min-w-0 border-b border-r border-border/70 px-4 py-2.5 text-left",
+            many ? "xl:flex-1 xl:border-b-0" : "sm:flex-1 sm:border-b-0",
             // Móvil: con número impar de cifras la primera ocupa el ancho completo (sin celda vacía en la rejilla de dos columnas).
             items.length % 2 === 1 && idx === 0 && "max-sm:col-span-2",
             // El botón de indicadores flota en la esquina superior derecha: deja sitio en la celda que queda bajo él.

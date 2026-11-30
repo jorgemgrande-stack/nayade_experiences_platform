@@ -166,11 +166,11 @@ export default function ProfitLossReport() {
             <div className="grid min-w-0 grow grid-cols-2 gap-3 sm:grow-0">
               <div className="min-w-0 space-y-1">
                 <Label className="text-xs text-muted-foreground" htmlFor="pl-from">{t("economyPl.from")}</Label>
-                <Input id="pl-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-10 w-full sm:w-40" />
+                <Input id="pl-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-10 w-full sm:w-40 max-sm:px-2.5 max-sm:text-sm [&::-webkit-calendar-picker-indicator]:ml-1.5" />
               </div>
               <div className="min-w-0 space-y-1">
                 <Label className="text-xs text-muted-foreground" htmlFor="pl-to">{t("economyPl.to")}</Label>
-                <Input id="pl-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10 w-full sm:w-40" />
+                <Input id="pl-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10 w-full sm:w-40 max-sm:px-2.5 max-sm:text-sm [&::-webkit-calendar-picker-indicator]:ml-1.5" />
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

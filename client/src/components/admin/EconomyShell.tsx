@@ -71,10 +71,9 @@ export function EconomyShell({ screen, description, action, headerExtra, childre
     <div data-economy-shell="" className={cn("min-w-0 space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3", className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 max-sm:basis-full sm:flex-1">
-          <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground">
-            <span className="hidden overflow-hidden text-ellipsis whitespace-nowrap sm:block">{name}</span>
-            <EconomySectionMenu visible={visible} current={current} name={name} className="sm:hidden" />
-          </h1>
+          {/* El h1 lleva el nombre una sola vez (antes el selector móvil repetía el texto dentro del h1). En móvil el h1 queda solo para lectores de pantalla y el selector es el título visible. */}
+          <h1 className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground max-sm:sr-only">{name}</h1>
+          <div className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:hidden"><EconomySectionMenu visible={visible} current={current} name={name} /></div>
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
         {headerExtra && <div className="flex shrink-0 items-center">{headerExtra}</div>}
