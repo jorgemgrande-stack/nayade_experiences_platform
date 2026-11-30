@@ -34,7 +34,7 @@ function LocationCard({ loc, detail }: { loc: Location; detail: boolean }) {
         </h2>
         {loc.address && (
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
-            <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-accent" />
+            <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-accent-text" />
             <span>{loc.address}</span>
           </p>
         )}
@@ -45,7 +45,7 @@ function LocationCard({ loc, detail }: { loc: Location; detail: boolean }) {
           </div>
         )}
         {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-accent font-semibold hover:underline">
+          <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-accent-text font-semibold hover:underline">
             <Navigation className="w-4 h-4" /> Cómo llegar
           </a>
         )}
@@ -102,12 +102,12 @@ export default function TenantLocations() {
         {(contact.phoneTel || contact.email) && (
           <section className="flex flex-wrap gap-6 text-sm border-t border-border/40 pt-6">
             {contact.phoneTel && (
-              <a href={contact.phoneTel} className="inline-flex items-center gap-2 text-accent font-semibold hover:underline">
+              <a href={contact.phoneTel} className="inline-flex items-center gap-2 text-accent-text font-semibold hover:underline">
                 <Phone className="w-4 h-4" /> {contact.phone}
               </a>
             )}
             {contact.email && (
-              <a href={`mailto:${contact.email}`} className="inline-flex items-center gap-2 text-accent font-semibold hover:underline">
+              <a href={`mailto:${contact.email}`} className="inline-flex items-center gap-2 text-accent-text font-semibold hover:underline">
                 <Mail className="w-4 h-4" /> {contact.email}
               </a>
             )}

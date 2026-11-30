@@ -283,7 +283,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             <span>reservas@nayadeexperiences.es</span>
             <span>Los Ángeles de San Rafael, Segovia · A 45 min de Madrid</span>
           </div>
-          <div className="text-xs font-display font-semibold text-accent">
+          <div className="text-xs font-display font-semibold text-accent-text">
             🌊 Temporada Abril — Octubre 2026 · Reserva online con 10% dto.
           </div>
         </div>

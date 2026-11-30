@@ -126,7 +126,7 @@ export default function RestaurantBooking() {
   if (loadingRest) return (
     <PublicLayout>
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-accent" />
+        <Loader2 className="w-8 h-8 animate-spin text-accent-text" />
       </div>
     </PublicLayout>
   );
@@ -146,7 +146,7 @@ export default function RestaurantBooking() {
         <h2 className="text-2xl font-heading font-bold">Reservas no disponibles online</h2>
         <p className="text-muted-foreground max-w-md">
           Este restaurante no acepta reservas online. Por favor, llámanos al{" "}
-          <a href={phoneTel} className="text-accent font-semibold">{phone}</a>.
+          <a href={phoneTel} className="text-accent-text font-semibold">{phone}</a>.
         </p>
         <Button variant="outline" onClick={() => navigate(`/restaurantes/${slug}`)}>
           <ArrowLeft className="w-4 h-4 mr-2" /> Volver al restaurante
@@ -170,7 +170,7 @@ export default function RestaurantBooking() {
           <div className="bg-muted/50 rounded-2xl p-4 mb-6 text-left space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Localizador</span>
-              <span className="font-mono font-bold text-accent">{locator}</span>
+              <span className="font-mono font-bold text-accent-text">{locator}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Restaurante</span>
@@ -190,7 +190,7 @@ export default function RestaurantBooking() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Depósito</span>
-              <span className="font-semibold text-accent">{depositAmount} €</span>
+              <span className="font-semibold text-accent-text">{depositAmount} €</span>
             </div>
           </div>
           <p className="text-xs text-muted-foreground mb-6">
@@ -248,7 +248,7 @@ export default function RestaurantBooking() {
               {/* Selector de comensales */}
               <div className="bg-card rounded-2xl border border-border/40 p-5">
                 <h3 className="font-heading font-bold text-foreground mb-4 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-accent" /> Número de comensales
+                  <Users className="w-5 h-5 text-accent-text" /> Número de comensales
                 </h3>
                 <div className="flex items-center gap-4">
                   <button
@@ -269,7 +269,7 @@ export default function RestaurantBooking() {
               {/* Calendario */}
               <div className="bg-card rounded-2xl border border-border/40 p-5">
                 <h3 className="font-heading font-bold text-foreground mb-4 flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-accent" /> Selecciona la fecha
+                  <Calendar className="w-5 h-5 text-accent-text" /> Selecciona la fecha
                 </h3>
                 <div className="flex items-center justify-between mb-4">
                   <button
@@ -321,7 +321,7 @@ export default function RestaurantBooking() {
               {selectedDate && (
                 <div className="bg-card rounded-2xl border border-border/40 p-5">
                   <h3 className="font-heading font-bold text-foreground mb-4 flex items-center gap-2">
-                    <Clock className="w-5 h-5 text-accent" /> Turnos disponibles — {selectedDate}
+                    <Clock className="w-5 h-5 text-accent-text" /> Turnos disponibles — {selectedDate}
                   </h3>
                   {loadingAvail ? (
                     <div className="flex items-center gap-2 text-muted-foreground">
@@ -398,8 +398,8 @@ export default function RestaurantBooking() {
                         return (
                           <div className="bg-card rounded-xl border border-border/40 p-4 space-y-3">
                             <p className="text-sm font-display font-semibold text-foreground flex items-center gap-2">
-                              <Clock className="w-4 h-4 text-accent" />
-                              Elige tu hora — turno <span className="text-accent">{shift.shiftName}</span>
+                              <Clock className="w-4 h-4 text-accent-text" />
+                              Elige tu hora — turno <span className="text-accent-text">{shift.shiftName}</span>
                             </p>
                             <div className="flex flex-wrap gap-2">
                               {slots.map(slot => (
@@ -462,11 +462,11 @@ export default function RestaurantBooking() {
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Resumen */}
               <div className="bg-accent/10 border border-accent/30 rounded-2xl p-4 flex flex-wrap gap-4 text-sm font-display">
-                <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4 text-accent" />{selectedDate}</span>
-                <span className="flex items-center gap-1.5"><Clock className="w-4 h-4 text-accent" />{selectedTime}</span>
-                <span className="flex items-center gap-1.5"><Users className="w-4 h-4 text-accent" />{guests} comensales</span>
+                <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4 text-accent-text" />{selectedDate}</span>
+                <span className="flex items-center gap-1.5"><Clock className="w-4 h-4 text-accent-text" />{selectedTime}</span>
+                <span className="flex items-center gap-1.5"><Users className="w-4 h-4 text-accent-text" />{guests} comensales</span>
                 {restaurant.depositPerGuest && Number(restaurant.depositPerGuest) > 0 && (
-                  <span className="flex items-center gap-1.5 font-semibold text-accent">
+                  <span className="flex items-center gap-1.5 font-semibold text-accent-text">
                     Depósito: {(Number(restaurant.depositPerGuest) * guests).toFixed(2)} €
                   </span>
                 )}
@@ -475,7 +475,7 @@ export default function RestaurantBooking() {
               {/* Datos personales */}
               <div className="bg-card rounded-2xl border border-border/40 p-5 space-y-4">
                 <h3 className="font-heading font-bold text-foreground flex items-center gap-2">
-                  <User className="w-5 h-5 text-accent" /> Tus datos
+                  <User className="w-5 h-5 text-accent-text" /> Tus datos
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -567,7 +567,7 @@ export default function RestaurantBooking() {
                       onClick={() => setForm(f => ({ ...f, [key]: !f[key as keyof typeof f] }))}
                       className={`flex items-center gap-2 p-3 rounded-xl border text-sm font-display transition-all ${
                         form[key as keyof typeof form]
-                          ? "border-accent bg-accent/10 text-accent"
+                          ? "border-accent bg-accent/10 text-accent-text"
                           : "border-border/60 text-muted-foreground hover:border-accent/40"
                       }`}
                     >
