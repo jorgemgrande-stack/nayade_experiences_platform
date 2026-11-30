@@ -20,7 +20,7 @@ import type { MailLedgerReader } from "../mail/store";
 import { choosePublicDomain } from "../_core/tenantIdentity";
 import { NotificationDispatcher } from "../notifications/dispatcher";
 import type { CommercialEventSink } from "../commercialEvents/types";
-import { TenantStatusSync } from "../orchestrator/tenantStatus";
+import { TenantStatusSync, desiredTenantStatus } from "../orchestrator/tenantStatus";
 import { COMMERCIAL_EVENT_TYPES, type CommercialEventFilter, type CommercialEventType } from "../commercialEvents/types";
 import { CORE_VERSION } from "../_core/modules/runtime";
 import { assertCanActivate, assertCanDeactivate, buildCatalog, tenantModules, type ModulePriceRef, type PlanRef } from "../_core/modules/catalog";
@@ -119,6 +119,9 @@ import { TermsBillingService, createTermsBillingRouter, type BillingLink, type N
 import type { TermsBillingStore } from "../commercialTerms/billingStore";
 import { StripeNegotiatedGateway, catalogProductsOf } from "../commercialTerms/stripeGateway";
 import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRouter } from "../commercialTerms/stripeBilling";
+import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
+import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
+import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
 import type { TrialConclusionHook } from "../commercialTerms/trialDefer";
 import { TermsLicences, createTermsLicencesRouter } from "../commercialTerms/licences";
 import { CommercialTermsService, type TermsInput } from "../commercialTerms/service";
@@ -442,6 +445,8 @@ export interface ControlPlaneDeps {
      * (CP_SELF_SERVICE_CANCEL_ENABLED) y cambio de plan (CP_SELF_SERVICE_PLAN_CHANGE_ENABLED). Apagados por defecto.
      */
     selfServiceSubscription?: SelfServiceSubscriptionFlags;
+    /** Solicitudes asistidas (CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED) y piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES), aplicados a los tres controles. */
+    selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null };
     /** Detalle por línea de las facturas cobradas y reparto de reembolsos (CRM 0019). Sin él, como hasta ahora. */
     invoiceLines?: InvoiceLineStore;
   };
@@ -2810,6 +2815,25 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             licences: licences ? { ensure: (id, actor, o) => licences.ensure(id, actor, o) } : undefined,
             orderBilled: async (sid) => (await subscriptionBilling(ordersForTerms, sid)).source === "stripe",
             notice: billingNotifier,
+            tenantAccess: negotiatedTenantAccess({
+              getTenant: (id) => d.reader.getTenant(id),
+              setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o),
+              // Un pedido estándar vigente (active/grace según desiredTenantStatus) mantiene el servicio: el fin del negociado no suspende
+              keepsService: async (tenantId) => {
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                if (c.length !== 1) return false;
+                const want = desiredTenantStatus((await ordersForTerms.list({ companyId: c[0].id, limit: 1000 })).filter((o) => o.tenantId === tenantId));
+                return want?.status === "active" || want?.status === "grace";
+              },
+              // Alcance autorizado: baja automática encendida y empresa en el piloto (falla cerrado). Fuera de él, comportamiento previo intacto
+              enabled: async (tenantId) => {
+                if (st.selfServiceSubscription?.cancel !== true) return false;
+                const pilot = st.selfServiceControls?.pilotCompanies;
+                if (!pilot) return false;
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                return c.length === 1 && pilot.has(c[0].id);
+              },
+            }),
             afterFirstCharge:
               termsAcceptance || platformAfterPayment
                 ? async (sid) => {
@@ -2960,7 +2984,21 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           "/commerce",
           createSubscriptionSelfServiceRouter(
             new SubscriptionSelfService({
-              flags: st.selfServiceSubscription ?? { cancel: false, planChange: false },
+              // Se leen en cada petición (getters): un cambio de los interruptores se ve sin reconstruir el servicio
+              flags: {
+                get cancel() {
+                  return st.selfServiceSubscription?.cancel ?? false;
+                },
+                get planChange() {
+                  return st.selfServiceSubscription?.planChange ?? false;
+                },
+                get assistedRequests() {
+                  return st.selfServiceControls?.assistedRequests ?? false;
+                },
+                get pilotCompanies() {
+                  return st.selfServiceControls?.pilotCompanies ?? new Set<number>();
+                },
+              },
               namespace: st.config.namespace,
               crmStore: d.crm.store,
               orders: d.orders.store,
@@ -2970,6 +3008,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               note: async (companyId, summary, actor) => void (await d.crm!.service.log("company", companyId, "note", summary, actor)),
               task: async (companyId, summary, dueAt, actor) => void (await d.crm!.service.addTask("company", companyId, summary, dueAt, actor)),
               openTasks: async (companyId) => (await d.crm!.store.list("activities", { entityType: "company", entityId: companyId, kind: "task" }, { limit: 500 })).filter((a) => a.doneAt === null).map((a) => a.summary),
+              // Contratos personalizados cobrados en Stripe (Quantum): la baja usa NegotiatedBillingService.setCancel. Todo se
+              // resuelve desde el tenant de la sesión → su empresa → SUS suscripciones; nunca desde un identificador del navegador
+              negotiated:
+                negotiated && d.subscriptions.termsBilling?.store
+                  ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
+                  : undefined,
               now: d.subscriptions.now,
             }),
           ),
@@ -3212,6 +3256,28 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         now: d.subscriptions?.now ?? Date.now,
       });
       router.use("/commerce", createTenantPlanRouter(plan, center));
+      // Solicitudes de gestión de la suscripción (baja y cambio de plan asistidos): oportunidad del CRM con acuse y estado.
+      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador)
+      router.use(
+        "/commerce",
+        createManagementRequestsRouter({
+          enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
+          allowed: async (t) => {
+            const pilot = stripe?.selfServiceControls?.pilotCompanies;
+            if (!pilot) return false; // falla cerrado
+            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
+            return c.length === 1 && pilot.has(c[0].id);
+          },
+          crm: d.crm.service,
+          store: crmStore,
+          context: async (t) => {
+            const c = await center.center(t);
+            const fee = c.fee ? `${(c.fee.totalCents / 100).toFixed(2).replace(".", ",")} ${c.fee.currency}${c.fee.interval === "year" ? " al año" : c.fee.interval === "month" ? " al mes" : ""} con impuestos` : null;
+            return { planName: c.contracted?.planName ?? null, included: c.included, fee, customTerms: c.customTerms };
+          },
+          now: d.subscriptions?.now,
+        }),
+      );
     }
     // Catálogo de comunicaciones (solo lectura) y despacho manual de las pendientes
     router.get("/notifications/catalog", requireScope("ops:read"), wrap(async (_req, res) => void res.json({ templates: catalogView() })));
