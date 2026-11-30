@@ -6,7 +6,7 @@
  * Lo que NO dice la cabecera (método de pago, último cobro, periodo) va en las tarjetas de debajo, sin repetirse.
  * Todo sale de `TenantBillingCenter`; aquí solo se pinta. «Autorizado» no es «cobrado» y la prueba no es el plan contratado.
  */
-import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Info, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Info, Settings2, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -36,8 +36,11 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
   const interval = center.fee?.interval ?? center.contracted?.interval ?? null;
   const intervalLabel = interval === "year" ? t("subscription.center.plan.perYear") : interval === "month" ? t("subscription.center.plan.perMonth") : null;
   const noPortal = !center.actions.portal;
+  // Baja programada: el servicio sigue hasta esa fecha y no hay más cobros (distinto de una baja solo solicitada)
+  const cancelling = !!center.cancellation && stage !== "canceled";
+  const cancelAt = date(center.cancellation?.effectiveAt);
 
-  const headline = {
+  const stageHeadline = {
     no_contract: t("subscription.center.stage.no_contract"),
     contract_pending_payment: t("subscription.center.notice.pendingTitle"),
     trial_authorized: t("subscription.center.notice.trialTitle"),
@@ -46,6 +49,7 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
     suspended: t("subscription.center.notice.suspendedTitle"),
     canceled: t("subscription.center.notice.canceledTitle"),
   }[stage];
+  const headline = cancelling && stage !== "suspended" ? t("subscription.center.hero.cancelScheduledTitle") : stageHeadline;
   const detailText = {
     no_contract: null,
     contract_pending_payment: t("subscription.center.notice.pendingText"),
@@ -60,7 +64,8 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
   // Frases cortas con lo que todavía no ha pasado (cobro) y lo previsto
   const facts: string[] = [];
   if (!last && (stage === "trial_authorized" || stage === "contract_pending_payment")) facts.push(t("subscription.center.hero.noChargeYet"));
-  if (next && nextDate && stage !== "canceled") facts.push(t(next.basis === "trial_end" ? "subscription.center.hero.firstCharge" : "subscription.center.hero.nextCharge", { date: nextDate }));
+  if (cancelling) facts.push(cancelAt ? t("subscription.center.hero.cancelScheduledFact", { date: cancelAt }) : t("subscription.center.hero.cancelScheduledNoDate"));
+  else if (next && nextDate && stage !== "canceled") facts.push(t(next.basis === "trial_end" ? "subscription.center.hero.firstCharge" : "subscription.center.hero.nextCharge", { date: nextDate }));
 
   const showTrialPlan = !!trialPlan && !!planName && trialPlan !== planName;
   return (
@@ -96,6 +101,7 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 {t(`subscription.center.stage.${stage}`)}
               </p>
+              {cancelling && <p className="sx-status-warning inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold">{t("subscription.center.hero.cancelScheduledTitle")}</p>}
               {center.customTerms && <p className="sx-status-neutral inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold">{t("subscription.center.customTerms")}</p>}
             </div>
             <div role="status" className="flex gap-3">
@@ -107,7 +113,7 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
                     {x}
                   </p>
                 ))}
-                {detailText && <p className="max-w-2xl text-sm text-white/85 sm:text-base">{detailText}</p>}
+                {detailText && !cancelling && <p className="max-w-2xl text-sm text-white/85 sm:text-base">{detailText}</p>}
               </div>
             </div>
           </div>
@@ -138,10 +144,12 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
                 {t("subscription.center.summary.nextCharge")}
               </p>
               <p className="mt-1 break-words text-4xl font-extrabold leading-none tracking-tight tabular-nums text-white sm:text-5xl">
-                {nextDate ?? (next ? t("subscription.center.summary.toBeConfirmed") : "—")}
+                {cancelling ? t("subscription.center.hero.noNextCharge") : (nextDate ?? (next ? t("subscription.center.summary.toBeConfirmed") : "—"))}
               </p>
               <p className="mt-2 text-sm text-white/85">
-                {estimated ? (
+                {cancelling ? (
+                  t("subscription.center.hero.noMoreCharges")
+                ) : estimated ? (
                   <>
                     {t("subscription.center.hero.estimatedLabel")}: <strong className="text-xl font-extrabold tabular-nums text-white sm:text-2xl">{estimated}</strong>
                   </>
@@ -151,6 +159,33 @@ export function BillingCenterHero({ center, onPortal, portalBusy }: { center: Te
               </p>
             </div>
           </section>
+        </div>
+
+        {/* Gestionar suscripción: debajo del estado y del próximo cobro; lleva al bloque que sigue a «Plan y condiciones» */}
+        <div>
+          <Button
+            asChild
+            variant="outline"
+            className="h-11 rounded-xl border-white/40 bg-black/25 px-5 font-semibold text-white hover:bg-black/40 hover:text-white"
+          >
+            <a
+              href="#gestionar"
+              data-testid="hero-manage"
+              onClick={(e) => {
+                // Desplaza y deja el foco en el título del bloque (teclado y lector de pantalla); el enlace sigue valiendo sin JS
+                const target = document.getElementById("gestionar");
+                if (!target) return;
+                e.preventDefault();
+                const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+                document.getElementById("gestionar-h")?.focus({ preventScroll: true });
+                window.history.replaceState(null, "", "#gestionar");
+              }}
+            >
+              <Settings2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {t("subscription.manage.heroBtn")}
+            </a>
+          </Button>
         </div>
       </div>
     </header>

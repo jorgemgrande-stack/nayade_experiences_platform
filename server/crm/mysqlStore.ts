@@ -42,6 +42,8 @@ const DEFS: Record<keyof Tables, { table: string; cols: Col[] }> = {
       b("autoRenew"), t("noticeDays"), t("version"), t("previousContractId"), t("signatureMethod"), t("signatureRef"), t("createdAt"), t("updatedAt"),
       // Migración 0009; solo se escribe si el contrato la trae
       jn("configuration"),
+      // Migración 0053 (permanencia mínima estructurada); solo se escribe si el contrato la trae
+      t("minimumTerm"), t("minimumTermUntil"), t("minimumTermValidatedAt"), t("minimumTermValidatedBy"),
     ],
   },
   contractVersions: {
@@ -64,7 +66,7 @@ const DEFS: Record<keyof Tables, { table: string; cols: Col[] }> = {
 
 /** Claves ajenas numéricas (taxId, tenantId o planId son texto). */
 const NUMERIC_IDS = new Set(["leadId", "companyId", "contactId", "opportunityId", "entityId", "convertedCompanyId", "convertedOpportunityId", "contractId", "previousContractId"]);
-const NUMERIC = new Set(["createdAt", "updatedAt", "dueAt", "doneAt", "closedAt", "expectedClose", "startDate", "endDate", "signedAt", "amountCents", "nextActionAt", "renewalDate", "noticeDays", "version", "privacyAcceptedAt", "attendedAt", "archivedAt"]);
+const NUMERIC = new Set(["createdAt", "updatedAt", "dueAt", "doneAt", "closedAt", "expectedClose", "startDate", "endDate", "signedAt", "amountCents", "nextActionAt", "renewalDate", "noticeDays", "minimumTermUntil", "minimumTermValidatedAt", "version", "privacyAcceptedAt", "attendedAt", "archivedAt"]);
 
 function fromRow(table: keyof Tables, r: Record<string, unknown>): any {
   const out: Record<string, unknown> = { id: Number(r.id) };

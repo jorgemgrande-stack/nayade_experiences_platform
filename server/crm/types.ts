@@ -175,6 +175,14 @@ export interface Contract {
   autoRenew: boolean;
   /** Días de preaviso para no renovar. */
   noticeDays: number | null;
+  /**
+   * Permanencia mínima ESTRUCTURADA (migración 0053): `none` = sin permanencia; `until_date` = hasta `minimumTermUntil`;
+   * null/ausente = NO INFORMADA (valor de todos los contratos existentes hasta que una persona valide el contrato). Nunca se deduce del texto libre.
+   */
+  minimumTerm?: "none" | "until_date" | null;
+  minimumTermUntil?: number | null;
+  minimumTermValidatedAt?: number | null;
+  minimumTermValidatedBy?: string | null;
   /** Versión vigente de las condiciones (cada cambio de términos crea una versión inmutable). */
   version: number;
   /** Contrato al que renueva. */

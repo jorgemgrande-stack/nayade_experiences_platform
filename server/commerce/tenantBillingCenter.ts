@@ -158,7 +158,11 @@ export function deriveBillingCenter(i: BillingCenterInput): TenantBillingCenter 
   const invoices = invoicesOf(i);
   const interval = i.terms?.current.interval ?? i.order?.contract?.interval ?? i.sub?.interval ?? null;
   const trialing = row?.stripeStatus === "trialing";
-  const cancelling = !!(row?.cancelAt ?? i.sub?.cancelAt) || row?.status === "cancel_scheduled";
+  // Baja programada: por el cobro de condiciones personalizadas, por la suscripción o por el pedido de la suscripción estándar
+  // (su estado «cancel_scheduled» llega por el webhook; sin esto la cabecera seguía anunciando la renovación ya cancelada)
+  const orderEnds = i.order?.contract?.state === "cancel_scheduled" || !!i.order?.period?.cancelAt || i.order?.billing.cancelAtPeriodEnd === true;
+  const cancelling = !!(row?.cancelAt ?? i.sub?.cancelAt) || row?.status === "cancel_scheduled" || orderEnds;
+  const cancelAt = row?.cancelAt ?? i.order?.period?.cancelAt ?? i.sub?.cancelAt ?? (cancelling ? (row?.currentPeriodEnd ?? i.order?.period?.end ?? i.sub?.currentPeriodEnd ?? null) : null);
   const lastReal = payments.filter((p) => p.status === "paid" || p.status === "refunded").sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0] ?? null;
   const feeSrc = i.terms
     ? { netCents: i.terms.today.netCents, taxCents: i.terms.today.taxCents, totalCents: i.terms.today.totalCents, currency: i.terms.current.currency }
@@ -185,6 +189,8 @@ export function deriveBillingCenter(i: BillingCenterInput): TenantBillingCenter 
     included: i.terms ? (contracting ? [...(contracting.planName ? [contracting.planName] : []), ...contracting.extensions] : i.terms.current.included.map((x) => x.name)) : (i.order?.contract?.items ?? []),
     fee: feeSrc ? { ...feeSrc, interval } : null,
     nextCharge,
+    // Baja programada: el servicio sigue activo hasta esa fecha y ya no hay renovación (distinto de una baja solo SOLICITADA)
+    cancellation: cancelling && stage !== "canceled" ? { effectiveAt: cancelAt } : null,
     lastPayment: lastReal && lastReal.status === "paid" ? { at: lastReal.at, amountCents: lastReal.amountCents, currency: lastReal.currency, invoiceNumber: lastReal.invoiceNumber } : null,
     // Periodo de facturación de Stripe (en prueba, hasta el fin de la prueba); sin Stripe, el de la suscripción
     billingPeriod: row ? (trialing ? null : { start: lastReal ? (i.stripeInvoices.find((v) => `stripe:${v.stripeInvoiceId}` === lastReal.id)?.periodStart ?? null) : null, end: row.currentPeriodEnd }) : i.order?.period ? { start: i.order.period.start, end: i.order.period.end } : null,

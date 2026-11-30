@@ -68,6 +68,9 @@ gw.now = Math.floor(clock / 1000);
 const stripeStore = new MemoryStripeStore();
 /** Interruptores (los lee el servicio en cada petición). */
 const flags = { cancel: true, planChange: true };
+/** Controles nuevos: solicitudes asistidas y piloto por empresa (FALLA CERRADO: sin lista o vacía, ninguna empresa pasa). */
+const ALL = { has: () => true } as unknown as ReadonlySet<number>;
+const controls: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } = { assistedRequests: true, pilotCompanies: ALL };
 
 type Res = { status: number; json: any; raw: string };
 const call = (method: string, path: string, o: { token?: string | null; body?: unknown; raw?: string; headers?: Record<string, string> } = {}) =>
@@ -180,6 +183,7 @@ beforeAll(async () => {
       termsVersion: null,
       purchases: { enabled: true, changes: new MemorySubscriptionChangeStore() },
       selfServiceSubscription: flags,
+      selfServiceControls: controls,
     },
   });
   server = http.createServer(app);
@@ -360,8 +364,9 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await cancel(a.tenantId, {}, ADMIN)).status).toBe(403);
     expect((await cancel(a.tenantId, {}, null)).status).toBe(401);
     // Empresa inexistente o con forma no válida
-    expect((await cancel("no-existe")).status).toBe(404);
-    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(404);
+    // Una empresa que no existe no está en el piloto: falla cerrado (503), sin revelar si existe
+    expect((await cancel("no-existe")).status).toBe(503);
+    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(503);
     expect((await cancel("Mala_Forma")).status).toBe(400);
     // Empresa con plataforma pero sin cobro en Stripe: error claro, nada llamado
     const c = await crm.createCompany({ name: "Sin Stripe SL" }, "operator:test");
@@ -391,5 +396,75 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
       flags.planChange = true;
     }
     expect((await liveOrder(a.companyId)).state).toBe("active");
+  });
+
+  it("piloto que FALLA CERRADO por la API directa: lista ausente, vacía o inválida → todas fuera; dentro funciona; fuera no; solicitudes asistidas con su propio control", async () => {
+    const inside = await activeCompany("Piloto Dentro SL");
+    const outside = await activeCompany("Piloto Fuera SL");
+    const { parsePilotCompanies } = await import("./stripe/subscriptionSelfService");
+    const reqBody = { kind: "cancel", requester: { name: "Persona Ficticia", email: "ficticia@example.invalid" } };
+    const attempts = async (t: { tenantId: string }) => ({
+      status: (await call("GET", `${T(t.tenantId)}/cancellation`, { token: CORE })).json.cancellation as { enabled: boolean },
+      planStatus: (await call("GET", `${T(t.tenantId)}/plan-change`, { token: CORE })).json.planChange as { enabled: boolean },
+      cancel: (await cancel(t.tenantId)).status,
+      undo: (await undo(t.tenantId)).status,
+      preview: (await call("POST", `${T(t.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "business", interval: "month" } })).status,
+      change: (await changePlan(t.tenantId, { plan: "business", interval: "month" })).status,
+      request: (await call("POST", `${T(t.tenantId)}/management-requests`, { token: CORE, body: reqBody })).status,
+    });
+    const closed = { cancel: 503, undo: 503, preview: 503, change: 503, request: 503 };
+    try {
+      for (const [why, list] of [["ausente", null], ["vacía", new Set<number>()], ["inválida", parsePilotCompanies("abc,-1,x")], ["vacía en texto", parsePilotCompanies("  ")]] as const) {
+        controls.pilotCompanies = list as never;
+        for (const co of [inside, outside]) {
+          const r = await attempts(co);
+          expect(r, `lista ${why}`).toMatchObject(closed);
+          expect(r.status.enabled).toBe(false);
+          expect(r.planStatus.enabled).toBe(false);
+        }
+      }
+      expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
+      expect(gw.subscriptions.get(outside.subId)!.cancelAtPeriodEnd).toBe(false);
+      expect(await crmStore.list("opportunities", { companyId: inside.companyId }, {})).toHaveLength(0);
+      // Solo la empresa DENTRO de la lista pasa; la de fuera sigue rechazada
+      controls.pilotCompanies = new Set([inside.companyId]);
+      const out = await attempts(outside);
+      expect(out).toMatchObject(closed);
+      expect((await attempts({ tenantId: "no-existe" })).cancel).toBe(503);
+      const inn = await attempts(inside);
+      expect(inn.status.enabled).toBe(true);
+      expect(inn.cancel).toBe(201);
+      expect(inn.request).toBe(201);
+      // Las solicitudes asistidas tienen su propio control: apagado, ni dentro del piloto
+      controls.assistedRequests = false;
+      expect((await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: { ...reqBody, kind: "plan_change" } })).status).toBe(503);
+      expect((await call("GET", `${T(inside.tenantId)}/management-requests`, { token: CORE })).json.enabled).toBe(false);
+      controls.assistedRequests = true;
+      // Doble clic: una sola oportunidad abierta por empresa y tipo
+      const again = await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody });
+      expect(again.status).toBe(200);
+      expect((await crmStore.list("opportunities", { companyId: inside.companyId }, {})).filter((o) => o.title.endsWith("Baja de la suscripción"))).toHaveLength(1);
+    } finally {
+      controls.pilotCompanies = ALL;
+      controls.assistedRequests = true;
+    }
+  });
+
+  it("gestión de la baja: la política de solo lectura viaja con el estado y un cambio de plan programado impide fijar la baja (explícito, sin pisar nada)", async () => {
+    const a = await activeCompany("Baja con Cambio SL", "business", "year");
+    const view = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+    expect(view).toMatchObject({ enabled: true, available: true, route: "standard", readOnlyDays: 30, canCancel: true, blocker: null });
+    // Bajada de plan programada a fin de periodo (Subscription Schedule)
+    expect((await ok(changePlan(a.tenantId, { plan: "essential", interval: "year" }), 201)).planChange.status).toBe("scheduled");
+    const blocked = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+    expect(blocked).toMatchObject({ scheduled: false, canCancel: false, blocker: "scheduled_change" });
+    const writes = stripeCalls("subscriptions.update(cancel_at_period_end)");
+    const r = await cancel(a.tenantId);
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ error: "conflict", message: expect.stringMatching(/cambio de plan programado/) });
+    expect(stripeCalls("subscriptions.update(cancel_at_period_end)")).toBe(writes);
+    expect(gw.subscriptions.get(a.subId)!.cancelAtPeriodEnd).toBe(false);
+    // El cambio programado sigue intacto
+    expect(gw.subscriptions.get(a.subId)!.scheduleId).toMatch(/^sub_sched_/);
   });
 });

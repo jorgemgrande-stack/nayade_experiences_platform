@@ -85,6 +85,8 @@ export interface TenantBillingCenter {
   fee: { netCents: number; taxCents: number; totalCents: number; currency: string; interval: "month" | "year" | null } | null;
   /** Próximo cobro según Stripe (no el periodo interno del CRM). */
   nextCharge: { at: number | null; estimatedTotalCents: number | null; currency: string; basis: "trial_end" | "period_end" | null } | null;
+  /** Baja programada: el servicio sigue hasta `effectiveAt` y no hay más cobros. null si no hay baja programada. Opcional por compatibilidad con un plano de control anterior. */
+  cancellation?: { effectiveAt: number | null } | null;
   /** Último cobro efectivamente confirmado (factura pagada > 0 €). */
   lastPayment: { at: number | null; amountCents: number; currency: string; invoiceNumber: string | null } | null;
   /** Periodo de facturación vigente en Stripe. */
