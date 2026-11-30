@@ -24,7 +24,7 @@ export interface NegotiatedCancelPortDeps {
   subscriptions: Pick<SubscriptionStore, "list">;
   billing: Pick<TermsBillingStore, "bySubscription">;
   /** Contratos del CRM de la empresa: sus campos estructurados deciden si la baja automática se puede VERIFICAR (cancellationPolicy.ts). */
-  contracts: { list(entity: "contracts", f: { companyId: number }): Promise<Array<{ status: string; tenantId: string | null; endDate: number | null; noticeDays: number | null; autoRenew: boolean }>> };
+  contracts: { list(entity: "contracts", f: { companyId: number }): Promise<Array<{ status: string; tenantId: string | null; endDate: number | null; noticeDays: number | null; autoRenew: boolean; minimumTerm?: "none" | "until_date" | null; minimumTermUntil?: number | null }>> };
   now: () => number;
   /** Interruptor del cobro de condiciones personalizadas (deshacer una baja vuelve a cobrar: lo exige). */
   billingEnabled: () => boolean;

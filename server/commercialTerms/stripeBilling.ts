@@ -50,6 +50,7 @@ import { requireCustomPricing } from "./permission";
 import { NEGOTIATED_MARK, NegotiatedGatewayError, StripeNegotiatedGateway } from "./stripeGateway";
 import { effectiveStatus } from "./service";
 import type { TermsStore } from "./store";
+import type { NegotiatedTenantAccess } from "./tenantAccess";
 
 const DAY = 86_400_000;
 /** Por debajo de este margen, una sesión abierta se sustituye en lugar de reutilizarse. */
@@ -155,6 +156,8 @@ export interface NegotiatedBillingDeps {
    * (`TermsAcceptanceService.concludeDue`). Un fallo no revierte el cobro.
    */
   afterFirstCharge?: (subscriptionId: number) => Promise<unknown>;
+  /** Estado de la empresa en el registro al terminar o volver el cobro (suspended / active); sin él, solo licencias (como antes). */
+  tenantAccess?: NegotiatedTenantAccess;
   /** Aviso interno a Dirección de un hecho de la contratación (solo correo; nunca lanza ni cambia estados). */
   notice?: (e: BillingNoticeEvent) => Promise<void>;
   urls: { success: string; cancel: string };
@@ -801,6 +804,7 @@ export class NegotiatedBillingService {
         // sin solo lectura todavía
       } else {
       changes.readOnlyUntil = now + this.readOnly;
+      await this.suspendTenant(row.subscriptionId, kind === "terms_ended" ? "commercial:terms_ended" : "commercial:subscription_ended");
       await this.markLicences(row.subscriptionId, "read_only", `${kind === "terms_ended" ? "Fin de las condiciones personalizadas sin otras que las sustituyan" : "Fin de la suscripción en Stripe"} (${reference}): solo lectura hasta ${new Date(now + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, now + this.readOnly);
       await this.endInternal(row.subscriptionId, kind === "terms_ended" ? "Fin de las condiciones personalizadas sin sucesor: la suscripción de Stripe terminó en su fecha" : undefined);
       }
@@ -809,6 +813,7 @@ export class NegotiatedBillingService {
       changes.suspendedCapabilities = null;
     }
     const fresh = await this.patch(row, { ...base, ...changes, status: next });
+    if ((prev === "pending" || prev === "abandoned") && (next === "active" || next === "cancel_scheduled")) await this.reopenTenant(row.subscriptionId);
 
     // Una vez enlazada, el reloj es el de Stripe: el periodo de la suscripción interna es el que Stripe está cobrando
     if (LINKED_STATES.includes(next)) await this.followStripePeriod(row.subscriptionId, sub);
@@ -1192,6 +1197,17 @@ export class NegotiatedBillingService {
 
   // ── Licencias (solo las propias de la suscripción) y suscripción interna ────
 
+  /** Fin del servicio: empresa `suspended` (web neutra, sin formularios, compras ni reservas; panel en consulta). Nunca lanza. */
+  private async suspendTenant(subscriptionId: number, reason: string) {
+    const tenantId = await this.tenantOf(subscriptionId);
+    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.ended(tenantId, reason);
+  }
+  /** Cobro nuevo verificado: la empresa suspendida por un fin anterior vuelve a `active` con su contenido. Nunca lanza. */
+  private async reopenTenant(subscriptionId: number) {
+    const tenantId = await this.tenantOf(subscriptionId);
+    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.reopened(tenantId, "commercial:payment_active");
+  }
+
   private async tenantOf(subscriptionId: number) {
     return (await this.d.subscriptionStore.get(subscriptionId))?.tenantId ?? null;
   }
@@ -1292,6 +1308,7 @@ export class NegotiatedBillingService {
   /** Aplica un fin aplazado: solo lectura de las licencias propias y fin de la suscripción interna. */
   private async finishEnd(row: TermsBillingRow, reason: string) {
     const now = this.now();
+    await this.suspendTenant(row.subscriptionId, "commercial:subscription_ended");
     await this.markLicences(row.subscriptionId, "read_only", `${reason} (suscripción #${row.subscriptionId}): solo lectura hasta ${new Date(now + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, now + this.readOnly);
     await this.endInternal(row.subscriptionId, reason);
     await this.patch(row, { readOnlyUntil: now + this.readOnly });

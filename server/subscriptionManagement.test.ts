@@ -195,3 +195,36 @@ describe("bloque «Gestionar suscripción»: presentación, permisos y enlaces",
     expect(SUPPORT_POLICY_NAMES.forbidden).toContain("subscription.manageRequest");
   });
 });
+
+describe("permanencia mínima estructurada del contrato (migración 0053)", () => {
+  const sql = readFileSync(new URL("../db/crm/migrations/0053_contract_minimum_term.sql", import.meta.url), "utf8");
+  const down = readFileSync(new URL("../db/crm/migrations/0053_contract_minimum_term.down.sql", import.meta.url), "utf8");
+
+  it("la migración es aditiva: solo ADD COLUMN nullables con default NULL, sin UPDATE ni borrados; la reversión solo quita esas columnas", () => {
+    const stmts = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
+    expect(stmts).toHaveLength(1);
+    expect(stmts[0]).toMatch(/^ALTER TABLE crm_contracts\s+ADD COLUMN/);
+    expect(stmts[0]).not.toMatch(/\bNOT NULL\b|\bUPDATE\b|\bDROP\b|\bDELETE\b|MODIFY|CHANGE/i);
+    expect((stmts[0].match(/ADD COLUMN/g) ?? []).length).toBe(4);
+    expect(down.replace(/--.*$/gm, "")).toMatch(/DROP COLUMN minimum_term_validated_by[\s\S]*DROP COLUMN minimum_term;/);
+  });
+
+  it("un contrato existente queda «no informada» (null) y la valida una persona con quién y cuándo; no se acepta una fecha sin tipo ni un tipo sin fecha", async () => {
+    const store = new MemoryCrmStore();
+    const crm = new CrmService({ store, now: () => NOW });
+    const c = await crm.createCompany({ name: "Empresa ficticia" }, "operator:test");
+    const k = await crm.createContract({ companyId: c.id }, "operator:test");
+    expect(k.minimumTerm ?? null).toBeNull();
+    await expect(crm.setMinimumTerm(k.id, { kind: "until_date" }, "operator:ana")).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(crm.setMinimumTerm(k.id, { kind: "none", until: NOW }, "operator:ana")).rejects.toMatchObject({ code: "invalid_input" });
+    const ok = await crm.setMinimumTerm(k.id, { kind: "none" }, "operator:ana");
+    expect(ok).toMatchObject({ minimumTerm: "none", minimumTermUntil: null, minimumTermValidatedAt: NOW, minimumTermValidatedBy: "operator:ana" });
+    const dated = await crm.setMinimumTerm(k.id, { kind: "until_date", until: NOW + 90 * 86_400_000 }, "operator:ana");
+    expect(dated).toMatchObject({ minimumTerm: "until_date", minimumTermUntil: NOW + 90 * 86_400_000 });
+    const back = await crm.setMinimumTerm(k.id, { kind: null }, "operator:ana");
+    expect(back).toMatchObject({ minimumTerm: null, minimumTermValidatedAt: null });
+    const notes = (await store.list("activities", { entityType: "contract", entityId: k.id }, {})).map((a) => a.summary).join("\n");
+    expect(notes).toMatch(/Permanencia mínima validada: sin permanencia mínima/);
+    expect(notes).toMatch(/permanencia hasta/);
+  });
+});

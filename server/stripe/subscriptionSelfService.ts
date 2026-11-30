@@ -92,7 +92,7 @@ export interface NegotiatedContract {
   /** La contratación interna ya terminó o tiene su fin programado (otra vía): no se deshace desde aquí. */
   internalEnding: boolean;
   /** `none`: los datos estructurados del contrato permiten verificar la baja (cancellationPolicy.ts); otro valor: la valida el gestor. */
-  review: "none" | "no_contract" | "several_contracts" | "no_auto_renew" | "end_after_period" | "notice_unknown" | "notice_not_met" | "period_unknown";
+  review: "none" | "no_contract" | "several_contracts" | "no_auto_renew" | "end_after_period" | "notice_unknown" | "notice_not_met" | "period_unknown" | "term_unknown" | "minimum_term";
 }
 export interface NegotiatedCancelPort {
   /** Contrato negociado cobrado en Stripe de la empresa del tenant (null si no lo tiene: es una suscripción ordinaria o no se cobra aquí). */

@@ -961,6 +961,24 @@ export class CrmService {
    * que reenviarlo); firmados y activos son inmutables: los cambios van en una renovación.
    * Cada cambio de términos crea una versión nueva con su instantánea.
    */
+  /**
+   * Valida la permanencia mínima de un contrato (cualquier estado): es un dato verificado por una persona, no una condición
+   * comercial nueva (no crea versión). Queda quién y cuándo, y una nota en el contrato. Lo consume la baja automática de
+   * contratos personalizados (server/commercialTerms/cancellationPolicy.ts).
+   */
+  async setMinimumTerm(id: number, input: { kind: "none" | "until_date" | null; until?: number | null }, author: string): Promise<Contract> {
+    const cur = await this.must("contracts", id);
+    if (input.kind === "until_date") {
+      if (typeof input.until !== "number" || !Number.isFinite(input.until) || input.until <= 0) throw new CrmError("invalid_input", "La permanencia hasta una fecha necesita esa fecha");
+    } else if (input.until !== undefined && input.until !== null) throw new CrmError("invalid_input", "Solo la permanencia hasta una fecha lleva fecha");
+    const now = this.now();
+    const patch: Partial<Contract> = { minimumTerm: input.kind, minimumTermUntil: input.kind === "until_date" ? input.until! : null, minimumTermValidatedAt: input.kind === null ? null : now, minimumTermValidatedBy: input.kind === null ? null : author.slice(0, 100) };
+    const upd = await this.store.update("contracts", id, patch);
+    const label = input.kind === "none" ? "sin permanencia mínima" : input.kind === "until_date" ? `permanencia hasta ${new Date(input.until!).toISOString().slice(0, 10)}` : "permanencia no informada";
+    await this.log("contract", id, "note", `Permanencia mínima validada: ${label}${cur.minimumTerm === undefined || cur.minimumTerm === null ? "" : " (antes: " + cur.minimumTerm + ")"}`, author);
+    return upd ?? cur;
+  }
+
   async updateContract(id: number, input: ContractInput & { reason?: string }, author: string): Promise<Contract> {
     const cur = await this.must("contracts", id);
     if (cur.status !== "draft" && cur.status !== "sent") {

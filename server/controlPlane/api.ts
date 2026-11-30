@@ -120,6 +120,7 @@ import type { TermsBillingStore } from "../commercialTerms/billingStore";
 import { StripeNegotiatedGateway, catalogProductsOf } from "../commercialTerms/stripeGateway";
 import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRouter } from "../commercialTerms/stripeBilling";
 import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
+import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
 import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
 import type { TrialConclusionHook } from "../commercialTerms/trialDefer";
 import { TermsLicences, createTermsLicencesRouter } from "../commercialTerms/licences";
@@ -2814,6 +2815,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             licences: licences ? { ensure: (id, actor, o) => licences.ensure(id, actor, o) } : undefined,
             orderBilled: async (sid) => (await subscriptionBilling(ordersForTerms, sid)).source === "stripe",
             notice: billingNotifier,
+            tenantAccess: negotiatedTenantAccess({ getTenant: (id) => d.reader.getTenant(id), setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o) }),
             afterFirstCharge:
               termsAcceptance || platformAfterPayment
                 ? async (sid) => {

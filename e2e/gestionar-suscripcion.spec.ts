@@ -196,8 +196,10 @@ for (const vp of VIEWPORTS) {
       await block.getByRole("button", { name: "Dar de baja la suscripción" }).click();
       const dlg = page.getByRole("alertdialog");
       await expect(dlg.getByText("Fecha efectiva")).toBeVisible();
-      await expect(dlg.getByText(/solo lectura durante 30 días/)).toBeVisible();
-      await expect(dlg.getByText(/Web pública y tienda/)).toBeVisible();
+      await expect(dlg.getByText(/30 días naturales desde esa fecha/)).toBeVisible();
+      await expect(dlg.getByText(/El día 31 se cierra el acceso ordinario/)).toBeVisible();
+      await expect(dlg.getByText(/Web pública, formularios, compras y reservas/)).toBeVisible();
+      await expect(dlg.getByText(/política que se aprobará aparte/)).toBeVisible();
       await expect(dlg.getByLabel("¿Por qué te vas? (opcional)")).toBeVisible();
       await shot(page, `02-confirmacion-baja-${vp.tag}`, false);
       // Doble clic: el diálogo no se cierra hasta que el servidor responde y solo hay una orden

@@ -386,7 +386,7 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
                     <p className="font-semibold text-foreground">{t("subscription.manage.confirm.afterTitle")}</p>
                     <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                       <li>{t("subscription.manage.confirm.afterPanel", { days })}</li>
-                      <li>{s?.route === "negotiated" ? t("subscription.manage.confirm.afterWebAssisted") : t("subscription.manage.confirm.afterWebStandard")}</li>
+                      <li>{t("subscription.manage.confirm.afterWeb")}</li>
                       <li>{t("subscription.manage.confirm.afterData")}</li>
                     </ul>
                   </div>
