@@ -654,6 +654,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
     <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
       {/* ── Barra superior ── */}
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
+        {/* El editor no tiene título visible propio (el nombre de la página va en el selector): un único h1 solo para lectores de pantalla */}
+        <h1 className="sr-only">{page?.title ?? tx("Página")}</h1>
         <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" asChild title={tx("Volver a las páginas")}>
           <Link href="/admin/cms/paginas" aria-label={tx("Volver a las páginas")}>
             <ArrowLeft className="h-4 w-4" />

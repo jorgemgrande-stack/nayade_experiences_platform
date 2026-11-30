@@ -66,5 +66,6 @@ export default {
     center: "Hilfecenter und Kontakt",
   },
   viewSite: "Website ansehen",
+  moreActions: "Weitere Aktionen",
   language: { change: "Sprache der Oberfläche ändern", interface: "Sprache der Oberfläche" },
 } satisfies Mirror<typeof es>;

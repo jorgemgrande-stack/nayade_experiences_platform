@@ -28,13 +28,13 @@ export default function AdminGateScreen({
   const { t } = useI18n();
   if (kind === "error") {
     return (
-      <AdminLayout title={t("help.gate.panel")}>
+      <AdminLayout title={t("help.gate.panel")} titleAsHeading>
         <PanelError title={t("help.gate.loadError")} error={error} onRetry={onRetry} />
       </AdminLayout>
     );
   }
   return (
-    <AdminLayout title={t("help.gate.notIncluded")}>
+    <AdminLayout title={t("help.gate.notIncluded")} titleAsHeading>
       <NotIncluded canUpgrade={canUpgrade} capabilities={capabilities} />
     </AdminLayout>
   );
