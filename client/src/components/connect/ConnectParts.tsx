@@ -161,7 +161,7 @@ export function ProductIcon({ item, size = "md" }: { item: Pick<ConnectCatalogIt
         size === "xl" ? "h-20 w-20 rounded-2xl [&_svg]:h-10 [&_svg]:w-10" : size === "lg" ? "h-14 w-14 rounded-2xl [&_svg]:h-7 [&_svg]:w-7" : size === "sm" ? "h-9 w-9 rounded-xl [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem]" : "h-12 w-12 rounded-xl [&_svg]:h-6 [&_svg]:w-6",
       )}
     >
-      {img ? <img src={img.src} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <Icon />}
+      {img ? <img src={img.src} alt="" aria-hidden="true" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <Icon />}
     </span>
   );
 }

@@ -529,7 +529,7 @@ export default function CommunityDetail() {
               <div className="h-28 bg-muted" style={c.coverImageUrl ? { backgroundImage: `url(${c.coverImageUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : c.accentColor ? { background: c.accentColor } : undefined} aria-hidden="true" />
               <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="flex items-center gap-3">
-                  {c.logoUrl && <img src={c.logoUrl} alt="" className="h-12 w-12 rounded-lg border border-border object-cover" />}
+                  {c.logoUrl && <img src={c.logoUrl} alt="" aria-hidden="true" className="h-12 w-12 rounded-lg border border-border object-cover" />}
                   <div>
                     <h1 className="text-2xl font-bold text-foreground">{c.name}</h1>
                     <p className="text-sm text-muted-foreground">{VISIBILITY_SHORT[c.visibility]} · /comunidad/{c.slug}{c.status === "archived" ? " · Archivada" : ""}</p>

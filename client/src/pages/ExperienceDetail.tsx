@@ -254,7 +254,7 @@ export default function ExperienceDetail() {
                       i === galleryIndex ? "border-accent" : "border-transparent opacity-60 hover:opacity-100"
                     )}
                   >
-                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <img src={img} alt={`${exp.title} — imagen ${i + 1}`} className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>

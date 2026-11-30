@@ -23,7 +23,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 function CategoryThumb({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   if (src && !failed) {
-    return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
+    return <img src={src} alt="" aria-hidden="true" loading="lazy" onError={() => setFailed(true)} className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
   }
   return (
     <div role="img" aria-label={name} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary/10">

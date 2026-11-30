@@ -167,7 +167,7 @@ function EditorialCard({ e, onRequest, t, locale, detailHref, showProduct, previ
     <li className={cn("group flex flex-col overflow-hidden rounded-3xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow duration-300 hover:shadow-md", className)} data-testid="fecha-convocatoria" data-layout="editorial">
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
         {img ? (
-          <img src={img} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" onError={() => setBroken(true)} />
+          <img src={img} alt="" aria-hidden="true" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" onError={() => setBroken(true)} />
         ) : (
           <BrandFallback />
         )}

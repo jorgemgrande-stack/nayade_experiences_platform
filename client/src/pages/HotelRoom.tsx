@@ -520,7 +520,7 @@ export default function HotelRoom() {
                           i === activeImg ? "border-amber-400" : "border-transparent"
                         }`}
                       >
-                        <img src={img} alt="" className="w-full h-full object-cover" />
+                        <img src={img} alt={`${room.name} — imagen ${i + 1}`} className="w-full h-full object-cover" />
                       </button>
                     ))}
                   </div>
