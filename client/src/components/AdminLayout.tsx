@@ -90,6 +90,18 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
   const asideRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  // Un único h1 por página: si el contenido trae el suyo, el título de la barra deja de ser encabezado.
+  const [pageHasH1, setPageHasH1] = useState(false);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const sync = () => setPageHasH1(!!el.querySelector("h1"));
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [location, navigate] = useWouterLocation();
@@ -681,9 +693,13 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
-          {title && (
-            <h1 className="font-display font-semibold text-base sm:text-lg text-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">{title}</h1>
-          )}
+          {title && (() => {
+            // Móvil (390 px): hasta dos líneas en vez de truncar; el texto completo queda en title.
+            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-0 line-clamp-2 break-words sm:line-clamp-1";
+            return pageHasH1
+              ? <div data-topbar-title="" title={title} className={cls}>{title}</div>
+              : <h1 data-topbar-title="" title={title} className={cls}>{title}</h1>;
+          })()}
           {/* Acciones: desde xl con etiqueta; por debajo, solo icono (aria-label y title) para no desbordar entre 640 y 1280 px */}
           <div className="ml-auto flex items-center gap-1 sm:gap-2 xl:gap-3 shrink-0">
             {/* Prueba gratuita: días restantes (dato del servidor) */}
@@ -886,7 +902,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
         </header>
 
         {/* Page Content */}
-        <main id="contenido-principal" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
+        <main ref={mainRef} id="contenido-principal" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
           {children}
         </main>
