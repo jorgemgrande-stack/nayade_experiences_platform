@@ -143,7 +143,7 @@ export interface NegotiatedBillingDeps {
   billing: Pick<TermsBillingService, "plan" | "syncIfOpen" | "recordSent" | "reconcile" | "nextStart" | "changedSinceSync" | "sentOneOffs" | "revokeOneOffs" | "scheduledEnd" | "notePeriod" | "periodsOf">;
   termsStore: Pick<TermsStore, "get" | "log" | "list" | "events">;
   /** Suscripción interna: una vez enlazada, el reloj es el de Stripe (sus periodos y su fin siguen a los de Stripe). */
-  subscriptionStore: Pick<SubscriptionStore, "get" | "mutate">;
+  subscriptionStore: Pick<SubscriptionStore, "get" | "mutate" | "list">;
   crmStore: Pick<CrmStore, "get" | "list">;
   /** Registro de licencias: solo para suspender, dejar en solo lectura o devolver las PROPIAS de la suscripción. */
   capabilities?: Pick<CapabilityStore, "list" | "apply">;
