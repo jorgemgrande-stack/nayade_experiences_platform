@@ -98,6 +98,8 @@ export interface I18nRepo {
   writeSetting(setting: "i18n_default_prefix" | "i18n_fallback" | "i18n_negotiate", value: string): Promise<void>;
 
   principalPageBySlug(slug: string): Promise<PrincipalPage | null>;
+  /** Sustituye en unos bloques las direcciones renombradas por el destino de su redirección. */
+  followRenamedLinks?(blocks: PageBlock[]): Promise<PageBlock[]>;
   principalPageById(id: number): Promise<PrincipalPage | null>;
   principalHomeSlug(): Promise<string>;
 
@@ -476,6 +478,8 @@ export async function productSlugsInLocale(repo: I18nRepo, locale: string, prima
 /** Enlaces internos de los bloques de una página traducida, al idioma de la URL (páginas y fichas de producto). */
 async function localizeLinksFor(repo: I18nRepo, cfg: I18nConfig, locale: string, blocks: PageBlock[] | null): Promise<PageBlock[] | null> {
   if (!blocks) return blocks;
+  // Una traducción puede conservar la dirección antigua de una página renombrada: primero al destino de su redirección
+  if (repo.followRenamedLinks) blocks = await repo.followRenamedLinks(blocks);
   const ok = new Set<string>();
   for (const seg of internalLinkSegments(blocks)) {
     if (seg !== "" && ((await repo.publishedTranslationBySlug(locale, seg)) || (await repo.principalPageBySlug(seg)))) ok.add(seg);
