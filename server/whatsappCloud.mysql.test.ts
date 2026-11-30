@@ -7,7 +7,7 @@
  * aislamiento entre empresas. La Graph API de Meta se simula: ninguna llamada sale a la red.
  */
 import crypto from "node:crypto";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { startEssentialApp, data, errCode, isLicenseDenied, type Co, type EssentialApp } from "./essentialApp.testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -81,6 +81,10 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     agA = await ess.login("a", "agente");
     adB = await ess.login("b", "admin");
   }, 300_000);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   afterAll(async () => {
     if (prevFetch) globalThis.fetch = prevFetch;
     await ess?.close();
@@ -175,6 +179,10 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     const [c] = await ess.sql("a", "SELECT id FROM whatsapp_conversations");
     expect(errCode(await m("suggest", { id: c.id }, agA))).toBe("PRECONDITION_FAILED");
     expect(errCode(await m("saveSettings", { aiMode: "auto", autoHours: [], autoDailyLimit: 1, timezone: "Europe/Madrid" }))).toBe("BAD_REQUEST");
+    // Reloj fijo (solo Date; timers reales y conexión MySQL intactos) a media mañana de Madrid: el horario
+    // «todo el día» acaba en 23:59 (límite exclusivo) y a esa hora el test fallaba de forma intermitente.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime("2026-06-15T10:00:00Z");
     const allDay = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, from: "00:00", to: "23:59" }));
     expect(errCode(await m("saveSettings", { aiMode: "auto", autoHours: allDay, autoDailyLimit: 1, timezone: "Europe/Madrid" }, agA))).toBe("FORBIDDEN");
     await ok(m("saveSettings", { aiMode: "auto", autoHours: allDay, autoDailyLimit: 1, timezone: "Europe/Madrid" }));
