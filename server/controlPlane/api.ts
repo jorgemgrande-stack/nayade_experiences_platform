@@ -28,7 +28,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { DEFAULT_QUOTAS, type DefaultQuota } from "../_core/erm/quota";
 import { UNMEASURED, WARNING_RATIO, tenantResources, type ResourceState } from "../_core/erm/overview";
 import { ESTIMATED_COST_MODEL, tenantCosts, type CostModel } from "../_core/erm/costs";
-import { mysqlTenantDbProbe, tenantMetrics, type TenantDbProbe } from "../_core/erm/tenantMetrics";
+import { academyLicensedOf, mysqlTenantDbProbe, tenantMetrics, type TenantDbProbe } from "../_core/erm/tenantMetrics";
 import { z } from "zod";
 import { RegistryError } from "../_core/tenantRegistry/contract";
 import type { TenantRegistryService } from "../_core/tenantRegistry/service";
@@ -1520,7 +1520,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (!t || t.status === "deleted") throw new RegistryError("not_found", "Tenant no encontrado");
       const days = z.coerce.number().int().min(1).max(90).default(30).parse(req.query.days ?? undefined);
       const live = !["provisioning", "archived", "deleting"].includes(t.status);
-      res.json({ tenantId: id, ...(await tenantMetrics({ usage: d.usage, probe: live ? tenantProbe : undefined, seatLimit: seatLimitOf }, id, Date.now(), days)) });
+      // Fase 2D: visibilidad de las métricas academy.* ligada a la licencia `learning` (módulo o capacidad). Solo lectura.
+      const academyLicensed = async (tid: string) => {
+        const mods = tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(tid), Date.now());
+        const grants = d.capabilities ? await d.capabilities.list(tid) : null;
+        return academyLicensedOf({ moduleState: mods.find((m) => m.id === "learning")?.state, grants });
+      };
+      res.json({ tenantId: id, ...(await tenantMetrics({ usage: d.usage, probe: live ? tenantProbe : undefined, seatLimit: seatLimitOf, academyLicensed }, id, Date.now(), days)) });
     }),
   );
   router.get(

@@ -60,6 +60,18 @@ export const METRIC_CATALOG: MetricDef[] = [
   { id: "memory", label: "Memoria", unit: "bytes", kind: "unavailable", source: "Despliegue compartido: no hay atribución fiable de memoria por empresa", group: "infraestructura" },
 ];
 
+/** ¿Tiene la empresa licencia de Elephant Academy (`learning`)? `null` = no se pudo determinar. */
+export type AcademyLicenseLookup = (tenantId: string) => Promise<boolean | null>;
+
+/**
+ * Licencia de Academy: fila de módulo `learning` vigente (incluido o activo) O licencia por capacidad `learning` en cualquier
+ * estado salvo cancelada (en solo lectura los datos siguen ocupando bucket, así que se sigue midiendo). Función pura.
+ */
+export function academyLicensedOf(input: { moduleState?: string | null; grants?: Array<{ capabilityId: string; status: string }> | null }): boolean {
+  if (input.moduleState === "included" || input.moduleState === "active") return true;
+  return (input.grants ?? []).some((g) => g.capabilityId === "learning" && g.status !== "cancelled");
+}
+
 export interface TenantMetric extends MetricDef {
   /** Valor del periodo (medidas) o del momento (calculadas); `null` si no está disponible. */
   value: number | null;
@@ -73,7 +85,7 @@ export interface TenantDbProbe {
 }
 
 export async function tenantMetrics(
-  d: { usage?: Pick<UsageStore, "list">; probe?: TenantDbProbe; seatLimit?: (tenantId: string) => Promise<number | null> },
+  d: { usage?: Pick<UsageStore, "list">; probe?: TenantDbProbe; seatLimit?: (tenantId: string) => Promise<number | null>; academyLicensed?: AcademyLicenseLookup },
   tenantId: string,
   now: number,
   days: number,
@@ -98,7 +110,14 @@ export async function tenantMetrics(
   const probe = d.probe ? await d.probe(tenantId).catch(() => null) : null;
   const seats = d.seatLimit ? await d.seatLimit(tenantId).catch(() => undefined) : undefined;
   // Academy: solo se muestra si la empresa la tiene (tablas presentes) o ya hay tráfico de aula medido
-  const hasAcademy = (probe?.academyStudentsActive ?? null) !== null || (totals[ACADEMY_DELIVERY] ?? 0) > 0;
+  const legacyHasAcademy = (probe?.academyStudentsActive ?? null) !== null || (totals[ACADEMY_DELIVERY] ?? 0) > 0;
+  // Fase 2D: con la consulta de licencia disponible, la visibilidad se liga a la licencia `learning` (fila de módulo o
+  // capacidad). Sin licencia solo se muestra si hay uso REAL (ficheros, alumnos o tráfico); una empresa sin Academy
+  // deja de ver filas a cero. Si la licencia no puede consultarse, rige el criterio anterior (nunca se oculta por error).
+  let licensed: boolean | null | undefined;
+  if (d.academyLicensed) licensed = await d.academyLicensed(tenantId).catch(() => null);
+  const inUse = (probe?.academyStudentsActive ?? 0) > 0 || (probe?.academyStorageFiles ?? 0) > 0 || (probe?.academyStorageBytes ?? 0) > 0 || (probe?.academyStorageRetainedBytes ?? 0) > 0 || (totals[ACADEMY_DELIVERY] ?? 0) > 0;
+  const hasAcademy = licensed === true ? true : licensed === false ? inUse : legacyHasAcademy;
   const metrics = METRIC_CATALOG.filter((m) => !m.id.startsWith("academy.") || hasAcademy).map((m): TenantMetric => {
     if (m.kind === "unavailable") return { ...m, value: null };
     if (m.kind === "measured") return d.usage ? { ...m, value: totals[m.id] ?? 0 } : { ...m, value: null, missing: "Medición no configurada en este entorno" };
