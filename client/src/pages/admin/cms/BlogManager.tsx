@@ -107,7 +107,8 @@ function PostEditor({ id, canWrite, categories, onClose }: { id: number | null; 
     if (id !== null) utils.blog.get.invalidate({ id });
     onClose();
   };
-  const onError = (e: { message: string }) => toastError(e);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const onError = (e: { message: string }) => { setSaveFailed(true); toastError(e); };
   const create = trpc.blog.create.useMutation({ onSuccess: () => onSaved("Entrada creada"), onError });
   const update = trpc.blog.update.useMutation({ onSuccess: () => onSaved("Entrada guardada"), onError });
   const preview = trpc.blog.preview.useMutation({ onSuccess: (r) => setPreviewHtml(r.html), onError });
@@ -115,6 +116,7 @@ function PostEditor({ id, canWrite, categories, onClose }: { id: number | null; 
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
+    setSaveFailed(false);
     const errs = validateBlogDraft(form);
     setErrors(errs);
     const first = Object.keys(errs)[0];
@@ -146,6 +148,7 @@ function PostEditor({ id, canWrite, categories, onClose }: { id: number | null; 
 
   return (
     <form onSubmit={submit} noValidate className="p-4 md:p-6 max-w-4xl">
+      {saveFailed && !saving && <p role="alert" className={`mb-4 rounded-md border px-3 py-2 text-sm text-foreground ${TONE_SURFACE.danger}`}>{tx("No se ha podido guardar la entrada. Revisa tu conexión e inténtalo de nuevo.")}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}><ArrowLeft size={16} className="mr-1" aria-hidden="true" />{tx("Entradas")}</Button>
