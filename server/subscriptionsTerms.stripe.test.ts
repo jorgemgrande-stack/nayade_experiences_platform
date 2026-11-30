@@ -29,6 +29,8 @@ import { StripeReconciler } from "./stripe/reconcile";
 import { MemoryStripeStore } from "./stripe/store";
 import { FakeStripeGateway } from "./stripe/testing";
 import { addMonthsUTC, madridAnchor } from "./subscriptions/pricing";
+import { SubscriptionSelfService } from "./stripe/subscriptionSelfService";
+import { negotiatedCancelPort } from "./commercialTerms/tenantCancelPort";
 import type { EligibilityConfig } from "./stripe/eligibility";
 
 const A = "operator:ana";
@@ -2665,5 +2667,236 @@ describe("séptima revisión independiente: la cuenta es de la contratación y n
     await renewals(w, stripeId, 40, { lose: 2 });
     expect(paid()).toHaveLength(4);
     expect(gw.calls.some((c) => c.op === "invoices.list")).toBe(true);
+  });
+});
+
+// ── Baja desde el panel de la empresa (contrato personalizado, caso de referencia Quantum) ────────────────────────────
+describe("baja por la propia empresa: contrato personalizado cobrado en Stripe Billing (SubscriptionSelfService + NegotiatedBillingService.setCancel)", () => {
+  const cancelWrites = () => gw.calls.filter((c) => c.op === "subscriptions.update(cancel_at_period_end)");
+  const OWNER = "core:test/user:1";
+
+  /** El servicio de autoservicio con el puerto real de contratos negociados sobre el mismo mundo de pruebas. */
+  function panel(w: World, o: { cancel?: boolean; billingEnabled?: boolean } = {}) {
+    const notes: string[] = [];
+    const crmStore = { list: async (_e: string, f: { tenantId?: string }) => [...companies.values()].filter((c) => (f.tenantId === undefined ? true : c.tenantId === f.tenantId)) } as never;
+    const svc = new SubscriptionSelfService({
+      flags: { cancel: o.cancel ?? true, planChange: false },
+      namespace: NS,
+      crmStore,
+      orders: { list: async () => [] },
+      stripeStore,
+      gateway: gw,
+      catalog: { offer: async () => [] } as never,
+      note: async (_c, summary) => void notes.push(summary),
+      negotiated: negotiatedCancelPort({ crmStore, subscriptions: store, billing: billingStore, billingEnabled: () => o.billingEnabled ?? true, negotiated: w.neg }),
+      now: () => clock,
+    });
+    return { svc, notes };
+  }
+  const keyOf = () => `k${Math.random().toString(36).slice(2)}0123456789abcdef`;
+  async function quantum(w: World, companyId = 1, tenantId = "t-acme") {
+    companies.get(companyId)!.tenantId = tenantId;
+    const a = await agreed(companyId);
+    await subs.linkTenant(a.subId, { tenantId }, A);
+    const { stripeId } = await started(w, a.subId);
+    return { ...a, stripeId, tenantId };
+  }
+
+  it("la empresa ve la baja disponible, con la política de solo lectura del contrato, y la programa al final del periodo pagado (sin cargo ni abono)", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc, notes } = panel(w);
+    const before = await svc.cancellationStatus(q.tenantId);
+    expect(before).toMatchObject({ enabled: true, available: true, route: "negotiated", scheduled: false, canCancel: true, canUndo: false, readOnlyDays: 30, blocker: null });
+    expect(before.periodEnd).toBe((await row(q.subId)).currentPeriodEnd);
+    const invoices = gw.invoices.size;
+    const out = await svc.cancel(q.tenantId, { reason: "Cerramos el negocio" }, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(out).toMatchObject({ status: "scheduled", created: true, cancelAt: before.periodEnd });
+    expect(gw.subscriptions.get(q.stripeId)).toMatchObject({ cancelAtPeriodEnd: true, status: "active" });
+    expect(await row(q.subId)).toMatchObject({ status: "cancel_scheduled" });
+    expect((await row(q.subId)).cancelRequestedAt).not.toBeNull();
+    expect(gw.invoices.size).toBe(invoices);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/Baja programada desde el panel.*contrato personalizado.*Cerramos el negocio/);
+    const after = await svc.cancellationStatus(q.tenantId);
+    expect(after).toMatchObject({ scheduled: true, canCancel: false, canUndo: true, cancelAt: before.periodEnd });
+    expect(ordinary).toEqual([]);
+  });
+
+  it("doble clic y reintento: la segunda orden no vuelve a llamar a Stripe ni duplica la nota", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc, notes } = panel(w);
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    const writes = cancelWrites().length;
+    const again = await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(again).toMatchObject({ status: "scheduled", created: false });
+    const parallel = await Promise.all([svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER }), svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })]);
+    expect(parallel.every((r) => r.created === false)).toBe(true);
+    expect(cancelWrites()).toHaveLength(writes);
+    expect(notes).toHaveLength(1);
+  });
+
+  it("la sincronización de condiciones y la conciliación NO revierten la baja ni vuelven a programar el cobro", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc } = panel(w);
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    const stripe = () => gw.subscriptions.get(q.stripeId)!;
+    const invoices = gw.invoices.size;
+    // Un acuerdo nuevo (cambia la cuota) se sincroniza con Stripe: el fin pedido por la empresa sigue en pie
+    await applyNew(q.subId, PACKAGE({ globalAmountCents: 15900 }));
+    await w.billing.sync(q.subId, A);
+    expect(stripe().cancelAtPeriodEnd).toBe(true);
+    // Sincronización repetida y pasadas de conciliación: ni se deshace, ni se marca como «fin solo en Stripe»
+    await w.billing.sync(q.subId, A);
+    clock += 20 * 60_000;
+    const tick = await w.reconciler.tick();
+    expect(tick.negotiated!.drifted.flatMap((d) => d.differences.map((x) => x.key))).not.toContain("fin_solo_en_stripe");
+    expect(stripe().cancelAtPeriodEnd).toBe(true);
+    expect(await row(q.subId)).toMatchObject({ status: "cancel_scheduled" });
+    expect(gw.invoices.size).toBe(invoices);
+    expect((await w.billing.reconcile(q.subId)).differences.map((x) => x.key)).not.toContain("fin_solo_en_stripe");
+  });
+
+  it("eventos atrasados o repetidos de Stripe: se relee la suscripción y la baja se mantiene", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc } = panel(w);
+    // Quedan eventos anteriores a la baja por entregar: llegan DESPUÉS, en orden inverso
+    gw.emit("customer.subscription.updated", "subscription", q.stripeId);
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    await deliverOutOfOrder(w);
+    await deliver(w);
+    expect(await row(q.subId)).toMatchObject({ status: "cancel_scheduled" });
+    expect((await row(q.subId)).cancelRequestedAt).not.toBeNull();
+    expect(gw.subscriptions.get(q.stripeId)!.cancelAtPeriodEnd).toBe(true);
+  });
+
+  it("anulación de la baja («Mantener mi suscripción»): Stripe vuelve a renovar, la orden se retira y repetirla no hace nada", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc, notes } = panel(w);
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    clock += 1000;
+    const undone = await svc.undoCancel(q.tenantId, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(undone).toMatchObject({ status: "active", created: true, cancelAt: null });
+    expect(gw.subscriptions.get(q.stripeId)!.cancelAtPeriodEnd).toBe(false);
+    expect(await row(q.subId)).toMatchObject({ status: "active", cancelRequestedAt: null });
+    expect(notes.at(-1)).toMatch(/Baja deshecha desde el panel/);
+    const writes = cancelWrites().length;
+    expect(await svc.undoCancel(q.tenantId, { idempotencyKey: keyOf(), actor: OWNER })).toMatchObject({ status: "active", created: false });
+    expect(cancelWrites()).toHaveLength(writes);
+    // Y se puede volver a pedir la baja (otra orden para Stripe)
+    clock += 1000;
+    expect(await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).toMatchObject({ status: "scheduled", created: true });
+  });
+
+  it("fallo parcial: un fin que Stripe ya tiene sin orden registrada se ve como programado pero no deshacible, y reintentar la baja deja la orden y lo vuelve deshacible", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc } = panel(w);
+    await gw.setCancelAtPeriodEnd(q.stripeId, true, "parcial");
+    await deliver(w);
+    expect(await svc.cancellationStatus(q.tenantId)).toMatchObject({ scheduled: true, canUndo: false, canCancel: false, blocker: "undo_not_allowed" });
+    await expect(svc.undoCancel(q.tenantId, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "invalid_state" });
+    const healed = await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(healed).toMatchObject({ status: "scheduled", created: true });
+    expect((await row(q.subId)).cancelRequestedAt).not.toBeNull();
+    expect(await svc.cancellationStatus(q.tenantId)).toMatchObject({ scheduled: true, canUndo: true });
+  });
+
+  it("una orden que Stripe rechaza no deja nada a medias: la baja no consta y se puede reintentar", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc } = panel(w);
+    const real = gw.setCancelAtPeriodEnd.bind(gw);
+    gw.setCancelAtPeriodEnd = async () => {
+      throw new Error("Stripe no responde");
+    };
+    await expect(svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toBeTruthy();
+    gw.setCancelAtPeriodEnd = real;
+    expect((await row(q.subId)).cancelRequestedAt).toBeNull();
+    expect(await svc.cancellationStatus(q.tenantId)).toMatchObject({ scheduled: false, canCancel: true });
+    expect(await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).toMatchObject({ status: "scheduled", created: true });
+  });
+
+  it("vencimiento: al llegar la fecha, la facturación termina, las licencias propias pasan a solo lectura 30 días y la contratación interna termina", async () => {
+    const w = world();
+    const q = await quantum(w);
+    await grant(q.tenantId, "plan.essential", `subscription:${q.subId}`);
+    const { svc } = panel(w);
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    const end = (await row(q.subId)).currentPeriodEnd!;
+    clock = end;
+    gw.updateSubscription(q.stripeId, { status: "canceled" });
+    gw.emit("customer.subscription.deleted", "subscription", q.stripeId);
+    await deliver(w);
+    expect(await row(q.subId)).toMatchObject({ status: "canceled", readOnlyUntil: end + 30 * DAY });
+    expect((await statusOf(q.tenantId))["plan.essential"]).toBe("read_only");
+    expect((await subs.must(q.subId)).status).toBe("canceled");
+    // Ya no hay nada que programar ni deshacer desde el panel
+    const view = await svc.cancellationStatus(q.tenantId);
+    expect(view).toMatchObject({ canCancel: false, canUndo: false, scheduled: false });
+  });
+
+  it("aislamiento entre empresas: la orden solo alcanza a la suscripción del tenant de la sesión; otro tenant o uno inexistente no la ve", async () => {
+    const w = world();
+    const a = await quantum(w, 1, "t-acme");
+    const b = await quantum(w, 2, "t-beta");
+    const { svc } = panel(w);
+    await svc.cancel("t-beta", {}, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(gw.subscriptions.get(b.stripeId)!.cancelAtPeriodEnd).toBe(true);
+    expect(gw.subscriptions.get(a.stripeId)!.cancelAtPeriodEnd).toBe(false);
+    expect(await row(a.subId)).toMatchObject({ status: "active", cancelRequestedAt: null });
+    // Un tenant sin empresa o sin contrato negociado no resuelve nada: error claro, sin tocar Stripe
+    const writes = cancelWrites().length;
+    await expect(svc.cancel("t-fantasma", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "not_found" });
+    expect(cancelWrites()).toHaveLength(writes);
+    expect(await svc.cancellationStatus("t-fantasma")).toMatchObject({ available: false });
+  });
+
+  it("dos cobros negociados enlazados a la misma empresa son ambiguos: se rechaza (conflicto) sin elegir uno", async () => {
+    const w = world();
+    const a = await quantum(w, 1, "t-acme");
+    const second = await agreed(1);
+    await subs.linkTenant(second.subId, { tenantId: "t-acme" }, A);
+    await started(w, second.subId);
+    const { svc } = panel(w);
+    await expect(svc.cancel("t-acme", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "conflict" });
+    expect(gw.subscriptions.get(a.stripeId)!.cancelAtPeriodEnd).toBe(false);
+  });
+
+  it("interruptor apagado: 503 (disabled) sin llamar a Stripe; con el cobro de condiciones apagado la baja se programa pero deshacerla exige encenderlo", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const off = panel(w, { cancel: false });
+    await expect(off.svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
+    expect(await off.svc.cancellationStatus(q.tenantId)).toMatchObject({ enabled: false, canCancel: false });
+    expect(cancelWrites()).toHaveLength(0);
+    // El cobro de condiciones personalizadas apagado en el plano de control: programar el fin sigue permitido; deshacerlo, no
+    const { svc } = panel(w, { billingEnabled: false });
+    await svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER });
+    expect(await svc.cancellationStatus(q.tenantId)).toMatchObject({ scheduled: true, canUndo: false });
+    await expect(svc.undoCancel(q.tenantId, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("si la contratación interna ya tiene su fin fijado por el equipo, la empresa no lo pisa desde el panel", async () => {
+    const w = world();
+    const q = await quantum(w);
+    await subs.scheduleCancel(q.subId, { reason: "Baja pedida por el cliente" }, (await subs.must(q.subId)).version, A);
+    const { svc } = panel(w);
+    const view = await svc.cancellationStatus(q.tenantId);
+    expect(view).toMatchObject({ canCancel: false });
+    await expect(svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "invalid_state" });
+  });
+
+  it("clave de idempotencia no válida y empresa no válida: 400 sin tocar nada", async () => {
+    const w = world();
+    const q = await quantum(w);
+    const { svc } = panel(w);
+    await expect(svc.cancel(q.tenantId, {}, { idempotencyKey: "corta", actor: OWNER })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(svc.cancel("../otra", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(cancelWrites()).toHaveLength(0);
   });
 });

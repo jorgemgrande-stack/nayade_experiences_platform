@@ -27,6 +27,7 @@ import type { TenantPlanSummary } from "../commerce/tenantPlan";
 import { isTrialTenant, TRIAL_PURCHASES_MESSAGE } from "../trialPayments";
 import { parsePanelPlans } from "../../shared/subscriptionPlans";
 import type { PlanRequestView } from "../../shared/subscriptionPlans";
+import type { ManagementRequestView } from "../../shared/subscriptionManagement";
 import type { CancellationView as SelfServiceCancellation, PlanChangeView as SelfServicePlanChange } from "../stripe/subscriptionSelfService";
 
 /** Qué se quiere comprar: solo claves y totales. Importes y derechos los calcula el plano de control. */
@@ -345,6 +346,46 @@ export const subscriptionRouter = router({
         "Solo la administración de la empresa puede solicitar un plan",
       );
     }),
+  /**
+   * Solicitud de GESTIÓN de la suscripción (baja o cambio de plan) cuando no se completa en línea (contrato personalizado,
+   * gestión manual, cambio ya programado o interruptor apagado). La baja la pide SOLO la persona propietaria; el cambio de
+   * plan, la administración. Registra una oportunidad en el CRM con acuse y estado visible: NO programa nada ni toca el
+   * sistema de cobros. La empresa es SIEMPRE la de la sesión; el plan y los módulos actuales los añade el plano de control.
+   */
+  manageRequest: protectedProcedure
+    .input(z.object({ kind: z.enum(["cancel", "plan_change"]), message: z.string().trim().max(2000).optional() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      await notInTrial();
+      if (input.kind === "cancel" && !(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede solicitar la baja de la suscripción" });
+      const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
+      if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
+      const name = ((typeof ctx.user.name === "string" && ctx.user.name.trim()) || email).slice(0, 160);
+      return commerce(
+        String(ctx.user.role),
+        async (c, t) => {
+          if (!c.managementRequest) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Las solicitudes de gestión no están disponibles todavía: escríbenos y te contactamos." });
+          return c.managementRequest(t, { kind: input.kind, ...(input.message ? { message: input.message } : {}), requester: { name, email, userId: String(ctx.user.id).slice(0, 64) } }) as Promise<{ outcome: "created" | "duplicate"; request: ManagementRequestView; related: ManagementRequestView | null }>;
+        },
+        "Solo la administración de la empresa puede solicitar cambios en la suscripción",
+      );
+    }),
+  /**
+   * Qué puede hacer esta persona en la gestión de la suscripción (solo PRESENTACIÓN: cada operación lo vuelve a comprobar en
+   * el servidor). La baja es de la persona propietaria; el cambio de plan, de la administración.
+   */
+  manageAccess: protectedProcedure.query(async ({ ctx }) => ({ owner: await isCompanyOwnerUser(ctx.user).catch(() => false), admin: String(ctx.user.role) === "admin" })),
+  /** Solicitudes de baja y de cambio de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */
+  manageRequests: protectedProcedure.query(async ({ ctx }) => {
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return [] as ManagementRequestView[];
+    const client = commerceClientFromEnv();
+    if (!client?.managementRequests) return [] as ManagementRequestView[];
+    try {
+      const r = await client.managementRequests(getTenantId());
+      return (Array.isArray(r) ? r : []) as ManagementRequestView[];
+    } catch {
+      return [] as ManagementRequestView[];
+    }
+  }),
   /** Solicitudes de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */
   planRequests: protectedProcedure.query(async ({ ctx }) => {
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });

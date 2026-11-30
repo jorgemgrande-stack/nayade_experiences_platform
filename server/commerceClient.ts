@@ -56,6 +56,13 @@ export interface PlanRequestInput {
   idempotencyKey: string;
 }
 
+/** Solicitud de gestión de la suscripción (baja o cambio de plan) cuando no se completa en línea. */
+export interface ManagementRequestInput {
+  kind: "cancel" | "plan_change";
+  message?: string;
+  requester: { name: string; email: string; userId?: string };
+}
+
 export class CommerceError extends Error {
   constructor(
     public readonly status: number,
@@ -115,6 +122,9 @@ export interface CommerceClient {
   /** Solicitud comercial de un plan que no se completa en línea (oportunidad del CRM) y las de la empresa. Opcionales en los dobles. */
   planRequest?(tenantId: string, input: PlanRequestInput): Promise<unknown>;
   planRequests?(tenantId: string): Promise<unknown>;
+  /** Solicitudes de gestión (baja o cambio de plan) con acuse y estado. Opcionales en los dobles. */
+  managementRequest?(tenantId: string, input: ManagementRequestInput): Promise<unknown>;
+  managementRequests?(tenantId: string): Promise<unknown>;
   planChangeStatus(tenantId: string): Promise<unknown>;
   planChangePreview(tenantId: string, input: { plan: "essential" | "business"; interval: "month" | "year" }): Promise<unknown>;
   changePlan(tenantId: string, input: { plan: "essential" | "business"; interval: "month" | "year"; idempotencyKey: string; user: string }): Promise<unknown>;
@@ -225,6 +235,8 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     cancel: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/cancellation`, input)) as { cancellation: unknown }).cancellation,
     undoCancel: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/cancellation/undo`, input)) as { cancellation: unknown }).cancellation,
     planRequest: async (tenantId, input) => await call("POST", `${seg(tenantId)}/plan-requests`, input),
+    managementRequest: async (tenantId, input) => await call("POST", `${seg(tenantId)}/management-requests`, input),
+    managementRequests: async (tenantId) => ((await call("GET", `${seg(tenantId)}/management-requests`)) as { requests: unknown }).requests,
     planRequests: async (tenantId) => ((await call("GET", `${seg(tenantId)}/plan-requests`)) as { requests: unknown }).requests,
     sites: async (tenantId) => ((await call("GET", `${seg(tenantId)}/sites`)) as { sites: PanelSites }).sites,
     createSite: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/sites`, input)) as { sites: PanelSites }).sites,

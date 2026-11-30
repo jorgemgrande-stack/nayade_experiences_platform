@@ -392,4 +392,22 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     }
     expect((await liveOrder(a.companyId)).state).toBe("active");
   });
+
+  it("gestión de la baja: la política de solo lectura viaja con el estado y un cambio de plan programado impide fijar la baja (explícito, sin pisar nada)", async () => {
+    const a = await activeCompany("Baja con Cambio SL", "business", "year");
+    const view = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+    expect(view).toMatchObject({ enabled: true, available: true, route: "standard", readOnlyDays: 30, canCancel: true, blocker: null });
+    // Bajada de plan programada a fin de periodo (Subscription Schedule)
+    expect((await ok(changePlan(a.tenantId, { plan: "essential", interval: "year" }), 201)).planChange.status).toBe("scheduled");
+    const blocked = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+    expect(blocked).toMatchObject({ scheduled: false, canCancel: false, blocker: "scheduled_change" });
+    const writes = stripeCalls("subscriptions.update(cancel_at_period_end)");
+    const r = await cancel(a.tenantId);
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ error: "conflict", message: expect.stringMatching(/cambio de plan programado/) });
+    expect(stripeCalls("subscriptions.update(cancel_at_period_end)")).toBe(writes);
+    expect(gw.subscriptions.get(a.subId)!.cancelAtPeriodEnd).toBe(false);
+    // El cambio programado sigue intacto
+    expect(gw.subscriptions.get(a.subId)!.scheduleId).toMatch(/^sub_sched_/);
+  });
 });
