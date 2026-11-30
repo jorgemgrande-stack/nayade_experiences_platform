@@ -372,7 +372,17 @@ describe.skipIf(!URL_)("captación y activación de la prueba gratuita de punta 
 
   it("verificación: plataforma real, empresa del CRM con sus datos y la responsable como propietaria con su consentimiento", async () => {
     const { id, token } = verificationLink(OWNER);
-    const v = await cpCall("POST", "/public/trial/verify", { body: { id, token } });
+    let v = await cpCall("POST", "/public/trial/verify", { body: { id, token } });
+    expect(v.status).toBe(200);
+    // El router responde 200 a los 8 s aunque el aprovisionamiento siga (en el CI compartido tarda más): la verificación
+    // es idempotente, así que se repite con pausa corta hasta que la prueba esté «active» (tope 90 s, como
+    // verifyTrialDomain). Lo exigido no cambia: tras la espera, el estado tiene que ser «active».
+    const deadline = Date.now() + 90_000;
+    while ((await trialStore.get(trialId))!.state !== "active" && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      v = await cpCall("POST", "/public/trial/verify", { body: { id, token } });
+      if (v.status >= 400 && v.status < 500 && v.status !== 429) break;
+    }
     expect(v.status).toBe(200);
     const t = (await trialStore.get(trialId))!;
     if (t.tenantId) tenants.push(t.tenantId);
