@@ -38,9 +38,6 @@
 /* Caja de precios: mensual y anual del catálogo, separados */
 .sx-price { background-color: color-mix(in srgb, var(--muted) 80%, transparent); border: 1px solid var(--border); }
 
-/* Panel de estado dentro de la banda oscura (cristal) */
-.sx-glass { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(10px); }
-
 /* Indicador de estado de la cabecera sobre fondo oscuro */
 .sx-status-info { background: rgba(126, 162, 255, 0.18); color: #c9d6ff; border: 1px solid rgba(126, 162, 255, 0.4); }
 .sx-status-success { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.4); }
@@ -82,7 +79,8 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
- * Centro de suscripción (empresas con contratación formalizada): la identidad visual es la de CADA empresa.
+ * Centro de suscripción (empresas con contratación formalizada) y cabecera de prueba / sin contrato (SubscriptionHero):
+ * la identidad visual es la de CADA empresa.
  * `--tenant-primary` guarda el color de marca que pone TenantTheme en <html> (el escenario del marketplace redefine
  * `--primary`, por eso se captura antes). Todos los degradados y tonos de abajo salen de él con color-mix:
  *  - Cabecera: base oscura (tinta) mezclada con el color de marca; el texto es siempre blanco, y el brillo máximo del
@@ -146,6 +144,15 @@
   background-image: linear-gradient(135deg, color-mix(in srgb, var(--bc-hue) 75%, var(--bc-ink)) 0%, color-mix(in srgb, var(--bc-hue) 42%, var(--bc-ink)) 100%);
   box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--tenant-primary) 70%, transparent);
 }
+/* Acción principal de la cabecera: la marca mezclada con tinta (texto blanco AA) y borde claro que la separa de la banda */
+.bc-cta {
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--bc-hue) 75%, var(--bc-ink)) 0%, color-mix(in srgb, var(--bc-hue) 42%, var(--bc-ink)) 100%);
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.6);
+}
+.bc-cta:hover { color: #ffffff; filter: brightness(1.04); }
+
 /* Tarjeta de cifra (resumen inferior) */
 .bc-stat {
   border: 1px solid color-mix(in srgb, var(--tenant-primary) 22%, var(--border));
