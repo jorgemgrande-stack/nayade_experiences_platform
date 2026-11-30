@@ -712,7 +712,9 @@ export const EXTRA_ROUTE_CAPABILITIES: ReadonlyArray<{ path: string; capabilitie
   { path: "/admin/tienda", capabilities: ["shop-orders"] },
   { path: "/admin/contabilidad", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/caja", capabilities: ["bill-cash"] },
-  { path: "/admin/marketing", capabilities: ["deals-coupons", "shop-coupons"] },
+  // La misma pantalla que /admin/marketing/cupones (Pipeline de Cupones): el servidor (router ticketing) solo la
+  // sirve con «Cupones y plataformas»; con solo códigos de descuento se abría vacía y con las consultas denegadas
+  { path: "/admin/marketing", capabilities: ["deals-coupons"] },
   { path: "/admin/marketing/plataformas", capabilities: ["deals-coupons"] },
   { path: "/admin/marketing/codigos-descuento", capabilities: ["shop-coupons"] },
   { path: "/admin/fiscal", capabilities: ["travel-net"] },
