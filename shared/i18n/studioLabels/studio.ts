@@ -353,6 +353,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Duplicar bloque": "Block duplizieren",
   Duplicar: "Duplizieren",
   Editorial: "Redaktionell",
+  "Editorial (comillas y autoría)": "Redaktionell (Anführungszeichen und Urheberangabe)",
+  "Destacar la tarjeta central (editorial)": "Mittlere Karte hervorheben (redaktionell)",
   "El de serie es «Pedir presupuesto» si tienes los presupuestos contratados.": "Standard ist «Angebot anfragen», wenn du das Angebotsmodul gebucht hast.",
   "El idioma {locale} aún no está publicado en tu web: puedes ir traduciendo y se verá cuando valides el idioma en Web › Idiomas.": "Die Sprache {locale} ist auf deiner Website noch nicht veröffentlicht: Du kannst schon übersetzen, sichtbar wird es, wenn du die Sprache unter Website › Sprachen freigibst.",
   "El logotipo va al centro y el menú se reparte a ambos lados. Sobre una portada a todo el ancho la cabecera es transparente; al desplazarte se convierte en una barra compacta. Con este estilo no se muestran el botón destacado ni el enlace a la tienda.": "Das Logo steht in der Mitte und das Menü verteilt sich auf beide Seiten. Über einer Startseite in voller Breite ist der Kopfbereich transparent; beim Scrollen wird er zu einer kompakten Leiste. Bei diesem Stil werden der hervorgehobene Button und der Shop-Link nicht angezeigt.",
