@@ -10,12 +10,13 @@
  * El cliente nunca decide un identificador de Stripe: de la lista solo envía el `id` opaco de la factura.
  */
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, CalendarClock, CreditCard, Download, FileText, Layers, Lock, Receipt } from "lucide-react";
+import { ArrowUpRight, CalendarClock, CreditCard, Download, FileText, Layers, Lock, Receipt, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge, type PanelColumn, type Tone } from "@/components/admin/PanelUi";
 import { BillingCenterHero } from "./BillingCenterHero";
+import { ManageSubscription } from "./ManageSubscription";
 import { PanelEmpty } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -131,7 +132,7 @@ function Panel({ id, title, text, children, tone = "solid", icon }: { id?: strin
           </span>
         )}
         <div className="min-w-0 pt-0.5">
-          <h2 id={id ? `${id}-h` : undefined} className="text-lg font-bold tracking-tight text-foreground">
+          <h2 id={id ? `${id}-h` : undefined} tabIndex={id ? -1 : undefined} className="text-lg font-bold tracking-tight text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {title}
           </h2>
           {text && <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>}
@@ -322,6 +323,11 @@ export function BillingCenterView({ center, onPortal, portalBusy, children }: { 
         )}
       </Panel>
 
+      {/* 2 bis. Gestionar suscripción: único punto de baja y cambio de plan (la cabecera enlaza aquí; #sub-cancel apunta a la baja) */}
+      <Panel id="gestionar" title={t("subscription.manage.title")} icon={<Settings2 />}>
+        <ManageSubscription center={center} />
+      </Panel>
+
       {/* 3. Historial de pagos (cobros reales; la factura de 0 € no es un cobro) */}
       <Panel id="pagos" title={t("subscription.center.payments.title")} text={t("subscription.center.payments.text")} icon={<CreditCard />}>
         {center.payments.length === 0 ? (
@@ -343,7 +349,15 @@ export function BillingCenterView({ center, onPortal, portalBusy, children }: { 
       {/* 5. Próximos importes (previsión) y acciones permitidas */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel id="proximo" tone="forecast" title={t("subscription.center.upcoming.title")} text={t("subscription.center.upcoming.text")} icon={<CalendarClock />}>
-          {next && (nextDate || nextEstimated) ? (
+          {center.cancellation ? (
+            <div className="space-y-1" role="status">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                {t("subscription.center.hero.noMoreCharges")}
+                <StatusBadge tone="warning">{t("subscription.center.hero.cancelScheduledTitle")}</StatusBadge>
+              </p>
+              <p className="text-sm text-muted-foreground">{center.cancellation.effectiveAt ? t("subscription.center.hero.cancelScheduledFact", { date: date(center.cancellation.effectiveAt) ?? "" }) : t("subscription.center.hero.cancelScheduledNoDate")}</p>
+            </div>
+          ) : next && (nextDate || nextEstimated) ? (
             <div className="space-y-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                 {next.basis === "trial_end" ? t("subscription.center.upcoming.afterTrial") : t("subscription.center.upcoming.renewal")}
@@ -369,10 +383,10 @@ export function BillingCenterView({ center, onPortal, portalBusy, children }: { 
             ) : (
               <p className="text-sm text-muted-foreground">{t("subscription.center.actions.noPortal")}</p>
             )}
-            {!center.actions.selfServicePlanChange && (
+            {center.actions.note && center.stage === "payment_issue" && (
               <p className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span>{center.actions.note ?? t("subscription.center.actions.planChangeBlocked")}</span>
+                <span>{center.actions.note}</span>
               </p>
             )}
           </div>
