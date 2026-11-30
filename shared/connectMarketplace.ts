@@ -323,6 +323,13 @@ export function brandHeaders(fromCatalog: Partial<Record<ConnectBrand, { title?:
   return out;
 }
 
+/**
+ * Productos cuya ficha muestra «Incluido en tu plan» cuando la empresa ya los tiene SIN pedido propio (por su plan, por
+ * condiciones personalizadas o por una licencia de módulo del equipo) en lugar de «Contratado». Lista cerrada a propósito:
+ * los demás productos conservan su estado de siempre.
+ */
+export const INCLUDED_IN_PLAN_PRODUCTS: readonly string[] = ["connect-academy"];
+
 /** Estado breve para tarjetas e insignias (la ficha explica el detalle con `reasons`). */
 export const CONNECT_STATE_SHORT: Record<ConnectState, string> = {
   available: "Disponible",

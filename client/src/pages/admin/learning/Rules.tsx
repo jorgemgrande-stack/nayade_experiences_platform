@@ -61,19 +61,19 @@ function RuleForm({ rule, onClose, onSaved }: { rule: Rule | null; onClose: () =
         {cat.isLoading ? <PanelLoading /> : cat.isError ? <PanelError error={cat.error} onRetry={() => cat.refetch()} /> : (
           <div className="space-y-3 text-sm">
             <label className="block">{t("learningManage.rules.product")}
-              <select className="mt-1 block w-full rounded-md border bg-background px-2 py-1.5" value={experienceId} onChange={(e) => { setExperienceId(e.target.value ? Number(e.target.value) : ""); setVariantId(""); }}>
+              <select className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5" value={experienceId} onChange={(e) => { setExperienceId(e.target.value ? Number(e.target.value) : ""); setVariantId(""); }}>
                 <option value="">{t("learningManage.rules.chooseProduct")}</option>
                 {cat.data!.experiences.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
               </select>
             </label>
             <label className="block">{t("learningManage.rules.variant")}
-              <select className="mt-1 block w-full rounded-md border bg-background px-2 py-1.5" value={variantId} disabled={experienceId === ""} onChange={(e) => setVariantId(e.target.value ? Number(e.target.value) : "")}>
+              <select className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5" value={variantId} disabled={experienceId === ""} onChange={(e) => setVariantId(e.target.value ? Number(e.target.value) : "")}>
                 <option value="">{t("learningManage.rules.anyVariant")}</option>
                 {(exp?.variants ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </label>
             <label className="block">{t("learningManage.rules.course")}
-              <select className="mt-1 block w-full rounded-md border bg-background px-2 py-1.5" value={courseId} onChange={(e) => { setCourseId(e.target.value ? Number(e.target.value) : ""); setModuleIds([]); }}>
+              <select className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5" value={courseId} onChange={(e) => { setCourseId(e.target.value ? Number(e.target.value) : ""); setModuleIds([]); }}>
                 <option value="">{t("learningManage.rules.chooseCourse")}</option>
                 {cat.data!.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>

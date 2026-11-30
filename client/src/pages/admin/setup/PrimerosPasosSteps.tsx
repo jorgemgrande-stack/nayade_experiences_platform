@@ -371,7 +371,7 @@ export function ActivityStep({ initial, allowed, disabled, onSaved }: { initial:
         <legend className="mb-2 text-sm font-medium text-foreground">{t("setup.activity.question")}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {options.map((a) => (
-            <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm focus-within:ring-2 focus-within:ring-ring ${value === a.id ? "border-primary bg-primary/5" : "border-border"}`}>
+            <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm focus-within:ring-2 focus-within:ring-ring ${value === a.id ? "border-primary bg-primary/5" : "border-input"}`}>
               <input type="radio" name="actividad" value={a.id} checked={value === a.id} onChange={() => setValue(a.id)} disabled={disabled} className="mt-0.5 h-4 w-4 accent-primary" />
               <span>
                 <span className="block font-medium text-foreground">{tx.activity(a).label}</span>

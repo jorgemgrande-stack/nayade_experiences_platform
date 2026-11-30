@@ -89,7 +89,7 @@ function ColorField({ id, label, value, fallback, onChange }: { id: string; labe
           aria-label={t("brandEditor.colorSelector", { label })}
           value={state.swatch}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5 shadow-sm"
+          className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5 shadow-sm"
         />
         <Input
           id={id}
@@ -300,7 +300,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
                   ["none", t("brandEditor.login.bgNone")],
                 ] as const
               ).map(([val, label]) => (
-                <label key={val} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm", bg === val ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40")}>
+                <label key={val} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm", bg === val ? "border-primary bg-primary/5" : "border-input hover:bg-muted/40")}>
                   <input
                     type="radio"
                     name="login-bg"

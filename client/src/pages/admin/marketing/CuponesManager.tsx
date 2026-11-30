@@ -898,7 +898,7 @@ export default function CuponesManager() {
                     </button>
                   </div>
                 ) : (
-                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded border border-dashed border-border hover:border-primary/50 transition-colors">
+                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded border border-dashed border-input hover:border-primary/50 transition-colors">
                     <Upload className="w-4 h-4 text-muted-foreground" />
                     <span className="text-muted-foreground text-xs">{manualUploadMutation.isPending ? "Subiendo..." : "Seleccionar archivo (JPG, PNG, PDF, máx 10MB)"}</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden"
@@ -1137,7 +1137,7 @@ function RedeemModal({ coupon, onClose, onConfirm, isPending }: {
           {/* Comprobante */}
           <div>
             <Label className="text-foreground/70 text-sm mb-2 block">Comprobante de canje (opcional)</Label>
-            <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-lg border-2 border-dashed border-border hover:border-success/40 cursor-pointer transition-colors bg-muted/50">
+            <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-lg border-2 border-dashed border-input hover:border-success/40 cursor-pointer transition-colors bg-muted/50">
               <Upload className="w-5 h-5 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">{file ? file.name : "Arrastra o haz clic para subir"}</span>
               <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" onChange={handleFileChange} />

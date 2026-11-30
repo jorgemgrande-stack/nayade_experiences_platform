@@ -10,7 +10,8 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure as baseAdminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { learningWriteMiddleware } from "../learningAccess";
 import { LearningRuleError, START_MODES, courseOpensFor, evaluateAny, moduleWindow } from "../../shared/learning";
 import { randomBytes } from "node:crypto";
 import {
@@ -29,6 +30,12 @@ import { addBlock, addLesson, addModule, archiveCourse, courseOutline, createCou
 import { BLOCK_KINDS } from "../../shared/learningAuthoring";
 import { discardStaged, listMaterials, publishStaged, restoreFile } from "../learningMaterials";
 import { discardDraft, getEditorState, publishDraft, restoreVersion, saveDraft } from "../learningEditor";
+
+/**
+ * Administración de la formación: `settings.manage` (como siempre) y, SOLO en las mutaciones, `learning.manage` + licencia que
+ * permita escribir (Fase 2B, server/learningAccess.ts). Las consultas de administración y todo `learning.my.*` no cambian.
+ */
+const adminProcedure = baseAdminProcedure.use(({ ctx, type, next }) => learningWriteMiddleware({ ctx, type, next }));
 
 const id = z.number().int().positive();
 const reason = z.string().min(1).max(600);

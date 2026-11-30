@@ -323,6 +323,10 @@ describe("presentaciones, carruseles y animaciones", () => {
     const t = one("testimonials", { layout: "carousel", items: [{ quote: "Bien", author: "Ana", photoUrl: "javascript:x", rating: "9" }] });
     expect(t.data.layout).toBe("carousel");
     expect(t.data.items[0]).toMatchObject({ photoUrl: "", rating: "0" });
+    // Variante editorial (29/11): antetítulo y subtítulo opcionales, tarjeta central destacable; valores raros caen al defecto
+    const e = one("testimonials", { layout: "editorial", highlight: "on", eyebrow: "Experiencias reales", subtitle: "Voces de mujeres", items: [{ quote: "Bien", author: "", role: "" }] });
+    expect(e.data).toMatchObject({ layout: "editorial", highlight: "on", eyebrow: "Experiencias reales", subtitle: "Voces de mujeres" });
+    expect(one("testimonials", { layout: "premium", highlight: "yes", items: [] }).data).toMatchObject({ layout: "grid", highlight: "off", eyebrow: "", subtitle: "" });
     const c = one("cards", { layout: "carousel", columns: "4", items: [{ title: "T", buttonUrl: "www.ejemplo.es" }] });
     expect(c.data).toMatchObject({ layout: "carousel", columns: "4" });
     expect(c.data.items[0].buttonUrl).toBe("https://www.ejemplo.es");

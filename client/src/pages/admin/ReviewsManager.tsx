@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { trpc } from "@/lib/trpc";
 import AdminLayout from "@/components/AdminLayout";
@@ -132,6 +133,11 @@ function ReplyModal({
 export default function ReviewsManager() {
   const utils = trpc.useUtils();
   const { t, format } = useI18n();
+  // Sectores con reseñas que la empresa tiene contratados: sin ellos, ni filtro por tipo ni textos sectoriales
+  const sub = usePanelSubscription();
+  const hasHotel = sub.can("hotel-net");
+  const hasSpa = sub.mode === "legacy";
+  const sectorKey = useMemo(() => (hasHotel && hasSpa ? "subtitle" : hasHotel ? "subtitleHotel" : hasSpa ? "subtitleSpa" : "subtitleGeneric"), [hasHotel, hasSpa]);
   const [filterType, setFilterType] = useState<"all" | "hotel" | "spa">("all");
   const [filterStatus, setFilterStatus] = useState<
     "all" | "pending" | "approved" | "rejected"
@@ -176,7 +182,7 @@ export default function ReviewsManager() {
         <PanelPageHeader
           icon={<MessageSquare />}
           title={t("reviewsAdmin.title")}
-          description={t("reviewsAdmin.subtitle")}
+          description={t(`reviewsAdmin.${sectorKey}`)}
           actions={
             <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2">
               <RefreshCw className="w-4 h-4" />
@@ -198,6 +204,7 @@ export default function ReviewsManager() {
 
         {/* Filtros */}
         <div className="flex flex-wrap gap-3 items-center">
+          {(hasHotel || hasSpa) && (
           <div className="flex items-center gap-2">
             <Label className="text-sm text-muted-foreground whitespace-nowrap">
               {t("reviewsAdmin.filter.type")}
@@ -214,11 +221,12 @@ export default function ReviewsManager() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t("reviewsAdmin.filter.all")}</SelectItem>
-                <SelectItem value="hotel">Hotel</SelectItem>
-                <SelectItem value="spa">SPA</SelectItem>
+                {hasHotel && <SelectItem value="hotel">Hotel</SelectItem>}
+                {hasSpa && <SelectItem value="spa">SPA</SelectItem>}
               </SelectContent>
             </Select>
           </div>
+          )}
           <div className="flex items-center gap-2">
             <Label className="text-sm text-muted-foreground whitespace-nowrap">
               {t("reviewsAdmin.filter.status")}

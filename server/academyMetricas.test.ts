@@ -9,13 +9,14 @@ import { detectAnomalies } from "./_core/erm/insights";
 import { InMemoryMeterSink, Metrics, meter, setMeterSink } from "./_core/metering";
 import { BUSINESS_POLICIES } from "./_core/erm/policy";
 
-const ACADEMY = ["academy.storage.bytes", "academy.delivery.bytes", "academy.students.active"];
+const STORAGE_EXTRA = ["academy.storage.files", "academy.storage.pending.bytes", "academy.storage.retained.bytes"];
+const ACADEMY = ["academy.storage.bytes", ...STORAGE_EXTRA, "academy.delivery.bytes", "academy.students.active"];
 const base = { dbSizeBytes: 1, usersEnabled: 1, usersActive30d: 0 };
 const probeOf = (extra: Record<string, number | null>): TenantDbProbe => async () => ({ ...base, ...extra });
 const ids = (r: { metrics: Array<{ id: string }> }) => r.metrics.map((m) => m.id);
 
 describe("Academy: métricas de Resource Manager", () => {
-  it("catálogo: tres recursos, en los grupos existentes (el CRM los muestra sin cambios)", () => {
+  it("catálogo: recursos de Academy (almacenamiento con detalle), en los grupos existentes (el CRM los muestra sin cambios)", () => {
     const rows = METRIC_CATALOG.filter((m) => m.id.startsWith("academy."));
     expect(rows.map((m) => m.id).sort()).toEqual([...ACADEMY].sort());
     expect(rows.find((m) => m.id === "academy.storage.bytes")).toMatchObject({ kind: "calculated", unit: "bytes", group: "almacenamiento" });
@@ -65,7 +66,7 @@ describe("Academy: métricas de Resource Manager", () => {
   });
 
   it("con Academy pero aún sin alumnos ni ficheros: 0, no «sin dato»", async () => {
-    const r = await tenantMetrics({ usage: new MemoryUsageStore(), probe: probeOf({ academyStorageBytes: 0, academyStudentsActive: 0 }) }, "a", Date.now(), 30);
+    const r = await tenantMetrics({ usage: new MemoryUsageStore(), probe: probeOf({ academyStorageBytes: 0, academyStorageFiles: 0, academyStoragePendingBytes: 0, academyStorageRetainedBytes: 0, academyStudentsActive: 0 }) }, "a", Date.now(), 30);
     for (const id of ACADEMY) expect(r.metrics.find((m) => m.id === id)).toMatchObject({ value: 0 });
   });
 

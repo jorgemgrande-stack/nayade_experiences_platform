@@ -4,6 +4,9 @@ import type es from "../es/reviewsAdmin";
 export default {
   title: "Bewertungen moderieren",
   subtitle: "Verwalte die Meinungen von Kunden zu Hotel und SPA",
+  subtitleHotel: "Verwalte die Meinungen von Kunden zum Hotel",
+  subtitleSpa: "Verwalte die Meinungen von Kunden zum SPA",
+  subtitleGeneric: "Verwalte die Meinungen deiner Kunden",
   refresh: "Aktualisieren",
   status: { pending: "Ausstehend", approved: "Freigegeben", rejected: "Abgelehnt" },
   stats: { total: "Gesamt", pending: "Ausstehend", approved: "Freigegeben", rejected: "Abgelehnt", average: "Durchschnitt" },

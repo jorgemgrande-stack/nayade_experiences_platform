@@ -54,7 +54,8 @@ export interface BlockDataMap {
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[] };
-  testimonials: { title: string; layout: "grid" | "carousel"; items: TestimonialItem[] };
+  /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
+  testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
   /** Llamada a la acción: título, texto y uno o dos botones */
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
@@ -476,8 +477,11 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       ],
     },
     testimonials: {
+      eyebrow: "",
       title: "Lo que dicen nuestros clientes",
+      subtitle: "",
       layout: "grid",
+      highlight: "off",
       items: [
         { quote: "Escribe aquí la opinión de un cliente.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
         { quote: "Escribe aquí la opinión de otro cliente.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },

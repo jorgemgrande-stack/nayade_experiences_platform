@@ -131,7 +131,7 @@ export default function CourseEditor() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               {courses.data.length > 1 ? (
-                <select className="rounded-md border bg-background px-2 py-1 text-lg font-semibold" value={courseId ?? ""} onChange={(e) => { setCourseId(Number(e.target.value)); setSel({ k: "lesson", m: 0, l: 0 }); }} aria-label={t("learningEditor.courseAria")}>
+                <select className="rounded-md border border-input bg-background px-2 py-1 text-lg font-semibold" value={courseId ?? ""} onChange={(e) => { setCourseId(Number(e.target.value)); setSel({ k: "lesson", m: 0, l: 0 }); }} aria-label={t("learningEditor.courseAria")}>
                   {courses.data.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                 </select>
               ) : <h2 className="text-xl font-semibold">{tree.course.title || t("learningEditor.untitledCourse")}</h2>}

@@ -49,7 +49,8 @@ describe("Elephant Connect: contratación directa o asistida", () => {
       expect(split.available.length, p.key).toBeGreaterThan(0);
     }
     // Todo Connect del catálogo es directo o asistido: ninguno queda sin modalidad
-    for (const p of connect) expect(DIRECT.includes(p.key) || CONNECT_ASSISTED.some((a) => a.key === p.key), p.key).toBe(true);
+    // (Elephant Academy, 29/11/2026, es «Próximamente» sin precio ni compra: aún no tiene modalidad de contratación)
+    for (const p of connect.filter((x) => x.key !== "connect-academy")) expect(DIRECT.includes(p.key) || CONNECT_ASSISTED.some((a) => a.key === p.key), p.key).toBe(true);
     // Lo que necesita credenciales o la aprobación de un proveedor no se presenta como operativo
     expect(netAvailabilitySplit("connect-voice").inImplementation.join(" ")).toMatch(/Netelip/);
     expect(netAvailabilitySplit("connect-ads-manager").inImplementation.join(" ")).toMatch(/Google Ads/);

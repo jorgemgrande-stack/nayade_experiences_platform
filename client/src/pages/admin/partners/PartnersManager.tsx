@@ -1079,7 +1079,7 @@ function AdminCreateReservationModal({ partnerId, partnerName, open, onClose }: 
               className="resize-none"
             />
             <div className="flex items-center gap-2 flex-wrap">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs">
                 <Upload className="w-3.5 h-3.5" /> Adjuntar justificante (PDF/JPG)
                 <input
                   type="file"
@@ -1089,7 +1089,7 @@ function AdminCreateReservationModal({ partnerId, partnerName, open, onClose }: 
                 />
               </label>
               {useNativeCapture ? (
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs">
                   <Camera className="w-3.5 h-3.5" /> Hacer foto
                   <input
                     type="file"
@@ -1103,7 +1103,7 @@ function AdminCreateReservationModal({ partnerId, partnerName, open, onClose }: 
                 <button
                   type="button"
                   onClick={() => setCameraOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs"
                 >
                   <Camera className="w-3.5 h-3.5" /> Hacer foto
                 </button>

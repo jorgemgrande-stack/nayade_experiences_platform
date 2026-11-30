@@ -106,7 +106,8 @@ import { createPaymentProvider } from "../_core/billing/providers";
 import { RegistryTenantEffects } from "../_core/billing/effects";
 import { IncidentService, MysqlIncidentStore, webhookNotifier, type IncidentNotifier } from "../_core/ops/incidents";
 import { MysqlTicketStore, TicketService } from "../_core/support/tickets";
-import { runAlerts } from "../_core/ops/alerts";
+import { runAlerts, academyStorageInfoBytes } from "../_core/ops/alerts";
+import { mysqlTenantDbProbe } from "../_core/erm/tenantMetrics";
 import { AlertScheduler } from "../_core/ops/alertScheduler";
 import { FailureAlerts, configureFailureAlerts } from "../_core/ops/failureAlerts";
 import { STRIPE_FAILURE_RULES } from "../stripe/alerts";
@@ -251,6 +252,9 @@ async function main() {
   const secHours = Number(process.env.BACKUP_SECONDARY_MAX_AGE_HOURS ?? backupMaxAgeMs / 3_600_000);
   const secondaryMaxAgeMs = (Number.isFinite(secHours) && secHours >= 1 ? secHours : backupMaxAgeMs / 3_600_000) * 3_600_000;
   console.log(JSON.stringify({ ctx: "Backups", inventory: backupsReady, copies: copiesReady, maxAgeHours: backupMaxAgeMs / 3_600_000, ...(backupsReady ? {} : { reason: "registry_migration_0010_missing" }) }));
+  // Aviso informativo interno de almacenamiento del aula (ACADEMY_STORAGE_INFO_GB; sin definir = apagado, nunca bloquea)
+  const academyProbe = mysqlTenantDbProbe((id) => registry.getActiveDsn(id), (dsn) => mysql.createConnection({ uri: dsn, connectTimeout: 5_000 }));
+  const academyStorageReader = async (id: string) => (await academyProbe(id))?.academyStorageBytes ?? null;
   const evaluate = () =>
     runAlerts({
       reader: store,
@@ -259,6 +263,7 @@ async function main() {
       quotas,
       entitlements,
       lastBackupAt: backupInventory ? () => backupInventory.lastSuccess("tenant") : undefined,
+      academyStorage: { thresholdBytes: academyStorageInfoBytes(process.env), read: academyStorageReader },
       backupMaxAgeMs,
       secondaryBackups: copiesReady
         ? { lastSuccessAt: () => copiesLedger.lastSuccess("secondary", "tenant"), latestAttempts: () => copiesLedger.latestAttempts("secondary"), maxAgeMs: secondaryMaxAgeMs }

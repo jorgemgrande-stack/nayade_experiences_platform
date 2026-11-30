@@ -84,10 +84,13 @@ export const BUILTIN_MODULES: ModuleManifest[] = [
   },
   {
     // Elephant Learning (19/11/2026): formación digital con acceso privado por alumno. Se licencia como MÓDULO del
-    // plano de control (tenant_entitlements, que concede el operador sin cargo) y NO es una capacidad del catálogo
-    // comercial: no tiene producto, precio ni plan, así que no aparece en la venta ni en el marketplace.
+    // plano de control (tenant_entitlements, que concede el operador sin cargo: Quantum) y, desde la Fase 2 de Elephant
+    // Academy (29/11/2026), también por la capacidad `learning` (puente módulo-capacidad, como Hotel/Spa/Restaurantes).
+    // La fila de módulo se evalúa ANTES que la capacidad: lo concedido a mano no cambia. Mismo id técnico: `academy`
+    // es solo el nombre comercial. No se mapea en TRPC_ROUTER_CAPABILITIES (no hay guarda por capacidad).
     id: "learning",
-    name: "Elephant Learning",
+    name: "Elephant Academy",
+    capability: "learning",
     version: "1.0.0",
     kind: "addon",
     coreRange: "^1.0.0",

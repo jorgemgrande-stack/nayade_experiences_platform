@@ -158,7 +158,7 @@ export default function MiCuenta() {
         <HeroCard>
           <div className="flex flex-wrap items-center gap-4 p-5">
             <PersonAvatar name={displayName} id={user?.id ?? 0} size="lg" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-48">
               <p className="text-xs text-muted-foreground">{t("help.account.signedInAs")}</p>
               <p className="break-words text-lg font-semibold leading-tight text-foreground">{displayName}</p>
               {user?.email && user.email !== displayName && <p className="break-all text-sm text-muted-foreground">{user.email}</p>}

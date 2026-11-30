@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
-import { startElephantStack, type ElephantStack } from "./elephantStack.testkit";
+import { startElephantStack, verifyTrialDomain, type ElephantStack } from "./elephantStack.testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const ACADEMY = ["academy.storage.bytes", "academy.delivery.bytes", "academy.students.active"];
@@ -17,13 +17,7 @@ describe.skipIf(!URL_)("Academy: métricas de Resource Manager (MySQL real, tres
   let C = "";
   const signUp = async (company: string, email: string) => {
     expect((await s.cp("POST", "/public/trial", { body: { email, companyName: company, termsAccepted: true, termsVersion: "2026-10-21", idempotencyKey: crypto.randomBytes(12).toString("hex") } })).status).toBe(202);
-    let v = await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) });
-    // El alta puede quedar «aprovisionando» unos segundos: se repite la verificación (idempotente) hasta tener dominio
-    for (let i = 0; i < 40 && !v.json.domain; i++) {
-      await new Promise((r) => setTimeout(r, 3000));
-      v = await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) });
-    }
-    if (!v.json.domain) throw new Error(`verificación: ${v.status} ${v.raw}`);
+    const v = await verifyTrialDomain(s, email);
     const id = String(v.json.domain).split(".")[0];
     s.tenants.push(id);
     return id;
