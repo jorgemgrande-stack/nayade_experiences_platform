@@ -6,14 +6,20 @@
  *
  * No consulta ni guarda nada por su cuenta: recibe el documento del editor y le devuelve lo que hace la persona
  * (seleccionar, escribir sobre la página, soltar módulos, reordenar). Ver components/admin/studio/protocol.ts.
+ *
+ * Teclado: los bloques forman un árbol con un único punto de tabulación (flechas para recorrerlo, Intro para
+ * seleccionar, Alt + flechas para reordenar). El lienzo solo decide a qué bloque va el foco y pide al editor lo mismo que
+ * el ratón (`select`, `action` arriba/abajo): el cambio lo aplica el editor, con su historial de deshacer.
+ * La lógica pura está en shared/studio/canvasNav.ts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import PublicLayout from "@/components/PublicLayout";
-import { PageBlocksView, StudioEditContext, type StudioEdit } from "@/components/site/PageBlocksView";
+import { PageBlocksView, StudioEditContext, type StudioEdit, type StudioEditA11y } from "@/components/site/PageBlocksView";
 import { DRAG_MIME, isToCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { renderTokens } from "@/components/admin/studio/tokens";
-import { walk } from "@shared/studio/tree";
-import type { PageBlock } from "@shared/pageBlocks";
+import { findBlock, walk } from "@shared/studio/tree";
+import { fallbackFocus, firstBlockId, moveStep, movedTo, navTarget, type NavKey } from "@shared/studio/canvasNav";
+import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
 const EDITABLE_CSS = `
@@ -36,10 +42,25 @@ function post(msg: FromCanvas) {
   if (window.parent && window.parent !== window) window.parent.postMessage({ ...msg, studio: 1 }, window.location.origin);
 }
 
+const blockEl = (id: string) => document.querySelector<HTMLElement>(`[data-studio-block="${CSS.escape(id)}"]`);
+/** Lo que se puede enfocar dentro de un bloque */
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[contenteditable="true"],[tabindex]';
+
 export default function StudioCanvas() {
   const tx = useStudioText();
   const [state, setState] = useState<ToCanvas | null>(null);
   const lastLocalSelect = useRef<string | null>(null);
+  const stateRef = useRef<ToCanvas | null>(null);
+  stateRef.current = state;
+  const txRef = useRef(tx);
+  txRef.current = tx;
+  // Teclado: el bloque con el único punto de tabulación, lo que se anuncia y el movimiento pedido con el teclado
+  const [rovingId, setRovingId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState({ text: "", n: 0 });
+  const announce = useCallback((text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 })), []);
+  const pendingMove = useRef<{ id: string; at: number } | null>(null);
+  const prevBlocks = useRef<PageBlock[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -54,10 +75,72 @@ export default function StudioCanvas() {
   // Selección hecha desde el editor (estructura, deshacer…): el bloque se trae a la vista
   const selectedId = state?.selectedId ?? null;
   useEffect(() => {
-    if (!selectedId || selectedId === lastLocalSelect.current) return;
+    if (!selectedId) return;
+    setRovingId(selectedId);
+    if (selectedId === lastLocalSelect.current) return;
     lastLocalSelect.current = selectedId;
-    document.querySelector(`[data-studio-block="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    blockEl(selectedId)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedId]);
+
+  // Tras un cambio del documento: se anuncia el movimiento pedido con el teclado, se devuelve el foco al bloque (al
+  // reordenar, el navegador lo pierde al mover el elemento) y, si el bloque con el punto de tabulación ya no está, pasa a su vecino
+  useLayoutEffect(() => {
+    if (!state) return;
+    const prev = prevBlocks.current;
+    prevBlocks.current = state.blocks;
+    const t = txRef.current;
+    const p = pendingMove.current && Date.now() - pendingMove.current.at < 3000 ? pendingMove.current : null;
+    if (p && prev !== state.blocks) {
+      pendingMove.current = null;
+      const to = movedTo(prev, state.blocks, p.id);
+      const f = findBlock(state.blocks, p.id);
+      if (to && f) announce(t("«{type}» movido a la posición {pos} de {count}.", { type: t(blockLabel(f.block.type)), pos: to.pos, count: to.count }));
+      const el = blockEl(p.id);
+      const active = document.activeElement;
+      if (el && (!active || active === document.body)) el.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest" });
+    }
+    setRovingId((r) => (r && prev.length && !findBlock(state.blocks, r) ? fallbackFocus(prev, state.blocks, r) : r));
+  }, [state, announce]);
+
+  // Un solo punto de tabulación en el lienzo: lo interactivo de los bloques que no están seleccionados sale del orden
+  // del tabulador (con el ratón sigue igual). La cabecera y el pie no se tocan.
+  const ready = !!state;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !ready) return;
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      const sel = stateRef.current?.selectedId ?? null;
+      root.querySelectorAll<HTMLElement>(FOCUSABLE).forEach((el) => {
+        if (el.getAttribute("role") === "treeitem") return;
+        const owner = el.closest("[data-studio-block]")?.getAttribute("data-studio-block");
+        if (!owner) return;
+        if (owner !== sel) {
+          if (el.getAttribute("tabindex") !== "-1") {
+            if (!el.hasAttribute("data-studio-tab")) el.setAttribute("data-studio-tab", el.getAttribute("tabindex") ?? "");
+            el.setAttribute("tabindex", "-1");
+          }
+        } else if (el.hasAttribute("data-studio-tab")) {
+          const orig = el.getAttribute("data-studio-tab");
+          if (orig) el.setAttribute("tabindex", orig);
+          else el.removeAttribute("tabindex");
+          el.removeAttribute("data-studio-tab");
+        }
+      });
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(apply);
+    };
+    schedule();
+    const mo = new MutationObserver(schedule);
+    mo.observe(root, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [selectedId, ready]);
 
   // Enlaces de la cabecera y el pie: no navegan dentro del lienzo; el editor abre esa página si es de la web
   useEffect(() => {
@@ -102,9 +185,106 @@ export default function StudioCanvas() {
     post({ kind: "select", id });
   }, []);
 
+  const focusBlock = useCallback((id: string) => {
+    setRovingId(id);
+    const el = blockEl(id);
+    el?.focus();
+    el?.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  /** Teclas sobre un bloque con el foco (no sobre lo que lleva dentro: campos, botones de la barra…) */
+  const onItemKey = useCallback(
+    (id: string, e: React.KeyboardEvent<HTMLElement>) => {
+      const st = stateRef.current;
+      if (!st || e.target !== e.currentTarget || e.ctrlKey || e.metaKey) return;
+      const t = txRef.current;
+      const k = e.key;
+      if (e.altKey) {
+        // Alt + flecha arriba o abajo: reordena entre los hermanos del bloque (nunca lo saca de su sección)
+        if (k !== "ArrowUp" && k !== "ArrowDown") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.readOnly) return announce(t("No se puede editar una versión anterior."));
+        // Con la tecla mantenida llegarían varias órdenes antes de que el editor devuelva el documento: una cada vez
+        if (pendingMove.current && Date.now() - pendingMove.current.at < 1500) return;
+        const dir = k === "ArrowUp" ? -1 : 1;
+        const r = moveStep(st.blocks, id, dir);
+        if (!r.ok) return announce(r.reason === "start" ? t("No se puede mover más arriba.") : t("No se puede mover más abajo."));
+        // Mismo camino que el menú del bloque: el editor lo mueve y lo anota en el historial de deshacer
+        pendingMove.current = { id, at: Date.now() };
+        post({ kind: "action", id, action: dir < 0 ? "up" : "down" });
+        return;
+      }
+      if (e.shiftKey) return;
+      switch (k) {
+        case "ArrowUp":
+        case "ArrowDown":
+        case "ArrowLeft":
+        case "ArrowRight":
+        case "Home":
+        case "End": {
+          e.preventDefault();
+          const to = navTarget(st.blocks, id, k as NavKey);
+          if (to) focusBlock(to);
+          return;
+        }
+        case "Enter":
+        case " ": {
+          e.preventDefault();
+          if (st.readOnly) return;
+          select(id);
+          const f = findBlock(st.blocks, id);
+          announce(t("«{type}» seleccionado.", { type: t(blockLabel(f?.block.type ?? "")) }));
+          return;
+        }
+        case "Delete":
+        case "Backspace":
+          // Eliminar actúa sobre el bloque seleccionado: si el foco está en otro, no se borra uno distinto del que se ve
+          if (st.selectedId !== id) {
+            e.preventDefault();
+            e.stopPropagation();
+            announce(t("Pulsa Intro para seleccionar el bloque antes de eliminarlo."));
+          }
+          return;
+        case "Escape": {
+          // Sube al bloque que lo contiene; el editor además selecciona ese bloque (o nada) con la misma tecla
+          const up = navTarget(st.blocks, id, "ArrowLeft");
+          if (up) focusBlock(up);
+          return;
+        }
+      }
+    },
+    [announce, focusBlock, select],
+  );
+
+  const a11y: StudioEditA11y | null = useMemo(() => {
+    if (!state) return null;
+    const levels = new Map<string, number>();
+    const modals = new Set<string>();
+    walk(state.blocks, (f) => {
+      levels.set(f.block.id, f.depth + 1);
+      if (f.block.type === "modal") modals.add(f.block.id);
+    });
+    const roving = rovingId && levels.has(rovingId) ? rovingId : state.selectedId && levels.has(state.selectedId) ? state.selectedId : firstBlockId(state.blocks);
+    return {
+      rovingId: roving,
+      treeLabel: tx("Bloques de la página"),
+      itemLabel: (b, parent, col) => {
+        const type = tx(blockLabel(b.type));
+        if (parent === null) return type;
+        return modals.has(parent) ? tx("{type}, ventana emergente", { type }) : tx("{type}, columna {n}", { type, n: col + 1 });
+      },
+      columnLabel: (n) => tx("Columna {v}", { v: n }),
+      level: (parent) => (parent === null ? 1 : (levels.get(parent) ?? 1) + 1),
+      onFocusItem: (id) => setRovingId(id),
+      onKeyDown: onItemKey,
+    };
+  }, [state, rovingId, tx, onItemKey]);
+
   const edit: StudioEdit | null = useMemo(() => {
     if (!state) return null;
     return {
+      a11y: a11y ?? undefined,
       selectedId: state.selectedId,
       device: state.device,
       readOnly: state.readOnly,
@@ -126,18 +306,34 @@ export default function StudioCanvas() {
         return parseDragPayload(v) ? v : "";
       },
     };
-  }, [state, select]);
+  }, [state, select, a11y]);
 
   const shown = useMemo(() => (state ? renderTokens(state.blocks, state.tokens) : []), [state]);
 
   return (
     <div
+      ref={rootRef}
       onClick={(e) => {
         // Clic fuera de los bloques (cabecera, pie, márgenes): nada seleccionado, se ven los ajustes de la página
         if (!(e.target as Element).closest("[data-studio-block]") && state?.selectedId) select(null);
       }}
     >
       <style>{EDITABLE_CSS}</style>
+      <button
+        type="button"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded-md focus:px-3 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+        style={{ background: "#5b5bf6" }}
+        onClick={() => {
+          const id = a11y?.rovingId;
+          if (id) focusBlock(id);
+        }}
+      >
+        {tx("Saltar a los bloques de la página")}
+      </button>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement.text}
+        {announcement.n % 2 ? " " : ""}
+      </div>
       <PublicLayout>
         {!state || !edit ? (
           <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label={tx("Cargando")}>

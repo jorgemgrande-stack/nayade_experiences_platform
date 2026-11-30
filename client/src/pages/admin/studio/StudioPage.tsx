@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowLeft, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, writeBlockText, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
 import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/modules";
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
+import { moveStep } from "@shared/studio/canvasNav";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
@@ -305,6 +306,17 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
     if (problem) return toast.error(problem);
     const next = moveBlock(blocks, id, place);
     if (next !== blocks) doc.change(next);
+  };
+
+  /** Mover el bloque seleccionado un puesto con los botones del inspector: mismo camino que arrastrar y el menú del bloque */
+  const [liveMsg, setLiveMsg] = useState({ text: "", n: 0 });
+  const moveSelected = (dir: -1 | 1) => {
+    if (!selectedId) return;
+    const f = findBlock(blocks, selectedId);
+    const r = moveStep(blocks, selectedId, dir);
+    if (!f || !r.ok) return;
+    moveTo(selectedId, { parent: f.parent, col: f.col, index: dir < 0 ? f.index - 1 : f.index + 2 });
+    setLiveMsg((m) => ({ text: tx("«{type}» movido a la posición {pos} de {count}.", { type: tx(blockLabel(f.block.type)), pos: r.index + 1, count: r.count }), n: m.n + 1 }));
   };
 
   const duplicate = (id: string) => {
@@ -960,11 +972,30 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                     <span className="text-muted-foreground">›</span>
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{tx(blockLabel(selected.type))}</span>
                   </nav>
+                  <span className="ml-auto flex shrink-0 items-center">
+                    {([-1, 1] as const).map((dir) => {
+                      const can = moveStep(blocks, selected.id, dir).ok;
+                      const Icon = dir < 0 ? ArrowUp : ArrowDown;
+                      return (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() => moveSelected(dir)}
+                          disabled={!!viewing || !can}
+                          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                          title={dir < 0 ? tx("Mover arriba") : tx("Mover abajo")}
+                          aria-label={dir < 0 ? tx("Mover arriba") : tx("Mover abajo")}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden />
+                        </button>
+                      );
+                    })}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setSaveName(tx(blockLabel(selected.type)))}
                     disabled={!!viewing}
-                    className="ml-auto shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                     title={tx("Guardar en Mis diseños para reutilizarlo en otras páginas")}
                     aria-label={tx("Guardar en Mis diseños")}
                   >
@@ -1216,6 +1247,11 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
         }}
       />
 
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {liveMsg.text}
+        {liveMsg.n % 2 ? " " : ""}
+      </div>
+
       <Dialog open={shortcuts} onOpenChange={setShortcuts}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -1232,6 +1268,10 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               ["Supr", "Eliminar el bloque"],
               ["Ctrl + .", "Modo concentrado: ocultar o mostrar los paneles"],
               ["Esc", "Quitar la selección"],
+              ["Flechas", "Recorrer los bloques de la página (→ entra en una sección, ← sale)"],
+              ["Inicio / Fin", "Ir al primer o al último bloque de la lista"],
+              ["Intro o Espacio", "Seleccionar el bloque con el foco"],
+              ["Alt + ↑ / ↓", "Subir o bajar el bloque con el foco entre sus hermanos"],
             ].map(([k, v]) => (
               <div key={k} className="contents">
                 <dt>

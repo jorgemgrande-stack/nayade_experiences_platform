@@ -42,7 +42,24 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 
 export type StudioBlockAction = "duplicate" | "delete" | "up" | "down" | "edit" | "design" | "save";
 
+/**
+ * Teclado del lienzo (solo en el editor): los bloques son los elementos de un árbol con un único punto de tabulación
+ * (`rovingId`). La lógica de teclas y los textos los pone el lienzo; aquí solo se pintan los atributos.
+ */
+export interface StudioEditA11y {
+  rovingId: string | null;
+  treeLabel: string;
+  /** Nombre accesible del bloque: su tipo y, dentro de una sección o ventana, dónde está */
+  itemLabel: (b: PageBlock, parent: string | null, col: number) => string;
+  columnLabel: (col: number) => string;
+  /** Nivel del bloque en el árbol (1 en la página) */
+  level: (parent: string | null) => number;
+  onFocusItem: (id: string) => void;
+  onKeyDown: (id: string, e: React.KeyboardEvent<HTMLElement>) => void;
+}
+
 export interface StudioEdit {
+  a11y?: StudioEditA11y;
   selectedId: string | null;
   device: Device;
   readOnly: boolean;
@@ -1791,6 +1808,8 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   const hoverCtx = useContext(HoverCtx);
   const hover = hoverCtx?.id === b.id;
   const [drop, setDrop] = useState<"before" | "after" | null>(null);
+  const [focused, setFocused] = useState(false);
+  const a11y = ed.a11y;
   const selected = ed.selectedId === b.id;
   const where = parent !== null ? (ed.raw.get(parent)?.type === "modal" ? "ventana emergente" : `columna ${col + 1}`) : null;
   // Ancho del bloque seleccionado: con sitio, los botones de la barra llevan su nombre además del icono
@@ -1815,11 +1834,38 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
     e.stopPropagation();
     ed.onAction(b.id, a);
   };
+  const treeItem = a11y
+    ? {
+        role: "treeitem" as const,
+        tabIndex: a11y.rovingId === b.id ? 0 : -1,
+        "aria-label": a11y.itemLabel(b, parent, col),
+        "aria-level": a11y.level(parent),
+        "aria-posinset": index + 1,
+        "aria-setsize": count,
+        "aria-selected": selected,
+        "aria-expanded": nestedCount > 0 ? true : undefined,
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => a11y.onKeyDown(b.id, e),
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          if (e.target !== e.currentTarget) return;
+          a11y.onFocusItem(b.id);
+          try {
+            setFocused(e.currentTarget.matches(":focus-visible"));
+          } catch {
+            setFocused(true);
+          }
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (e.target === e.currentTarget) setFocused(false);
+        },
+      }
+    : {};
+  const showFrame = selected || hover || focused;
   return (
     <div
       ref={frameRef}
       data-studio-block={b.id}
-      className="relative"
+      className="relative focus:outline-none"
+      {...treeItem}
       onMouseOver={(e) => {
         e.stopPropagation();
         if (!hover) hoverCtx?.set(b.id);
@@ -1855,9 +1901,13 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
       }}
     >
       <div className={cn(hiddenHere && "opacity-40")}>{children}</div>
-      {(selected || hover) && !ed.readOnly && (
+      {showFrame && !ed.readOnly && (
         <>
-          <div className="pointer-events-none absolute inset-0 z-30" style={{ boxShadow: `inset 0 0 0 ${selected ? 2 : 1}px ${STUDIO_ACCENT}` }} aria-hidden />
+          <div
+            className="pointer-events-none absolute inset-0 z-30"
+            style={{ boxShadow: focused ? `inset 0 0 0 3px ${STUDIO_ACCENT}, inset 0 0 0 5px rgba(255,255,255,.95)` : `inset 0 0 0 ${selected ? 2 : 1}px ${STUDIO_ACCENT}` }}
+            aria-hidden
+          />
           <span className={cn("pointer-events-none absolute left-0 z-40 rounded-t-md px-2 py-0.5 font-sans text-xs font-semibold text-white", index === 0 && parent === null ? "top-0 rounded-b-md rounded-t-none" : "bottom-full")} style={{ background: STUDIO_ACCENT }}>
             {blockLabel(b.type)}
             {where && <span className="font-medium opacity-80"> · {where}</span>}
@@ -2176,7 +2226,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         style={{ "--studio-cols": fr } as CSSProperties}
       >
         {b.data.columns.map((c, i) => (
-          <div key={i} className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH)} data-studio-column={ed ? i : undefined}>
+          <div
+            key={i}
+            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH)}
+            data-studio-column={ed ? i : undefined}
+            role={ed?.a11y ? "group" : undefined}
+            aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
+          >
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
@@ -2292,7 +2348,13 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   return (
     <HoverCtx.Provider value={hover}>
-      <div className="pb-8" onMouseLeave={() => setHoverId(null)} onMouseOver={() => hoverId && setHoverId(null)}>
+      <div
+        className="pb-8"
+        role={editing?.a11y ? "tree" : undefined}
+        aria-label={editing?.a11y?.treeLabel}
+        onMouseLeave={() => setHoverId(null)}
+        onMouseOver={() => hoverId && setHoverId(null)}
+      >
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>
