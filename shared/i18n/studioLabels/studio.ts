@@ -401,6 +401,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Mientras la página no esté publicada, su enlace no aparece en el menú.": "Solange die Seite nicht veröffentlicht ist, erscheint ihr Link nicht im Menü.",
   "Mis diseños": "Meine Designs",
   "Mostrar dirección, teléfono y correo": "Adresse, Telefon und E-Mail anzeigen",
+  "Mostrar el teléfono en el pie": "Telefonnummer im Fußbereich anzeigen",
   "Mostrar el botón de WhatsApp": "WhatsApp-Button anzeigen",
   "Mostrar el carrito (si tu web vende en línea)": "Warenkorb anzeigen (wenn deine Website online verkauft)",
   Multimedia: "Medien",
