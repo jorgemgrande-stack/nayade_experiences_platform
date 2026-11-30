@@ -31,7 +31,7 @@ export default function RestauranteDetail() {
     return (
       <PublicLayout>
         <div className="min-h-[60vh] flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-accent" />
+          <Loader2 className="w-8 h-8 animate-spin text-accent-text" />
         </div>
       </PublicLayout>
     );
@@ -115,11 +115,11 @@ export default function RestauranteDetail() {
                       <div key={s.id} className="bg-card rounded-xl border border-border/40 p-4">
                         <div className="font-heading font-bold text-foreground mb-1">{s.name}</div>
                         <div className="flex items-center gap-2 text-sm text-muted-foreground font-display">
-                          <Clock className="w-3.5 h-3.5 text-accent shrink-0" />
+                          <Clock className="w-3.5 h-3.5 text-accent-text shrink-0" />
                           <span>{s.startTime} – {s.endTime}</span>
                         </div>
                         <div className="flex items-center gap-2 text-sm text-muted-foreground font-display mt-1">
-                          <Users className="w-3.5 h-3.5 text-accent shrink-0" />
+                          <Users className="w-3.5 h-3.5 text-accent-text shrink-0" />
                           <span>Capacidad: {s.maxCapacity} personas</span>
                         </div>
                       </div>
@@ -159,7 +159,7 @@ export default function RestauranteDetail() {
                 {/* Depósito */}
                 {restaurant.depositPerGuest && Number(restaurant.depositPerGuest) > 0 && (
                   <div className="bg-accent/5 rounded-xl p-4 text-center">
-                    <div className="text-2xl font-heading font-bold text-accent">{restaurant.depositPerGuest}€</div>
+                    <div className="text-2xl font-heading font-bold text-accent-text">{restaurant.depositPerGuest}€</div>
                     <div className="text-xs text-muted-foreground font-display">depósito por comensal</div>
                     <div className="text-xs text-muted-foreground font-display mt-1">Se descuenta del total de la cuenta</div>
                   </div>
@@ -169,7 +169,7 @@ export default function RestauranteDetail() {
                 <div>
                   <h3 className="font-heading font-bold text-foreground mb-2">Horario</h3>
                   <div className="flex items-start gap-2 text-sm text-muted-foreground font-display">
-                    <Clock className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+                    <Clock className="w-4 h-4 text-accent-text mt-0.5 shrink-0" />
                     <span>{horarioTexto}</span>
                   </div>
                 </div>
@@ -177,7 +177,7 @@ export default function RestauranteDetail() {
                 {/* Ubicación */}
                 <div className="border-t border-border/40 pt-5">
                   <div className="flex items-start gap-2 text-sm text-muted-foreground font-display mb-3">
-                    <MapPin className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+                    <MapPin className="w-4 h-4 text-accent-text mt-0.5 shrink-0" />
                     <span>{restaurant.location || (neutral ? address : "Los Ángeles de San Rafael, Segovia")}</span>
                   </div>
                 </div>
@@ -194,7 +194,7 @@ export default function RestauranteDetail() {
                 {/* Ver carta / menú */}
                 {restaurant.menuUrl && (
                   <a href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer">
-                    <Button variant="outline" className="w-full font-display font-semibold rounded-full py-3 text-base border-accent/40 text-accent hover:bg-accent/5 mb-2">
+                    <Button variant="outline" className="w-full font-display font-semibold rounded-full py-3 text-base border-accent/40 text-accent-text hover:bg-accent/5 mb-2">
                       <BookOpen className="w-4 h-4 mr-2" /> Ver carta / menú
                     </Button>
                   </a>
@@ -213,7 +213,7 @@ export default function RestauranteDetail() {
                 {(restaurant.email || email) && (
                   <a
                     href={`mailto:${restaurant.email || email}`}
-                    className="flex items-center justify-center gap-2 text-sm text-muted-foreground hover:text-accent font-display transition-colors pt-2"
+                    className="flex items-center justify-center gap-2 text-sm text-muted-foreground hover:text-accent-text font-display transition-colors pt-2"
                   >
                     <Mail className="w-4 h-4" /> {restaurant.email || email}
                   </a>

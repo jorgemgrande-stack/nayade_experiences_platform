@@ -62,7 +62,7 @@ export default function RestauranteReservaOk() {
           <p className="text-muted-foreground mb-6">
             No se encontró el localizador de reserva en la URL.
           </p>
-          <Link href="/restaurantes" className="inline-flex items-center gap-2 text-accent hover:underline">
+          <Link href="/restaurantes" className="inline-flex items-center gap-2 text-accent-text hover:underline">
             Ver restaurantes <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -128,11 +128,11 @@ export default function RestauranteReservaOk() {
           <div className="mt-8 pt-8 border-t border-border text-sm text-muted-foreground">
             <p className="mb-3">¿Tienes dudas? Contacta con nosotros:</p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Phone className="w-4 h-4" /> {phone}
               </a>
               {email && (
-                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                   <Mail className="w-4 h-4" /> {email}
                 </a>
               )}
@@ -213,7 +213,7 @@ export default function RestauranteReservaOk() {
         {/* Resumen de la reserva */}
         <div className="bg-card border border-border rounded-2xl p-6 mb-6 space-y-4">
           <h2 className="font-display font-semibold text-foreground text-lg border-b border-border pb-3 flex items-center gap-2">
-            <UtensilsCrossed className="w-5 h-5 text-accent" />
+            <UtensilsCrossed className="w-5 h-5 text-accent-text" />
             Resumen de tu reserva
           </h2>
           <div className="space-y-3 text-sm">
@@ -279,11 +279,11 @@ export default function RestauranteReservaOk() {
         <div className="text-center text-sm text-muted-foreground mb-8">
           <p className="mb-3">¿Tienes alguna pregunta?</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
               <Phone className="w-4 h-4" /> {phone}
             </a>
             {email && (
-              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Mail className="w-4 h-4" /> {email}
               </a>
             )}

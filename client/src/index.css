@@ -91,6 +91,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -138,6 +139,8 @@
   /* Naranja sol / coral */
   --accent: oklch(0.70 0.20 42);
   --accent-foreground: oklch(0.18 0.04 230);
+  /* Naranja como TEXTO sobre fondo claro (fila 22): el accent da 2,8:1; oscurecido hacia negro en oklab (sigue el accent de cada empresa) */
+  --accent-text: color-mix(in oklab, var(--accent) 78.6%, black);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.88 0.04 210);
@@ -180,6 +183,8 @@
   --muted-foreground: oklch(0.68 0.02 240);
   --accent: oklch(0.65 0.18 45);
   --accent-foreground: oklch(0.10 0.02 240);
+  /* Texto naranja en noche: el accent ya pasa AA sobre el fondo oscuro */
+  --accent-text: var(--accent);
   --destructive: oklch(0.65 0.22 25);
   --destructive-foreground: oklch(0.10 0.02 240);
   --border: oklch(0.22 0.03 240);
@@ -642,6 +647,7 @@ html.dark .force-light {
   --muted-foreground: oklch(0.52 0.04 230);
   --accent: oklch(0.70 0.20 42);
   --accent-foreground: oklch(0.18 0.04 230);
+  --accent-text: color-mix(in oklab, var(--accent) 78.6%, black);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.88 0.04 210);

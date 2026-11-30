@@ -92,7 +92,7 @@ export default function MenuUploader({ value = "", onChange, inputClassName = ""
           href={value}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline font-display"
+          className="inline-flex items-center gap-1.5 text-sm text-accent-text hover:underline font-display"
         >
           <FileText className="w-4 h-4" /> Ver menú actual <ExternalLink className="w-3 h-3" />
         </a>

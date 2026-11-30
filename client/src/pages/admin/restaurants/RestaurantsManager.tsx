@@ -608,7 +608,7 @@ export default function RestaurantsManager() {
               >
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <h3 className="font-heading font-bold text-foreground group-hover:text-accent transition-colors">{r.name}</h3>
+                    <h3 className="font-heading font-bold text-foreground group-hover:text-accent-text transition-colors">{r.name}</h3>
                     <p className="text-sm text-muted-foreground font-display">{r.cuisine}</p>
                   </div>
                   <span className={`text-xs font-display font-semibold px-2 py-1 rounded-full ${r.isActive ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}>
@@ -618,7 +618,7 @@ export default function RestaurantsManager() {
                 <div className="flex items-center gap-4 text-xs text-muted-foreground font-display">
                   <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> Máx. {r.maxGroupSize} personas</span>
                   {r.depositPerGuest && Number(r.depositPerGuest) > 0 && (
-                    <span className="flex items-center gap-1 text-accent">Depósito: {r.depositPerGuest}€/p.</span>
+                    <span className="flex items-center gap-1 text-accent-text">Depósito: {r.depositPerGuest}€/p.</span>
                   )}
                 </div>
               </button>
@@ -781,14 +781,14 @@ export default function RestaurantsManager() {
                           {b.guestPhone && (
                             <a
                               href={`tel:${b.guestPhone}`}
-                              className="flex items-center gap-1 hover:text-accent hover:underline transition-colors"
+                              className="flex items-center gap-1 hover:text-accent-text hover:underline transition-colors"
                               title="Llamar al cliente"
                             >
                               <Phone className="w-3.5 h-3.5" />{b.guestPhone}
                             </a>
                           )}
                           {b.depositAmount && Number(b.depositAmount) > 0 && (
-                            <span className="flex items-center gap-1 text-accent font-semibold">
+                            <span className="flex items-center gap-1 text-accent-text font-semibold">
                               <CreditCard className="w-3.5 h-3.5" /> {b.depositAmount} €
                             </span>
                           )}
@@ -931,7 +931,7 @@ export default function RestaurantsManager() {
                   {calendarData.map((b: CalItem) => (
                     <div key={b.id} className="flex items-center gap-3 p-3 bg-muted/50 rounded-xl">
                       <div className="text-center shrink-0">
-                        <div className="text-sm font-heading font-bold text-accent">{b.time}</div>
+                        <div className="text-sm font-heading font-bold text-accent-text">{b.time}</div>
                         <div className="text-xs text-muted-foreground font-display">{b.guests}p.</div>
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1232,7 +1232,7 @@ function RestaurantConfig({ restaurant }: { restaurant: any }) {
                   <button
                     type="button"
                     onClick={() => { setSlugManual(false); setFicha(f => ({ ...f, slug: slugify(f.name) })); }}
-                    className="ml-2 text-accent hover:underline"
+                    className="ml-2 text-accent-text hover:underline"
                   >
                     regenerar desde nombre
                   </button>

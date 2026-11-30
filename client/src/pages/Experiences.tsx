@@ -208,7 +208,7 @@ export default function Experiences() {
 
                   <div className="p-5 flex flex-col flex-1">
                     <Link href={`/experiencias/${exp.slug}`}>
-                      <h3 className="font-display font-semibold text-lg text-foreground mb-2 hover:text-accent transition-colors cursor-pointer">
+                      <h3 className="font-display font-semibold text-lg text-foreground mb-2 hover:text-accent-text transition-colors cursor-pointer">
                         {exp.title}
                       </h3>
                     </Link>

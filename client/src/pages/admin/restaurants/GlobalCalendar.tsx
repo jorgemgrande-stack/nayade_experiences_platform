@@ -149,7 +149,7 @@ export default function GlobalCalendar() {
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-display font-semibold transition-all border-2 ${
                   filterRestaurantId === r.id
-                    ? "border-accent bg-accent/10 text-accent"
+                    ? "border-accent bg-accent/10 text-accent-text"
                     : filterRestaurantId === null
                     ? "border-border/40 bg-card text-foreground hover:border-accent/50"
                     : "border-border/20 bg-muted/50 text-muted-foreground"
@@ -221,7 +221,7 @@ export default function GlobalCalendar() {
                         }`}
                       >
                         <span className={`text-xs font-display font-semibold mb-1 ${
-                          isSelected ? "text-accent" : isToday ? "text-accent" : "text-foreground"
+                          isSelected ? "text-accent-text" : isToday ? "text-accent-text" : "text-foreground"
                         }`}>
                           {day}
                         </span>
@@ -239,7 +239,7 @@ export default function GlobalCalendar() {
                         {/* Contador de reservas */}
                         {dayBks.length > 0 && (
                           <span className={`text-xs font-display font-bold mt-0.5 ${
-                            isSelected ? "text-accent" : "text-muted-foreground"
+                            isSelected ? "text-accent-text" : "text-muted-foreground"
                           }`}>
                             {dayBks.length}
                           </span>
@@ -267,7 +267,7 @@ export default function GlobalCalendar() {
             {selectedDate ? (
               <>
                 <div className="flex items-center gap-2 mb-4">
-                  <Clock className="w-4 h-4 text-accent" />
+                  <Clock className="w-4 h-4 text-accent-text" />
                   <h3 className="font-heading font-bold text-foreground">
                     {selectedDate.split("-").reverse().join("/")}
                   </h3>
@@ -290,7 +290,7 @@ export default function GlobalCalendar() {
                         {/* Hora y restaurante */}
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-heading font-bold text-accent">{b.time}</span>
+                            <span className="text-sm font-heading font-bold text-accent-text">{b.time}</span>
                             <span className={`w-2 h-2 rounded-full ${restaurantColorMap[b.restaurantId] ?? "bg-muted-foreground/40"}`} />
                             <span className="text-xs font-display text-muted-foreground truncate max-w-[100px]">{b.restaurantName}</span>
                           </div>
@@ -324,7 +324,7 @@ export default function GlobalCalendar() {
                           {b.guestPhone && (
                             <a
                               href={`tel:${b.guestPhone}`}
-                              className="flex items-center gap-1 hover:text-accent hover:underline transition-colors"
+                              className="flex items-center gap-1 hover:text-accent-text hover:underline transition-colors"
                               title="Llamar al cliente"
                             >
                               <Phone className="w-3 h-3" /> {b.guestPhone}
