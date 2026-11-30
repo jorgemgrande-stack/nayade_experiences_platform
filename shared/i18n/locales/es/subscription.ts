@@ -635,6 +635,7 @@ export default {
         scheduled_change: "Tienes un cambio de plan programado para el fin del periodo y no se puede programar la baja a la vez. Solicita la baja y la gestionamos junto con ese cambio.",
         payment_issue: "Hay un cobro pendiente. Regularízalo o solicita la baja y la gestionamos con tu gestor.",
         undo_not_allowed: "La fecha de fin la fijó nuestro equipo.",
+        contract_review: "Tu contrato tiene condiciones que revisa tu gestor (fecha de fin, renovación o preaviso). Solicita la baja y te confirmamos la fecha efectiva cuando la valide.",
       },
     },
     confirm: {
@@ -647,7 +648,8 @@ export default {
       untilText: "Tu panel, tu web pública, tu tienda y tus módulos siguen funcionando con normalidad.",
       afterTitle: "A partir de esa fecha",
       afterPanel: "Panel y módulos: solo lectura durante {days} días. Podrás consultar, descargar tus facturas y exportar tus datos, pero no crear ni editar.",
-      afterWeb: "Web pública y tienda: dejan de estar publicadas mientras dure la solo lectura.",
+      afterWebStandard: "Web pública y tienda: dejan de estar publicadas mientras dure la solo lectura.",
+      afterWebAssisted: "Qué ocurre con tu web pública y tu tienda al vencer se confirma con tu gestor; no se da por supuesto.",
       afterData: "Tus datos no se borran automáticamente: se conservan y podrás exportarlos.",
       undoNote: "Puedes deshacer la baja desde esta pantalla hasta esa fecha.",
       reason: "¿Por qué te vas? (opcional)",
@@ -694,6 +696,7 @@ export default {
       line: "Referencia {ref} · {date}",
       noteCancel: "Una solicitud de baja recibida no es una baja programada: tu suscripción sigue activa hasta que se confirme la fecha.",
       sentBtn: "Solicitud enviada",
+      unavailable: "Las solicitudes desde el panel aún no están disponibles para tu empresa: escribe a tu gestor o a Soporte y lo tramitamos.",
     },
   },
   center: {

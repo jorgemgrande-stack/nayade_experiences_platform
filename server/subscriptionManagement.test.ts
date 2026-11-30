@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CrmService } from "./crm/service";
 import { MemoryCrmStore } from "./crm/store";
-import { listManagementRequests, receiveManagementRequest, type ManagementRequestBody } from "./commerce/subscriptionRequests";
+import { assistedRequestsAvailable, listManagementRequests, receiveManagementRequest, type ManagementRequestBody } from "./commerce/subscriptionRequests";
 import { MANAGEMENT_ORIGIN } from "../shared/subscriptionManagement";
 import { SUPPORT_POLICY_NAMES } from "./_core/support/policy";
 
@@ -21,7 +21,7 @@ async function setup() {
     await store.update("companies", c.id, { tenantId });
   }
   const context = async () => ({ planName: "Elephant Core Business", included: ["Elephant Core Business", "Formación", "Conector WhatsApp"], fee: "54,45 EUR al mes con impuestos", customTerms: true });
-  return { store, crm, d: { crm, store, context, now: () => NOW } };
+  return { store, crm, d: { enabled: () => true, crm, store, context, now: () => NOW } };
 }
 
 const body = (over: Partial<ManagementRequestBody> = {}): ManagementRequestBody => ({ kind: "cancel", requester: { name: "Indira (sintética)", email: "indira@quantum.example", userId: "1" }, ...over });
@@ -117,6 +117,33 @@ describe("solicitudes de gestión de la suscripción (baja y cambio de plan asis
     const company = (await t.store.list("companies", {}, {})).find((c) => c.tenantId === "t-quantum")!;
     await t.crm.createOpportunity({ companyId: company.id, title: "Suscripción — Elephant Core: Ampliación de Enterprise", planId: "enterprise" }, "panel:suscripcion");
     expect(await listManagementRequests(t.d, "t-quantum")).toHaveLength(1);
+  });
+});
+
+describe("solicitudes asistidas: control propio, piloto por empresa e idempotencia", () => {
+  it("con el control apagado (por defecto) la API rechaza escribir (503) y no crea nada; leer sigue indicando que no está disponible", async () => {
+    const t = await setup();
+    const off = { ...t.d, enabled: () => false };
+    await expect(receiveManagementRequest(off, "t-quantum", body())).rejects.toMatchObject({ status: 503, code: "disabled" });
+    expect(await t.store.list("opportunities", {}, {})).toHaveLength(0);
+    expect(await assistedRequestsAvailable(off, "t-quantum")).toBe(false);
+  });
+
+  it("piloto: solo las empresas permitidas pueden crear; el resto recibe 503 aunque el control esté activo", async () => {
+    const t = await setup();
+    const d = { ...t.d, allowed: async (tenant: string) => tenant === "t-quantum" };
+    expect((await receiveManagementRequest(d, "t-quantum", body())).outcome).toBe("created");
+    await expect(receiveManagementRequest(d, "t-otra", body())).rejects.toMatchObject({ status: 503 });
+    expect(await assistedRequestsAvailable(d, "t-otra")).toBe(false);
+    expect(await t.store.list("opportunities", {}, {})).toHaveLength(1);
+  });
+
+  it("doble clic y reintentos en paralelo: una sola oportunidad por empresa y tipo mientras haya una abierta", async () => {
+    const t = await setup();
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(() => receiveManagementRequest(t.d, "t-quantum", body())));
+    expect(rs.filter((r) => r.outcome === "created")).toHaveLength(1);
+    expect(new Set(rs.map((r) => r.request.reference)).size).toBe(1);
+    expect(await t.store.list("opportunities", {}, {})).toHaveLength(1);
   });
 });
 

@@ -59,6 +59,10 @@ export interface ManagementContext {
 }
 
 export interface ManagementRequestDeps {
+  /** Control propio (CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED, apagado por defecto). Apagado: la API rechaza las escrituras (503). */
+  enabled: () => boolean;
+  /** Piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES): sin función, sin restricción. Fuera de la lista: 503. */
+  allowed?: (tenantId: string) => Promise<boolean>;
   crm: Pick<CrmService, "createOpportunity" | "log">;
   store: Pick<CrmStore, "list">;
   context?: (tenantId: string) => Promise<ManagementContext | null>;
@@ -95,7 +99,13 @@ async function opportunitiesOf(d: Pick<ManagementRequestDeps, "store">, companyI
   });
 }
 
+/** ¿Admite esta empresa solicitudes asistidas ahora? (control propio + piloto), siempre en el servidor. */
+export async function assistedRequestsAvailable(d: Pick<ManagementRequestDeps, "enabled" | "allowed">, tenantId: string): Promise<boolean> {
+  return d.enabled() && (!d.allowed || (await d.allowed(tenantId)));
+}
+
 export async function receiveManagementRequest(d: ManagementRequestDeps, tenantId: string, b: ManagementRequestBody): Promise<{ outcome: "created" | "duplicate"; request: ManagementRequestView; related: ManagementRequestView | null }> {
+  if (!(await assistedRequestsAvailable(d, tenantId))) throw new ManagementRequestError(503, "disabled", "Las solicitudes desde el panel no están disponibles todavía: escríbenos desde Soporte y lo gestionamos");
   const company = await companyOf(d.store, tenantId);
   if (!company) throw new ManagementRequestError(404, "not_found", "No encontramos la ficha de tu empresa: escríbenos desde Soporte y lo gestionamos");
   const now = (d.now ?? Date.now)();
@@ -173,8 +183,8 @@ export function createManagementRequestsRouter(d: ManagementRequestDeps): Router
     res.setHeader("Cache-Control", "no-store");
     const t = tenant.safeParse(req.params.tenantId);
     if (!t.success) return void res.status(400).json({ error: "invalid_request", message: "tenantId" });
-    listManagementRequests(d, t.data)
-      .then((requests) => void res.json({ requests }))
+    Promise.all([listManagementRequests(d, t.data), assistedRequestsAvailable(d, t.data)])
+      .then(([requests, enabled]) => void res.json({ requests, enabled }))
       .catch((e) => fail(res, e));
   });
   return r;

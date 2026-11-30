@@ -637,6 +637,7 @@ export default {
         scheduled_change: "Zum Ende des Zeitraums ist ein Tarifwechsel vorgemerkt; die Kündigung kann nicht gleichzeitig vorgemerkt werden. Frage die Kündigung an, wir bearbeiten sie zusammen mit diesem Wechsel.",
         payment_issue: "Es gibt eine offene Zahlung. Gleiche sie aus oder frage die Kündigung an, wir klären sie mit deiner Ansprechperson.",
         undo_not_allowed: "Das Enddatum wurde von unserem Team festgelegt.",
+        contract_review: "Dein Vertrag hat Bedingungen, die deine Ansprechperson prüft (Enddatum, Verlängerung oder Kündigungsfrist). Frage die Kündigung an, wir bestätigen dir das Wirksamkeitsdatum nach der Prüfung.",
       },
     },
     confirm: {
@@ -649,7 +650,8 @@ export default {
       untilText: "Panel, öffentliche Website, Shop und Module funktionieren wie gewohnt weiter.",
       afterTitle: "Ab diesem Datum",
       afterPanel: "Panel und Module: {days} Tage lang nur lesbar. Du kannst Daten ansehen, Rechnungen herunterladen und deine Daten exportieren, aber nichts anlegen oder bearbeiten.",
-      afterWeb: "Öffentliche Website und Shop: werden während der Lesephase nicht mehr veröffentlicht.",
+      afterWebStandard: "Öffentliche Website und Shop: werden während der Lesephase nicht mehr veröffentlicht.",
+      afterWebAssisted: "Was zum Vertragsende mit deiner öffentlichen Website und deinem Shop passiert, bestätigt deine Ansprechperson; wir setzen es nicht voraus.",
       afterData: "Deine Daten werden nicht automatisch gelöscht: Sie bleiben erhalten und du kannst sie exportieren.",
       undoNote: "Du kannst die Kündigung bis zu diesem Datum auf dieser Seite rückgängig machen.",
       reason: "Warum gehst du? (optional)",
@@ -696,6 +698,7 @@ export default {
       line: "Referenz {ref} · {date}",
       noteCancel: "Eine eingegangene Kündigungsanfrage ist keine vorgemerkte Kündigung: Dein Abonnement bleibt aktiv, bis das Datum bestätigt wird.",
       sentBtn: "Anfrage gesendet",
+      unavailable: "Anfragen über das Panel sind für dein Unternehmen noch nicht verfügbar: Schreib deiner Ansprechperson oder dem Support, wir kümmern uns darum.",
     },
   },
   center: {

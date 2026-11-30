@@ -16,11 +16,16 @@ import type { NegotiatedCancelPort } from "../stripe/subscriptionSelfService";
 import type { SubscriptionStore } from "../subscriptions/store";
 import { LINKED_STATES, type TermsBillingStore } from "./billingStore";
 import { NegotiatedBillingError, type NegotiatedBillingService } from "./stripeBilling";
+import { cancellationReview } from "./cancellationPolicy";
+
 
 export interface NegotiatedCancelPortDeps {
   crmStore: Pick<CrmStore, "list">;
   subscriptions: Pick<SubscriptionStore, "list">;
   billing: Pick<TermsBillingStore, "bySubscription">;
+  /** Contratos del CRM de la empresa: sus campos estructurados deciden si la baja automática se puede VERIFICAR (cancellationPolicy.ts). */
+  contracts: { list(entity: "contracts", f: { companyId: number }): Promise<Array<{ status: string; tenantId: string | null; endDate: number | null; noticeDays: number | null; autoRenew: boolean }>> };
+  now: () => number;
   /** Interruptor del cobro de condiciones personalizadas (deshacer una baja vuelve a cobrar: lo exige). */
   billingEnabled: () => boolean;
   negotiated: Pick<NegotiatedBillingService, "setCancel">;
@@ -49,6 +54,7 @@ export function negotiatedCancelPort(d: NegotiatedCancelPortDeps): NegotiatedCan
         periodEnd: row.currentPeriodEnd,
         cancelRequestedAt: row.cancelRequestedAt ?? null,
         internalEnding: s.status === "canceled" || s.cancelAt !== null,
+        review: cancellationReview(await d.contracts.list("contracts", { companyId: company.id }), tenantId, { now: d.now(), periodEnd: row.currentPeriodEnd }),
       };
     },
     // La orden se da sobre la suscripción que `lookup` resolvió en esta misma petición; `setCancel` vuelve a comprobar el enlace

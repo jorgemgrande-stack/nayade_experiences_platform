@@ -376,14 +376,16 @@ export const subscriptionRouter = router({
   manageAccess: protectedProcedure.query(async ({ ctx }) => ({ owner: await isCompanyOwnerUser(ctx.user).catch(() => false), admin: String(ctx.user.role) === "admin" })),
   /** Solicitudes de baja y de cambio de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */
   manageRequests: protectedProcedure.query(async ({ ctx }) => {
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return [] as ManagementRequestView[];
+    const none = { enabled: false, requests: [] as ManagementRequestView[] };
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return none;
     const client = commerceClientFromEnv();
-    if (!client?.managementRequests) return [] as ManagementRequestView[];
+    if (!client?.managementRequests) return none;
     try {
-      const r = await client.managementRequests(getTenantId());
-      return (Array.isArray(r) ? r : []) as ManagementRequestView[];
+      // `enabled`: el plano de control admite hoy solicitudes asistidas para ESTA empresa (control propio + piloto)
+      const r = (await client.managementRequests(getTenantId())) as { requests?: unknown; enabled?: unknown };
+      return { enabled: r.enabled === true, requests: (Array.isArray(r.requests) ? r.requests : []) as ManagementRequestView[] };
     } catch {
-      return [] as ManagementRequestView[];
+      return none;
     }
   }),
   /** Solicitudes de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */

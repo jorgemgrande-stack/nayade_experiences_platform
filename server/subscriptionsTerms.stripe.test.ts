@@ -31,6 +31,8 @@ import { FakeStripeGateway } from "./stripe/testing";
 import { addMonthsUTC, madridAnchor } from "./subscriptions/pricing";
 import { SubscriptionSelfService } from "./stripe/subscriptionSelfService";
 import { negotiatedCancelPort } from "./commercialTerms/tenantCancelPort";
+import { cancellationReview } from "./commercialTerms/cancellationPolicy";
+import { parsePilotCompanies } from "./stripe/subscriptionSelfService";
 import type { EligibilityConfig } from "./stripe/eligibility";
 
 const A = "operator:ana";
@@ -2674,13 +2676,20 @@ describe("séptima revisión independiente: la cuenta es de la contratación y n
 describe("baja por la propia empresa: contrato personalizado cobrado en Stripe Billing (SubscriptionSelfService + NegotiatedBillingService.setCancel)", () => {
   const cancelWrites = () => gw.calls.filter((c) => c.op === "subscriptions.update(cancel_at_period_end)");
   const OWNER = "core:test/user:1";
+  /** Contratos FICTICIOS del CRM (campos estructurados que decide la verificación de la baja). */
+  let contracts: Array<{ companyId: number; status: string; tenantId: string | null; endDate: number | null; noticeDays: number | null; autoRenew: boolean }> = [];
+  beforeEach(() => void (contracts = []));
+  /** Caso de referencia (datos de la evidencia 0a, ficticios): sin fecha de fin, renovación automática y preaviso 0 expreso. */
+  const REFERENCE = { status: "active", endDate: null, noticeDays: 0, autoRenew: true };
 
   /** El servicio de autoservicio con el puerto real de contratos negociados sobre el mismo mundo de pruebas. */
-  function panel(w: World, o: { cancel?: boolean; billingEnabled?: boolean } = {}) {
+  function panel(w: World, o: { cancel?: boolean; billingEnabled?: boolean; pilot?: ReadonlySet<number> | null } = {}) {
     const notes: string[] = [];
-    const crmStore = { list: async (_e: string, f: { tenantId?: string }) => [...companies.values()].filter((c) => (f.tenantId === undefined ? true : c.tenantId === f.tenantId)) } as never;
+    const crmStore = {
+      list: async (e: string, f: { tenantId?: string; companyId?: number }) => (e === "contracts" ? contracts.filter((c) => c.companyId === f.companyId) : [...companies.values()].filter((c) => (f.tenantId === undefined ? true : c.tenantId === f.tenantId))),
+    } as never;
     const svc = new SubscriptionSelfService({
-      flags: { cancel: o.cancel ?? true, planChange: false },
+      flags: { cancel: o.cancel ?? true, planChange: false, pilotCompanies: o.pilot ?? null },
       namespace: NS,
       crmStore,
       orders: { list: async () => [] },
@@ -2688,17 +2697,18 @@ describe("baja por la propia empresa: contrato personalizado cobrado en Stripe B
       gateway: gw,
       catalog: { offer: async () => [] } as never,
       note: async (_c, summary) => void notes.push(summary),
-      negotiated: negotiatedCancelPort({ crmStore, subscriptions: store, billing: billingStore, billingEnabled: () => o.billingEnabled ?? true, negotiated: w.neg }),
+      negotiated: negotiatedCancelPort({ crmStore, subscriptions: store, billing: billingStore, contracts: crmStore, now: () => clock, billingEnabled: () => o.billingEnabled ?? true, negotiated: w.neg }),
       now: () => clock,
     });
     return { svc, notes };
   }
   const keyOf = () => `k${Math.random().toString(36).slice(2)}0123456789abcdef`;
-  async function quantum(w: World, companyId = 1, tenantId = "t-acme") {
+  async function quantum(w: World, companyId = 1, tenantId = "t-acme", contract: Partial<(typeof contracts)[number]> | null = {}) {
     companies.get(companyId)!.tenantId = tenantId;
     const a = await agreed(companyId);
     await subs.linkTenant(a.subId, { tenantId }, A);
     const { stripeId } = await started(w, a.subId);
+    if (contract) contracts.push({ companyId, tenantId, ...REFERENCE, ...contract });
     return { ...a, stripeId, tenantId };
   }
 
@@ -2889,6 +2899,68 @@ describe("baja por la propia empresa: contrato personalizado cobrado en Stripe B
     const view = await svc.cancellationStatus(q.tenantId);
     expect(view).toMatchObject({ canCancel: false });
     await expect(svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "invalid_state" });
+  });
+
+  /** Tabla de casos de la verificación (periodo de pago de ~1 mes; hoy = clock). */
+  const DAYS = 86_400_000;
+  const REVIEW_CASES: Array<[string, Partial<(typeof contracts)[number]> | null, boolean, string | null]> = [
+    ["referencia: activo, sin fecha de fin, renovación automática, preaviso 0", {}, true, null],
+    ["preaviso 7 días que el fin del periodo cumple", { noticeDays: 7 }, true, null],
+    ["fecha de fin igual o anterior al fin del periodo pagado", { endDate: T0 + 10 * DAYS }, true, null],
+    ["preaviso NO informado (null): no se da por 0", { noticeDays: null }, false, "notice_unknown"],
+    ["preaviso de 90 días que el fin del periodo no cumple", { noticeDays: 90 }, false, "notice_not_met"],
+    ["fecha de fin posterior al periodo pagado (baja anticipada)", { endDate: T0 + 5000 * DAYS }, false, "end_after_period"],
+    ["sin renovación automática", { autoRenew: false }, false, "no_auto_renew"],
+    ["contrato no activo (firmado, sin activar)", { status: "signed" }, false, "no_contract"],
+    ["sin contrato en el CRM", null, false, "no_contract"],
+  ];
+  for (const [why, contract, auto, review] of REVIEW_CASES)
+    it(`verificación de la baja — ${why}: ${auto ? "baja automática" : "revisión manual (solicitud)"}`, async () => {
+      const w = world();
+      const q = await quantum(w, 1, "t-acme", contract);
+      const { svc } = panel(w);
+      const v = await svc.cancellationStatus(q.tenantId);
+      expect(cancellationReview(contract ? [{ ...REFERENCE, tenantId: q.tenantId, ...contract }] : [], q.tenantId, { now: clock, periodEnd: (await row(q.subId)).currentPeriodEnd })).toBe(review ?? "none");
+      if (auto) {
+        expect(v).toMatchObject({ canCancel: true, blocker: null });
+        return;
+      }
+      expect(v).toMatchObject({ canCancel: false, blocker: "contract_review", scheduled: false });
+      await expect(svc.cancel(q.tenantId, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "conflict" });
+      expect(cancelWrites()).toHaveLength(0);
+      expect((await row(q.subId)).cancelRequestedAt).toBeNull();
+    });
+
+  it("dos contratos activos de la empresa y plataforma son ambiguos (revisión), y el de otra plataforma no cuenta", async () => {
+    const w = world();
+    const q = await quantum(w);
+    contracts.push({ companyId: 1, tenantId: "t-acme", ...REFERENCE });
+    expect(await panel(w).svc.cancellationStatus(q.tenantId)).toMatchObject({ canCancel: false, blocker: "contract_review" });
+    contracts.pop();
+    contracts.push({ companyId: 1, tenantId: "t-otra-plataforma", ...REFERENCE, noticeDays: 365 });
+    expect(await panel(w).svc.cancellationStatus(q.tenantId)).toMatchObject({ canCancel: true });
+  });
+
+  it("piloto por empresa: fuera de la lista, el estado dice «no disponible» y la API rechaza (503) sin tocar Stripe; dentro, funciona", async () => {
+    const w = world();
+    const a = await quantum(w, 1, "t-acme");
+    const b = await quantum(w, 2, "t-beta");
+    const pilot = new Set<number>([2]);
+    const { svc } = panel(w, { pilot });
+    expect(await svc.cancellationStatus("t-acme")).toMatchObject({ enabled: false, canCancel: false });
+    await expect(svc.cancel("t-acme", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
+    await expect(svc.undoCancel("t-acme", { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
+    expect(cancelWrites()).toHaveLength(0);
+    expect(gw.subscriptions.get(a.stripeId)!.cancelAtPeriodEnd).toBe(false);
+    expect(await svc.cancel("t-beta", {}, { idempotencyKey: keyOf(), actor: OWNER })).toMatchObject({ status: "scheduled", created: true });
+    expect(gw.subscriptions.get(b.stripeId)!.cancelAtPeriodEnd).toBe(true);
+    // Lista definida pero sin ningún id válido: nadie (falla cerrado); sin definir: sin piloto
+    expect(parsePilotCompanies(undefined)).toBeNull();
+    expect(parsePilotCompanies("  ")).toBeNull();
+    expect([...parsePilotCompanies("2, 7,abc,-3,0")!]).toEqual([2, 7]);
+    expect(parsePilotCompanies("abc")!.size).toBe(0);
+    const closed = panel(w, { pilot: parsePilotCompanies("abc") });
+    await expect(closed.svc.cancel("t-beta", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
   });
 
   it("clave de idempotencia no válida y empresa no válida: 400 sin tocar nada", async () => {

@@ -118,7 +118,9 @@ export function ManageSubscription({ center }: { center: TenantBillingCenter }) 
   const change = usePlanChangeStatus();
   const [asking, setAsking] = useState<ManagementRequestKind | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
-  const list = (requests.data ?? []) as ManagementRequestView[];
+  const list = (requests.data?.requests ?? []) as ManagementRequestView[];
+  // Solicitudes asistidas: control propio + piloto, decididos en el servidor (con el control apagado la API también las rechaza)
+  const assisted = requests.data?.enabled === true;
   // Última de cada tipo: la que importa para el estado visible (las anteriores completadas o cerradas se ven en la lista)
   const lastOf = (k: ManagementRequestKind) => list.find((r) => r.kind === k) ?? null;
   const cancelReq = lastOf("cancel");
@@ -165,9 +167,13 @@ export function ManageSubscription({ center }: { center: TenantBillingCenter }) 
                 </p>
               )}
               <div>
-                <Button type="button" variant="outline" disabled={!!openChange} onClick={() => setAsking("plan_change")}>
-                  {openChange ? t("subscription.manage.requests.sentBtn") : t("subscription.manage.change.requestBtn")}
-                </Button>
+                {assisted ? (
+                  <Button type="button" variant="outline" disabled={!!openChange} onClick={() => setAsking("plan_change")}>
+                    {openChange ? t("subscription.manage.requests.sentBtn") : t("subscription.manage.change.requestBtn")}
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground">{t("subscription.manage.requests.unavailable")}</p>
+                )}
               </div>
             </>
           )}
@@ -180,6 +186,7 @@ export function ManageSubscription({ center }: { center: TenantBillingCenter }) 
           centerEnd={center.cancellation?.effectiveAt ?? null}
           request={cancelReq}
           onRequest={() => setAsking("cancel")}
+          assisted={assisted}
         />
       </div>
 

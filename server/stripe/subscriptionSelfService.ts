@@ -55,6 +55,20 @@ export class SelfServiceSubscriptionError extends Error {
 export interface SelfServiceSubscriptionFlags {
   cancel: boolean;
   planChange: boolean;
+  /** Solicitudes asistidas de baja y cambio de plan (oportunidades del CRM): control INDEPENDIENTE de los otros dos. */
+  assistedRequests?: boolean;
+  /**
+   * Piloto por empresa: ids de empresa (CRM) con acceso a los TRES controles. null/ausente = sin restricción (los interruptores
+   * rigen para todas); un conjunto (incluso vacío) = solo esas empresas; el resto recibe «no disponible» en la API y la interfaz.
+   */
+  pilotCompanies?: ReadonlySet<number> | null;
+}
+
+/** CP_SELF_SERVICE_PILOT_COMPANIES: ids separados por comas. Vacío o sin definir: sin piloto. Definido sin ningún id válido: nadie (falla cerrado). */
+export function parsePilotCompanies(raw: string | undefined | null): ReadonlySet<number> | null {
+  const v = (raw ?? "").trim();
+  if (!v) return null;
+  return new Set(v.split(",").map((x) => x.trim()).filter((x) => /^[1-9][0-9]{0,9}$/.test(x)).map(Number));
 }
 
 /**
@@ -77,6 +91,8 @@ export interface NegotiatedContract {
   cancelRequestedAt: number | null;
   /** La contratación interna ya terminó o tiene su fin programado (otra vía): no se deshace desde aquí. */
   internalEnding: boolean;
+  /** `none`: los datos estructurados del contrato permiten verificar la baja (cancellationPolicy.ts); otro valor: la valida el gestor. */
+  review: "none" | "no_contract" | "several_contracts" | "no_auto_renew" | "end_after_period" | "notice_unknown" | "notice_not_met" | "period_unknown";
 }
 export interface NegotiatedCancelPort {
   /** Contrato negociado cobrado en Stripe de la empresa del tenant (null si no lo tiene: es una suscripción ordinaria o no se cobra aquí). */
@@ -124,7 +140,7 @@ export interface CancellationView {
   /** Días de solo lectura tras la fecha efectiva (política efectiva). */
   readOnlyDays: number;
   /** Por qué no se puede programar ahora (cambio pendiente de pago o programado, cobro), para ofrecer la gestión asistida. */
-  blocker: "pending_update" | "scheduled_change" | "payment_issue" | "undo_not_allowed" | null;
+  blocker: "pending_update" | "scheduled_change" | "payment_issue" | "undo_not_allowed" | "contract_review" | null;
 }
 
 export interface CancellationResult {
@@ -218,11 +234,19 @@ export class SubscriptionSelfService {
     return { company, current, sub };
   }
 
-  private assertCancel() {
-    if (!this.d.flags.cancel) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
+  /** ¿Está la empresa del tenant en el piloto? Se valida en el servidor, en cada petición (interfaz y API). */
+  private async inPilot(tenantId: string): Promise<boolean> {
+    const list = this.d.flags.pilotCompanies;
+    if (list === null || list === undefined) return true;
+    if (!TENANT_RE.test(tenantId)) return false;
+    const c = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 })).filter((x) => (x as { tenantId?: string | null }).tenantId === tenantId);
+    return c.length === 1 && list.has((c[0] as { id: number }).id);
   }
-  private assertPlanChange() {
-    if (!this.d.flags.planChange) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
+  private async assertCancel(tenantId: string) {
+    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
+  }
+  private async assertPlanChange(tenantId: string) {
+    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
   }
 
   // ── Baja y reactivación ────────────────────────────────────────────────────
@@ -263,17 +287,17 @@ export class SubscriptionSelfService {
       scheduled,
       cancelAt: scheduled ? (c.cancelAt ?? c.periodEnd) : null,
       periodEnd: c.periodEnd,
-      canCancel: !scheduled && payable && !c.internalEnding,
+      canCancel: !scheduled && payable && !c.internalEnding && c.review === "none",
       canUndo,
       route: "negotiated",
       readOnlyDays: this.readOnlyDays,
-      blocker: scheduled && !canUndo ? "undo_not_allowed" : !scheduled && !payable ? "payment_issue" : null,
+      blocker: scheduled && !canUndo ? "undo_not_allowed" : !scheduled && c.review !== "none" ? "contract_review" : !scheduled && !payable ? "payment_issue" : null,
     };
   }
 
   async cancellationStatus(tenantId: string): Promise<CancellationView> {
     const off: CancellationView = { enabled: false, available: false, message: null, scheduled: false, cancelAt: null, periodEnd: null, canCancel: false, canUndo: false, route: null, readOnlyDays: this.readOnlyDays, blocker: null };
-    if (!this.d.flags.cancel) return off;
+    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) return off;
     try {
       const neg = await this.negotiatedOf(tenantId);
       if (neg) return this.negotiatedView(neg);
@@ -310,6 +334,8 @@ export class SubscriptionSelfService {
     // Repetición (doble clic, reintento): ya consta la orden y el fin programado → no se vuelve a llamar a Stripe
     if (scheduled && c.cancelRequestedAt !== null) return { status: "scheduled", cancelAt: c.cancelAt ?? c.periodEnd, periodEnd: c.periodEnd, created: false };
     if (c.internalEnding) throw new SelfServiceSubscriptionError("invalid_state", "La contratación ya tiene su fin fijado por nuestro equipo: escríbenos si tienes dudas");
+    // Permanencia o preaviso sin verificar: la baja no se programa sola; la persona la solicita y el gestor confirma la fecha
+    if (!scheduled && c.review !== "none") throw new SelfServiceSubscriptionError("conflict", "Tu contrato requiere que nuestro equipo revise la baja (fecha de fin, renovación o preaviso): solicítala y te confirmamos la fecha");
     if (!scheduled && c.billingStatus !== "active" && c.billingStatus !== "past_due") throw new SelfServiceSubscriptionError("invalid_state", "Regulariza el cobro pendiente o escríbenos para gestionar la baja");
     try {
       await port.setCancel(c.subscriptionId, true, opts.actor);
@@ -343,7 +369,7 @@ export class SubscriptionSelfService {
 
   /** Programa el fin al final del periodo pagado. Repetirla no vuelve a llamar a Stripe. */
   async cancel(tenantId: string, input: { reason?: string }, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
-    this.assertCancel();
+    await this.assertCancel(tenantId);
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
     const neg = await this.negotiatedOf(tenantId);
     if (neg) return this.cancelNegotiated(tenantId, input, opts, neg);
@@ -362,7 +388,7 @@ export class SubscriptionSelfService {
 
   /** Deshace la baja programada mientras no haya terminado. Repetirla no vuelve a llamar a Stripe. */
   async undoCancel(tenantId: string, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
-    this.assertCancel();
+    await this.assertCancel(tenantId);
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
     const neg = await this.negotiatedOf(tenantId);
     if (neg) return this.undoNegotiated(tenantId, opts, neg);
@@ -426,7 +452,7 @@ export class SubscriptionSelfService {
 
   async planChangeStatus(tenantId: string): Promise<PlanChangeView> {
     const off: PlanChangeView = { enabled: false, available: false, message: null, current: null, periodEnd: null, options: [] };
-    if (!this.d.flags.planChange) return off;
+    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) return off;
     try {
       const { current, sub } = await this.planContext(tenantId);
       const cur = { plan: current.request.plan, interval: current.request.interval };
@@ -456,7 +482,7 @@ export class SubscriptionSelfService {
 
   /** Importe del cambio: el prorrateo real lo calcula Stripe (subida); una bajada no cobra ni abona nada. */
   async previewPlanChange(tenantId: string, input: { plan: SelfServicePlan; interval: Interval }): Promise<PlanChangePreview> {
-    this.assertPlanChange();
+    await this.assertPlanChange(tenantId);
     const t = await this.target(tenantId, input);
     const base = { current: t.cur, target: { plan: input.plan, interval: input.interval }, direction: t.direction, recurringCents: t.price.amountCents };
     if (t.direction === "downgrade") return { ...base, currency: t.price.currency, amountDueCents: 0, subtotalCents: 0, taxCents: null, effectiveAt: ms(t.sub.currentPeriodEnd) };
@@ -470,7 +496,7 @@ export class SubscriptionSelfService {
    * Idempotente: repetirla con el cambio ya hecho no vuelve a llamar a Stripe.
    */
   async changePlan(tenantId: string, input: { plan: SelfServicePlan; interval: Interval }, opts: { idempotencyKey: string; actor: string }): Promise<PlanChangeResult> {
-    this.assertPlanChange();
+    await this.assertPlanChange(tenantId);
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
     // Repetición de una subida ya aplicada en Stripe (el pedido puede no reflejarlo todavía)
     const { sub: live } = await this.context(tenantId);

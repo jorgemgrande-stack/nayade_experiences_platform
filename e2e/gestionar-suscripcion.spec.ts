@@ -76,6 +76,8 @@ interface Scenario {
   owner?: boolean;
   admin?: boolean;
   requests?: Any[];
+  /** Solicitudes asistidas admitidas (control propio + piloto). */
+  assisted?: boolean;
 }
 
 async function mock(page: Page, sc: Scenario) {
@@ -97,7 +99,7 @@ async function mock(page: Page, sc: Scenario) {
       case "subscription.manageAccess":
         return { owner: sc.owner ?? true, admin: sc.admin ?? true };
       case "subscription.manageRequests":
-        return state.requests;
+        return { enabled: sc.assisted ?? true, requests: state.requests };
       case "subscription.cancel":
         state.cancel = cancelView({ scheduled: true, canCancel: false, canUndo: sc.cancel?.route === "standard", cancelAt: END });
         state.center = { ...(state.center as Any), nextCharge: null, cancellation: { effectiveAt: END } };
@@ -240,11 +242,13 @@ for (const vp of VIEWPORTS) {
       });
 
     test("«Solicitar baja» y «Solicitar cambio de plan»: acuse, estado y distinción entre solicitud y baja programada", async ({ page }) => {
-      const st = await mock(page, { center: quantum(), cancel: cancelView({ enabled: false, available: false, canCancel: false, route: null }), change: null });
+      const st = await mock(page, { center: quantum(), cancel: cancelView({ canCancel: false, route: "negotiated", blocker: "contract_review" }), change: null });
       await page.goto("/admin/suscripcion");
       const block = page.locator("#gestionar");
       await expect(block.getByRole("button", { name: "Solicitar baja" })).toBeVisible();
       await expect(block.getByRole("button", { name: "Solicitar cambio de plan" })).toBeVisible();
+      // Contrato con condiciones por revisar (permanencia, preaviso o fecha de fin): la baja no se programa sola
+      await expect(block.getByText(/condiciones que revisa tu gestor/)).toBeVisible();
       await shot(page, `05-gestion-asistida-${vp.tag}`);
 
       await block.getByRole("button", { name: "Solicitar cambio de plan" }).click();
@@ -273,6 +277,16 @@ for (const vp of VIEWPORTS) {
       expect(st.sent.map((s) => (s as { kind: string }).kind).sort()).toEqual(["cancel", "plan_change"]);
       await noHScroll(page);
       await shot(page, `07-solicitudes-con-estado-${vp.tag}`);
+    });
+
+    test("empresa fuera del piloto: sin solicitudes asistidas ni baja automática, con salida clara", async ({ page }) => {
+      await mock(page, { center: quantum(), cancel: cancelView({ enabled: false, available: false, canCancel: false, route: null }), change: null, assisted: false });
+      await page.goto("/admin/suscripcion");
+      const block = page.locator("#gestionar");
+      await expect(block.getByText("Las solicitudes desde el panel aún no están disponibles").first()).toBeVisible();
+      await expect(block.getByRole("button", { name: "Solicitar baja" })).toHaveCount(0);
+      await expect(block.getByRole("button", { name: "Dar de baja la suscripción" })).toHaveCount(0);
+      await shot(page, `09-fuera-del-piloto-${vp.tag}`, false);
     });
 
     test("administrador sin permiso de baja: la acción está visible pero desactivada y explica por qué", async ({ page }) => {

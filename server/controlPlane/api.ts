@@ -2976,7 +2976,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               // resuelve desde el tenant de la sesión → su empresa → SUS suscripciones; nunca desde un identificador del navegador
               negotiated:
                 negotiated && d.subscriptions.termsBilling?.store
-                  ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
+                  ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
                   : undefined,
               now: d.subscriptions.now,
             }),
@@ -3225,6 +3225,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       router.use(
         "/commerce",
         createManagementRequestsRouter({
+          enabled: () => stripe?.selfServiceSubscription?.assistedRequests === true,
+          allowed: async (t) => {
+            const pilot = stripe?.selfServiceSubscription?.pilotCompanies;
+            if (pilot === null || pilot === undefined) return true;
+            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
+            return c.length === 1 && pilot.has(c[0].id);
+          },
           crm: d.crm.service,
           store: crmStore,
           context: async (t) => {

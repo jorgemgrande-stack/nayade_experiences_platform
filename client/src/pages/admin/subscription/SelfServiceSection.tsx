@@ -240,6 +240,8 @@ export interface CancellationCardProps {
   /** Solicitud de baja abierta (gestión asistida): una solicitud recibida NO es una baja programada. */
   request: ManagementRequestView | null;
   onRequest: () => void;
+  /** El plano de control admite hoy solicitudes asistidas para esta empresa (control propio + piloto). */
+  assisted: boolean;
 }
 
 /**
@@ -248,7 +250,7 @@ export interface CancellationCardProps {
  * las calcula el servidor (también en contratos personalizados). Sin autoservicio (interruptor apagado, gestión manual,
  * cambio programado o cobro pendiente) se ofrece «Solicitar baja», que registra una solicitud con acuse.
  */
-export function CancellationCard({ owner, centerScheduled, centerEnd, request, onRequest }: CancellationCardProps) {
+export function CancellationCard({ owner, centerScheduled, centerEnd, request, onRequest, assisted }: CancellationCardProps) {
   const { t, format: f } = useI18n();
   const fmtDate = (ms: number) => f.date(ms, { day: "numeric", month: "long", year: "numeric" });
   const utils = trpc.useUtils();
@@ -384,7 +386,7 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
                     <p className="font-semibold text-foreground">{t("subscription.manage.confirm.afterTitle")}</p>
                     <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                       <li>{t("subscription.manage.confirm.afterPanel", { days })}</li>
-                      <li>{t("subscription.manage.confirm.afterWeb")}</li>
+                      <li>{s?.route === "negotiated" ? t("subscription.manage.confirm.afterWebAssisted") : t("subscription.manage.confirm.afterWebStandard")}</li>
                       <li>{t("subscription.manage.confirm.afterData")}</li>
                     </ul>
                   </div>
@@ -424,9 +426,13 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
             </p>
           )}
           <div>
-            <Button type="button" variant="outline" disabled={!!open} onClick={onRequest}>
-              {open ? t("subscription.manage.requests.sentBtn") : t("subscription.manage.cancel.requestBtn")}
-            </Button>
+            {assisted ? (
+              <Button type="button" variant="outline" disabled={!!open} onClick={onRequest}>
+                {open ? t("subscription.manage.requests.sentBtn") : t("subscription.manage.cancel.requestBtn")}
+              </Button>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("subscription.manage.requests.unavailable")}</p>
+            )}
           </div>
         </>
       )}
