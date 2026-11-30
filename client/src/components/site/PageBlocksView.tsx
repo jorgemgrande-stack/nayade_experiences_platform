@@ -1369,7 +1369,10 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
             const soldOut = !offerBadge && !isPurchasable(p);
             const showPrice = !!price && (!offerBadge || showsPrice(p));
             // Estado comercial visible: insignia de oferta, «Agotado» o, con precio fijo a la venta, «Disponible»
-            const badge = offerBadge
+            const datePending = !!(p as { datePending?: boolean }).datePending;
+            const badge = datePending
+              ? { text: ui.datePending, cls: "bg-background/90 text-foreground" }
+              : offerBadge
               ? { text: offerBadge, cls: "bg-primary text-primary-foreground" }
               : soldOut
                 ? { text: ui.soldOut, cls: "bg-foreground/80 text-background" }
