@@ -41,7 +41,7 @@ function Mini({ dark, p }: { dark: boolean; p: BrandAppPreviewProps }) {
       <div className="overflow-hidden rounded-xl border shadow-sm" style={{ backgroundColor: bgc, color: fg, borderColor: line, fontFamily: p.fontFamily.trim() || undefined }} aria-hidden="true">
         <div className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: line }}>
           {p.logoUrl.trim() ? (
-            <img src={p.logoUrl} alt="" className="h-6 w-6 shrink-0 object-contain" />
+            <img src={p.logoUrl} alt="" aria-hidden="true" className="h-6 w-6 shrink-0 object-contain" />
           ) : (
             <span className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-bold" style={{ ...round, ...ringShadow, backgroundColor: primary, color: primaryFg }}>
               {name.slice(0, 1).toUpperCase()}

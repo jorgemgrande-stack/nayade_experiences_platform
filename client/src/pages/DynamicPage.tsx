@@ -15,7 +15,7 @@ function HeroBlock({ data }: { data: Record<string, unknown> }) {
   return (
     <section className="relative min-h-[420px] flex items-center justify-center overflow-hidden">
       {imageUrl && (
-        <img src={imageUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <img src={imageUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />
       )}
       <div className="absolute inset-0 bg-black" style={{ opacity }} />
       <div className="relative z-10 text-center text-white px-6 max-w-3xl mx-auto">
@@ -64,7 +64,7 @@ function ImageTextBlock({ data }: { data: Record<string, unknown> }) {
       <div className={`max-w-5xl mx-auto flex flex-col md:flex-row gap-10 items-center ${isRight ? "md:flex-row-reverse" : ""}`}>
         {imageUrl && (
           <div className="flex-1">
-            <img src={imageUrl} alt="" className="w-full rounded-2xl object-cover aspect-[4/3]" />
+            <img src={imageUrl} alt={title} className="w-full rounded-2xl object-cover aspect-[4/3]" />
           </div>
         )}
         <div className="flex-1 space-y-4">
@@ -118,7 +118,7 @@ function GalleryBlock({ data }: { data: Record<string, unknown> }) {
       {title && <h2 className="text-2xl font-bold mb-6 text-center">{title}</h2>}
       <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-3 gap-4">
         {images.filter(Boolean).map((img, i) => (
-          <img key={i} src={String(img)} alt="" className="w-full rounded-xl object-cover aspect-square" />
+          <img key={i} src={String(img)} alt={title ? `${title} — imagen ${i + 1}` : `Imagen ${i + 1}`} className="w-full rounded-xl object-cover aspect-square" />
         ))}
       </div>
     </section>

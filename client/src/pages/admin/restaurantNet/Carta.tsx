@@ -158,7 +158,7 @@ export default function Carta() {
                   {items.map((m) => (
                     <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
                       {m.imageUrl ? (
-                        <img src={m.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-border object-cover" loading="lazy" />
+                        <img src={m.imageUrl} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-lg border border-border object-cover" loading="lazy" />
                       ) : (
                         <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"><BookOpen className="h-4 w-4" /></span>
                       )}

@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { ClipboardList, Send } from "lucide-react";
 import { KIND_LABEL, OPERATION_NEXT, OPERATION_STATUS_LABEL, TravelEmpty, TravelNotInstalled, isTravelNotInstalled, operationClass } from "./travelShared";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 const BUCKETS = [
   { value: "pendientes", label: "Pendientes de envío" },
@@ -118,7 +119,7 @@ export default function TravelOperations() {
                     <thead className="border-b border-border bg-muted/40 text-left"><tr><th className="p-3 font-medium">Servicio</th><th className="p-3 font-medium">Proveedor</th><th className="p-3 font-medium">Expediente</th><th className="p-3 font-medium">Fecha</th><th className="p-3 font-medium">Estado</th><th className="p-3 font-medium">Localizador</th></tr></thead>
                     <tbody>
                       {list.map((o) => (
-                        <tr key={o.id} className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer" onClick={() => setOpen(o.id)}>
+                        <tr key={o.id} className={`border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer ${ROW_FOCUS_CLASS}`} {...clickableRow(() => setOpen(o.id))}>
                           <td className="p-3"><div className="font-medium">{o.serviceTitle}</div><div className="text-xs text-muted-foreground">{KIND_LABEL[o.serviceKind ?? ""] ?? o.serviceKind}</div></td>
                           <td className="p-3">{o.supplierName ?? "—"}</td>
                           <td className="p-3 text-xs"><div className="font-mono">{o.fileNumber}</div><div className="text-muted-foreground">{o.clientName}</div></td>
