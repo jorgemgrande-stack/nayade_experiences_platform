@@ -88,7 +88,7 @@ function Gallery({ images, name }: { images: string[]; name: string }) {
                 i === active ? "border-teal-400 opacity-100" : "border-transparent opacity-60 hover:opacity-90"
               }`}
             >
-              <img src={img} alt="" className="w-full h-full object-cover" />
+              <img src={img} alt={`${name} — imagen ${i + 1}`} className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
@@ -116,7 +116,7 @@ function Gallery({ images, name }: { images: string[]; name: string }) {
           )}
           <img
             src={images[lightbox]}
-            alt=""
+            alt={`${name} — imagen ${lightbox + 1}`}
             className="max-w-full max-h-full rounded-xl object-contain"
             onClick={e => e.stopPropagation()}
           />

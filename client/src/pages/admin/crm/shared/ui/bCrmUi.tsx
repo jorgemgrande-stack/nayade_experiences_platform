@@ -15,6 +15,7 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { CompactEmpty, useShellMobileAction } from "@/components/admin/SalesFamilyShell";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 export type BTone = "success" | "warning" | "danger" | "info" | "primary" | "muted";
 
@@ -233,7 +234,7 @@ export function BTable<T>({ rows, columns, rowKey, caption, loading, error, onRe
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
-              <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cn("group hover:bg-muted/40", onRowClick && "cursor-pointer", selection?.isSelected(r) && "bg-primary/5", rowClassName?.(r))}>
+              <tr key={rowKey(r)} {...(onRowClick ? clickableRow(() => onRowClick(r)) : {})} className={cn("group hover:bg-muted/40", onRowClick && ["cursor-pointer", ROW_FOCUS_CLASS], selection?.isSelected(r) && "bg-primary/5", rowClassName?.(r))}>
                 {selection && (
                   <td className="w-10 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" className={checkCls} checked={selection.isSelected(r)} onChange={(e) => selection.onToggle(r, e.target.checked)} aria-label={t("crmShared.seleccionarFila", { label: selection.rowLabel(r) })} />

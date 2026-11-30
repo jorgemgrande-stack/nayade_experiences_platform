@@ -23,6 +23,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { toastError } from "@/lib/errorMessage";
 import { usePanelLocale, usePanelTag, usePanelText } from "@/i18n/usePanelText";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 type Status = "pending" | "active" | "unsubscribed" | "imported";
 type SortKey = "createdAt" | "email" | "confirmedAt" | "status" | "locale" | "source";
@@ -558,7 +559,7 @@ function List({ lists }: { lists: ListInfo[] }) {
               </TableHeader>
               <TableBody>
                 {d.rows.map((r) => (
-                  <TableRow key={r.id} className="cursor-pointer" onClick={() => setOpen(r.id)}>
+                  <TableRow key={r.id} className={`cursor-pointer ${ROW_FOCUS_CLASS}`} {...clickableRow(() => setOpen(r.id))}>
                     <TableCell className="max-w-[220px] truncate font-medium">{r.email}</TableCell>
                     <TableCell className="max-w-[160px] truncate">{r.name ?? ""}</TableCell>
                     <TableCell><Badge variant={STATUS[r.status as Status].variant}>{px(STATUS[r.status as Status].label)}</Badge></TableCell>

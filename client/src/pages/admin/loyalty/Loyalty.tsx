@@ -47,6 +47,7 @@ import {
   type RuleScope,
   type RuleTrigger,
 } from "@shared/loyalty";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 type Out = inferRouterOutputs<AppRouter>["loyalty"];
 type Overview = Out["overview"];
@@ -423,7 +424,7 @@ function Wallets({ data }: { data: Overview }) {
             </thead>
             <tbody>
               {list.data.items.map((w) => (
-                <tr key={w.clientId} className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/50" onClick={() => setOpen(w.clientId)}>
+                <tr key={w.clientId} className={cn("cursor-pointer border-b border-border last:border-0 hover:bg-muted/50", ROW_FOCUS_CLASS)} {...clickableRow(() => setOpen(w.clientId))}>
                   <td className="px-3 py-2">
                     <button type="button" className="text-left font-medium text-foreground underline-offset-2 hover:underline" onClick={() => setOpen(w.clientId)}>{w.name}</button>
                     <div className="text-xs text-muted-foreground">{w.email}</div>

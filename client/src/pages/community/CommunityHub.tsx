@@ -136,7 +136,7 @@ function PostCard({ post, perms }: { post: Post; perms: Perms }) {
       </header>
       {post.title && <h2 className="text-lg font-semibold text-slate-900">{post.title}</h2>}
       <p className="whitespace-pre-wrap break-words text-slate-800">{post.body}</p>
-      {post.imageUrl && <img src={post.imageUrl} alt="" className="max-h-96 w-full rounded-lg object-cover" loading="lazy" />}
+      {post.imageUrl && <img src={post.imageUrl} alt={post.title || "Imagen de la publicación"} className="max-h-96 w-full rounded-lg object-cover" loading="lazy" />}
       <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
         <button type="button" disabled={!perms.react || post.status !== "published"} className={`inline-flex items-center gap-1 disabled:opacity-50 ${post.likedByMe ? "text-rose-600" : "hover:text-slate-900"}`} onClick={() => react.mutate({ target: "post", targetId: post.id })} aria-pressed={post.likedByMe} aria-label="Me gusta">
           <Heart className={`h-4 w-4 ${post.likedByMe ? "fill-current" : ""}`} aria-hidden="true" />{post.reactions}
@@ -229,7 +229,7 @@ export default function CommunityHub() {
           <div className="h-32 bg-[var(--portal-accent)]" style={c.coverImageUrl ? { backgroundImage: `url(${c.coverImageUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined} aria-hidden="true" />
           <div className="flex flex-wrap items-start justify-between gap-3 p-4">
             <div className="flex items-start gap-3">
-              {c.logoUrl && <img src={c.logoUrl} alt="" className="-mt-10 h-16 w-16 rounded-xl border-4 border-white bg-white object-cover" />}
+              {c.logoUrl && <img src={c.logoUrl} alt="" aria-hidden="true" className="-mt-10 h-16 w-16 rounded-xl border-4 border-white bg-white object-cover" />}
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">{c.name}</h1>
                 {membership?.role && membership.role !== "member" && active && <p className="text-xs font-medium text-[var(--portal-accent)]">{MEMBER_ROLE_LABELS[membership.role]}</p>}

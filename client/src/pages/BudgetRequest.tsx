@@ -195,7 +195,7 @@ function LegacyBudgetRequest() {
     return (
       <PublicLayout>
         <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
-          {heroBg && <img src={heroBg} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+          {heroBg && <img src={heroBg} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />}
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
           <div className="relative z-10 text-center max-w-xl mx-auto px-6 py-20">
             <div className="w-24 h-24 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto mb-8">

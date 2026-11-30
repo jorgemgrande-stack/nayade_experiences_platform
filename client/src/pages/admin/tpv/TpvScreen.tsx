@@ -938,7 +938,7 @@ export default function TpvScreen() {
                     {/* Imagen: solo si el producto la tiene (sin ella no se reserva el espacio) */}
                     {product.coverImageUrl && (
                       <div className="h-24 shrink-0 bg-gray-800 relative overflow-hidden">
-                        <img src={product.coverImageUrl} alt="" className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" />
+                        <img src={product.coverImageUrl} alt="" aria-hidden="true" className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" />
                       </div>
                     )}
                     <div className="flex flex-1 flex-col gap-1 p-3">

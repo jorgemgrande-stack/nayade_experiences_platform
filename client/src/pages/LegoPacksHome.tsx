@@ -95,7 +95,7 @@ export default function LegoPacksHome() {
         <div className="absolute inset-0 opacity-20">
           <img
             src="https://images.unsplash.com/photo-1530549387789-4c1017266635?w=1600&q=60"
-            alt=""
+            alt="" aria-hidden="true"
             className="w-full h-full object-cover"
           />
         </div>
