@@ -31,6 +31,7 @@ import type { StoredObjectRow } from "./storedObjectsDb";
 import { legacyPool } from "./_core/legacyDb";
 import { getCompanyOwnerEmail } from "./_core/companyOwner";
 import { MysqlDataExportStore } from "./dataExport/service";
+import { publicWebClosed, sendClosed, SUSPENDED_SIGNED_FILE_CATEGORIES } from "./_core/tenantRegistry/suspendedReadGuard";
 
 const router = Router();
 
@@ -160,6 +161,8 @@ router.get("/api/files/:id", async (req: Request, res: Response, next) => {
     if (!signed && (!user || user.isActive === false)) return deny(res, 401, "No autenticado.");
     const row = await fileService().find(id);
     if (!row) return deny(res, 404, "Fichero no encontrado.");
+    // Web cerrada (suspendida): un enlace firmado solo entrega exportaciones de datos y facturas; el resto, 503 neutro
+    if (signed && publicWebClosed(req) && !SUSPENDED_SIGNED_FILE_CATEGORIES.has(row.category)) return sendClosed(res);
     if (!signed) {
       const auth = await authorize(user, row, false);
       if (auth !== 200) return deny(res, auth, auth === 401 ? "No autenticado." : "No tienes permiso para ver este fichero.");
