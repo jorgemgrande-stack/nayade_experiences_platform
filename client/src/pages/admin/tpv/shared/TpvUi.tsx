@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 // ─── Resumen superior ────────────────────────────────────────────────────────
 
@@ -176,8 +177,8 @@ export function TpvTable<T>({
             {rows.map((r) => (
               <tr
                 key={rowKey(r)}
-                onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={cn("hover:bg-muted/40", onRowClick && "cursor-pointer", selectedKey === rowKey(r) && "bg-primary/5")}
+                {...(onRowClick ? clickableRow(() => onRowClick(r)) : {})}
+                className={cn("hover:bg-muted/40", onRowClick && ["cursor-pointer", ROW_FOCUS_CLASS], selectedKey === rowKey(r) && "bg-primary/5")}
               >
                 {columns.map((c) => (
                   <td key={c.key} className={cn("px-3 py-2.5 align-middle", al(c.align), c.num && "whitespace-nowrap tabular-nums", c.secondary && "hidden @4xl:table-cell")}>{c.cell(r)}</td>

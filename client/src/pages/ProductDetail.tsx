@@ -220,7 +220,7 @@ export default function ProductDetail() {
               <div className="flex flex-wrap gap-2 mt-3">
                 {gallery.map((img, i) => (
                   <button key={img + i} type="button" aria-label={fillUiText(t.imageN, { n: i + 1 })} onClick={() => setImageIndex(i)} className={cn("w-20 h-16 rounded-lg overflow-hidden border-2", i === imageIndex ? "border-primary" : "border-transparent opacity-70 hover:opacity-100")}>
-                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <img src={img} alt="" aria-hidden="true" className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>

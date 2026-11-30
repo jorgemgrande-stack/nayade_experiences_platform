@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Coins } from "lucide-react";
 import { TravelNotInstalled, isTravelNotInstalled, pct } from "./travelShared";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 const SCOPE_LABEL: Record<string, string> = { global: "Global", sede: "Sede", proveedor: "Proveedor" };
 const toBp = (v: string) => Math.round(Number(v.replace(",", ".")) * 100);
@@ -97,7 +98,7 @@ export default function TravelMargins() {
                       <thead className="border-b border-border bg-muted/40 text-left"><tr><th className="p-3 font-medium">Ámbito</th><th className="p-3 font-medium">Aplica a</th><th className="p-3 font-medium">Recargo</th><th className="p-3 font-medium">Comisión</th><th className="p-3 font-medium">Estado</th></tr></thead>
                       <tbody>
                         {rules.map((r) => (
-                          <tr key={r.id} className="border-b border-border last:border-0 cursor-pointer hover:bg-muted/20" onClick={() => { setScope(r.scope); setKey(r.scopeKey); setMarkup(String(r.markupBp / 100)); setCommission(String(r.commissionBp / 100)); setActive(r.isActive); }}>
+                          <tr key={r.id} className={`border-b border-border last:border-0 cursor-pointer hover:bg-muted/20 ${ROW_FOCUS_CLASS}`} {...clickableRow(() => { setScope(r.scope); setKey(r.scopeKey); setMarkup(String(r.markupBp / 100)); setCommission(String(r.commissionBp / 100)); setActive(r.isActive); })}>
                             <td className="p-3">{SCOPE_LABEL[r.scope]}</td>
                             <td className="p-3">{r.scope === "global" ? "Todos" : r.scope === "proveedor" ? supplierName(r.scopeKey) : r.scopeKey}</td>
                             <td className="p-3">{pct(r.markupBp)}</td>

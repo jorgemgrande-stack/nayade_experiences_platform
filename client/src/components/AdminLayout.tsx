@@ -507,7 +507,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
             {brandLogo ? (
               <img
                 src={brandLogo}
-                alt=""
+                alt="" aria-hidden="true"
                 className={cn("object-contain rounded-full shrink-0", showLabels ? "h-10 w-10" : "h-8 w-8")}
               />
             ) : (
@@ -654,7 +654,7 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
             title={showLabels ? undefined : t("shell.brand.platformLabel")}
             className={cn("mt-3 flex items-center gap-2 border-t border-sidebar-border/60 pt-2.5", !showLabels && "justify-center")}
           >
-            <img src="/brand/elephant-mark.png" alt="" width={20} height={16} className="h-4 w-5 shrink-0 object-contain opacity-90" draggable={false} />
+            <img src="/brand/elephant-mark.png" alt="" aria-hidden="true" width={20} height={16} className="h-4 w-5 shrink-0 object-contain opacity-90" draggable={false} />
             {showLabels && (
               <p className="min-w-0 leading-tight">
                 <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium text-sidebar-foreground/70">{t("shell.brand.poweredBy")}</span>

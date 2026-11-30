@@ -14,6 +14,7 @@ import { MetricCard as BaseMetricCard } from "@/components/admin/PanelVisual";
 import { cn } from "@/lib/utils";
 import { formatEur, type MoneyOptions } from "@/lib/money";
 import { useI18n } from "@/i18n/I18nProvider";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 /** Importe en euros con el formato único del panel («1.234.567,89 €»): ver `@/lib/money`. */
 export { formatEur as eur, formatEurCents as eurCents, formatAmount } from "@/lib/money";
@@ -304,8 +305,8 @@ export function EconomyTable<T>({
             {rows.map((r) => (
               <tr
                 key={rowKey(r)}
-                onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={cn("group hover:bg-muted/40", onRowClick && "cursor-pointer", rowClassName?.(r))}
+                {...(onRowClick ? clickableRow(() => onRowClick(r)) : {})}
+                className={cn("group hover:bg-muted/40", onRowClick && ["cursor-pointer", ROW_FOCUS_CLASS], rowClassName?.(r))}
               >
                 {columns.map((c) => (
                   <td

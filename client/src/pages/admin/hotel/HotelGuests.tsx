@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Search, ShieldCheck, Users } from "lucide-react";
 import { EmptyStep, PmsNotInstalled, STAY_LABEL, isPmsNotInstalled, shortDate } from "./pmsShared";
 import { GdprNotice, GuestForm, guestPayload, guestToForm, type GuestFormValue } from "./guestShared";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 function GuestDetailDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const utils = trpc.useUtils();
@@ -113,7 +114,7 @@ export default function HotelGuests() {
                       <thead className="border-b border-border bg-muted/40 text-left"><tr><th className="p-3 font-medium">Huésped</th><th className="p-3 font-medium">Documento</th><th className="p-3 font-medium">Nacionalidad</th><th className="p-3 font-medium">Estancias</th><th className="p-3 font-medium">Última salida</th></tr></thead>
                       <tbody>
                         {list.map((g) => (
-                          <tr key={g.id} className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer" onClick={() => setOpen(g.id)}>
+                          <tr key={g.id} className={`border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer ${ROW_FOCUS_CLASS}`} {...clickableRow(() => setOpen(g.id))}>
                             <td className="p-3"><div className="font-medium">{g.displayName}</div><div className="text-xs text-muted-foreground">{g.email ?? g.phone ?? ""}{g.clientId ? " · cliente del CRM" : ""}</div></td>
                             <td className="p-3 font-mono text-xs">{g.docType && g.docNumber ? `${g.docType} ${g.docNumber}` : "—"}</td>
                             <td className="p-3">{g.nationality ?? "—"}</td>

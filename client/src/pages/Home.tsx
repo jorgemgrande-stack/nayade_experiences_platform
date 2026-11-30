@@ -925,7 +925,7 @@ export default function Home() {
       <section className="relative py-24 overflow-hidden">
         {/* Foto de fondo visible */}
         <div className="absolute inset-0">
-          <img src={CDN.panoramica} alt="" className="w-full h-full object-cover" />
+          <img src={CDN.panoramica} alt="" aria-hidden="true" className="w-full h-full object-cover" />
           {/* Overlay semitransparente: se ve la foto pero con suficiente contraste */}
           <div className="absolute inset-0" style={{ background: "linear-gradient(160deg, rgba(10,22,40,0.88) 0%, rgba(10,22,40,0.75) 50%, rgba(10,22,40,0.88) 100%)" }} />
         </div>
@@ -1080,7 +1080,7 @@ export default function Home() {
           <div className="relative flex flex-col justify-center px-8 py-16 lg:px-14 order-2 lg:order-1 overflow-hidden">
             {/* Foto de fondo con overlay */}
             <div className="absolute inset-0">
-              <img src={CDN.spa2} alt="" className="w-full h-full object-cover" />
+              <img src={CDN.spa2} alt="" aria-hidden="true" className="w-full h-full object-cover" />
               <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, rgba(8,30,22,0.92) 0%, rgba(8,30,22,0.82) 100%)" }} />
             </div>
             <div className="relative z-10">
@@ -1232,7 +1232,7 @@ export default function Home() {
       <section className="relative py-24 overflow-hidden">
         {/* Foto de fondo */}
         <div className="absolute inset-0">
-          <img src={CDN.hero1} alt="" className="w-full h-full object-cover" />
+          <img src={CDN.hero1} alt="" aria-hidden="true" className="w-full h-full object-cover" />
           <div className="absolute inset-0" style={{ background: "linear-gradient(160deg, rgba(10,22,40,0.87) 0%, rgba(14,34,64,0.82) 50%, rgba(10,22,40,0.87) 100%)" }} />
           {/* Radial glow decorativo */}
           <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, rgba(14,165,233,0.18) 0%, transparent 55%), radial-gradient(circle at 80% 20%, rgba(249,115,22,0.12) 0%, transparent 45%)" }} />
@@ -1349,7 +1349,7 @@ export default function Home() {
       <section className="relative py-20 overflow-hidden">
         {/* Fondo: foto del lago con overlay azul oscuro profundo */}
         <div className="absolute inset-0">
-          <img src={CDN.hero1} alt="" className="w-full h-full object-cover scale-105" style={{ objectPosition: "center 40%" }} />
+          <img src={CDN.hero1} alt="" aria-hidden="true" className="w-full h-full object-cover scale-105" style={{ objectPosition: "center 40%" }} />
           <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, rgba(8,18,38,0.93) 0%, rgba(14,32,64,0.88) 50%, rgba(8,18,38,0.93) 100%)" }} />
           {/* Textura de puntos decorativa */}
           <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: "radial-gradient(circle, white 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
@@ -1493,7 +1493,7 @@ export default function Home() {
           ══════════════════════════════════════════════════════════════════ */}
       <section className="relative py-20 overflow-hidden">
         <div className="absolute inset-0">
-          <img src={CDN.canoa} alt="" className="w-full h-full object-cover scale-105" style={{ objectPosition: "center 55%" }} />
+          <img src={CDN.canoa} alt="" aria-hidden="true" className="w-full h-full object-cover scale-105" style={{ objectPosition: "center 55%" }} />
           <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, rgba(6,24,16,0.94) 0%, rgba(6,36,24,0.90) 50%, rgba(6,24,16,0.94) 100%)" }} />
           <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: "radial-gradient(circle, white 1px, transparent 1px)", backgroundSize: "28px 28px" }} />
         </div>
@@ -1624,7 +1624,7 @@ export default function Home() {
           ══════════════════════════════════════════════════════════════════ */}
       <section className="relative py-28 overflow-hidden">
         <div className="absolute inset-0">
-          <img src={CDN.hero3} alt="" className="w-full h-full object-cover" />
+          <img src={CDN.hero3} alt="" aria-hidden="true" className="w-full h-full object-cover" />
           <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, rgba(10,22,40,0.90) 0%, rgba(10,22,40,0.80) 100%)" }} />
         </div>
         <div className="relative z-10 container text-center">
