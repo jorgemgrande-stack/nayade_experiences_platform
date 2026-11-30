@@ -61,7 +61,7 @@ export interface ManagementContext {
 export interface ManagementRequestDeps {
   /** Control propio (CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED, apagado por defecto). Apagado: la API rechaza las escrituras (503). */
   enabled: () => boolean;
-  /** Piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES): sin función, sin restricción. Fuera de la lista: 503. */
+  /** Piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES, falla cerrado): fuera de la lista, 503. Sin función (solo pruebas unitarias) no restringe; la API real siempre la pasa. */
   allowed?: (tenantId: string) => Promise<boolean>;
   crm: Pick<CrmService, "createOpportunity" | "log">;
   store: Pick<CrmStore, "list">;

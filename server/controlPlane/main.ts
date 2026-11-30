@@ -698,7 +698,7 @@ async function main() {
         panelConversion: ready && panelConversion,
         selfServiceCancel: ready && process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1",
         selfServiceAssistedRequests: ready && process.env.CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED === "1",
-        selfServicePilotCompanies: ready ? (parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES)?.size ?? "sin piloto") : undefined,
+        selfServicePilotCompanies: ready ? parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES).size : undefined,
         selfServicePlanChange: ready && process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED === "1",
         termsPublished: !!termsVersion,
         fiscalScenarios: Array.from(fiscal.scenarios),

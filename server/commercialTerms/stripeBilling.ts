@@ -803,9 +803,11 @@ export class NegotiatedBillingService {
       if (until !== null && until > now + 60_000 && (await this.scheduleInternalEnd(row.subscriptionId, until))) {
         // sin solo lectura todavía
       } else {
-      changes.readOnlyUntil = now + this.readOnly;
-      await this.suspendTenant(row.subscriptionId, kind === "terms_ended" ? "commercial:terms_ended" : "commercial:subscription_ended");
-      await this.markLicences(row.subscriptionId, "read_only", `${kind === "terms_ended" ? "Fin de las condiciones personalizadas sin otras que las sustituyan" : "Fin de la suscripción en Stripe"} (${reference}): solo lectura hasta ${new Date(now + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, now + this.readOnly);
+      // Los 30 días cuentan desde la fecha EFECTIVA registrada del fin, no desde cuándo llegó el evento (un webhook atrasado no los alarga)
+      const effective = this.effectiveEnd(row, now);
+      changes.readOnlyUntil = effective + this.readOnly;
+      await this.suspendTenant(row.subscriptionId);
+      await this.markLicences(row.subscriptionId, "read_only", `${kind === "terms_ended" ? "Fin de las condiciones personalizadas sin otras que las sustituyan" : "Fin de la suscripción en Stripe"} (${reference}): solo lectura hasta ${new Date(effective + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, effective + this.readOnly);
       await this.endInternal(row.subscriptionId, kind === "terms_ended" ? "Fin de las condiciones personalizadas sin sucesor: la suscripción de Stripe terminó en su fecha" : undefined);
       }
     } else if ((next === "active" || next === "cancel_scheduled") && prev === "suspended") {
@@ -975,6 +977,8 @@ export class NegotiatedBillingService {
    */
   async reconcileAll(limit = 200): Promise<{ checked: number; drifted: Array<{ subscriptionId: number; differences: Array<{ key: string; kind: string }> }>; errors: number }> {
     const out = { checked: 0, drifted: [] as Array<{ subscriptionId: number; differences: Array<{ key: string; kind: string }> }>, errors: 0 };
+    // Una transición de acceso fallida tras un fin ya registrado se repara aquí (idempotente; sin cargos ni cambio de fechas)
+    await this.repairAccess().catch(() => undefined);
     // También con el interruptor apagado: lo ya enlazado se sigue comparando (y su fin se sigue llevando a Stripe)
     for (const row of await this.d.store.list({ status: LINKED_STATES, limit })) {
       try {
@@ -1049,7 +1053,7 @@ export class NegotiatedBillingService {
         if (!sub || sub.status !== "active") continue;
         // Fin interno aplazado al fin del acuerdo (Stripe dejó de renovar antes): llegada la fecha, se aplica como cualquier fin
         if (sub.cancelAt !== null) {
-          if (this.now() >= sub.cancelAt && row.readOnlyUntil === null) await this.finishEnd(row, "Fin de las condiciones personalizadas sin sucesor");
+          if (this.now() >= sub.cancelAt && row.readOnlyUntil === null) await this.finishEnd(row, "Fin de las condiciones personalizadas sin sucesor", sub.cancelAt);
           continue;
         }
         const plan = await this.d.billing.plan(row.subscriptionId);
@@ -1198,14 +1202,14 @@ export class NegotiatedBillingService {
   // ── Licencias (solo las propias de la suscripción) y suscripción interna ────
 
   /** Fin del servicio: empresa `suspended` (web neutra, sin formularios, compras ni reservas; panel en consulta). Nunca lanza. */
-  private async suspendTenant(subscriptionId: number, reason: string) {
+  private async suspendTenant(subscriptionId: number) {
     const tenantId = await this.tenantOf(subscriptionId);
-    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.ended(tenantId, reason);
+    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.ended(tenantId);
   }
   /** Cobro nuevo verificado: la empresa suspendida por un fin anterior vuelve a `active` con su contenido. Nunca lanza. */
   private async reopenTenant(subscriptionId: number) {
     const tenantId = await this.tenantOf(subscriptionId);
-    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.reopened(tenantId, "commercial:payment_active");
+    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.reopened(tenantId);
   }
 
   private async tenantOf(subscriptionId: number) {
@@ -1306,12 +1310,52 @@ export class NegotiatedBillingService {
   }
 
   /** Aplica un fin aplazado: solo lectura de las licencias propias y fin de la suscripción interna. */
-  private async finishEnd(row: TermsBillingRow, reason: string) {
-    const now = this.now();
-    await this.suspendTenant(row.subscriptionId, "commercial:subscription_ended");
-    await this.markLicences(row.subscriptionId, "read_only", `${reason} (suscripción #${row.subscriptionId}): solo lectura hasta ${new Date(now + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, now + this.readOnly);
+  private async finishEnd(row: TermsBillingRow, reason: string, effectiveAt?: number) {
+    const effective = this.effectiveEnd(row, this.now(), effectiveAt);
+    await this.suspendTenant(row.subscriptionId);
+    await this.markLicences(row.subscriptionId, "read_only", `${reason} (suscripción #${row.subscriptionId}): solo lectura hasta ${new Date(effective + this.readOnly).toISOString().slice(0, 10)}, los datos se conservan`, effective + this.readOnly);
     await this.endInternal(row.subscriptionId, reason);
-    await this.patch(row, { readOnlyUntil: now + this.readOnly });
+    await this.patch(row, { readOnlyUntil: effective + this.readOnly });
+  }
+
+  /**
+   * Fecha EFECTIVA del fin: la registrada al programar la baja (`cancelAt`, o el fin del periodo pagado), nunca posterior a ahora (un fin
+   * inmediato decidido en Stripe cuenta desde ahora). Así un evento atrasado no alarga los 30 días de solo lectura.
+   */
+  private effectiveEnd(row: TermsBillingRow, now: number, hint?: number): number {
+    const registered = hint ?? row.cancelAt ?? row.currentPeriodEnd ?? now;
+    return Math.min(registered, now);
+  }
+
+  /**
+   * Conciliación del ACCESO: un fin ya consta (fila `canceled` con su solo lectura) pero la transición del tenant a suspendida pudo
+   * fallar. Se reintenta (idempotente: nada si ya está suspendida; sin cargos, sin tocar fechas) salvo que la empresa tenga ya otro
+   * cobro vivo (reactivada). Acotado a fines recientes.
+   */
+  async repairAccess(limit = 200): Promise<{ checked: number; repaired: number }> {
+    const out = { checked: 0, repaired: 0 };
+    if (!this.d.tenantAccess) return out;
+    const horizon = this.now() - (this.readOnly + 60 * DAY);
+    for (const row of await this.d.store.list({ status: ["canceled"], newestFirst: true, limit })) {
+      if (row.readOnlyUntil === null || row.readOnlyUntil < horizon) continue;
+      out.checked++;
+      try {
+        const sub = await this.d.subscriptionStore.get(row.subscriptionId);
+        if (!sub?.tenantId) continue;
+        // Otra contratación viva de la misma empresa y plataforma: la empresa se reactivó, no se vuelve a suspender
+        let live = false;
+        for (const s of await this.d.subscriptionStore.list({ companyId: row.companyId })) {
+          if (s.id === row.subscriptionId || s.tenantId !== sub.tenantId) continue;
+          const other = await this.d.store.bySubscription(s.id);
+          if (other && LINKED_STATES.includes(other.status)) live = true;
+        }
+        if (live) continue;
+        if ((await this.d.tenantAccess.ended(sub.tenantId)) === "changed") out.repaired++;
+      } catch {
+        /* se reintenta en la siguiente pasada */
+      }
+    }
+    return out;
   }
 
   /**

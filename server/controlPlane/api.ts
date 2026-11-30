@@ -2815,7 +2815,18 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             licences: licences ? { ensure: (id, actor, o) => licences.ensure(id, actor, o) } : undefined,
             orderBilled: async (sid) => (await subscriptionBilling(ordersForTerms, sid)).source === "stripe",
             notice: billingNotifier,
-            tenantAccess: negotiatedTenantAccess({ getTenant: (id) => d.reader.getTenant(id), setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o) }),
+            tenantAccess: negotiatedTenantAccess({
+              getTenant: (id) => d.reader.getTenant(id),
+              setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o),
+              // Alcance autorizado: baja automática encendida y empresa en el piloto (falla cerrado). Fuera de él, comportamiento previo intacto
+              enabled: async (tenantId) => {
+                if (st.selfServiceSubscription?.cancel !== true) return false;
+                const pilot = st.selfServiceControls?.pilotCompanies;
+                if (!pilot) return false;
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                return c.length === 1 && pilot.has(c[0].id);
+              },
+            }),
             afterFirstCharge:
               termsAcceptance || platformAfterPayment
                 ? async (sid) => {
@@ -2978,7 +2989,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                   return st.selfServiceControls?.assistedRequests ?? false;
                 },
                 get pilotCompanies() {
-                  return st.selfServiceControls?.pilotCompanies ?? null;
+                  return st.selfServiceControls?.pilotCompanies ?? new Set<number>();
                 },
               },
               namespace: st.config.namespace,
@@ -3246,7 +3257,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
           allowed: async (t) => {
             const pilot = stripe?.selfServiceControls?.pilotCompanies;
-            if (pilot === null || pilot === undefined) return true;
+            if (!pilot) return false; // falla cerrado
             const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
             return c.length === 1 && pilot.has(c[0].id);
           },

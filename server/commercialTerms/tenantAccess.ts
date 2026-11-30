@@ -4,40 +4,68 @@
  * Hasta ahora SOLO los pedidos movían el estado de la empresa (`orchestrator/tenantStatus.ts`): un contrato negociado no tiene pedido,
  * así que al terminar la empresa seguía `active` y su web pública, formularios y tienda seguían abiertos (hallazgo del 30/11/2026).
  *
- * Regla (la misma que el cobro ordinario): suscripción FINALIZADA → `suspended` (lifecycle.ts: sin web pública, sin escrituras de
- * negocio, panel en consulta; el middleware de empresa lo aplica en el servidor y muestra la página neutra de servicio no
- * disponible). No se borra nada: dominio, contenido y datos se conservan. Un cobro nuevo verificado de la misma empresa la devuelve
- * a `active` (reactivación; `suspended → active` es una transición permitida). Nunca se tocan estados que decide un operador
- * (provisioning, archived, deleting, deleted) y un fallo aquí nunca deshace el cobro ni el fin: lo repara la conciliación.
+ * Alcance (decisión de Dirección 30/11/2026, aislado del resto):
+ *  - SOLO actúa si `enabled(tenantId)` (baja automática encendida Y la empresa en el piloto, que falla cerrado). Con todo apagado o
+ *    fuera del piloto no hay ninguna transición: comportamiento previo intacto.
+ *  - ORIGEN persistido: la suspensión que hace este flujo guarda como motivo del registro `${NEGOTIATED_END_ORIGIN}` (Tenant.statusReason).
+ *    Solo ESE origen se reactiva con un cobro nuevo verificado; una suspensión administrativa (otro motivo u operador) nunca se
+ *    reactiva ni se altera aquí. Solo se suspende desde trial/active/grace (nunca estados de operador ni una suspensión ya existente).
+ *  - Idempotente: repetir `ended` (conciliación) no cambia nada si la empresa ya está suspendida; un fallo nunca deshace el cobro ni el fin.
+ *
+ * Suspendida = lifecycle.ts `suspended` (sin web pública, sin escrituras de negocio, panel en consulta): el middleware de empresa lo aplica
+ * en servidor y muestra la página neutra de servicio no disponible. No se borra nada.
  */
 import type { TenantStatus } from "../_core/tenantRegistry/contract";
 import type { Actor } from "../_core/tenantRegistry/service";
 import { opsLog } from "../_core/ops/log";
 import { recordFailure } from "../_core/ops/failureAlerts";
 
+/** Motivo (Tenant.statusReason) de una suspensión por el FIN COMERCIAL de un contrato negociado. */
+export const NEGOTIATED_END_ORIGIN = "commercial:negotiated_end";
+
 export interface NegotiatedTenantAccess {
-  ended(tenantId: string, reason: string): Promise<void>;
-  reopened(tenantId: string, reason: string): Promise<void>;
+  /** `changed`: la suspendió ahora; `already`: ya estaba suspendida por este origen; `skipped`: no actúa (fuera de alcance, estado ajeno, fallo). */
+  ended(tenantId: string): Promise<"changed" | "already" | "skipped">;
+  /** `changed`: la reactivó (solo el origen propio); `skipped`: no actúa. */
+  reopened(tenantId: string): Promise<"changed" | "skipped">;
 }
 
 export function negotiatedTenantAccess(d: {
-  getTenant(tenantId: string): Promise<{ id: string; status: TenantStatus } | null>;
+  getTenant(tenantId: string): Promise<{ id: string; status: TenantStatus; statusReason?: string | null } | null>;
   setStatus(tenantId: string, to: TenantStatus, actor: Actor, opts: { reason?: string }): Promise<unknown>;
+  /** Alcance autorizado: baja automática encendida y empresa en el piloto. */
+  enabled(tenantId: string): Promise<boolean>;
 }): NegotiatedTenantAccess {
   const actor: Actor = { type: "system", id: "negotiated-billing" };
-  const move = async (tenantId: string, from: TenantStatus[], to: TenantStatus, reason: string) => {
+  const guarded = async <T>(tenantId: string, fallback: T, fn: () => Promise<T>): Promise<T> => {
     try {
-      const t = await d.getTenant(tenantId);
-      if (!t || !from.includes(t.status)) return;
-      await d.setStatus(tenantId, to, actor, { reason });
-      opsLog("info", "CommercialTerms", "tenant_status_synced", { tenantId, from: t.status, to, reason });
+      if (!(await d.enabled(tenantId))) return fallback;
+      return await fn();
     } catch (e) {
-      opsLog("error", "CommercialTerms", "tenant_status_sync_failed", { tenantId, to, error: e instanceof Error ? e.name : "error" });
+      opsLog("error", "CommercialTerms", "tenant_status_sync_failed", { tenantId, error: e instanceof Error ? e.name : "error" });
       recordFailure("orders.tenant_sync_failed");
+      return fallback;
     }
   };
   return {
-    ended: (tenantId, reason) => move(tenantId, ["trial", "active", "grace"], "suspended", reason),
-    reopened: (tenantId, reason) => move(tenantId, ["suspended"], "active", reason),
+    ended: (tenantId) =>
+      guarded<"changed" | "already" | "skipped">(tenantId, "skipped", async () => {
+        const t = await d.getTenant(tenantId);
+        if (!t) return "skipped";
+        if (t.status === "suspended") return t.statusReason === NEGOTIATED_END_ORIGIN ? "already" : "skipped";
+        if (!(["trial", "active", "grace"] as TenantStatus[]).includes(t.status)) return "skipped";
+        await d.setStatus(tenantId, "suspended", actor, { reason: NEGOTIATED_END_ORIGIN });
+        opsLog("info", "CommercialTerms", "tenant_status_synced", { tenantId, from: t.status, to: "suspended", reason: NEGOTIATED_END_ORIGIN });
+        return "changed";
+      }),
+    reopened: (tenantId) =>
+      guarded<"changed" | "skipped">(tenantId, "skipped", async () => {
+        const t = await d.getTenant(tenantId);
+        // Solo el origen propio: una suspensión administrativa u otra nunca se reactiva por un cobro
+        if (!t || t.status !== "suspended" || t.statusReason !== NEGOTIATED_END_ORIGIN) return "skipped";
+        await d.setStatus(tenantId, "active", actor, { reason: "commercial:payment_active" });
+        opsLog("info", "CommercialTerms", "tenant_status_synced", { tenantId, from: "suspended", to: "active", reason: "commercial:payment_active" });
+        return "changed";
+      }),
   };
 }

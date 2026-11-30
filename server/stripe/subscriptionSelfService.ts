@@ -58,16 +58,16 @@ export interface SelfServiceSubscriptionFlags {
   /** Solicitudes asistidas de baja y cambio de plan (oportunidades del CRM): control INDEPENDIENTE de los otros dos. */
   assistedRequests?: boolean;
   /**
-   * Piloto por empresa: ids de empresa (CRM) con acceso a los TRES controles. null/ausente = sin restricción (los interruptores
-   * rigen para todas); un conjunto (incluso vacío) = solo esas empresas; el resto recibe «no disponible» en la API y la interfaz.
+   * Piloto por empresa: ids de empresa (CRM) con acceso a los TRES controles. FALLA CERRADO: ausente, null, vacío o inválido = NINGUNA
+   * empresa pasa; solo las de la lista. El resto recibe «no disponible» en la API y en la interfaz.
    */
   pilotCompanies?: ReadonlySet<number> | null;
 }
 
-/** CP_SELF_SERVICE_PILOT_COMPANIES: ids separados por comas. Vacío o sin definir: sin piloto. Definido sin ningún id válido: nadie (falla cerrado). */
-export function parsePilotCompanies(raw: string | undefined | null): ReadonlySet<number> | null {
+/** CP_SELF_SERVICE_PILOT_COMPANIES: ids separados por comas. Sin definir, vacío o sin ningún id válido: conjunto VACÍO (nadie pasa). */
+export function parsePilotCompanies(raw: string | undefined | null): ReadonlySet<number> {
   const v = (raw ?? "").trim();
-  if (!v) return null;
+  if (!v) return new Set<number>();
   return new Set(v.split(",").map((x) => x.trim()).filter((x) => /^[1-9][0-9]{0,9}$/.test(x)).map(Number));
 }
 
@@ -237,8 +237,8 @@ export class SubscriptionSelfService {
   /** ¿Está la empresa del tenant en el piloto? Se valida en el servidor, en cada petición (interfaz y API). */
   private async inPilot(tenantId: string): Promise<boolean> {
     const list = this.d.flags.pilotCompanies;
-    if (list === null || list === undefined) return true;
-    if (!TENANT_RE.test(tenantId)) return false;
+    if (!TENANT_RE.test(tenantId)) throw new SelfServiceSubscriptionError("invalid_input", "Empresa no válida");
+    if (!list) return false;
     const c = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 })).filter((x) => (x as { tenantId?: string | null }).tenantId === tenantId);
     return c.length === 1 && list.has((c[0] as { id: number }).id);
   }
