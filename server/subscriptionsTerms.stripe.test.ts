@@ -3005,18 +3005,31 @@ describe("ciclo de fin de suscripción de un contrato personalizado: empresa sus
     const status = new Map<string, string>([["t-acme", o.status ?? "active"]]);
     const reasons = new Map<string, string | null>([["t-acme", o.reason ?? null]]);
     const calls: string[] = [];
-    const ctl = { failSetStatus: false, enabled: o.enabled ?? true };
+    const version = new Map<string, number>([["t-acme", 1]]);
+    /** `beforeWrite`: cambio CONCURRENTE de un operador entre la lectura y la escritura (bloqueo optimista del registro). */
+    const ctl = { failSetStatus: false, enabled: o.enabled ?? true, standardLive: false, beforeWrite: null as null | (() => void) };
     const access = negotiatedTenantAccess({
-      getTenant: async (id) => (status.has(id) ? ({ id, status: status.get(id), statusReason: reasons.get(id) ?? null } as never) : null),
+      getTenant: async (id) => (status.has(id) ? ({ id, status: status.get(id), statusReason: reasons.get(id) ?? null, registryVersion: version.get(id) } as never) : null),
       setStatus: async (id, to, _a, opts) => {
         if (ctl.failSetStatus) throw new Error("registro no disponible");
+        ctl.beforeWrite?.();
+        // Como el registro real: versión esperada distinta → stale_version y no se escribe
+        if (opts.expectedVersion !== undefined && opts.expectedVersion !== version.get(id)) throw Object.assign(new Error("versión distinta"), { code: "stale_version" });
         calls.push(`${id}:${to}`);
         status.set(id, to);
         reasons.set(id, opts.reason ?? null);
+        version.set(id, (version.get(id) ?? 0) + 1);
       },
       enabled: async () => ctl.enabled,
+      keepsService: async () => ctl.standardLive,
     });
-    return { status, reasons, calls, access, ctl };
+    /** Un operador cambia el estado por su cuenta (sube la versión del registro). */
+    const operatorSets = (to: string, reason: string) => {
+      status.set("t-acme", to);
+      reasons.set("t-acme", reason);
+      version.set("t-acme", (version.get("t-acme") ?? 0) + 1);
+    };
+    return { status, reasons, calls, access, ctl, operatorSets };
   }
   async function through(statusOf_: string, method: string, path: string): Promise<number> {
     const resolver = { resolveHost: async () => ({ kind: "resolved", tenant: { tenantId: "t-acme", status: statusOf_, registryVersion: 1, policy: accessPolicy(statusOf_ as never), domain: "x.test", domainKind: "platform" } }) };
@@ -3261,5 +3274,76 @@ describe("ciclo de fin de suscripción de un contrato personalizado: empresa sus
     expect(await w.neg.repairAccess()).toMatchObject({ repaired: 0 });
     expect(reg.status.get("t-acme")).toBe("active");
     expect(reg.calls).toEqual(["t-acme:suspended", "t-acme:active"]);
+  });
+  it("de NEGOCIADO a ESTÁNDAR: al terminar el negociado NO se suspende si una suscripción estándar vigente mantiene el servicio; la conciliación tampoco; cuando ya no hay otra, sí", async () => {
+    const reg = registry();
+    const { w, a, stripeId } = await setup(reg);
+    reg.ctl.standardLive = true;
+    await w.neg.setCancel(a.subId, true, OWNER);
+    clock = (await row(a.subId)).currentPeriodEnd!;
+    await endNow(w, stripeId);
+    // El fin consta (solo lectura de las licencias del negociado) pero la empresa sigue activa por la estándar
+    expect(await row(a.subId)).toMatchObject({ status: "canceled" });
+    expect(reg.status.get("t-acme")).toBe("active");
+    expect(reg.calls).toEqual([]);
+    clock += 20 * 60_000;
+    await w.reconciler.tick();
+    expect(await w.neg.repairAccess()).toMatchObject({ repaired: 0 });
+    expect(reg.status.get("t-acme")).toBe("active");
+    expect(reg.calls).toEqual([]);
+    // Caso inverso: la estándar también termina → la conciliación suspende (no hay otro servicio vigente)
+    reg.ctl.standardLive = false;
+    clock += 20 * 60_000;
+    await w.reconciler.tick();
+    expect(reg.status.get("t-acme")).toBe("suspended");
+    expect(reg.reasons.get("t-acme")).toBe(NEGOTIATED_END_ORIGIN);
+    expect(reg.calls).toEqual(["t-acme:suspended"]);
+  });
+
+  it("negociado termina y NO hay otra suscripción vigente: se suspende", async () => {
+    const reg = registry();
+    const { w, a, stripeId } = await setup(reg);
+    reg.ctl.standardLive = false;
+    await w.neg.setCancel(a.subId, true, OWNER);
+    clock = (await row(a.subId)).currentPeriodEnd!;
+    await endNow(w, stripeId);
+    expect(reg.status.get("t-acme")).toBe("suspended");
+    expect(reg.calls).toEqual(["t-acme:suspended"]);
+  });
+
+  it("REACTIVACIÓN CONCURRENTE: si un operador cambia el estado entre la lectura y la escritura, la reactivación NO lo pisa (versión del registro)", async () => {
+    const reg = registry();
+    const { w, a, stripeId } = await setup(reg);
+    await w.neg.setCancel(a.subId, true, OWNER);
+    clock = (await row(a.subId)).currentPeriodEnd!;
+    await endNow(w, stripeId);
+    expect(reg.status.get("t-acme")).toBe("suspended");
+    // Un cobro nuevo se verifica; justo antes de escribir, un operador suspende administrativamente
+    reg.ctl.beforeWrite = () => {
+      reg.ctl.beforeWrite = null;
+      reg.operatorSets("suspended", "admin:impago-manual");
+    };
+    const b = await agreed(1);
+    await subs.linkTenant(b.subId, { tenantId: "t-acme" }, A);
+    await started(w, b.subId);
+    expect(reg.status.get("t-acme")).toBe("suspended");
+    expect(reg.reasons.get("t-acme")).toBe("admin:impago-manual");
+    expect(reg.calls).toEqual(["t-acme:suspended"]);
+  });
+
+  it("SUSPENSIÓN concurrente: si un operador archiva entre la lectura y la escritura, el fin del negociado NO lo pisa", async () => {
+    const reg = registry();
+    const { w, a, stripeId } = await setup(reg);
+    await w.neg.setCancel(a.subId, true, OWNER);
+    clock = (await row(a.subId)).currentPeriodEnd!;
+    reg.ctl.beforeWrite = () => {
+      reg.ctl.beforeWrite = null;
+      reg.operatorSets("archived", "operator:archivado");
+    };
+    await endNow(w, stripeId);
+    expect(reg.status.get("t-acme")).toBe("archived");
+    expect(reg.reasons.get("t-acme")).toBe("operator:archivado");
+    expect(reg.calls).toEqual([]);
+    expect(await row(a.subId)).toMatchObject({ status: "canceled" });
   });
 });

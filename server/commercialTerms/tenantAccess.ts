@@ -10,6 +10,10 @@
  *  - ORIGEN persistido: la suspensión que hace este flujo guarda como motivo del registro `${NEGOTIATED_END_ORIGIN}` (Tenant.statusReason).
  *    Solo ESE origen se reactiva con un cobro nuevo verificado; una suspensión administrativa (otro motivo u operador) nunca se
  *    reactiva ni se altera aquí. Solo se suspende desde trial/active/grace (nunca estados de operador ni una suspensión ya existente).
+ *  - Solo SUSPENDE si NINGÚN otro servicio vigente de la empresa lo mantiene (otro cobro negociado vivo, que comprueba quien llama, o un
+ *    pedido estándar vigente, `keepsService`: lo que ya contempla `desiredTenantStatus`). Pasar de un negociado a una estándar no suspende.
+ *  - Concurrencia: ambas transiciones usan la versión del registro leída (`expectedVersion`, bloqueo optimista del registro). Si entre la
+ *    lectura y la escritura un operador cambió el estado (suspensión administrativa, archivado…), NO se pisa: se descarta sin error.
  *  - Idempotente: repetir `ended` (conciliación) no cambia nada si la empresa ya está suspendida; un fallo nunca deshace el cobro ni el fin.
  *
  * Suspendida = lifecycle.ts `suspended` (sin web pública, sin escrituras de negocio, panel en consulta): el middleware de empresa lo aplica
@@ -31,8 +35,10 @@ export interface NegotiatedTenantAccess {
 }
 
 export function negotiatedTenantAccess(d: {
-  getTenant(tenantId: string): Promise<{ id: string; status: TenantStatus; statusReason?: string | null } | null>;
-  setStatus(tenantId: string, to: TenantStatus, actor: Actor, opts: { reason?: string }): Promise<unknown>;
+  getTenant(tenantId: string): Promise<{ id: string; status: TenantStatus; statusReason?: string | null; registryVersion?: number } | null>;
+  setStatus(tenantId: string, to: TenantStatus, actor: Actor, opts: { reason?: string; expectedVersion?: number }): Promise<unknown>;
+  /** ¿Mantiene el servicio algún pedido estándar vigente de la empresa (active/grace según `desiredTenantStatus`)? */
+  keepsService?(tenantId: string): Promise<boolean>;
   /** Alcance autorizado: baja automática encendida y empresa en el piloto. */
   enabled(tenantId: string): Promise<boolean>;
 }): NegotiatedTenantAccess {
@@ -42,6 +48,11 @@ export function negotiatedTenantAccess(d: {
       if (!(await d.enabled(tenantId))) return fallback;
       return await fn();
     } catch (e) {
+      // Cambio concurrente del registro (versión distinta): se respeta lo que hizo la otra parte; nada que reintentar aquí
+      if ((e as { code?: string } | null)?.code === "stale_version") {
+        opsLog("warn", "CommercialTerms", "tenant_status_concurrent_change", { tenantId });
+        return fallback;
+      }
       opsLog("error", "CommercialTerms", "tenant_status_sync_failed", { tenantId, error: e instanceof Error ? e.name : "error" });
       recordFailure("orders.tenant_sync_failed");
       return fallback;
@@ -54,7 +65,9 @@ export function negotiatedTenantAccess(d: {
         if (!t) return "skipped";
         if (t.status === "suspended") return t.statusReason === NEGOTIATED_END_ORIGIN ? "already" : "skipped";
         if (!(["trial", "active", "grace"] as TenantStatus[]).includes(t.status)) return "skipped";
-        await d.setStatus(tenantId, "suspended", actor, { reason: NEGOTIATED_END_ORIGIN });
+        // Otro servicio vigente (p. ej. una suscripción estándar tras pasar de negociado a estándar) mantiene la empresa: no se suspende
+        if (d.keepsService && (await d.keepsService(tenantId))) return "skipped";
+        await d.setStatus(tenantId, "suspended", actor, { reason: NEGOTIATED_END_ORIGIN, ...(t.registryVersion !== undefined ? { expectedVersion: t.registryVersion } : {}) });
         opsLog("info", "CommercialTerms", "tenant_status_synced", { tenantId, from: t.status, to: "suspended", reason: NEGOTIATED_END_ORIGIN });
         return "changed";
       }),
@@ -63,7 +76,7 @@ export function negotiatedTenantAccess(d: {
         const t = await d.getTenant(tenantId);
         // Solo el origen propio: una suspensión administrativa u otra nunca se reactiva por un cobro
         if (!t || t.status !== "suspended" || t.statusReason !== NEGOTIATED_END_ORIGIN) return "skipped";
-        await d.setStatus(tenantId, "active", actor, { reason: "commercial:payment_active" });
+        await d.setStatus(tenantId, "active", actor, { reason: "commercial:payment_active", ...(t.registryVersion !== undefined ? { expectedVersion: t.registryVersion } : {}) });
         opsLog("info", "CommercialTerms", "tenant_status_synced", { tenantId, from: "suspended", to: "active", reason: "commercial:payment_active" });
         return "changed";
       }),

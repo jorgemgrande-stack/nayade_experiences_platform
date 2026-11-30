@@ -20,7 +20,7 @@ import type { MailLedgerReader } from "../mail/store";
 import { choosePublicDomain } from "../_core/tenantIdentity";
 import { NotificationDispatcher } from "../notifications/dispatcher";
 import type { CommercialEventSink } from "../commercialEvents/types";
-import { TenantStatusSync } from "../orchestrator/tenantStatus";
+import { TenantStatusSync, desiredTenantStatus } from "../orchestrator/tenantStatus";
 import { COMMERCIAL_EVENT_TYPES, type CommercialEventFilter, type CommercialEventType } from "../commercialEvents/types";
 import { CORE_VERSION } from "../_core/modules/runtime";
 import { assertCanActivate, assertCanDeactivate, buildCatalog, tenantModules, type ModulePriceRef, type PlanRef } from "../_core/modules/catalog";
@@ -2818,6 +2818,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             tenantAccess: negotiatedTenantAccess({
               getTenant: (id) => d.reader.getTenant(id),
               setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o),
+              // Un pedido estándar vigente (active/grace según desiredTenantStatus) mantiene el servicio: el fin del negociado no suspende
+              keepsService: async (tenantId) => {
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                if (c.length !== 1) return false;
+                const want = desiredTenantStatus((await ordersForTerms.list({ companyId: c[0].id, limit: 1000 })).filter((o) => o.tenantId === tenantId));
+                return want?.status === "active" || want?.status === "grace";
+              },
               // Alcance autorizado: baja automática encendida y empresa en el piloto (falla cerrado). Fuera de él, comportamiento previo intacto
               enabled: async (tenantId) => {
                 if (st.selfServiceSubscription?.cancel !== true) return false;

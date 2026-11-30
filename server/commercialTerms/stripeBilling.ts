@@ -1204,7 +1204,20 @@ export class NegotiatedBillingService {
   /** Fin del servicio: empresa `suspended` (web neutra, sin formularios, compras ni reservas; panel en consulta). Nunca lanza. */
   private async suspendTenant(subscriptionId: number) {
     const tenantId = await this.tenantOf(subscriptionId);
-    if (this.d.tenantAccess && tenantId) await this.d.tenantAccess.ended(tenantId);
+    if (!this.d.tenantAccess || !tenantId) return;
+    // Otro cobro negociado vivo de la misma empresa y plataforma mantiene el servicio: no se suspende (el pedido estándar lo mira tenantAccess)
+    if (await this.hasOtherLiveBilling(subscriptionId, tenantId)) return;
+    await this.d.tenantAccess.ended(tenantId);
+  }
+  private async hasOtherLiveBilling(subscriptionId: number, tenantId: string): Promise<boolean> {
+    const sub = await this.d.subscriptionStore.get(subscriptionId);
+    if (!sub) return false;
+    for (const s of await this.d.subscriptionStore.list({ companyId: sub.companyId })) {
+      if (s.id === subscriptionId || s.tenantId !== tenantId) continue;
+      const other = await this.d.store.bySubscription(s.id);
+      if (other && LINKED_STATES.includes(other.status)) return true;
+    }
+    return false;
   }
   /** Cobro nuevo verificado: la empresa suspendida por un fin anterior vuelve a `active` con su contenido. Nunca lanza. */
   private async reopenTenant(subscriptionId: number) {
@@ -1342,14 +1355,9 @@ export class NegotiatedBillingService {
       try {
         const sub = await this.d.subscriptionStore.get(row.subscriptionId);
         if (!sub?.tenantId) continue;
-        // Otra contratación viva de la misma empresa y plataforma: la empresa se reactivó, no se vuelve a suspender
-        let live = false;
-        for (const s of await this.d.subscriptionStore.list({ companyId: row.companyId })) {
-          if (s.id === row.subscriptionId || s.tenantId !== sub.tenantId) continue;
-          const other = await this.d.store.bySubscription(s.id);
-          if (other && LINKED_STATES.includes(other.status)) live = true;
-        }
-        if (live) continue;
+        // Otra contratación viva de la misma empresa y plataforma: la empresa se reactivó, no se vuelve a suspender (un pedido estándar
+        // vigente lo comprueba `tenantAccess.keepsService`)
+        if (await this.hasOtherLiveBilling(row.subscriptionId, sub.tenantId)) continue;
         if ((await this.d.tenantAccess.ended(sub.tenantId)) === "changed") out.repaired++;
       } catch {
         /* se reintenta en la siguiente pasada */
