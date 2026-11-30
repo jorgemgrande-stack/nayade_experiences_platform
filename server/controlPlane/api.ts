@@ -2964,7 +2964,21 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           "/commerce",
           createSubscriptionSelfServiceRouter(
             new SubscriptionSelfService({
-              flags: { ...(st.selfServiceSubscription ?? { cancel: false, planChange: false }), ...(st.selfServiceControls ?? {}) },
+              // Se leen en cada petición (getters): un cambio de los interruptores se ve sin reconstruir el servicio
+              flags: {
+                get cancel() {
+                  return st.selfServiceSubscription?.cancel ?? false;
+                },
+                get planChange() {
+                  return st.selfServiceSubscription?.planChange ?? false;
+                },
+                get assistedRequests() {
+                  return st.selfServiceControls?.assistedRequests ?? false;
+                },
+                get pilotCompanies() {
+                  return st.selfServiceControls?.pilotCompanies ?? null;
+                },
+              },
               namespace: st.config.namespace,
               crmStore: d.crm.store,
               orders: d.orders.store,
