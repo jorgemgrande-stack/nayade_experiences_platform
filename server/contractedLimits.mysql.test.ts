@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { migrateRegistry } from "./_core/tenantRegistry/migrate";
+import { latestRegistryVersion, migrateRegistry } from "./_core/tenantRegistry/migrate";
 import { MysqlTenantLimitStore } from "./_core/limits/store";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -26,7 +26,7 @@ describe.skipIf(!URL_)("límites contratados con MySQL real (registro 0013)", ()
     u.pathname = `/${DB}`;
     pool = mysql.createPool({ uri: u.toString(), connectionLimit: 5, multipleStatements: true });
     const r = await migrateRegistry(pool, path.resolve(__dirname, "../db/registry"), { dryRun: false });
-    expect(r).toMatchObject({ target: "0018", incomplete: [] });
+    expect(r).toMatchObject({ target: latestRegistryVersion(path.resolve(__dirname, "../db/registry")), incomplete: [] });
     expect(r.applied).toContain("0013");
     store = new MysqlTenantLimitStore(pool);
   }, 120_000);

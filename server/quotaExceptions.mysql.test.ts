@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { migrateRegistry } from "./_core/tenantRegistry/migrate";
+import { latestRegistryVersion, listRegistryMigrations, migrateRegistry } from "./_core/tenantRegistry/migrate";
 import { MysqlQuotaExceptionReader, MysqlQuotaExceptionStore } from "./_core/erm/mysqlQuotas";
 import { activeException } from "./_core/erm/policy";
 
@@ -31,7 +31,7 @@ describe.skipIf(!URL_)("excepciones de cuota con MySQL real (registro 0016)", ()
     u.pathname = `/${DB}`;
     pool = mysql.createPool({ uri: u.toString(), connectionLimit: 5, multipleStatements: true });
     const r = await migrateRegistry(pool, path.resolve(__dirname, "../db/registry"), { dryRun: false });
-    expect(r).toMatchObject({ target: "0018", incomplete: [] });
+    expect(r).toMatchObject({ target: latestRegistryVersion(path.resolve(__dirname, "../db/registry")), incomplete: [] });
     expect(r.applied).toContain("0016");
     await pool.query("INSERT INTO tenants (id, display_name) VALUES ('t-a', 'A'), ('t-b', 'B')");
     store = new MysqlQuotaExceptionStore(pool);
@@ -84,6 +84,10 @@ describe.skipIf(!URL_)("excepciones de cuota con MySQL real (registro 0016)", ()
     const [[v]] = (await pool.query<mysql.RowDataPacket[]>("SELECT v FROM registry_meta WHERE k = 'schema_version'")) as any;
     expect(v.v).toBe("0015");
     // Y se puede volver a aplicar
-    expect((await migrateRegistry(pool, path.resolve(__dirname, "../db/registry"), { dryRun: false })).applied).toEqual(["0016", "0017", "0018"]);
+    // Se reaplican la 0016 y todas las posteriores del carril (las que haya en cada momento)
+    const fromSixteen = listRegistryMigrations(path.resolve(__dirname, "../db/registry"))
+      .map((f) => f.version)
+      .filter((v) => v >= "0016");
+    expect((await migrateRegistry(pool, path.resolve(__dirname, "../db/registry"), { dryRun: false })).applied).toEqual(fromSixteen);
   });
 });
