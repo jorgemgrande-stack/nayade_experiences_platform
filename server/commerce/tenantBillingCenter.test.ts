@@ -193,3 +193,49 @@ describe("centro de suscripción: acuerdo aceptado (contracting)", () => {
     expect(c.nextCharge?.at ?? null).toBeNull();
   });
 });
+
+describe("centro de suscripción: baja programada (cabecera, previsión y detalle del contrato)", () => {
+  const END = D("2026-12-23T00:00:00Z");
+  const standardOrder = (o: { state: string; cancelAt: number | null; cancelAtPeriodEnd: boolean }) =>
+    ({
+      company: { name: "Estándar" },
+      contract: { orderId: 1, reference: "PED-1", state: o.state, plan: "business", interval: "month", items: ["essential"], recurringNetCents: 4900, currency: "EUR", graceEndsAt: null },
+      period: { start: D("2026-11-23T00:00:00Z"), end: END, renewsAt: o.cancelAt ? null : END, cancelAt: o.cancelAt, trialEnd: null, status: "active" },
+      billing: { provider: "stripe", status: "active", cancelAtPeriodEnd: o.cancelAtPeriodEnd, portal: true },
+      invoices: [],
+      customTerms: null,
+    }) as never;
+
+  it("contrato personalizado (Quantum): la baja programada fija la fecha efectiva, retira la renovación y mantiene el estado real de los cargos", () => {
+    const open = sinv({ stripeInvoiceId: "in_demo_open", status: "open", amountPaidCents: 0, billingReason: "subscription_cycle", paidAt: null });
+    const c = deriveBillingCenter(base({ terms: terms(), sub: sub(), row: row({ status: "cancel_scheduled", cancelAt: END }), stripeInvoices: [sinv(), open] }));
+    expect(c.cancellation).toEqual({ effectiveAt: END });
+    expect(c.nextCharge).toBeNull();
+    // La baja no oculta ni adelanta un cargo ya emitido: el cargo pendiente sigue con su estado real
+    expect(c.payments.find((p) => p.reference === "in_demo_open")).toMatchObject({ status: "pending" });
+    expect(c.lastPayment?.amountCents).toBe(5445);
+  });
+
+  it("suscripción estándar cobrada por pedido: «cancel_scheduled» del pedido (webhook) también retira la renovación y marca la baja", () => {
+    const c = deriveBillingCenter(base({ order: standardOrder({ state: "cancel_scheduled", cancelAt: END, cancelAtPeriodEnd: true }) }));
+    expect(c.cancellation).toEqual({ effectiveAt: END });
+    expect(c.nextCharge).toBeNull();
+    // Solo el estado de Stripe (la baja ya fijada, el pedido aún sin reflejarla): se usa el fin del periodo pagado
+    const early = deriveBillingCenter(base({ order: standardOrder({ state: "active", cancelAt: null, cancelAtPeriodEnd: true }) }));
+    expect(early.cancellation).toEqual({ effectiveAt: END });
+    expect(early.nextCharge).toBeNull();
+  });
+
+  it("sin baja programada: la previsión de renovación sigue y no hay `cancellation`", () => {
+    const c = deriveBillingCenter(base({ order: standardOrder({ state: "active", cancelAt: null, cancelAtPeriodEnd: false }) }));
+    expect(c.cancellation).toBeNull();
+    expect(c.nextCharge).not.toBeNull();
+    expect(deriveBillingCenter(base({ terms: terms(), sub: sub(), row: row(), stripeInvoices: [sinv()] })).cancellation).toBeNull();
+  });
+
+  it("una suscripción ya terminada no es una baja programada", () => {
+    const c = deriveBillingCenter(base({ terms: terms(), sub: sub({ status: "canceled" }), row: row({ status: "canceled", cancelAt: END }), stripeInvoices: [sinv()] }));
+    expect(c.stage).toBe("canceled");
+    expect(c.cancellation).toBeNull();
+  });
+});
