@@ -1860,7 +1860,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     if (!last) return null;
     return { period: last.period, totalCents: last.totalCents, lineCount: last.lineCount, loadedAt: last.loadedAt, modelSharedMonthlyCents, deltaCents: modelSharedMonthlyCents - last.totalCents };
   };
-  const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+  const monthPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
   const sharedCostBody = z
     .object({
       csv: z.string().min(1).max(200_000),
@@ -1874,7 +1874,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     requireScope("billing:read"),
     requireScope("margins:read"),
     wrap(async (req, res) => {
-      const b = sharedCostBody.extend({ period: periodSchema.optional() }).parse(req.body ?? {});
+      const b = sharedCostBody.extend({ period: monthPeriodSchema.optional() }).parse(req.body ?? {});
       const v = validateSharedCosts(b.csv, { period: b.period, totalCents: b.expectedTotalCents });
       res.status(v.ok ? 200 : 422).json({ ...v, lines: undefined, fileSha256: sha256Text(b.csv), maxLines: SHARED_COST_MAX_LINES, persisted: false });
     }),
@@ -1894,7 +1894,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     requireScope("billing:read"),
     requireScope("margins:read"),
     wrap(async (req, res) => {
-      const period = periodSchema.parse(req.params.period);
+      const period = monthPeriodSchema.parse(req.params.period);
       if (!d.sharedCostStore) return void res.json({ available: false, reason: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
       const m = await d.sharedCostStore.get(period);
       if (!m) throw new RegistryError("not_found", `No hay costes compartidos cargados para ${period}`);
@@ -1924,7 +1924,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     requireScope("billing:write"),
     requireScope("margins:read"),
     wrap(async (req, res) => {
-      const period = periodSchema.parse(req.params.period);
+      const period = monthPeriodSchema.parse(req.params.period);
       if (!d.sharedCostStore) return void res.status(501).json({ error: "not_available", message: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
       const b = sharedCostBody.extend({ replace: z.boolean().default(false), reason: z.string().trim().min(5).max(300) }).parse(req.body ?? {});
       const v = validateSharedCosts(b.csv, { period, totalCents: b.expectedTotalCents });
