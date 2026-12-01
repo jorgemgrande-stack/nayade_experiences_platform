@@ -310,6 +310,16 @@ describe("API pública de captación", () => {
     expect((await app.store.list("leadRequests")).length).toBe(1);
   });
 
+  it("reenvío de una solicitud que la captación atendió sola: se responde repetida, sin crear otra", async () => {
+    const a = await app.submit(form(await app.ticket()));
+    const [req] = await app.store.list("leadRequests");
+    await app.store.update("leadRequests", req.id, { status: "attended", attendedBy: "system:intake", attendedAt: req.createdAt });
+    await app.store.update("leads", req.leadId, { status: "converted" });
+    const b = await app.submit(form(await app.ticket()));
+    expect(b.json).toMatchObject({ duplicate: true, reference: a.json.reference });
+    expect(await app.store.list("leadRequests")).toHaveLength(1);
+  });
+
   it("antispam: demasiado rápido, ticket falso o caducado y campo trampa", async () => {
     const fast = (await app.call("GET", "/public/form-ticket")).json.ticket;
     expect((await app.submit(form(fast))).json.error).toBe("too_fast");

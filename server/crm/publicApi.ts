@@ -223,7 +223,7 @@ export function createPublicIntakeRouter(cfg: PublicIntakeConfig): Router {
         // El ticket se reserva ANTES de esperar: dos envíos simultáneos no pueden usarlo dos veces
         usedNonces.set(t.nonce, t.expiresAt);
         try {
-          out = await cfg.service.receive(input, { idempotencyKey, ipHash: ip });
+          out = await cfg.service.receive(input, { idempotencyKey, ipHash: ip, dedupeAutoAttended: true });
         } catch (e) {
           usedNonces.delete(t.nonce);
           throw e;
