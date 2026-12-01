@@ -1,0 +1,78 @@
+{
+ "reservations": {
+  "id": "int",
+  "merchant_order": "varchar",
+  "status": "enum",
+  "product_id": "int",
+  "variant_id": "int",
+  "changes_log": "json",
+  "customer_name": "varchar",
+  "customer_email": "varchar",
+  "quote_id": "int",
+  "amount_total": "int",
+  "amount_paid": "int"
+ },
+ "quotes": {
+  "id": "int",
+  "quoteNumber": "varchar",
+  "status": "enum",
+  "total": "decimal",
+  "paidAt": "timestamp",
+  "leadId": "int"
+ },
+ "leads": {
+  "id": "int",
+  "name": "varchar",
+  "email": "varchar",
+  "experienceId": "int",
+  "variant_id": "int"
+ },
+ "edition_enrollments": {
+  "id": "int",
+  "edition_id": "int",
+  "client_id": "int",
+  "name": "varchar",
+  "email": "varchar",
+  "status": "enum",
+  "variant_id": "int",
+  "quote_id": "int"
+ },
+ "product_editions": {
+  "id": "int",
+  "experience_id": "int"
+ },
+ "users": {
+  "id": "int",
+  "name": "text",
+  "email": "varchar"
+ },
+ "experiences": {
+  "id": "int",
+  "title": "varchar"
+ },
+ "experience_variants": {
+  "id": "int",
+  "experienceId": "int",
+  "name": "varchar",
+  "supplementGroup": "varchar"
+ },
+ "order_supplement_lines": {
+  "id": "int",
+  "reservation_id": "int",
+  "merchant_order": "varchar",
+  "product_id": "int",
+  "variant_id": "int",
+  "supplement_group": "varchar",
+  "name": "varchar",
+  "total_cents": "int",
+  "status": "varchar",
+  "learning_enrollment_id": "int",
+  "refunded_at": "bigint",
+  "refund_reason": "varchar"
+ },
+ "supplement_variant_scope": {
+  "supplement_variant_id": "int",
+  "programme_variant_id": "int",
+  "active": "tinyint"
+ }
+}

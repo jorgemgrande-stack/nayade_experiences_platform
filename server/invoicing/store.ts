@@ -31,7 +31,12 @@ export interface CompanyInvoiceTotal {
   baseCents: number;
 }
 
+/** Lo que la rentabilidad necesita de cada factura expedida o rectificada (sin líneas ni datos fiscales). */
+export type BilledInvoice = Pick<Invoice, "id" | "kind" | "status" | "companyId" | "billingRef" | "paymentRef" | "number" | "operationDate" | "periodLabel" | "baseCents">;
+
 export interface InvoicingStore {
+  /** TODAS las facturas expedidas y rectificadas del entorno, sin tope: un tope dejaría el facturado por debajo. */
+  listBilled(): Promise<BilledInvoice[]>;
   /** Totales agregados de varias empresas (una sola consulta, sin tope de filas ni cargar las facturas). */
   totalsByCompany(companyIds: number[]): Promise<CompanyInvoiceTotal[]>;
   /** Crea el borrador del hecho o devuelve el que ya existe (`created: false`). */
@@ -52,6 +57,11 @@ export interface InvoicingStore {
 const yearOf = (date: string) => Number(date.slice(0, 4));
 
 export class MemoryInvoicingStore implements InvoicingStore {
+  async listBilled(): Promise<BilledInvoice[]> {
+    return this.rows
+      .filter((r) => r.status === "issued" || r.status === "rectified")
+      .map((r) => ({ id: r.id, kind: r.kind, status: r.status, companyId: r.companyId, billingRef: r.billingRef, paymentRef: r.paymentRef, number: r.number, operationDate: r.operationDate, periodLabel: r.periodLabel, baseCents: r.baseCents }));
+  }
   async totalsByCompany(companyIds: number[]) {
     const out = new Map<string, CompanyInvoiceTotal>();
     for (const r of this.rows) {
@@ -203,6 +213,24 @@ export class MysqlInvoicingStore implements InvoicingStore {
   }
   async bySource(sourceKey: string) {
     return (await this.many("source_key = ?", [sourceKey], 1))[0] ?? null;
+  }
+  async listBilled(): Promise<BilledInvoice[]> {
+    const [rows] = await this.pool.query<Row[]>(
+      "SELECT id, kind, status, company_id, billing_ref, payment_ref, number, operation_date, period_label, base_cents FROM invoices WHERE livemode = ? AND status IN ('issued','rectified') ORDER BY id DESC",
+      [this.lm],
+    );
+    return rows.map((r) => ({
+      id: Number(r.id),
+      kind: r.kind as InvoiceKind,
+      status: r.status as InvoiceStatus,
+      companyId: Number(r.company_id),
+      billingRef: String(r.billing_ref),
+      paymentRef: (r.payment_ref as string | null) ?? null,
+      number: (r.number as string | null) ?? null,
+      operationDate: String(r.operation_date),
+      periodLabel: (r.period_label as string | null) ?? null,
+      baseCents: Number(r.base_cents),
+    }));
   }
   async totalsByCompany(companyIds: number[]): Promise<CompanyInvoiceTotal[]> {
     if (!companyIds.length) return [];
