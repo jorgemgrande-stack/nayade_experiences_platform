@@ -31,6 +31,8 @@ export interface ExternalStore {
   /** Evento del historial; con `ref`, una sola vez por tipo (`created: false` si ya existía). */
   event(e: Omit<ExternalEvent, "id">): Promise<{ created: boolean }>;
   events(externalId: number): Promise<ExternalEvent[]>;
+  /** Historial de varias contrataciones en una sola consulta (mismo orden que `events`); toda id pedida tiene entrada. */
+  eventsOf(externalIds: number[]): Promise<Map<number, ExternalEvent[]>>;
 }
 
 export class MemoryExternalStore implements ExternalStore {
@@ -104,6 +106,9 @@ export class MemoryExternalStore implements ExternalStore {
     if (e.ref && this.eventRows.some((x) => x.externalId === e.externalId && x.kind === e.kind && x.ref === e.ref)) return { created: false };
     this.eventRows.push({ ...structuredClone(e), id: ++this.seq });
     return { created: true };
+  }
+  async eventsOf(externalIds: number[]) {
+    return new Map(await Promise.all(externalIds.map(async (id) => [id, await this.events(id)] as const)));
   }
   async events(externalId: number) {
     return this.eventRows.filter((x) => x.externalId === externalId).sort((a, b) => a.at - b.at || a.id - b.id).map(this.copy);
@@ -268,8 +273,16 @@ export class MysqlExternalStore implements ExternalStore {
     );
     return { created: r.affectedRows === 1 };
   }
+  private eventRow = (r: Row): ExternalEvent => ({ id: Number(r.id), externalId: Number(r.external_id), kind: String(r.kind), ref: str(r.ref), detail: r.detail_json ? (typeof r.detail_json === "string" ? JSON.parse(r.detail_json) : (r.detail_json as Record<string, unknown>)) : null, actor: String(r.actor), at: Number(r.at) });
   async events(externalId: number) {
     const [rows] = await this.pool.query<Row[]>("SELECT * FROM external_subscription_events WHERE external_id = ? ORDER BY at, id", [externalId]);
-    return rows.map((r) => ({ id: Number(r.id), externalId: Number(r.external_id), kind: String(r.kind), ref: str(r.ref), detail: r.detail_json ? (typeof r.detail_json === "string" ? JSON.parse(r.detail_json) : (r.detail_json as Record<string, unknown>)) : null, actor: String(r.actor), at: Number(r.at) }));
+    return rows.map(this.eventRow);
+  }
+  async eventsOf(externalIds: number[]) {
+    const out = new Map<number, ExternalEvent[]>(externalIds.map((id) => [id, []]));
+    if (!externalIds.length) return out;
+    const [rows] = await this.pool.query<Row[]>("SELECT * FROM external_subscription_events WHERE external_id IN (?) ORDER BY at, id", [externalIds]);
+    for (const e of rows.map(this.eventRow)) out.get(e.externalId)!.push(e);
+    return out;
   }
 }

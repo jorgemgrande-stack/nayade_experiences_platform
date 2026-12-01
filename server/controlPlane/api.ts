@@ -131,6 +131,7 @@ import { SubscriptionService as ContractSubscriptionService } from "../subscript
 import { ShadowBillingService } from "../subscriptions/shadow";
 import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
+import type { ExternalEvent } from "../external/types";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
 import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
@@ -1645,7 +1646,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Ingresos facturados: cada fuente con su entorno (solo live suma)
     const limit = 2000;
-    const ownList = d.invoicing ? await d.invoicing.store.list({ limit: 500 }) : [];
+    const ownList = d.invoicing ? await d.invoicing.store.listBilled() : [];
     const ownMode = (d.invoicing?.store as { mode?: "test" | "live" } | undefined)?.mode ?? d.external?.store.mode ?? "test";
     const fiscalDocs = d.stripe ? await d.stripe.store.listFiscalDocuments({ limit }) : [];
     const orderOf = new Map<number, { companyId: number; tenantId: string | null }>();
@@ -1656,7 +1657,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }
     }
     const externalSubs = d.external ? await d.external.store.list() : [];
-    const externalEvents = new Map(await Promise.all(externalSubs.map(async (x) => [x.id, await d.external!.store.events(x.id)] as const)));
+    const externalEvents = d.external ? await d.external.store.eventsOf(externalSubs.map((x) => x.id)) : new Map<number, ExternalEvent[]>();
     let payments: CommercialEvent[] = [];
     let paymentsTruncated = false;
     if (d.commercialEvents) {
@@ -1672,7 +1673,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const revenue = collectRevenue({
       from,
       to,
-      ownInvoices: d.invoicing ? { mode: ownMode === "live" ? "live" : "test", invoices: ownList, truncated: ownList.length >= 500 } : null,
+      ownInvoices: d.invoicing ? { mode: ownMode === "live" ? "live" : "test", invoices: ownList } : null,
       stripeFiscal: d.stripe ? { mode: d.stripe.config.mode === "live" ? "live" : "test", documents: fiscalDocs, orderOf, truncated: fiscalDocs.length >= limit } : null,
       external: d.external ? { mode: d.external.store.mode === "live" ? "live" : "test", subscriptions: externalSubs, events: externalEvents } : null,
       paymentEvents: d.commercialEvents ? { events: payments, truncated: paymentsTruncated } : null,
@@ -1681,9 +1682,11 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const tenantOfCompany = new Map<number, string | null>();
     const companyName = new Map<number, string>();
     const companies = new Set<number>([...revenue.entries.map((e) => e.companyId).filter((x): x is number => x !== null), ...externalSubs.map((x) => x.companyId)]);
-    if (d.crm) {
+    if (d.crm && companies.size) {
+      // Una sola lectura de empresas; solo las que queden fuera de su tope se piden una a una
+      const known = new Map((await d.crm.store.list("companies", {}, { limit: 5000, desc: true })).map((c) => [c.id, c] as const));
       for (const cid of Array.from(companies)) {
-        const c = await d.crm.store.get("companies", cid);
+        const c = known.get(cid) ?? (await d.crm.store.get("companies", cid));
         tenantOfCompany.set(cid, c?.tenantId ?? null);
         if (c) companyName.set(cid, c.name);
       }
