@@ -8,7 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { reservations } from "../../drizzle/schema";
 import { createVentaPerdidaLead, getDb, logActivity } from "../db";
 import { applyPaymentToInventoryHolds } from "../inventoryHoldsDb";
-import { changeLearningAccessForOrder } from "../learningFlow";
+import { academyEvents } from "../academy/events";
 import { alertAdmin, INCIDENT_LABEL } from "./incidents";
 import type { PaymentIncident, ShopPort } from "./service";
 
@@ -65,7 +65,7 @@ export function realShopPort(): ShopPort {
       if (!rows.length) return;
       // Primero la protección del acceso (idempotente; si falla, el evento se reintenta y no queda abierto en silencio)
       const access = ACCESS[i.kind];
-      const learning = access ? await changeLearningAccessForOrder(merchantOrder, access.action, access.reason) : { changed: 0 };
+      const learning = access ? await academyEvents.orderIncident(merchantOrder, access.action, access.reason) : { changed: 0 };
       // Un reintento del mismo evento no duplica la marca ni el aviso
       const marked = rows.some((r) => (Array.isArray(r.changesLog) ? r.changesLog : []).some((e: any) => e?.eventId === i.eventId));
       if (marked) return;
