@@ -5,6 +5,7 @@
  * Con descuentos, el importe antes del descuento y el descuento de cada línea (art. 6.1.f). La factura simplificada
  * (art. 7) no exige los datos del destinatario. Un borrador lleva la marca «BORRADOR — sin validez fiscal» y no tiene número.
  */
+import { TEST_DOCUMENT_LEGEND, TEST_DOCUMENT_NOTE } from "../documents/testDocument";
 import { ymd } from "./rules";
 import type { FiscalParty, Invoice } from "./types";
 
@@ -31,7 +32,8 @@ export function invoiceDates(inv: Invoice): Array<[string, string]> {
   return rows;
 }
 
-export function invoiceHtml(inv: Invoice, issuerDraft: FiscalParty): string {
+/** `testMode`: facturación en modo de pruebas; el documento lleva la marca «DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL». */
+export function invoiceHtml(inv: Invoice, issuerDraft: FiscalParty, o: { testMode?: boolean } = {}): string {
   const draft = inv.status === "draft";
   const title = inv.kind === "rectification" ? (inv.fiscal?.invoiceType === "simplified" ? "Factura rectificativa simplificada" : "Factura rectificativa") : inv.fiscal?.invoiceType === "simplified" ? "Factura simplificada" : "Factura";
   const discounted = inv.lines.some((l) => l.discountCents);
@@ -45,6 +47,7 @@ export function invoiceHtml(inv: Invoice, issuerDraft: FiscalParty): string {
     .join("");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${title} ${esc(inv.number ?? "(borrador)")}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;color:#111;max-width:820px;margin:32px auto;padding:0 16px}h1{margin:0 0 4px}h3{margin:0 0 4px;font-size:13px;text-transform:uppercase;color:#555}.parties{display:flex;gap:32px;margin:24px 0}.party{flex:1}.missing{color:#b00}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border-bottom:1px solid #ddd;padding:6px 4px;text-align:left}.n{text-align:right;white-space:nowrap}.tot td{border:0}.draft{border:2px solid #b00;color:#b00;padding:8px;font-weight:700;text-align:center}.meta td{border:0;padding:2px 8px 2px 0}.small{color:#555;font-size:12px}</style></head><body>
+${o.testMode ? `<p class="draft">${esc(TEST_DOCUMENT_LEGEND)}<br><span class="small">${esc(TEST_DOCUMENT_NOTE)}</span></p>` : ""}
 ${draft ? '<p class="draft">BORRADOR — sin validez fiscal (no se ha expedido)</p>' : ""}
 <h1>${title}</h1>
 <table class="meta"><tr><td>Número</td><td><strong>${esc(inv.number ?? "—")}</strong></td></tr><tr><td>Fecha de expedición</td><td>${date(inv.issueDate)}</td></tr>${dates}</table>

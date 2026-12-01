@@ -884,6 +884,8 @@ async function main() {
                 issuer: issuerParty,
                 supportEmail: mailPolicy.supportEmail ?? null,
                 logo: () => fetchBrandLogo(),
+                // En modo «test» el PDF adjunto lleva la marca de documento de prueba
+                testMode: invoicing.store.mode === "test",
               }
             : null,
         })

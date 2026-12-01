@@ -139,10 +139,13 @@ const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number
 
 export class MysqlInvoicingStore implements InvoicingStore {
   private readonly lm: 0 | 1;
+  /** Entorno de esta facturación: en «test» los documentos llevan la marca de prueba. */
+  readonly mode: "test" | "live";
   constructor(
     private pool: mysql.Pool,
     mode: "test" | "live" = "test",
   ) {
+    this.mode = mode === "live" ? "live" : "test";
     this.lm = mode === "live" ? 1 : 0;
   }
   private detailReady?: Promise<boolean>;

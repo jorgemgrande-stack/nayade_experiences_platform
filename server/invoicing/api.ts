@@ -63,7 +63,9 @@ const chargeBody = z.object({
     .optional(),
 });
 
-export function createInvoicingRouter(svc: InvoicingService, issuer: FiscalParty, charges?: ChargeService, payments?: ChargePaymentService): Router {
+/** `mode`: entorno de la facturación (el del almacén); en «test» los documentos llevan la marca de prueba. */
+export function createInvoicingRouter(svc: InvoicingService, issuer: FiscalParty, charges?: ChargeService, payments?: ChargePaymentService, o: { mode?: "test" | "live" } = {}): Router {
+  const testMode = o.mode === "test";
   const r = express.Router();
   r.use(express.json({ limit: "16kb" }));
   // Cobro de los cargos aprobados (I-4): enlace de pago de Stripe o pago externo registrado
@@ -112,14 +114,14 @@ export function createInvoicingRouter(svc: InvoicingService, issuer: FiscalParty
   r.get("/invoices/:id/document", requireScope("billing:read"), wrap(async (req, res) => {
     const inv = await svc.must(id.parse(req.params.id));
     res.type("html").setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");
-    res.send(invoiceHtml(inv, issuer));
+    res.send(invoiceHtml(inv, issuer, { testMode }));
   }));
   // PDF corporativo: factura expedida o, si es un borrador, proforma («PROFORMA — SIN VALIDEZ FISCAL»)
   r.get("/invoices/:id/pdf", requireScope("billing:read"), wrap(async (req, res) => {
     const inv = await svc.must(id.parse(req.params.id));
     const proforma = inv.status === "draft";
     const original = await rectifiedOf(inv, (x) => svc.must(x));
-    const pdf = await renderInvoicePdf(inv, issuer, { proforma, logoPng: await fetchBrandLogo().catch(() => null), original });
+    const pdf = await renderInvoicePdf(inv, issuer, { proforma, logoPng: await fetchBrandLogo().catch(() => null), original, testMode });
     res.type("application/pdf").setHeader("Content-Disposition", `inline; filename="${documentName(inv, proforma)}"`);
     res.send(Buffer.from(pdf));
   }));

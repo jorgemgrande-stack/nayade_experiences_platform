@@ -11,6 +11,7 @@ import { OWN_LEGAL_SETTING_KEYS, brandName, brandSetting, documentBrandColors, f
 import { getSystemSettingSync } from "./config";
 import { groupTaxBreakdown, totalTaxAmount, type TaxBreakdownLine } from "./taxUtils";
 import { legacyDb, legacyPool } from "./_core/legacyDb";
+import { TEST_DOCUMENT_LEGEND, TEST_DOCUMENT_NOTE, testBillingEnvironment } from "./documents/testDocument";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -43,6 +44,11 @@ export interface InvoiceHtmlParams {
   invoiceType?: "factura" | "abono" | null;
   creditNoteReason?: string | null;
   rectifies?: { invoiceNumber: string; issuedAt: Date | string; timeZone?: string } | null;
+  /**
+   * Documento de prueba (marca «DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL»). Sin indicarlo se decide solo: entorno de
+   * pruebas de la facturación o factura cobrada con la conexión de pruebas de Stripe Connect (ver `isTestDocument`).
+   */
+  testDocument?: boolean;
 }
 
 /** Migración que fija el cambio de fuente de los datos fiscales (su fecha de aplicación en cada empresa). */
@@ -307,6 +313,30 @@ async function loadInvoiceDocumentMeta(invoiceNumber: string): Promise<InvoiceDo
   }
 }
 
+/**
+ * ¿Se cobró esta factura con la conexión de PRUEBAS de Stripe Connect? Entonces es un documento de prueba también en
+ * production. Sin la tabla de cobros (instalación sin Stripe Connect) o sin poder leerla, no.
+ */
+async function paidByTestCheckout(invoiceNumber: string): Promise<boolean> {
+  try {
+    const [rows] = await _pool.query<any[]>(
+      `SELECT 1 AS hit FROM invoices i JOIN payment_checkouts c ON c.quote_id = i.quoteId
+        WHERE i.invoiceNumber = ? AND c.mode = 'test' AND c.status = 'paid' LIMIT 1`,
+      [invoiceNumber]
+    );
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Documento de prueba: lo indicado al pintar, el entorno de pruebas o un cobro con la conexión de pruebas. */
+export async function isTestDocument(p: Pick<InvoiceHtmlParams, "invoiceNumber" | "testDocument">): Promise<boolean> {
+  if (p.testDocument !== undefined) return p.testDocument;
+  if (testBillingEnvironment()) return true;
+  return paidByTestCheckout(p.invoiceNumber);
+}
+
 function escapeHtml(v: unknown): string {
   return String(v ?? "")
     .replace(/&/g, "&amp;")
@@ -350,6 +380,8 @@ interface InvoiceLook {
   footerNote: string;
   /** Zona de la fecha de emisión; sin ella, la del servidor (documentos anteriores, sin cambios). */
   dateTimeZone?: string;
+  /** Documento de prueba: banda bajo la cabecera, marca de agua y nota al pie. En modo real, nada. */
+  testDocument: boolean;
 }
 
 const LEGACY_COLORS = { primary: "#1a3a6b", accent: "#f97316" };
@@ -392,8 +424,15 @@ function legacyLook(baseline: IssuerBaseline | null): InvoiceLook {
       websiteUrl: getSystemSettingSync("brand_website_url", "") || (multi ? escapeHtml(tenantPublicUrl() ?? "") : ""),
     };
   }
-  return { brand, escapeBrand: false, ...LEGACY_COLORS, docLabel: "Factura", money: legacyMoney, minusMoney: legacyMinusMoney, extraCss: "", afterParties: "", footerNote: "" };
+  return { brand, escapeBrand: false, ...LEGACY_COLORS, docLabel: "Factura", money: legacyMoney, minusMoney: legacyMinusMoney, extraCss: "", afterParties: "", footerNote: "", testDocument: false };
 }
+
+/** Marca de los documentos de prueba (banda, marca de agua en cada página impresa y nota al pie). */
+const TEST_DOCUMENT_CSS = `  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .test-band { background: #b91c1c; color: #fff; padding: 8px 40px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+  .test-watermark { position: fixed; top: 42%; left: 0; right: 0; text-align: center; font-size: 56px; font-weight: 900; letter-spacing: 6px; color: rgba(185, 28, 28, 0.16); transform: rotate(-28deg); white-space: nowrap; pointer-events: none; z-index: 0; }
+  .test-note { margin-top: 6px; font-size: 10.5px; font-weight: 700; color: #b91c1c; }
+`;
 
 /** Mención legal de la rectificativa por diferencias (art. 15 del Reglamento de facturación, RD 1619/2012). */
 export const RECTIFICATIVE_LEGAL_NOTE =
@@ -438,6 +477,8 @@ export async function buildInvoiceHtml(rawInvoice: InvoiceHtmlParams): Promise<s
   const meta = needMeta ? await loadInvoiceDocumentMeta(rawInvoice.invoiceNumber) : null;
   const snapshot = parseIssuerSnapshot(rawInvoice.issuerSnapshot !== undefined ? rawInvoice.issuerSnapshot : meta?.issuerSnapshot);
   const rawSnapshot = rawInvoice.issuerSnapshot !== undefined ? rawInvoice.issuerSnapshot : meta?.issuerSnapshot;
+  // La marca de prueba se decide igual para todas las presentaciones; en modo real no cambia nada
+  const testDocument = await isTestDocument(rawInvoice);
   let issuer: LegalCompany;
   let docBrand: DocumentBrand;
   if (snapshot) {
@@ -447,7 +488,7 @@ export async function buildInvoiceHtml(rawInvoice: InvoiceHtmlParams): Promise<s
     // Sin copia: decide la fecha de emisión guardada; la fuente de antes recibe la fecha de siempre
     const baseline = await readIssuerBaseline();
     if (!issuedAfterBaseline(meta?.issuedAt ?? rawInvoice.issuedAt, baseline)) {
-      return renderInvoiceHtml(rawInvoice, await legacyLegalCompany(rawInvoice.issuedAt, baseline), legacyLook(baseline));
+      return renderInvoiceHtml(rawInvoice, await legacyLegalCompany(rawInvoice.issuedAt, baseline), { ...legacyLook(baseline), testDocument });
     }
     // Emitida después de la 0020 por un camino que no guardó la copia: los datos en vigor
     issuer = await currentLegalCompany();
@@ -458,7 +499,7 @@ export async function buildInvoiceHtml(rawInvoice: InvoiceHtmlParams): Promise<s
   // los demás conservan su formato
   const issuingNow = meta?.stored === false;
   const dateTimeZone = snapshot ? parseSnapshotTimeZone(rawSnapshot) : issuingNow ? DOCUMENT_TIME_ZONE : undefined;
-  const base: InvoiceLook = { ...legacyLook(null), brand: docBrand, escapeBrand: true, ...colors, extraCss: NARROW_CSS, ...(snapshot || issuingNow ? newMoneyLook : {}), dateTimeZone };
+  const base: InvoiceLook = { ...legacyLook(null), brand: docBrand, escapeBrand: true, ...colors, extraCss: NARROW_CSS, ...(snapshot || issuingNow ? newMoneyLook : {}), dateTimeZone, testDocument };
   const { primary, accent } = colors;
 
   const isCredit = (rawInvoice.invoiceType !== undefined ? rawInvoice.invoiceType : meta?.invoiceType) === "abono";
@@ -528,6 +569,8 @@ function renderInvoiceHtml(rawInvoice: InvoiceHtmlParams, rawLegal: LegalCompany
   }
 
   const issuedDate = dateEs(invoice.issuedAt, look.dateTimeZone);
+  const test = look.testDocument;
+  const testLegend = escapeHtml(TEST_DOCUMENT_LEGEND);
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -564,10 +607,10 @@ function renderInvoiceHtml(rawInvoice: InvoiceHtmlParams, rawLegal: LegalCompany
   .totals .total-row { background: ${look.primary}; color: #fff; }
   .totals .total-row td { padding: 11px 14px; font-size: 15px; font-weight: 700; border-bottom: none; }
   .footer { padding: 16px 40px; border-top: 2px solid ${look.primary}; text-align: center; color: #9ca3af; font-size: 11px; line-height: 1.8; }
-${look.extraCss}</style>
+${look.extraCss}${test ? TEST_DOCUMENT_CSS : ""}</style>
 </head>
 <body>
-  <div class="doc-header">
+${test ? `  <div class="test-watermark" aria-hidden="true">${testLegend}</div>\n` : ""}  <div class="doc-header">
     <div class="logo-block">
       ${look.brand.logoUrl ? `<img src="${e(look.brand.logoUrl)}" alt="${e(look.brand.shortName)}" />` : ""}
       <div class="brand-text">
@@ -585,7 +628,7 @@ ${look.extraCss}</style>
     <span class="doc-label">${look.docLabel}</span>
     <span class="doc-ref">${invoice.invoiceNumber} &nbsp;&middot;&nbsp; ${issuedDate}</span>
   </div>
-
+${test ? `  <div class="test-band">${testLegend}</div>\n` : ""}
   <div class="body-content">
   <div class="parties">
     <div class="party">
@@ -637,7 +680,8 @@ ${look.afterParties}
   </div>
   <div class="footer">
     <p>Gracias por confiar en ${escapeHtml(look.brand.name)}${websiteUrl ? " &middot; " + websiteUrl : ""}</p>
-    <p>Documento emitido por <strong>${legal.name}</strong> &mdash; CIF: ${legal.cif} &mdash; ${legalAddressFull}</p>${look.footerNote}
+    <p>Documento emitido por <strong>${legal.name}</strong> &mdash; CIF: ${legal.cif} &mdash; ${legalAddressFull}</p>${look.footerNote}${test ? `
+    <p class="test-note">${testLegend}. ${escapeHtml(TEST_DOCUMENT_NOTE)}</p>` : ""}
   </div>
 </body>
 </html>`;
