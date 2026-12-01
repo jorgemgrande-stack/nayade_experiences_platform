@@ -5,7 +5,7 @@
  *  - huella encadenada con la anterior expedida de la serie.
  */
 import type mysql from "mysql2/promise";
-import { InvoicingError, type FiscalParty, type Invoice, type InvoiceFiscalDetail, type InvoiceLine, type NewInvoice, type PaymentStatus } from "./types";
+import { InvoicingError, type FiscalParty, type Invoice, type InvoiceFiscalDetail, type InvoiceKind, type InvoiceLine, type InvoiceStatus, type NewInvoice, type PaymentStatus } from "./types";
 import { invoiceHash, invoiceNumber } from "./rules";
 
 export interface IssueInput {
@@ -20,7 +20,20 @@ export interface IssueInput {
   fiscal?: InvoiceFiscalDetail | null;
 }
 
+/** Suma de base (sin IVA) y número de facturas de una empresa por moneda, tipo, estado y estado de cobro. */
+export interface CompanyInvoiceTotal {
+  companyId: number;
+  currency: string;
+  kind: InvoiceKind;
+  status: InvoiceStatus;
+  paymentStatus: PaymentStatus;
+  count: number;
+  baseCents: number;
+}
+
 export interface InvoicingStore {
+  /** Totales agregados de varias empresas (una sola consulta, sin tope de filas ni cargar las facturas). */
+  totalsByCompany(companyIds: number[]): Promise<CompanyInvoiceTotal[]>;
   /** Crea el borrador del hecho o devuelve el que ya existe (`created: false`). */
   insertDraft(n: NewInvoice): Promise<{ invoice: Invoice; created: boolean }>;
   get(id: number): Promise<Invoice | null>;
@@ -39,6 +52,16 @@ export interface InvoicingStore {
 const yearOf = (date: string) => Number(date.slice(0, 4));
 
 export class MemoryInvoicingStore implements InvoicingStore {
+  async totalsByCompany(companyIds: number[]) {
+    const out = new Map<string, CompanyInvoiceTotal>();
+    for (const r of this.rows) {
+      if (!companyIds.includes(r.companyId)) continue;
+      const key = [r.companyId, r.currency, r.kind, r.status, r.paymentStatus].join("|");
+      const t = out.get(key) ?? { companyId: r.companyId, currency: r.currency, kind: r.kind, status: r.status, paymentStatus: r.paymentStatus, count: 0, baseCents: 0 };
+      out.set(key, { ...t, count: t.count + 1, baseCents: t.baseCents + r.baseCents });
+    }
+    return Array.from(out.values());
+  }
   rows: Invoice[] = [];
   series = new Map<string, { next: number; lastHash: string | null }>();
   private seq = 0;
@@ -180,6 +203,14 @@ export class MysqlInvoicingStore implements InvoicingStore {
   }
   async bySource(sourceKey: string) {
     return (await this.many("source_key = ?", [sourceKey], 1))[0] ?? null;
+  }
+  async totalsByCompany(companyIds: number[]): Promise<CompanyInvoiceTotal[]> {
+    if (!companyIds.length) return [];
+    const [rows] = await this.pool.query<Row[]>(
+      "SELECT company_id, currency, kind, status, payment_status, COUNT(*) AS n, SUM(base_cents) AS base FROM invoices WHERE livemode = ? AND company_id IN (?) GROUP BY company_id, currency, kind, status, payment_status",
+      [this.lm, companyIds],
+    );
+    return rows.map((r) => ({ companyId: Number(r.company_id), currency: String(r.currency), kind: r.kind as InvoiceKind, status: r.status as InvoiceStatus, paymentStatus: r.payment_status as PaymentStatus, count: Number(r.n), baseCents: Number(r.base) }));
   }
   async list(f: { companyId?: number; status?: string; billingRef?: string; limit?: number } = {}) {
     const w: string[] = [];
