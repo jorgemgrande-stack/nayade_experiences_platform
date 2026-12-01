@@ -79,6 +79,9 @@ const createBody = z
     companyId: z.number().int().positive(),
     ...termsBody,
     draft: z.boolean().optional(),
+    /** Empresa con plataforma: confirmación expresa de que el servicio no duplica el plan, con su motivo. */
+    confirmNoDuplicatePlan: z.boolean().optional(),
+    confirmReason: z.string().max(300).nullable().optional(),
     /** SOLO sandbox: fecha simulada inicial del reloj de prueba de Stripe (ms). */
     testClock: z.object({ frozenTime: z.number().int() }).strict().optional(),
   })

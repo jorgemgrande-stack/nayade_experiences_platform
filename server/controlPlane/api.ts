@@ -133,7 +133,7 @@ import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
 import type { ExternalEvent } from "../external/types";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
-import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY } from "../revenue/companyEconomics";
+import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY, RISK_DAYS } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
 import { AtRiskError, AtRiskService, type AtRiskDeps } from "../revenue/atRisk";
 import { Metrics } from "../_core/metering";
@@ -213,7 +213,7 @@ import { createOrdersRouter, paymentsWebhookHandler } from "../orchestrator/api"
 import { subscriptionBilling } from "../orchestrator/subscriptionBilling";
 import { LINKED_STATES } from "../commercialTerms/billingStore";
 import { createBillingNotifier } from "../commercialTerms/billingNotices";
-import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState } from "../commercialState";
+import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState, trialEndFromGrants } from "../commercialState";
 import { buildRelationshipExport, RelationshipNotFoundError } from "./relationshipExport";
 import { CalendarUnavailableError } from "./madridCalendar";
 import { createContractActivation } from "../crm/activation";
@@ -898,6 +898,24 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }),
   );
 
+  /**
+   * ¿La prueba sigue en plazo? Exige una fecha de fin conocida (licencias de prueba o módulos con caducidad) y futura, y que
+   * sus licencias no estén detenidas ni sean ya de pago. Sin datos o si la lectura falla, no (falla cerrado).
+   */
+  const trialNotExpired = async (tenantId: string): Promise<boolean> => {
+    try {
+      const now = Date.now();
+      const grants = d.capabilities ? await d.capabilities.list(tenantId) : [];
+      if (resolveCommercialState({ multi: true, tenantId, status: "trial", grants, now }).phase !== "trial") return false;
+      const ends = (await d.entitlements.listEntitlements(tenantId)).flatMap((e) => (e.status === "active" && e.validUntil ? [e.validUntil.getTime()] : []));
+      const fromGrants = trialEndFromGrants(grants);
+      if (fromGrants !== null) ends.push(fromGrants);
+      return ends.length > 0 && Math.min(...ends) > now;
+    } catch {
+      return false;
+    }
+  };
+
   router.post(
     "/tenants/:id/status",
     requireScope("tenants:write"),
@@ -913,7 +931,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (["suspended", "archived", "deleting", "deleted"].includes(body.status) && (body.reason ?? "").length < 5) {
         return void res.status(400).json({ error: "reason_required", message: "Indica el motivo (al menos 5 caracteres) para suspender, archivar o borrar una empresa" });
       }
-      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason }) });
+      const trialStillValid = body.status === "trial" && (await trialNotExpired(id));
+      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason, trialStillValid }) });
     }),
   );
 
@@ -1762,8 +1781,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         generatedAt: Date.now(),
         currency: ECONOMICS_CURRENCY,
         invoicingMode: d.invoicing ? (mode === "live" ? "live" : "test") : null,
-        basis: { contracted: "pactado en contratos firmados o activos", billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)" },
-        companies: buildCompanyEconomics({ companyIds, contracts, totals }),
+        basis: {
+          contracted: "pactado en contratos firmados o activos",
+          billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)",
+          renewalRisk: `contrato vigente que renueva o vence en ${RISK_DAYS} días o menos sin renovación automática, o con cobros fallidos`,
+        },
+        companies: buildCompanyEconomics({ companyIds, contracts, totals, now: Date.now() }),
       });
     }),
   );
@@ -2302,7 +2325,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         subscriptions: { get: (id) => d.subscriptions!.store.get(id), linkTenant: (id, input, actor) => svc.linkTenant(id, input, actor) },
         terms: d.subscriptions.terms,
         crmStore: d.crm.store as unknown as PlatformActivationDeps["crmStore"],
-        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }),
+        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }),
         afterChange: async (sid, actor) => termsLicences?.afterChange(sid, actor),
         // Primer cobro verificado: contratación vinculada en Stripe con una factura pagada (nunca por la sola aceptación)
         paymentVerified: async (sid) => {
@@ -2557,7 +2580,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         crmStore: crmD.store,
         solution: solutionFromWebStore(d.web.store),
         // Alta de la plataforma SIN bienvenida: la disponibilidad se comunica después, cuando el equipo lo decide
-        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" } }) : null,
+        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" }, stripeCustomers: () => d.stripe?.store }) : null,
         starter: subscriptionStarter({ subscriptions: svc, licensing: licensingForImplementation, catalog: catalogFromWebStore(d.web.store) }),
         notify: d.mail?.platform ? d.mail.platform.implementationNotifier() : null,
         reissueInvite: provisioningForImplementation ? (tenantId) => provisioningForImplementation.reissueAdminInvite(tenantId) : null,
@@ -2638,7 +2661,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
         licensing,
         capabilities: d.capabilities,
-        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }) : undefined,
+        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }) : undefined,
         notify: withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet),
         trials: d.trials ? new TrialService({ store: d.trials.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now, limits: d.trials.limits, blockedDomains: d.trials.blockedDomains }) : undefined,
         payments: d.orders.payments ?? null,

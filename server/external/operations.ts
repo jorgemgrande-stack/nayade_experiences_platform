@@ -21,6 +21,7 @@ import { dayOfPaidAt, type ChargePayment, type ChargePaymentService, type Transf
 import type { Invoice } from "../invoicing/types";
 import { taxOf } from "../invoicing/rules";
 import { adjustmentCents, adjustmentProblem, adjustmentText, cleanAdjustment, type Adjustment } from "./cadence";
+import { NO_DUPLICATE_PLAN_EVENT, requireNoDuplicatePlan, type NoDuplicatePlanConfirmation } from "./duplicatePlan";
 import { ExternalError } from "./types";
 
 export type OpKind = "one_off" | "infrastructure";
@@ -426,15 +427,17 @@ export class ExternalOperationsService {
     return out;
   }
 
-  async create(input: OperationInput & { companyId: number; kind: OpKind }, actor: string, opts: { canAuthorize?: boolean } = {}) {
+  async create(input: OperationInput & NoDuplicatePlanConfirmation & { companyId: number; kind: OpKind }, actor: string, opts: { canAuthorize?: boolean } = {}) {
     if (input.kind !== "one_off" && input.kind !== "infrastructure") throw new ExternalError("invalid_input", "Modalidad no válida");
     const company = await this.d.company(input.companyId);
     if (!company) throw new ExternalError("not_found", "Empresa no encontrada");
-    if (company.tenantId) throw new ExternalError("invalid_state", "La empresa ya es cliente de Elephant Core: sus servicios se contratan desde Contrataciones");
+    // Empresa con plataforma: solo con confirmación expresa de que no duplica el plan (sin ella, 409)
+    const confirmed = requireNoDuplicatePlan(company, input);
     const f = this.fields(input.kind, input, actor, opts.canAuthorize === true);
     const now = this.now();
     const o = await this.d.store.insert({ companyId: company.id, kind: input.kind, status: "draft", ...f, createdBy: actor, createdAt: now });
-    await this.event(o, "created", null, { kind: o.kind, lines: o.lines.length, taxRateBp: o.taxRateBp }, actor);
+    await this.event(o, "created", null, { kind: o.kind, lines: o.lines.length, taxRateBp: o.taxRateBp, ...(confirmed ? { tenantId: confirmed.tenantId, noDuplicatePlanConfirmed: true } : {}) }, actor);
+    if (confirmed) await this.event(o, NO_DUPLICATE_PLAN_EVENT, null, { tenantId: confirmed.tenantId, reason: confirmed.reason }, actor);
     if (o.adjustment) await this.event(o, "adjustment_authorized", `v${o.version}`, { ...o.adjustment }, actor);
     if (o.kind === "one_off") await this.preparePeriod(o, "unico", null, actor);
     return this.view(o);

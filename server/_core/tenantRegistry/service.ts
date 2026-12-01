@@ -19,7 +19,7 @@ import {
 import { decryptDsn, encryptDsn, reencryptDsn, type Keyring } from "./crypto";
 import { normalizeHost } from "./host";
 import { assertPlatformSubdomain } from "./platformDomains";
-import { assertTransition, requiresOperator } from "./lifecycle";
+import { assertTransition, requiresOperator, suspensionInterruptedTrial } from "./lifecycle";
 import type { RegistryTx, TenantRegistryStore } from "./store";
 
 export interface Actor {
@@ -74,13 +74,20 @@ export class TenantRegistryService {
     tenantId: string,
     to: TenantStatus,
     actor: Actor,
-    opts: { reason?: string; expectedVersion?: number } = {},
+    opts: {
+      reason?: string;
+      expectedVersion?: number;
+      /** Quien llama ha comprobado que la prueba no ha vencido: permite reanudarla si la suspensión la interrumpió. */
+      trialStillValid?: boolean;
+    } = {},
   ): Promise<Tenant> {
     return this.store.transaction(async (tx) => {
       const t = await tx.getTenant(tenantId);
       if (!t) throw new RegistryError("not_found", `Tenant ${tenantId} no encontrado`);
       if (t.status === to) return t; // idempotente
-      assertTransition(t.status, to);
+      const resumesTrial =
+        t.status === "suspended" && to === "trial" && actor.type !== "system" && opts.trialStillValid === true && suspensionInterruptedTrial(await tx.listEvents(tenantId, 500));
+      if (!resumesTrial) assertTransition(t.status, to);
       if (requiresOperator(to) && actor.type !== "operator") {
         throw new RegistryError("forbidden", `El estado ${to} solo puede fijarlo un operador`);
       }
