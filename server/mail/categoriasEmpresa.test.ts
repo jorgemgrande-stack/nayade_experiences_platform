@@ -21,6 +21,7 @@ const SERVER = path.join(ROOT, "server");
 
 /** Llamadas sin `category:` permitidas, por fichero (número exacto) y por qué. */
 const SIN_CATEGORIA: Record<string, { n: number; motivo: string }> = {
+  "server/academy/coreAdapters.ts": { n: 1, motivo: "puerto de correo de Academy (sin usar todavía): reenvía con la categoría obligatoria de quien llama" },
   "server/accountSecurity/devices.ts": { n: 1, motivo: "defaultSend reenvía los parámetros; quien llama pone security_notice" },
   "server/accountSecurity/emailChange.ts": { n: 1, motivo: "defaultSend reenvía los parámetros; quien llama pone email_verification/security_notice" },
   "server/automations/actions.ts": { n: 1, motivo: "firma de la dependencia; runAction pone marketing u operational" },
