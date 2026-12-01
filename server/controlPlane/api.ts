@@ -243,6 +243,7 @@ import type { IntegrationHealth } from "../_core/credentials/health";
 import type { ModulesTechnicalReport } from "../_core/modules/technical";
 import { moduleLayers } from "./tenantModulesTechnical";
 import { CostModelConflict, activeCostModel, type CostModelStore } from "../_core/erm/costModelStore";
+import { SHARED_COST_MAX_LINES, SharedCostMonthExists, allocateSharedMonth, breakdown as breakdownOf, sha256 as sha256Text, validateSharedCosts, type SharedCostStore } from "../_core/erm/sharedCosts";
 import { costModelInputSchema } from "../_core/erm/costs";
 import { OVERAGE_POLICY, WATCHED, collectorStatus, dailyUsage, detectAnomalies, exportDailyCsv, lastFullMadridDay } from "../_core/erm/insights";
 import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./tenantIntegrations";
@@ -268,6 +269,8 @@ export interface ControlPlaneDeps {
   costModel?: { model: CostModel; error: string | null };
   /** Tarifas editables desde Admin (registro 0014); sin ella, solo las del entorno o la estimación. */
   costModelStore?: CostModelStore;
+  /** Meses de costes compartidos cargados y validados (registro 0019); sin él, las rutas de carga responden 501. */
+  sharedCostStore?: SharedCostStore;
   /** Sonda de agregados de la base de cada empresa (tamaño y usuarios); por defecto, con su DSN del registro. */
   tenantDbProbe?: TenantDbProbe;
   /** Cuotas por defecto de plataforma (ERM_DEFAULT_QUOTAS); por defecto, las del ERM. */
@@ -1747,6 +1750,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       measurement: d.usage ? "configurada" : "no configurada (ERM_DATABASE_URL): sin costes",
       model: { source: model.source, origin, sharedMonthlyCents: model.sharedMonthlyCents, sharedPeriodCents: costs?.sharedPeriodCents ?? 0 },
       basis: { billed: "facturado (solo entorno live)", measured: "consumo medido × tarifa", estimated: "parte estimada del coste fijo compartido" },
+      // Nota para Rentabilidad: último mes de costes compartidos cargado con facturas y su diferencia con el coste
+      // fijo configurado en las tarifas. `null` sin la migración 0019 o sin ningún mes cargado
+      sharedCostMonth: await sharedCostNote(model.sharedMonthlyCents),
+
       ...r,
       // Con una empresa concreta, los clientes externos no se listan
       tenants: only ? r.tenants.filter((t) => t.tenantId === only) : r.tenants,
@@ -1840,6 +1847,94 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         res.json({ version: saved.version, updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });
       } catch (e) {
         if (e instanceof CostModelConflict) return void res.status(409).json({ error: "conflict", message: e.message, currentVersion: e.current });
+        throw e;
+      }
+    }),
+  );
+  // Costes compartidos de un mes cerrado: carga desde CSV (validada), lectura con desglose y reparto por peticiones.
+  // Solo lectura económica interna (como /resources/costs): billing:read + margins:read; la carga, billing:write.
+  // Las lecturas admiten además el perfil del CRM (crm:read) sin abrir los costes al perfil comercial (sin margins:read).
+  const sharedCostNote = async (modelSharedMonthlyCents: number) => {
+    if (!d.sharedCostStore) return null;
+    const last = (await d.sharedCostStore.list())[0];
+    if (!last) return null;
+    return { period: last.period, totalCents: last.totalCents, lineCount: last.lineCount, loadedAt: last.loadedAt, modelSharedMonthlyCents, deltaCents: modelSharedMonthlyCents - last.totalCents };
+  };
+  const monthPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+  const sharedCostBody = z
+    .object({
+      csv: z.string().min(1).max(200_000),
+      fileName: z.string().trim().min(1).max(200).optional(),
+      expectedTotalCents: z.number().int().min(-100_000_000).max(100_000_000).optional(),
+      note: z.string().trim().max(300).optional(),
+    })
+    .strict();
+  router.post(
+    "/resources/shared-costs/validate",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const b = sharedCostBody.extend({ period: monthPeriodSchema.optional() }).parse(req.body ?? {});
+      const v = validateSharedCosts(b.csv, { period: b.period, totalCents: b.expectedTotalCents });
+      res.status(v.ok ? 200 : 422).json({ ...v, lines: undefined, fileSha256: sha256Text(b.csv), maxLines: SHARED_COST_MAX_LINES, persisted: false });
+    }),
+  );
+  router.get(
+    "/resources/shared-costs/months",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (_req, res) => {
+      if (!d.sharedCostStore) return void res.json({ available: false, reason: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro", months: [] });
+      const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
+      res.json({ available: true, currency: "EUR", model: { sharedMonthlyCents: model.sharedMonthlyCents, sharedBasis: model.sharedBasis, sharedEvidence: model.sharedEvidence ?? null }, months: await d.sharedCostStore.list() });
+    }),
+  );
+  router.get(
+    "/resources/shared-costs/months/:period",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const period = monthPeriodSchema.parse(req.params.period);
+      if (!d.sharedCostStore) return void res.json({ available: false, reason: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
+      const m = await d.sharedCostStore.get(period);
+      if (!m) throw new RegistryError("not_found", `No hay costes compartidos cargados para ${period}`);
+      const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
+      const all = (await d.reader.listTenants()).filter((t) => t.status !== "deleted");
+      const name = new Map(all.map((t) => [t.id, t] as const));
+      const allocation = await allocateSharedMonth(d.usage, { period, totalCents: m.month.totalCents, basis: model.sharedBasis, tenantIds: all.map((t) => t.id) });
+      const { byProvider, byConcept } = breakdownOf(m.lines);
+      res.json({
+        available: true,
+        generatedAt: Date.now(),
+        month: m.month,
+        lines: m.lines,
+        byProvider,
+        byConcept,
+        model: { sharedMonthlyCents: model.sharedMonthlyCents, sharedBasis: model.sharedBasis, deltaCents: model.sharedMonthlyCents - m.month.totalCents },
+        allocation: {
+          ...allocation,
+          tenants: allocation.tenants.map((t) => ({ ...t, displayName: name.get(t.tenantId)?.displayName ?? t.tenantId, status: name.get(t.tenantId)?.status ?? null })),
+        },
+        basis: { lines: "facturas del proveedor, importe sin IVA", allocation: allocation.available ? `proporcional al consumo medido de «${model.sharedBasis}» en el mes natural` : "No disponible" },
+      });
+    }),
+  );
+  router.put(
+    "/resources/shared-costs/months/:period",
+    requireScope("billing:write"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const period = monthPeriodSchema.parse(req.params.period);
+      if (!d.sharedCostStore) return void res.status(501).json({ error: "not_available", message: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
+      const b = sharedCostBody.extend({ replace: z.boolean().default(false), reason: z.string().trim().min(5).max(300) }).parse(req.body ?? {});
+      const v = validateSharedCosts(b.csv, { period, totalCents: b.expectedTotalCents });
+      if (!v.ok || v.period === null) return void res.status(422).json({ error: "invalid_file", message: "El fichero no supera la validación; no se ha cargado nada", ...v, lines: undefined, persisted: false });
+      const a = getAuth(req)!.actor;
+      try {
+        const saved = await d.sharedCostStore.save({ ...v, period: v.period }, { fileName: b.fileName ?? null, fileSha256: sha256Text(b.csv), note: b.note ? `${b.note} · ${b.reason}` : b.reason, actor: `${a.type}:${a.id}`, now: Date.now(), replace: b.replace });
+        res.status(saved.status === "created" ? 201 : 200).json({ status: saved.status, month: saved.month, warnings: v.warnings, byProvider: v.byProvider, byConcept: v.byConcept, persisted: saved.status !== "unchanged" });
+      } catch (e) {
+        if (e instanceof SharedCostMonthExists) return void res.status(409).json({ error: "conflict", message: e.message, period: e.period, currentVersion: e.version });
         throw e;
       }
     }),
