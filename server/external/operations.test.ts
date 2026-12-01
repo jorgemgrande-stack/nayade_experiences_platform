@@ -134,6 +134,24 @@ describe("cobro único", () => {
     await expect(t.svc.create({ ...ONE_OFF, lines: [INFRA_LINES[1]] }, "operator:ana")).rejects.toMatchObject({ code: "invalid_input" });
   });
 
+  it("empresa con plataforma: solo con confirmación expresa de que no duplica el plan, y queda en el historial", async () => {
+    const t = setup();
+    // Sin confirmación (o con false) sigue siendo invalid_state (409 en HTTP)
+    await expect(t.svc.create({ ...ONE_OFF, companyId: 8, confirmNoDuplicatePlan: false, confirmReason: "Motivo suficiente" }, "operator:ana")).rejects.toMatchObject({ code: "invalid_state" });
+    // Confirmación sin motivo (o demasiado corto): entrada no válida
+    await expect(t.svc.create({ ...ONE_OFF, companyId: 8, confirmNoDuplicatePlan: true }, "operator:ana")).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(t.svc.create({ ...ONE_OFF, companyId: 8, confirmNoDuplicatePlan: true, confirmReason: "ok" }, "operator:ana")).rejects.toMatchObject({ code: "invalid_input" });
+    // Con confirmación y motivo: se crea y el historial registra quién confirmó y por qué
+    const r = await t.svc.create({ ...ONE_OFF, companyId: 8, confirmNoDuplicatePlan: true, confirmReason: "Migración de datos puntual, fuera del plan Essential" }, "operator:ana");
+    expect(r.operation.companyId).toBe(8);
+    const ev = await t.store.events(r.operation.id);
+    expect(ev.find((e) => e.kind === "created")?.detail).toMatchObject({ tenantId: "t-core", noDuplicatePlanConfirmed: true });
+    expect(ev.find((e) => e.kind === "no_duplicate_plan_confirmed")).toMatchObject({ actor: "operator:ana", detail: { tenantId: "t-core", reason: "Migración de datos puntual, fuera del plan Essential" } });
+    // La empresa sin plataforma no necesita confirmar nada ni deja ese rastro
+    const plain = await t.svc.create(ONE_OFF, "operator:ana");
+    expect((await t.store.events(plain.operation.id)).some((e) => e.kind === "no_duplicate_plan_confirmed")).toBe(false);
+  });
+
   it("cancelar: el borrador sí; lo emitido no (rectificativa)", async () => {
     const t = setup();
     const a = await t.svc.create(ONE_OFF, "operator:ana");

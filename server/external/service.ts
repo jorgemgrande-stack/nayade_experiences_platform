@@ -28,6 +28,7 @@ import { billingTerms, eur, renderContract, sha256, taxCents } from "./document"
 import { contractView } from "./presentation";
 import { chargeInstant, graceEnd, localDate, periodLabel } from "./schedule";
 import { adjustmentCents, adjustmentProblem, cadence, cleanAdjustment, endOfTerm, isMonthly, recurrenceOf, type Adjustment, type IntervalChoice } from "./cadence";
+import { NO_DUPLICATE_PLAN_EVENT, requireNoDuplicatePlan, type NoDuplicatePlanConfirmation } from "./duplicatePlan";
 import type { ExternalStore } from "./store";
 import { ExternalError, type ContractAcceptance, type ExternalStatus, type ExternalSubscription } from "./types";
 
@@ -139,7 +140,7 @@ export interface ScheduledMail {
   period?: string;
 }
 
-export interface CreateExternalInput {
+export interface CreateExternalInput extends NoDuplicatePlanConfirmation {
   companyId: number;
   service: { key: string; name: string };
   amountCents: number;
@@ -278,8 +279,9 @@ export class ExternalService {
   async create(input: CreateExternalInput, actor: string, opts: { canAuthorize?: boolean } = {}): Promise<ExternalSubscription> {
     const company = await this.d.crmStore.get("companies", input.companyId);
     if (!company) throw new ExternalError("not_found", "Empresa no encontrada");
-    // Un cliente de la plataforma Elephant no se factura como externo (lo haría dos veces)
-    if (company.tenantId) throw new ExternalError("invalid_state", "La empresa ya es cliente de Elephant Core: sus servicios se contratan desde Contrataciones");
+    // Un cliente de la plataforma Elephant no se factura como externo (lo haría dos veces), salvo confirmación expresa
+    // del operador de que el servicio no duplica el plan (decisión de Dirección 01/12; sin ella sigue siendo 409)
+    const confirmed = requireNoDuplicatePlan(company, input);
     const terms = this.terms(input, actor, opts.canAuthorize === true);
     // Sin duplicados: una contratación viva por empresa y servicio
     const dup = (await this.d.store.list({ companyId: company.id })).find((x) => x.serviceKey === input.service.key && LIVE_STATES.includes(x.status));
@@ -314,7 +316,11 @@ export class ExternalService {
       createdBy: actor,
       createdAt: now,
     });
-    await this.d.store.event({ externalId: x.id, kind: "created", ref: null, detail: { contractId: contract.id, amountCents: x.amountCents, taxRateBp: x.taxRateBp, firstChargeAt: x.firstChargeAt, ...this.extraDetail(x), ...(input.draft ? { draft: true } : {}) }, actor, at: now });
+    await this.d.store.event({ externalId: x.id, kind: "created", ref: null, detail: { contractId: contract.id, amountCents: x.amountCents, taxRateBp: x.taxRateBp, firstChargeAt: x.firstChargeAt, ...this.extraDetail(x), ...(input.draft ? { draft: true } : {}), ...(confirmed ? { tenantId: confirmed.tenantId, noDuplicatePlanConfirmed: true } : {}) }, actor, at: now });
+    if (confirmed) {
+      await this.d.store.event({ externalId: x.id, kind: NO_DUPLICATE_PLAN_EVENT, ref: null, detail: { tenantId: confirmed.tenantId, reason: confirmed.reason }, actor, at: now });
+      await this.d.crm.log("company", company.id, "note", `Servicio externo ${x.serviceName} (#${x.id}) contratado sobre una empresa con plataforma «${confirmed.tenantId}». El operador confirma que no duplica el plan ni los módulos contratados: ${confirmed.reason}`, actor);
+    }
     if (x.adjustment) await this.d.store.event({ externalId: x.id, kind: "adjustment_authorized", ref: `v${contract.version}`, detail: { ...x.adjustment, baseAmountCents: x.baseAmountCents, amountCents: x.amountCents }, actor, at: now });
     const c = cadence(x);
     await this.d.crm.log("contract", contract.id, "note", `Servicio externo ${x.serviceName}: ${x.amountCents / 100} ${x.currency} + IVA ${x.taxRateBp / 100} %, cobro ${c.adj} el día ${x.billingDay}. Sin aprovisionamiento en Elephant Core`, actor);
