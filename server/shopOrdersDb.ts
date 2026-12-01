@@ -128,10 +128,9 @@ export async function finalizePaidShopOrder(merchantOrder: string, paymentMethod
   const clientId = await linkClient(rows, billing);
   // LMS: con el pago confirmado, las reglas de catálogo matriculan en lo contratado. Idempotente y nunca lanza: se ejecuta
   // también en las pasadas de recuperación (reintento del cobro, aviso repetido), así un fallo parcial se repara solo.
-  // Con la licencia exigida (LEARNING_LICENSE_ENFORCED) y sin licencia `learning`, no se concede; el barrido lo recupera al volver la licencia
-  if (await (await import("./learningLicense")).learningLicensed()) await (await import("./learningFlow")).grantLearningFromOrder(merchantOrder);
-  // Ampliaciones de acceso por módulo compradas desde el aula (idempotente y sin lanzar)
-  await (await import("./learningExtensions")).applyExtensionsForOrder(merchantOrder);
+  // Con la licencia exigida (LEARNING_LICENSE_ENFORCED) y sin licencia `learning`, no se concede; el barrido lo recupera al volver la licencia.
+  // Incluye las ampliaciones de acceso por módulo compradas desde el aula (idempotente y sin lanzar). Fachada: server/academy/events.ts
+  await (await import("./academy/events")).academyEvents.orderPaid(merchantOrder);
   // Sesiones recurrentes de compra permanente (MORNING IMPULSE): derecho de participación y aviso (idempotente y sin lanzar)
   await (await import("./recurringSessionsDb")).grantRecurringFromOrder(merchantOrder);
   const existing = rows.find((r) => r.invoiceId);
