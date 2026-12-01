@@ -89,6 +89,12 @@ export function listRegistryMigrations(dir: string): RegistryMigrationFile[] {
   return files;
 }
 
+/** Última versión del carril del registro (la que `migrateRegistry` deja como `target`/`current` al día). */
+export function latestRegistryVersion(dir: string): string {
+  const files = listRegistryMigrations(dir);
+  return files[files.length - 1].version;
+}
+
 const stripComments = (sql: string) => sql.replace(/^--.*$/gm, "");
 const normalizeStatement = (s: string) => s.replace(/\s+/g, " ").trim().replace(/;+$/, "").trim();
 

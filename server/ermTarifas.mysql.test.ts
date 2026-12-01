@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { migrateRegistry } from "./_core/tenantRegistry/migrate";
+import { latestRegistryVersion, migrateRegistry } from "./_core/tenantRegistry/migrate";
 import { CostModelConflict, MysqlCostModelStore } from "./_core/erm/costModelStore";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -24,7 +24,7 @@ describe.skipIf(!URL_)("tarifas editables con MySQL real (registro 0014)", () =>
     u.pathname = `/${DB}`;
     pool = mysql.createPool({ uri: u.toString(), connectionLimit: 5, multipleStatements: true });
     const r = await migrateRegistry(pool, path.resolve(__dirname, "../db/registry"), { dryRun: false });
-    expect(r).toMatchObject({ target: "0018", incomplete: [] });
+    expect(r).toMatchObject({ target: latestRegistryVersion(path.resolve(__dirname, "../db/registry")), incomplete: [] });
     store = new MysqlCostModelStore(pool);
   }, 120_000);
   afterAll(async () => {
