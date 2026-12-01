@@ -38,6 +38,35 @@ describe("servicios externos: reglas", () => {
   });
 });
 
+describe("servicios externos sobre una empresa con plataforma (decisión 01/12)", () => {
+  const INPUT = { service: { key: "skinet", name: "SkiNet" }, amountCents: 100_000, taxRateBp: 2100, firstChargeDate: "2026-11-01", conditions: "Condiciones del servicio de prueba suficientemente largas." };
+
+  it("sin confirmación expresa sigue rechazado; con confirmación y motivo se crea y queda registrado en el historial y en la empresa", async () => {
+    const crmStore = new MemoryCrmStore();
+    const crm = new CrmService({ store: crmStore, now: () => T });
+    const store = new MemoryExternalStore("test");
+    const svc = new ExternalService({ store, crm, crmStore, mode: "test", namespace: "beta", urls, now: () => T });
+    const c = await crm.createCompany({ name: "Mixta SL" }, "operator:test");
+    await crmStore.update("companies", c.id, { tenantId: "t-mixta" });
+    await expect(svc.create({ companyId: c.id, ...INPUT }, "operator:test")).rejects.toMatchObject({ code: "invalid_state", message: expect.stringMatching(/ya es cliente de Elephant Core/) });
+    await expect(svc.create({ companyId: c.id, ...INPUT, confirmReason: "Motivo suficiente sin la confirmación" }, "operator:test")).rejects.toMatchObject({ code: "invalid_state" });
+    await expect(svc.create({ companyId: c.id, ...INPUT, confirmNoDuplicatePlan: true, confirmReason: "   " }, "operator:test")).rejects.toMatchObject({ code: "invalid_input" });
+    expect(await store.list({ companyId: c.id })).toHaveLength(0);
+
+    const x = await svc.create({ companyId: c.id, ...INPUT, confirmNoDuplicatePlan: true, confirmReason: "Infraestructura externa gestionada; el plan Essential no la incluye" }, "operator:ana");
+    expect(x.companyId).toBe(c.id);
+    const ev = await store.events(x.id);
+    expect(ev.find((e) => e.kind === "created")?.detail).toMatchObject({ tenantId: "t-mixta", noDuplicatePlanConfirmed: true });
+    expect(ev.find((e) => e.kind === "no_duplicate_plan_confirmed")).toMatchObject({ actor: "operator:ana", detail: { tenantId: "t-mixta", reason: "Infraestructura externa gestionada; el plan Essential no la incluye" } });
+    const notes = (await crmStore.list("activities", { entityType: "company", entityId: c.id })).map((a) => a.summary);
+    expect(notes.some((s) => /no duplica el plan/.test(s) && /t-mixta/.test(s))).toBe(true);
+    // Sin plataforma, el campo se ignora y no se deja ningún rastro
+    const d = await crm.createCompany({ name: "Sola SL" }, "operator:test");
+    const y = await svc.create({ companyId: d.id, ...INPUT, confirmNoDuplicatePlan: true, confirmReason: "No hace falta" }, "operator:test");
+    expect((await store.events(y.id)).some((e) => e.kind === "no_duplicate_plan_confirmed")).toBe(false);
+  });
+});
+
 describe("dominio público del CRM para la aceptación", () => {
   it("toma el primer origen https de CP_ALLOWED_ORIGINS aunque lleve barra o espacios; si no, el del entorno", async () => {
     const { crmPublicOrigin } = await import("./urls");
