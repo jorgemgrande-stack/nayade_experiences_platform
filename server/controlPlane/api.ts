@@ -133,7 +133,7 @@ import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
 import type { ExternalEvent } from "../external/types";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
-import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY } from "../revenue/companyEconomics";
+import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY, RISK_DAYS } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
 import { AtRiskError, AtRiskService, type AtRiskDeps } from "../revenue/atRisk";
 import { Metrics } from "../_core/metering";
@@ -1762,8 +1762,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         generatedAt: Date.now(),
         currency: ECONOMICS_CURRENCY,
         invoicingMode: d.invoicing ? (mode === "live" ? "live" : "test") : null,
-        basis: { contracted: "pactado en contratos firmados o activos", billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)" },
-        companies: buildCompanyEconomics({ companyIds, contracts, totals }),
+        basis: {
+          contracted: "pactado en contratos firmados o activos",
+          billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)",
+          renewalRisk: `contrato vigente que renueva o vence en ${RISK_DAYS} días o menos sin renovación automática, o con cobros fallidos`,
+        },
+        companies: buildCompanyEconomics({ companyIds, contracts, totals, now: Date.now() }),
       });
     }),
   );
