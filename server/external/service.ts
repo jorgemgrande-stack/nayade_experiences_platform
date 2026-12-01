@@ -173,6 +173,12 @@ const SETUP_TTL_MS = 23 * 3600_000;
 /** Vigencia del enlace de continuación tras la aceptación (abre solo la autorización del método de pago). */
 const CONTINUE_TTL_MS = 30 * 86_400_000;
 const LIVE_STATES: ExternalStatus[] = ["draft", "awaiting_acceptance", "awaiting_payment_method", "scheduled", "active", "past_due", "needs_decision"];
+const ymd = (at: number, tz: string) => {
+  const d = localDate(at, tz);
+  return `${d.day}/${d.month}/${d.year}`;
+};
+/** Estados con suscripción en Stripe (hay periodo pagado o programado que respetar en una baja). */
+const CHARGING_STATES: ExternalStatus[] = ["scheduled", "active", "past_due", "needs_decision"];
 
 export class ExternalService {
   private now: () => number;
@@ -362,7 +368,7 @@ export class ExternalService {
   async cancel(id: number, reason: string, actor: string): Promise<ExternalSubscription> {
     const x = await this.must(id);
     if (!["draft", "awaiting_acceptance", "awaiting_payment_method"].includes(x.status))
-      throw new ExternalError("invalid_state", x.status === "canceled" ? "La contratación ya está cancelada" : "La suscripción ya está en Stripe: la baja se gestiona conforme al contrato desde el portal de facturación");
+      throw new ExternalError("invalid_state", x.status === "canceled" ? "La contratación ya está cancelada" : "La suscripción ya está en Stripe: pide la baja asistida (al final del periodo pagado, sin reembolso) en lugar de cancelarla");
     const why = String(reason ?? "").trim();
     if (why.length < 5 || why.length > 300) throw new ExternalError("invalid_input", "Indica el motivo de la cancelación (5 a 300 caracteres)");
     for (const a of await this.d.store.acceptances(x.contractId)) if (a.status === "pending") await this.d.store.setAcceptanceStatus(a.id, "revoked");
@@ -372,6 +378,31 @@ export class ExternalService {
     await this.d.store.event({ externalId: x.id, kind: "canceled", ref: null, detail: { from: x.status, reason: why }, actor, at: now });
     await this.d.crm.log("contract", x.contractId, "note", `Servicio externo ${x.serviceName} cancelado antes de cobrar: ${why}`, actor);
     return cur;
+  }
+
+  /**
+   * BAJA ASISTIDA de una contratación que ya cobra en Stripe (decisión de Dirección 01/12, P2): se programa al final
+   * del periodo pagado (`cancel_at_period_end`, sin prorrateo), sin reembolso ni abono automáticos. La cancelación
+   * efectiva la confirma el webhook (`customer.subscription.deleted` → `handleSubscription`). Idempotente: repetirla no
+   * vuelve a registrar nada. No toca el contrato del CRM hasta que Stripe confirma el fin.
+   */
+  async requestCancellation(id: number, reason: string, actor: string): Promise<{ external: ExternalSubscription; effectiveAt: number | null; repeated: boolean }> {
+    const x = await this.must(id);
+    if (x.status === "canceled") throw new ExternalError("invalid_state", "La contratación ya está cancelada");
+    if (!x.stripeSubscriptionId || !CHARGING_STATES.includes(x.status)) throw new ExternalError("invalid_state", "La contratación todavía no cobra en Stripe: cancélala directamente (no hay periodo pagado que respetar)");
+    const why = String(reason ?? "").trim();
+    if (why.length < 5 || why.length > 300) throw new ExternalError("invalid_input", "Indica el motivo de la baja (5 a 300 caracteres)");
+    const g = this.d.gateway;
+    if (!g?.setCancelAtPeriodEnd) throw new ExternalError("unavailable", "Stripe no está disponible en este entorno: la baja al final del periodo no se puede programar");
+    const sub = await g.setCancelAtPeriodEnd(x.stripeSubscriptionId, true, `ext-cancel-${this.d.namespace}-${x.id}`, { noProration: true });
+    const effectiveAt = sub.cancelAt ? sub.cancelAt * 1000 : sub.currentPeriodEnd ? sub.currentPeriodEnd * 1000 : null;
+    const now = this.now();
+    const { created } = await this.d.store.event({ externalId: x.id, kind: "cancellation_requested", ref: `cancel:${x.stripeSubscriptionId}`, detail: { reason: why, effectiveAt, refund: false, proration: false }, actor, at: now });
+    if (created) {
+      await this.d.crm.log("contract", x.contractId, "note", `Baja del servicio externo ${x.serviceName} solicitada: efectiva al final del periodo pagado${effectiveAt ? ` (${ymd(effectiveAt, x.timezone)})` : ""}, sin reembolso ni prorrateo. Motivo: ${why}`, actor);
+      opsLog("info", "External", "cancellation_requested", { externalId: x.id, effectiveAt });
+    }
+    return { external: await this.must(id), effectiveAt, repeated: !created };
   }
 
   // ── 2. Aceptación digital ──────────────────────────────────────────────────
@@ -884,6 +915,16 @@ export class ExternalService {
     if (status !== x.status) patch.status = status;
     if (!Object.keys(patch).length) return `Sin cambios (${x.status})`;
     await this.d.store.update(x.id, x.version, patch, now);
+    if (status === "canceled" && x.status !== "canceled") {
+      // Fin confirmado por Stripe (baja al final del periodo o cancelación desde Stripe): queda registrado y el contrato se cierra
+      const requested = (await this.d.store.events(x.id)).some((e) => e.kind === "cancellation_requested");
+      const { created } = await this.d.store.event({ externalId: x.id, kind: "canceled", ref: `stripe:${sub.id}`, detail: { from: x.status, by: "stripe", requested, periodEnd: sub.currentPeriodEnd ? sub.currentPeriodEnd * 1000 : null }, actor: "system:stripe", at: now });
+      if (created) {
+        await this.d.crm.setContractStatus(x.contractId, "cancelled", "system:stripe").catch(() => opsLog("warn", "External", "contract_cancel_skipped", { externalId: x.id }));
+        await this.d.crm.log("contract", x.contractId, "note", requested ? `Baja del servicio externo ${x.serviceName} efectiva: Stripe ha cerrado la suscripción al final del periodo pagado` : `Servicio externo ${x.serviceName}: Stripe ha cerrado la suscripción`, "system:stripe").catch(() => undefined);
+        opsLog("info", "External", "canceled_by_stripe", { externalId: x.id, requested });
+      }
+    }
     return `${x.status} → ${status}`;
   }
 
@@ -963,7 +1004,17 @@ export class ExternalService {
       documentSha256: doc?.sha256 ?? null,
       acceptances: await this.acceptancesWithMail(x),
       events: await this.d.store.events(x.id),
+      pendingCancellation: await this.pendingCancellation(x),
     };
+  }
+
+  /** Baja programada y aún no confirmada por Stripe (para la ficha): fecha efectiva, motivo y quién la pidió. */
+  private async pendingCancellation(x: ExternalSubscription): Promise<{ requestedAt: number; effectiveAt: number | null; reason: string; actor: string } | null> {
+    if (x.status === "canceled") return null;
+    const e = (await this.d.store.events(x.id)).filter((e) => e.kind === "cancellation_requested").sort((a, b) => b.at - a.at)[0];
+    if (!e) return null;
+    const d = (e.detail ?? {}) as { reason?: string; effectiveAt?: number | null };
+    return { requestedAt: e.at, effectiveAt: d.effectiveAt ?? null, reason: d.reason ?? "", actor: e.actor };
   }
 
   /**
