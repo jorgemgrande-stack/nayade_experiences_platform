@@ -6,7 +6,7 @@
  * Cualquier transición que no esté en la tabla se rechaza. El borrado (`deleting`,
  * `deleted`) nunca es automático: exige un actor `operator` y un motivo explícito.
  */
-import { RegistryError, type TenantStatus } from "./contract";
+import { RegistryError, type TenantEvent, type TenantStatus } from "./contract";
 
 const TRANSITIONS: Record<TenantStatus, readonly TenantStatus[]> = {
   provisioning: ["trial", "active", "deleting"],
@@ -32,6 +32,16 @@ export function assertTransition(from: TenantStatus, to: TenantStatus): void {
   if (!canTransition(from, to)) {
     throw new RegistryError("invalid_transition", `Transición no permitida: ${from} → ${to}`);
   }
+}
+
+/**
+ * Única excepción a la tabla (`suspended → trial`): ¿la suspensión vigente interrumpió una prueba y la hizo una persona?
+ * Mira el ÚLTIMO cambio de estado auditado. Las suspensiones del sistema (impago, baja negociada) nunca cuentan. La
+ * vigencia de la prueba la comprueba además quien llama (el registro no la conoce).
+ */
+export function suspensionInterruptedTrial(events: readonly Pick<TenantEvent, "action" | "fromState" | "toState" | "actorType">[]): boolean {
+  const last = [...events].reverse().find((e) => e.action === "status.changed");
+  return !!last && last.fromState === "trial" && last.toState === "suspended" && last.actorType !== "system";
 }
 
 /** Transiciones que exigen intervención humana explícita (nunca automáticas). */

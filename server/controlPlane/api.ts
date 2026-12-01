@@ -213,7 +213,7 @@ import { createOrdersRouter, paymentsWebhookHandler } from "../orchestrator/api"
 import { subscriptionBilling } from "../orchestrator/subscriptionBilling";
 import { LINKED_STATES } from "../commercialTerms/billingStore";
 import { createBillingNotifier } from "../commercialTerms/billingNotices";
-import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState } from "../commercialState";
+import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState, trialEndFromGrants } from "../commercialState";
 import { buildRelationshipExport, RelationshipNotFoundError } from "./relationshipExport";
 import { CalendarUnavailableError } from "./madridCalendar";
 import { createContractActivation } from "../crm/activation";
@@ -898,6 +898,24 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }),
   );
 
+  /**
+   * ¿La prueba sigue en plazo? Exige una fecha de fin conocida (licencias de prueba o módulos con caducidad) y futura, y que
+   * sus licencias no estén detenidas ni sean ya de pago. Sin datos o si la lectura falla, no (falla cerrado).
+   */
+  const trialNotExpired = async (tenantId: string): Promise<boolean> => {
+    try {
+      const now = Date.now();
+      const grants = d.capabilities ? await d.capabilities.list(tenantId) : [];
+      if (resolveCommercialState({ multi: true, tenantId, status: "trial", grants, now }).phase !== "trial") return false;
+      const ends = (await d.entitlements.listEntitlements(tenantId)).flatMap((e) => (e.status === "active" && e.validUntil ? [e.validUntil.getTime()] : []));
+      const fromGrants = trialEndFromGrants(grants);
+      if (fromGrants !== null) ends.push(fromGrants);
+      return ends.length > 0 && Math.min(...ends) > now;
+    } catch {
+      return false;
+    }
+  };
+
   router.post(
     "/tenants/:id/status",
     requireScope("tenants:write"),
@@ -913,7 +931,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (["suspended", "archived", "deleting", "deleted"].includes(body.status) && (body.reason ?? "").length < 5) {
         return void res.status(400).json({ error: "reason_required", message: "Indica el motivo (al menos 5 caracteres) para suspender, archivar o borrar una empresa" });
       }
-      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason }) });
+      const trialStillValid = body.status === "trial" && (await trialNotExpired(id));
+      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason, trialStillValid }) });
     }),
   );
 
