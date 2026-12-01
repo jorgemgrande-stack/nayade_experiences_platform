@@ -49,6 +49,37 @@ describe("solicitudes web: carrera entre réplicas con la misma clave", () => {
     expect(notes.some((s) => s.startsWith("Solicitud web repetida"))).toBe(false);
   });
 
+  it("si la otra réplica crea el lead entre la búsqueda por correo y el alta, se reutiliza y la respuesta es «replayed»", async () => {
+    // Ventana anterior a la de arriba: B ya pasó la clave y no encontró lead abierto; A crea el lead y su solicitud antes
+    // de que B dé de alta el suyo. createLead de B responde «conflicto» (correo ya abierto): no debe romper la captación.
+    const store = new MemoryCrmStore();
+    const crm = new CrmService({ store });
+    const a = new WebRequestService({ store, crm });
+    let firstLeadScan = true;
+    const storeB = new Proxy(store, {
+      get(t, p, r) {
+        const v = Reflect.get(t, p, r);
+        if (p !== "list" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+        return async (table: string, filter: Record<string, unknown>, opts?: unknown) => {
+          if (table === "leads" && firstLeadScan) {
+            firstLeadScan = false;
+            await a.receive(input, { idempotencyKey: "clave-2", ipHash: null }); // A crea lead y solicitud en ese hueco
+            return []; // B vio la tabla antes del alta de A
+          }
+          return v.call(t, table, filter, opts);
+        };
+      },
+    }) as MemoryCrmStore;
+    const b = new WebRequestService({ store: storeB, crm });
+    const rb = await b.receive(input, { idempotencyKey: "clave-2", ipHash: null });
+    expect(rb.outcome).toBe("replayed");
+    expect(await store.list("leads", {})).toHaveLength(1);
+    const all = await store.list("leadRequests", {});
+    expect(all).toHaveLength(1);
+    expect(rb.request.id).toBe(all[0].id);
+    expect((await store.list("activities", {})).some((x) => x.summary.startsWith("Solicitud web repetida"))).toBe(false);
+  });
+
   it("con OTRA clave y el mismo contenido sigue siendo «duplicate»", async () => {
     const store = new MemoryCrmStore();
     const s = new WebRequestService({ store, crm: new CrmService({ store }) });
