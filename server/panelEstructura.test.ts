@@ -100,6 +100,12 @@ describe("guardián de rutas no contratadas", () => {
 
   it("la entrada más específica gana y la consulta (?tab=) no cuenta", () => {
     expect(routeCapabilities("/admin/marketing/descuentos")).toEqual(["shop-coupons"]);
+    // Pipeline de Cupones: las dos direcciones piden lo mismo que el router ticketing del servidor
+    expect(routeCapabilities("/admin/marketing")).toEqual(["deals-coupons"]);
+    expect(routeCapabilities("/admin/marketing/cupones")).toEqual(["deals-coupons"]);
+    const soloDescuentos = (id: string) => (id === "shop-coupons" ? ("active" as const) : null);
+    expect(routeAccess("/admin/marketing", soloDescuentos)).toBe("not_included");
+    expect(routeAccess("/admin/marketing/descuentos", soloDescuentos)).toBe("allowed");
     expect(routeCapabilities("/admin/contabilidad/caja")).toEqual(["bill-cash"]);
     // Gastos: también la licencia Business (menú «Gastos y compras»); Essential la sigue abriendo por su ruta
     expect(routeCapabilities("/admin/contabilidad/gastos")).toEqual(expect.arrayContaining(["bill-reports", "purchasing-basic"]));
