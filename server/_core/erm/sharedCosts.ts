@@ -6,7 +6,9 @@
  *  - Validación: cabecera completa, importes numéricos, moneda EUR, un solo periodo, sin duplicados, evidencia en cada
  *    línea y, si se declara, el total sin IVA del mes coincide con la suma de las líneas. Un fichero con errores no se
  *    carga a medias: o entra entero o no entra.
- *  - Persistencia: `SharedCostStore` (memoria o MySQL, registro 0019). El fichero no se guarda: solo su huella.
+ *  - Persistencia: `SharedCostStore` (memoria o MySQL, registro 0019), SOLO con inserciones: cada carga de un mes es una
+ *    versión nueva y la vigente es la última; ninguna carga anterior se reescribe ni se borra. El fichero no se guarda:
+ *    solo su huella.
  *  - Reparto: el total del mes se reparte entre empresas por el MÉTODO EXISTENTE (métrica de reparto de las tarifas,
  *    por defecto `http.request`) con el consumo medido de ese mes natural. Sin medición no se reparte: «No disponible».
  *
@@ -336,8 +338,9 @@ export interface SharedCostStore {
   list(): Promise<SharedCostMonth[]>;
   get(period: string): Promise<{ month: SharedCostMonth; lines: SharedCostLine[] } | null>;
   /**
-   * Guarda un mes validado. Si ya existe con la misma huella, no cambia nada (`unchanged`); si existe con otra y no se
-   * pide `replace`, lanza SharedCostMonthExists; con `replace`, sustituye líneas y cabecera y sube la versión.
+   * Guarda un mes validado como una CARGA NUEVA (solo inserciones; nunca se reescribe ni se borra una carga anterior).
+   * Si la carga vigente del mes tiene la misma huella, no cambia nada (`unchanged`); si tiene otra y no se pide
+   * `replace`, lanza SharedCostMonthExists; con `replace`, inserta la versión siguiente, que pasa a ser la vigente.
    */
   save(v: SharedCostValidation & { period: string }, o: { fileName: string | null; fileSha256: string; note: string | null; actor: string; now: number; replace: boolean }): Promise<{ status: SharedCostSaveStatus; month: SharedCostMonth }>;
 }
@@ -357,23 +360,30 @@ const headerOf = (v: SharedCostValidation & { period: string }, o: { fileName: s
 });
 
 export class MemorySharedCostStore implements SharedCostStore {
-  private months = new Map<string, { month: SharedCostMonth; lines: SharedCostLine[] }>();
+  /** Todas las cargas, en orden de inserción; la vigente de un mes es la última de ese periodo. */
+  private loads: Array<{ month: SharedCostMonth; lines: SharedCostLine[] }> = [];
+  private latest(period: string) {
+    for (let i = this.loads.length - 1; i >= 0; i--) if (this.loads[i].month.period === period) return this.loads[i];
+    return null;
+  }
   async list() {
-    return Array.from(this.months.values())
-      .map((m) => structuredClone(m.month))
+    const byPeriod = new Map<string, SharedCostMonth>();
+    for (const l of this.loads) byPeriod.set(l.month.period, l.month);
+    return Array.from(byPeriod.values())
+      .map((m) => structuredClone(m))
       .sort((a, b) => b.period.localeCompare(a.period));
   }
   async get(period: string) {
-    const m = this.months.get(period);
+    const m = this.latest(period);
     return m ? structuredClone(m) : null;
   }
   async save(v: SharedCostValidation & { period: string }, o: { fileName: string | null; fileSha256: string; note: string | null; actor: string; now: number; replace: boolean }) {
     if (!v.ok) throw new Error("No se guarda un mes con errores de validación");
-    const cur = this.months.get(v.period);
+    const cur = this.latest(v.period);
     if (cur && cur.month.fileSha256 === o.fileSha256) return { status: "unchanged" as const, month: structuredClone(cur.month) };
     if (cur && !o.replace) throw new SharedCostMonthExists(v.period, cur.month.version);
     const month = headerOf(v, o, (cur?.month.version ?? 0) + 1);
-    this.months.set(v.period, { month, lines: structuredClone(v.lines) });
+    this.loads.push({ month, lines: structuredClone(v.lines) });
     return { status: cur ? ("replaced" as const) : ("created" as const), month: structuredClone(month) };
   }
 }
@@ -395,12 +405,16 @@ export class MysqlSharedCostStore implements SharedCostStore {
       loadedAt: Number(r.loaded_at),
     };
   }
+  private static readonly COLS = "id, period, currency, total_cents, vat_cents, line_count, file_name, file_sha256, note, version, loaded_by, loaded_at";
+  /** La carga vigente de cada mes: la de mayor versión. */
   async list() {
-    const [rows] = await this.pool.query<mysql.RowDataPacket[]>("SELECT period, currency, total_cents, vat_cents, line_count, file_name, file_sha256, note, version, loaded_by, loaded_at FROM erm_shared_cost_months ORDER BY period DESC");
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+      `SELECT ${MysqlSharedCostStore.COLS} FROM erm_shared_cost_months m WHERE version = (SELECT MAX(version) FROM erm_shared_cost_months x WHERE x.period = m.period) ORDER BY period DESC`,
+    );
     return rows.map((r) => this.row(r));
   }
   async get(period: string) {
-    const [rows] = await this.pool.query<mysql.RowDataPacket[]>("SELECT id, period, currency, total_cents, vat_cents, line_count, file_name, file_sha256, note, version, loaded_by, loaded_at FROM erm_shared_cost_months WHERE period = ?", [period]);
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(`SELECT ${MysqlSharedCostStore.COLS} FROM erm_shared_cost_months WHERE period = ? ORDER BY version DESC LIMIT 1`, [period]);
     const r = rows[0];
     if (!r) return null;
     const [ls] = await this.pool.query<mysql.RowDataPacket[]>("SELECT line_no, provider, concept, category, amount_cents, vat_cents, currency, evidence FROM erm_shared_cost_lines WHERE month_id = ? ORDER BY line_no", [Number(r.id)]);
@@ -424,7 +438,8 @@ export class MysqlSharedCostStore implements SharedCostStore {
     const c = await this.pool.getConnection();
     try {
       await c.beginTransaction();
-      const [rows] = await c.query<mysql.RowDataPacket[]>("SELECT id, file_sha256, version FROM erm_shared_cost_months WHERE period = ? FOR UPDATE", [v.period]);
+      // Carga vigente del mes (bloqueada hasta insertar la siguiente versión); solo se INSERTA, nunca se reescribe
+      const [rows] = await c.query<mysql.RowDataPacket[]>("SELECT file_sha256, version FROM erm_shared_cost_months WHERE period = ? ORDER BY version DESC LIMIT 1 FOR UPDATE", [v.period]);
       const cur = rows[0];
       if (cur && String(cur.file_sha256) === o.fileSha256) {
         await c.rollback();
@@ -433,40 +448,20 @@ export class MysqlSharedCostStore implements SharedCostStore {
       if (cur && !o.replace) throw new SharedCostMonthExists(v.period, Number(cur.version));
       const version = cur ? Number(cur.version) + 1 : 1;
       const month = headerOf(v, o, version);
-      let id: number;
-      if (cur) {
-        id = Number(cur.id);
-        await c.query("UPDATE erm_shared_cost_months SET currency = ?, total_cents = ?, vat_cents = ?, line_count = ?, file_name = ?, file_sha256 = ?, note = ?, version = ?, loaded_by = ?, loaded_at = ? WHERE id = ?", [
-          month.currency,
-          month.totalCents,
-          month.vatCents,
-          month.lineCount,
-          month.fileName,
-          month.fileSha256,
-          month.note,
-          version,
-          month.loadedBy,
-          month.loadedAt,
-          id,
-        ]);
-        // Sustitución del desglose de ESTE mes (se pidió de forma expresa con `replace`)
-        await c.query("DELETE FROM erm_shared_cost_lines WHERE month_id = ?", [id]);
-      } else {
-        const [ins] = (await c.query("INSERT INTO erm_shared_cost_months (period, currency, total_cents, vat_cents, line_count, file_name, file_sha256, note, version, loaded_by, loaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-          month.period,
-          month.currency,
-          month.totalCents,
-          month.vatCents,
-          month.lineCount,
-          month.fileName,
-          month.fileSha256,
-          month.note,
-          version,
-          month.loadedBy,
-          month.loadedAt,
-        ])) as unknown as [{ insertId: number }];
-        id = ins.insertId;
-      }
+      const [ins] = (await c.query("INSERT INTO erm_shared_cost_months (period, currency, total_cents, vat_cents, line_count, file_name, file_sha256, note, version, loaded_by, loaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        month.period,
+        month.currency,
+        month.totalCents,
+        month.vatCents,
+        month.lineCount,
+        month.fileName,
+        month.fileSha256,
+        month.note,
+        version,
+        month.loadedBy,
+        month.loadedAt,
+      ])) as unknown as [{ insertId: number }];
+      const id = ins.insertId;
       if (v.lines.length) {
         await c.query("INSERT INTO erm_shared_cost_lines (month_id, line_no, provider, concept, category, amount_cents, vat_cents, currency, evidence) VALUES ?", [
           v.lines.map((l) => [id, l.line, l.provider, l.concept, l.category, l.amountCents, l.vatCents, l.currency, l.evidence]),

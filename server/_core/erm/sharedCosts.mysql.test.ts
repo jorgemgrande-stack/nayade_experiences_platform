@@ -55,27 +55,39 @@ describe.skipIf(!URL_)("costes compartidos por mes con MySQL real", () => {
     expect(await store.get("2026-10")).toBeNull();
   });
 
-  it("otro fichero del mismo mes exige replace; al sustituir, versión 2 y las líneas antiguas desaparecen", async () => {
+  it("otro fichero del mismo mes exige replace; al sustituir se INSERTA la versión 2 (vigente) y la 1 se conserva intacta", async () => {
     const csv2 = MES_FICTICIO.replace("12.00,2.52", "15.00,3.15");
     const v2 = validateSharedCosts(csv2);
     const o = { fileName: "costes-2026-11-v2.csv", fileSha256: sha256(csv2), note: null, actor: "operator:test", now: now + 1, replace: false };
     await expect(store.save({ ...v2, period: "2026-11" }, o)).rejects.toBeInstanceOf(SharedCostMonthExists);
     const rep = await store.save({ ...v2, period: "2026-11" }, { ...o, replace: true });
     expect(rep.month).toMatchObject({ version: 2, totalCents: 28775, fileName: "costes-2026-11-v2.csv" });
+    expect((await store.get("2026-11"))!.month.version).toBe(2);
+    expect((await store.list()).map((m) => [m.period, m.version])).toEqual([["2026-11", 2]]);
+    // Solo inserciones: las dos cargas están, con sus 6 líneas cada una, y la primera no cambió
+    const [months] = await pool.query<mysql.RowDataPacket[]>("SELECT version, total_cents, file_sha256 FROM erm_shared_cost_months WHERE period = '2026-11' ORDER BY version");
+    expect(months.map((m) => [Number(m.version), Number(m.total_cents)])).toEqual([
+      [1, 28475],
+      [2, 28775],
+    ]);
+    expect(String(months[0].file_sha256)).toBe(sha256(MES_FICTICIO));
     const [n] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM erm_shared_cost_lines");
-    expect(Number(n[0].n)).toBe(6);
-    // Un mes solo puede estar una vez
-    await expect(pool.query("INSERT INTO erm_shared_cost_months (period, total_cents, line_count, file_sha256, loaded_by, loaded_at) VALUES ('2026-11', 1, 0, 'x', 'y', 0)")).rejects.toThrow();
+    expect(Number(n[0].n)).toBe(12);
+    // Un mes no puede tener dos cargas con la misma versión
+    await expect(pool.query("INSERT INTO erm_shared_cost_months (period, version, total_cents, line_count, file_sha256, loaded_by, loaded_at) VALUES ('2026-11', 2, 1, 0, 'x', 'y', 0)")).rejects.toThrow();
   });
 
-  it("la reversión 0019.down deja el registro en 0018 y la 0019 vuelve a aplicarse limpia", async () => {
+  it("la reversión 0019.down retrocede el marcador a 0018 y conserva tablas y cargas; reaplicar 0019 no pierde nada", async () => {
     await pool.query(fs.readFileSync(path.join(DIR, "0019_erm_shared_cost_months.down.sql"), "utf8"));
     const [v] = await pool.query<mysql.RowDataPacket[]>("SELECT v FROM registry_meta WHERE k = 'schema_version'");
     expect(v[0].v).toBe("0018");
     const [t] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'erm_shared_cost_%'");
-    expect(Number(t[0].n)).toBe(0);
+    expect(Number(t[0].n)).toBe(2);
     const again = await migrateRegistry(pool, DIR, { dryRun: false });
     expect(again.applied).toEqual(["0019"]);
-    expect(await store.list()).toEqual([]);
+    const [v2] = await pool.query<mysql.RowDataPacket[]>("SELECT v FROM registry_meta WHERE k = 'schema_version'");
+    expect(v2[0].v).toBe("0019");
+    expect((await store.list()).map((m) => [m.period, m.version])).toEqual([["2026-11", 2]]);
+    expect((await store.get("2026-11"))!.lines).toHaveLength(6);
   }, 120_000);
 });
