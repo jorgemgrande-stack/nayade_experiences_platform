@@ -29,7 +29,7 @@ export interface IdentityPort {
 }
 
 export interface PermissionsPort {
-  /** `learning.manage` (explícito o implícito por ser administración). */
+  /** Permiso de gestión de Academy (explícito o implícito por ser administración). */
   hasManage(user: { id: number; role: string }): Promise<boolean>;
 }
 
