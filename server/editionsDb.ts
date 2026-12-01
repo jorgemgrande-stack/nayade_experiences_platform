@@ -10,6 +10,7 @@
  *
  * Todo va contra la BD de la empresa en curso (getDb). Sin la migración 0070 las consultas públicas devuelven vacío.
  */
+import { isDatePending } from "../shared/datePending";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
 import {
@@ -572,6 +573,31 @@ export interface PublicEdition {
  * Próximas convocatorias visibles de los productos publicados y a la venta (sin borradores, canceladas ni terminadas).
  * No devuelve nunca el recuento interno de plazas: solo las libres, y solo si la empresa lo activó.
  */
+/** Productos con convocatorias pero ninguna visible y vigente (shared/datePending.ts). */
+export async function datePendingProducts(ids: number[], now = Date.now()): Promise<Set<number>> {
+  const out = new Set<number>();
+  const wanted = ids.map((n) => Math.trunc(n)).filter((n) => n > 0);
+  if (wanted.length === 0) return out;
+  const d = await getDb();
+  if (!d) return out;
+  let r: Record<string, any>[];
+  try {
+    r = await rows(d, sql`SELECT experience_id, status, starts_at, ends_at FROM product_editions WHERE experience_id IN (${sql.join(wanted.map((n) => sql`${n}`), sql`, `)})`);
+  } catch (err) {
+    if (isMissingEditionsSchema(err)) return out;
+    throw err;
+  }
+  const byProduct = new Map<number, Array<{ status: string; startsAt: number; endsAt: number | null }>>();
+  for (const x of r) {
+    const id = Number(x.experience_id);
+    const list = byProduct.get(id) ?? [];
+    list.push({ status: String(x.status), startsAt: Number(x.starts_at), endsAt: x.ends_at == null ? null : Number(x.ends_at) });
+    byProduct.set(id, list);
+  }
+  byProduct.forEach((list, id) => { if (isDatePending(list, now)) out.add(id); });
+  return out;
+}
+
 export async function listPublicEditions(opts: { experienceId?: number; productSlug?: string; categorySlug?: string; limit?: number; now?: number } = {}): Promise<PublicEdition[]> {
   const now = opts.now ?? Date.now();
   const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 12)));

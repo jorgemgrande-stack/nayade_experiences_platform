@@ -23,6 +23,8 @@ export interface ProductRequestTarget {
   editionLabel?: string;
   /** Opción/modalidad elegida en la ficha */
   variantId?: number;
+  /** Nombre de esa opción, para que el cliente la revise antes de enviar */
+  variantName?: string;
   /** Pide también el número de plazas */
   withSeats?: boolean;
   /** Texto del botón de envío (por defecto «Enviar solicitud») */
@@ -160,6 +162,12 @@ export function ProductRequestDialog({ target, open, onOpenChange, preview }: { 
             {target?.productTitle}
             {target?.editionLabel ? ` · ${target.editionLabel}` : ""}
           </DialogDescription>
+          {target?.variantName ? (
+            <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground" data-testid="modalidad-elegida">
+              <span className="text-muted-foreground">{t.chosenOption}: </span>
+              <span className="font-semibold">{target.variantName}</span>
+            </p>
+          ) : null}
         </DialogHeader>
         {sent ? (
           <div className="space-y-4">
