@@ -5,6 +5,8 @@
 import type { Actor } from "../_core/tenantRegistry/service";
 import type { ProvisioningService } from "../_core/provisioning/service";
 import type { SubscriptionService } from "../_core/billing/service";
+import { opsLog } from "../_core/ops/log";
+import type { AttachCustomerTenant, StripeStore } from "../stripe/store";
 import type { ContractActivationPort } from "./service";
 
 export function slugifyTenantId(name: string): string {
@@ -19,6 +21,20 @@ export function slugifyTenantId(name: string): string {
   return id.length >= 3 ? id.replace(/-+$/, "") : `${id}-co`;
 }
 
+/** Completa el tenant del Customer (si lo hay y está vacío) y deja constancia; nunca lanza. */
+export async function attachCustomerTenant(store: Pick<StripeStore, "attachCustomerTenant"> | undefined, companyId: number, tenantId: string): Promise<AttachCustomerTenant | "skipped" | "failed"> {
+  if (!store) return "skipped";
+  try {
+    const r = await store.attachCustomerTenant(companyId, tenantId, Date.now());
+    if (r === "attached") opsLog("info", "Stripe", "customer_tenant_attached", { companyId, tenantId });
+    else if (r === "taken" || r === "other_tenant") opsLog("warn", "Stripe", "customer_tenant_not_attached", { companyId, tenantId, reason: r });
+    return r;
+  } catch (e) {
+    opsLog("warn", "Stripe", "customer_tenant_attach_failed", { companyId, tenantId, error: e instanceof Error ? e.message : String(e) });
+    return "failed";
+  }
+}
+
 export function createContractActivation(deps: {
   provisioning: ProvisioningService;
   billing?: SubscriptionService;
@@ -31,6 +47,13 @@ export function createContractActivation(deps: {
    * Solo cuando el alta acaba de crear al administrador (hay token). Un fallo del aviso nunca rompe el alta.
    */
   notifyWelcome?: (to: string, info: { tenantId: string; companyName: string; domain: string | null; inviteToken: string }) => Promise<void>;
+  /**
+   * Customer de Stripe de la empresa (decisión 01/12, P1 bis): si ya existe sin `tenant_id` (p. ej. creado por un
+   * servicio externo o un cargo), se completa con el tenant recién activado; nunca se cambia uno ya anotado ni se toma
+   * el de otro Customer. Se resuelve al activar (el almacén puede montarse después de este puerto). Un fallo aquí no
+   * rompe el alta.
+   */
+  stripeCustomers?: () => Pick<StripeStore, "attachCustomerTenant"> | undefined;
 }): ContractActivationPort {
   return {
     async activate({ contract, company, contact }) {
@@ -51,6 +74,7 @@ export function createContractActivation(deps: {
       if (r.status !== "completed") {
         throw new Error(`El alta no se completó (${r.failedStep ?? "pendiente"}): ${r.error ?? "reintentar"}`);
       }
+      await attachCustomerTenant(deps.stripeCustomers?.(), company.id, tenantId);
       if (deps.notifyWelcome && r.adminInviteToken)
         await deps.notifyWelcome(contact.email, { tenantId, companyName: company.name, domain: r.domain ?? `${tenantId}.${deps.platformDomain}`, inviteToken: r.adminInviteToken }).catch(() => undefined);
       if (deps.billing && contract.planId) {

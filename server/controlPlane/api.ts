@@ -2302,7 +2302,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         subscriptions: { get: (id) => d.subscriptions!.store.get(id), linkTenant: (id, input, actor) => svc.linkTenant(id, input, actor) },
         terms: d.subscriptions.terms,
         crmStore: d.crm.store as unknown as PlatformActivationDeps["crmStore"],
-        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }),
+        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }),
         afterChange: async (sid, actor) => termsLicences?.afterChange(sid, actor),
         // Primer cobro verificado: contratación vinculada en Stripe con una factura pagada (nunca por la sola aceptación)
         paymentVerified: async (sid) => {
@@ -2557,7 +2557,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         crmStore: crmD.store,
         solution: solutionFromWebStore(d.web.store),
         // Alta de la plataforma SIN bienvenida: la disponibilidad se comunica después, cuando el equipo lo decide
-        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" } }) : null,
+        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" }, stripeCustomers: () => d.stripe?.store }) : null,
         starter: subscriptionStarter({ subscriptions: svc, licensing: licensingForImplementation, catalog: catalogFromWebStore(d.web.store) }),
         notify: d.mail?.platform ? d.mail.platform.implementationNotifier() : null,
         reissueInvite: provisioningForImplementation ? (tenantId) => provisioningForImplementation.reissueAdminInvite(tenantId) : null,
@@ -2638,7 +2638,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
         licensing,
         capabilities: d.capabilities,
-        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }) : undefined,
+        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }) : undefined,
         notify: withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet),
         trials: d.trials ? new TrialService({ store: d.trials.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now, limits: d.trials.limits, blockedDomains: d.trials.blockedDomains }) : undefined,
         payments: d.orders.payments ?? null,
