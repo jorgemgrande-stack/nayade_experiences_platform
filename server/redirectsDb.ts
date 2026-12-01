@@ -181,13 +181,13 @@ function countHit(id: number) {
  * Redirección aplicable a una petición pública de la empresa en curso, o `null`. El servidor solo la consulta cuando la ruta
  * NO existe (404). Nunca lanza: ante cualquier fallo (tabla aún sin migrar incluida) no redirige y la web se sirve como siempre.
  */
-export async function resolveTenantRedirect(pathname: string, search = ""): Promise<{ to: string; status: 301 | 302 } | null> {
+export async function resolveTenantRedirect(pathname: string, search = "", opts: { count?: boolean } = {}): Promise<{ to: string; status: 301 | 302 } | null> {
   try {
     const index = await activeIndex();
     if (!index.size) return null;
     const hit = resolveRedirect(index, pathname, search);
     if (!hit) return null;
-    if (hit.ruleId) countHit(hit.ruleId);
+    if (hit.ruleId && opts.count !== false) countHit(hit.ruleId);
     return { to: hit.to, status: hit.status };
   } catch (e) {
     // Sin tabla (empresa aún sin migrar) o BD no disponible: la web sigue como siempre. Se recuerda un rato para no consultar en cada visita.
