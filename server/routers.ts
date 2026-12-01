@@ -268,7 +268,7 @@ import { customRolesRouter } from "./routers/customRoles";
 import { sitesRouter } from "./routers/sites";
 import { inventoryRouter } from "./routers/inventory";
 import { communitiesRouter } from "./routers/communities";
-import { learningRouter } from "./routers/learning";
+import { academy } from "./academy";
 import { storageUsageRouter } from "./routers/storageUsage";
 import { loyaltyRouter } from "./routers/loyalty";
 import { socialNetRouter } from "./routers/socialNet";
@@ -3333,7 +3333,7 @@ export const appRouter = router({
   sites: sitesRouter,
   inventory: inventoryRouter,
   communities: communitiesRouter,
-  learning: learningRouter,
+  learning: academy.trpcRouter,
   storage: storageUsageRouter,
   loyalty: loyaltyRouter,
   socialNet: socialNetRouter,
