@@ -244,4 +244,54 @@ describe.skipIf(!URL_)("cobro en Stripe de condiciones personalizadas con MySQL 
     const kinds = (await termsStore.events({ subscriptionId: subId })).map((e) => e.kind);
     expect(kinds).toEqual(expect.arrayContaining(["billing_started", "billing_payment", "billing_state", "sync"]));
   });
+
+  it("precio personalizado con almacenes reales: renovación, impago, gracia, suspensión y recuperación", async () => {
+    await pool.query("INSERT INTO crm_companies (id, name, created_at) VALUES (5, 'Quinta', 1)");
+    await pool.query("INSERT INTO crm_contacts (company_id, name, email, is_primary, status, created_at, updated_at) VALUES (5, 'Admin 5', 'a5@example.test', 1, 'active', 1, 1)");
+    const at = (ms: number) => {
+      clock = ms;
+      gw.now = Math.floor(ms / 1000);
+    };
+    at(clock);
+    const subId = await agreed(5, { globalAmountCents: 9900 });
+    const stripeId = gw.completeNegotiatedSession((await neg.start(subId, A) as { sessionId: string }).sessionId);
+    await deliver();
+    const row = async () => (await billingStore.bySubscription(subId))!;
+    const paid = async () => (await billingStore.invoices((await row()).id)).map((i) => [i.billingReason, i.status, i.subtotalCents]).sort();
+    const periodEnd = async () => (await subs.must(subId)).currentPeriodEnd;
+    expect((await row()).status).toBe("active");
+
+    const first = await periodEnd();
+    at(first + 60_000);
+    gw.chargeNegotiatedPeriod(stripeId);
+    await deliver();
+    expect(await paid()).toEqual([["subscription_create", "paid", 9900], ["subscription_cycle", "paid", 9900]]);
+    const second = await periodEnd();
+    expect(second).toBeGreaterThan(first);
+
+    at(second + 60_000);
+    const failed = gw.chargeNegotiatedPeriod(stripeId, "open");
+    await deliver();
+    const grace = await row();
+    expect(grace.status).toBe("past_due");
+    expect(grace.graceEndsAt).toBeGreaterThan(clock);
+
+    // Gracia vencida: el reintento de Stripe vuelve a fallar
+    at(grace.graceEndsAt! + 60_000);
+    gw.emit("invoice.payment_failed", "invoice", failed);
+    await deliver();
+    expect((await row()).status).toBe("suspended");
+
+    gw.invoices.set(failed, { ...gw.invoices.get(failed)!, status: "paid", amountPaid: 9900 });
+    gw.updateSubscription(stripeId, { status: "active" });
+    gw.emit("invoice.paid", "invoice", failed);
+    await deliver();
+    await deliver(); // repetido: sin efecto
+    expect(await row()).toMatchObject({ status: "active", graceEndsAt: null });
+    expect(await paid()).toEqual([["subscription_create", "paid", 9900], ["subscription_cycle", "paid", 9900], ["subscription_cycle", "paid", 9900]]);
+    expect((await termsStore.events({ subscriptionId: subId })).filter((e) => e.kind === "billing_state").map((e) => e.reason).sort()).toEqual(
+      ["Cobro en Stripe: pending → active", "Cobro en Stripe: active → past_due", "Cobro en Stripe: past_due → suspended", "Cobro en Stripe: suspended → active"].sort(),
+    );
+    expect(await billing.reconcile(subId)).toMatchObject({ available: true, consistent: true });
+  }, 60_000);
 });
