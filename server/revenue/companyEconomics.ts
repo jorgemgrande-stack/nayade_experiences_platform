@@ -6,6 +6,9 @@
  *    rectificadas; la rectificativa resta con su base negativa. No incluye los documentos fiscales de Stripe.
  *  - Un dato que no existe o no se puede calcular es `null` («No disponible»), nunca 0: sin facturas propias, con
  *    importes en otra moneda o con una lectura incompleta no se da ninguna cifra.
+ *  - RIESGO DE RENOVACIÓN (decisión de Dirección, 01/12/2026): un contrato vigente está en riesgo si renueva o vence en
+ *    60 días o menos sin renovación automática, o si la empresa tiene algún cobro fallido. Sin contratos vigentes o
+ *    con lectura incompleta no se valora (`null`).
  */
 import type { Contract } from "../crm/types";
 import type { CompanyInvoiceTotal } from "../invoicing/store";
@@ -13,6 +16,9 @@ import type { CompanyInvoiceTotal } from "../invoicing/store";
 export const CURRENCY = "EUR";
 /** Tope de la lectura de contratos (el del almacén del CRM): alcanzado, puede faltar alguno y no se da la cifra. */
 export const CONTRACT_SCAN = 5000;
+/** Días hasta la renovación o el fin a partir de los cuales un contrato sin renovación automática está en riesgo. */
+export const RISK_DAYS = 60;
+const DAY = 86_400_000;
 
 export type Unavailable = "not_mounted" | "no_data" | "other_currency" | "incomplete";
 
@@ -44,7 +50,15 @@ export interface CompanyEconomics {
   billingUnavailable: Unavailable | null;
   /** Fecha de renovación (o fin) más próxima entre los contratos vigentes; es un dato, no una valoración de riesgo. */
   nextRenewal: { at: number; autoRenew: boolean; noticeDays: number | null } | null;
+  /**
+   * Valoración de riesgo sobre los contratos vigentes: `renewal_soon` (alguno renueva o vence en RISK_DAYS o menos sin
+   * renovación automática) y `failed_payment` (hay cobros fallidos en la facturación propia). `null` = sin contratos
+   * vigentes o lectura incompleta: no se valora.
+   */
+  renewalRisk: { atRisk: boolean; reasons: RiskReason[] } | null;
 }
+
+export type RiskReason = "renewal_soon" | "failed_payment";
 
 const OPEN = new Set(["signed", "active"]);
 
@@ -66,6 +80,15 @@ function nextRenewalOf(contracts: Contract[]): CompanyEconomics["nextRenewal"] {
     if (at !== null && at !== undefined && (!best || at < best.at)) best = { at, autoRenew: c.autoRenew, noticeDays: c.noticeDays };
   }
   return best;
+}
+
+function renewalRiskOf(open: Contract[], billing: CompanyBilling | null, now: number): CompanyEconomics["renewalRisk"] {
+  if (!open.length) return null;
+  const reasons: RiskReason[] = [];
+  const limit = now + RISK_DAYS * DAY;
+  if (open.some((c) => !c.autoRenew && (c.renewalDate ?? c.endDate) != null && (c.renewalDate ?? c.endDate)! <= limit)) reasons.push("renewal_soon");
+  if (billing && billing.failedCount > 0) reasons.push("failed_payment");
+  return { atRisk: reasons.length > 0, reasons };
 }
 
 function billingOf(totals: CompanyInvoiceTotal[]): { value: CompanyBilling | null; reason: Unavailable | null } {
@@ -92,9 +115,10 @@ function billingOf(totals: CompanyInvoiceTotal[]): { value: CompanyBilling | nul
   };
 }
 
-/** Una fila por empresa pedida, en el mismo orden. `totals: null` = facturación no montada. */
-export function buildCompanyEconomics(i: { companyIds: number[]; contracts: Contract[]; totals: CompanyInvoiceTotal[] | null }): CompanyEconomics[] {
+/** Una fila por empresa pedida, en el mismo orden. `totals: null` = facturación no montada. `now` fija «hoy» para el riesgo. */
+export function buildCompanyEconomics(i: { companyIds: number[]; contracts: Contract[]; totals: CompanyInvoiceTotal[] | null; now?: number }): CompanyEconomics[] {
   const incomplete = i.contracts.length >= CONTRACT_SCAN;
+  const now = i.now ?? Date.now();
   return i.companyIds.map((companyId) => {
     const open = i.contracts.filter((c) => c.companyId === companyId && OPEN.has(c.status));
     const contracted = incomplete ? { value: null, reason: "incomplete" as const } : contractedOf(open);
@@ -106,6 +130,7 @@ export function buildCompanyEconomics(i: { companyIds: number[]; contracts: Cont
       billing: billing.value,
       billingUnavailable: billing.reason,
       nextRenewal: incomplete ? null : nextRenewalOf(open),
+      renewalRisk: incomplete ? null : renewalRiskOf(open, billing.value, now),
     };
   });
 }

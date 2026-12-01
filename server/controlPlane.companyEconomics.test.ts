@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { buildCompanyEconomics, CONTRACT_SCAN } from "./revenue/companyEconomics";
+import { buildCompanyEconomics, CONTRACT_SCAN, RISK_DAYS } from "./revenue/companyEconomics";
 import type { Contract } from "./crm/types";
 import { MemoryCrmStore } from "./crm/store";
 import { CrmService } from "./crm/service";
@@ -27,7 +27,7 @@ const contract = (p: Partial<Contract>): Contract => ({ id: 1, companyId: 1, sta
 describe("agregado por empresa", () => {
   it("sin contratos ni facturas no hay cifras: null con su motivo, nunca 0", () => {
     const [row] = buildCompanyEconomics({ companyIds: [9], contracts: [], totals: [] });
-    expect(row).toEqual({ companyId: 9, contracted: null, contractedUnavailable: "no_data", billing: null, billingUnavailable: "no_data", nextRenewal: null });
+    expect(row).toEqual({ companyId: 9, contracted: null, contractedUnavailable: "no_data", billing: null, billingUnavailable: "no_data", nextRenewal: null, renewalRisk: null });
     expect(buildCompanyEconomics({ companyIds: [9], contracts: [], totals: null })[0].billingUnavailable).toBe("not_mounted");
   });
 
@@ -52,6 +52,39 @@ describe("agregado por empresa", () => {
     });
     expect(row.contracted).toEqual({ contracts: 3, monthlyCents: 5000, yearlyCents: 60_000, otherContracts: 1 });
     expect(row.nextRenewal).toEqual({ at: T + 10, autoRenew: false, noticeDays: null });
+  });
+
+  describe("riesgo de renovación (60 días o menos sin renovación automática, o cobro fallido)", () => {
+    const DAY = 86_400_000;
+    const failed = { companyId: 1, currency: "EUR", kind: "invoice", status: "issued", paymentStatus: "failed", count: 1, baseCents: 100 } as const;
+    const risk = (contracts: Contract[], totals: Parameters<typeof buildCompanyEconomics>[0]["totals"] = []) => buildCompanyEconomics({ companyIds: [1], contracts, totals, now: T })[0].renewalRisk;
+
+    it("sin contratos vigentes o con lectura incompleta no se valora: null", () => {
+      expect(risk([])).toBeNull();
+      expect(risk([contract({ status: "draft", autoRenew: false, endDate: T + DAY })])).toBeNull();
+      expect(risk([contract({ status: "ended", autoRenew: false, endDate: T + DAY })], [failed])).toBeNull();
+      expect(risk(Array.from({ length: CONTRACT_SCAN }, (_, n) => contract({ id: n, autoRenew: false, endDate: T })))).toBeNull();
+    });
+
+    it("vence o renueva en 60 días o menos sin renovación automática: en riesgo; a 61 días o con renovación automática, no", () => {
+      expect(risk([contract({ autoRenew: false, renewalDate: T + RISK_DAYS * DAY })])).toEqual({ atRisk: true, reasons: ["renewal_soon"] });
+      expect(risk([contract({ autoRenew: false, renewalDate: null, endDate: T + 3 * DAY })])).toEqual({ atRisk: true, reasons: ["renewal_soon"] });
+      expect(risk([contract({ autoRenew: false, renewalDate: T - DAY })])).toEqual({ atRisk: true, reasons: ["renewal_soon"] }); // ya vencida
+      expect(risk([contract({ autoRenew: false, renewalDate: T + RISK_DAYS * DAY + 1 })])).toEqual({ atRisk: false, reasons: [] });
+      expect(risk([contract({ autoRenew: true, renewalDate: T + DAY })])).toEqual({ atRisk: false, reasons: [] });
+      expect(risk([contract({ autoRenew: false, renewalDate: null, endDate: null })])).toEqual({ atRisk: false, reasons: [] });
+      // Basta con que uno de los vigentes esté cerca
+      expect(risk([contract({ id: 1, autoRenew: true, renewalDate: T + DAY }), contract({ id: 2, autoRenew: false, endDate: T + 30 * DAY })])!.atRisk).toBe(true);
+    });
+
+    it("un cobro fallido pone en riesgo aunque la renovación esté lejos; ambos motivos se acumulan", () => {
+      expect(risk([contract({ autoRenew: true, renewalDate: T + 300 * DAY })], [failed])).toEqual({ atRisk: true, reasons: ["failed_payment"] });
+      expect(risk([contract({ autoRenew: false, renewalDate: T + DAY })], [failed])).toEqual({ atRisk: true, reasons: ["renewal_soon", "failed_payment"] });
+      // Un cobro fallido en otra moneda deja la facturación sin dato: no se cuenta como motivo
+      expect(risk([contract({ autoRenew: true })], [{ ...failed, currency: "USD" }])).toEqual({ atRisk: false, reasons: [] });
+      // Pendiente sin fallo no es riesgo
+      expect(risk([contract({ autoRenew: true })], [{ ...failed, paymentStatus: "pending" }])).toEqual({ atRisk: false, reasons: [] });
+    });
   });
 });
 
@@ -131,8 +164,11 @@ describe("GET /cp/v1/revenue/companies", () => {
       companyId: a,
       contracted: { contracts: 1, monthlyCents: 5200, yearlyCents: 0 },
       billing: { invoices: 3, invoicedCents: 1230, collectedCents: 1000, pendingCents: 230, pendingCount: 2, failedCount: 1 },
+      // Contrato vigente con un cobro fallido: en riesgo por ese motivo (sin fecha de renovación, no por cercanía)
+      renewalRisk: { atRisk: true, reasons: ["failed_payment"] },
     });
-    expect(res.json.companies[1]).toMatchObject({ companyId: b, contracted: null, billing: null, billingUnavailable: "no_data" });
+    expect(res.json.basis.renewalRisk).toMatch(/60 días/);
+    expect(res.json.companies[1]).toMatchObject({ companyId: b, contracted: null, billing: null, billingUnavailable: "no_data", renewalRisk: null });
   });
 
   it("entrada acotada: sin ids, con basura o con más de 100 se rechaza", async () => {
