@@ -1,0 +1,1899 @@
+{
+ "admin.addModules": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "paymentRef": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 190
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "moduleIds",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.addQuoteParticipant": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 190
+     },
+     "email": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 190
+     }
+    },
+    "required": [
+     "quoteId",
+     "name",
+     "email"
+    ]
+   }
+  ]
+ },
+ "admin.applyExtensionsForOrder": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "merchantOrder": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 30
+     }
+    },
+    "required": [
+     "merchantOrder"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.addBlock": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "lessonId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "text",
+       "video",
+       "audio",
+       "pdf",
+       "external_link"
+      ]
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "body": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100000
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "externalUrl": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 600
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "resourceId": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "lessonId",
+     "kind",
+     "title"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.addLesson": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "moduleId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300
+     }
+    },
+    "required": [
+     "moduleId",
+     "title"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.addModule": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300
+     }
+    },
+    "required": [
+     "courseId",
+     "title"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.archiveCourse": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "archive": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "courseId",
+     "archive"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.createCourse": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 5000
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 8
+     }
+    },
+    "required": [
+     "title"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.duplicateCourse": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.authoring.outline": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.catalog": {
+  "type": "query",
+  "input": []
+ },
+ "admin.confirmContractedDays": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "quoteId",
+     "days",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.courses": {
+  "type": "query",
+  "input": []
+ },
+ "admin.coverage": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.editor.discardDraft": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.editor.publish": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.editor.restoreVersion": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "versionId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "replace": {
+      "default": false,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "courseId",
+     "versionId"
+    ]
+   }
+  ]
+ },
+ "admin.editor.saveDraft": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "expectedUpdatedAt": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "tree": {
+      "type": "object",
+      "properties": {
+       "course": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "description": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 20000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "title",
+         "description"
+        ]
+       },
+       "modules": {
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "exclusiveMinimum": 0,
+           "maximum": 9007199254740991
+          },
+          "title": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "lessons": {
+           "maxItems": 500,
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+             },
+             "title": {
+              "type": "string",
+              "maxLength": 2000
+             },
+             "blocks": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "id": {
+                 "type": "integer",
+                 "exclusiveMinimum": 0,
+                 "maximum": 9007199254740991
+                },
+                "title": {
+                 "type": "string",
+                 "maxLength": 2000
+                },
+                "body": {
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "maxLength": 400000
+                  },
+                  {
+                   "type": "null"
+                  }
+                 ]
+                },
+                "attribution": {
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "maxLength": 2000
+                  },
+                  {
+                   "type": "null"
+                  }
+                 ]
+                }
+               },
+               "required": [
+                "id",
+                "title",
+                "body",
+                "attribution"
+               ]
+              }
+             }
+            },
+            "required": [
+             "id",
+             "title",
+             "blocks"
+            ]
+           }
+          }
+         },
+         "required": [
+          "id",
+          "title",
+          "lessons"
+         ]
+        }
+       }
+      },
+      "required": [
+       "course",
+       "modules"
+      ]
+     }
+    },
+    "required": [
+     "courseId",
+     "tree"
+    ]
+   }
+  ]
+ },
+ "admin.editor.state": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.enrollments": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    }
+   }
+  ]
+ },
+ "admin.events": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "enrollmentId"
+    ]
+   }
+  ]
+ },
+ "admin.extend": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "newEndsAt": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "newEndsAt",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.extendModule": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     },
+     "paymentRef": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 190
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "orderRef": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 190
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "moduleId",
+     "days"
+    ]
+   }
+  ]
+ },
+ "admin.get": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "enrollmentId"
+    ]
+   }
+  ]
+ },
+ "admin.getExtensionCatalog": {
+  "type": "query",
+  "input": []
+ },
+ "admin.grant": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "durationDays": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3650
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "nonce": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 60
+     }
+    },
+    "required": [
+     "userId",
+     "courseId",
+     "moduleIds",
+     "durationDays",
+     "reason",
+     "nonce"
+    ]
+   }
+  ]
+ },
+ "admin.grantDemo": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "trigger": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80
+     },
+     "minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     }
+    },
+    "required": [
+     "userId",
+     "courseId",
+     "moduleIds",
+     "trigger"
+    ]
+   }
+  ]
+ },
+ "admin.grantDemoByEmail": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "maxLength": 320,
+      "format": "email",
+      "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "trigger": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80
+     },
+     "minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     }
+    },
+    "required": [
+     "email",
+     "name",
+     "courseId",
+     "moduleIds",
+     "trigger"
+    ]
+   }
+  ]
+ },
+ "admin.grantForEnrollment": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "enrollmentId"
+    ]
+   }
+  ]
+ },
+ "admin.grantForOrder": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "merchantOrder": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 30
+     }
+    },
+    "required": [
+     "merchantOrder"
+    ]
+   }
+  ]
+ },
+ "admin.grantForQuote": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "quoteId"
+    ]
+   }
+  ]
+ },
+ "admin.grantFromPayment": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "clientId": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "experienceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "variantId": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "operation": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "enrollment",
+         "order",
+         "quote"
+        ]
+       },
+       "id": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "kind",
+       "id"
+      ]
+     },
+     "payment": {
+      "type": "object",
+      "properties": {
+       "reference": {
+        "type": "string",
+        "maxLength": 190
+       },
+       "amountCents": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000000
+       }
+      },
+      "required": [
+       "reference",
+       "amountCents"
+      ]
+     }
+    },
+    "required": [
+     "userId",
+     "experienceId",
+     "variantId",
+     "operation",
+     "payment"
+    ]
+   }
+  ]
+ },
+ "admin.grantTechnical": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "email": {
+      "type": "string",
+      "maxLength": 320,
+      "format": "email",
+      "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "email",
+     "name",
+     "courseId",
+     "moduleIds"
+    ]
+   }
+  ]
+ },
+ "admin.importInventory": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "inventories": {
+      "minItems": 1,
+      "maxItems": 12,
+      "type": "array",
+      "items": {}
+     },
+     "courseSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,78}[a-z0-9])?$"
+     },
+     "courseTitle": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 300
+     },
+     "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 8
+     },
+     "dryRun": {
+      "default": false,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "inventories",
+     "courseSlug",
+     "courseTitle"
+    ]
+   }
+  ]
+ },
+ "admin.materials.discard": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "resourceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "resourceId"
+    ]
+   }
+  ]
+ },
+ "admin.materials.list": {
+  "type": "query",
+  "input": []
+ },
+ "admin.materials.publish": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "resourceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "fileId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "resourceId",
+     "fileId"
+    ]
+   }
+  ]
+ },
+ "admin.materials.restore": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "resourceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "fileId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "resourceId",
+     "fileId"
+    ]
+   }
+  ]
+ },
+ "admin.pendingOrders": {
+  "type": "query",
+  "input": []
+ },
+ "admin.pendingQuotes": {
+  "type": "query",
+  "input": []
+ },
+ "admin.previewAccess": {
+  "type": "query",
+  "input": []
+ },
+ "admin.previewCourse": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.previewLesson": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "lessonId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "lessonId"
+    ]
+   }
+  ]
+ },
+ "admin.progress": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "admin.quoteParticipants": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "quoteId"
+    ]
+   }
+  ]
+ },
+ "admin.quoteRefundReviews": {
+  "type": "query",
+  "input": []
+ },
+ "admin.reactivate": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.refundSupplement": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "merchantOrder": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 40
+     },
+     "group": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "merchantOrder",
+     "group",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.removeQuoteParticipant": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "participantId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "participantId",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.resolveQuoteRefundReview": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "quoteId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "revokeEnrollmentIds": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "quoteId",
+     "revokeEnrollmentIds",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.revoke": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.rules": {
+  "type": "query",
+  "input": []
+ },
+ "admin.saveRule": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "activationRequired": {
+      "type": "boolean"
+     },
+     "minContractedDays": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "experienceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "variantId": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleIds": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "durationDays": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3650
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "startMode": {
+      "type": "string",
+      "enum": [
+       "on_grant",
+       "fixed_date"
+      ]
+     },
+     "fixedStart": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "permanent": {
+      "type": "boolean"
+     },
+     "moduleSettings": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "moduleId": {
+         "type": "integer",
+         "exclusiveMinimum": 0,
+         "maximum": 9007199254740991
+        },
+        "unlockOffsetDays": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 3650
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "durationDays": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 3650
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "moduleId"
+       ]
+      }
+     }
+    },
+    "required": [
+     "experienceId",
+     "variantId",
+     "courseId",
+     "moduleIds",
+     "durationDays",
+     "startMode",
+     "fixedStart",
+     "active"
+    ]
+   }
+  ]
+ },
+ "admin.sendInvite": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "userId"
+    ]
+   }
+  ]
+ },
+ "admin.setCourseStatus": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "published",
+       "archived"
+      ]
+     }
+    },
+    "required": [
+     "courseId",
+     "status"
+    ]
+   }
+  ]
+ },
+ "admin.setExtensionCatalog": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "experienceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "variants": {
+      "type": "object",
+      "properties": {
+       "30": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       "60": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "30",
+       "60"
+      ]
+     }
+    },
+    "required": [
+     "experienceId",
+     "variants"
+    ]
+   }
+  ]
+ },
+ "admin.suspend": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     }
+    },
+    "required": [
+     "enrollmentId",
+     "reason"
+    ]
+   }
+  ]
+ },
+ "admin.sweep": {
+  "type": "mutation",
+  "input": []
+ },
+ "my.activate": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "enrollmentId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "enrollmentId"
+    ]
+   }
+  ]
+ },
+ "my.course": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "courseId"
+    ]
+   }
+  ]
+ },
+ "my.courses": {
+  "type": "query",
+  "input": []
+ },
+ "my.lesson": {
+  "type": "query",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "lessonId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "lessonId"
+    ]
+   }
+  ]
+ },
+ "my.progress": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "lessonId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "completed": {
+      "type": "boolean"
+     },
+     "lastBlockId": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "lessonId"
+    ]
+   }
+  ]
+ },
+ "my.startExtension": {
+  "type": "mutation",
+  "input": [
+   {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "courseId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "moduleId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "days": {
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 30
+       },
+       {
+        "type": "number",
+        "const": 60
+       }
+      ]
+     },
+     "provider": {
+      "default": "redsys",
+      "type": "string",
+      "enum": [
+       "redsys",
+       "stripe"
+      ]
+     }
+    },
+    "required": [
+     "courseId",
+     "moduleId",
+     "days"
+    ]
+   }
+  ]
+ }
+}
