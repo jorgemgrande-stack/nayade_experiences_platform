@@ -284,3 +284,10 @@ describe("aislamiento y ausencia de efectos", () => {
     expect((await ctx.store.list(T)).every((x) => x.source === "operator")).toBe(true);
   });
 });
+
+describe("capacidades temporales autorizadas (01/12)", () => {
+  it("incluye verticales y facturación para la empresa de pruebas, y nada más", async () => {
+    const { TEMPORARY_CAPABILITY_IDS } = await import("./controlPlane/temporaryCapabilities");
+    expect([...TEMPORARY_CAPABILITY_IDS].sort()).toEqual(["accounting-general", "bill-cash", "bill-invoices", "bill-reports", "care-net", "hotel-net", "restaurant-net"]);
+  });
+});
