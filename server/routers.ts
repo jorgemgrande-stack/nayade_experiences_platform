@@ -450,7 +450,11 @@ export const appRouter = router({
         const rows = await getPublicExperiences(input);
         if (!input.withFromPrice && !input.locale) return rows;
         const { catalogRows } = await import("./publicCatalog");
-        return (await catalogRows(rows, { withFromPrice: !!input.withFromPrice, locale: input.locale })) as typeof rows;
+        const out = (await catalogRows(rows, { withFromPrice: !!input.withFromPrice, locale: input.locale })) as typeof rows;
+        // Productos con convocatorias pero ninguna visible: la tarjeta avisa «Fecha pendiente de confirmación»
+        const { datePendingProducts } = await import("./editionsDb");
+        const pending = await datePendingProducts(out.map((p) => p.id));
+        return (pending.size ? out.map((p) => (pending.has(p.id) ? { ...p, datePending: true } : p)) : out) as typeof rows;
       }),
 
     getExperienceBySlug: publicProcedure
@@ -472,7 +476,9 @@ export const appRouter = router({
         if (!exp) throw new TRPCError({ code: "NOT_FOUND" });
         // Promociones de la tienda (reglas de precios Business, canal web) para enseñar el precio final y el ahorro;
         // el importe lo recalcula siempre el servidor al pagar. Sin reglas, lista vacía.
-        return { ...exp, pricingRules: await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }), ...(i18n ? { i18n } : {}) };
+        const { datePendingProducts } = await import("./editionsDb");
+        const datePending = (await datePendingProducts([exp.id])).has(exp.id);
+        return { ...exp, pricingRules: await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }), datePending, ...(i18n ? { i18n } : {}) };
       }),
 
     /**
