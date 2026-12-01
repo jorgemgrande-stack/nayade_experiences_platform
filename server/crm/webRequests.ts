@@ -197,8 +197,11 @@ export class WebRequestService {
     return (await this.d.store.list("leadRequests", { idempotencyKey: key }, { limit: 1 }))[0] ?? null;
   }
 
-  /** Lead abierto con ese correo (se completa sin sobrescribir) o uno nuevo con origen «web». */
-  private async leadFor(input: WebRequestInput, email: string): Promise<Lead> {
+  /**
+   * Lead abierto con ese correo (se completa sin sobrescribir) o uno nuevo con origen «web». Si otra réplica da de alta
+   * el lead de ese correo entre la consulta y el alta, `createLead` responde «conflicto»: se vuelve a buscar y se reutiliza.
+   */
+  private async leadFor(input: WebRequestInput, email: string, retry = true): Promise<Lead> {
     const leads = await this.d.store.list("leads", {}, { desc: true, limit: SCAN_LIMIT });
     const same = leads.filter((l) => l.email?.toLowerCase() === email);
     const open = same.find((l) => l.status !== "converted" && l.status !== "disqualified");
@@ -222,18 +225,25 @@ export class WebRequestService {
     }
     // Cliente ya convertido que vuelve a escribir: lead nuevo, enlazado a su empresa
     const converted = same.find((l) => l.status === "converted" && l.convertedCompanyId);
-    return this.d.crm.createLead(
-      {
-        name: input.name,
-        email,
-        phone: input.phone ?? null,
-        companyName: input.company,
-        source: WEB_SOURCE,
-        priority: input.type === "trial" || input.type === "onboarding" ? "high" : "normal",
-        companyId: converted?.convertedCompanyId ?? null,
-      },
-      WEB_AUTHOR,
-    );
+    try {
+      return await this.d.crm.createLead(
+        {
+          name: input.name,
+          email,
+          phone: input.phone ?? null,
+          companyName: input.company,
+          source: WEB_SOURCE,
+          priority: input.type === "trial" || input.type === "onboarding" ? "high" : "normal",
+          companyId: converted?.convertedCompanyId ?? null,
+        },
+        WEB_AUTHOR,
+      );
+    } catch (e) {
+      // Carrera entre réplicas: la otra instancia creó el lead de este correo justo ahora. Es el mismo envío (o uno de la
+      // misma persona): se reutiliza y la idempotencia de la solicitud se resuelve después, en la BD
+      if (retry && e instanceof CrmError && e.code === "conflict") return this.leadFor(input, email, false);
+      throw e;
+    }
   }
 
   /** Resumen para el historial del lead, sin datos personales. */
