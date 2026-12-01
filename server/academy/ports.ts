@@ -67,7 +67,8 @@ export interface StoragePort {
 }
 
 export interface MailPort {
-  send(params: MailParams): Promise<boolean>;
+  /** La categoría es obligatoria: sin ella el envío saldría como «legacy». */
+  send(params: MailParams & { category: NonNullable<MailParams["category"]> }): Promise<boolean>;
   brand(): { company: string; baseUrl: string };
   /** Idioma del comprador a partir del historial del pedido. */
   buyerLocale(changesLog: unknown): Promise<string>;
