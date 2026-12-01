@@ -313,7 +313,7 @@ async function main() {
     const store = new MysqlCrmStore(crmPool);
     const activation =
       provisioning && platformDomain
-        ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome() })
+        ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome(), stripeCustomers: () => stripe?.store })
         : undefined;
     crm = { service: new CrmService({ store, activation }), store };
   }

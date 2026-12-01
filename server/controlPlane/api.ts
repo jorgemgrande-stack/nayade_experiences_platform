@@ -133,7 +133,7 @@ import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
 import type { ExternalEvent } from "../external/types";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
-import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY } from "../revenue/companyEconomics";
+import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY, RISK_DAYS } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
 import { AtRiskError, AtRiskService, type AtRiskDeps } from "../revenue/atRisk";
 import { Metrics } from "../_core/metering";
@@ -1781,8 +1781,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         generatedAt: Date.now(),
         currency: ECONOMICS_CURRENCY,
         invoicingMode: d.invoicing ? (mode === "live" ? "live" : "test") : null,
-        basis: { contracted: "pactado en contratos firmados o activos", billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)" },
-        companies: buildCompanyEconomics({ companyIds, contracts, totals }),
+        basis: {
+          contracted: "pactado en contratos firmados o activos",
+          billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)",
+          renewalRisk: `contrato vigente que renueva o vence en ${RISK_DAYS} días o menos sin renovación automática, o con cobros fallidos`,
+        },
+        companies: buildCompanyEconomics({ companyIds, contracts, totals, now: Date.now() }),
       });
     }),
   );
@@ -2321,7 +2325,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         subscriptions: { get: (id) => d.subscriptions!.store.get(id), linkTenant: (id, input, actor) => svc.linkTenant(id, input, actor) },
         terms: d.subscriptions.terms,
         crmStore: d.crm.store as unknown as PlatformActivationDeps["crmStore"],
-        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }),
+        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }),
         afterChange: async (sid, actor) => termsLicences?.afterChange(sid, actor),
         // Primer cobro verificado: contratación vinculada en Stripe con una factura pagada (nunca por la sola aceptación)
         paymentVerified: async (sid) => {
@@ -2576,7 +2580,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         crmStore: crmD.store,
         solution: solutionFromWebStore(d.web.store),
         // Alta de la plataforma SIN bienvenida: la disponibilidad se comunica después, cuando el equipo lo decide
-        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" } }) : null,
+        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" }, stripeCustomers: () => d.stripe?.store }) : null,
         starter: subscriptionStarter({ subscriptions: svc, licensing: licensingForImplementation, catalog: catalogFromWebStore(d.web.store) }),
         notify: d.mail?.platform ? d.mail.platform.implementationNotifier() : null,
         reissueInvite: provisioningForImplementation ? (tenantId) => provisioningForImplementation.reissueAdminInvite(tenantId) : null,
@@ -2657,7 +2661,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
         licensing,
         capabilities: d.capabilities,
-        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }) : undefined,
+        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }) : undefined,
         notify: withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet),
         trials: d.trials ? new TrialService({ store: d.trials.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now, limits: d.trials.limits, blockedDomains: d.trials.blockedDomains }) : undefined,
         payments: d.orders.payments ?? null,

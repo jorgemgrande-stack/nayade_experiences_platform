@@ -32,6 +32,13 @@ export interface StripeCustomerLink {
   stripeCustomerId: string;
 }
 
+/**
+ * Resultado de completar el tenant de un Customer: `attached` (anotado ahora), `already` (ya lo tenía), `no_customer`
+ * (la empresa no tiene Customer en este modo), `other_tenant` (tiene otro tenant anotado: no se toca) o `taken` (otro
+ * Customer ya usa ese tenant: no se roba).
+ */
+export type AttachCustomerTenant = "attached" | "already" | "no_customer" | "other_tenant" | "taken";
+
 export type SessionStatus = "open" | "complete" | "expired";
 export interface StripeSessionRow {
   orderId: number;
@@ -106,6 +113,11 @@ export interface StripeStore {
   customerByCompany(companyId: number): Promise<StripeCustomerLink | null>;
   /** Inserta o devuelve el existente (otra ejecución pudo enlazarlo antes). */
   linkCustomer(c: StripeCustomerLink & { now: number }): Promise<{ link: StripeCustomerLink; created: boolean }>;
+  /**
+   * Completa `tenant_id` del Customer de la empresa cuando está vacío (hacia delante: al activar su plataforma). Nunca
+   * cambia un tenant ya anotado ni roba uno que tenga otro Customer (clave única `uq_stripe_customer_tenant`).
+   */
+  attachCustomerTenant(companyId: number, tenantId: string, now: number): Promise<AttachCustomerTenant>;
   openSession(orderId: number): Promise<StripeSessionRow | null>;
   session(stripeSessionId: string): Promise<StripeSessionRow | null>;
   countSessions(orderId: number): Promise<number>;
@@ -402,6 +414,16 @@ export class MemoryStripeStore implements StripeStore {
     this.stamp("customers", c.companyId);
     return { link: { ...c }, created: true };
   }
+  async attachCustomerTenant(companyId: number, tenantId: string): Promise<AttachCustomerTenant> {
+    const cur = this.customers.get(companyId);
+    if (!cur || this.foreign("customers", companyId)) return "no_customer";
+    if (cur.tenantId === tenantId) return "already";
+    if (cur.tenantId !== null) return "other_tenant";
+    // La clave única sobre tenant_id abarca ambos modos, como en la BD
+    if (Array.from(this.customers.values()).some((x) => x.companyId !== companyId && x.tenantId === tenantId)) return "taken";
+    this.customers.set(companyId, { ...cur, tenantId });
+    return "attached";
+  }
   async openSession(orderId: number) {
     const x = this.ownSessions().find((s) => s.orderId === orderId && s.status === "open");
     return x ? { ...x, priceIds: [...x.priceIds] } : null;
@@ -618,6 +640,21 @@ export class MysqlStripeStore implements StripeStore {
         [this.lm, c.companyId, c.stripeCustomerId, c.tenantId],
       );
       if (other.length) throw new StripeStoreError("mode_mismatch", "La empresa ya tiene cliente de Stripe con otro modo (pruebas/live): rechazado");
+      throw e;
+    }
+  }
+  async attachCustomerTenant(companyId: number, tenantId: string, now: number): Promise<AttachCustomerTenant> {
+    const cur = await this.customerByCompany(companyId);
+    if (!cur) return "no_customer";
+    if (cur.tenantId === tenantId) return "already";
+    if (cur.tenantId !== null) return "other_tenant";
+    try {
+      // Solo si sigue vacío (otra ejecución pudo completarlo); la clave única uq_stripe_customer_tenant impide robarlo
+      const [r] = await this.pool.query<mysql.ResultSetHeader>("UPDATE stripe_customers SET tenant_id = ?, updated_at = ? WHERE company_id = ? AND livemode = ? AND tenant_id IS NULL", [tenantId, now, companyId, this.lm]);
+      if (r.affectedRows === 0) return (await this.customerByCompany(companyId))?.tenantId === tenantId ? "already" : "other_tenant";
+      return "attached";
+    } catch (e) {
+      if (isDup(e)) return "taken";
       throw e;
     }
   }

@@ -79,7 +79,16 @@ const fields = {
   recipientEmail: z.string().max(254).nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
 };
-const createBody = z.object({ companyId: z.number().int().positive(), kind: z.enum(["one_off", "infrastructure"]), ...fields }).strict();
+const createBody = z
+  .object({
+    companyId: z.number().int().positive(),
+    kind: z.enum(["one_off", "infrastructure"]),
+    ...fields,
+    /** Empresa con plataforma: confirmación expresa de que la operación no duplica el plan, con su motivo. */
+    confirmNoDuplicatePlan: z.boolean().optional(),
+    confirmReason: z.string().max(300).nullable().optional(),
+  })
+  .strict();
 const updateBody = z.object(fields).strict();
 const usage = z.record(z.string().max(40), cents);
 const id = (req: Request, k = "id") => z.coerce.number().int().positive().parse(req.params[k]);
