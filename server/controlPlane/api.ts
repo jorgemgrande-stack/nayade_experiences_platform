@@ -132,6 +132,7 @@ import { ShadowBillingService } from "../subscriptions/shadow";
 import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
+import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
 import { AtRiskError, AtRiskService, type AtRiskDeps } from "../revenue/atRisk";
 import { Metrics } from "../_core/metering";
@@ -1738,6 +1739,29 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (!d.external && !d.subscriptions) return void res.json({ available: false, reason: "Sin servicios externos ni suscripciones montados en este plano de control" });
       const days = z.coerce.number().int().min(1).max(365).default(30).parse(req.query.days ?? undefined);
       res.json({ available: true, sources: { external: !!d.external, shadow: !!d.subscriptions }, ...(await revenueMetricsReport(days))! });
+    }),
+  );
+  // Agregado económico por empresa para los listados del CRM (solo lectura): contratado, facturado, cobrado y
+  // pendiente de hasta 100 empresas en una llamada. Mismos permisos que ver esos datos en la ficha: crm:read + billing:read
+  router.get(
+    "/revenue/companies",
+    requireScope("crm:read"),
+    requireScope("billing:read"),
+    wrap(async (req, res) => {
+      const raw = z.string().regex(/^[0-9]{1,9}(,[0-9]{1,9}){0,99}$/).parse(req.query.ids);
+      const companyIds = Array.from(new Set(raw.split(",").map(Number)));
+      if (!d.crm) return void res.json({ available: false, reason: "El CRM no está montado en este plano de control" });
+      const contracts = await d.crm.store.list("contracts", {}, { limit: CONTRACT_SCAN, desc: true });
+      const totals = d.invoicing ? await d.invoicing.store.totalsByCompany(companyIds) : null;
+      const mode = (d.invoicing?.store as { mode?: "test" | "live" } | undefined)?.mode ?? d.external?.store.mode ?? "test";
+      res.json({
+        available: true,
+        generatedAt: Date.now(),
+        currency: ECONOMICS_CURRENCY,
+        invoicingMode: d.invoicing ? (mode === "live" ? "live" : "test") : null,
+        basis: { contracted: "pactado en contratos firmados o activos", billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)" },
+        companies: buildCompanyEconomics({ companyIds, contracts, totals }),
+      });
     }),
   );
   // Las mismas métricas para las finanzas (fase 4, Revenue & Margin): null sin servicios externos ni suscripciones
