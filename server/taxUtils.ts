@@ -109,6 +109,14 @@ export function totalTaxAmount(breakdown: TaxBreakdownLine[]): number {
 }
 
 /**
+ * Base imponible total (sin IVA) de un desglose: lo que la transacción contable guarda en `taxBase`.
+ * Nunca el importe bruto de las líneas (que ya incluye el IVA): base + cuota = bruto.
+ */
+export function totalTaxBase(breakdown: TaxBreakdownLine[]): number {
+  return parseFloat(breakdown.reduce((s, b) => s + b.base, 0).toFixed(2));
+}
+
+/**
  * Calcula el impuesto sobre la base imponible (ya sin IVA).
  * Útil para subtotales donde ya se conoce la base.
  */
