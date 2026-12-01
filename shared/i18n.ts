@@ -199,6 +199,11 @@ function mapLinks(node: unknown, fn: (href: string) => string, key = ""): unknow
   return node;
 }
 
+/** Copia de unos bloques con cada texto de enlace (claves *url / *href y href="/…" en HTML) pasado por `fn`. */
+export function rewriteBlockHrefs<T>(blocks: T, fn: (href: string) => string): T {
+  return mapLinks(blocks, fn) as T;
+}
+
 /** Primeros tramos de todos los enlaces internos de unos bloques (para consultar cuáles son páginas). */
 export function internalLinkSegments(blocks: unknown): string[] {
   const seen = new Set<string>();

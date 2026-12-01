@@ -1025,7 +1025,8 @@ export const appRouter = router({
         if (!isPageSlug(input.slug)) return [];
         const page = await getPageBySlug(input.slug);
         if (page && !page.isPublished) return [];
-        return getPageBlocks(input.slug);
+        const { followRenamedLinks } = await import("./renamedLinks");
+        return followRenamedLinks(await getPageBlocks(input.slug));
       }),
   }),
 
