@@ -446,7 +446,7 @@ export default function ProductDetail() {
       {/* Opiniones reales del producto (sin cifras fijas) */}
       <section className="py-12 bg-muted border-t border-border">
         <div className="container max-w-5xl">
-          <ReviewSection entityType="experience" entityId={product.id} theme="auto" generic />
+          <ReviewSection entityType="experience" entityId={product.id} theme="auto" generic locale={site.locale} />
         </div>
       </section>
     </PublicLayout>
