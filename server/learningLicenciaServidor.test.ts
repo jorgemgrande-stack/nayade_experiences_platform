@@ -173,9 +173,15 @@ describe("b) guarda encendida: sin licencia / con licencia / derecho heredado de
     const shop = readFileSync(new URL("./shopOrdersDb.ts", import.meta.url), "utf8");
     const ed = readFileSync(new URL("./editionsDb.ts", import.meta.url), "utf8");
     const port = readFileSync(new URL("./paymentsConnect/shopPort.ts", import.meta.url), "utf8");
-    expect(shop).toMatch(/learningLicensed\(\)\) await \(await import\("\.\/learningFlow"\)\)\.grantLearningFromOrder/);
-    expect(ed).toMatch(/learningLicensed\(\)\) await safeGrantAfterConfirm/);
+    // R3: los ganchos pasan por la fachada server/academy/events.ts, que conserva la condición de licencia de cada punto
+    const events = readFileSync(new URL("./academy/events.ts", import.meta.url), "utf8");
+    expect(shop).toMatch(/academyEvents\.orderPaid\(merchantOrder\)/);
+    expect(ed).toMatch(/academyEvents\.editionConfirmed\(enrollmentId/);
+    expect(events).toMatch(/learningLicensed\(\)\) await \(await import\("\.\.\/learningFlow"\)\)\.grantLearningFromOrder/);
+    expect(events).toMatch(/learningLicensed\(\)\) await safeGrantAfterConfirm/);
+    expect(events).toMatch(/return changeLearningAccessForOrder\(merchantOrder, action, reason\)/);
     expect(port).not.toContain("learningLicense");
+    expect(port).toMatch(/academyEvents\.orderIncident\(merchantOrder, access\.action, access\.reason\)/);
     expect(readFileSync(new URL("./learningFlow.ts", import.meta.url), "utf8")).not.toContain("learningLicense");
   });
 });
@@ -220,7 +226,8 @@ describe("d) alumno matriculado de una empresa que pierde la licencia (derechos 
   it("las concesiones nuevas se cierran, las protecciones del alumno (reembolso/disputa) no pasan por la guarda", async () => {
     const { learningLicensed } = await import("./learningLicense");
     expect(await runWithTenant("otra", () => learningLicensed())).toBe(false);
-    expect(readFileSync(new URL("./paymentsConnect/shopPort.ts", import.meta.url), "utf8")).toContain("changeLearningAccessForOrder");
+    expect(readFileSync(new URL("./paymentsConnect/shopPort.ts", import.meta.url), "utf8")).toContain("academyEvents.orderIncident");
+    expect(readFileSync(new URL("./academy/events.ts", import.meta.url), "utf8")).toContain("changeLearningAccessForOrder");
   });
   it("la lista del alumno es explícita: todo `learning.my.*` nuevo queda cerrado hasta clasificarlo", () => {
     expect(myProcs.length).toBeGreaterThanOrEqual(6);

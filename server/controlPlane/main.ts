@@ -27,6 +27,7 @@ import { choosePublicDomain } from "../_core/tenantIdentity";
 import { MysqlUsageStore } from "../_core/erm/usage";
 import { costModelFromEnv } from "../_core/erm/costs";
 import { MysqlCostModelStore, activeCostModel } from "../_core/erm/costModelStore";
+import { MysqlSharedCostStore } from "../_core/erm/sharedCosts";
 import { tenantResources } from "../_core/erm/overview";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
 import { MysqlTenantRegistryStore } from "../_core/tenantRegistry/mysqlStore";
@@ -429,6 +430,10 @@ async function main() {
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
   const costModelStore = costRatesReady ? new MysqlCostModelStore(pool) : undefined;
+  // Costes compartidos cargados por mes (registro 0019): sin la migración, las rutas de carga responden 501 y la lectura «no disponible»
+  const sharedCostsReady = await pool.query("SELECT 1 FROM erm_shared_cost_months LIMIT 0").then(() => true, () => false);
+  const sharedCostStore = sharedCostsReady ? new MysqlSharedCostStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "SharedCosts", enabled: sharedCostsReady, ...(sharedCostsReady ? {} : { reason: "registry_migration_0019_missing" }) }));
   // Excepciones comerciales de cuota con caducidad (registro 0016): sin la migración, solo lo contractual
   // Índice global de cuentas de cobro (registro 0018): sin la tabla, la reserva responde 501 y el Core falla cerrado
   const paymentAccountsReady = await pool.query("SELECT 1 FROM tenant_payment_accounts LIMIT 0").then(() => true, () => false);
@@ -1110,6 +1115,7 @@ async function main() {
     usage,
     costModel: costModelFromEnv(process.env),
     costModelStore,
+    sharedCostStore,
     quotaDefaults: parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? undefined,
     platformTarget: process.env.CP_PLATFORM_TARGET ?? "",
     domainProvider: domainProviderFromEnv(process.env),
