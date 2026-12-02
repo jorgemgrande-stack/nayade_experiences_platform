@@ -7,9 +7,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const sendEmail = vi.fn();
+const logDirectEmail = vi.fn();
 const settings = new Map<string, string>();
 
 vi.mock("./mailer", () => ({ sendEmail: (p: any) => sendEmail(p) }));
+vi.mock("./emailManager", () => ({ logDirectEmail: (p: any) => logDirectEmail(p) }));
 vi.mock("./tenantBrand", () => ({ companyName: () => "Empresa Prueba" }));
 vi.mock("./_core/tenant", () => ({ isMultiTenant: () => false }));
 vi.mock("./config", () => ({
@@ -25,6 +27,8 @@ const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
   sendEmail.mockReset();
+  logDirectEmail.mockReset();
+  logDirectEmail.mockResolvedValue(undefined);
   settings.clear();
   for (const k of ENV_KEYS) {
     saved[k] = process.env[k];
@@ -58,6 +62,31 @@ describe("notifyOwner por correo", () => {
       subject: expect.stringContaining("Reserva pagada"),
       text: "Referencia X",
     }));
+  });
+
+  it("con NOTIFY_EMAIL registra el envío en Envíos (logDirectEmail) con destinatario y asunto", async () => {
+    process.env.NOTIFY_EMAIL = "avisos@empresa.example";
+    sendEmail.mockResolvedValue(true);
+    await expect(notifyOwner({ title: "Presupuesto pagado", content: "PR-1" })).resolves.toBe(true);
+    expect(logDirectEmail).toHaveBeenCalledOnce();
+    expect(logDirectEmail).toHaveBeenCalledWith(expect.objectContaining({
+      templateKey: "owner_notice",
+      triggerEvent: "owner_notice",
+      recipientEmail: "avisos@empresa.example",
+      subject: expect.stringContaining("Presupuesto pagado"),
+      sent: true,
+      isAutomatic: true,
+    }));
+  });
+
+  it("si el registro en Envíos falla, el aviso sigue siendo correcto", async () => {
+    process.env.NOTIFY_EMAIL = "avisos@empresa.example";
+    sendEmail.mockResolvedValue(true);
+    logDirectEmail.mockRejectedValue(new Error("BD de comunicaciones caída"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(notifyOwner({ title: "T", content: "C" })).resolves.toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    warn.mockRestore();
   });
 
   it("sin variables, usa el correo de la empresa (alertas → reservas → contacto legal)", async () => {

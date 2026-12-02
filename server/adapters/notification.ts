@@ -6,10 +6,11 @@
  *  2. ADMIN_EMAIL, solo con una única empresa (en multiempresa es de la instalación y recibiría los avisos de todas).
  *  3. Correos de la propia empresa en sus ajustes: alertas de administración, reservas o el de contacto legal.
  *  Sin destinatario: se deja constancia en consola y se devuelve `false`, sin lanzar.
- * El envío sale por el circuito del mailer de la empresa (categoría «operational»).
+ * El envío sale por el circuito del mailer de la empresa (categoría «operational») y queda registrado en Envíos.
  */
 
 import { sendEmail } from "../mailer";
+import { logDirectEmail } from "../emailManager";
 import { companyName } from "../tenantBrand";
 import { getBusinessEmail, getSystemSetting } from "../config";
 import { isMultiTenant } from "../_core/tenant";
@@ -54,14 +55,20 @@ export async function notifyOwner(payload: NotificationPayload): Promise<boolean
     return false;
   }
 
+  const subject = `[${companyName()}] ${title}`;
   try {
     const sent = await sendEmail({
       to: notifyEmail,
-      subject: `[${companyName()}] ${title}`,
+      subject,
       html: `<h2>${escapeHtml(title)}</h2><pre style="font-family:sans-serif;white-space:pre-wrap">${escapeHtml(content)}</pre>`,
       text: content,
       // Aviso interno al equipo de la empresa (reservas, pagos, mesas): operativo, nunca comercial
       category: "operational",
+    });
+    // Constancia en CRM › Comunicaciones › Envíos (mismo registro que las copias internas de reservationEmails); un
+    // fallo del registro nunca hace fallar el aviso
+    logDirectEmail({ templateKey: "owner_notice", triggerEvent: "owner_notice", recipientEmail: notifyEmail, subject, sent: !!sent, isAutomatic: true }).catch((e) => {
+      console.warn("[Notification] No se pudo registrar el aviso en Envíos:", (e as Error)?.message ?? e);
     });
     return !!sent;
   } catch (err) {
