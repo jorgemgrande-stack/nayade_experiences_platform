@@ -18,6 +18,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import Stripe from "stripe";
 import mysql from "mysql2/promise";
 import { startEssentialApp, data, errCode, type EssentialApp } from "./essentialApp.testkit";
+import { setConnectGatewayFactoryForTests } from "./paymentsConnect/runtime";
+import { FakeConnectGateway } from "./paymentsConnect/testing";
 import { addDaysToDate } from "../shared/editionSessions";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -86,6 +88,11 @@ describe.skipIf(!URL_)("Cobros por empresa con Stripe Connect (aplicación real,
     process.env.CONNECT_STRIPE_MODE = "test";
     process.env.CONNECT_STRIPE_API_KEY = "rk_test_" + "d".repeat(24);
     process.env.CONNECT_STRIPE_WEBHOOK_SECRET = SECRET;
+    // `account.updated` ya no aplica la foto del evento: relee la cuenta en Stripe. Sin red, la pasarela falsa devuelve el
+    // estado restringido que E2 espera (los eventos de pago no la consultan)
+    const fake = new FakeConnectGateway(ACCT_A);
+    fake.accountFacts = { chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, requirementsDue: ["individual.id_number"], disabledReason: "requirements.past_due" };
+    setConnectGatewayFactoryForTests(() => fake);
     ess = await startEssentialApp(URL_!, "cobros");
     tenantA = ess.ids.a;
     tenantB = ess.ids.b;
@@ -120,6 +127,7 @@ describe.skipIf(!URL_)("Cobros por empresa con Stripe Connect (aplicación real,
     await ess.sql("a", "INSERT INTO payment_checkouts (session_id, mode, account_id, quote_id, amount_cents, currency, status, created_at) VALUES (?,'test',?,?,40000,'eur','pending',?)", [q.session, ACCT_A, q.id, now]);
   }, 300_000);
   afterAll(async () => {
+    setConnectGatewayFactoryForTests(null);
     await reg?.end();
     await ess?.close();
   });
