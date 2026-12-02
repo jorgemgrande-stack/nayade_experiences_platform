@@ -4,9 +4,9 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
-  counts, hasOffers, listEntitlements, listOffers, OfferInvalid, RecurringNotInstalled, retryNotice, saveOffer, sendZoomAccess, sendZoomToPending,
+  counts, hasOffers, listEntitlements, listOffers, OfferInvalid, previewSessions, RecurringNotInstalled, retryNotice, saveOffer, sendZoomAccess, sendZoomToPending,
 } from "./recurringSessionsDb";
 
 async function handle<T>(fn: () => Promise<T>): Promise<T> {
@@ -22,6 +22,14 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
 const id = z.number().int().positive();
 
 export const recurringSessionsRouter = router({
+  /**
+   * PÚBLICO y de solo lectura: las fechas que recibiría quien compre ahora el producto (oferta activa), para enseñarlas en la
+   * ficha, el carrito y el checkout antes de pagar. Mismo cálculo que la concesión al pagar. Sin oferta activa: null.
+   */
+  preview: publicProcedure
+    .input(z.object({ productId: id, variantId: z.number().int().min(0).nullable().optional() }))
+    .query(({ input }) => previewSessions(input.productId, input.variantId || null).catch(() => null)),
+
   /** ¿Hay ofertas configuradas? (entrada del menú de administración). Sin tablas = no. */
   status: protectedProcedure.query(async () => ({ enabled: await hasOffers().catch(() => false) })),
 

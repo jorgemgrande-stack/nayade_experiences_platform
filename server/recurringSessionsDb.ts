@@ -17,8 +17,8 @@ import { buildNoticeHtml } from "./emailTemplates";
 import { companyName } from "./tenantBrand";
 import { resolveBuyerLocale } from "./checkoutExtrasDb";
 import {
-  buildRecurringNotice, buildZoomAccessNotice, isSafeZoomUrl, RECURRING_LIMITS, upcomingSessions, validateSchedule,
-  type RecurringNotice, type RecurringSchedule, type SessionSlot,
+  buildRecurringNotice, buildZoomAccessNotice, isSafeZoomUrl, planSessions, RECURRING_LIMITS, validateSchedule,
+  type CalendarDate, type RecurringNotice, type RecurringSchedule, type SessionSlot,
 } from "../shared/recurringSessions";
 
 type Row = Record<string, unknown>;
@@ -266,7 +266,29 @@ export async function sendZoomToPending(offerId: number, now = Date.now()): Prom
   return out;
 }
 
-export type RecurringOrderResult = { status: "skipped"; reason: "no_schema" | "no_paid_lines" | "no_offer" | "error" } | { status: "granted"; created: number; existing: number; notified: number };
+/**
+ * Calendario publicado del producto: sus convocatorias ABIERTAS futuras (`product_editions`, migración 0070), que ya respetan las
+ * pausas (no se publica fecha). Sin la tabla (empresa sin convocatorias) o sin fechas: lista vacía → regla semanal.
+ */
+export async function calendarFor(productId: number, now = Date.now()): Promise<CalendarDate[]> {
+  try {
+    const r = await exec(sql`SELECT starts_at, ends_at FROM product_editions WHERE experience_id = ${productId} AND status = 'open' AND starts_at > ${now} ORDER BY starts_at ASC LIMIT 120`);
+    return r.rows.map((x) => ({ startsAt: Number(x.starts_at), endsAt: n(x.ends_at) }));
+  } catch (e) {
+    if (missing(e)) return [];
+    throw e;
+  }
+}
+
+/** Fechas que recibiría quien comprase ahora (oferta ACTIVA del producto/variante): lo que enseñan la ficha, el carrito y el checkout. */
+export async function previewSessions(productId: number, variantId: number | null, now = Date.now()): Promise<{ offerId: number; timezone: string; durationMinutes: number; sessionsCount: number; slots: SessionSlot[] } | null> {
+  const offer = await guarded(() => offerFor(productId, variantId)).catch((e) => (e instanceof RecurringNotInstalled ? null : Promise.reject(e)));
+  if (!offer) return null;
+  const slots = planSessions(now, schedOf(offer), await calendarFor(productId, now));
+  return { offerId: offer.id, timezone: offer.timezone, durationMinutes: offer.durationMinutes, sessionsCount: offer.sessionsCount, slots };
+}
+
+export type RecurringOrderResult ={ status: "skipped"; reason: "no_schema" | "no_paid_lines" | "no_offer" | "error" } | { status: "granted"; created: number; existing: number; notified: number };
 
 /**
  * Pedido de tienda PAGADO → derecho de participación (una fila por línea con oferta activa) y aviso. Idempotente por línea de pedido.
@@ -293,7 +315,7 @@ export async function grantRecurringFromOrder(merchantOrder: string, now = Date.
       } catch {
         locale = await resolveBuyerLocale(null);
       }
-      const slots = upcomingSessions(now, schedOf(offer));
+      const slots = planSessions(now, schedOf(offer), await calendarFor(offer.productId, now));
       const ins = await exec(sql`INSERT IGNORE INTO recurring_session_entitlements (offer_id, reservation_id, merchant_order, customer_name, customer_email, locale, seats, timezone, duration_minutes, sessions_json, first_session_at, last_session_at, granted_at, updated_at)
         VALUES (${offer.id}, ${Number(l.id)}, ${merchantOrder}, ${String(l.customer_name ?? "").slice(0, 200)}, ${email.slice(0, 254)}, ${locale.slice(0, 8)}, ${Math.max(1, Number(l.people) || 1)}, ${offer.timezone}, ${offer.durationMinutes},
           ${JSON.stringify(slots)}, ${slots[0].startsAt}, ${slots[slots.length - 1].startsAt}, ${now}, ${now})`);

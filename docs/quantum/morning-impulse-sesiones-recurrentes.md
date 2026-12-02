@@ -18,6 +18,15 @@ esta función solo prepara el circuito; no toca Stripe ni cambia ningún modo de
 4. **Zoom después**: al configurar el enlace, «Enviar Zoom» (una participación) o «Enviar Zoom a las pendientes» (clave `recurring:<id>:zoom`; solo participaciones vigentes).
 5. **Telegram**: sin enlaces ni invitaciones automáticas (la titular invita a mano).
 
+## Fechas según el calendario publicado (decisión de Dirección, 02/12/2026)
+El bono (49 € en total, 4 sesiones de 30 min por participante) asigna **las 4 próximas convocatorias ABIERTAS del producto**
+(`product_editions`, estado `open`, inicio ≥ ahora + antelación mínima), no «los 4 próximos lunes del calendario civil». Así la
+pausa anual del 23/12 al 07/01 (sin convocatoria publicada) se salta sola y una compra hecha tras empezar la sesión del día
+pasa a la siguiente fecha. Si el producto no tiene convocatorias abiertas, se aplica la regla semanal de siempre; si el calendario
+se queda corto, se completa con la regla semanal tras la última fecha publicada. Un único cálculo (`planSessions`, `shared/recurringSessions.ts`)
+sirve a la ficha, el carrito y el checkout (`recurringSessions.preview`, público y de solo lectura), a la concesión al pagar
+(`sessions_json`) y al aviso posterior: lo mostrado antes de pagar es lo confirmado después.
+
 ## Garantías
 - Reintentos del cobro / avisos repetidos / pasadas simultáneas: un derecho y un correo (clave única en BD + reserva `pending → sending` + clave de idempotencia del correo).
 - Un aviso caído (`sending` más de 10 min) se puede retomar; un correo fallido queda `failed` con el motivo y se reintenta a mano sin duplicar.

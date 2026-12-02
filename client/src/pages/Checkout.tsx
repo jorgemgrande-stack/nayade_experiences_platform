@@ -28,6 +28,7 @@ import {
 import { formatEuros } from "@shared/storefront";
 import { checkoutErrorMessage, validateBuyer } from "@shared/shopOrders";
 import { onlinePayable } from "@shared/purchaseState";
+import RecurringSessionDates from "@/components/site/RecurringSessionDates";
 import { estimateCartLine, madridToday, type PricingRule } from "@shared/pricingRules";
 import { useStorefront } from "@/components/StorefrontRoute";
 
@@ -344,6 +345,7 @@ export default function Checkout() {
                                 {formatDate(item.bookingDate, locale)}
                               </span>
                             )}
+                            {!formatDate(item.bookingDate, locale) && <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" />}
                             <span className="flex items-center gap-1">
                               <QtyIcon className="w-3 h-3 text-primary" aria-hidden="true" />
                               {item.quantityKind === "participants" ? quantityText(t, item.people, "participants") : text.quantity(item.people)}

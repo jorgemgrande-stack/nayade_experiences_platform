@@ -192,6 +192,29 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     expect((await db.listEntitlements()).find((x) => x.reservationId === 10)).toBeUndefined();
   });
 
+  it("con calendario publicado (convocatorias abiertas): el derecho y el aviso llevan las fechas del calendario, saltando la pausa", async () => {
+    await admin.query("CREATE TABLE product_editions (id INT AUTO_INCREMENT PRIMARY KEY, experience_id INT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'draft', starts_at BIGINT NOT NULL, ends_at BIGINT NULL)");
+    // Lunes 07:30 Europe/Madrid: 30/11, 07/12, 14/12, 21/12 y (pausa 23/12–07/01) 11/01, 18/01; una cerrada y una en borrador que no cuentan
+    const monday = (d: string) => Date.parse(`${d}T06:30:00Z`); // CET = UTC+1
+    for (const [d, st] of [["2026-11-30", "open"], ["2026-12-07", "open"], ["2026-12-14", "open"], ["2026-12-21", "open"], ["2026-12-28", "draft"], ["2027-01-04", "closed"], ["2027-01-11", "open"], ["2027-01-18", "open"]]) {
+      await admin.query("INSERT INTO product_editions (experience_id, status, starts_at, ends_at) VALUES (24, ?, ?, ?)", [st, monday(d), monday(d) + 30 * 60_000]);
+    }
+    sent.length = 0;
+    await line({ id: 20, order: "ORD-CAL", email: "cal@sintetico.invalid" });
+    const r = await db.grantRecurringFromOrder("ORD-CAL", utc("2026-12-16T10:00:00Z")); // compra el 16/12: 21/12 y después de la pausa
+    expect(r).toMatchObject({ status: "granted", created: 1, notified: 1 });
+    const e = (await db.listEntitlements()).find((x) => x.reservationId === 20)!;
+    expect(e.sessions.map((x) => x.startsOn)).toEqual(["2026-12-21", "2027-01-11", "2027-01-18", "2027-01-25"]); // la 4ª: regla semanal tras la última publicada
+    expect(sent[0].html).toContain("21 de diciembre de 2026");
+    expect(sent[0].html).toContain("11 de enero de 2027");
+    expect(sent[0].html).not.toContain("28 de diciembre");
+    // Vista previa pública: mismo cálculo que la concesión
+    const prev = await db.previewSessions(24, 12, utc("2026-12-16T10:00:00Z"));
+    expect(prev?.slots.map((x) => x.startsOn)).toEqual(e.sessions.map((x) => x.startsOn));
+    await admin.query("DROP TABLE product_editions");
+    expect(await db.previewSessions(24, 12, NOW)).not.toBeNull(); // sin la tabla: regla semanal, no lanza
+  });
+
   it("la reversión conserva los datos (renombra, no borra) y la 0097 se puede volver a aplicar", async () => {
     const down = fs.readFileSync(path.join(DIR, "0097_sesiones_recurrentes.down.sql"), "utf8");
     for (const st of splitStatements(down)) await admin.query(st);

@@ -26,6 +26,7 @@ import { requestDatesOfProduct } from "@shared/requestDates";
 import { ProductEditionsSection, type PublicEditionItem } from "@/components/site/Editions";
 import { editionLocalDate } from "@shared/editionPurchase";
 import { formatEditionDates } from "@shared/editions";
+import RecurringSessionDates from "@/components/site/RecurringSessionDates";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { fillUiText, offerBadgeText, siteUiText, untranslatedNotice } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
@@ -351,6 +352,7 @@ export default function ProductDetail() {
                       </div>
                     );
                   })}
+                  {!needsEdition && !datePending && <RecurringSessionDates productId={product.id} variantId={variant?.id ?? null} locale={site.locale} />}
                   {(variant || !variants.some((v) => v.isRequired)) && (
                     <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3 font-semibold">
                       <span>{t.total}</span>
