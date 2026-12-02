@@ -129,7 +129,33 @@ function applyFacts(d: PaymentsDeps, facts: StripeAccountFacts, by: string | nul
 export async function refreshAccount(d: PaymentsDeps, by: string | null): Promise<PaymentAccountRow | null> {
   const account = await d.store.getAccount(d.config.mode);
   if (!account) return null;
-  return applyFacts(d, await d.gateway.retrieveAccount(account.accountId), by);
+  return serializedAccountWrite(d, account.accountId, async () => applyFacts(d, await d.gateway.retrieveAccount(account.accountId), by));
+}
+
+/**
+ * Toda escritura del estado de una cuenta que nace de una lectura (relectura en Stripe por webhook o a demanda, baja de la
+ * autorización) pasa por aquí, en serie por cuenta y con DOS barreras:
+ *  1. cola de promesas en memoria por `empresa:modo:cuenta` (este proceso): dos `account.updated` casi simultáneos lanzan dos
+ *     relecturas y la primera puede resolver DESPUÉS de la segunda; encadenar relectura + escritura garantiza que cada
+ *     relectura empieza tras la escritura anterior, así la última guardada es siempre la más reciente (también en empate de
+ *     milisegundo), sin tocar el almacén;
+ *  2. cerrojo compartido del almacén (`store.withAccountLock`, GET_LOCK en MySQL) para cuando haya más de una instancia
+ *     del Core (réplicas o el solape entre el despliegue saliente y el entrante): la cola en memoria no cruza procesos.
+ * Se descartó un compare-and-set por `updated_at` porque obligaba a cambiar el SQL de todas las escrituras y no resuelve el
+ * empate de milisegundo.
+ */
+const accountWriteQueues = new Map<string, Promise<unknown>>();
+function serializedAccountWrite<T>(d: PaymentsDeps, accountId: string, fn: () => Promise<T>): Promise<T> {
+  const key = `${d.tenantId}:${d.config.mode}:${accountId}`;
+  const locked = d.store.withAccountLock ? () => d.store.withAccountLock!(key, fn) : fn;
+  const previous = accountWriteQueues.get(key) ?? Promise.resolve();
+  const run = previous.then(locked, locked);
+  const settled = run.then(() => undefined, () => undefined);
+  accountWriteQueues.set(key, settled);
+  void settled.then(() => {
+    if (accountWriteQueues.get(key) === settled) accountWriteQueues.delete(key);
+  });
+  return run;
 }
 
 export async function setOnlineEnabled(d: Pick<PaymentsDeps, "store" | "now">, mode: PaymentMode, enabled: boolean, by: string | null): Promise<PaymentAccountRow | null> {
@@ -305,6 +331,18 @@ export async function handleConnectEvent(d: PaymentsDeps, ev: ConnectEvent): Pro
   }
 }
 
+/**
+ * `account.updated`: Stripe reintenta las entregas fallidas y puede entregarlas FUERA DE ORDEN (24/11/2026: un evento del
+ * 23/11 14:41, cuenta aún sin verificar, llegó después de otro del 23/11 23:19 con la cuenta habilitada y la dejó
+ * «restringida» en el Core). El almacén no guarda la marca de origen (`created`) del último evento aplicado, así que, en
+ * lugar de fiarse de la foto del evento, se relee el estado REAL de la cuenta en Stripe y se aplica ese. Si Stripe no
+ * responde, NO se aplica la foto del evento (podría ser antigua): se conserva el último estado conocido y el error se
+ * propaga para que el evento quede «failed» y Stripe lo reintente (mismo camino que un pago que falla al aplicarse).
+ */
+function applyAccountUpdated(d: PaymentsDeps, accountId: string): Promise<PaymentAccountRow | null> {
+  return serializedAccountWrite(d, accountId, async () => applyFacts(d, await d.gateway.retrieveAccount(accountId), "Stripe"));
+}
+
 /** Cierra, sin fallar nunca, las sesiones aún abiertas del presupuesto distintas de la pagada (best effort). */
 async function closeOtherQuoteSessions(d: PaymentsDeps, accountId: string, quoteId: number, paidSessionId: string): Promise<void> {
   try {
@@ -322,11 +360,12 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
   const o = ev.data.object;
   if (ev.type === "account.application.deauthorized") {
     // La empresa (o Stripe) ha retirado el acceso de la plataforma: deja de cobrar de inmediato (el interruptor se apaga)
-    await applyFacts(d, { chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, requirementsDue: [], disabledReason: "deauthorized" }, "Stripe");
+    await serializedAccountWrite(d, ev.account!, () => applyFacts(d, { chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, requirementsDue: [], disabledReason: "deauthorized" }, "Stripe"));
     return "applied";
   }
   if (ev.type === "account.updated") {
-    await applyFacts(d, factsFromEventAccount(o), "Stripe");
+    // ev.account ya se contrastó con la cuenta vinculada en handleConnectEvent
+    await applyAccountUpdated(d, ev.account!);
     return "applied";
   }
   if (ev.type === "charge.refunded" || ev.type === "charge.dispute.created" || ev.type === "charge.dispute.closed") return applyPostPayment(d, ev);
