@@ -55,7 +55,12 @@ export function editionSaleVerdict(e: SaleEdition | null, experienceId: number, 
   return { ok: true, seatsLeft: l };
 }
 
-/** Qué exige un producto según sus convocatorias (todas las del producto, de cualquier estado). */
+/**
+ * Qué exige un producto según sus convocatorias (todas las del producto, de cualquier estado). Las canceladas cuentan a
+ * propósito: un producto con fecha cuya única convocatoria se canceló sigue siendo un producto con fecha sin fechas
+ * abiertas (igual que `dates_none_open` en saleReadiness). La oferta permanente (`serviceDateMode = 'none'`) no pasa por
+ * aquí: la resuelve `prepareEditionLine` antes de cargar convocatorias.
+ */
 export function editionRequirement(editions: SaleEdition[], now: number): "none" | "choose" | "blocked" {
   if (editions.length === 0) return "none";
   return editions.some((e) => isEditionOnSale(e, now)) ? "choose" : "blocked";

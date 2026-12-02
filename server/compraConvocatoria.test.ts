@@ -71,7 +71,7 @@ describe("reglas puras de la compra por convocatoria", () => {
 // ─── BD simulada ─────────────────────────────────────────────────────────────
 
 interface Res { id: number; status: string; merchant_order: string; inventory_kind: string | null; inventory_ref_id: number | null; inventory_units: number | null; hold_status: string | null; hold_release_reason: string | null; hold_expires_at: number | null; stay_check_in: null; stay_check_out: null }
-const store = { editions: [] as Array<Record<string, any>>, res: [] as Res[], nextRes: 1 };
+const store = { editions: [] as Array<Record<string, any>>, res: [] as Res[], nextRes: 1, product: { id: 10, serviceDateMode: "auto" } as Record<string, any> };
 const dialect = new MySqlDialect();
 
 function exec(q: any): [any] {
@@ -152,6 +152,7 @@ vi.mock("./db", () => {
   };
   return {
     getDb: async () => fake,
+    getExperienceById: async (id: number) => (id === store.product.id ? store.product : null),
     generateReservationNumber: async () => `R-${store.nextRes}`,
     createReservation: async (data: any) => {
       await Promise.resolve();
@@ -175,9 +176,35 @@ beforeEach(() => {
   store.editions = [];
   store.res = [];
   store.nextRes = 1;
+  store.product = { id: 10, serviceDateMode: "auto" };
 });
 
 describe("prepareEditionLine (validación del servidor)", () => {
+  it("oferta permanente (serviceDateMode 'none') con una convocatoria cancelada: se vende sin fecha (null)", async () => {
+    store.product.serviceDateMode = "none";
+    seed({ status: "cancelled" });
+    expect(await prepareEditionLine({ experienceId: 10, people: 1 })).toBeNull();
+    // Ni siquiera con una convocatoria abierta exige fecha
+    store.editions.push({ ...store.editions[0], id: 2, status: "open" });
+    expect(await prepareEditionLine({ experienceId: 10, people: 1 })).toBeNull();
+    expect(reserved()).toBe(0);
+  });
+
+  it("oferta permanente con editionId: no acepta convocatoria («no corresponde»)", async () => {
+    store.product.serviceDateMode = "none";
+    seed({ status: "cancelled" });
+    await expect(prepareEditionLine({ experienceId: 10, editionId: 1, people: 1 })).rejects.toThrow(/no corresponde/);
+    store.editions[0].status = "open";
+    await expect(prepareEditionLine({ experienceId: 10, editionId: 1, people: 1 })).rejects.toThrow(/no corresponde/);
+  });
+
+  it("producto con fecha automática y solo convocatorias canceladas: sigue bloqueado", async () => {
+    seed({ status: "cancelled" });
+    await expect(prepareEditionLine({ experienceId: 10, people: 1 })).rejects.toThrow(/no tiene fechas abiertas/);
+    await expect(prepareEditionLine({ experienceId: 10, editionId: 1, people: 1 })).rejects.toThrow(/no tiene fechas abiertas/);
+    expect(editionRequirement([ed({ status: "cancelled" })], NOW)).toBe("blocked");
+  });
+
   it("producto sin convocatorias: no cambia nada (null); con editionId ajeno se rechaza", async () => {
     expect(await prepareEditionLine({ experienceId: 10, people: 2 })).toBeNull();
     await expect(prepareEditionLine({ experienceId: 10, editionId: 1, people: 1 })).rejects.toThrow(/no corresponde/);
