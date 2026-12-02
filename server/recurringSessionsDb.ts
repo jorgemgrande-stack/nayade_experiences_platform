@@ -280,12 +280,25 @@ export async function calendarFor(productId: number, now = Date.now()): Promise<
   }
 }
 
+/** Oferta del producto/variante para ENSEÑAR (activa o no: la ficha «por solicitud» también muestra sus fechas); la concesión sigue exigiendo oferta activa. */
+async function offerForDisplay(productId: number, variantId: number | null): Promise<Offer | null> {
+  const r = await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o LEFT JOIN experiences e ON e.id = o.product_id
+    WHERE o.product_id = ${productId} AND o.variant_id IN (0, ${variantId ?? 0}) ORDER BY o.active DESC, o.variant_id DESC LIMIT 1`);
+  return r.rows[0] ? offerFrom(r.rows[0]) : null;
+}
+
+/** Ofertas de bono visibles en la web (sin enlace de Zoom): para agrupar sus convocatorias en «Próximas fechas». */
+export async function listOffersPublic(): Promise<Array<{ productId: number; variantId: number; weekday: number; startTime: string; durationMinutes: number; sessionsCount: number; timezone: string; active: boolean }>> {
+  const offers = await listOffers().catch((e) => (e instanceof RecurringNotInstalled ? [] : Promise.reject(e)));
+  return offers.map((o) => ({ productId: o.productId, variantId: o.variantId, weekday: o.weekday, startTime: o.startTime, durationMinutes: o.durationMinutes, sessionsCount: o.sessionsCount, timezone: o.timezone, active: o.active }));
+}
+
 /**
- * Fechas que recibiría quien comprase ahora (oferta ACTIVA del producto/variante): lo que enseñan la ficha, el carrito y el
- * checkout. Con el margen del checkout: válidas al menos hasta que caduque la sesión de pago.
+ * Fechas que recibiría quien comprase ahora (oferta del producto/variante, activa o no): lo que enseñan la ficha, el carrito y
+ * el checkout. Con el margen del checkout: válidas al menos hasta que caduque la sesión de pago.
  */
 export async function previewSessions(productId: number, variantId: number | null, now = Date.now()): Promise<{ offerId: number; timezone: string; durationMinutes: number; sessionsCount: number; slots: SessionSlot[]; validUntil: number } | null> {
-  const offer = await guarded(() => offerFor(productId, variantId)).catch((e) => (e instanceof RecurringNotInstalled ? null : Promise.reject(e)));
+  const offer = await guarded(() => offerForDisplay(productId, variantId)).catch((e) => (e instanceof RecurringNotInstalled ? null : Promise.reject(e)));
   if (!offer) return null;
   const plan = planForCheckout(now, schedOf(offer), await calendarFor(productId, now));
   return { offerId: offer.id, timezone: offer.timezone, durationMinutes: offer.durationMinutes, sessionsCount: offer.sessionsCount, slots: plan.slots, validUntil: plan.validUntil };

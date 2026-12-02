@@ -232,3 +232,42 @@ describe("planForCheckout · la selección enseñada sigue válida cuando llega 
     expect(dias(p.slots)[0]).toBe("2026-12-14");
   });
 });
+
+// ─── «Próximas fechas»: las convocatorias de un producto con bono se agrupan en una tarjeta ────────────────────────────────
+
+import { endTimeOf, groupRecurringUpcoming, weekdayName, type PublicRecurringOffer } from "../shared/recurringUpcoming";
+import { siteUiText, fillUiText } from "../shared/siteUiText";
+
+describe("groupRecurringUpcoming · una tarjeta por producto con bono", () => {
+  const offer: PublicRecurringOffer = { productId: 24, variantId: 12, weekday: 1, startTime: "07:30", durationMinutes: 30, sessionsCount: 4, timezone: "Europe/Madrid", active: false };
+  const it_ = (id: number, experienceId: number, startsAt: number) => ({ id, experienceId, startsAt });
+  it("MORNING IMPULSE (3 lunes) + un retiro → 2 entradas: el grupo con la próxima sesión y el total, y el retiro tal cual", () => {
+    const items = [it_(15, 24, 100), it_(7, 28, 150), it_(16, 24, 200), it_(17, 24, 300)];
+    const out = groupRecurringUpcoming(items, [offer]);
+    expect(out.map((x) => x.kind)).toEqual(["group", "edition"]);
+    expect(out[0].kind === "group" && out[0].e.id).toBe(15);
+    expect(out[0].kind === "group" && out[0].total).toBe(3);
+    expect(out[1].e.id).toBe(7);
+  });
+  it("representa al grupo la sesión más próxima aunque llegue desordenada; sin ofertas no agrupa nada", () => {
+    const items = [it_(16, 24, 200), it_(15, 24, 100)];
+    const out = groupRecurringUpcoming(items, [offer]);
+    expect(out).toHaveLength(1);
+    expect(out[0].e.id).toBe(15);
+    expect(groupRecurringUpcoming(items, []).map((x) => x.kind)).toEqual(["edition", "edition"]);
+  });
+  it("hora de fin y nombre del día en cada idioma; textos de la tarjeta sin literales", () => {
+    expect(endTimeOf("07:30", 30)).toBe("08:00");
+    expect(endTimeOf("23:45", 30)).toBe("00:15");
+    expect(weekdayName(1, "es")).toBe("Lunes");
+    expect(weekdayName(1, "de")).toBe("Montag");
+    expect(weekdayName(7, "en")).toBe("Sunday");
+    const es = siteUiText("es"), de = siteUiText("de");
+    expect(fillUiText(es.recurringWeeklyLine, { weekday: weekdayName(1, "es"), start: "07:30", end: "08:00", place: "Online · Zoom" })).toBe("Lunes de 07:30 a 08:00 · Online · Zoom");
+    expect(fillUiText(es.recurringBonoLine, { n: "4", price: "49,00 €" })).toBe("Bono de 4 sesiones · 49,00 € en total, IVA incluido");
+    expect(fillUiText(de.recurringWeeklyLine, { weekday: weekdayName(1, "de"), start: "07:30", end: "08:00", place: "Online · Zoom" })).toBe("Montag von 07:30 bis 08:00 Uhr · Online · Zoom");
+    expect(fillUiText(de.recurringBonoLine, { n: "4", price: "49,00 €" })).toBe("Paket mit 4 Sitzungen · 49,00 € gesamt, inkl. MwSt.");
+    expect(es.recurringSeeDates).toBe("Ver próximas fechas");
+    expect(de.recurringSeeDates).toBe("Nächste Termine ansehen");
+  });
+});

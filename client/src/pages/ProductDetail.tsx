@@ -383,9 +383,12 @@ export default function ProductDetail() {
                   )}
                 </>
               ) : onRequest ? (
-                <Button onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
-                  {str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
-                </Button>
+                <>
+                  <RecurringSessionDates productId={product.id} variantId={variant?.id ?? null} locale={site.locale} />
+                  <Button onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
+                    {str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
+                  </Button>
+                </>
               ) : (
                 <Button asChild variant="outline" className="w-full h-12">
                   <Link href={`/presupuesto?exp=${encodeURIComponent(product.slug)}`}>{t.requestQuote}</Link>
