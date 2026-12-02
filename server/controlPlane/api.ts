@@ -20,7 +20,7 @@ import type { MailLedgerReader } from "../mail/store";
 import { choosePublicDomain } from "../_core/tenantIdentity";
 import { NotificationDispatcher } from "../notifications/dispatcher";
 import type { CommercialEventSink } from "../commercialEvents/types";
-import { TenantStatusSync } from "../orchestrator/tenantStatus";
+import { TenantStatusSync, desiredTenantStatus } from "../orchestrator/tenantStatus";
 import { COMMERCIAL_EVENT_TYPES, type CommercialEventFilter, type CommercialEventType } from "../commercialEvents/types";
 import { CORE_VERSION } from "../_core/modules/runtime";
 import { assertCanActivate, assertCanDeactivate, buildCatalog, tenantModules, type ModulePriceRef, type PlanRef } from "../_core/modules/catalog";
@@ -28,7 +28,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { DEFAULT_QUOTAS, type DefaultQuota } from "../_core/erm/quota";
 import { UNMEASURED, WARNING_RATIO, tenantResources, type ResourceState } from "../_core/erm/overview";
 import { ESTIMATED_COST_MODEL, tenantCosts, type CostModel } from "../_core/erm/costs";
-import { mysqlTenantDbProbe, tenantMetrics, type TenantDbProbe } from "../_core/erm/tenantMetrics";
+import { academyLicensedOf, mysqlTenantDbProbe, tenantMetrics, type TenantDbProbe } from "../_core/erm/tenantMetrics";
 import { z } from "zod";
 import { RegistryError } from "../_core/tenantRegistry/contract";
 import type { TenantRegistryService } from "../_core/tenantRegistry/service";
@@ -119,6 +119,9 @@ import { TermsBillingService, createTermsBillingRouter, type BillingLink, type N
 import type { TermsBillingStore } from "../commercialTerms/billingStore";
 import { StripeNegotiatedGateway, catalogProductsOf } from "../commercialTerms/stripeGateway";
 import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRouter } from "../commercialTerms/stripeBilling";
+import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
+import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
+import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
 import type { TrialConclusionHook } from "../commercialTerms/trialDefer";
 import { TermsLicences, createTermsLicencesRouter } from "../commercialTerms/licences";
 import { CommercialTermsService, type TermsInput } from "../commercialTerms/service";
@@ -128,7 +131,9 @@ import { SubscriptionService as ContractSubscriptionService } from "../subscript
 import { ShadowBillingService } from "../subscriptions/shadow";
 import type { SubscriptionStore } from "../subscriptions/store";
 import { revenueByTenant, revenueMetrics } from "../revenue/metrics";
+import type { ExternalEvent } from "../external/types";
 import { buildProfitability, collectRevenue, dayAxis as profitDayAxis } from "../revenue/profitability";
+import { buildCompanyEconomics, CONTRACT_SCAN, CURRENCY as ECONOMICS_CURRENCY, RISK_DAYS } from "../revenue/companyEconomics";
 import type { CommercialEvent } from "../commercialEvents/types";
 import { AtRiskError, AtRiskService, type AtRiskDeps } from "../revenue/atRisk";
 import { Metrics } from "../_core/metering";
@@ -208,7 +213,7 @@ import { createOrdersRouter, paymentsWebhookHandler } from "../orchestrator/api"
 import { subscriptionBilling } from "../orchestrator/subscriptionBilling";
 import { LINKED_STATES } from "../commercialTerms/billingStore";
 import { createBillingNotifier } from "../commercialTerms/billingNotices";
-import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState } from "../commercialState";
+import { customDomainDecision, exemptTenantsFromEnv, quotaPolicyForPhase, resolveCommercialState, trialEndFromGrants } from "../commercialState";
 import { buildRelationshipExport, RelationshipNotFoundError } from "./relationshipExport";
 import { CalendarUnavailableError } from "./madridCalendar";
 import { createContractActivation } from "../crm/activation";
@@ -238,6 +243,7 @@ import type { IntegrationHealth } from "../_core/credentials/health";
 import type { ModulesTechnicalReport } from "../_core/modules/technical";
 import { moduleLayers } from "./tenantModulesTechnical";
 import { CostModelConflict, activeCostModel, type CostModelStore } from "../_core/erm/costModelStore";
+import { SHARED_COST_MAX_LINES, SharedCostMonthExists, allocateSharedMonth, breakdown as breakdownOf, sha256 as sha256Text, validateSharedCosts, type SharedCostStore } from "../_core/erm/sharedCosts";
 import { costModelInputSchema } from "../_core/erm/costs";
 import { OVERAGE_POLICY, WATCHED, collectorStatus, dailyUsage, detectAnomalies, exportDailyCsv, lastFullMadridDay } from "../_core/erm/insights";
 import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./tenantIntegrations";
@@ -263,6 +269,8 @@ export interface ControlPlaneDeps {
   costModel?: { model: CostModel; error: string | null };
   /** Tarifas editables desde Admin (registro 0014); sin ella, solo las del entorno o la estimación. */
   costModelStore?: CostModelStore;
+  /** Meses de costes compartidos cargados y validados (registro 0019); sin él, las rutas de carga responden 501. */
+  sharedCostStore?: SharedCostStore;
   /** Sonda de agregados de la base de cada empresa (tamaño y usuarios); por defecto, con su DSN del registro. */
   tenantDbProbe?: TenantDbProbe;
   /** Cuotas por defecto de plataforma (ERM_DEFAULT_QUOTAS); por defecto, las del ERM. */
@@ -353,7 +361,7 @@ export interface ControlPlaneDeps {
    * sin datos personales ni tokens: no se envía nada). `activation`: aquí se publica la activación de la prueba
    * (la misma instancia que usan las rutas) para que la tarea programada reintente las altas incompletas.
    */
-  trials?: { store: TrialStore; funnel?: TrialFunnelCounter | null; remindersOptOut?: TrialRemindersOptOut | null; marketingConsent?: (contactId: number, evidence: string) => Promise<void>; publicEnabled?: boolean; autoProvision?: boolean; lifeTrials?: boolean; notify?: TrialNotifier; limits?: Partial<TrialLimits>; blockedDomains?: string[]; activation?: { activate?: (trialId: number, actor: string) => Promise<unknown>; syncLicences?: (trialId: number, actor: string) => Promise<TrialLicenceSync> } };
+  trials?: { store: TrialStore; funnel?: TrialFunnelCounter | null; remindersOptOut?: TrialRemindersOptOut | null; marketingConsent?: (contactId: number, evidence: string) => Promise<void>; publicEnabled?: boolean; autoProvision?: boolean; verifyWaitMs?: number; lifeTrials?: boolean; notify?: TrialNotifier; limits?: Partial<TrialLimits>; blockedDomains?: string[]; activation?: { activate?: (trialId: number, actor: string) => Promise<unknown>; syncLicences?: (trialId: number, actor: string) => Promise<TrialLicenceSync> } };
   /** Sedes y entidades fiscales (registro 0009), con los límites del plan contratado. */
   organization?: OrganizationStore;
   /** Registro de eventos comerciales (CRM 0015), solo lectura. */
@@ -442,6 +450,8 @@ export interface ControlPlaneDeps {
      * (CP_SELF_SERVICE_CANCEL_ENABLED) y cambio de plan (CP_SELF_SERVICE_PLAN_CHANGE_ENABLED). Apagados por defecto.
      */
     selfServiceSubscription?: SelfServiceSubscriptionFlags;
+    /** Solicitudes asistidas (CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED) y piloto por empresa (CP_SELF_SERVICE_PILOT_COMPANIES), aplicados a los tres controles. */
+    selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null };
     /** Detalle por línea de las facturas cobradas y reparto de reembolsos (CRM 0019). Sin él, como hasta ahora. */
     invoiceLines?: InvoiceLineStore;
   };
@@ -891,6 +901,24 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }),
   );
 
+  /**
+   * ¿La prueba sigue en plazo? Exige una fecha de fin conocida (licencias de prueba o módulos con caducidad) y futura, y que
+   * sus licencias no estén detenidas ni sean ya de pago. Sin datos o si la lectura falla, no (falla cerrado).
+   */
+  const trialNotExpired = async (tenantId: string): Promise<boolean> => {
+    try {
+      const now = Date.now();
+      const grants = d.capabilities ? await d.capabilities.list(tenantId) : [];
+      if (resolveCommercialState({ multi: true, tenantId, status: "trial", grants, now }).phase !== "trial") return false;
+      const ends = (await d.entitlements.listEntitlements(tenantId)).flatMap((e) => (e.status === "active" && e.validUntil ? [e.validUntil.getTime()] : []));
+      const fromGrants = trialEndFromGrants(grants);
+      if (fromGrants !== null) ends.push(fromGrants);
+      return ends.length > 0 && Math.min(...ends) > now;
+    } catch {
+      return false;
+    }
+  };
+
   router.post(
     "/tenants/:id/status",
     requireScope("tenants:write"),
@@ -906,7 +934,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (["suspended", "archived", "deleting", "deleted"].includes(body.status) && (body.reason ?? "").length < 5) {
         return void res.status(400).json({ error: "reason_required", message: "Indica el motivo (al menos 5 caracteres) para suspender, archivar o borrar una empresa" });
       }
-      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason }) });
+      const trialStillValid = body.status === "trial" && (await trialNotExpired(id));
+      res.json({ tenant: await d.registry.setStatus(id, body.status, actor(req), { reason: body.reason, trialStillValid }) });
     }),
   );
 
@@ -1520,7 +1549,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (!t || t.status === "deleted") throw new RegistryError("not_found", "Tenant no encontrado");
       const days = z.coerce.number().int().min(1).max(90).default(30).parse(req.query.days ?? undefined);
       const live = !["provisioning", "archived", "deleting"].includes(t.status);
-      res.json({ tenantId: id, ...(await tenantMetrics({ usage: d.usage, probe: live ? tenantProbe : undefined, seatLimit: seatLimitOf }, id, Date.now(), days)) });
+      // Fase 2D: visibilidad de las métricas academy.* ligada a la licencia `learning` (módulo o capacidad). Solo lectura.
+      const academyLicensed = async (tid: string) => {
+        const mods = tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(tid), Date.now());
+        const grants = d.capabilities ? await d.capabilities.list(tid) : null;
+        return academyLicensedOf({ moduleState: mods.find((m) => m.id === "learning")?.state, grants });
+      };
+      res.json({ tenantId: id, ...(await tenantMetrics({ usage: d.usage, probe: live ? tenantProbe : undefined, seatLimit: seatLimitOf, academyLicensed }, id, Date.now(), days)) });
     }),
   );
   router.get(
@@ -1633,7 +1668,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Ingresos facturados: cada fuente con su entorno (solo live suma)
     const limit = 2000;
-    const ownList = d.invoicing ? await d.invoicing.store.list({ limit: 500 }) : [];
+    const ownList = d.invoicing ? await d.invoicing.store.listBilled() : [];
     const ownMode = (d.invoicing?.store as { mode?: "test" | "live" } | undefined)?.mode ?? d.external?.store.mode ?? "test";
     const fiscalDocs = d.stripe ? await d.stripe.store.listFiscalDocuments({ limit }) : [];
     const orderOf = new Map<number, { companyId: number; tenantId: string | null }>();
@@ -1644,7 +1679,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }
     }
     const externalSubs = d.external ? await d.external.store.list() : [];
-    const externalEvents = new Map(await Promise.all(externalSubs.map(async (x) => [x.id, await d.external!.store.events(x.id)] as const)));
+    const externalEvents = d.external ? await d.external.store.eventsOf(externalSubs.map((x) => x.id)) : new Map<number, ExternalEvent[]>();
     let payments: CommercialEvent[] = [];
     let paymentsTruncated = false;
     if (d.commercialEvents) {
@@ -1660,7 +1695,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const revenue = collectRevenue({
       from,
       to,
-      ownInvoices: d.invoicing ? { mode: ownMode === "live" ? "live" : "test", invoices: ownList, truncated: ownList.length >= 500 } : null,
+      ownInvoices: d.invoicing ? { mode: ownMode === "live" ? "live" : "test", invoices: ownList } : null,
       stripeFiscal: d.stripe ? { mode: d.stripe.config.mode === "live" ? "live" : "test", documents: fiscalDocs, orderOf, truncated: fiscalDocs.length >= limit } : null,
       external: d.external ? { mode: d.external.store.mode === "live" ? "live" : "test", subscriptions: externalSubs, events: externalEvents } : null,
       paymentEvents: d.commercialEvents ? { events: payments, truncated: paymentsTruncated } : null,
@@ -1669,9 +1704,11 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const tenantOfCompany = new Map<number, string | null>();
     const companyName = new Map<number, string>();
     const companies = new Set<number>([...revenue.entries.map((e) => e.companyId).filter((x): x is number => x !== null), ...externalSubs.map((x) => x.companyId)]);
-    if (d.crm) {
+    if (d.crm && companies.size) {
+      // Una sola lectura de empresas; solo las que queden fuera de su tope se piden una a una
+      const known = new Map((await d.crm.store.list("companies", {}, { limit: 5000, desc: true })).map((c) => [c.id, c] as const));
       for (const cid of Array.from(companies)) {
-        const c = await d.crm.store.get("companies", cid);
+        const c = known.get(cid) ?? (await d.crm.store.get("companies", cid));
         tenantOfCompany.set(cid, c?.tenantId ?? null);
         if (c) companyName.set(cid, c.name);
       }
@@ -1713,6 +1750,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       measurement: d.usage ? "configurada" : "no configurada (ERM_DATABASE_URL): sin costes",
       model: { source: model.source, origin, sharedMonthlyCents: model.sharedMonthlyCents, sharedPeriodCents: costs?.sharedPeriodCents ?? 0 },
       basis: { billed: "facturado (solo entorno live)", measured: "consumo medido × tarifa", estimated: "parte estimada del coste fijo compartido" },
+      // Nota para Rentabilidad: último mes de costes compartidos cargado con facturas y su diferencia con el coste
+      // fijo configurado en las tarifas. `null` sin la migración 0019 o sin ningún mes cargado
+      sharedCostMonth: await sharedCostNote(model.sharedMonthlyCents),
+
       ...r,
       // Con una empresa concreta, los clientes externos no se listan
       tenants: only ? r.tenants.filter((t) => t.tenantId === only) : r.tenants,
@@ -1727,6 +1768,33 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (!d.external && !d.subscriptions) return void res.json({ available: false, reason: "Sin servicios externos ni suscripciones montados en este plano de control" });
       const days = z.coerce.number().int().min(1).max(365).default(30).parse(req.query.days ?? undefined);
       res.json({ available: true, sources: { external: !!d.external, shadow: !!d.subscriptions }, ...(await revenueMetricsReport(days))! });
+    }),
+  );
+  // Agregado económico por empresa para los listados del CRM (solo lectura): contratado, facturado, cobrado y
+  // pendiente de hasta 100 empresas en una llamada. Mismos permisos que ver esos datos en la ficha: crm:read + billing:read
+  router.get(
+    "/revenue/companies",
+    requireScope("crm:read"),
+    requireScope("billing:read"),
+    wrap(async (req, res) => {
+      const raw = z.string().regex(/^[0-9]{1,9}(,[0-9]{1,9}){0,99}$/).parse(req.query.ids);
+      const companyIds = Array.from(new Set(raw.split(",").map(Number)));
+      if (!d.crm) return void res.json({ available: false, reason: "El CRM no está montado en este plano de control" });
+      const contracts = await d.crm.store.list("contracts", {}, { limit: CONTRACT_SCAN, desc: true });
+      const totals = d.invoicing ? await d.invoicing.store.totalsByCompany(companyIds) : null;
+      const mode = (d.invoicing?.store as { mode?: "test" | "live" } | undefined)?.mode ?? d.external?.store.mode ?? "test";
+      res.json({
+        available: true,
+        generatedAt: Date.now(),
+        currency: ECONOMICS_CURRENCY,
+        invoicingMode: d.invoicing ? (mode === "live" ? "live" : "test") : null,
+        basis: {
+          contracted: "pactado en contratos firmados o activos",
+          billing: "facturación propia, base sin IVA (sin documentos fiscales de Stripe)",
+          renewalRisk: `contrato vigente que renueva o vence en ${RISK_DAYS} días o menos sin renovación automática, o con cobros fallidos`,
+        },
+        companies: buildCompanyEconomics({ companyIds, contracts, totals, now: Date.now() }),
+      });
     }),
   );
   // Las mismas métricas para las finanzas (fase 4, Revenue & Margin): null sin servicios externos ni suscripciones
@@ -1779,6 +1847,94 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         res.json({ version: saved.version, updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });
       } catch (e) {
         if (e instanceof CostModelConflict) return void res.status(409).json({ error: "conflict", message: e.message, currentVersion: e.current });
+        throw e;
+      }
+    }),
+  );
+  // Costes compartidos de un mes cerrado: carga desde CSV (validada), lectura con desglose y reparto por peticiones.
+  // Solo lectura económica interna (como /resources/costs): billing:read + margins:read; la carga, billing:write.
+  // Las lecturas admiten además el perfil del CRM (crm:read) sin abrir los costes al perfil comercial (sin margins:read).
+  const sharedCostNote = async (modelSharedMonthlyCents: number) => {
+    if (!d.sharedCostStore) return null;
+    const last = (await d.sharedCostStore.list())[0];
+    if (!last) return null;
+    return { period: last.period, totalCents: last.totalCents, lineCount: last.lineCount, loadedAt: last.loadedAt, modelSharedMonthlyCents, deltaCents: modelSharedMonthlyCents - last.totalCents };
+  };
+  const monthPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+  const sharedCostBody = z
+    .object({
+      csv: z.string().min(1).max(200_000),
+      fileName: z.string().trim().min(1).max(200).optional(),
+      expectedTotalCents: z.number().int().min(-100_000_000).max(100_000_000).optional(),
+      note: z.string().trim().max(300).optional(),
+    })
+    .strict();
+  router.post(
+    "/resources/shared-costs/validate",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const b = sharedCostBody.extend({ period: monthPeriodSchema.optional() }).parse(req.body ?? {});
+      const v = validateSharedCosts(b.csv, { period: b.period, totalCents: b.expectedTotalCents });
+      res.status(v.ok ? 200 : 422).json({ ...v, lines: undefined, fileSha256: sha256Text(b.csv), maxLines: SHARED_COST_MAX_LINES, persisted: false });
+    }),
+  );
+  router.get(
+    "/resources/shared-costs/months",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (_req, res) => {
+      if (!d.sharedCostStore) return void res.json({ available: false, reason: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro", months: [] });
+      const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
+      res.json({ available: true, currency: "EUR", model: { sharedMonthlyCents: model.sharedMonthlyCents, sharedBasis: model.sharedBasis, sharedEvidence: model.sharedEvidence ?? null }, months: await d.sharedCostStore.list() });
+    }),
+  );
+  router.get(
+    "/resources/shared-costs/months/:period",
+    requireScope("billing:read"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const period = monthPeriodSchema.parse(req.params.period);
+      if (!d.sharedCostStore) return void res.json({ available: false, reason: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
+      const m = await d.sharedCostStore.get(period);
+      if (!m) throw new RegistryError("not_found", `No hay costes compartidos cargados para ${period}`);
+      const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
+      const all = (await d.reader.listTenants()).filter((t) => t.status !== "deleted");
+      const name = new Map(all.map((t) => [t.id, t] as const));
+      const allocation = await allocateSharedMonth(d.usage, { period, totalCents: m.month.totalCents, basis: model.sharedBasis, tenantIds: all.map((t) => t.id) });
+      const { byProvider, byConcept } = breakdownOf(m.lines);
+      res.json({
+        available: true,
+        generatedAt: Date.now(),
+        month: m.month,
+        lines: m.lines,
+        byProvider,
+        byConcept,
+        model: { sharedMonthlyCents: model.sharedMonthlyCents, sharedBasis: model.sharedBasis, deltaCents: model.sharedMonthlyCents - m.month.totalCents },
+        allocation: {
+          ...allocation,
+          tenants: allocation.tenants.map((t) => ({ ...t, displayName: name.get(t.tenantId)?.displayName ?? t.tenantId, status: name.get(t.tenantId)?.status ?? null })),
+        },
+        basis: { lines: "facturas del proveedor, importe sin IVA", allocation: allocation.available ? `proporcional al consumo medido de «${model.sharedBasis}» en el mes natural` : "No disponible" },
+      });
+    }),
+  );
+  router.put(
+    "/resources/shared-costs/months/:period",
+    requireScope("billing:write"),
+    requireScope("margins:read"),
+    wrap(async (req, res) => {
+      const period = monthPeriodSchema.parse(req.params.period);
+      if (!d.sharedCostStore) return void res.status(501).json({ error: "not_available", message: "Costes compartidos por mes no disponibles: falta la migración 0019 del registro" });
+      const b = sharedCostBody.extend({ replace: z.boolean().default(false), reason: z.string().trim().min(5).max(300) }).parse(req.body ?? {});
+      const v = validateSharedCosts(b.csv, { period, totalCents: b.expectedTotalCents });
+      if (!v.ok || v.period === null) return void res.status(422).json({ error: "invalid_file", message: "El fichero no supera la validación; no se ha cargado nada", ...v, lines: undefined, persisted: false });
+      const a = getAuth(req)!.actor;
+      try {
+        const saved = await d.sharedCostStore.save({ ...v, period: v.period }, { fileName: b.fileName ?? null, fileSha256: sha256Text(b.csv), note: b.note ? `${b.note} · ${b.reason}` : b.reason, actor: `${a.type}:${a.id}`, now: Date.now(), replace: b.replace });
+        res.status(saved.status === "created" ? 201 : 200).json({ status: saved.status, month: saved.month, warnings: v.warnings, byProvider: v.byProvider, byConcept: v.byConcept, persisted: saved.status !== "unchanged" });
+      } catch (e) {
+        if (e instanceof SharedCostMonthExists) return void res.status(409).json({ error: "conflict", message: e.message, period: e.period, currentVersion: e.version });
         throw e;
       }
     }),
@@ -2264,7 +2420,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         subscriptions: { get: (id) => d.subscriptions!.store.get(id), linkTenant: (id, input, actor) => svc.linkTenant(id, input, actor) },
         terms: d.subscriptions.terms,
         crmStore: d.crm.store as unknown as PlatformActivationDeps["crmStore"],
-        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }),
+        platform: createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "terms-payment" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }),
         afterChange: async (sid, actor) => termsLicences?.afterChange(sid, actor),
         // Primer cobro verificado: contratación vinculada en Stripe con una factura pagada (nunca por la sola aceptación)
         paymentVerified: async (sid) => {
@@ -2503,7 +2659,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       router.use("/trials", createTrialAdminRouter({ onboarding, trials: trialService, store: d.trials.store, convert: trialConversion, funnel: d.trials.funnel ?? null }));
       // Hitos de activación que comunica el panel de la empresa (primer acceso y primera acción útil)
       router.use("/commerce", createTrialMilestoneRouter({ trials: trialService }));
-      if (d.trials.publicEnabled) publicTrial = createPublicTrialRouter({ onboarding, autoProvision: !!d.trials.autoProvision, funnel: d.trials.funnel ?? null, now: d.subscriptions.now, reminders: d.trials.remindersOptOut ?? null });
+      if (d.trials.publicEnabled) publicTrial = createPublicTrialRouter({ onboarding, autoProvision: !!d.trials.autoProvision, ...(d.trials.verifyWaitMs !== undefined ? { verifyWaitMs: d.trials.verifyWaitMs } : {}), funnel: d.trials.funnel ?? null, now: d.subscriptions.now, reminders: d.trials.remindersOptOut ?? null });
       if (d.trials.activation) d.trials.activation.activate = (trialId, actor) => onboarding.activate(trialId, actor);
       // Reconciliación del fin de las licencias de las pruebas (la monta main.ts con su propio intervalo)
       if (d.trials.activation) d.trials.activation.syncLicences = (trialId, actor) => onboarding.syncLicences(trialId, actor);
@@ -2519,7 +2675,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         crmStore: crmD.store,
         solution: solutionFromWebStore(d.web.store),
         // Alta de la plataforma SIN bienvenida: la disponibilidad se comunica después, cuando el equipo lo decide
-        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" } }) : null,
+        platform: provisioningForImplementation && d.platformDomain ? createContractActivation({ provisioning: provisioningForImplementation, platformDomain: d.platformDomain, actor: { type: "crm", id: "implementation" }, stripeCustomers: () => d.stripe?.store }) : null,
         starter: subscriptionStarter({ subscriptions: svc, licensing: licensingForImplementation, catalog: catalogFromWebStore(d.web.store) }),
         notify: d.mail?.platform ? d.mail.platform.implementationNotifier() : null,
         reissueInvite: provisioningForImplementation ? (tenantId) => provisioningForImplementation.reissueAdminInvite(tenantId) : null,
@@ -2600,7 +2756,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
         licensing,
         capabilities: d.capabilities,
-        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome() }) : undefined,
+        platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }) : undefined,
         notify: withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet),
         trials: d.trials ? new TrialService({ store: d.trials.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now, limits: d.trials.limits, blockedDomains: d.trials.blockedDomains }) : undefined,
         payments: d.orders.payments ?? null,
@@ -2804,6 +2960,25 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             licences: licences ? { ensure: (id, actor, o) => licences.ensure(id, actor, o) } : undefined,
             orderBilled: async (sid) => (await subscriptionBilling(ordersForTerms, sid)).source === "stripe",
             notice: billingNotifier,
+            tenantAccess: negotiatedTenantAccess({
+              getTenant: (id) => d.reader.getTenant(id),
+              setStatus: (id, to, a, o) => d.registry.setStatus(id, to, a, o),
+              // Un pedido estándar vigente (active/grace según desiredTenantStatus) mantiene el servicio: el fin del negociado no suspende
+              keepsService: async (tenantId) => {
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                if (c.length !== 1) return false;
+                const want = desiredTenantStatus((await ordersForTerms.list({ companyId: c[0].id, limit: 1000 })).filter((o) => o.tenantId === tenantId));
+                return want?.status === "active" || want?.status === "grace";
+              },
+              // Alcance autorizado: baja automática encendida y empresa en el piloto (falla cerrado). Fuera de él, comportamiento previo intacto
+              enabled: async (tenantId) => {
+                if (st.selfServiceSubscription?.cancel !== true) return false;
+                const pilot = st.selfServiceControls?.pilotCompanies;
+                if (!pilot) return false;
+                const c = (await d.crm!.store.list("companies", { tenantId }, { limit: 2 })).filter((x) => x.tenantId === tenantId);
+                return c.length === 1 && pilot.has(c[0].id);
+              },
+            }),
             afterFirstCharge:
               termsAcceptance || platformAfterPayment
                 ? async (sid) => {
@@ -2954,7 +3129,21 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           "/commerce",
           createSubscriptionSelfServiceRouter(
             new SubscriptionSelfService({
-              flags: st.selfServiceSubscription ?? { cancel: false, planChange: false },
+              // Se leen en cada petición (getters): un cambio de los interruptores se ve sin reconstruir el servicio
+              flags: {
+                get cancel() {
+                  return st.selfServiceSubscription?.cancel ?? false;
+                },
+                get planChange() {
+                  return st.selfServiceSubscription?.planChange ?? false;
+                },
+                get assistedRequests() {
+                  return st.selfServiceControls?.assistedRequests ?? false;
+                },
+                get pilotCompanies() {
+                  return st.selfServiceControls?.pilotCompanies ?? new Set<number>();
+                },
+              },
               namespace: st.config.namespace,
               crmStore: d.crm.store,
               orders: d.orders.store,
@@ -2964,6 +3153,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               note: async (companyId, summary, actor) => void (await d.crm!.service.log("company", companyId, "note", summary, actor)),
               task: async (companyId, summary, dueAt, actor) => void (await d.crm!.service.addTask("company", companyId, summary, dueAt, actor)),
               openTasks: async (companyId) => (await d.crm!.store.list("activities", { entityType: "company", entityId: companyId, kind: "task" }, { limit: 500 })).filter((a) => a.doneAt === null).map((a) => a.summary),
+              // Contratos personalizados cobrados en Stripe (Quantum): la baja usa NegotiatedBillingService.setCancel. Todo se
+              // resuelve desde el tenant de la sesión → su empresa → SUS suscripciones; nunca desde un identificador del navegador
+              negotiated:
+                negotiated && d.subscriptions.termsBilling?.store
+                  ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
+                  : undefined,
               now: d.subscriptions.now,
             }),
           ),
@@ -3135,7 +3330,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           },
         });
       }
-      router.use("/invoicing", createInvoicingRouter(invoicing, issuer, charges, chargePaymentsRef.svc));
+      // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
+      router.use("/invoicing", createInvoicingRouter(invoicing, issuer, charges, chargePaymentsRef.svc, { mode: (d.invoicing.store as { mode?: "test" | "live" }).mode ?? "test" }));
       // Cobros únicos e infraestructura recurrente de clientes externos (CRM 0041): emiten cargos de esta facturación
       if (charges && d.invoicing.operations) {
         const ops = new ExternalOperationsService({
@@ -3206,6 +3402,28 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         now: d.subscriptions?.now ?? Date.now,
       });
       router.use("/commerce", createTenantPlanRouter(plan, center));
+      // Solicitudes de gestión de la suscripción (baja y cambio de plan asistidos): oportunidad del CRM con acuse y estado.
+      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador)
+      router.use(
+        "/commerce",
+        createManagementRequestsRouter({
+          enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
+          allowed: async (t) => {
+            const pilot = stripe?.selfServiceControls?.pilotCompanies;
+            if (!pilot) return false; // falla cerrado
+            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
+            return c.length === 1 && pilot.has(c[0].id);
+          },
+          crm: d.crm.service,
+          store: crmStore,
+          context: async (t) => {
+            const c = await center.center(t);
+            const fee = c.fee ? `${(c.fee.totalCents / 100).toFixed(2).replace(".", ",")} ${c.fee.currency}${c.fee.interval === "year" ? " al año" : c.fee.interval === "month" ? " al mes" : ""} con impuestos` : null;
+            return { planName: c.contracted?.planName ?? null, included: c.included, fee, customTerms: c.customTerms };
+          },
+          now: d.subscriptions?.now,
+        }),
+      );
     }
     // Catálogo de comunicaciones (solo lectura) y despacho manual de las pendientes
     router.get("/notifications/catalog", requireScope("ops:read"), wrap(async (_req, res) => void res.json({ templates: catalogView() })));

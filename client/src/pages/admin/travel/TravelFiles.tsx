@@ -19,6 +19,7 @@ import {
   downloadBase64Pdf, eur, isTravelNotInstalled, operationClass, pct, toCents,
 } from "./travelShared";
 import { VeturisSearchDialog, useVeturisOffers } from "./TravelVeturis";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 type ServiceForm = {
   kind: string; source: "proveedor" | "propio"; supplierId: number | null; title: string; description: string; serviceDate: string; endDate: string;
@@ -355,7 +356,7 @@ export default function TravelFiles() {
                         </thead>
                         <tbody>
                           {list.map((f) => (
-                            <tr key={f.id} className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer" onClick={() => setSelected(f.id)}>
+                            <tr key={f.id} className={`border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer ${ROW_FOCUS_CLASS}`} {...clickableRow(() => setSelected(f.id))}>
                               <td className="p-3"><div className="font-medium">{f.title}</div><div className="text-xs text-muted-foreground font-mono">{f.fileNumber}</div></td>
                               <td className="p-3">{f.clientName}</td>
                               <td className="p-3 whitespace-nowrap text-xs">{f.startDate ?? "—"}{f.endDate ? ` → ${f.endDate}` : ""}</td>

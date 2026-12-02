@@ -29,6 +29,7 @@ import { formatEditionDates } from "@shared/editions";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { fillUiText, offerBadgeText, siteUiText, untranslatedNotice } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { useContentDocumentLang } from "@/lib/documentLang";
 import {
   buildGenericCartLine,
   clampQuantity,
@@ -95,15 +96,8 @@ export default function ProductDetail() {
 
   const p = (product ?? {}) as Row;
   useDocumentMeta(product && !i18n?.redirectTo ? { title: product.title, description: str(p.metaDescription) ?? str(p.shortDescription), image: str(p.coverImageUrl) ?? str(p.image1) } : null);
-  // Idioma del documento: el de la URL (la interfaz sale en él); sin multidioma no se toca
-  useEffect(() => {
-    if (!i18n || i18n.redirectTo) return;
-    const prev = document.documentElement.lang;
-    document.documentElement.lang = i18n.locale;
-    return () => {
-      document.documentElement.lang = prev;
-    };
-  }, [i18n]);
+  // Idioma del documento: el de la URL (la interfaz sale en él); el de la URL ya lo fija SiteDocumentLang, aquí se confirma
+  useContentDocumentLang(i18n && !i18n.redirectTo ? i18n.locale : undefined);
 
   if (isLoading) {
     return (
@@ -163,7 +157,8 @@ export default function ProductDetail() {
   const soldOut = buyable && !isPurchasable(product);
   // Comprable pero la empresa aún no puede cobrar online (sin pasarela): estado honesto «Pronto disponible online»
   const soonOnline = buyable && !soldOut && purchaseState(product, variants, storefront?.payments) === "coming_soon_online";
-  const needsEdition = buyable && editions.length > 0;
+  const datePending = !!(product as { datePending?: boolean } | undefined)?.datePending;
+  const needsEdition = buyable && (editions.length > 0 || datePending);
 
   const add = () => {
     if (soldOut || soonOnline) return;
@@ -226,7 +221,7 @@ export default function ProductDetail() {
               <div className="flex flex-wrap gap-2 mt-3">
                 {gallery.map((img, i) => (
                   <button key={img + i} type="button" aria-label={fillUiText(t.imageN, { n: i + 1 })} onClick={() => setImageIndex(i)} className={cn("w-20 h-16 rounded-lg overflow-hidden border-2", i === imageIndex ? "border-primary" : "border-transparent opacity-70 hover:opacity-100")}>
-                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <img src={img} alt="" aria-hidden="true" className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -311,11 +306,15 @@ export default function ProductDetail() {
                 </div>
               )}
 
+              {datePending && (
+                <p className="inline-flex rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-semibold text-foreground" data-testid="fecha-pendiente">{t.datePending}</p>
+              )}
+
               {needsEdition && (
                 <div data-testid="elegir-convocatoria">
                   <label htmlFor="convocatoria" className="text-sm font-medium text-foreground mb-2 block">{t.serviceDate}</label>
                   {openEditions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No hay fechas abiertas ahora mismo. Solicita información para la próxima convocatoria.</p>
+                    <p className="text-sm text-muted-foreground">{datePending ? t.datePendingHelp : "No hay fechas abiertas ahora mismo. Solicita información para la próxima convocatoria."}</p>
                   ) : (
                     <select id="convocatoria" value={editionId ?? ""} onChange={(e) => setEditionId(e.target.value ? Number(e.target.value) : undefined)} className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background">
                       <option value="">{t.chooseDateBeforeCart}</option>
@@ -358,7 +357,11 @@ export default function ProductDetail() {
                       <span className="text-lg" data-testid="total">{formatEuros(total)}</span>
                     </div>
                   )}
-                  {soldOut ? (
+                  {datePending ? (
+                    <Button variant="outline" onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
+                      {t.requestInfo}
+                    </Button>
+                  ) : soldOut ? (
                     <>
                       <Button disabled className="w-full h-12 text-base font-semibold" data-testid="agotado">{t.soldOut}</Button>
                       <p className="text-sm text-muted-foreground">{t.soldOutHelp}</p>
@@ -373,7 +376,7 @@ export default function ProductDetail() {
                     </>
                   ) : (
                     <Button onClick={add} disabled={needsEdition && openEditions.length === 0} className="w-full h-12 text-base font-semibold">
-                      <ShoppingCart className="mr-2 w-4 h-4" /> {t.addToCart}
+                      <ShoppingCart className="mr-2 w-4 h-4" /> {needsEdition ? t.buySeat : t.addToCart}
                     </Button>
                   )}
                 </>
@@ -438,12 +441,12 @@ export default function ProductDetail() {
         )}
       </div>
 
-      {(onRequest || soonOnline) && <ProductRequestDialog target={{ productId: product.id, productTitle: product.title, variantId: variant?.id, requestDates: requestDatesOf(product), minPeople: Math.max(variant?.minQty ?? 1, product.minPersons ?? 1), maxPeople: [variant?.maxQty, product.maxPersons].filter((n): n is number => typeof n === "number" && n > 0).sort((a, b) => a - b)[0], supplements: supplements.filter((o) => !o.forVariantIds?.length || (variant != null && o.forVariantIds.includes(variant.id))) }} open={requestOpen} onOpenChange={setRequestOpen} />}
+      {(onRequest || soonOnline) && <ProductRequestDialog target={{ productId: product.id, productTitle: product.title, variantId: variant?.id, variantName: variant?.name, requestDates: requestDatesOf(product), minPeople: Math.max(variant?.minQty ?? 1, product.minPersons ?? 1), maxPeople: [variant?.maxQty, product.maxPersons].filter((n): n is number => typeof n === "number" && n > 0).sort((a, b) => a - b)[0], supplements: supplements.filter((o) => !o.forVariantIds?.length || (variant != null && o.forVariantIds.includes(variant.id))) }} open={requestOpen} onOpenChange={setRequestOpen} />}
 
       {/* Opiniones reales del producto (sin cifras fijas) */}
       <section className="py-12 bg-muted border-t border-border">
         <div className="container max-w-5xl">
-          <ReviewSection entityType="experience" entityId={product.id} theme="auto" generic />
+          <ReviewSection entityType="experience" entityId={product.id} theme="auto" generic locale={site.locale} />
         </div>
       </section>
     </PublicLayout>

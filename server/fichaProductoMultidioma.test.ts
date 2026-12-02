@@ -126,14 +126,14 @@ describe("resolveRequest: SEO de la ficha", () => {
     expect(es.kind === "product" && es.prefixed === false && es.seo.alternates.map((a) => a.hreflang)).toEqual(["es", "de", "x-default"]);
     expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "redirect", to: "/de/tienda/yoga-kurs", status: 301 });
     expect(await resolveRequest(repo, "/tienda/yoga-kurs", ORIGIN)).toEqual({ kind: "redirect", to: "/de/tienda/yoga-kurs", status: 301 });
-    expect(await resolveRequest(repo, "/tienda/no-existe", ORIGIN)).toEqual({ kind: "passthrough" });
-    expect(await resolveRequest(repo, "/de/tienda/no-existe", ORIGIN)).toEqual({ kind: "notFound" });
-    expect(await resolveRequest(repo, "/fr/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound" });
+    expect(await resolveRequest(repo, "/tienda/no-existe", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
+    expect(await resolveRequest(repo, "/de/tienda/no-existe", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
+    expect(await resolveRequest(repo, "/fr/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "es" });
   });
   it("sin productos en el repositorio, la tienda se comporta como antes", async () => {
     const repo = await shop({ withProducts: false });
-    expect(await resolveRequest(repo, "/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "passthrough" });
-    expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound" });
+    expect(await resolveRequest(repo, "/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "passthrough", htmlLang: "es" });
+    expect(await resolveRequest(repo, "/de/tienda/curso-yoga", ORIGIN)).toEqual({ kind: "notFound", htmlLang: "de" });
   });
   it("una página traducida enlaza a la ficha del mismo producto en su idioma (con ?opcion=)", async () => {
     const repo = await shop();
@@ -193,6 +193,11 @@ describe("traducciones de opciones y convocatorias", () => {
     expect(await localizeEditions(repo, editions, "de")).toEqual([{ ...editions[0], label: "Frühling", locationNote: "Berlin", productTitle: "Yogakurs", productSlug: "yoga-kurs" }]);
     expect(await localizeEditions(repo, editions, "en")).toEqual(editions);
     expect(await localizeEditions(repo, editions, undefined)).toEqual(editions);
+
+    // Tarjeta de convocatoria: botón y resumen del producto traducidos si los hay; la descripción larga solo viaja traducida
+    const card = [{ ...editions[0], requestCtaLabel: "Solicitar plaza", productShortDescription: "Para todos", productDescription: "Un curso para todos los niveles." }];
+    expect(await localizeEditions(repo, card, "de")).toEqual([{ ...card[0], label: "Frühling", locationNote: "Berlin", productTitle: "Yogakurs", productSlug: "yoga-kurs", productShortDescription: "Für alle", productDescription: null }]);
+    expect(await localizeEditions(repo, card, "es")).toEqual(card);
 
     // Categoría del producto (antetítulo de la tarjeta de la web): solo con traducción validada; sin categoría, tal cual
     const withCategory = [{ ...editions[0], categoryId: 4, categoryName: "Retiros" }, { ...editions[0], id: 6, categoryId: null, categoryName: null }];

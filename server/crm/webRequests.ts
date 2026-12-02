@@ -6,7 +6,8 @@
  *    el lead sigue su ciclo normal (estado, responsable, historial, conversión a empresa y oportunidad).
  *  - Idempotencia: la misma `Idempotency-Key` devuelve siempre la misma respuesta; con otro contenido, conflicto.
  *  - Duplicados: si el correo ya tiene un lead abierto se reutiliza; solo se rellenan campos vacíos
- *    (nunca se sobrescriben datos comerciales). El mismo envío repetido en 24 h no crea otra solicitud.
+ *    (nunca se sobrescriben datos comerciales). El mismo envío repetido en 24 h no crea otra solicitud, tampoco (desde la
+ *    web pública) si la primera la atendió sola la captación y su lead ya está convertido.
  *  - Nada se aprovisiona: una solicitud de prueba queda pendiente hasta que el equipo la active desde el CRM.
  */
 import crypto from "node:crypto";
@@ -24,6 +25,8 @@ import {
 
 export const WEB_SOURCE = "web";
 export const WEB_AUTHOR = "web:public";
+/** Autor con el que la captación atiende sola una solicitud (abre su expediente de implantación asistida). */
+export const INTAKE_AUTHOR = "system:intake";
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SCAN_LIMIT = 5000;
 
@@ -45,6 +48,16 @@ export interface WebRequestInput {
 }
 
 export type ReceiveOutcome = "created" | "replayed" | "duplicate";
+
+export interface ReceiveContext {
+  idempotencyKey: string;
+  ipHash: string | null;
+  /**
+   * Solo la web pública: trata como repetida la solicitud que la captación ya atendió sola. El panel del cliente no lo
+   * usa: tiene su propia regla y, cerrado un expediente, debe poder pedir de nuevo (server/commerce/panelRequests.ts).
+   */
+  dedupeAutoAttended?: boolean;
+}
 
 /** Lo que el CRM ve de una solicitud: sin clave de idempotencia, huella ni seudónimo de IP. */
 export type LeadRequestView = Omit<LeadRequest, "idempotencyKey" | "payloadHash" | "ipHash">;
@@ -88,7 +101,7 @@ export class WebRequestService {
    * Registra una solicitud de la web. Serializa por correo dentro del proceso para que dos envíos
    * simultáneos de la misma persona no creen dos leads.
    */
-  async receive(input: WebRequestInput, ctx: { idempotencyKey: string; ipHash: string | null }): Promise<{ outcome: ReceiveOutcome; request: LeadRequest }> {
+  async receive(input: WebRequestInput, ctx: ReceiveContext): Promise<{ outcome: ReceiveOutcome; request: LeadRequest }> {
     const email = input.email.trim().toLowerCase();
     const prev = this.locks.get(email) ?? Promise.resolve();
     const run = prev.catch(() => undefined).then(() => this.receiveLocked(input, email, ctx));
@@ -100,12 +113,20 @@ export class WebRequestService {
     }
   }
 
-  private async receiveLocked(input: WebRequestInput, email: string, ctx: { idempotencyKey: string; ipHash: string | null }) {
+  private async receiveLocked(input: WebRequestInput, email: string, ctx: ReceiveContext) {
     const hash = payloadHash(input);
     const replay = await this.byIdempotencyKey(ctx.idempotencyKey);
     if (replay) {
       if (replay.payloadHash !== hash) throw new CrmError("conflict", "La clave de idempotencia ya se usó con otro contenido");
       return { outcome: "replayed" as const, request: replay };
+    }
+
+    // Antes de resolver el lead: al abrir el expediente, el lead queda convertido y el reenvío estrenaría otro lead
+    if (ctx.dedupeAutoAttended) {
+      const taken = (await this.d.store.list("leadRequests", { status: "attended", type: input.type, payloadHash: hash }, { desc: true, limit: 50 })).find(
+        (r) => r.attendedBy === INTAKE_AUTHOR && this.now() - r.createdAt < DUPLICATE_WINDOW_MS,
+      );
+      if (taken) return this.repeated(taken, input.type);
     }
 
     const lead = await this.leadFor(input, email);
@@ -115,10 +136,7 @@ export class WebRequestService {
     // Carrera entre réplicas con la MISMA clave: otra instancia la insertó entre la consulta de la clave y esta. Es un
     // reintento, no una solicitud repetida (ni se anota como tal en el lead)
     if (recent && recent.idempotencyKey === ctx.idempotencyKey) return { outcome: "replayed" as const, request: recent };
-    if (recent) {
-      await this.d.crm.log("lead", lead.id, "note", `Solicitud web repetida: ${LEAD_REQUEST_LABEL[input.type]} (${recent.reference}); no se ha duplicado`, WEB_AUTHOR);
-      return { outcome: "duplicate" as const, request: recent };
-    }
+    if (recent) return this.repeated(recent, input.type);
 
     const now = this.now();
     for (let attempt = 0; ; attempt++) {
@@ -163,6 +181,11 @@ export class WebRequestService {
     }
   }
 
+  private async repeated(request: LeadRequest, type: LeadRequestType) {
+    await this.d.crm.log("lead", request.leadId, "note", `Solicitud web repetida: ${LEAD_REQUEST_LABEL[type]} (${request.reference}); no se ha duplicado`, WEB_AUTHOR);
+    return { outcome: "duplicate" as const, request };
+  }
+
   /** La solicitud ya registrada con esa clave y ese contenido (reintento); conflicto si el contenido difiere. */
   async replayOf(key: string, input: WebRequestInput): Promise<LeadRequest | null> {
     const r = await this.byIdempotencyKey(key);
@@ -174,8 +197,11 @@ export class WebRequestService {
     return (await this.d.store.list("leadRequests", { idempotencyKey: key }, { limit: 1 }))[0] ?? null;
   }
 
-  /** Lead abierto con ese correo (se completa sin sobrescribir) o uno nuevo con origen «web». */
-  private async leadFor(input: WebRequestInput, email: string): Promise<Lead> {
+  /**
+   * Lead abierto con ese correo (se completa sin sobrescribir) o uno nuevo con origen «web». Si otra réplica da de alta
+   * el lead de ese correo entre la consulta y el alta, `createLead` responde «conflicto»: se vuelve a buscar y se reutiliza.
+   */
+  private async leadFor(input: WebRequestInput, email: string, retry = true): Promise<Lead> {
     const leads = await this.d.store.list("leads", {}, { desc: true, limit: SCAN_LIMIT });
     const same = leads.filter((l) => l.email?.toLowerCase() === email);
     const open = same.find((l) => l.status !== "converted" && l.status !== "disqualified");
@@ -199,18 +225,25 @@ export class WebRequestService {
     }
     // Cliente ya convertido que vuelve a escribir: lead nuevo, enlazado a su empresa
     const converted = same.find((l) => l.status === "converted" && l.convertedCompanyId);
-    return this.d.crm.createLead(
-      {
-        name: input.name,
-        email,
-        phone: input.phone ?? null,
-        companyName: input.company,
-        source: WEB_SOURCE,
-        priority: input.type === "trial" || input.type === "onboarding" ? "high" : "normal",
-        companyId: converted?.convertedCompanyId ?? null,
-      },
-      WEB_AUTHOR,
-    );
+    try {
+      return await this.d.crm.createLead(
+        {
+          name: input.name,
+          email,
+          phone: input.phone ?? null,
+          companyName: input.company,
+          source: WEB_SOURCE,
+          priority: input.type === "trial" || input.type === "onboarding" ? "high" : "normal",
+          companyId: converted?.convertedCompanyId ?? null,
+        },
+        WEB_AUTHOR,
+      );
+    } catch (e) {
+      // Carrera entre réplicas: la otra instancia creó el lead de este correo justo ahora. Es el mismo envío (o uno de la
+      // misma persona): se reutiliza y la idempotencia de la solicitud se resuelve después, en la BD
+      if (retry && e instanceof CrmError && e.code === "conflict") return this.leadFor(input, email, false);
+      throw e;
+    }
   }
 
   /** Resumen para el historial del lead, sin datos personales. */

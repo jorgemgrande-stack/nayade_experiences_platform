@@ -840,7 +840,7 @@ export default function ProposalsManager({ leadId, leadName }: { leadId?: number
     const clearFilters = () => { setSearch(""); setFilterStatus("all"); };
     const selectBox = (p: ProposalRow) => (
       <label className="-m-3 inline-flex shrink-0 cursor-pointer items-center justify-center p-3">
-        <input type="checkbox" aria-label={t("crmProposals.list.selectRow", { ref: p.proposalNumber })} className="h-4 w-4 cursor-pointer rounded border-border" checked={selected.has(p.id)} onChange={e => setSelected(prev => { const s = new Set(prev); e.target.checked ? s.add(p.id) : s.delete(p.id); return s; })} />
+        <input type="checkbox" aria-label={t("crmProposals.list.selectRow", { ref: p.proposalNumber })} className="h-4 w-4 cursor-pointer rounded border-input" checked={selected.has(p.id)} onChange={e => setSelected(prev => { const s = new Set(prev); e.target.checked ? s.add(p.id) : s.delete(p.id); return s; })} />
       </label>
     );
     const columns: PanelColumn<ProposalRow>[] = [
@@ -849,7 +849,7 @@ export default function ProposalsManager({ leadId, leadName }: { leadId?: number
         header: (
           <span className="flex items-center gap-3">
             <label className="-m-3 inline-flex cursor-pointer items-center justify-center p-3">
-              <input type="checkbox" aria-label={t("crmProposals.list.selectAll")} className="h-4 w-4 cursor-pointer rounded border-border" checked={allSelected} onChange={e => setSelected(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} />
+              <input type="checkbox" aria-label={t("crmProposals.list.selectAll")} className="h-4 w-4 cursor-pointer rounded border-input" checked={allSelected} onChange={e => setSelected(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} />
             </label>
             {t("crmProposals.list.colTitle")}
           </span>

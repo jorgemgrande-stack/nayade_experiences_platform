@@ -18,7 +18,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
-import { startElephantStack, data, type ElephantStack } from "./elephantStack.testkit";
+import { startElephantStack, verifyTrialDomain, data, type ElephantStack } from "./elephantStack.testkit";
 import { signOpsAccessToken } from "./_core/opsAccess/token";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -49,8 +49,7 @@ describe.skipIf(!URL_)("Accesos: aislamiento entre dos empresas reales (MySQL re
   async function signUp(company: string, email: string) {
     const r = await s.cp("POST", "/public/trial", { body: { email, companyName: company, termsAccepted: true, termsVersion: "2026-10-21", idempotencyKey: crypto.randomBytes(12).toString("hex") } });
     expect(r.status).toBe(202);
-    const v = await s.cp("POST", "/public/trial/verify", { body: s.verificationLink(email) });
-    if (v.status !== 200) throw new Error(`verificación: ${v.status} ${v.raw}`);
+    const v = await verifyTrialDomain(s, email);
     const tenantId = String(v.json.domain).split(".")[0];
     s.tenants.push(tenantId);
     return tenantId;

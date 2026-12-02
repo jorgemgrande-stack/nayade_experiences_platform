@@ -83,7 +83,7 @@ import { applyClientImport, listClientsForExport, loadClientsForImport } from ".
 import { CLIENT_CSV_MAX_BYTES, CLIENT_CSV_MAX_ROWS, toClientCsv } from "../../shared/clientImportCsv";
 import { syncLeadUrlsToGHL, createGHLContact, getGHLTagsFromSource, triggerGHLWorkflow } from "../ghl";
 import { getSystemSettingSync, getBusinessEmail, internalNoticeEmail } from "../config";
-import { groupTaxBreakdown, totalTaxAmount } from "../taxUtils";
+import { groupTaxBreakdown, totalTaxAmount, totalTaxBase } from "../taxUtils";
 import { reservationProductFromQuoteItems } from "../reservationUtils";
 import { buildGestoriaInvoiceZip, ExportTooLargeError, MAX_EXPORT_DOCUMENTS } from "../gestoriaInvoiceExport";
 import { listInvoicesForExport, listTicketsForExport, originalInvoiceNumbers, storedInvoicePdf, toExportRow } from "../gestoriaInvoiceExportDb";
@@ -2735,6 +2735,8 @@ export const crmRouter = router({
         try {
           const bdForTx = groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav"));
           const taxAmountForTx = totalTaxAmount(bdForTx);
+          // Base imponible (sin IVA) de la transacción: la del desglose, no el bruto de las líneas (fila 40)
+          const taxBaseForTx = totalTaxBase(bdForTx);
           const generalSubtotalForTx = items.filter(i => i.fiscalRegime !== "reav").reduce((s, i) => s + i.total, 0);
           const reavSubtotalForTx = items.filter(i => i.fiscalRegime === "reav").reduce((s, i) => s + i.total, 0);
           const fiscalRegimeForTx = reavSubtotalForTx > 0 && generalSubtotalForTx > 0 ? "mixed"
@@ -2756,7 +2758,7 @@ export const crmRouter = router({
             reservationRef,
             sellerUserId: ctx.user.id,
             sellerName: ctx.user.name ?? undefined,
-            taxBase: generalSubtotalForTx,
+            taxBase: taxBaseForTx,
             taxAmount: taxAmountForTx,
             reavMargin: reavSubtotalForTx,
             fiscalRegime: fiscalRegimeForTx,
@@ -3154,7 +3156,9 @@ export const crmRouter = router({
         try {
           const generalSubtotalT = items.filter(i => i.fiscalRegime !== "reav").reduce((s, i) => s + i.total, 0);
           const reavSubtotalT = items.filter(i => i.fiscalRegime === "reav").reduce((s, i) => s + i.total, 0);
-          const taxAmountT = totalTaxAmount(groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav")));
+          const bdForTxT = groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav"));
+          const taxAmountT = totalTaxAmount(bdForTxT);
+          const taxBaseT = totalTaxBase(bdForTxT);
           const fiscalRegimeT = reavSubtotalT > 0 && generalSubtotalT > 0 ? "mixed"
             : reavSubtotalT > 0 ? "reav" : "general";
           await postConfirmOperation({
@@ -3174,7 +3178,7 @@ export const crmRouter = router({
             reservationRef,
             sellerUserId: ctx.user.id,
             sellerName: ctx.user.name ?? undefined,
-            taxBase: generalSubtotalT,
+            taxBase: taxBaseT,
             taxAmount: taxAmountT,
             reavMargin: reavSubtotalT,
             fiscalRegime: fiscalRegimeT,
@@ -6580,7 +6584,9 @@ export const crmRouter = router({
             if (res) {
               const generalSubtotalForTx = items.filter(i => i.fiscalRegime !== "reav").reduce((s, i) => s + i.total, 0);
               const reavSubtotalForTx = items.filter(i => i.fiscalRegime === "reav").reduce((s, i) => s + i.total, 0);
-              const taxAmountForTx = totalTaxAmount(groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav")));
+              const bdForTx = groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav"));
+              const taxAmountForTx = totalTaxAmount(bdForTx);
+              const taxBaseForTx = totalTaxBase(bdForTx);
               const fiscalRegimeForTx = reavSubtotalForTx > 0 && generalSubtotalForTx > 0 ? "mixed"
                 : reavSubtotalForTx > 0 ? "reav" : "general";
               await postConfirmOperation({
@@ -6600,7 +6606,7 @@ export const crmRouter = router({
                 reservationRef: invoice.invoiceNumber.replace("FAC", "RES"),
                 sellerUserId: ctx.user.id,
                 sellerName: ctx.user.name ?? undefined,
-                taxBase: generalSubtotalForTx,
+                taxBase: taxBaseForTx,
                 taxAmount: taxAmountForTx,
                 reavMargin: reavSubtotalForTx,
                 fiscalRegime: fiscalRegimeForTx,

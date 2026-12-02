@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowLeft, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -35,6 +35,8 @@ import { cn } from "@/lib/utils";
 import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, writeBlockText, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
 import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/modules";
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
+import { moveStep } from "@shared/studio/canvasNav";
+import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
@@ -157,6 +159,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
   const [canvasKey, setCanvasKey] = useState(0);
   const [canvasReady, setCanvasReady] = useState(false);
+  const [canvasStuck, setCanvasStuck] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const publish = trpc.cms.publishPage.useMutation();
@@ -307,6 +310,17 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
     if (next !== blocks) doc.change(next);
   };
 
+  /** Mover el bloque seleccionado un puesto con los botones del inspector: mismo camino que arrastrar y el menú del bloque */
+  const [liveMsg, setLiveMsg] = useState({ text: "", n: 0 });
+  const moveSelected = (dir: -1 | 1) => {
+    if (!selectedId) return;
+    const f = findBlock(blocks, selectedId);
+    const r = moveStep(blocks, selectedId, dir);
+    if (!f || !r.ok) return;
+    moveTo(selectedId, { parent: f.parent, col: f.col, index: dir < 0 ? f.index - 1 : f.index + 2 });
+    setLiveMsg((m) => ({ text: tx("«{type}» movido a la posición {pos} de {count}.", { type: tx(blockLabel(f.block.type)), pos: r.index + 1, count: r.count }), n: m.n + 1 }));
+  };
+
   const duplicate = (id: string) => {
     const f = findBlock(blocks, id);
     if (!f) return;
@@ -384,6 +398,19 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   };
 
   // ── Mensajes del lienzo (la versión más reciente de cada operación, sin cierres antiguos) ──
+  // Si el lienzo no avisa «listo» a tiempo (iframe bloqueado, red caída), se ofrece reintentar en vez de «Cargando» sin fin
+  useEffect(() => {
+    setCanvasStuck(false);
+    if (canvasReady) return;
+    const timer = window.setTimeout(() => setCanvasStuck(true), CANVAS_STALL_MS);
+    return () => window.clearTimeout(timer);
+  }, [canvasKey, canvasReady]);
+  const retryCanvas = () => {
+    setCanvasReady(false);
+    setCanvasKey((k) => k + 1);
+    void doc.editor.refetch();
+  };
+
   const handlerRef = useRef<(m: FromCanvas) => void>(() => {});
   handlerRef.current = (m: FromCanvas) => {
     switch (m.kind) {
@@ -627,6 +654,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
     <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
       {/* ── Barra superior ── */}
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
+        {/* El editor no tiene título visible propio (el nombre de la página va en el selector): un único h1 solo para lectores de pantalla */}
+        <h1 className="sr-only">{page?.title ?? tx("Página")}</h1>
         <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" asChild title={tx("Volver a las páginas")}>
           <Link href="/admin/cms/paginas" aria-label={tx("Volver a las páginas")}>
             <ArrowLeft className="h-4 w-4" />
@@ -673,7 +702,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               status.tone === "muted" && "bg-muted text-muted-foreground",
             )}
             title={doc.error ?? (doc.savedAt ? tx("Borrador guardado a las {time}", { time: format.time(doc.savedAt) }) : undefined)}
-            role="status"
+            role={status.tone === "error" ? "alert" : "status"}
           >
             {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden" aria-hidden />}
             <span className="sr-only md:not-sr-only">{status.label}</span>
@@ -915,6 +944,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                   <div className="absolute inset-0 flex items-center justify-center bg-background">
                     {doc.editor.error ? (
                       <PanelError className="m-4 max-w-sm" error={doc.editor.error} title={tx("No se ha podido cargar la página")} onRetry={() => void doc.editor.refetch()} />
+                    ) : canvasStuck ? (
+                      <PanelError className="m-4 max-w-sm" title={tx("El lienzo no responde")} error={null} onRetry={retryCanvas} />
                     ) : (
                       <PanelLoading label={tx("Cargando la página")} />
                     )}
@@ -960,11 +991,30 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                     <span className="text-muted-foreground">›</span>
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{tx(blockLabel(selected.type))}</span>
                   </nav>
+                  <span className="ml-auto flex shrink-0 items-center">
+                    {([-1, 1] as const).map((dir) => {
+                      const can = moveStep(blocks, selected.id, dir).ok;
+                      const Icon = dir < 0 ? ArrowUp : ArrowDown;
+                      return (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() => moveSelected(dir)}
+                          disabled={!!viewing || !can}
+                          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                          title={dir < 0 ? tx("Mover arriba") : tx("Mover abajo")}
+                          aria-label={dir < 0 ? tx("Mover arriba") : tx("Mover abajo")}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden />
+                        </button>
+                      );
+                    })}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setSaveName(tx(blockLabel(selected.type)))}
                     disabled={!!viewing}
-                    className="ml-auto shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                     title={tx("Guardar en Mis diseños para reutilizarlo en otras páginas")}
                     aria-label={tx("Guardar en Mis diseños")}
                   >
@@ -1216,6 +1266,11 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
         }}
       />
 
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {liveMsg.text}
+        {liveMsg.n % 2 ? " " : ""}
+      </div>
+
       <Dialog open={shortcuts} onOpenChange={setShortcuts}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -1232,6 +1287,10 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               ["Supr", "Eliminar el bloque"],
               ["Ctrl + .", "Modo concentrado: ocultar o mostrar los paneles"],
               ["Esc", "Quitar la selección"],
+              ["Flechas", "Recorrer los bloques de la página (→ entra en una sección, ← sale)"],
+              ["Inicio / Fin", "Ir al primer o al último bloque de la lista"],
+              ["Intro o Espacio", "Seleccionar el bloque con el foco"],
+              ["Alt + ↑ / ↓", "Subir o bajar el bloque con el foco entre sus hermanos"],
             ].map(([k, v]) => (
               <div key={k} className="contents">
                 <dt>

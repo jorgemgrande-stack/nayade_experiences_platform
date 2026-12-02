@@ -723,9 +723,22 @@ export function internalKeys(site: SiteDocument): Set<string> {
 }
 
 /**
+ * Capacidades que quedan al retirar productos: salen las que nombraba alguno de los retirados y ya no nombra ninguno de
+ * los que quedan (la lista pública no revela el nombre de una función que nadie puede ver). Las compartidas con un
+ * producto visible y las que no nombra ningún producto se conservan.
+ */
+function capabilitiesAfterHiding(site: SiteDocument, kept: SiteDocument["catalog"]["products"]): SiteDocument["catalog"]["capabilities"] {
+  const namedBy = (products: SiteDocument["catalog"]["products"]) =>
+    new Set(products.flatMap((p) => (p as { catalog?: { capabilities?: string[] } }).catalog?.capabilities ?? []));
+  const before = namedBy(site.catalog.products);
+  const after = namedBy(kept);
+  return site.catalog.capabilities.filter((c) => !before.has(c.key) || after.has(c.key));
+}
+
+/**
  * Quita del documento los productos internos y todo lo que los nombre: paquetes que los incluyen, productos que
- * dependen de ellos y promociones que los aplican, y retira la propia marca. Recalcula la versión (ETag de la web)
- * sobre lo que queda.
+ * dependen de ellos y promociones que los aplican, y retira la propia marca y las capacidades que solo ellos nombraban.
+ * Recalcula la versión (ETag de la web) sobre lo que queda.
  */
 export function withoutInternal(site: SiteDocument): SiteDocument {
   const internal = internalKeys(site);
@@ -742,21 +755,21 @@ export function withoutInternal(site: SiteDocument): SiteDocument {
   };
   const products = site.catalog.products.filter((p) => !internal.has(p.key) && !names(p as Record<string, unknown>)).map((p) => strip(p as Record<string, unknown>) as typeof p);
   const promotions = site.catalog.promotions.filter((p) => !((p as { products?: string[] }).products ?? []).some((k) => internal.has(k)));
-  const catalog = { ...site.catalog, products, promotions };
+  const catalog = { ...site.catalog, products, promotions, capabilities: capabilitiesAfterHiding(site, products) };
   const version = crypto.createHash("sha256").update(JSON.stringify({ catalog, content: site.content, preview: site.preview })).digest("hex").slice(0, 16);
   return { ...site, catalog, version };
 }
 
 /**
- * Quita de la salida pública los productos con estado comercial «No publicado» y las promociones que los aplican. Sin
- * ninguno, devuelve el documento tal cual (misma versión).
+ * Quita de la salida pública los productos con estado comercial «No publicado», las promociones que los aplican y las
+ * capacidades que solo ellos nombraban. Sin ninguno, devuelve el documento tal cual (misma versión).
  */
 export function withoutUnpublished(site: SiteDocument): SiteDocument {
   const hidden = new Set(site.catalog.products.filter((p) => (p as { catalog?: { commercialStatus?: string } }).catalog?.commercialStatus === "unpublished").map((p) => p.key));
   if (!hidden.size) return site;
   const products = site.catalog.products.filter((p) => !hidden.has(p.key));
   const promotions = site.catalog.promotions.filter((p) => !((p as { products?: string[] }).products ?? []).some((k) => hidden.has(k)));
-  const catalog = { ...site.catalog, products, promotions };
+  const catalog = { ...site.catalog, products, promotions, capabilities: capabilitiesAfterHiding(site, products) };
   const version = crypto.createHash("sha256").update(JSON.stringify({ catalog, content: site.content, preview: site.preview })).digest("hex").slice(0, 16);
   return { ...site, catalog, version };
 }

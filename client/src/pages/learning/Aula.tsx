@@ -142,7 +142,7 @@ export function AulaHome() {
   const utils = trpc.useUtils();
   return (
     <Shell>
-      <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
+      <h1 className="mb-4 text-2xl font-bold text-slate-900!">{t.title}</h1>
       {q.isLoading ? <p className="text-sm text-slate-500">{t.loading}</p> : q.isError ? <Notice t={t} error={q.error} onRetry={() => q.refetch()} /> : q.data!.length === 0 ? <p className="text-slate-600">{t.empty}</p> : (
         <ul className="space-y-4">
           {q.data!.map((c) => {
@@ -259,7 +259,7 @@ export function AulaCurso({ preview = false }: { preview?: boolean }) {
       <Link href={href(preview ? "/admin/formacion" : BASE)} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600"><ChevronLeft className="h-4 w-4" aria-hidden />{t.allCourses}</Link>
       {q.isLoading ? <p className="text-sm text-slate-500">{t.loading}</p> : q.isError ? <Notice t={t} error={q.error} onRetry={() => q.refetch()} /> : (
         <>
-          <h1 className="mb-1 text-2xl font-bold">{q.data!.course.title}</h1>
+          <h1 className="mb-1 text-2xl font-bold text-slate-900!">{q.data!.course.title}</h1>
           <p className="mb-3 text-sm text-slate-500">{t.resumeNote}</p>
           <ContentNotice courseLanguage={q.data!.course.language} locale={locale} />
           {!preview && (q.data as { pendingActivation?: { enrollmentId: number; days: number } | null }).pendingActivation && (
@@ -362,7 +362,7 @@ export function AulaLeccion({ preview = false }: { preview?: boolean }) {
       <Link href={href(`${base}/curso/${courseId}`)} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600"><ChevronLeft className="h-4 w-4" aria-hidden />{t.back}</Link>
       {lesson.isLoading ? <p className="text-sm text-slate-500">{t.loading}</p> : lesson.isError ? <Notice t={t} error={lesson.error} onRetry={() => lesson.refetch()} /> : (
         <>
-          <h1 className="mb-3 text-2xl font-bold">{lesson.data!.lesson.title}</h1>
+          <h1 className="mb-3 text-2xl font-bold text-slate-900!">{lesson.data!.lesson.title}</h1>
           <ContentNotice courseLanguage={outline.data?.course.language} locale={locale} />
           <div className="space-y-4">
             {lesson.data!.blocks.map((b) => (

@@ -282,7 +282,7 @@ function PlatformCard({ platform, onEdit, onToggle, onDelete, onSelect, isSelect
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {platform.logoUrl ? (
-              <img src={platform.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />
+              <img src={platform.logoUrl} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />
             ) : (
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-sm font-bold text-primary" aria-hidden="true">
                 {platform.name.charAt(0).toUpperCase()}
@@ -764,7 +764,7 @@ export default function PlatformsManager() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       {selectedPlatform.logoUrl ? (
-                        <img src={selectedPlatform.logoUrl} alt="" className="h-9 w-9 rounded-lg object-cover" />
+                        <img src={selectedPlatform.logoUrl} alt="" aria-hidden="true" className="h-9 w-9 rounded-lg object-cover" />
                       ) : (
                         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 text-sm font-bold text-primary" aria-hidden="true">
                           {selectedPlatform.name.charAt(0)}

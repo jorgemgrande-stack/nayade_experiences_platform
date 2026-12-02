@@ -28,7 +28,9 @@ export interface BillingNoticeEvent {
   stripeStatus?: string | null;
   /** Fin de la prueba (ms), si Stripe la tiene en curso. */
   trialEnd?: number | null;
-  invoice?: { id: string; number: string | null; subtotalCents: number | null; taxCents: number | null; totalCents: number | null; amountPaidCents: number; currency: string } | null;
+  invoice?: { id: string; number: string | null; subtotalCents: number | null; taxCents: number | null; totalCents: number | null; amountPaidCents: number; currency: string;
+    /** Fecha real del pago según Stripe (ms); ausente = no informada (el aviso lo dice y usa el momento de registro). */
+    paidAt?: number | null } | null;
   detail?: string | null;
 }
 
@@ -88,8 +90,14 @@ export function createBillingNotifier(d: BillingNoticeDeps): (e: BillingNoticeEv
       const plan = sub ? await d.billing.plan(sub.id).catch(() => null) : null;
       const lines: string[] = [];
       lines.push(`Acontecimiento: ${LABEL[e.kind]}.`);
-      lines.push(`Fecha y hora (España): ${madrid(e.at)}.`);
-      lines.push(`Empresa: ${company?.name ?? "—"}${sub ? ` (n.º ${sub.companyId})` : ""}.`);
+      const paidAt = claimsCharge(e.kind) ? e.invoice?.paidAt : null;
+      if (claimsCharge(e.kind)) {
+        lines.push(paidAt ? `Fecha y hora del cobro (España): ${madrid(paidAt)}.` : `Fecha y hora de registro (España): ${madrid(e.at)} (Stripe no informó la fecha exacta del cobro).`);
+      } else lines.push(`Fecha y hora (España): ${madrid(e.at)}.`);
+      lines.push(`Cliente (nombre comercial): ${company?.name ?? "—"}${sub ? ` (n.º ${sub.companyId})` : ""}.`);
+      if (claimsCharge(e.kind) || company?.legalName || company?.taxId) {
+        lines.push(`Razón social: ${company?.legalName ?? "no consta en la ficha"} · CIF/NIF: ${company?.taxId ?? "no consta en la ficha"}.`);
+      }
       lines.push(`Contrato: ${contract?.reference ?? "—"} · Suscripción: ${sub?.reference ?? (sub ? `#${sub.id}` : "—")}.`);
       if (plan?.items.length) {
         lines.push(`Plan y servicios: ${plan.items.map((i) => i.name).join(", ")}.`);
@@ -100,6 +108,8 @@ export function createBillingNotifier(d: BillingNoticeDeps): (e: BillingNoticeEv
       if (e.invoice && claimsCharge(e.kind)) {
         const i = e.invoice;
         lines.push(`Importe efectivamente cobrado: ${eur(i.amountPaidCents, i.currency)}${i.taxCents != null && i.subtotalCents != null ? ` (base ${eur(i.subtotalCents, i.currency)} + IVA ${eur(i.taxCents, i.currency)})` : ""} · moneda ${i.currency.toUpperCase()} · factura ${i.number ?? i.id}.`);
+        lines.push(`Base imponible: ${i.subtotalCents != null ? eur(i.subtotalCents, i.currency) : "no informada"} · IVA: ${i.taxCents != null ? eur(i.taxCents, i.currency) : "no informado"} · Total cobrado: ${eur(i.amountPaidCents, i.currency)}.`);
+        lines.push(`Factura: ${i.number ?? "sin número"} (id Stripe ${i.id}) · Estado del cobro: pagada (confirmado por Stripe).`);
       }
       if (e.stripeStatus) lines.push(`Estado de la suscripción: ${STRIPE_STATUS[e.stripeStatus] ?? e.stripeStatus}${e.stripeStatus === "trialing" && e.trialEnd ? `; primer cobro previsto el ${day(e.trialEnd)}` : ""}.`);
       else if (sub) lines.push(`Estado de la suscripción: ${sub.status === "active" ? "activa" : sub.status}.`);

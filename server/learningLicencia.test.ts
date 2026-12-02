@@ -14,14 +14,14 @@ afterEach(() => {
   delete process.env[LEARNING_ENFORCE_ENV];
 });
 
-describe("módulo learning (Elephant Learning)", () => {
+describe("módulo learning (Elephant Academy)", () => {
   const learning = BUILTIN_MODULES.find((m) => m.id === "learning")!;
 
-  it("existe, es un addon con permiso propio y sin capacidad ni panel comerciales", () => {
+  it("existe, es un addon con permiso propio y capacidad `learning` (puente) y sin panel comercial", () => {
     expect(learning).toBeTruthy();
     expect(learning.kind).toBe("addon");
     expect(learning.includedInBase).toBeFalsy();
-    expect(learning.capability).toBeUndefined();
+    expect(learning.capability).toBe("learning");
     expect(learning.panel).toBeUndefined();
     expect(learning.permissions?.map((p) => p.key)).toEqual(["learning.manage"]);
   });

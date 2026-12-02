@@ -26,7 +26,7 @@ import { sdk } from "./_core/sdk";
 // ─── Rutas tRPC completamente públicas (no requieren sesión) ─────────────────
 // Formato: "router.procedure" tal como aparece en la URL de tRPC
 // Ejemplo: /api/trpc/auth.me → "auth.me"
-const PUBLIC_TRPC_ROUTES = new Set([
+export const PUBLIC_TRPC_ROUTES = new Set([
   // ── Auth ──────────────────────────────────────────────────────────────────
   "auth.me",
   "auth.logout",

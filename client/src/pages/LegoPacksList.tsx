@@ -321,7 +321,7 @@ export default function LegoPacksList() {
 
                 return (
                   <Link key={pack.id} href={`/lego-packs/detalle/${pack.slug}`}>
-                    <div className="group rounded-2xl border border-border bg-card overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col h-full">
+                    <div className="group rounded-2xl border border-input bg-card hover:border-primary/60 focus-within:ring-2 focus-within:ring-ring overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col h-full">
                       {/* Imagen */}
                       <div className="relative aspect-[16/10] overflow-hidden bg-muted">
                         {coverImage ? (

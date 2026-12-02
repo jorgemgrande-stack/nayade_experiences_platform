@@ -107,7 +107,8 @@ describe("permisos", () => {
     expect(sup.status).toBe(200);
     expect(sup.body).toMatchObject({ enabled: false, grants: [], events: [] });
     const adm = await call(ctx, "GET", `/tenants/${T}/temporary-capabilities`, "admin");
-    expect(adm.body).toMatchObject({ enabled: true, environment: "alta-correo", maxHours: 24, eligible: true, allowedCapabilities: [{ id: CAP, name: "Contabilidad general" }] });
+    expect(adm.body).toMatchObject({ enabled: true, environment: "alta-correo", maxHours: 24, eligible: true, allowedCapabilities: expect.arrayContaining([{ id: CAP, name: "Contabilidad general" }]) });
+    expect(adm.body.allowedCapabilities).toHaveLength(TEMPORARY_CAPABILITY_IDS.length);
     expect(adm.body.grants).toHaveLength(1);
   });
   it("ningún scope ni rol de operador se modifica y el cuerpo no admite campos de permisos", async () => {
@@ -122,7 +123,7 @@ describe("permisos", () => {
 describe("listas cerradas y entorno", () => {
   it("las listas son exactamente las autorizadas", () => {
     expect(TEMPORARY_CAPABILITY_TENANTS).toEqual([T]);
-    expect(TEMPORARY_CAPABILITY_IDS).toEqual([CAP]);
+    expect(TEMPORARY_CAPABILITY_IDS).toEqual(["accounting-general", "hotel-net", "care-net", "restaurant-net", "bill-cash", "bill-reports", "bill-invoices"]);
     expect(MAX_TEMP_CAPABILITY_HOURS).toBe(24);
   });
   it("otro tenant → 403; capacidad fuera de la lista → 403; formato inválido → 400", async () => {

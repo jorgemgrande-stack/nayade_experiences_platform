@@ -115,18 +115,18 @@ export default function RestauranteReservaKo() {
         <div className="pt-8 border-t border-border text-sm text-muted-foreground">
           <p className="mb-3">¿Necesitas ayuda? Contacta con nosotros:</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
               <Phone className="w-4 h-4" /> {phone}
             </a>
             {email && (
-              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Mail className="w-4 h-4" /> {email}
               </a>
             )}
           </div>
           <p className="mt-4 text-xs">
             También puedes{" "}
-            <Link href="/restaurantes" className="text-accent hover:underline inline-flex items-center gap-1">
+            <Link href="/restaurantes" className="text-accent-text hover:underline inline-flex items-center gap-1">
               <UtensilsCrossed className="w-3 h-3" /> ver todos los restaurantes
             </Link>
             {" "}y realizar una nueva reserva.

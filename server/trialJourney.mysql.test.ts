@@ -234,6 +234,9 @@ describe.skipIf(!URL_)("prueba gratuita de Essential de punta a punta (MySQL rea
         store: new MysqlTrialStore(crmPool),
         publicEnabled: true,
         autoProvision: true,
+        // El router público responde a los 8 s aunque el aprovisionamiento real siga (en el CI compartido tarda más) y esta suite
+        // afirma el desenlace (202 por fallo simulado, carreras de doble clic). Se espera hasta 80 s: lo afirmado no cambia.
+        verifyWaitMs: 80_000,
         limits: { perIp24h: 100, concurrentProvisioning: 10 },
         notify: createEmailTrialNotifier({ mode: "live", port, verifyUrl: "https://web.example/prueba/verificar", pricingUrl: "https://web.example/precios", log: () => undefined }),
       },

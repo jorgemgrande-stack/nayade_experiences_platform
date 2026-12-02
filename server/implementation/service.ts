@@ -20,6 +20,7 @@
 import { opsLog } from "../_core/ops/log";
 import type { CrmService } from "../crm/service";
 import type { CrmStore } from "../crm/store";
+import { INTAKE_AUTHOR } from "../crm/webRequests";
 import type { Company, Contact, Contract, LeadRequest } from "../crm/types";
 import {
   OPEN_IMPLEMENTATION,
@@ -349,7 +350,7 @@ export class ImplementationService {
       const sol = await this.d.solution(key).catch(() => null);
       const assisted = sol ? sol.mode === "assisted" || (sol.mode === null && sol.commercialStatus === "on_request") : false;
       if (!assisted) return null;
-      return (await this.open({ leadRequestId: r.id, solutionKey: key }, "system:intake")).order;
+      return (await this.open({ leadRequestId: r.id, solutionKey: key }, INTAKE_AUTHOR)).order;
     } catch (e) {
       opsLog("warn", "Implementation", "intake_failed", { leadRequestId: r.id, error: e instanceof Error ? e.name : "error" });
       return null;

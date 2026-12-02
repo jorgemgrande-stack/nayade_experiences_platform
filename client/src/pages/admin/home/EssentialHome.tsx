@@ -27,6 +27,8 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { TONE_BADGE, TONE_SURFACE, TONE_TEXT } from "@/lib/panelTones";
 import { OperationalPanelCard } from "./OperationalPanelCard";
+import { ContractedBlock } from "./ContractedBlock";
+import { showContractedBlock } from "@shared/inicioContratado";
 
 /** Texto con partes en negrita marcadas como <b>…</b> (las traducciones colocan la negrita donde su gramática la pide). */
 function rich(text: string): React.ReactNode {
@@ -138,6 +140,8 @@ export default function EssentialHome() {
 
   const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
   const pending = (feed.data?.sections ?? []).filter((s) => s.total > 0);
+  // «Qué tienes contratado»: solo administración; todo sale de la suscripción y de los hechos del asistente ya cargados
+  const showContracted = showContractedBlock({ isAdmin, overview: data });
   // Mis tareas pendientes (además de las de hoy o vencidas que ya avisa el feed)
   const myTasks = canTasks ? taskSummary.data?.minePending ?? 0 : 0;
 
@@ -310,6 +314,22 @@ export default function EssentialHome() {
               </div>
             )}
           </Section>
+        )}
+
+        {/* Qué tienes contratado y próximos pasos (datos reales de la suscripción y del asistente; solo administración) */}
+        {showContracted && (
+          <ContractedBlock
+            overview={data}
+            loading={sub.isLoading}
+            error={sub.isError}
+            onRetry={() => sub.retry()}
+            facts={w?.facts ?? null}
+            factsStatus={wizard.isError ? "error" : w ? "ready" : "loading"}
+            onRetryFacts={() => void wizard.refetch()}
+            can={{ invoices: sub.can("bill-invoices"), catalog: canCatalog && sub.canWrite("shop-catalog"), web: canWeb && (sub.canWrite("cms-pages-forms") || sub.canWrite("cms-editor")), clients: canClients && sub.canWrite("crm-contacts") }}
+            contractHref={trialConversionHref(data?.plan?.key, conversion.data?.enabled)}
+            setupHref={SETUP_WIZARD_PATH}
+          />
         )}
 
         {/* Primera sesión de la prueba: datos de la empresa, primer cliente y primer presupuesto (omitible y retomable) */}

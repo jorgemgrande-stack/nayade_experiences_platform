@@ -488,5 +488,18 @@ describe("modelo mixto: empresa sintética con plataforma SaaS + servicio extern
     const r = await call("POST", "/external", { body: { ...extBody(B.companyId), service: { key: "otro", name: "Otro servicio externo" } } });
     expect(r.status).toBe(409);
     expect(r.raw).toMatch(/ya es cliente de Elephant Core/);
+    // Confirmar sin motivo tampoco vale (400)
+    expect((await call("POST", "/external", { body: { ...extBody(B.companyId), service: { key: "otro", name: "Otro servicio externo" }, confirmNoDuplicatePlan: true } })).status).toBe(400);
+  });
+
+  it("decisión 01/12: con confirmación expresa de que no duplica el plan, el servicio externo sí se contrata y queda registrado", async () => {
+    clock = Date.UTC(2026, 9, 27, 9); // antes del primer vencimiento del cuerpo sintético
+    const body = { ...extBody(B.companyId), service: { key: "otro", name: "Otro servicio externo" }, confirmNoDuplicatePlan: true, confirmReason: "Servicio gestionado fuera de la plataforma; no duplica Essential" };
+    const created = (await ok(call("POST", "/external", { body }), 201)).external;
+    expect(created).toMatchObject({ companyId: B.companyId, serviceKey: "otro", status: "awaiting_acceptance" });
+    expect(await extEvents(created.id, "no_duplicate_plan_confirmed")).toHaveLength(1);
+    expect((await extEvents(created.id, "no_duplicate_plan_confirmed"))[0].detail).toMatchObject({ tenantId: B.tenantId, reason: body.confirmReason });
+    // La empresa sigue siendo la misma, con su plataforma
+    expect((await crm.getCompany(B.companyId))?.tenantId).toBe(B.tenantId);
   });
 });

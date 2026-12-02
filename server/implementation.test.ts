@@ -102,6 +102,32 @@ describe("implantación asistida (memoria)", () => {
     expect(await svc.assign(o.id, { assigneeId: "laura" }, "operator:x")).toMatchObject({ assigneeId: "laura", assigneeName: "Laura Demo" });
   });
 
+  it("reenviar la solicitud que la captación ya atendió sola no crea otra (web pública); el panel sí puede volver a pedir", async () => {
+    const input = { type: "module_info" as const, name: "Ana Demo", email: "ana@cliente-demo.example", company: "Cliente Demo SL", interest: "solucion-demo", marketingConsent: false, privacyVersion: "v1" };
+    const send = (k: string, publicWeb = true) => web.receive(input, { idempotencyKey: k, ipHash: null, ...(publicWeb ? { dedupeAutoAttended: true } : {}) });
+    const first = await send("envio-1");
+    await svc.fromIntake(first.request);
+    expect((await crmStore.get("leadRequests", first.request.id))!.attendedBy).toBe("system:intake");
+    const again = await send("envio-2");
+    expect(again.outcome).toBe("duplicate");
+    expect(again.request.reference).toBe(first.request.reference);
+    expect(await crmStore.list("leadRequests", {})).toHaveLength(1);
+    expect(await crmStore.list("leads", {})).toHaveLength(1);
+    expect(store.rows).toHaveLength(1);
+    // Sin la marca de la web pública (panel del cliente) se registra de nuevo, como hasta ahora
+    expect((await send("panel-1", false)).outcome).toBe("created");
+    // Pasadas 24 h vuelve a ser una solicitud nueva
+    clock += DAY + 1;
+    expect((await send("envio-3")).outcome).toBe("created");
+  });
+
+  it("la que atendió una persona no bloquea un envío nuevo", async () => {
+    const input = { type: "module_info" as const, name: "Ana Demo", email: "ana@cliente-demo.example", company: "Cliente Demo SL", interest: "solucion-demo", marketingConsent: false, privacyVersion: "v1" };
+    const first = await web.receive(input, { idempotencyKey: "h-1", ipHash: null, dedupeAutoAttended: true });
+    await web.setStatus(first.request.id, "attended", "operator:laura");
+    expect((await web.receive(input, { idempotencyKey: "h-2", ipHash: null, dedupeAutoAttended: true })).outcome).toBe("created");
+  });
+
   it("la solicitud de algo inmediato (o de otro tipo) no abre expediente; «bajo solicitud» sin modalidad, sí", async () => {
     expect(await svc.fromIntake(await intake("modulo-inmediato", "b@demo.example"))).toBeNull();
     expect(await svc.fromIntake(await intake("no-existe", "c@demo.example"))).toBeNull();

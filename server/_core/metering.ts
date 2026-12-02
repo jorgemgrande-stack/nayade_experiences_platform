@@ -64,6 +64,8 @@ export const Metrics = {
   AI_AUDIO_SECONDS: "ai.audio.seconds",
   /** Minutos de voz de Vapi (en segundos), medidos con la duración que devuelve el proveedor. */
   EXT_VAPI_SECONDS: "ext.vapi.seconds",
+  /** Elephant Academy: bytes de contenido del aula entregados a quien lo abre. Solo medición (sin cuota por defecto, sin alerta). */
+  ACADEMY_DELIVERY_BYTES: "academy.delivery.bytes",
 } as const;
 
 /** Integraciones externas de pago con medición (`ext.<proveedor>.*`). */

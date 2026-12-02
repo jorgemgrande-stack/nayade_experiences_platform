@@ -8,6 +8,7 @@
  */
 import { useEffect } from "react";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { useContentDocumentLang } from "@/lib/documentLang";
 import { useStorefront } from "@/components/StorefrontRoute";
 import type { ComponentType, ReactNode } from "react";
 import { Link, Redirect, useLocation } from "wouter";
@@ -162,14 +163,14 @@ export function PoweredBy({ theme, className = "text-white/30 hover:text-white/6
 
 /** Estilos del pie (Studio › Cabecera y pie): oscuro (de serie), claro o con el color de la marca. */
 const FOOTER_STYLE = {
-  dark: { root: "bg-lago-dark text-white", soft: "text-white/70", softer: "text-white/60", faint: "text-white/60", hover: "hover:text-white", border: "border-white/10", powered: "text-white/55 hover:text-white" },
-  light: { root: "bg-muted text-foreground", soft: "text-foreground/80", softer: "text-muted-foreground", faint: "text-muted-foreground", hover: "hover:text-foreground", border: "border-border", powered: "text-muted-foreground hover:text-foreground" },
-  brand: { root: "bg-primary text-primary-foreground", soft: "text-primary-foreground/85", softer: "text-primary-foreground/75", faint: "text-primary-foreground/60", hover: "hover:text-primary-foreground", border: "border-primary-foreground/20", powered: "text-primary-foreground/50 hover:text-primary-foreground/80" },
+  dark: { root: "bg-lago-dark text-white", soft: "text-white/70", softer: "text-white/60", faint: "text-white/60", hover: "hover:text-white", border: "border-white/10", social: "border-white/35 bg-white/10 text-white hover:bg-white/20 hover:border-white/70", powered: "text-white/55 hover:text-white" },
+  light: { root: "bg-muted text-foreground", soft: "text-foreground/80", softer: "text-muted-foreground", faint: "text-muted-foreground", hover: "hover:text-foreground", border: "border-border", social: "border-foreground/35 bg-foreground/5 text-foreground hover:bg-foreground/10 hover:border-foreground/70", powered: "text-muted-foreground hover:text-foreground" },
+  brand: { root: "bg-primary text-primary-foreground", soft: "text-primary-foreground/85", softer: "text-primary-foreground/75", faint: "text-primary-foreground/60", hover: "hover:text-primary-foreground", border: "border-primary-foreground/20", social: "border-primary-foreground/45 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:border-primary-foreground", powered: "text-primary-foreground/50 hover:text-primary-foreground/80" },
 } as const;
 
 export function TenantFooter({ theme }: { theme: Theme }) {
   const c = theme.contact;
-  const f = theme.footer ?? { style: "dark" as const, text: null, showContact: true, social: [] };
+  const f = theme.footer ?? { style: "dark" as const, text: null, showContact: true, showPhone: true, social: [] };
   const st = FOOTER_STYLE[f.style] ?? FOOTER_STYLE.dark;
   const showContact = f.showContact && !!(c.phone || c.email);
   // El servidor ya quita los enlaces a páginas en borrador
@@ -267,7 +268,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
               <h2 className={headingCls} style={headingStyle}>{ui.footerContactTitle}</h2>
               <ul className={`space-y-2.5 text-sm ${st.soft}`}>
                 {showContact && c.email && <li><a href={`mailto:${c.email}`} className={`${st.hover} ${ring} break-all`}>{c.email}</a></li>}
-                {showContact && c.phone && <li><a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className={`${st.hover} ${ring}`}>{c.phone}</a></li>}
+                {showContact && c.phone && f.showPhone !== false && <li><a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className={`${st.hover} ${ring}`}>{c.phone}</a></li>}
                 {wa && (
                   <li>
                     <a href={wa} target="_blank" rel="noopener noreferrer" className={`${st.hover} ${ring}`}>
@@ -290,7 +291,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${SOCIAL_LABELS[s.network]} (${ui.footerNewTab})`}
-                  className={`inline-flex h-11 w-11 items-center justify-center rounded-full border ${st.border} ${st.soft} ${st.hover} transition-colors hover:border-current ${ring}`}
+                  className={`inline-flex h-11 w-11 items-center justify-center rounded-full border ${st.social} transition-colors ${ring}`}
                 >
                   <SocialIcon network={s.network} />
                 </a>
@@ -355,15 +356,8 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   const i18n = data && "i18n" in data ? data.i18n : null;
   usePageTitle(slug === HOME_PAGE_SLUG ? null : data?.metaTitle || data?.title);
   useMetaDescription(data?.metaDescription);
-  // Idioma del documento (accesibilidad y buscadores); sin multidioma no se toca
-  useEffect(() => {
-    if (!i18n) return;
-    const prev = document.documentElement.lang;
-    document.documentElement.lang = i18n.htmlLang;
-    return () => {
-      document.documentElement.lang = prev;
-    };
-  }, [i18n]);
+  // Idioma real del contenido mostrado (en el respaldo es el principal, no el de la URL); el de la URL lo fija SiteDocumentLang
+  useContentDocumentLang(i18n?.htmlLang);
   if (q.isLoading) {
     return (
       <PublicLayout>

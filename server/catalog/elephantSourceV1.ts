@@ -32,6 +32,7 @@
 import { capabilitiesOfTier } from "./capabilities";
 import { EVIDENCE_2026_10_25, STATUS_REVIEW_2026_10_25 } from "./review20261025";
 import { STATUS_REVIEW_2026_11_07 } from "./review20261107";
+import { ACADEMY_COPY, ACADEMY_KEY, EVIDENCE_ACADEMY_2026_11_29 } from "./review20261129academy";
 import { netProductOfLegacy } from "../../shared/netProducts";
 import { HOUSEHOLD_MEMBERS_METRIC, LIFE_CAPABILITIES, LIFE_HOUSEHOLD_MEMBERS_INCLUDED, LIFE_MONTHLY_BASE_CENTS, LIFE_PLAN } from "../../shared/personalPlans";
 import type { ProductDraft } from "../web/schemas";
@@ -41,7 +42,7 @@ type Fam = "core_plan" | "net_module" | "net_bundle" | "connect" | "connect_bund
 type Commercial = "coming_soon" | "in_preparation" | "on_request" | "available";
 /** Evidencia del estado comercial (revisión del 25/10/2026). */
 const evidenceOf = (key: string): string | null =>
-  STATUS_REVIEW_2026_11_07.find((c) => c.key === key)?.evidence ?? STATUS_REVIEW_2026_10_25.find((c) => c.key === key)?.evidence ?? EVIDENCE_2026_10_25[key] ?? null;
+  STATUS_REVIEW_2026_11_07.find((c) => c.key === key)?.evidence ?? STATUS_REVIEW_2026_10_25.find((c) => c.key === key)?.evidence ?? EVIDENCE_2026_10_25[key] ?? (key === ACADEMY_KEY ? EVIDENCE_ACADEMY_2026_11_29 : null);
 type Tech = "partial" | "planned" | "available";
 
 export interface SeedPrice {
@@ -343,6 +344,9 @@ const CONNECT: SeedProduct[] = [
   connect({ key: "connect-seo-control", name: "Elephant SEO Control", group: "marketing", tagline: "Control y seguimiento SEO.", tech: "partial", commercial: "coming_soon", monthly: 29, capabilities: ["seo-control"], icon: "search" }),
   connect({ key: "connect-geo-control", name: "Elephant GEO Control", group: "marketing", tagline: "Visibilidad en motores de IA generativa (GEO).", tech: "planned", commercial: "coming_soon", monthly: 29, capabilities: ["geo-control"], icon: "compass" }),
   connect({ key: "connect-automations", name: "Automatizaciones avanzadas", group: "ai", tagline: "Reglas, flujos y automatizaciones avanzadas.", tech: "partial", commercial: "in_preparation", monthly: 29, capabilities: ["automations-advanced"], icon: "workflow", notes: "Hay un motor de automatizaciones de correo reutilizable (apagado por defecto y sin pruebas)." }),
+  // Elephant Academy (29/11/2026, review20261129academy.ts): Fase 2C, SIN precio ni compra («Próximamente»). Misma definición
+  // técnica para Connect y Net: capacidad `learning` = módulo `learning`. Sin `monthly` no hay Price ni venta.
+  connect({ key: ACADEMY_KEY, name: ACADEMY_COPY.name, group: "learning", tagline: ACADEMY_COPY.tagline, description: ACADEMY_COPY.description, tech: "partial", commercial: "coming_soon", capabilities: ["learning"], compatibleWith: ["essential", "business", "enterprise"], includes: [...ACADEMY_COPY.includes], requirements: [...ACADEMY_COPY.requirements], forWho: ACADEMY_COPY.forWho, activation: { kind: "module", ref: "learning" }, icon: "graduation-cap", notes: "Un solo id técnico: learning. Sin precio hasta la decisión de Dirección (Fase 3)." }),
 ];
 const connectBundle = (p: Omit<P, "family">) => product({ ...p, family: "connect_bundle", notes: "Composición aprobada por negocio (16/10/2026)." });
 const CONNECT_BUNDLES: SeedProduct[] = [

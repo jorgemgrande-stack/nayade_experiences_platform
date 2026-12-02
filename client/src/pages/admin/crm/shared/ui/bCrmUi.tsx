@@ -15,6 +15,7 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { CompactEmpty, useShellMobileAction } from "@/components/admin/SalesFamilyShell";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 export type BTone = "success" | "warning" | "danger" | "info" | "primary" | "muted";
 
@@ -212,7 +213,7 @@ export function BTable<T>({ rows, columns, rowKey, caption, loading, error, onRe
   const footerCols = columns.filter((c) => c.mobile === "footer");
   const bodyCols = columns.filter((c) => c !== titleCol && c !== amountCol && c.mobile !== "hidden" && c.mobile !== "footer");
   const al = (a?: "left" | "right") => (a === "right" ? "text-right" : "text-left");
-  const checkCls = "h-4 w-4 cursor-pointer rounded border-border accent-primary";
+  const checkCls = "h-4 w-4 cursor-pointer rounded border-input accent-primary";
   return (
     <div className={cn("@container overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div className="hidden @2xl:block">
@@ -233,7 +234,7 @@ export function BTable<T>({ rows, columns, rowKey, caption, loading, error, onRe
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
-              <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cn("group hover:bg-muted/40", onRowClick && "cursor-pointer", selection?.isSelected(r) && "bg-primary/5", rowClassName?.(r))}>
+              <tr key={rowKey(r)} {...(onRowClick ? clickableRow(() => onRowClick(r)) : {})} className={cn("group hover:bg-muted/40", onRowClick && ["cursor-pointer", ROW_FOCUS_CLASS], selection?.isSelected(r) && "bg-primary/5", rowClassName?.(r))}>
                 {selection && (
                   <td className="w-10 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" className={checkCls} checked={selection.isSelected(r)} onChange={(e) => selection.onToggle(r, e.target.checked)} aria-label={t("crmShared.seleccionarFila", { label: selection.rowLabel(r) })} />

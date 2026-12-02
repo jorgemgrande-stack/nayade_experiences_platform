@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { classifyUploadFailure, mediaListState } from "@shared/studio/panelStates";
 
 export default function MultimediaManager() {
   const tx = useStudioText();
@@ -21,6 +22,7 @@ export default function MultimediaManager() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadingName, setUploadingName] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -31,7 +33,7 @@ export default function MultimediaManager() {
       utils.cms.getMediaFiles.invalidate();
       toast.success(tx("Archivo eliminado"));
     },
-    onError: () => toast.error(tx("Error al eliminar el archivo")),
+    onError: () => toast.error(tx("No se ha podido eliminar el archivo. Inténtalo de nuevo.")),
   });
 
   const uploadFile = async (file: File) => {
@@ -44,21 +46,33 @@ export default function MultimediaManager() {
       return;
     }
     setUploading(true);
+    setUploadingName(file.name);
     try {
       const formData = new FormData();
       formData.append("image", file);
       const res = await fetch("/api/upload/image", { method: "POST", body: formData });
-      const data = await res.json();
+      // El cuerpo puede no ser JSON (un 413/502 de la pasarela devuelve HTML): no debe confundirse con «sin conexión»
+      const data: unknown = await res.json().catch(() => null);
       if (res.ok) {
         utils.cms.getMediaFiles.invalidate();
         toast.success(tx("\"{name}\" subido correctamente", { name: file.name }));
       } else {
-        toast.error(data.error || tx("Error al subir el archivo"));
+        const f = classifyUploadFailure(res.status, data);
+        toast.error(
+          f.kind === "too-large" ? tx("El archivo es demasiado grande para el servidor.")
+          : f.kind === "unsupported" ? tx("Este tipo de archivo no está permitido.")
+          : f.kind === "session" ? tx("Tu sesión ha caducado o no tienes permiso para subir archivos. Vuelve a entrar e inténtalo de nuevo.")
+          : f.kind === "unavailable" ? tx("El servidor no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.")
+          : f.kind === "server-message" ? f.message!
+          : tx("No se ha podido subir \"{name}\". Inténtalo de nuevo.", { name: file.name }),
+        );
       }
     } catch {
       toast.error(tx("Error de conexión al subir el archivo"));
+    } finally {
+      setUploading(false);
+      setUploadingName("");
     }
-    setUploading(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -95,6 +109,8 @@ export default function MultimediaManager() {
     (f.originalName && f.originalName.toLowerCase().includes(search.toLowerCase()))
   ) ?? [];
 
+  const listState = mediaListState({ isError, isLoading, total: files?.length ?? 0, shown: filtered.length, search });
+
   const copyUrl = (url: string) => {
     navigator.clipboard.writeText(url);
     toast.success(tx("URL copiada al portapapeles"));
@@ -125,13 +141,13 @@ export default function MultimediaManager() {
               className="pl-9 w-48"
             />
             {search && (
-              <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                <X className="w-3.5 h-3.5" />
+              <button type="button" onClick={() => setSearch("")} aria-label={tx("Limpiar búsqueda")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
-          <Button variant="outline" size="icon" onClick={() => setView(v => v === "grid" ? "list" : "grid")}>
-            {view === "grid" ? <List className="w-4 h-4" /> : <Grid3X3 className="w-4 h-4" />}
+          <Button variant="outline" size="icon" onClick={() => setView(v => v === "grid" ? "list" : "grid")} aria-label={view === "grid" ? tx("Cambiar a vista de lista") : tx("Cambiar a vista de cuadrícula")}>
+            {view === "grid" ? <List className="w-4 h-4" aria-hidden="true" /> : <Grid3X3 className="w-4 h-4" aria-hidden="true" />}
           </Button>
           <Button
             onClick={() => fileRef.current?.click()}
@@ -176,16 +192,23 @@ export default function MultimediaManager() {
       </div>
 
       {/* Content */}
-      {isError ? (
-        <PanelError error={error} onRetry={() => void refetch()} />
-      ) : isLoading ? (
+      <div role="status" aria-live="polite" className="sr-only">{uploading ? tx("Subiendo {name}…", { name: uploadingName }) : ""}</div>
+      {listState === "error" ? (
+        <PanelError title={tx("No se han podido cargar los archivos")} error={error} onRetry={() => void refetch()} />
+      ) : listState === "loading" ? (
         <PanelLoading label={tx("Cargando…")} />
-      ) : filtered.length === 0 ? (
+      ) : listState === "no-results" || listState === "empty" ? (
         <PanelEmpty
           icon={<Image className="h-6 w-6" />}
-          title={search ? tx("No hay archivos que coincidan con la búsqueda") : tx("No hay archivos multimedia")}
-          description={search ? undefined : tx("Sube imágenes arrastrándolas o usando el botón de arriba")}
-        />
+          title={listState === "no-results" ? tx("No hay archivos que coincidan con la búsqueda") : tx("No hay archivos multimedia")}
+          description={listState === "no-results" ? tx("Prueba con otro nombre o limpia la búsqueda.") : tx("Sube imágenes arrastrándolas o usando el botón de arriba")}
+        >
+          {listState === "no-results" ? (
+            <Button variant="outline" size="sm" onClick={() => setSearch("")}><X className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Limpiar la búsqueda")}</Button>
+          ) : (
+            <Button size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}><Upload className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Subir imagen")}</Button>
+          )}
+        </PanelEmpty>
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
           {filtered.map((file) => (
@@ -200,7 +223,7 @@ export default function MultimediaManager() {
                   <Image className="w-8 h-8 text-muted-foreground" />
                 </div>
               )}
-              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2">
+              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2">
                 <Button
                   size="sm"
                   variant="secondary"
@@ -217,10 +240,10 @@ export default function MultimediaManager() {
                 >
                   <Trash2 className="w-3 h-3 mr-1" />{" "}{tx("Eliminar")}</Button>
               </div>
-              <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5">
-                <p className="text-xs truncate text-foreground">{file.originalName || file.filename}</p>
+              <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/65 to-transparent px-2 pb-1.5 pt-4">
+                <p className="text-xs truncate text-white">{file.originalName || file.filename}</p>
                 {file.size && (
-                  <p className="text-muted-foreground text-xs">{formatSize(file.size)}</p>
+                  <p className="text-xs text-white/80">{formatSize(file.size)}</p>
                 )}
               </div>
             </div>
@@ -277,6 +300,7 @@ export default function MultimediaManager() {
                         className="h-7 px-2"
                         onClick={() => copyUrl(file.url)}
                         title={tx("Copiar URL")}
+                        aria-label={tx("Copiar URL")}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </Button>
@@ -287,8 +311,9 @@ export default function MultimediaManager() {
                         onClick={() => handleDelete(file.id, file.originalName || file.filename)}
                         disabled={deleteMutation.isPending}
                         title={tx("Eliminar")}
+                        aria-label={tx("Eliminar")}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </td>

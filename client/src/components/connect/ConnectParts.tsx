@@ -161,7 +161,7 @@ export function ProductIcon({ item, size = "md" }: { item: Pick<ConnectCatalogIt
         size === "xl" ? "h-20 w-20 rounded-2xl [&_svg]:h-10 [&_svg]:w-10" : size === "lg" ? "h-14 w-14 rounded-2xl [&_svg]:h-7 [&_svg]:w-7" : size === "sm" ? "h-9 w-9 rounded-xl [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem]" : "h-12 w-12 rounded-xl [&_svg]:h-6 [&_svg]:w-6",
       )}
     >
-      {img ? <img src={img.src} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <Icon />}
+      {img ? <img src={img.src} alt="" aria-hidden="true" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <Icon />}
     </span>
   );
 }
@@ -265,26 +265,28 @@ function useStateTexts(): { long: Record<ConnectState, string>; short: Record<Co
 }
 
 /** Insignia de estado: breve en tarjetas; con `long`, el texto completo (ficha). */
-export function StateBadge({ state, long = false }: { state: ConnectState; long?: boolean }) {
+export function StateBadge({ state, long = false, inPlan = false }: { state: ConnectState; long?: boolean; inPlan?: boolean }) {
   const meta = STATE_META[state];
   const texts = useStateTexts();
+  const { t } = useI18n();
   const Icon = meta.icon;
   return (
     <StatusBadge tone={meta.tone} icon={<Icon className={cn("shrink-0", state === "activating" && "animate-spin")} aria-hidden="true" />} className="whitespace-normal text-left">
-      {long ? texts.long[state] : texts.short[state]}
+      {inPlan && state === "active" ? t("connectStrip.states.included") : long ? texts.long[state] : texts.short[state]}
     </StatusBadge>
   );
 }
 
 /** Estado sobre la imagen de la tarjeta: cristal oscuro y punto del color del estado (texto real del catálogo). */
-export function StatePill({ state, className }: { state: ConnectState; className?: string }) {
+export function StatePill({ state, className, inPlan = false }: { state: ConnectState; className?: string; inPlan?: boolean }) {
   const Icon = STATE_META[state].icon;
   const texts = useStateTexts();
+  const { t } = useI18n();
   return (
     <span className={cn("cx-pill inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", className)}>
       <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", `cx-dot-${STATE_TONE[state]}`)} />
       <Icon className={cn("h-3.5 w-3.5 shrink-0 opacity-90", state === "activating" && "motion-safe:animate-spin")} aria-hidden="true" />
-      <span className="min-w-0 break-words">{texts.short[state]}</span>
+      <span className="min-w-0 break-words">{inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state]}</span>
     </span>
   );
 }
@@ -472,7 +474,7 @@ export function ProductCard({
         <div aria-hidden="true" className="cx-card-shade absolute inset-0" />
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {item.sheet.promoLabel ? <span className="rounded-full cx-promo px-2.5 py-1 text-xs font-semibold shadow">{item.sheet.promoLabel}</span> : <span />}
-          <StatePill state={item.state} className="ml-auto" />
+          <StatePill state={item.state} inPlan={item.includedInPlan} className="ml-auto" />
         </div>
         <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
           <ProductIcon item={item} size="sm" />
@@ -495,7 +497,7 @@ export function ProductCard({
           {item.state === "active" ? (
             <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
               <CheckCircle2 className="h-4 w-4 shrink-0 cx-tone-text" aria-hidden="true" />
-              {item.includedIn ? `${px("Incluido en")} ${item.includedIn.name}` : px("Ya forma parte de tu plataforma")}
+              {item.includedIn ? `${px("Incluido en")} ${item.includedIn.name}` : item.includedInPlan ? px("Incluido en tu plan") : px("Ya forma parte de tu plataforma")}
             </p>
           ) : (
             <BigPrice prices={item.prices} />

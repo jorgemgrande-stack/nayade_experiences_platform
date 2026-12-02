@@ -21,7 +21,16 @@ import type { CapabilityStore } from "../_core/capabilities/store";
 
 export const MAX_TEMP_CAPABILITY_HOURS = 24;
 export const TEMPORARY_CAPABILITY_TENANTS: readonly string[] = ["alta-correo-20261024c"];
-export const TEMPORARY_CAPABILITY_IDS: readonly string[] = ["accounting-general"];
+export const TEMPORARY_CAPABILITY_IDS: readonly string[] = [
+  "accounting-general",
+  // Verticales y facturación para las capturas de la empresa de pruebas (filas 4, 40, 46, 47 y 83 del registro, 01/12)
+  "hotel-net",
+  "care-net",
+  "restaurant-net",
+  "bill-cash",
+  "bill-reports",
+  "bill-invoices",
+];
 export const TEMPORARY_SOURCE = "operator";
 export const EXPIRY_ACTOR = "system:expiry";
 export const EXPIRY_REASON = "caducidad automática";

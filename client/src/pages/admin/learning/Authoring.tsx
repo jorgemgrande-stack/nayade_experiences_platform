@@ -38,7 +38,7 @@ function NewCourseDialog({ onClose, onCreated }: { onClose: () => void; onCreate
           <label className="block text-sm">{t("learningManage.authoring.title")}<Input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder={t("learningManage.authoring.titlePlaceholder")} /></label>
           <label className="block text-sm">{t("learningManage.authoring.descriptionOptional")}<Textarea value={description} maxLength={5000} rows={3} onChange={(e) => setDescription(e.target.value)} /></label>
           <label className="block text-sm">{t("learningManage.authoring.contentLanguage")}
-            <select className="mt-1 block w-full rounded-md border bg-background px-2 py-1.5" value={language} onChange={(e) => setLanguage(e.target.value)}>
+            <select className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5" value={language} onChange={(e) => setLanguage(e.target.value)}>
               <option value="es">{t("learningManage.authoring.langEs")}</option><option value="de">{t("learningManage.authoring.langDe")}</option><option value="en">{t("learningManage.authoring.langEn")}</option>
             </select>
           </label>
@@ -88,7 +88,7 @@ function AddDialog({ state, courseId, onClose, onDone }: { state: NonNullable<Ad
           {state.kind === "block" && RESOURCE_KINDS.includes(bk as never) && (
             <div className="space-y-1 text-sm">
               <label className="block">{t("learningManage.authoring.material")}
-                <select className="mt-1 block w-full rounded-md border bg-background px-2 py-1.5" value={resourceId} onChange={(e) => setResourceId(e.target.value ? Number(e.target.value) : "")}>
+                <select className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5" value={resourceId} onChange={(e) => setResourceId(e.target.value ? Number(e.target.value) : "")}>
                   <option value="">{t("learningManage.authoring.newMaterial")}</option>
                   {reusable.map((r) => <option key={r.resourceId} value={r.resourceId}>{t("learningManage.authoring.reuse", { name: r.originalName ?? t("learningManage.authoring.materialFallback", { id: r.resourceId }) })}</option>)}
                 </select>

@@ -36,6 +36,15 @@ export default {
     to: "hasta {date}",
     combinable: "Acumulable",
   },
+  page: {
+    summary: "Descuentos y recargos automáticos por producto, canal y fecha, con prueba de precio.",
+    help: "Cómo funciona",
+    edit: "Editar",
+    more: "Más acciones de la regla {name}",
+    menuUp: "Subir prioridad",
+    menuDown: "Bajar prioridad",
+    menuRemove: "Eliminar",
+  },
   action: {
     deactivate: "Desactivar la regla {name}",
     activate: "Activar la regla {name}",

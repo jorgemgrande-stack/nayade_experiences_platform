@@ -11,6 +11,8 @@
  */
 import { isMultilingual, normalizeLocale } from "../shared/i18n";
 import { getI18nConfig, resolveProductLocale, type ContentTranslationRow, type I18nRepo } from "./i18nService";
+import { excerptOf, PUBLIC_DESCRIPTION_EXCERPT_MAX } from "../shared/productCardExcerpt";
+
 
 /** Idioma de la ficha que se devuelve a la web (para el aviso, `lang` y el selector de idioma). */
 export interface ProductI18nInfo {
@@ -88,7 +90,7 @@ export async function localizeVariants<T extends { id: number; name: string; des
  * slug traducido es el de su ficha en ese idioma; sin traducción, el del principal (la ficha lo avisa). Sin idioma
  * adicional, tal cual. Precio, imágenes, modo de contratación y categoría no cambian.
  */
-export async function localizeProducts<T extends { id: number; slug: string; title: string; shortDescription?: string | null }>(repo: I18nRepo, rows: T[], rawLocale: string | null | undefined): Promise<T[]> {
+export async function localizeProducts<T extends { id: number; slug: string; title: string; shortDescription?: string | null; description?: string | null }>(repo: I18nRepo, rows: T[], rawLocale: string | null | undefined): Promise<T[]> {
   if (!rows.length) return rows;
   const locale = await publicExtraLocale(repo, rawLocale);
   if (!locale) return rows;
@@ -96,7 +98,14 @@ export async function localizeProducts<T extends { id: number; slug: string; tit
   return rows.map((p) => {
     const t = tr.get(String(p.id));
     if (!t) return p;
-    return { ...p, ...(t.fields.title ? { title: t.fields.title } : {}), ...(t.fields.shortDescription ? { shortDescription: t.fields.shortDescription } : {}), ...(t.slug ? { slug: t.slug } : {}) };
+    // La descripción larga solo viaja traducida: sin traducción no se enseña (las tarjetas no mezclan idiomas)
+    return {
+      ...p,
+      ...(t.fields.title ? { title: t.fields.title } : {}),
+      ...(t.fields.shortDescription ? { shortDescription: t.fields.shortDescription } : {}),
+      ...("description" in p ? { description: t.fields.description || null } : {}),
+      ...(t.slug ? { slug: t.slug } : {}),
+    };
   });
 }
 
@@ -123,6 +132,10 @@ export interface EditionLikeRow {
   /** Categoría del producto (opcional): su nombre también se traduce */
   categoryId?: number | null;
   categoryName?: string | null;
+  /** Textos del producto para la tarjeta (opcionales): botón de solicitud, resumen y extracto de la descripción */
+  requestCtaLabel?: string | null;
+  productShortDescription?: string | null;
+  productDescription?: string | null;
 }
 
 /**
@@ -155,6 +168,11 @@ export async function localizeEditions<T extends EditionLikeRow>(repo: I18nRepo,
       ...(p?.fields.title ? { productTitle: p.fields.title } : {}),
       ...(p?.slug ? { productSlug: p.slug } : {}),
       ...(categoryName ? { categoryName } : {}),
+      // Textos del producto para la tarjeta: el botón y el resumen traducidos si los hay; la descripción larga solo
+      // viaja traducida (sin traducción, null: la tarjeta no mezcla idiomas)
+      ...("requestCtaLabel" in e && p?.fields.requestCtaLabel ? { requestCtaLabel: p.fields.requestCtaLabel } : {}),
+      ...("productShortDescription" in e && p?.fields.shortDescription ? { productShortDescription: p.fields.shortDescription } : {}),
+      ...("productDescription" in e ? { productDescription: excerptOf(p?.fields.description || null, PUBLIC_DESCRIPTION_EXCERPT_MAX) } : {}),
     };
   });
 }

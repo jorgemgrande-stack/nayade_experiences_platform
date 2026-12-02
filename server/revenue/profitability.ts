@@ -17,7 +17,7 @@
  * Los clientes externos (contrato y facturación sin base de datos de empresa) aparecen con sus ingresos y el coste de
  * infraestructura «no aplica».
  */
-import type { Invoice } from "../invoicing/types";
+import type { BilledInvoice } from "../invoicing/store";
 import type { FiscalDocument } from "../stripe/fiscalDocuments";
 import type { ExternalEvent, ExternalSubscription } from "../external/types";
 import type { CommercialEvent } from "../commercialEvents/types";
@@ -58,7 +58,7 @@ export interface SourceReport {
 export interface RevenueInputs {
   from: number;
   to: number;
-  ownInvoices: { mode: Mode; invoices: Invoice[]; truncated?: boolean } | null;
+  ownInvoices: { mode: Mode; invoices: Array<Omit<BilledInvoice, "status"> & { status: string }>; truncated?: boolean } | null;
   stripeFiscal: { mode: Mode; documents: FiscalDocument[]; orderOf: Map<number, { companyId: number; tenantId: string | null }>; truncated?: boolean } | null;
   external: { mode: Mode; subscriptions: ExternalSubscription[]; events: Map<number, ExternalEvent[]> } | null;
   paymentEvents: { events: CommercialEvent[]; truncated?: boolean } | null;

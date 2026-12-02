@@ -112,7 +112,7 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
     { key: "gap", label: "Separación entre columnas", kind: "select", options: [{ value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }] },
-    { key: "valign", label: "Alinear el contenido", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }], advanced: true },
+    { key: "valign", label: "Alinear el contenido", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }, { value: "stretch", label: "Misma altura, botón al pie (tarjetas)" }], advanced: true },
     { key: "mobile", label: "En el móvil", kind: "select", options: [{ value: "stack", label: "Una debajo de otra" }, { value: "reverse", label: "Una debajo de otra, al revés" }], advanced: true },
     { key: "tablet", label: "En la tableta", kind: "select", options: [{ value: "auto", label: "Automático" }, { value: "stack", label: "Una debajo de otra" }, { value: "columns", label: "Todas en fila" }], advanced: true },
     { key: "width", label: "Ancho", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "wide", label: "Amplio" }, { value: "full", label: "Toda la pantalla" }], advanced: true },
@@ -361,8 +361,11 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("testimonials", "contenido", "testimonials", "opiniones testimonios reseñas clientes", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", max: 80, inline: true },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
-    { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
+    { key: "subtitle", label: "Subtítulo (opcional)", kind: "text", max: 300, multiline: true, inline: true },
+    { key: "layout", label: "Presentación", kind: "select", options: [...LAYOUT_GRID_CAROUSEL, { value: "editorial", label: "Editorial (comillas y autoría)" }] },
+    { key: "highlight", label: "Destacar la tarjeta central (editorial)", kind: "select", options: ON_OFF },
     {
       key: "items", label: "Opiniones", kind: "list", max: 12, itemLabel: "Opinión", newItem: { quote: "Escribe aquí la opinión.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
       fields: [
@@ -401,6 +404,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "productSlug", label: "De qué producto", kind: "product" },
     { key: "categorySlug", label: "O de qué categoría", kind: "category", advanced: true },
     { key: "limit", label: "Cuántas fechas", kind: "select", options: [{ value: "3", label: "3" }, { value: "6", label: "6" }, { value: "9", label: "9" }, { value: "12", label: "12" }] },
+    { key: "layout", label: "Presentación", kind: "select", options: [{ value: "classic", label: "Tarjetas sencillas" }, { value: "editorial", label: "Fichas con fotografía y resumen" }] },
     { key: "emptyText", label: "Texto si no hay fechas (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío, el bloque no se muestra mientras no haya fechas próximas." },
   ], { capability: "shop-catalog", note: "Muestra las próximas convocatorias reales de tus productos (las que creas en Productos › Convocatorias). Cada fecha lleva su botón para solicitar plaza; la solicitud llega a tu CRM y tú la confirmas." }),
   mod("newsletter", "marketing", "form", "newsletter boletin suscripcion suscribirse correo email inscripcion semanal", [
@@ -557,7 +561,7 @@ export function libraryMatch(q: string, ...texts: string[]): boolean {
 export type InspectorTab = "content" | "design" | "behavior" | "advanced";
 
 /** Opciones de aspecto y distribución (pestaña Diseño). */
-const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace"]);
+const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight"]);
 /** Lo que pasa al usarlo: avance, intervalos, interacciones y opciones funcionales (pestaña Comportamiento). */
 const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays"]);
 /** Ajustes técnicos, solo en el modo profesional (pestaña Avanzado). */

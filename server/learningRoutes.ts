@@ -21,6 +21,9 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveSessionUser } from "./_core/expressAuth";
+import { checkRbacOrLegacy } from "./_core/rbac";
+import { authorizeLearningWrite } from "./learningAccess";
+import { meter, Metrics } from "./_core/metering";
 import { getTenantMode, peekTenantContext } from "./_core/tenant";
 import { fileService, objectStorageEnabled, StorageUnavailableError } from "./_core/files/service";
 import { FileValidationError } from "./_core/files/service";
@@ -35,6 +38,17 @@ import { LearningError, attachResourceFile, authorizePreviewResource, authorizeR
 
 const router = Router();
 const ID_RE = /^[1-9]\d{0,9}$/;
+/**
+ * Escritura de administración por REST (subidas): mismo criterio que `learning.admin.*` de tRPC: rol de administración,
+ * `settings.manage` (RBAC con el respaldo heredado de siempre), `learning.manage` y licencia que permita escribir.
+ * Devuelve el motivo de rechazo (403) o null.
+ */
+async function writeDenial(user: { id: number; role: string }): Promise<string | null> {
+  if (String(user.role) !== "admin") return "Solo la administración puede subir recursos.";
+  if (!(await checkRbacOrLegacy(Number(user.id), String(user.role), "settings.manage", ["admin"]))) return "Solo la administración puede subir recursos.";
+  const v = await authorizeLearningWrite({ id: Number(user.id), role: String(user.role) });
+  return v.allowed ? null : v.message;
+}
 const tenantReady = () => getTenantMode() !== "multi" || !!peekTenantContext()?.tenantId;
 
 function deny(res: Response, status: number, message: string) {
@@ -74,10 +88,12 @@ async function sendResource(
     const ttl = Math.min(Math.max(Number(process.env.STORAGE_SIGNED_URL_TTL_SECONDS) || 60, 5), 300);
     const url = await backend.presign(row.storageKey, ttl, { contentType: row.contentType, disposition: disposition(name, !wantsDownload) });
     await log(wantsDownload ? "download" : "redirect");
+    meter(Metrics.ACADEMY_DELIVERY_BYTES, row.sizeBytes, "byte", { via: "redirect" });
     return res.redirect(302, url);
   }
   const s = await fileService().openStream(row.objectId);
   await log(wantsDownload ? "download" : "stream");
+  meter(Metrics.ACADEMY_DELIVERY_BYTES, row.sizeBytes, "byte", { via: "stream" });
   res.setHeader("Content-Type", row.contentType);
   res.setHeader("Content-Disposition", disposition(name, !wantsDownload));
   res.setHeader("Content-Length", String(row.sizeBytes));
@@ -164,9 +180,10 @@ router.post("/api/learning/upload/:id", (req: Request, res: Response, next) => {
   const idText = String(req.params.id ?? "");
   if (!ID_RE.test(idText) || !tenantReady()) return deny(res, 404, "Recurso no encontrado.");
   resolveSessionUser(req)
-    .then((user) => {
+    .then(async (user) => {
       if (!user || user.isActive === false) return deny(res, 401, "No autenticado.");
-      if (String(user.role) !== "admin") return deny(res, 403, "Solo la administración puede subir recursos.");
+      const denied = await writeDenial(user);
+      if (denied) return deny(res, 403, denied);
       upload.single("file")(req, res, async (err?: unknown) => {
         const file = (req as Request & { file?: Express.Multer.File }).file;
         const cleanup = async () => { if (file?.destination) await rm(file.destination, { recursive: true, force: true }).catch(() => undefined); };
@@ -213,9 +230,10 @@ router.post("/api/learning/materials/:id/stage", (req: Request, res: Response, n
   const idText = String(req.params.id ?? "");
   if (!ID_RE.test(idText) || !tenantReady()) return deny(res, 404, "Recurso no encontrado.");
   resolveSessionUser(req)
-    .then((user) => {
+    .then(async (user) => {
       if (!user || user.isActive === false) return deny(res, 401, "No autenticado.");
-      if (String(user.role) !== "admin") return deny(res, 403, "Solo la administración puede subir materiales.");
+      const denied = await writeDenial(user);
+      if (denied) return deny(res, 403, denied);
       upload.single("file")(req, res, async (err?: unknown) => {
         const file = (req as Request & { file?: Express.Multer.File }).file;
         const cleanup = async () => { if (file?.destination) await rm(file.destination, { recursive: true, force: true }).catch(() => undefined); };

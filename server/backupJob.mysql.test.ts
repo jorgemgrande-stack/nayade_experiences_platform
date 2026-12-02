@@ -19,7 +19,7 @@ import mysql from "mysql2/promise";
 import { MysqlTenantRegistryStore } from "./_core/tenantRegistry/mysqlStore";
 import { TenantRegistryService, type Actor } from "./_core/tenantRegistry/service";
 import { keyringFromEnv } from "./_core/tenantRegistry/crypto";
-import { migrateRegistry } from "./_core/tenantRegistry/migrate";
+import { latestRegistryVersion, migrateRegistry } from "./_core/tenantRegistry/migrate";
 import { ProvisioningService } from "./_core/provisioning/service";
 import { MysqlProvisioningStore, MysqlSchemaApplier, MysqlTenantSeeder, databaseNameFor, userNameFor } from "./_core/provisioning/mysqlAdapters";
 import { DatabaseServers, MultiServerDatabaseProvisioner, registryServerUsage } from "./_core/provisioning/servers";
@@ -321,7 +321,7 @@ describe.skipIf(!URL_A)("copias por empresa con MySQL real", () => {
       expect(t.map((r) => r.id)).toEqual([A, B]);
       // Integridad del registro restaurado (tablas y triggers de auditoría por versión): sin pendientes
       const plan = await migrateRegistry(restoredPool, path.resolve(__dirname, "../db/registry"));
-      expect(plan).toMatchObject({ current: "0018", pending: [], incomplete: [] });
+      expect(plan).toMatchObject({ current: latestRegistryVersion(path.resolve(__dirname, "../db/registry")), pending: [], incomplete: [] });
       await expect(restoredPool.query("DELETE FROM tenant_events")).rejects.toThrow(/solo anexado/);
     } finally {
       await restoredPool.end();

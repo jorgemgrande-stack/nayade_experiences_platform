@@ -283,7 +283,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             <span>reservas@nayadeexperiences.es</span>
             <span>Los Ángeles de San Rafael, Segovia · A 45 min de Madrid</span>
           </div>
-          <div className="text-xs font-display font-semibold text-accent">
+          <div className="text-xs font-display font-semibold text-accent-text">
             🌊 Temporada Abril — Octubre 2026 · Reserva online con 10% dto.
           </div>
         </div>
@@ -298,7 +298,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </nav>
             <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("justify-self-center", wide ? "xl:col-start-2" : "lg:col-start-2")}>
               {tenantTheme.logoUrl && (
-                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height] duration-300 ease-out", solid ? (wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"))} />
+                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height,filter] duration-300 ease-out", solid ? (wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
+                  !solid && (tone === "light" ? "[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_0_14px_rgba(0,0,0,0.45))]" : "[filter:drop-shadow(0_1px_2px_rgba(255,255,255,0.75))_drop-shadow(0_0_14px_rgba(255,255,255,0.6))]"))} />
               )}
             </Link>
             <div className={cn("hidden items-center justify-start gap-6 pl-10 xl:gap-7 xl:pl-12", wide ? "xl:flex" : "lg:flex")}>

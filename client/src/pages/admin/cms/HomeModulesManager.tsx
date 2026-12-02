@@ -4,6 +4,8 @@ import AdminLayout from "@/components/AdminLayout";
 import { LayoutGrid, CheckCircle, Loader2, ArrowUp, ArrowDown, X, Plus } from "lucide-react";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useI18n } from "@/i18n/I18nProvider";
+import { formatEur } from "@/lib/money";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
@@ -33,6 +35,8 @@ const GENERIC_LABELS: Record<string, { label: string; description: string; icon:
 // ─── Componente de selección para un módulo ───────────────────────────────────
 function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: string; label: string; description: string; icon: string }) {
   const tx = useStudioText();
+  const { locale } = useI18n();
+  const moneyLocale = locale === "de" ? "de" : "es";
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -108,7 +112,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {/* Columna izquierda: seleccionados */}
         <div>
           <div className="flex items-center gap-2 mb-3">
@@ -130,11 +134,13 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-semibold text-foreground truncate">{exp.title}</div>
-                    <div className="text-xs text-muted-foreground">{exp.basePrice}€</div>
+                    <div className="text-xs text-muted-foreground">{formatEur(exp.basePrice, { locale: moneyLocale })}</div>
                   </div>
                   <div className="flex flex-col gap-1">
                     <button
                       onClick={() => moveUp(exp.id)}
+                      aria-label={tx("Mover arriba")}
+                      title={tx("Mover arriba")}
                       disabled={idx === 0}
                       className="w-6 h-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-border/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                     >
@@ -142,6 +148,8 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                     </button>
                     <button
                       onClick={() => moveDown(exp.id)}
+                      aria-label={tx("Mover abajo")}
+                      title={tx("Mover abajo")}
                       disabled={idx === selectedExperiences.length - 1}
                       className="w-6 h-6 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-border/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                     >
@@ -150,6 +158,8 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   </div>
                   <button
                     onClick={() => toggleExperience(exp.id)}
+                    aria-label={tx("Quitar")}
+                    title={tx("Quitar")}
                     className="w-7 h-7 bg-danger/10 border border-danger/30 rounded-md flex items-center justify-center text-danger hover:bg-danger/20 transition-colors shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -178,7 +188,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium text-foreground truncate">{exp.title}</div>
-                    <div className="text-xs text-muted-foreground">{exp.basePrice}€</div>
+                    <div className="text-xs text-muted-foreground">{formatEur(exp.basePrice, { locale: moneyLocale })}</div>
                   </div>
                   <button
                     onClick={() => toggleExperience(exp.id)}

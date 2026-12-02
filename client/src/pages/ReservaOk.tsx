@@ -165,11 +165,11 @@ export default function ReservaOk() {
           <div className="mt-8 pt-8 border-t border-border text-sm text-muted-foreground">
             <p className="mb-3">{t.coQuestions}</p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Phone className="w-4 h-4" /> {phone}
               </a>
               {email && (
-                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                   <Mail className="w-4 h-4" /> {email}
                 </a>
               )}
@@ -386,11 +386,11 @@ export default function ReservaOk() {
           <div className="text-center text-sm text-muted-foreground mb-8">
             <p className="mb-3">{t.coQuestionsShort}</p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Phone className="w-4 h-4" /> {phone}
               </a>
               {email && (
-                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+                <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                   <Mail className="w-4 h-4" /> {email}
                 </a>
               )}
@@ -438,11 +438,11 @@ export default function ReservaOk() {
         <div className="mt-8 pt-8 border-t border-border text-sm text-muted-foreground">
           <p className="mb-3">{t.coQuestions}</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent transition-colors">
+            <a href={phoneTel} className="flex items-center gap-2 hover:text-accent-text transition-colors">
               <Phone className="w-4 h-4" /> {phone}
             </a>
             {email && (
-              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent transition-colors">
+              <a href={`mailto:${email}`} className="flex items-center gap-2 hover:text-accent-text transition-colors">
                 <Mail className="w-4 h-4" /> {email}
               </a>
             )}

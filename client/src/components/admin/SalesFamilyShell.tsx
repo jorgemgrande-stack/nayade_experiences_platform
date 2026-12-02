@@ -170,7 +170,7 @@ export function SalesFamilyShell({ active, onSelect, action, headerExtra, title,
     <div data-sales-shell="" className={cn("space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3", className)}>
       {/* Escritorio: nombre de la pantalla + acción en una fila y, debajo, las pestañas del flujo completas. Móvil: una sola fila con el nombre (que abre el selector de secciones) y la acción. */}
       <div className="flex items-center gap-2 sm:gap-3">
-        <h1 className="hidden min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground sm:block">{heading}</h1>
+        <h1 className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground max-sm:sr-only">{heading}</h1>
         <SalesSectionMenu tabs={tabs} active={active} heading={heading} onSelect={onSelect} className="min-w-0 flex-1 sm:hidden" />
         {headerExtra && <div className="flex shrink-0 items-center">{headerExtra}</div>}
         {action && <div className={cn("shrink-0 items-center justify-end gap-2", claimed ? "hidden sm:flex" : "flex")}>{action}</div>}
@@ -247,11 +247,13 @@ const DOT: Partial<Record<Tone, string>> = { success: "bg-success", warning: "bg
  */
 export function SummaryStrip({ items, label, trailing, className }: { items: SummaryStripItem[]; label?: string; /** Control secundario al final de la franja (p. ej. «más indicadores»). */ trailing?: ReactNode; className?: string }) {
   const { t } = useI18n();
+  // Con más de cuatro cifras (p. ej. Gastos, seis) en pantallas medianas se reparten en dos filas de tres: en una sola fila se truncaban con puntos suspensivos
+  const many = items.length > 4;
   return (
     <section aria-label={label ?? t("salesShell.summaryLabel")} className={cn("relative overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/[0.14] via-primary/[0.04] to-transparent" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary/60 via-primary/15 to-transparent" />
-      <div className="relative -mb-px -mr-px grid grid-cols-2 sm:flex">
+      <div className={cn("relative -mb-px -mr-px grid grid-cols-2", many ? "sm:grid-cols-3 xl:flex" : "sm:flex")}>
         {items.map((it, idx) => {
           const body = (
             <>
@@ -266,7 +268,8 @@ export function SummaryStrip({ items, label, trailing, className }: { items: Sum
             </>
           );
           const cls = cn(
-            "block min-w-0 border-b border-r border-border/70 px-4 py-2.5 text-left sm:flex-1 sm:border-b-0",
+            "block min-w-0 border-b border-r border-border/70 px-4 py-2.5 text-left",
+            many ? "xl:flex-1 xl:border-b-0" : "sm:flex-1 sm:border-b-0",
             // Móvil: con número impar de cifras la primera ocupa el ancho completo (sin celda vacía en la rejilla de dos columnas).
             items.length % 2 === 1 && idx === 0 && "max-sm:col-span-2",
             // El botón de indicadores flota en la esquina superior derecha: deja sitio en la celda que queda bajo él.

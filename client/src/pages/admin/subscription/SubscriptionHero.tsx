@@ -1,6 +1,8 @@
 /**
- * Cabecera premium y compacta de «Suscripción» (banda azul noche del marketplace): título de la página y, en un panel
- * de cristal, el plan, su estado, la fecha que importa, el cobro, qué pasa con los datos y la acción principal.
+ * Cabecera premium y compacta de «Suscripción» sin contratación formalizada (prueba, prueba finalizada y demás estados):
+ * título de la página y, en un panel de cristal, el plan, su estado, la fecha que importa, el cobro, qué pasa con los datos
+ * y la acción principal. Misma marca de la empresa que el centro de suscripción (BillingCenterHero): `.bc-hero`,
+ * `.bc-glass`, `.bc-chip` y `.bc-cta` salen de `--tenant-primary` (subscriptionStage.css).
  * Todo el contenido sale de shared/subscriptionHeader.ts (estado real del servidor); aquí solo se pinta.
  */
 import { Link } from "wouter";
@@ -32,7 +34,8 @@ export function SubscriptionHero({
   const pr = planPresentation({ key: planKey ?? "", tagline: null });
   const Icon = PLAN_ICONS[pr.icon];
   return (
-    <header data-tone="violet" className="cx-on-image cx-tone-fallback relative overflow-hidden rounded-xl border border-white/10 px-5 py-6 sm:px-8 sm:py-7">
+    // `cx-on-image` mantiene la paleta oscura (avisos en ámbar y verde legibles sobre la banda también en claro)
+    <header className="cx-on-image bc-hero px-5 py-6 sm:px-8 sm:py-7">
       <div className="relative space-y-5">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">Elephant Core</p>
@@ -41,10 +44,10 @@ export function SubscriptionHero({
         </div>
 
         {model && (
-          <section aria-labelledby="sub-plan" className="sx-glass rounded-xl p-4 sm:p-5">
+          <section aria-labelledby="sub-plan" className="bc-glass p-4 sm:p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
               <div className="flex min-w-0 items-center gap-3 lg:w-[17rem] lg:shrink-0">
-                <span aria-hidden="true" data-tone={pr.tone} className="cx-tone-chip inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl shadow-lg shadow-black/30 sm:h-14 sm:w-14">
+                <span aria-hidden="true" className="bc-chip inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl sm:h-14 sm:w-14">
                   <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
                 </span>
                 <div className="min-w-0">
@@ -109,7 +112,7 @@ function HeroButton({ action, onAction, busy, variant }: { action: HeaderAction;
   const px = usePanelText();
   const cls =
     variant === "primary"
-      ? "cx-cta h-11 rounded-xl px-5 font-semibold shadow-lg shadow-black/30 hover:bg-transparent"
+      ? "bc-cta h-11 rounded-xl px-5 font-semibold"
       : "h-11 rounded-xl border-white/40 bg-white/5 px-5 font-semibold text-white hover:bg-white/15 hover:text-white";
   if (action.kind === "link") {
     return (

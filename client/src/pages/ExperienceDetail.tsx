@@ -205,9 +205,9 @@ export default function ExperienceDetail() {
       {/* Breadcrumb */}
       <div className="container py-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Link href="/" className="hover:text-accent transition-colors">Inicio</Link>
+          <Link href="/" className="hover:text-accent-text transition-colors">Inicio</Link>
           <ChevronRight className="w-3.5 h-3.5" />
-          <Link href="/experiencias" className="hover:text-accent transition-colors">Experiencias</Link>
+          <Link href="/experiencias" className="hover:text-accent-text transition-colors">Experiencias</Link>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="text-foreground">{exp.title}</span>
         </div>
@@ -254,7 +254,7 @@ export default function ExperienceDetail() {
                       i === galleryIndex ? "border-accent" : "border-transparent opacity-60 hover:opacity-100"
                     )}
                   >
-                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <img src={img} alt={`${exp.title} — imagen ${i + 1}`} className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -280,18 +280,18 @@ export default function ExperienceDetail() {
             <div className="flex flex-wrap gap-5 text-sm text-muted-foreground mb-8 pb-8 border-b border-border">
               {exp.duration && (
                 <span className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-accent" />
+                  <Clock className="w-4 h-4 text-accent-text" />
                   {exp.duration}
                 </span>
               )}
               {exp.minPersons && (
                 <span className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-accent" />
+                  <Users className="w-4 h-4 text-accent-text" />
                   {exp.minPersons}{exp.maxPersons ? `–${exp.maxPersons}` : "+"} personas
                 </span>
               )}
               <span className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-accent" />
+                <Shield className="w-4 h-4 text-accent-text" />
                 Seguro incluido
               </span>
               <span className="flex items-center gap-2">
@@ -479,7 +479,7 @@ export default function ExperienceDetail() {
                   </div>
                   <div className="flex items-center justify-between font-display font-bold text-foreground">
                     <span>Total estimado</span>
-                    <span className="text-xl text-accent">{totalPrice.toFixed(0)}€</span>
+                    <span className="text-xl text-accent-text">{totalPrice.toFixed(0)}€</span>
                   </div>
                 </div>
 
@@ -644,17 +644,17 @@ export default function ExperienceDetail() {
 
                 <div className="mt-5 pt-5 border-t border-border space-y-3">
                   <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                    <Phone className="w-4 h-4 text-accent shrink-0" />
-                    <a href={phoneTel} className="hover:text-accent transition-colors">{phone}</a>
+                    <Phone className="w-4 h-4 text-accent-text shrink-0" />
+                    <a href={phoneTel} className="hover:text-accent-text transition-colors">{phone}</a>
                   </div>
                   {email && (
                     <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                      <Mail className="w-4 h-4 text-accent shrink-0" />
-                      <a href={`mailto:${email}`} className="hover:text-accent transition-colors">{email}</a>
+                      <Mail className="w-4 h-4 text-accent-text shrink-0" />
+                      <a href={`mailto:${email}`} className="hover:text-accent-text transition-colors">{email}</a>
                     </div>
                   )}
                   <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                    <Shield className="w-4 h-4 text-accent shrink-0" />
+                    <Shield className="w-4 h-4 text-accent-text shrink-0" />
                     <span>Cancelación gratuita hasta 48h antes</span>
                   </div>
                 </div>
@@ -730,7 +730,7 @@ export default function ExperienceDetail() {
             <div className="bg-muted/50 rounded-lg p-3 text-sm">
               <div className="flex justify-between font-semibold">
                 <span>Total estimado ({persons} personas)</span>
-                <span className="text-accent">{totalPrice.toFixed(0)}€</span>
+                <span className="text-accent-text">{totalPrice.toFixed(0)}€</span>
               </div>
             </div>
             <Button

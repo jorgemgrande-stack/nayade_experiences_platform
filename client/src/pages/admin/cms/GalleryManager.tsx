@@ -224,7 +224,7 @@ export default function GalleryManager() {
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
             }`}
           >
-            {cat}
+            {cat === "Todas" ? tx("Todas") : cat}
             {cat !== "Todas" && (
               <span className="ml-1.5 text-xs opacity-70">
                 ({items.filter((i) => i.category === cat).length})
@@ -238,7 +238,7 @@ export default function GalleryManager() {
       <div
         onDrop={handleDrop}
         onDragOver={(e) => e.preventDefault()}
-        className="border-2 border-dashed border-border rounded-xl p-4 text-center text-sm text-muted-foreground hover:border-primary/50 transition-colors cursor-pointer"
+        className="border-2 border-dashed border-input rounded-xl p-4 text-center text-sm text-muted-foreground hover:border-primary/50 transition-colors cursor-pointer"
         onClick={() => fileInputRef.current?.click()}
       >
         <Upload className="w-5 h-5 mx-auto mb-1 opacity-50" />{tx("Arrastra imágenes aquí o haz clic para seleccionar (múltiple)")}</div>
@@ -287,6 +287,7 @@ export default function GalleryManager() {
                       onClick={() => updateMutation.mutate({ id: item.id, isActive: !item.isActive })}
                       className="p-1 rounded-md bg-white/20 hover:bg-white/30 text-white transition-colors"
                       title={item.isActive ? tx("Ocultar") : tx("Mostrar")}
+                      aria-label={item.isActive ? tx("Ocultar") : tx("Mostrar")}
                     >
                       {item.isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                     </button>
@@ -294,15 +295,17 @@ export default function GalleryManager() {
                       onClick={() => setEditItem(item as GalleryItem)}
                       className="p-1 rounded-md bg-white/20 hover:bg-white/30 text-white transition-colors"
                       title={tx("Editar")}
+                      aria-label={tx("Editar")}
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     <button
                       onClick={() => setDeleteId(item.id)}
                       className="p-1 rounded-md bg-destructive/80 hover:bg-destructive text-white transition-colors"
                       title={tx("Eliminar")}
+                      aria-label={tx("Eliminar")}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -413,8 +416,8 @@ function EditDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <Button variant="outline" size="icon" onClick={() => setShowCustom(true)} title={tx("Categoría personalizada")}>
-                  <Plus className="w-4 h-4" />
+                <Button variant="outline" size="icon" onClick={() => setShowCustom(true)} title={tx("Categoría personalizada")} aria-label={tx("Categoría personalizada")}>
+                  <Plus className="w-4 h-4" aria-hidden="true" />
                 </Button>
               </div>
             ) : (
@@ -426,8 +429,8 @@ function EditDialog({
                   className="flex-1"
                   autoFocus
                 />
-                <Button variant="outline" size="icon" onClick={() => setShowCustom(false)}>
-                  <X className="w-4 h-4" />
+                <Button variant="outline" size="icon" onClick={() => setShowCustom(false)} aria-label={tx("Cancelar")}>
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </Button>
               </div>
             )}

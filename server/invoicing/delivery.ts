@@ -23,6 +23,7 @@ import type { BrandIssuer, PdfBlock } from "../documents/brandPdf";
 import { fmt, renderEmail } from "../mail/design";
 import { platformBrand } from "../mail/templates";
 import type { MailAttachment, MailCategory, MailContent } from "../mail/types";
+import { TEST_DOCUMENT_LEGEND, TEST_DOCUMENT_NOTE } from "../documents/testDocument";
 import { invoiceDates } from "./document";
 import { creditProblem } from "./fiscalMatrix";
 import { ymd } from "./rules";
@@ -66,11 +67,20 @@ export type RectifiedRef = Pick<Invoice, "number" | "issueDate"> | null;
 const rectifies = (inv: Invoice, original: RectifiedRef | undefined) =>
   original?.number ? `factura ${original.number}${original.issueDate ? ` de ${date(original.issueDate)}` : ""}` : `factura de referencia interna #${inv.originalInvoiceId}`;
 
+/** Opciones de presentación: proforma, factura rectificada y marca de documento de prueba (facturación en modo «test»). */
+export interface InvoicePdfOptions {
+  proforma?: boolean;
+  original?: RectifiedRef;
+  /** Facturación en modo de pruebas: leyenda «DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL» (numeración e importes intactos). */
+  testMode?: boolean;
+}
+
 /** Bloques del PDF: contenido del art. 6 del RD 1619/2012; la proforma lleva la leyenda y ningún número. */
-export function invoicePdfBlocks(inv: Invoice, issuerDraft: FiscalParty, o: { proforma?: boolean; original?: RectifiedRef } = {}): PdfBlock[] {
+export function invoicePdfBlocks(inv: Invoice, issuerDraft: FiscalParty, o: InvoicePdfOptions = {}): PdfBlock[] {
   const proforma = !!o.proforma || inv.status === "draft";
   const title = titleOf(inv, proforma);
   const blocks: PdfBlock[] = [{ kind: "title", text: title, subtitle: proforma ? PROFORMA_LEGEND : `${inv.number}` }];
+  if (o.testMode) blocks.push({ kind: "box", title: TEST_DOCUMENT_LEGEND, lines: [TEST_DOCUMENT_NOTE] });
   if (proforma) blocks.push({ kind: "box", title: PROFORMA_LEGEND, lines: ["Documento informativo previo al cobro. No es una factura: no tiene número fiscal ni se contabiliza.", "La factura definitiva se emitirá y enviará una vez confirmado el cobro."] });
   blocks.push({
     kind: "keyValue",
@@ -124,12 +134,19 @@ function taxSummary(inv: Invoice): Array<[string, string]> {
 }
 
 /** PDF auténtico (pdf-lib, cabecera «%PDF-») de la factura, su proforma o su rectificativa (con la factura que rectifica). */
-export async function renderInvoicePdf(inv: Invoice, issuerDraft: FiscalParty, o: { proforma?: boolean; logoPng?: Uint8Array | null; original?: RectifiedRef } = {}): Promise<Uint8Array> {
+export async function renderInvoicePdf(inv: Invoice, issuerDraft: FiscalParty, o: InvoicePdfOptions & { logoPng?: Uint8Array | null } = {}): Promise<Uint8Array> {
   const { renderBrandPdf } = await import("../documents/brandPdf");
   const iss = inv.issuer ?? issuerDraft;
   const issuer: BrandIssuer = { legalName: iss.legalName, taxId: iss.taxId, address: `${iss.address}, ${iss.postalCode} ${iss.city}` };
   const proforma = !!o.proforma || inv.status === "draft";
-  return renderBrandPdf({ title: proforma ? `Proforma · ${inv.periodLabel ?? inv.operationDate}` : `${inv.kind === "invoice" && inv.fiscal?.invoiceType === "simplified" ? "Factura simplificada" : "Factura"} ${inv.number}`, issuer, logoPng: o.logoPng ?? null, footerNote: proforma ? PROFORMA_LEGEND : `Factura ${inv.number} · huella ${inv.hash?.slice(0, 16) ?? "—"}`, blocks: invoicePdfBlocks(inv, issuerDraft, { proforma, original: o.original }) });
+  const footer = proforma ? PROFORMA_LEGEND : `Factura ${inv.number} · huella ${inv.hash?.slice(0, 16) ?? "—"}`;
+  return renderBrandPdf({
+    title: `${o.testMode ? "PRUEBA · " : ""}${proforma ? `Proforma · ${inv.periodLabel ?? inv.operationDate}` : `${inv.kind === "invoice" && inv.fiscal?.invoiceType === "simplified" ? "Factura simplificada" : "Factura"} ${inv.number}`}`,
+    issuer,
+    logoPng: o.logoPng ?? null,
+    footerNote: o.testMode ? `${TEST_DOCUMENT_LEGEND} · ${footer}` : footer,
+    blocks: invoicePdfBlocks(inv, issuerDraft, { proforma, original: o.original, testMode: o.testMode }),
+  });
 }
 
 /** La factura original de una rectificativa (null si no lo es o no se encuentra). */
@@ -173,6 +190,8 @@ export interface DeliveryDeps {
   issuer: FiscalParty;
   supportEmail: string | null;
   logo?: () => Promise<Uint8Array | null>;
+  /** Facturación en modo de pruebas: el PDF adjunto lleva la marca de documento de prueba. */
+  testMode?: boolean;
 }
 
 /** Lectura de la factura de Stripe para contrastar el cobro (solo lectura). */
@@ -216,7 +235,7 @@ export class InvoicingAutomation {
     // Un fallo del PDF no afecta a la expedición ni al cobro: no se envía y se reintenta en la pasada siguiente
     let pdf: Uint8Array;
     try {
-      pdf = await renderInvoicePdf(inv, dl.issuer, { proforma, logoPng: dl.logo ? await dl.logo().catch(() => null) : null, original: await rectifiedOf(inv, this.d.store.get?.bind(this.d.store)) });
+      pdf = await renderInvoicePdf(inv, dl.issuer, { proforma, logoPng: dl.logo ? await dl.logo().catch(() => null) : null, original: await rectifiedOf(inv, this.d.store.get?.bind(this.d.store)), testMode: dl.testMode });
     } catch (e) {
       return `pdf_error: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`;
     }

@@ -10,24 +10,28 @@
  *
  * Todo va contra la BD de la empresa en curso (getDb). Sin la migración 0070 las consultas públicas devuelven vacío.
  */
+import { isDatePending } from "../shared/datePending";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
 import {
   EDITION_LIMITS,
   cleanText,
+  datePrecisionOf,
   initialEnrollmentStatus,
   isPastEdition,
   localToUtcMs,
   publicEditionState,
   seatsLeft,
   validateEditionForm,
+  type EditionDatePrecision,
   type EditionForm,
   type EditionMode,
   type EditionStatus,
   type EnrollmentStatus,
   type PublicEditionState,
 } from "../shared/editions";
-import { isFixedOffer, offerModeOf, type OfferMode } from "../shared/offerMode";
+import { isFixedOffer, MAX_REQUEST_CTA_LENGTH, offerModeOf, type OfferMode } from "../shared/offerMode";
+import { excerptOf, PUBLIC_DESCRIPTION_EXCERPT_MAX } from "../shared/productCardExcerpt";
 import type { PublicEditionSession } from "../shared/editionSessions";
 import { QUOTE_PAID_STATUSES as QUOTE_PAID, cleanConfirmReason, confirmNeedsReason, CONFIRM_REASON_LIMITS } from "../shared/enrollmentCommerce";
 import type { EnrollmentCommerce } from "./enrollmentCommerceDb";
@@ -80,6 +84,8 @@ export interface Edition {
   showAvailability: boolean;
   status: EditionStatus;
   priceOverride: number | null;
+  /** Cómo presenta la web las fechas (migración 0100; sin columna = confirmadas) */
+  datePrecision: EditionDatePrecision;
   sort: number;
   createdAt: number;
   updatedAt: number;
@@ -102,6 +108,7 @@ function toEdition(r: Record<string, any>): Edition {
     showAvailability: Number(r.show_availability) === 1,
     status: r.status,
     priceOverride: num(r.price_override),
+    datePrecision: datePrecisionOf(r.date_precision),
     sort: Number(r.sort ?? 0),
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),
@@ -117,6 +124,7 @@ export function parseEditionForm(f: EditionForm): { starts: number; ends: number
     locationNote: cleanText(f.locationNote, EDITION_LIMITS.location),
     timezone: f.timezone.trim(),
     endsLocal: f.endsLocal || null,
+    datePrecision: datePrecisionOf(f.datePrecision),
   };
   const errors = validateEditionForm(clean);
   const first = Object.values(errors)[0];
@@ -197,8 +205,8 @@ export async function createEdition(experienceId: number, form: EditionForm, now
   const { starts, ends, clean } = parseEditionForm(form);
   const r = await run(
     d,
-    sql`INSERT INTO product_editions (experience_id, label, starts_at, ends_at, timezone, schedule_note, mode, location_note, capacity, reserved, show_availability, status, price_override, sort, created_at, updated_at)
-        VALUES (${experienceId}, ${clean.label}, ${starts}, ${ends}, ${clean.timezone}, ${clean.scheduleNote || null}, ${clean.mode}, ${clean.locationNote || null}, ${clean.capacity}, 0, ${clean.showAvailability ? 1 : 0}, ${clean.status}, ${clean.priceOverride}, 0, ${now}, ${now})`,
+    sql`INSERT INTO product_editions (experience_id, label, starts_at, ends_at, timezone, schedule_note, mode, location_note, capacity, reserved, show_availability, status, price_override, date_precision, sort, created_at, updated_at)
+        VALUES (${experienceId}, ${clean.label}, ${starts}, ${ends}, ${clean.timezone}, ${clean.scheduleNote || null}, ${clean.mode}, ${clean.locationNote || null}, ${clean.capacity}, 0, ${clean.showAvailability ? 1 : 0}, ${clean.status}, ${clean.priceOverride}, ${clean.datePrecision ?? "exact"}, 0, ${now}, ${now})`,
   );
   return getEdition(d, r.insertId);
 }
@@ -212,7 +220,7 @@ export async function updateEdition(id: number, form: EditionForm, now = Date.no
     d,
     sql`UPDATE product_editions SET label = ${clean.label}, starts_at = ${starts}, ends_at = ${ends}, timezone = ${clean.timezone}, schedule_note = ${clean.scheduleNote || null},
         mode = ${clean.mode}, location_note = ${clean.locationNote || null}, capacity = ${clean.capacity}, show_availability = ${clean.showAvailability ? 1 : 0},
-        status = ${clean.status}, price_override = ${clean.priceOverride}, updated_at = ${now}
+        status = ${clean.status}, price_override = ${clean.priceOverride}, date_precision = ${clean.datePrecision ?? "exact"}, updated_at = ${now}
         WHERE id = ${id} AND (${clean.capacity} IS NULL OR reserved <= ${clean.capacity})`,
   );
   if (r.affectedRows === 0) {
@@ -399,8 +407,7 @@ export async function setEnrollmentStatus(enrollmentId: number, target: Enrollme
   }
   // Formación digital: una inscripción confirmada con cobro verificado y regla de catálogo abre la matrícula (nunca rompe la confirmación)
   if (result.changed && result.enrollment.status === "confirmada") {
-    const { safeGrantAfterConfirm } = await import("./learningFlow");
-    if (await (await import("./learningLicense")).learningLicensed()) await safeGrantAfterConfirm(enrollmentId, { id: opts.actor?.id ?? null, name: opts.actor?.name ?? null });
+    await (await import("./academy/events")).academyEvents.editionConfirmed(enrollmentId, { id: opts.actor?.id ?? null, name: opts.actor?.name ?? null });
   }
   return { enrollment: result.enrollment, changed: result.changed, quoteStatus: result.quoteStatus, services: result.services };
 }
@@ -549,12 +556,47 @@ export interface PublicEdition {
   /** Categoría del producto (antetítulo de la tarjeta de la web); null si no tiene */
   categoryId?: number | null;
   categoryName?: string | null;
+  /** Cómo presenta la web las fechas (confirmadas, periodo orientativo o por anunciar) */
+  datePrecision: EditionDatePrecision;
+  /** Modo comercial del producto: decide la insignia («Por solicitud») y que no haya compra directa */
+  offerMode: OfferMode;
+  /** Botón de solicitud que escribió la empresa para el producto (null = el texto fijo de la web) */
+  requestCtaLabel: string | null;
+  /** Resumen del producto para la tarjeta: descripción corta y extracto en texto plano de la pública (sin HTML) */
+  productShortDescription: string | null;
+  productDescription: string | null;
 }
+
 
 /**
  * Próximas convocatorias visibles de los productos publicados y a la venta (sin borradores, canceladas ni terminadas).
  * No devuelve nunca el recuento interno de plazas: solo las libres, y solo si la empresa lo activó.
  */
+/** Productos con convocatorias pero ninguna visible y vigente (shared/datePending.ts). */
+export async function datePendingProducts(ids: number[], now = Date.now()): Promise<Set<number>> {
+  const out = new Set<number>();
+  const wanted = ids.map((n) => Math.trunc(n)).filter((n) => n > 0);
+  if (wanted.length === 0) return out;
+  const d = await getDb();
+  if (!d) return out;
+  let r: Record<string, any>[];
+  try {
+    r = await rows(d, sql`SELECT experience_id, status, starts_at, ends_at FROM product_editions WHERE experience_id IN (${sql.join(wanted.map((n) => sql`${n}`), sql`, `)})`);
+  } catch (err) {
+    if (isMissingEditionsSchema(err)) return out;
+    throw err;
+  }
+  const byProduct = new Map<number, Array<{ status: string; startsAt: number; endsAt: number | null }>>();
+  for (const x of r) {
+    const id = Number(x.experience_id);
+    const list = byProduct.get(id) ?? [];
+    list.push({ status: String(x.status), startsAt: Number(x.starts_at), endsAt: x.ends_at == null ? null : Number(x.ends_at) });
+    byProduct.set(id, list);
+  }
+  byProduct.forEach((list, id) => { if (isDatePending(list, now)) out.add(id); });
+  return out;
+}
+
 export async function listPublicEditions(opts: { experienceId?: number; productSlug?: string; categorySlug?: string; limit?: number; now?: number } = {}): Promise<PublicEdition[]> {
   const now = opts.now ?? Date.now();
   const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 12)));
@@ -576,6 +618,7 @@ export async function listPublicEditions(opts: { experienceId?: number; productS
     r = await rows(
       d,
       sql`SELECT e.*, x.title AS product_title, x.slug AS product_slug, x.image1 AS product_image, x.coverImageUrl AS product_cover, x.basePrice AS product_price, x.offer_mode AS product_offer_mode,
+                 x.request_cta_label AS product_cta, x.shortDescription AS product_short, x.description AS product_description,
                  c.id AS category_id, c.name AS category_name
           FROM product_editions e JOIN experiences x ON x.id = e.experience_id LEFT JOIN categories c ON c.id = x.categoryId
           WHERE ${sql.join(where, sql` AND `)} ORDER BY e.starts_at ASC, e.sort ASC, e.id ASC LIMIT ${limit}`,
@@ -613,6 +656,11 @@ export async function listPublicEditions(opts: { experienceId?: number; productS
       sessions: sessionsBy.get(e.id) ?? [],
       categoryId: x.category_id != null ? Number(x.category_id) : null,
       categoryName: x.category_name ? String(x.category_name) : null,
+      datePrecision: e.datePrecision,
+      offerMode: offerModeOf({ offerMode: x.product_offer_mode }),
+      requestCtaLabel: x.product_cta ? cleanText(x.product_cta, MAX_REQUEST_CTA_LENGTH) || null : null,
+      productShortDescription: x.product_short ? cleanText(x.product_short, 600) || null : null,
+      productDescription: excerptOf(x.product_description ? String(x.product_description) : null, PUBLIC_DESCRIPTION_EXCERPT_MAX),
     });
   }
   return out;

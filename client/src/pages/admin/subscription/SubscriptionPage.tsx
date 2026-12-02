@@ -200,7 +200,7 @@ export default function SubscriptionPage() {
   // baja), #ampliar y #contratar (sin elección en la URL); se desplaza cuando el contenido ya está pintado
   const hashDone = useRef(false);
   useEffect(() => {
-    if (hashDone.current || !data) return;
+    if (hashDone.current || !data || centerPending) return;
     const h = window.location.hash;
     // Con el centro de gestión, planes y ampliaciones viven en una sección plegada: se abre antes de desplazarse
     if (managed && !manageOpen && /^#(planes|ampliar|contratar)$/.test(h)) {
@@ -210,6 +210,10 @@ export default function SubscriptionPage() {
     if (h === "#planes" && cards.length > 0) {
       hashDone.current = true;
       scrollTo("planes");
+    } else if (managed && (h === "#sub-cancel" || h === "#gestionar")) {
+      // Un único punto de gestión: el bloque ya está pintado; la tarjeta de baja se monta tras su consulta, así que se espera un momento
+      hashDone.current = true;
+      window.setTimeout(() => scrollTo(h === "#sub-cancel" && document.getElementById("sub-cancel") ? "sub-cancel" : "gestionar"), 400);
     } else if (h === "#facturacion" || h === "#sub-cancel") {
       hashDone.current = true;
       setTab("billing");
@@ -222,7 +226,7 @@ export default function SubscriptionPage() {
       hashDone.current = true;
       scrollTo("contratar");
     }
-  }, [cards.length, data, conversion.data, managed, manageOpen]);
+  }, [cards.length, data, conversion.data, managed, manageOpen, centerPending]);
 
   const onConvert = (plan: SelfServicePlanKey) => {
     setRequested({ plan, at: Date.now() });
@@ -481,8 +485,9 @@ export default function SubscriptionPage() {
                   <TabsContent value="billing" className="space-y-4">
                     <PlanContractSection isTrial={trial} />
                     <BillingPortalSection />
-                    {planChangeAllowed && <PlanChangeSection />}
-                    <CancellationSection />
+                    {/* Con el centro de gestión, baja y cambio de plan viven en «Gestionar suscripción» (un único punto) */}
+                    {!managed && planChangeAllowed && <PlanChangeSection />}
+                    {!managed && <CancellationSection />}
                     {/* Desistimiento (particulares, dentro del plazo): distinto de cancelar la suscripción */}
                     <WithdrawalSection />
                     {!contract.data && !portal.enabled && !pc?.enabled && (

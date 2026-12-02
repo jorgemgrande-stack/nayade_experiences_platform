@@ -7,6 +7,7 @@ import { and, eq, isNull, like } from "drizzle-orm";
 import { invoices, quotes, leads, reservations } from "../../drizzle/schema";
 import { getDb, logActivity } from "../db";
 import { alertAdmin, INCIDENT_LABEL } from "./incidents";
+import { notifyOwner } from "../_core/notification";
 import type { QuoteInfo, QuotePort } from "./service";
 import { changeLearningAccessForQuote, flagPartialQuoteRefund } from "../learningFlow";
 
@@ -19,6 +20,31 @@ const QUOTE_ACCESS: Partial<Record<string, { action: "revoke" | "suspend" | "rea
 };
 
 export const STRIPE_SYSTEM_ACTOR = "Sistema (Stripe)";
+
+/** Aviso al propietario de un presupuesto pagado por Stripe Connect. Nunca lanza. */
+export async function notifyQuotePaid(quoteId: number, reference: string): Promise<void> {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const [q] = await db.select({ quoteNumber: quotes.quoteNumber, title: quotes.title, total: quotes.total, currency: quotes.currency, leadId: quotes.leadId }).from(quotes).where(eq(quotes.id, quoteId)).limit(1);
+    if (!q) return;
+    const [lead] = await db.select({ name: leads.name, email: leads.email }).from(leads).where(eq(leads.id, q.leadId)).limit(1);
+    const amount = `${Number(q.total).toFixed(2).replace(".", ",")} ${(q.currency || "EUR").toUpperCase() === "EUR" ? "€" : (q.currency || "").toUpperCase()}`;
+    await notifyOwner({
+      title: `Presupuesto pagado por Stripe - ${q.quoteNumber}`,
+      content: [
+        `Presupuesto: ${q.quoteNumber}${q.title ? ` (${q.title})` : ""}`,
+        `Importe: ${amount}`,
+        `Cliente: ${lead?.name ?? "—"}${lead?.email ? ` <${lead.email}>` : ""}`,
+        `Referencia: ${reference}`,
+        ``,
+        `Accede al panel: CRM > Presupuestos`,
+      ].join("\n"),
+    });
+  } catch (e) {
+    console.error("[Stripe] No se pudo avisar al propietario del presupuesto pagado:", (e as Error).message);
+  }
+}
 
 export function realQuotePort(): QuotePort {
   return {
@@ -88,6 +114,8 @@ export function realQuotePort(): QuotePort {
       if (!db) throw new Error("Base de datos no disponible");
       await db.update(invoices).set({ paymentMethod: "otro" }).where(eq(invoices.quoteId, quoteId));
       await db.update(quotes).set({ paymentMethod: "otro" }).where(and(eq(quotes.id, quoteId), isNull(quotes.paymentMethod)));
+      // Aviso al propietario (fila 115): el pago ya está aplicado; un fallo del aviso nunca afecta al cobro
+      await notifyQuotePaid(quoteId, reference);
     },
   };
 }

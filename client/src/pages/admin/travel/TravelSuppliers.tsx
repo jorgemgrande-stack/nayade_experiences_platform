@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Plus, Truck, Trash2, Users } from "lucide-react";
 import { KINDS, KIND_LABEL, TravelEmpty, TravelNotInstalled, isTravelNotInstalled } from "./travelShared";
 import { VeturisSettingsCard } from "./TravelVeturis";
+import { clickableRow, ROW_FOCUS_CLASS } from "@/lib/clickableRow";
 
 function KindsPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -146,7 +147,7 @@ export default function TravelSuppliers() {
                     <thead className="border-b border-border bg-muted/40 text-left"><tr><th className="p-3 font-medium">Proveedor</th><th className="p-3 font-medium">Servicios</th><th className="p-3 font-medium">Contacto</th><th className="p-3 font-medium">Contactos</th><th className="p-3 font-medium">Estado</th></tr></thead>
                     <tbody>
                       {list.map((s) => (
-                        <tr key={s.id} className="border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer" onClick={() => setOpen(s)}>
+                        <tr key={s.id} className={`border-b border-border last:border-0 hover:bg-muted/20 cursor-pointer ${ROW_FOCUS_CLASS}`} {...clickableRow(() => setOpen(s))}>
                           <td className="p-3"><div className="font-medium">{s.name}</div><div className="text-xs text-muted-foreground">{s.fiscalName}{s.nif ? ` · ${s.nif}` : ""}</div></td>
                           <td className="p-3 text-xs">{s.serviceKinds.length ? s.serviceKinds.map((k: string) => KIND_LABEL[k] ?? k).join(", ") : <span className="text-muted-foreground">Sin perfil turístico</span>}</td>
                           <td className="p-3 text-xs">{s.operationalEmail || s.email || "—"}{(s.operationalPhone || s.phone) ? ` · ${s.operationalPhone || s.phone}` : ""}</td>

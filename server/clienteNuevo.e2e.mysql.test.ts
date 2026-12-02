@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import crypto from "node:crypto";
 import mysql from "mysql2/promise";
-import { startElephantStack, data, errCode, DAY, type ElephantStack, type Res } from "./elephantStack.testkit";
+import { startElephantStack, verifyTrialDomain, data, errCode, DAY, type ElephantStack, type Res } from "./elephantStack.testkit";
 
 // Correos de la aplicación (invitaciones, confirmaciones): a un buzón en memoria
 const appMail = vi.hoisted(() => [] as Array<{ to: string | string[]; subject: string; html: string; text?: string }>);
@@ -96,8 +96,7 @@ describe.skipIf(!URL_)("cliente nuevo de punta a punta: Empresa Demo Elephant 01
     expect(r.status).toBe(202);
     expect(r.raw).not.toMatch(/token/i);
     const link = s.verificationLink(email);
-    const v = await s.cp("POST", "/public/trial/verify", { body: link });
-    if (v.status !== 200) throw new Error(`verificación: ${v.status} ${v.raw}`);
+    const v = await verifyTrialDomain(s, email);
     expect(v.json.trial?.state ?? v.json.state).toBe("active");
     const tenantId = String(v.json.domain).split(".")[0];
     s.tenants.push(tenantId);
@@ -157,8 +156,7 @@ describe.skipIf(!URL_)("cliente nuevo de punta a punta: Empresa Demo Elephant 01
     const link = s.verificationLink(one.owner);
     one.trialId = link.id;
     expect((await s.cp("POST", "/public/trial/verify", { body: { id: link.id, token: "x".repeat(43) } })).status).toBe(403);
-    const v = await s.cp("POST", "/public/trial/verify", { body: link });
-    expect(v.status).toBe(200);
+    const v = await verifyTrialDomain(s, one.owner);
     one.tenantId = String(v.json.domain).split(".")[0];
     s.tenants.push(one.tenantId);
     expect(v.json.domain).toBe(s.hostOf(one.tenantId));

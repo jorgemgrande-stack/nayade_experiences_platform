@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Star, MessageSquare, ChevronDown, ChevronUp, ThumbsUp } from "lucide-react";
+import { reviewsUiText, type ReviewsUiText } from "@shared/reviewsUiText";
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 
@@ -22,6 +23,8 @@ interface ReviewSectionProps {
   theme?: "dark" | "light" | "auto";
   /** Textos de tienda (productos y servicios de una pyme) en lugar de los de visita o actividad. */
   generic?: boolean;
+  /** Idioma de la página (web de empresa). Sin él, español. */
+  locale?: string | null;
 }
 
 // ─── HELPERS DE ESTILO ────────────────────────────────────────────────────────
@@ -104,11 +107,13 @@ function StarRating({
   onChange,
   size = "md",
   readonly = false,
+  label = "estrellas",
 }: {
   value: number;
   onChange?: (v: number) => void;
   size?: "sm" | "md" | "lg";
   readonly?: boolean;
+  label?: string;
 }) {
   const [hovered, setHovered] = useState(0);
   const sizes = { sm: "w-4 h-4", md: "w-5 h-5", lg: "w-7 h-7" };
@@ -125,7 +130,7 @@ function StarRating({
           onMouseEnter={() => !readonly && setHovered(star)}
           onMouseLeave={() => !readonly && setHovered(0)}
           className={readonly ? "cursor-default" : "cursor-pointer transition-transform hover:scale-110"}
-          aria-label={`${star} estrellas`}
+          aria-label={`${star} ${label}`}
         >
           <Star
             className={`${sizes[size]} transition-colors ${
@@ -173,6 +178,7 @@ function RatingBar({
 function ReviewCard({
   review,
   s,
+  t,
 }: {
   review: {
     id: number;
@@ -186,6 +192,7 @@ function ReviewCard({
     createdAt: Date;
   };
   s: ReturnType<typeof styles>;
+  t: ReviewsUiText;
 }) {
   const [expanded, setExpanded] = useState(false);
   const MAX_CHARS = 240;
@@ -193,7 +200,7 @@ function ReviewCard({
   const displayBody =
     isLong && !expanded ? review.body.slice(0, MAX_CHARS) + "…" : review.body;
 
-  const date = new Date(review.createdAt).toLocaleDateString("es-ES", {
+  const date = new Date(review.createdAt).toLocaleDateString(t.dateLocale, {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -219,14 +226,14 @@ function ReviewCard({
                   className="text-xs px-1.5 py-0 border-teal-500/50 text-teal-400"
                 >
                   <ThumbsUp className="w-2.5 h-2.5 mr-1" />
-                  Reserva verificada
+                  {t.verified}
                 </Badge>
               )}
             </div>
             <span className={`text-xs ${s.textSecondary}`}>{date}</span>
           </div>
         </div>
-        <StarRating value={review.rating} size="sm" readonly />
+        <StarRating value={review.rating} size="sm" readonly label={t.starsLabel} />
       </div>
 
       {review.title && (
@@ -242,9 +249,9 @@ function ReviewCard({
           className="flex items-center gap-1 text-xs text-teal-500 dark:text-teal-400 mt-1.5 hover:text-teal-600 dark:hover:text-teal-300 transition-colors"
         >
           {expanded ? (
-            <><ChevronUp className="w-3 h-3" /> Ver menos</>
+            <><ChevronUp className="w-3 h-3" /> {t.less}</>
           ) : (
-            <><ChevronDown className="w-3 h-3" /> Leer más</>
+            <><ChevronDown className="w-3 h-3" /> {t.more}</>
           )}
         </button>
       )}
@@ -252,7 +259,7 @@ function ReviewCard({
       {review.adminReply && (
         <div className={`mt-3 rounded-lg border p-3 ${s.replyBg}`}>
           <p className="text-xs font-semibold text-teal-500 dark:text-teal-400 mb-1">
-            Respuesta del equipo
+            {t.teamReply}
           </p>
           <p className={`text-xs leading-relaxed ${s.textSecondary}`}>
             {review.adminReply}
@@ -271,12 +278,14 @@ function ReviewForm({
   s,
   onSuccess,
   generic = false,
+  t,
 }: {
   entityType: EntityType;
   entityId: number;
   s: ReturnType<typeof styles>;
   onSuccess: () => void;
   generic?: boolean;
+  t: ReviewsUiText;
 }) {
   const [rating, setRating] = useState(0);
   const [form, setForm] = useState({
@@ -294,14 +303,14 @@ function ReviewForm({
       onSuccess();
     },
     onError: (err) => {
-      alert("Error al enviar: " + err.message);
+      alert(t.sendError + err.message);
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (rating === 0) {
-      alert("Por favor selecciona una valoración de estrellas.");
+      alert(t.pickStars);
       return;
     }
     submitMutation.mutate({
@@ -319,12 +328,12 @@ function ReviewForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <Label className={s.labelCls}>Tu valoración *</Label>
+        <Label className={s.labelCls}>{t.yourRating}</Label>
         <div className="mt-2">
-          <StarRating value={rating} onChange={setRating} size="lg" />
+          <StarRating value={rating} onChange={setRating} size="lg" label={t.starsLabel} />
           {rating > 0 && (
             <span className={`text-xs mt-1 block ${s.textSecondary}`}>
-              {["", "Muy malo", "Malo", "Regular", "Bueno", "Excelente"][rating]}
+              {t.ratingNames[rating]}
             </span>
           )}
         </div>
@@ -332,10 +341,10 @@ function ReviewForm({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <Label className={s.labelCls}>Nombre *</Label>
+          <Label className={s.labelCls}>{t.name}</Label>
           <Input
             className={`mt-1 ${s.inputCls}`}
-            placeholder="Tu nombre"
+            placeholder={t.namePlaceholder}
             value={form.authorName}
             onChange={(e) => setForm({ ...form, authorName: e.target.value })}
             required
@@ -343,11 +352,11 @@ function ReviewForm({
           />
         </div>
         <div>
-          <Label className={s.labelCls}>Email (opcional)</Label>
+          <Label className={s.labelCls}>{t.email}</Label>
           <Input
             type="email"
             className={`mt-1 ${s.inputCls}`}
-            placeholder="tu@email.com"
+            placeholder={t.emailPlaceholder}
             value={form.authorEmail}
             onChange={(e) => setForm({ ...form, authorEmail: e.target.value })}
           />
@@ -356,17 +365,17 @@ function ReviewForm({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <Label className={s.labelCls}>Título de la reseña</Label>
+          <Label className={s.labelCls}>{t.title}</Label>
           <Input
             className={`mt-1 ${s.inputCls}`}
-            placeholder="Resumen en una frase"
+            placeholder={t.titlePlaceholder}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             maxLength={256}
           />
         </div>
         <div>
-          <Label className={s.labelCls}>{generic ? "Fecha de compra" : "Fecha de la visita"}</Label>
+          <Label className={s.labelCls}>{generic ? t.dateShop : t.dateVisit}</Label>
           <Input
             type="date"
             className={`mt-1 ${s.inputCls}`}
@@ -377,17 +386,17 @@ function ReviewForm({
       </div>
 
       <div>
-        <Label className={s.labelCls}>Tu opinión *</Label>
+        <Label className={s.labelCls}>{t.body}</Label>
         <Textarea
           className={`mt-1 min-h-[100px] resize-none ${s.inputCls}`}
-          placeholder={generic ? "Cuéntanos tu opinión con detalle (mínimo 10 caracteres)..." : "Cuéntanos tu experiencia con detalle (mínimo 10 caracteres)..."}
+          placeholder={generic ? t.bodyPlaceholderShop : t.bodyPlaceholderVisit}
           value={form.body}
           onChange={(e) => setForm({ ...form, body: e.target.value })}
           required
           minLength={10}
           maxLength={2000}
         />
-        <p className={`text-xs mt-1 ${s.charCount}`}>{form.body.length}/2000 caracteres</p>
+        <p className={`text-xs mt-1 ${s.charCount}`}>{form.body.length}/2000 {t.characters}</p>
       </div>
 
       <Button
@@ -395,10 +404,10 @@ function ReviewForm({
         disabled={submitMutation.isPending}
         className="w-full bg-teal-600 hover:bg-teal-500 text-white font-semibold"
       >
-        {submitMutation.isPending ? "Enviando…" : "Enviar opinión"}
+        {submitMutation.isPending ? t.sending : t.send}
       </Button>
       <p className={`text-xs text-center ${s.charCount}`}>
-        Tu reseña será publicada tras revisión del equipo (24-48h).
+        {t.moderation}
       </p>
     </form>
   );
@@ -411,7 +420,9 @@ export function ReviewSection({
   entityId,
   theme = "auto",
   generic = false,
+  locale,
 }: ReviewSectionProps) {
+  const t = reviewsUiText(locale);
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
   const LIMIT = 6;
@@ -435,10 +446,10 @@ export function ReviewSection({
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
-          <h2 className={`text-2xl font-bold ${s.heading}`}>Opiniones de clientes</h2>
+          <h2 className={`text-2xl font-bold ${s.heading}`}>{t.heading}</h2>
           {stats && stats.totalReviews > 0 && (
             <p className={`text-sm mt-1 ${s.sub}`}>
-              {stats.totalReviews} {stats.totalReviews === 1 ? "valoración" : "valoraciones"} verificadas
+              {stats.totalReviews} {stats.totalReviews === 1 ? t.reviewOne : t.reviewMany}
             </p>
           )}
         </div>
@@ -455,7 +466,7 @@ export function ReviewSection({
           }`}
         >
           <MessageSquare className="w-4 h-4" />
-          {showForm ? "Cancelar" : "Escribir una opinión"}
+          {showForm ? t.cancel : t.write}
         </Button>
       </div>
 
@@ -466,8 +477,8 @@ export function ReviewSection({
             <span className={`text-6xl font-black ${s.heading}`}>
               {stats.averageRating.toFixed(1)}
             </span>
-            <StarRating value={Math.round(stats.averageRating)} size="md" readonly />
-            <span className={`text-xs mt-1 ${s.sub}`}>de 5 estrellas</span>
+            <StarRating value={Math.round(stats.averageRating)} size="md" readonly label={t.starsLabel} />
+            <span className={`text-xs mt-1 ${s.sub}`}>{t.outOf}</span>
           </div>
           <div className="flex-1 space-y-2">
             {stats.distribution.map((d) => (
@@ -481,13 +492,14 @@ export function ReviewSection({
       {showForm && (
         <div className={`mb-8 ${s.formBg}`}>
           <h3 className={`text-lg font-semibold mb-4 ${s.formHeading}`}>
-            {generic ? "Comparte tu opinión" : "Comparte tu experiencia"}
+            {generic ? t.formHeadingShop : t.formHeadingVisit}
           </h3>
           <ReviewForm
             entityType={entityType}
             entityId={entityId}
             s={s}
             generic={generic}
+            t={t}
             onSuccess={() => { setShowForm(false); refetch(); }}
           />
         </div>
@@ -503,14 +515,14 @@ export function ReviewSection({
       ) : reviewList.length === 0 ? (
         <div className={`text-center py-12 ${s.emptyIcon}`}>
           <MessageSquare className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">Aún no hay opiniones</p>
-          <p className="text-sm mt-1">{generic ? "Sé el primero en dar tu opinión" : "Sé el primero en compartir tu experiencia"}</p>
+          <p className="font-medium">{t.emptyTitle}</p>
+          <p className="text-sm mt-1">{generic ? t.emptyShop : t.emptyVisit}</p>
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {reviewList.map((review) => (
-              <ReviewCard key={review.id} review={review} s={s} />
+              <ReviewCard key={review.id} review={review} s={s} t={t} />
             ))}
           </div>
           <div className="flex items-center justify-between mt-6">
@@ -521,10 +533,10 @@ export function ReviewSection({
               onClick={() => setPage(page - 1)}
               className={s.paginationBtn}
             >
-              ← Anteriores
+              {t.previous}
             </Button>
             <span className={`text-xs ${s.sub}`}>
-              {page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} de {total}
+              {page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} {t.of} {total}
             </span>
             <Button
               variant="ghost"
@@ -533,7 +545,7 @@ export function ReviewSection({
               onClick={() => setPage(page + 1)}
               className={s.paginationBtn}
             >
-              Siguientes →
+              {t.next}
             </Button>
           </div>
         </>

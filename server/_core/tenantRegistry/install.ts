@@ -36,6 +36,7 @@ import { startDbCapacityWatch } from "../dbCapacity";
 import { tenantPoolPolicyFromEnv } from "../dbPoolConfig";
 import { sql } from "drizzle-orm";
 import { bindTenantMiddleware, resolveTenantMiddleware } from "./tenantMiddleware";
+import { suspendedPublicReadGuard } from "./suspendedReadGuard";
 import { centralLoginHost, createCentralAuthRouter, tenantUserFinder } from "../centralAuth";
 import { runWithTenant } from "../tenant";
 import { passwordFingerprint } from "../../localAuth";
@@ -181,6 +182,8 @@ export function installTenantBinding(app: Express): void {
   // Tasa y concurrencia por tenant: ya con el contexto ligado
   const erm = getErm();
   if (erm) app.use(erm.guard);
+  // Web cerrada (suspendida): las lecturas de /api/* sin sesión se cierran (503) salvo acceso y enlaces firmados; tras la tasa, antes de tocar la base
+  app.use(suspendedPublicReadGuard());
   // Precarga los ajustes y la identidad del tenant (lecturas síncronas: Redsys, remitente, URL pública…)
   app.use((_req, _res, next) => {
     Promise.all([warmConfigCache(), warmIntegrationCreds(), warmTenantIdentity(), warmEmailVocabulary()]).then(() => next(), () => next());

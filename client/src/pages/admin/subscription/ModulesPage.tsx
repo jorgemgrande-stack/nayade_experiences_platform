@@ -450,9 +450,9 @@ export default function ModulesPage() {
                 const Icon = meta.icon;
                 return (
                   <li key={m.key} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-foreground">{m.name}</h3>
+                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                      <div className="min-w-[10rem] flex-1">
+                        <h3 className="break-words font-semibold text-foreground">{m.name}</h3>
                         {m.state !== "active" && m.state !== "read_only" && <Price m={m} />}
                       </div>
                       <Badge variant="outline" className={cn("gap-1 border-0", meta.tone)}>

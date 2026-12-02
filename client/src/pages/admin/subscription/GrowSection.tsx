@@ -116,7 +116,7 @@ export function GrowSection() {
           <ul className="grid gap-3 md:grid-cols-3">
             {recs.map(({ item, because }) => (
               <li key={item.key} className="cx-card flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4">
-                <StateBadge state={item.state} />
+                <StateBadge state={item.state} inPlan={item.includedInPlan} />
                 <p className="break-words font-semibold text-foreground">{item.name}</p>
                 {item.tagline && <p className="text-sm text-muted-foreground">{item.tagline}</p>}
                 <p className="text-xs text-muted-foreground">{t("subscription.grow.relatedWith", { because })}</p>
@@ -164,7 +164,7 @@ export function OwnedModules() {
               <Link href={fichaPath(i.key)} className="cx-card flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-4">
                 <span className="break-words font-medium text-foreground">{i.name}</span>
                 <span>
-                  <StateBadge state={i.state} />
+                  <StateBadge state={i.state} inPlan={i.includedInPlan} />
                 </span>
               </Link>
             </li>

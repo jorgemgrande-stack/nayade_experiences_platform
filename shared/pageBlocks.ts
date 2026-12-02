@@ -54,7 +54,8 @@ export interface BlockDataMap {
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[] };
-  testimonials: { title: string; layout: "grid" | "carousel"; items: TestimonialItem[] };
+  /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
+  testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
   /** Llamada a la acción: título, texto y uno o dos botones */
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
@@ -99,7 +100,11 @@ export interface BlockDataMap {
   /** Logos de clientes o marcas */
   logos: { title: string; logos: GalleryImage[]; grayscale: OnOff };
   /** Próximas fechas (convocatorias) de los productos reales de la tienda: de uno, de una categoría o de todos */
-  upcoming_dates: { title: string; intro: string; productSlug: string; categorySlug: string; limit: "3" | "6" | "9" | "12"; emptyText: string };
+  upcoming_dates: {
+    title: string; intro: string; productSlug: string; categorySlug: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    /** Presentación: tarjetas sencillas (como hasta ahora) o fichas editoriales con la fotografía del producto y su resumen */
+    layout: "classic" | "editorial";
+  };
   /** Inscripción a la newsletter: correo + consentimiento explícito; doble confirmación por correo (todos los textos, traducibles) */
   newsletter: {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
@@ -110,7 +115,8 @@ export interface BlockDataMap {
   section: {
     layout: SectionLayout;
     gap: "s" | "m" | "l";
-    valign: "top" | "center" | "bottom";
+    /** Alineación vertical de las columnas; «stretch»: todas de la misma altura y, dentro, el botón de cada columna al pie (tarjetas) */
+    valign: "top" | "center" | "bottom" | "stretch";
     mobile: "stack" | "reverse";
     /** Tableta: automático (con 3–4 columnas, dos por fila), una debajo de otra o todas en fila */
     tablet: "auto" | "stack" | "columns";
@@ -471,8 +477,11 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       ],
     },
     testimonials: {
+      eyebrow: "",
       title: "Lo que dicen nuestros clientes",
+      subtitle: "",
       layout: "grid",
+      highlight: "off",
       items: [
         { quote: "Escribe aquí la opinión de un cliente.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
         { quote: "Escribe aquí la opinión de otro cliente.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
@@ -547,7 +556,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       ],
     },
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
-    upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "" },
+    upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
     newsletter: {
       eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",

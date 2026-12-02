@@ -9,24 +9,28 @@
 import type { CSSProperties, ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import { loginLook, type LoginLook, type LoginThemeInput } from "@shared/loginBrand";
+import { siteUiText } from "@shared/siteUiText";
+import { useSiteLocale } from "@/hooks/useSiteLocale";
 
-/** Aspecto del acceso para el dominio actual. Mientras carga, `look` es null (no se muestra otra marca). */
+/** Aspecto del acceso para el dominio actual, con los textos por defecto en el idioma de la web. Mientras carga, `look` es null (no se muestra otra marca). */
 export function useLoginLook(): { look: LoginLook | null; isLoading: boolean } {
   const q = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false });
-  if (q.isLoading) return { look: null, isLoading: true };
+  const site = useSiteLocale();
+  if (q.isLoading || site.isLoading) return { look: null, isLoading: true };
+  const texts = siteUiText(site.locale);
   // Sin tema (error de red): marca neutra, sin datos de nadie
-  return { look: loginLook((q.data ?? { neutralSite: true, brandName: null, logoUrl: null }) as LoginThemeInput), isLoading: false };
+  return { look: loginLook((q.data ?? { neutralSite: true, brandName: null, logoUrl: null }) as LoginThemeInput, texts), isLoading: false };
 }
 
 /** Variables CSS del formulario (foco y enlaces) a partir del aspecto. */
 export const authVars = (look: LoginLook) => ({ "--auth-link": look.link, "--auth-button": look.button, "--auth-button-fg": look.buttonFg }) as CSSProperties;
 
 /** Pantalla de carga neutra (sin la marca de nadie) mientras llega la de la empresa. */
-export function AuthLoading() {
+export function AuthLoading({ label = "Cargando…" }: { label?: string } = {}) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white" role="status" aria-live="polite">
       <span className="h-8 w-8 rounded-full border-2 border-slate-200 border-t-slate-500 animate-spin" aria-hidden="true" />
-      <span className="sr-only">Cargando…</span>
+      <span className="sr-only">{label}</span>
     </div>
   );
 }

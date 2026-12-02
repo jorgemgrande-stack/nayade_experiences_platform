@@ -35,13 +35,31 @@ import { offerModeOf, publicOfferBadge, showsPrice } from "@shared/offerMode";
 import { EditionsList } from "@/components/site/Editions";
 import { SmartLink } from "@/components/site/SmartLink";
 import { cardGridClasses } from "@shared/cardGrid";
+import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
 export type StudioBlockAction = "duplicate" | "delete" | "up" | "down" | "edit" | "design" | "save";
 
+/**
+ * Teclado del lienzo (solo en el editor): los bloques son los elementos de un árbol con un único punto de tabulación
+ * (`rovingId`). La lógica de teclas y los textos los pone el lienzo; aquí solo se pintan los atributos.
+ */
+export interface StudioEditA11y {
+  rovingId: string | null;
+  treeLabel: string;
+  /** Nombre accesible del bloque: su tipo y, dentro de una sección o ventana, dónde está */
+  itemLabel: (b: PageBlock, parent: string | null, col: number) => string;
+  columnLabel: (col: number) => string;
+  /** Nivel del bloque en el árbol (1 en la página) */
+  level: (parent: string | null) => number;
+  onFocusItem: (id: string) => void;
+  onKeyDown: (id: string, e: React.KeyboardEvent<HTMLElement>) => void;
+}
+
 export interface StudioEdit {
+  a11y?: StudioEditA11y;
   selectedId: string | null;
   device: Device;
   readOnly: boolean;
@@ -741,7 +759,7 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   return (
     <section className={cn("container py-6", b.data.align === "center" && "text-center")}>
       <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"}>
-        <SmartLink href={b.data.url || "#"} preview={preview}>
+        <SmartLink href={b.data.url || "#"} preview={preview} className="studio-cta">
           <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
         </SmartLink>
       </Button>
@@ -780,7 +798,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
           <Rich html={d.html} />
           {showButton && (
             <Button asChild>
-              <SmartLink href={d.buttonUrl || "#"} preview={preview}>
+              <SmartLink href={d.buttonUrl || "#"} preview={preview} className="studio-cta">
                 <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón (opcional)" />
               </SmartLink>
             </Button>
@@ -1098,8 +1116,44 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const editing = !!ed && ed.selectedId === b.id;
+  const editorial = d.layout === "editorial";
+  const n = d.items.length;
   const cards = d.items.map((it, i) => {
     const stars = Number(it.rating) || 0;
+    const hasAuthor = !!(it.author || it.role);
+    const stripe = editorial && d.highlight === "on" && n >= 3 && i === Math.floor(n / 2) && n % 2 === 1;
+    if (editorial) {
+      // Tarjeta editorial: fondo cálido de la marca, comillas grandes decorativas, texto protagonista y autoría discreta.
+      // Sin autoría acreditada no se pinta ninguna zona vacía; las estrellas solo si hay una valoración guardada.
+      return (
+        <figure
+          key={i}
+          className={cn(
+            "relative flex h-full flex-col rounded-2xl border border-primary/15 bg-[color-mix(in_oklab,var(--primary)_7%,var(--card))] p-7 text-card-foreground shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] md:p-8",
+            stripe && "lg:-translate-y-2 lg:border-primary/30 lg:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]",
+          )}
+        >
+          <span aria-hidden className="quote-editorial pointer-events-none select-none text-6xl leading-none text-primary/45 [font-family:'Playfair_Display',Georgia,serif] md:text-7xl">&ldquo;</span>
+          {stars > 0 && (
+            <p className="mt-1 flex gap-0.5 text-primary" role="img" aria-label={`Valoración: ${stars} de 5`}>
+              {Array.from({ length: 5 }, (_, s) => (
+                <Star key={s} className={cn("h-4 w-4", s < stars ? "fill-current" : "opacity-30")} aria-hidden />
+              ))}
+            </p>
+          )}
+          <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="quote-editorial mt-1 flex-1 whitespace-pre-line text-lg leading-relaxed text-foreground [font-family:'Playfair_Display',Georgia,serif] md:text-xl" placeholder="La opinión del cliente" />
+          {(hasAuthor || editing) && (
+            <figcaption className="mt-6 flex items-center gap-3 border-t border-primary/15 pt-4">
+              {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
+              <span className="min-w-0">
+                <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
+                <Txt k={`items.${i}.role`} value={it.role} className="block text-sm text-muted-foreground" placeholder="Programa, retiro o ciudad (opcional)" />
+              </span>
+            </figcaption>
+          )}
+        </figure>
+      );
+    }
     return (
       <figure key={i} className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
         {stars > 0 ? (
@@ -1112,9 +1166,9 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           <Quote className="mb-3 h-6 w-6 text-primary/60" aria-hidden />
         )}
         <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="flex-1 whitespace-pre-line text-base leading-relaxed text-foreground" placeholder="La opinión del cliente" />
-        {(it.author || it.role || editing) && (
+        {(hasAuthor || editing) && (
           <figcaption className="mt-5 flex items-center gap-3 border-t border-border pt-4 text-sm">
-            {it.photoUrl && <img src={it.photoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
+            {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
             <span>
               <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
               <Txt k={`items.${i}.role`} value={it.role} className="block text-muted-foreground" placeholder="Cargo o ciudad (opcional)" />
@@ -1124,15 +1178,31 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       </figure>
     );
   });
+  const hasHeader = !!(d.eyebrow || d.title || d.subtitle || ed);
+  const grid = cardGridClasses(n, 3);
   return (
-    <section className="container py-10 md:py-14">
-      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título" />
+    <section className={cn("container", editorial ? "py-12 md:py-16" : "py-10 md:py-14")}>
+      {hasHeader && (
+        <div className={cn("mx-auto max-w-3xl text-center", editorial ? "mb-10 md:mb-12" : "mb-8")}>
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className="mb-3 text-sm font-semibold uppercase tracking-[0.16em] text-primary" placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "block")} placeholder="Título" />
+          <Txt k="subtitle" value={d.subtitle} as="p" multiline className={cn("mx-auto mt-4 max-w-2xl text-muted-foreground", editorial ? "text-lg italic leading-relaxed" : "text-base")} placeholder="Subtítulo (opcional)" />
+        </div>
+      )}
       {d.layout === "carousel" ? (
         <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"}>
           {cards}
         </Carousel>
+      ) : editorial ? (
+        <ul className={cn(grid.wrap, "list-none p-0")} data-layout="editorial">
+          {cards.map((c, i) => (
+            <li key={i} className={cn(grid.item, "flex")}>
+              {c}
+            </li>
+          ))}
+        </ul>
       ) : (
-        <div className={cn("grid gap-5", d.items.length > 1 && "md:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3")}>{cards}</div>
+        <div className={cn("grid gap-5", n > 1 && "md:grid-cols-2", n > 2 && "lg:grid-cols-3")}>{cards}</div>
       )}
     </section>
   );
@@ -1234,7 +1304,7 @@ function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
   );
 }
 
-type ShopItem = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
+type ShopItem = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; description?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
 
 /** Productos reales de la tienda de la empresa (public.getExperiences): nada se copia en la página. */
 function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: boolean; preview?: boolean }) {
@@ -1299,13 +1369,19 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
             const soldOut = !offerBadge && !isPurchasable(p);
             const showPrice = !!price && (!offerBadge || showsPrice(p));
             // Estado comercial visible: insignia de oferta, «Agotado» o, con precio fijo a la venta, «Disponible»
-            const badge = offerBadge
+            const datePending = !!(p as { datePending?: boolean }).datePending;
+            const badge = datePending
+              ? { text: ui.datePending, cls: "bg-background/90 text-foreground" }
+              : offerBadge
               ? { text: offerBadge, cls: "bg-primary text-primary-foreground" }
               : soldOut
                 ? { text: ui.soldOut, cls: "bg-foreground/80 text-background" }
                 : { text: ui.available, cls: "bg-background/90 text-foreground" };
             // El botón solo es aspecto: toda la tarjeta ya es el enlace a la ficha. Bajo petición → «Solicitar información»
             const ctaText = mode === "on_request" || mode === "priced_request" ? ui.requestInfo : ui.viewDetails;
+            // Resumen comercial: la descripción corta si ya es un resumen; si es solo una línea de categoría, esa línea y
+            // un extracto de la descripción pública (shared/productCardExcerpt.ts), para que la tarjeta no quede vacía
+            const excerpt = productCardExcerpt(p.shortDescription, p.description);
             return (
               <SmartLink key={p.id} href={site.prefix ? `/${site.prefix}${productPath(p.slug)}` : productPath(p.slug)} preview={preview} className={cn(d.layout === "carousel" ? "h-full" : grid.item, "group flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md")}>
                 <div className={cn("relative overflow-hidden bg-muted", tall ? "aspect-[16/10] md:aspect-[3/2]" : "aspect-[4/3]")}>
@@ -1314,7 +1390,8 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
                 </div>
                 <div className="flex h-full flex-col p-5 md:p-6">
                   <h3 className="break-words font-heading text-xl font-semibold leading-snug transition-colors group-hover:text-primary">{p.title}</h3>
-                  {p.shortDescription && <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{p.shortDescription}</p>}
+                  {excerpt.kicker && <p className="mt-1.5 text-sm font-medium text-primary/90">{excerpt.kicker}</p>}
+                  {excerpt.body && <p className={cn("mb-4 line-clamp-3 text-sm leading-relaxed text-muted-foreground", excerpt.kicker ? "mt-2.5" : "mt-2")}>{excerpt.body}</p>}
                   <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-4">
                     <div className="min-w-0">
                       {showPrice ? (
@@ -1366,7 +1443,7 @@ function UpcomingDatesBlock({ b, first, preview }: { b: BlockOf<"upcoming_dates"
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <EditionsList productSlug={d.productSlug} categorySlug={d.categorySlug} limit={Number(d.limit) || 6} showProduct={!d.productSlug} emptyText={d.emptyText} editing={!!ed} preview={preview} />
+      <EditionsList productSlug={d.productSlug} categorySlug={d.categorySlug} limit={Number(d.limit) || 6} showProduct={!d.productSlug} emptyText={d.emptyText} editing={!!ed} preview={preview} layout={d.layout === "editorial" ? "editorial" : "classic"} />
     </section>
   );
 }
@@ -1477,9 +1554,9 @@ const MARGIN_BOTTOM: Record<BlockStyle["marginBottom"], string> = { "0": "", s: 
 // Tipografía: se aplica a los títulos y textos de dentro del bloque (los mismos módulos, sin versiones aparte)
 const HEADING_FONT: Record<BlockStyle["headingFont"], string> = {
   auto: "",
-  display: "[&_:is(h1,h2,h3,h4)]:[font-family:Montserrat,system-ui,sans-serif]",
-  sans: "[&_:is(h1,h2,h3,h4)]:[font-family:Inter,system-ui,sans-serif]",
-  serif: "[&_:is(h1,h2,h3,h4)]:[font-family:'Playfair_Display',Georgia,serif]",
+  display: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:Montserrat,system-ui,sans-serif]",
+  sans: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:Inter,system-ui,sans-serif]",
+  serif: "[&_:is(h1,h2,h3,h4,.quote-editorial)]:[font-family:'Playfair_Display',Georgia,serif]",
 };
 const TEXT_FONT: Record<BlockStyle["textFont"], string> = {
   auto: "",
@@ -1734,6 +1811,8 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   const hoverCtx = useContext(HoverCtx);
   const hover = hoverCtx?.id === b.id;
   const [drop, setDrop] = useState<"before" | "after" | null>(null);
+  const [focused, setFocused] = useState(false);
+  const a11y = ed.a11y;
   const selected = ed.selectedId === b.id;
   const where = parent !== null ? (ed.raw.get(parent)?.type === "modal" ? "ventana emergente" : `columna ${col + 1}`) : null;
   // Ancho del bloque seleccionado: con sitio, los botones de la barra llevan su nombre además del icono
@@ -1758,11 +1837,38 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
     e.stopPropagation();
     ed.onAction(b.id, a);
   };
+  const treeItem = a11y
+    ? {
+        role: "treeitem" as const,
+        tabIndex: a11y.rovingId === b.id ? 0 : -1,
+        "aria-label": a11y.itemLabel(b, parent, col),
+        "aria-level": a11y.level(parent),
+        "aria-posinset": index + 1,
+        "aria-setsize": count,
+        "aria-selected": selected,
+        "aria-expanded": nestedCount > 0 ? true : undefined,
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => a11y.onKeyDown(b.id, e),
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          if (e.target !== e.currentTarget) return;
+          a11y.onFocusItem(b.id);
+          try {
+            setFocused(e.currentTarget.matches(":focus-visible"));
+          } catch {
+            setFocused(true);
+          }
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (e.target === e.currentTarget) setFocused(false);
+        },
+      }
+    : {};
+  const showFrame = selected || hover || focused;
   return (
     <div
       ref={frameRef}
       data-studio-block={b.id}
-      className="relative"
+      className="relative focus:outline-none"
+      {...treeItem}
       onMouseOver={(e) => {
         e.stopPropagation();
         if (!hover) hoverCtx?.set(b.id);
@@ -1798,9 +1904,13 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
       }}
     >
       <div className={cn(hiddenHere && "opacity-40")}>{children}</div>
-      {(selected || hover) && !ed.readOnly && (
+      {showFrame && !ed.readOnly && (
         <>
-          <div className="pointer-events-none absolute inset-0 z-30" style={{ boxShadow: `inset 0 0 0 ${selected ? 2 : 1}px ${STUDIO_ACCENT}` }} aria-hidden />
+          <div
+            className="pointer-events-none absolute inset-0 z-30"
+            style={{ boxShadow: focused ? `inset 0 0 0 3px ${STUDIO_ACCENT}, inset 0 0 0 5px rgba(255,255,255,.95)` : `inset 0 0 0 ${selected ? 2 : 1}px ${STUDIO_ACCENT}` }}
+            aria-hidden
+          />
           <span className={cn("pointer-events-none absolute left-0 z-40 rounded-t-md px-2 py-0.5 font-sans text-xs font-semibold text-white", index === 0 && parent === null ? "top-0 rounded-b-md rounded-t-none" : "bottom-full")} style={{ background: STUDIO_ACCENT }}>
             {blockLabel(b.type)}
             {where && <span className="font-medium opacity-80"> · {where}</span>}
@@ -2075,7 +2185,13 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
 // ─── Sección con columnas ─────────────────────────────────────────────────────
 
 const SECTION_GAP: Record<string, string> = { s: "gap-4 md:gap-6", m: "gap-6 md:gap-10", l: "gap-8 md:gap-16" };
-const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: "md:items-center", bottom: "md:items-end" };
+const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: "md:items-center", bottom: "md:items-end", stretch: "md:items-stretch" };
+/**
+ * «Misma altura, botón al pie»: cada columna se estira a la altura de la fila y todo lo que envuelve a su botón
+ * (`.studio-cta`: el de un módulo de texto o un módulo botón) pasa a columna flexible, de modo que el botón baja al
+ * pie aunque el texto de al lado sea más largo. Solo desde tableta: en el móvil las columnas van una debajo de otra.
+ */
+const COLUMN_STRETCH = "md:flex md:flex-col md:[&_:has(.studio-cta)]:flex md:[&_:has(.studio-cta)]:flex-col md:[&_:has(.studio-cta)]:flex-1 md:[&_.studio-cta]:mt-auto";
 const SECTION_WIDTH: Record<string, string> = { normal: "container", wide: "container max-w-[1400px]", full: "w-full px-4 md:px-8" };
 /** Espacio vertical propio de la sección: normal (el de siempre), reducido o ninguno. Solo cambia si la persona lo elige. */
 const SECTION_VSPACE: Record<string, string> = { normal: "py-8 md:py-10", compact: "py-3 md:py-4", none: "py-0" };
@@ -2113,7 +2229,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         style={{ "--studio-cols": fr } as CSSProperties}
       >
         {b.data.columns.map((c, i) => (
-          <div key={i} className={COLUMN_CLASS} data-studio-column={ed ? i : undefined}>
+          <div
+            key={i}
+            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH)}
+            data-studio-column={ed ? i : undefined}
+            role={ed?.a11y ? "group" : undefined}
+            aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
+          >
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
@@ -2229,7 +2351,13 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   return (
     <HoverCtx.Provider value={hover}>
-      <div className="pb-8" onMouseLeave={() => setHoverId(null)} onMouseOver={() => hoverId && setHoverId(null)}>
+      <div
+        className="pb-8"
+        role={editing?.a11y ? "tree" : undefined}
+        aria-label={editing?.a11y?.treeLabel}
+        onMouseLeave={() => setHoverId(null)}
+        onMouseOver={() => hoverId && setHoverId(null)}
+      >
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>

@@ -510,6 +510,11 @@ export function createCrmRouter(
     if (!(await withConfiguration(b, res, current ?? undefined))) return;
     res.json({ contract: await crm.updateContract(id.parse(req.params.id), b as Parameters<CrmService["updateContract"]>[1], who(req)) });
   }));
+  // Permanencia mínima estructurada (migración 0053): la valida una persona; sin ella la baja automática del contrato no se habilita
+  r.post("/contracts/:id/minimum-term", requireScope("crm:write"), wrap(async (req, res) => {
+    const b = z.object({ kind: z.enum(["none", "until_date"]).nullable(), until: z.number().int().positive().nullable().optional() }).strict().parse(req.body);
+    res.json({ contract: await crm.setMinimumTerm(id.parse(req.params.id), b, who(req)) });
+  }));
   r.post("/contracts/:id/status", requireScope("crm:write"), wrap(async (req, res) => {
     const b = z.object({ status: z.enum(["draft", "sent", "signed", "active", "cancelled"]), signatureRef: optStr(200), approvalReason: optStr(300) }).parse(req.body);
     const cid = id.parse(req.params.id);

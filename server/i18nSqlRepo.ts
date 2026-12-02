@@ -128,6 +128,10 @@ export function sqlI18nRepo(): I18nRepo {
       invalidateI18nCache();
     },
 
+    async followRenamedLinks(blocks) {
+      const { followRenamedLinks } = await import("./renamedLinks");
+      return followRenamedLinks(blocks);
+    },
     async principalPageBySlug(slug) {
       const r = await rows(sql`SELECT id, slug, title, isPublished FROM static_pages WHERE slug = ${slug} LIMIT 1`);
       return r[0] ? principal(r[0]) : null;

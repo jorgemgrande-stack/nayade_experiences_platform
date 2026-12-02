@@ -241,14 +241,14 @@ export default function SlideshowManager() {
                   {/* Actions */}
                   <div className="flex items-center gap-1 px-3 border-l border-border/50">
                     <div className="flex flex-col gap-0.5 mr-1">
-                      <button onClick={() => moveSlide(idx, "up")} disabled={idx === 0 || reorderMutation.isPending} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 transition-colors">
+                      <button type="button" aria-label={tx("Mover arriba")} title={tx("Mover arriba")} onClick={() => moveSlide(idx, "up")} disabled={idx === 0 || reorderMutation.isPending} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 transition-colors">
                         <ChevronUp className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => moveSlide(idx, "down")} disabled={idx === sorted.length - 1 || reorderMutation.isPending} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 transition-colors">
+                      <button type="button" aria-label={tx("Mover abajo")} title={tx("Mover abajo")} onClick={() => moveSlide(idx, "down")} disabled={idx === sorted.length - 1 || reorderMutation.isPending} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 transition-colors">
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <button onClick={() => openEdit(slide)} className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title={tx("Editar")}>
+                    <button onClick={() => openEdit(slide)} className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title={tx("Editar")} aria-label={tx("Editar")}>
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button onClick={async () => { if (await confirmAction({ title: tx("¿Eliminar esta diapositiva?"), description: tx("Esta acción no se puede deshacer."), confirmLabel: tx("Eliminar"), destructive: true })) deleteMutation.mutate({ id: slide.id }); }} className="p-2 rounded-lg text-danger/70 hover:text-danger hover:bg-danger/10 transition-colors" title={tx("Eliminar")} aria-label={tx("Eliminar")}>
@@ -274,13 +274,13 @@ export default function SlideshowManager() {
                 <label className="block text-sm font-medium text-muted-foreground mb-1">{tx("Imagen de la diapositiva *")}</label>
                 <div
                   onClick={() => !uploading && fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-border rounded-xl overflow-hidden cursor-pointer min-h-[150px] flex items-center justify-center bg-muted/30 relative hover:border-primary/40 transition-colors"
+                  className="border-2 border-dashed border-input rounded-xl overflow-hidden cursor-pointer min-h-[150px] flex items-center justify-center bg-muted/30 relative hover:border-primary/40 transition-colors"
                 >
                   {previewUrl ? (
                     <>
-                      <img src={previewUrl} alt="Preview" className="w-full h-36 object-cover" />
+                      <img src={previewUrl} alt={tx("Vista previa")} className="w-full h-36 object-cover" />
                       {!uploading && (
-                        <button type="button" onClick={(e) => { e.stopPropagation(); setPreviewUrl(""); setForm((p) => ({ ...p, imageUrl: "" })); }}
+                        <button type="button" aria-label={tx("Quitar imagen")} title={tx("Quitar imagen")} onClick={(e) => { e.stopPropagation(); setPreviewUrl(""); setForm((p) => ({ ...p, imageUrl: "" })); }}
                           className="absolute top-2 right-2 bg-black/60 text-white border-none rounded-full w-6 h-6 cursor-pointer flex items-center justify-center hover:bg-black/80">
                           <X className="w-3 h-3" />
                         </button>

@@ -5,7 +5,7 @@
  * precios y cupones siguen igual.
  */
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Calculator, Pencil, Percent, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Calculator, MoreVertical, Pencil, Percent, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
@@ -14,6 +14,9 @@ import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CatalogNav } from "@/components/admin/CatalogNav";
+import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
@@ -239,7 +242,7 @@ function Simulator({ opts }: { opts: Options | undefined }) {
         <p className="text-sm text-muted-foreground">{t("productsPricing.sim.noProducts")}</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <FormField id="sim-product" label={t("productsPricing.sim.product")}>
               <select id="sim-product" className={selectClass} value={pid ?? ""} onChange={(e) => setProductId(Number(e.target.value))}>
                 {products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
@@ -261,7 +264,7 @@ function Simulator({ opts }: { opts: Options | undefined }) {
             <PanelError error={sim.error} onRetry={() => sim.refetch()} title={t("productsPricing.sim.error")} />
           ) : r ? (
             <div className="space-y-3" aria-live="polite">
-              <dl className="grid gap-3 sm:grid-cols-3">
+              <dl className="grid gap-3 md:grid-cols-3">
                 <div className="rounded-xl bg-muted/40 px-3 py-2">
                   <dt className="text-xs text-muted-foreground">{t("productsPricing.sim.catalogPrice")}</dt>
                   <dd className="tabular-nums text-foreground">{money(r.baseUnitPrice)} × {r.quantity} = {money(r.baseTotal)}</dd>
@@ -327,20 +330,24 @@ export default function PricingRules() {
 
   return (
     <AdminLayout>
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">{t("productsPricing.title")}</h1>
-            <p className="max-w-3xl text-sm text-muted-foreground">
-              {t("productsPricing.intro")} {t("productsPricing.orderNote")} {t("productsPricing.introEnd")}
-            </p>
-          </div>
-          {canEdit && (
+      <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+        <PanelPageHeader
+          icon={<Percent />}
+          title={t("productsPricing.title")}
+          description={t("productsPricing.page.summary")}
+          actions={canEdit ? (
             <Button onClick={() => setEditing(null)}>
               <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("productsPricing.newRule")}
             </Button>
-          )}
-        </div>
+          ) : undefined}
+        />
+        <CatalogNav active="pricing" />
+        <details className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-foreground">{t("productsPricing.page.help")}</summary>
+          <p className="mt-2 max-w-3xl text-muted-foreground">
+            {t("productsPricing.intro")} {t("productsPricing.orderNote")} {t("productsPricing.introEnd")}
+          </p>
+        </details>
 
         {list.isLoading ? (
           <PanelLoading label={t("productsPricing.loading")} />
@@ -355,19 +362,27 @@ export default function PricingRules() {
               {rules.map((r, i) => (
                 <li key={r.id} className={cn("flex flex-wrap items-center gap-3 px-4 py-3", !r.active && "opacity-60")}>
                   <span className="w-6 text-center text-sm font-semibold tabular-nums text-muted-foreground" aria-label={t("productsPricing.priority", { n: i + 1 })}>{i + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-foreground">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="break-words font-medium text-foreground">
                       {r.name} <span className={cn("ml-1 text-sm", r.kind === "descuento" ? "text-success" : "text-foreground")}>{describeAdjustmentI18n(t, format, r)}</span>
                     </p>
                     <p className="text-xs text-muted-foreground">{ruleSummary(r, options.data, t, format).join(" · ")}</p>
                   </div>
                   {canEdit && (
-                    <div className="flex items-center gap-1">
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
                       <Switch checked={r.active} disabled={setActive.isPending} onCheckedChange={(v) => setActive.mutate({ id: r.id, active: v })} aria-label={r.active ? t("productsPricing.action.deactivate", { name: r.name }) : t("productsPricing.action.activate", { name: r.name })} />
-                      <Button size="sm" variant="ghost" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={t("productsPricing.action.up", { name: r.name })}><ArrowUp className="h-4 w-4" aria-hidden="true" /></Button>
-                      <Button size="sm" variant="ghost" disabled={i === rules.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={t("productsPricing.action.down", { name: r.name })}><ArrowDown className="h-4 w-4" aria-hidden="true" /></Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(r)} aria-label={t("productsPricing.action.edit", { name: r.name })}><Pencil className="h-4 w-4" aria-hidden="true" /></Button>
-                      <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setRemoving(r)} aria-label={t("productsPricing.action.remove", { name: r.name })}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditing(r)} aria-label={t("productsPricing.action.edit", { name: r.name })}><Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> {t("productsPricing.page.edit")}</Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="outline" className="px-2" aria-label={t("productsPricing.page.more", { name: r.name })}><MoreVertical className="h-4 w-4" aria-hidden="true" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          <DropdownMenuItem disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={t("productsPricing.action.up", { name: r.name })}><ArrowUp className="mr-2 h-4 w-4" aria-hidden="true" /> {t("productsPricing.page.menuUp")}</DropdownMenuItem>
+                          <DropdownMenuItem disabled={i === rules.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={t("productsPricing.action.down", { name: r.name })}><ArrowDown className="mr-2 h-4 w-4" aria-hidden="true" /> {t("productsPricing.page.menuDown")}</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setRemoving(r)} aria-label={t("productsPricing.action.remove", { name: r.name })}><Trash2 className="mr-2 h-4 w-4" aria-hidden="true" /> {t("productsPricing.page.menuRemove")}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   )}
                 </li>

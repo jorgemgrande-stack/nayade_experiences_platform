@@ -27,6 +27,7 @@ import { choosePublicDomain } from "../_core/tenantIdentity";
 import { MysqlUsageStore } from "../_core/erm/usage";
 import { costModelFromEnv } from "../_core/erm/costs";
 import { MysqlCostModelStore, activeCostModel } from "../_core/erm/costModelStore";
+import { MysqlSharedCostStore } from "../_core/erm/sharedCosts";
 import { tenantResources } from "../_core/erm/overview";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
 import { MysqlTenantRegistryStore } from "../_core/tenantRegistry/mysqlStore";
@@ -74,6 +75,7 @@ import { orderRecoveryPolicyFromEnv } from "../orchestrator/recovery";
 import { checkoutBlockedReason, describeStripeConfig, liveStartupProblem, stripeConfigFromEnv } from "../stripe/config";
 import { stripeGateway, stripeWebhookVerifier } from "../stripe/gateway";
 import { MysqlStripeStore } from "../stripe/store";
+import { parsePilotCompanies } from "../stripe/subscriptionSelfService";
 import { MysqlSubscriptionChangeStore } from "../stripe/changes";
 import { MysqlExternalStore } from "../external/store";
 import { MysqlInvoicingStore } from "../invoicing/store";
@@ -106,7 +108,8 @@ import { createPaymentProvider } from "../_core/billing/providers";
 import { RegistryTenantEffects } from "../_core/billing/effects";
 import { IncidentService, MysqlIncidentStore, webhookNotifier, type IncidentNotifier } from "../_core/ops/incidents";
 import { MysqlTicketStore, TicketService } from "../_core/support/tickets";
-import { runAlerts } from "../_core/ops/alerts";
+import { runAlerts, academyStorageInfoBytes } from "../_core/ops/alerts";
+import { mysqlTenantDbProbe } from "../_core/erm/tenantMetrics";
 import { AlertScheduler } from "../_core/ops/alertScheduler";
 import { FailureAlerts, configureFailureAlerts } from "../_core/ops/failureAlerts";
 import { STRIPE_FAILURE_RULES } from "../stripe/alerts";
@@ -251,6 +254,9 @@ async function main() {
   const secHours = Number(process.env.BACKUP_SECONDARY_MAX_AGE_HOURS ?? backupMaxAgeMs / 3_600_000);
   const secondaryMaxAgeMs = (Number.isFinite(secHours) && secHours >= 1 ? secHours : backupMaxAgeMs / 3_600_000) * 3_600_000;
   console.log(JSON.stringify({ ctx: "Backups", inventory: backupsReady, copies: copiesReady, maxAgeHours: backupMaxAgeMs / 3_600_000, ...(backupsReady ? {} : { reason: "registry_migration_0010_missing" }) }));
+  // Aviso informativo interno de almacenamiento del aula (ACADEMY_STORAGE_INFO_GB; sin definir = apagado, nunca bloquea)
+  const academyProbe = mysqlTenantDbProbe((id) => registry.getActiveDsn(id), (dsn) => mysql.createConnection({ uri: dsn, connectTimeout: 5_000 }));
+  const academyStorageReader = async (id: string) => (await academyProbe(id))?.academyStorageBytes ?? null;
   const evaluate = () =>
     runAlerts({
       reader: store,
@@ -259,6 +265,7 @@ async function main() {
       quotas,
       entitlements,
       lastBackupAt: backupInventory ? () => backupInventory.lastSuccess("tenant") : undefined,
+      academyStorage: { thresholdBytes: academyStorageInfoBytes(process.env), read: academyStorageReader },
       backupMaxAgeMs,
       secondaryBackups: copiesReady
         ? { lastSuccessAt: () => copiesLedger.lastSuccess("secondary", "tenant"), latestAttempts: () => copiesLedger.latestAttempts("secondary"), maxAgeMs: secondaryMaxAgeMs }
@@ -307,7 +314,7 @@ async function main() {
     const store = new MysqlCrmStore(crmPool);
     const activation =
       provisioning && platformDomain
-        ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome() })
+        ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome(), stripeCustomers: () => stripe?.store })
         : undefined;
     crm = { service: new CrmService({ store, activation }), store };
   }
@@ -423,6 +430,10 @@ async function main() {
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
   const costModelStore = costRatesReady ? new MysqlCostModelStore(pool) : undefined;
+  // Costes compartidos cargados por mes (registro 0019): sin la migración, las rutas de carga responden 501 y la lectura «no disponible»
+  const sharedCostsReady = await pool.query("SELECT 1 FROM erm_shared_cost_months LIMIT 0").then(() => true, () => false);
+  const sharedCostStore = sharedCostsReady ? new MysqlSharedCostStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "SharedCosts", enabled: sharedCostsReady, ...(sharedCostsReady ? {} : { reason: "registry_migration_0019_missing" }) }));
   // Excepciones comerciales de cuota con caducidad (registro 0016): sin la migración, solo lo contractual
   // Índice global de cuentas de cobro (registro 0018): sin la tabla, la reserva responde 501 y el Core falla cerrado
   const paymentAccountsReady = await pool.query("SELECT 1 FROM tenant_payment_accounts LIMIT 0").then(() => true, () => false);
@@ -594,7 +605,7 @@ async function main() {
   };
   // Servicios de clientes externos (CRM 0026): solo con Stripe montado, sus tablas y un origen https del CRM
   let external: { store: MysqlExternalStore; urls: ExternalUrls; ipSalt?: string; liveEnabled?: boolean } | undefined;
-  let stripe: { config: NonNullable<typeof stripeConfig>; store: MysqlStripeStore; gateway: ReturnType<typeof stripeGateway>; urls: ReturnType<typeof checkoutUrlsFromEnv>; checkoutEnabled: boolean; verifyWebhook: ReturnType<typeof stripeWebhookVerifier>; workerEnabled: boolean; publicStatus: boolean; selfService: boolean; publicProducts: ReadonlySet<string>; panelConversion: boolean; termsVersion: string | null; fiscal: typeof fiscal; purchases?: { enabled: boolean; changes: MysqlSubscriptionChangeStore; internalTenants: ReadonlySet<string> }; invoiceLines?: MysqlInvoiceLineStore; vies?: { client: ReturnType<typeof viesClient>; maxAgeDays: number }; billingPortal?: { enabled: boolean; configurationId: string | null }; selfServiceSubscription?: { cancel: boolean; planChange: boolean } } | undefined;
+  let stripe: { config: NonNullable<typeof stripeConfig>; store: MysqlStripeStore; gateway: ReturnType<typeof stripeGateway>; urls: ReturnType<typeof checkoutUrlsFromEnv>; checkoutEnabled: boolean; verifyWebhook: ReturnType<typeof stripeWebhookVerifier>; workerEnabled: boolean; publicStatus: boolean; selfService: boolean; publicProducts: ReadonlySet<string>; panelConversion: boolean; termsVersion: string | null; fiscal: typeof fiscal; purchases?: { enabled: boolean; changes: MysqlSubscriptionChangeStore; internalTenants: ReadonlySet<string> }; invoiceLines?: MysqlInvoiceLineStore; vies?: { client: ReturnType<typeof viesClient>; maxAgeDays: number }; billingPortal?: { enabled: boolean; configurationId: string | null }; selfServiceSubscription?: { cancel: boolean; planChange: boolean }; selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } } | undefined;
   if (stripeConfig) {
     const urls = checkoutUrlsFromEnv(process.env);
     // La bandera sigue apagada por defecto; en live sin política fiscal, Checkout queda apagado aunque esté a 1
@@ -665,6 +676,8 @@ async function main() {
         },
         // Baja/reactivación y cambio de plan desde el panel (solo piden el cambio a Stripe; apagados salvo =1)
         selfServiceSubscription: { cancel: process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1", planChange: process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED === "1" },
+        // Control propio de las solicitudes asistidas (apagado por defecto) y piloto por empresa (ids de empresa; sin definir = sin piloto)
+        selfServiceControls: { assistedRequests: process.env.CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED === "1", pilotCompanies: parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES) },
         ...(linesReady ? { invoiceLines: new MysqlInvoiceLineStore(crmPool!, stripeConfig.mode) } : {}),
       };
     const externalReady = (await hasTable("external_subscriptions")) && (await hasTable("crm_contract_acceptances")) && (await hasTable("external_subscription_events"));
@@ -689,6 +702,8 @@ async function main() {
         publicProducts: ready ? Array.from(publicProducts) : [],
         panelConversion: ready && panelConversion,
         selfServiceCancel: ready && process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1",
+        selfServiceAssistedRequests: ready && process.env.CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED === "1",
+        selfServicePilotCompanies: ready ? parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES).size : undefined,
         selfServicePlanChange: ready && process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED === "1",
         termsPublished: !!termsVersion,
         fiscalScenarios: Array.from(fiscal.scenarios),
@@ -874,6 +889,8 @@ async function main() {
                 issuer: issuerParty,
                 supportEmail: mailPolicy.supportEmail ?? null,
                 logo: () => fetchBrandLogo(),
+                // En modo «test» el PDF adjunto lleva la marca de documento de prueba
+                testMode: invoicing.store.mode === "test",
               }
             : null,
         })
@@ -1098,6 +1115,7 @@ async function main() {
     usage,
     costModel: costModelFromEnv(process.env),
     costModelStore,
+    sharedCostStore,
     quotaDefaults: parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? undefined,
     platformTarget: process.env.CP_PLATFORM_TARGET ?? "",
     domainProvider: domainProviderFromEnv(process.env),

@@ -62,8 +62,8 @@ function InlineEdit({
           className={`h-7 text-sm px-2 w-40 ${className}`}
           placeholder={tx(placeholder)}
         />
-        <button onClick={save} className="text-success hover:text-success"><Check className="w-4 h-4" /></button>
-        <button onClick={cancel} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+        <button type="button" onClick={save} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-4 h-4" aria-hidden="true" /></button>
+        <button type="button" onClick={cancel} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" aria-hidden="true" /></button>
       </span>
     );
   }
@@ -101,14 +101,14 @@ function InlineUrl({ value, onSave }: { value: string | null; onSave: (v: string
           className="h-6 text-xs px-2 w-48"
           placeholder={tx("/contacto o https://…")}
         />
-        <button onClick={save} className="text-success hover:text-success"><Check className="w-3.5 h-3.5" /></button>
-        <button onClick={cancel} className="text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>
+        <button type="button" onClick={save} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-3.5 h-3.5" aria-hidden="true" /></button>
+        <button type="button" onClick={cancel} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" aria-hidden="true" /></button>
       </span>
     );
   }
   return (
     <span
-      className="cursor-pointer text-xs text-muted-foreground hover:text-primary transition-colors group/url flex items-center gap-1"
+      className="cursor-pointer break-all text-xs text-muted-foreground hover:text-primary transition-colors group/url flex items-center gap-1"
       onClick={start}
       title={tx("Pulsa para cambiar a dónde lleva")}
     >
@@ -168,8 +168,8 @@ function AddItemRow({
         placeholder="/contacto"
         className="h-7 text-xs px-2 w-36"
       />
-      <button onClick={submit} className="text-success hover:text-success"><Check className="w-4 h-4" /></button>
-      <button onClick={() => setOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+      <button type="button" onClick={submit} aria-label={tx("Guardar")} title={tx("Guardar")} className="text-success hover:text-success"><Check className="w-4 h-4" aria-hidden="true" /></button>
+      <button type="button" onClick={() => setOpen(false)} aria-label={tx("Cancelar")} title={tx("Cancelar")} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" aria-hidden="true" /></button>
     </div>
   );
 }
@@ -306,11 +306,13 @@ export default function MenusManager() {
               className={`bg-card border rounded-xl overflow-hidden transition-opacity ${!root.isActive ? "opacity-50" : ""}`}
             >
               {/* Root row */}
-              <div className="px-4 py-3 flex items-center gap-3 bg-muted/20 border-b">
+              <div className="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 bg-muted/20 border-b">
                 {/* Reorder arrows */}
                 <div className="flex flex-col gap-0.5 shrink-0">
                   <button
                     onClick={() => moveRoot(root, -1)}
+                    aria-label={tx("Mover arriba")}
+                    title={tx("Mover arriba")}
                     disabled={rootIdx === 0 || reorderMut.isPending}
                     className="text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors"
                   >
@@ -318,6 +320,8 @@ export default function MenusManager() {
                   </button>
                   <button
                     onClick={() => moveRoot(root, 1)}
+                    aria-label={tx("Mover abajo")}
+                    title={tx("Mover abajo")}
                     disabled={rootIdx === roots.length - 1 || reorderMut.isPending}
                     className="text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors"
                   >
@@ -329,7 +333,7 @@ export default function MenusManager() {
                 <Navigation className="w-4 h-4 text-primary shrink-0" />
 
                 {/* Label */}
-                <div className="flex-1 flex items-center gap-3 min-w-0">
+                <div className="flex min-w-[8rem] flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
                   <InlineEdit
                     value={root.label}
                     onSave={(v) => update(root.id, { label: v })}
@@ -342,13 +346,14 @@ export default function MenusManager() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="ml-auto flex shrink-0 items-center gap-2">
                   {children.length > 0 && (
                     <Badge variant="outline" className="text-xs">
                       <ChevronRight className="w-3 h-3 mr-0.5" /> {children.length}{" "}{tx("submenús")}</Badge>
                   )}
                   <Switch
                     checked={root.isActive}
+                    aria-label={`${tx("Activo")}: ${root.label}`}
                     onCheckedChange={(v) => update(root.id, { isActive: v })}
                     className="scale-75"
                   />
@@ -367,8 +372,10 @@ export default function MenusManager() {
                         deleteMut.mutate({ id: root.id });
                     }}
                     disabled={deleteMut.isPending}
+                    aria-label={tx("Eliminar")}
+                    title={tx("Eliminar")}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </div>
@@ -386,6 +393,8 @@ export default function MenusManager() {
                         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => moveChild(child, -1)}
+                            aria-label={tx("Mover arriba")}
+                            title={tx("Mover arriba")}
                             disabled={childIdx === 0 || reorderMut.isPending}
                             className="text-muted-foreground hover:text-foreground disabled:opacity-20"
                           >
@@ -393,6 +402,8 @@ export default function MenusManager() {
                           </button>
                           <button
                             onClick={() => moveChild(child, 1)}
+                            aria-label={tx("Mover abajo")}
+                            title={tx("Mover abajo")}
                             disabled={childIdx === children.length - 1 || reorderMut.isPending}
                             className="text-muted-foreground hover:text-foreground disabled:opacity-20"
                           >
@@ -418,6 +429,7 @@ export default function MenusManager() {
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
                           <Switch
                             checked={child.isActive}
+                            aria-label={`${tx("Activo")}: ${child.label}`}
                             onCheckedChange={(v) => update(child.id, { isActive: v })}
                             className="scale-[0.6]"
                           />
@@ -427,6 +439,8 @@ export default function MenusManager() {
                                 deleteMut.mutate({ id: child.id });
                             }}
                             className="text-destructive/60 hover:text-destructive transition-colors"
+                            aria-label={tx("Eliminar")}
+                            title={tx("Eliminar")}
                             disabled={deleteMut.isPending}
                           >
                             <Trash2 className="w-3 h-3" />
@@ -438,7 +452,7 @@ export default function MenusManager() {
                     {/* Add submenu */}
                     <AddItemRow
                       onAdd={(label, url) => addChild(root.id, label, url)}
-                      placeholder={tx("+ Añadir submenú")}
+                      placeholder={tx("Añadir submenú")}
                       compact
                     />
                   </div>

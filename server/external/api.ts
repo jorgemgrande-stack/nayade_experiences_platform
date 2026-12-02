@@ -79,6 +79,9 @@ const createBody = z
     companyId: z.number().int().positive(),
     ...termsBody,
     draft: z.boolean().optional(),
+    /** Empresa con plataforma: confirmación expresa de que el servicio no duplica el plan, con su motivo. */
+    confirmNoDuplicatePlan: z.boolean().optional(),
+    confirmReason: z.string().max(300).nullable().optional(),
     /** SOLO sandbox: fecha simulada inicial del reloj de prueba de Stripe (ms). */
     testClock: z.object({ frozenTime: z.number().int() }).strict().optional(),
   })
@@ -108,6 +111,14 @@ export function createExternalRouter(svc: ExternalService): Router {
     const x = await svc.cancel(id(req), b.reason, actor(req));
     opsLog("info", "External", "canceled", { externalId: x.id });
     res.json({ external: x });
+  }));
+  // Baja asistida de una contratación que ya cobra en Stripe: programada al final del periodo pagado, sin reembolso ni
+  // prorrateo (decisión 01/12, P2). Toca cobros: exige orders:approve. La cancelación efectiva la confirma el webhook
+  r.post("/:id/cancellation", requireScope("orders:approve"), wrap(async (req, res) => {
+    const b = z.object({ reason: z.string().max(300) }).strict().parse(req.body ?? {});
+    const out = await svc.requestCancellation(id(req), b.reason, actor(req));
+    opsLog("info", "External", "cancellation_requested", { externalId: out.external.id, effectiveAt: out.effectiveAt, repeated: out.repeated });
+    res.status(out.repeated ? 200 : 202).json(out);
   }));
   r.get("/:id/document", requireScope("crm:read"), wrap(async (req, res) => {
     const d = await svc.detail(id(req));

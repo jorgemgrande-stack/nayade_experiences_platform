@@ -7,13 +7,15 @@ import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useState, useMemo, useRef, useEffect } from "react";
 import {
   Plus, Search, Pencil, Trash2, Eye, EyeOff, Layers,
-  X, Save, CheckSquare, Square, Image as ImageIcon, ListChecks,
+  X, Save, CheckSquare, Square, Image as ImageIcon, ListChecks, MoreVertical,
 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
+import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { SegmentedTabs } from "@/components/admin/PanelVisual";
 import { ProductThumb } from "./ProductThumb";
@@ -370,12 +372,18 @@ export default function LegoPacksManager() {
       <PanelPageHeader
         icon={<Layers />}
         title={t("productsPacks.pageTitle")}
+        description={t("productsPacks.page.summary")}
         actions={
           <Button onClick={openCreate}>
             <Plus className="mr-2 h-4 w-4" aria-hidden="true" /> {t("productsPacks.new")}
           </Button>
         }
       />
+      <CatalogNav active="packs" />
+      <details className="mb-4 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium text-foreground">{t("productsPacks.page.help")}</summary>
+        <p className="mt-2 max-w-3xl text-muted-foreground">{t("productsPacks.page.helpText")}</p>
+      </details>
       {/* ── Pack list ── */}
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3 flex-wrap">
@@ -385,6 +393,7 @@ export default function LegoPacksManager() {
           </div>
           <SegmentedTabs
             label={t("productsPacks.filter.all")}
+            className="flex-wrap overflow-visible"
             value={categoryFilter}
             onChange={setCategoryFilter}
             options={[
@@ -449,19 +458,26 @@ export default function LegoPacksManager() {
                   <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" onClick={() => openEdit(p, "lines")}>
                     <ListChecks className="w-3 h-3 mr-1" /> {t("productsPacks.tab.lines")}
                   </Button>
-                  <Button
-                    size="sm" variant="ghost" className="h-8 w-8 p-0 text-xs"
-                    title={p.isPublished ? t("productsPacks.hide") : t("productsPacks.publish")}
-                    onClick={() => togglePublishedMutation.mutate({ id: p.id, isPublished: !p.isPublished })}
-                  >
-                    {p.isPublished ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </Button>
-                  <Button
-                    size="sm" variant="ghost" className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                    onClick={async () => { if ((await confirmAction({ description: t("productsPacks.confirmDelete"), destructive: true }))) deleteMutation.mutate({ id: p.id }); }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={t("productsPacks.page.more", { title: p.title })}>
+                        <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem onClick={() => togglePublishedMutation.mutate({ id: p.id, isPublished: !p.isPublished })}>
+                        {p.isPublished ? <EyeOff className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5 mr-2" aria-hidden="true" />}
+                        {p.isPublished ? t("productsPacks.hide") : t("productsPacks.publish")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={async () => { if ((await confirmAction({ description: t("productsPacks.confirmDelete"), destructive: true }))) deleteMutation.mutate({ id: p.id }); }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> {t("productsPacks.page.menuDelete")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             ))}
@@ -489,7 +505,7 @@ export default function LegoPacksManager() {
 
             {/* ── General ── */}
             <TabsContent value="general" className="space-y-4 mt-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <Label>{t("productsPacks.g.title")}</Label>
                   <Input
@@ -522,7 +538,7 @@ export default function LegoPacksManager() {
                 <Label>{t("productsPacks.g.description")}</Label>
                 <Textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <Label>{t("productsPacks.g.badge")}</Label>
                   <Input value={form.badge} onChange={(e) => setForm({ ...form, badge: e.target.value })} placeholder="¡Más vendido!" />
@@ -540,7 +556,7 @@ export default function LegoPacksManager() {
               <div>
                 <Label className="text-sm font-semibold">{t("productsPacks.g.category")}</Label>
                 <p className="text-xs text-muted-foreground mb-2">{t("productsPacks.g.categoryHelp")}</p>
-                <div className="grid grid-cols-3 gap-3">                  {([
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">                  {([
                     { value: "dia", label: t("productsPacks.cat.dia.label"), icon: "☀️", desc: t("productsPacks.cat.dia.desc"), color: "border-info/40 bg-info/10 text-info" },
                     { value: "escolar", label: t("productsPacks.cat.escolar.label"), icon: "🏫", desc: t("productsPacks.cat.escolar.desc"), color: "border-success/40 bg-success/10 text-success" },
                     { value: "empresa", label: t("productsPacks.cat.empresa.label"), icon: "🏢", desc: t("productsPacks.cat.empresa.desc"), color: "border-primary/40 bg-primary/10 text-primary" },
@@ -570,7 +586,7 @@ export default function LegoPacksManager() {
                   <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-warning/10 text-warning text-xs font-bold">%</span>
                   {t("productsPacks.g.promo")}
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="text-xs text-muted-foreground">{t("productsPacks.g.discountPct")}</label>
                     <div className="relative mt-1">
@@ -620,7 +636,7 @@ export default function LegoPacksManager() {
               </div>
               <div>
                 <p className="text-sm font-medium mb-2">{t("productsPacks.media.gallery")}</p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ImageUploadZone label={t("productsPacks.media.imageN", { n: 1 })} value={form.image1} onChange={(url) => setForm(f => ({ ...f, image1: url }))} index={1} />
                   <ImageUploadZone label={t("productsPacks.media.imageN", { n: 2 })} value={form.image2} onChange={(url) => setForm(f => ({ ...f, image2: url }))} index={2} />
                   <ImageUploadZone label={t("productsPacks.media.imageN", { n: 3 })} value={form.image3} onChange={(url) => setForm(f => ({ ...f, image3: url }))} index={3} />
@@ -645,7 +661,7 @@ export default function LegoPacksManager() {
                 <div className="space-y-4">
                   {/* Price summary */}
                   {pricing && (
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div className="rounded-lg border bg-card p-3">
                         <div className="text-xs text-muted-foreground">{t("productsPacks.lines.totalBase")}</div>
                         <div className="text-lg font-bold">{f.currency((pricing as any).totalOriginal)}</div>
@@ -656,7 +672,7 @@ export default function LegoPacksManager() {
                       </div>
                       <div className="rounded-lg border bg-accent/10 border-accent/30 p-3">
                         <div className="text-xs text-muted-foreground">{t("productsPacks.lines.totalFinal")}</div>
-                        <div className="text-lg font-bold text-accent">{f.currency((pricing as any).totalFinal)}</div>
+                        <div className="text-lg font-bold text-accent-text">{f.currency((pricing as any).totalFinal)}</div>
                       </div>
                     </div>
                   )}
@@ -669,7 +685,7 @@ export default function LegoPacksManager() {
                   </div>
 
                   {/* Lines table */}
-                  <div className="rounded-lg border bg-card overflow-x-auto">
+                  <div className="hidden rounded-lg border bg-card overflow-x-auto md:block">
                     <table className="w-full text-sm min-w-[600px]">
                       <thead className="bg-muted/50">
                         <tr>
@@ -735,15 +751,24 @@ export default function LegoPacksManager() {
                               </td>
                               <td className="sticky right-0 bg-card px-3 py-2 border-l border-border/30">
                                 <div className="flex gap-1">
-                                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title={t("productsPacks.lines.edit")} onClick={() => openEditLine(line)}>
+                                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title={t("productsPacks.lines.edit")} aria-label={t("productsPacks.lines.edit")} onClick={() => openEditLine(line)}>
                                     <Pencil className="w-3 h-3" />
                                   </Button>
-                                  <Button
-                                    size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive hover:text-destructive" title={t("productsPacks.lines.delete")}
-                                    onClick={async () => { if ((await confirmAction({ description: t("productsPacks.lines.confirmDelete"), destructive: true }))) deleteLineMutation.mutate({ id: line.id }); }}
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </Button>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label={t("productsPacks.page.lineMore", { name: pricingLine?.sourceName ?? `ID ${line.sourceId}` })}>
+                                        <MoreVertical className="w-3 h-3" aria-hidden="true" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-44">
+                                      <DropdownMenuItem
+                                        className="text-destructive focus:text-destructive"
+                                        onClick={async () => { if ((await confirmAction({ description: t("productsPacks.lines.confirmDelete"), destructive: true }))) deleteLineMutation.mutate({ id: line.id }); }}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> {t("productsPacks.lines.delete")}
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
                                 </div>
                               </td>
                             </tr>
@@ -752,6 +777,68 @@ export default function LegoPacksManager() {
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Móvil: una tarjeta por línea (sin tabla ancha) */}
+                  <ul className="space-y-2 md:hidden" data-pack-lines-mobile>
+                    {lines.length === 0 && (
+                      <li className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("productsPacks.lines.empty")}</li>
+                    )}
+                    {lines.map((line) => {
+                      const pricingLine = (pricing as any)?.lines?.find((l: any) => l.lineId === line.id);
+                      const name = pricingLine?.sourceName ?? `ID ${line.sourceId}`;
+                      return (
+                        <li key={line.id} className={cn("rounded-lg border bg-card p-3", !line.isActive && "opacity-50 bg-muted/20")}>
+                          <div className="flex items-start gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleLineActive(line)}
+                              className="mt-0.5 text-muted-foreground hover:text-foreground"
+                              title={line.isActive ? t("productsPacks.lines.deactivate") : t("productsPacks.lines.activate")}
+                              aria-label={line.isActive ? t("productsPacks.lines.deactivate") : t("productsPacks.lines.activate")}
+                            >
+                              {line.isActive ? <CheckSquare className="w-4 h-4 text-success" /> : <Square className="w-4 h-4" />}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <div className="break-words text-sm font-medium">{name}</div>
+                              <div className="text-xs text-muted-foreground">{line.internalName || line.sourceType} · ×{line.defaultQuantity}</div>
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                {line.groupLabel && <Badge variant="outline" className="text-xs">{line.groupLabel}</Badge>}
+                                {line.isRequired && <Badge variant="outline" className="text-xs bg-danger/10 text-danger border-danger/40">{t("productsPacks.lines.req")}</Badge>}
+                                {line.isOptional && <Badge variant="outline" className="text-xs bg-info/10 text-info border-info/40">{t("productsPacks.lines.opt")}</Badge>}
+                                {!line.isClientVisible && <Badge variant="outline" className="text-xs bg-gray-50 text-gray-500 border-gray-200">{t("productsPacks.lines.hidden")}</Badge>}
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right text-sm font-medium tabular-nums">
+                              {pricingLine ? f.currency(pricingLine.finalPrice) : "—"}
+                              {parseFloat(String(line.discountValue)) > 0 && (
+                                <div className="text-xs font-normal text-warning">{line.discountType === "percent" ? `${line.discountValue}%` : f.currency(Number(line.discountValue))}</div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="mt-2 flex justify-end gap-1">
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => openEditLine(line)}>
+                              <Pencil className="w-3 h-3 mr-1" aria-hidden="true" /> {t("productsPacks.lines.edit")}
+                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={t("productsPacks.page.lineMore", { name })}>
+                                  <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-44">
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={async () => { if ((await confirmAction({ description: t("productsPacks.lines.confirmDelete"), destructive: true }))) deleteLineMutation.mutate({ id: line.id }); }}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> {t("productsPacks.lines.delete")}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
 
                   {/* Pricing detail */}
                   {pricing && (pricing as any).lines?.length > 0 && (
@@ -806,7 +893,7 @@ export default function LegoPacksManager() {
                   <p className="text-xs text-muted-foreground mt-1">{t("productsPacks.cfg.orderHelp")}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {(["isActive", "isPublished", "isFeatured", "isPresentialSale", "isOnlineSale"] as const).map((key) => (
                   <div key={key} className="flex items-center justify-between rounded-lg border p-3">
                     <Label className="cursor-pointer">{
@@ -858,7 +945,7 @@ export default function LegoPacksManager() {
                     className={cn(
                       "flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-all",
                       lineForm.sourceType === type
-                        ? "border-accent bg-accent/10 text-accent"
+                        ? "border-accent bg-accent/10 text-accent-text"
                         : "border-border hover:border-accent/50"
                     )}
                   >
@@ -896,7 +983,7 @@ export default function LegoPacksManager() {
                     }}
                     className={cn(
                       "w-full text-left px-3 py-2.5 text-sm hover:bg-muted/50 transition-colors flex items-center justify-between",
-                      lineForm.sourceId === String(opt.id) && "bg-accent/10 text-accent font-medium"
+                      lineForm.sourceId === String(opt.id) && "bg-accent/10 text-accent-text font-medium"
                     )}
                   >
                     <span>{opt.title}</span>
@@ -914,7 +1001,7 @@ export default function LegoPacksManager() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <Label>{t("productsPacks.line.internalName")}</Label>
                 <Input value={lineForm.internalName} onChange={(e) => setLineForm({ ...lineForm, internalName: e.target.value })} placeholder={t("productsPacks.line.internalNamePh")} />
@@ -924,7 +1011,7 @@ export default function LegoPacksManager() {
                 <Input value={lineForm.groupLabel} onChange={(e) => setLineForm({ ...lineForm, groupLabel: e.target.value })} placeholder={t("productsPacks.line.groupPh")} />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <Label>{t("productsPacks.line.defaultQty")}</Label>
                 <Input type="number" min={1} value={lineForm.defaultQuantity} onChange={(e) => setLineForm({ ...lineForm, defaultQuantity: e.target.value })} />
@@ -951,7 +1038,7 @@ export default function LegoPacksManager() {
             {/* Override price for accommodation/external lines */}
             <div className="p-3 bg-warning/10 border border-warning/40 rounded-lg">
               <p className="text-xs font-semibold text-warning mb-2">{t("productsPacks.line.refPrice")}</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label>{t("productsPacks.line.override")}</Label>
                   <Input type="number" min={0} step="0.01" value={lineForm.overridePrice} onChange={(e) => setLineForm({ ...lineForm, overridePrice: e.target.value })} placeholder={t("productsPacks.line.overridePh")} />
@@ -965,7 +1052,7 @@ export default function LegoPacksManager() {
             </div>
 
             {/* Flags */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {([
                 { key: "isActive" as const, label: t("productsPacks.line.flag.active") },
                 { key: "isRequired" as const, label: t("productsPacks.line.flag.required") },

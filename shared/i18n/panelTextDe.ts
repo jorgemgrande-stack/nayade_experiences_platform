@@ -280,6 +280,7 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Activación:": "Aktivierung:",
   Reintentar: "Erneut versuchen",
   "Incluido en": "Enthalten in",
+  "Incluido en tu plan": "In deinem Tarif enthalten",
   "Ya forma parte de tu plataforma": "Ist bereits Teil deiner Plattform",
   "Esta contratación ya está en curso": "Diese Buchung läuft bereits",
   "Descubre cómo ampliar tu plataforma": "Entdecke, wie du deine Plattform erweiterst",

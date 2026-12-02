@@ -19,6 +19,11 @@ export interface AlertDeps {
   lastBackupAt?: () => Promise<Record<string, number>>;
   /** Tenants con alta fallida. */
   failedProvisioning?: () => Promise<string[]>;
+  /**
+   * Aviso INFORMATIVO interno de almacenamiento ocupado de Academy (aula) por empresa. Sin `thresholdBytes` (por defecto) no
+   * se evalúa nada. No bloquea subidas, no cambia cuotas y no avisa a clientes: solo abre una incidencia `info` de operaciones.
+   */
+  academyStorage?: { thresholdBytes: number | null | undefined; read: (tenantId: string) => Promise<number | null> };
   now?: () => number;
   /** Horas sin consumo registrado de NINGUNA empresa para dar la medición por caída (por defecto 12 h; crítico al doble). */
   ermStaleHours?: number;
@@ -42,6 +47,12 @@ export interface AlertRunResult {
 }
 
 const DAY = 86_400_000;
+
+/** Umbral informativo de Academy en bytes desde `ACADEMY_STORAGE_INFO_GB`; ausente, vacío o ≤ 0 = apagado (por defecto). */
+export function academyStorageInfoBytes(env: Record<string, string | undefined>): number | null {
+  const gb = Number((env.ACADEMY_STORAGE_INFO_GB ?? "").trim().replace(",", "."));
+  return Number.isFinite(gb) && gb > 0 ? Math.round(gb * 1024 ** 3) : null;
+}
 
 export async function runAlerts(d: AlertDeps): Promise<AlertRunResult> {
   const now = (d.now ?? Date.now)();
@@ -99,6 +110,19 @@ export async function runAlerts(d: AlertDeps): Promise<AlertRunResult> {
             { used: Math.round(used), limit: q.limit },
           );
         }
+      }
+    }
+
+    // Academy: ocupado ahora (acumulado, no lo subido este mes) frente a un umbral informativo; lectura fallida = sin aviso
+    const academyLimit = d.academyStorage?.thresholdBytes;
+    if (d.academyStorage && typeof academyLimit === "number" && academyLimit > 0 && (t.status === "active" || t.status === "trial" || t.status === "grace")) {
+      const used = await d.academyStorage.read(t.id).catch(() => null);
+      if (used !== null && used >= academyLimit) {
+        await raise(`academy.storage_info:${t.id}`, "academy.storage_info", "info", `Academy: almacenamiento del aula ocupado ${(used / 1024 ** 3).toFixed(1)} GB (umbral informativo ${(academyLimit / 1024 ** 3).toFixed(1)} GB): ${t.displayName}`, t.id, {
+          usedBytes: Math.round(used),
+          thresholdBytes: Math.round(academyLimit),
+          informationalOnly: true,
+        });
       }
     }
 
@@ -165,7 +189,7 @@ export async function runAlerts(d: AlertDeps): Promise<AlertRunResult> {
 
   // Lo que ya no se observa se cierra solo
   let resolved = 0;
-  for (const prefix of ["tenant.", "backup.", "quota.", "entitlement.", "provisioning.", "erm."]) {
+  for (const prefix of ["tenant.", "backup.", "quota.", "entitlement.", "provisioning.", "erm.", "academy."]) {
     resolved += await d.incidents.autoResolve(active, prefix);
   }
   // Ritmo de fallos (rate.*: correo, Stripe, pedidos…): se abren al repetirse; sin repeticiones en 24 h, se cierran
