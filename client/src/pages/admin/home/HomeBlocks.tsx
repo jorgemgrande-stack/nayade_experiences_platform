@@ -124,7 +124,7 @@ export function Figure({ label, value, detail, tone = "neutral", href, s, note, 
       <p className={cn("mt-1 whitespace-nowrap font-semibold tabular-nums leading-none tracking-tight", size === "lg" ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl", unavailable ? "text-muted-foreground" : TONE_TEXT[tone])}>
         {unavailable ? t("home.source.unavailable") : value}
       </p>
-      {detail && !unavailable && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{detail}</p>}
+      {detail && !unavailable && <p className="mt-1.5 line-clamp-3 text-xs text-muted-foreground">{detail}</p>}
       <SourceNote s={s} note={note} />
       <span className="mt-1.5 hidden items-center gap-1 text-xs font-medium text-primary group-hover:inline-flex group-focus-visible:inline-flex">
         {t("home.summary.seeDetail")} <ArrowRight className="h-3 w-3" aria-hidden="true" />

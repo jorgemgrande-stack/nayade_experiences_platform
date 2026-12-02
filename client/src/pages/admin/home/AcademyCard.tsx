@@ -33,15 +33,15 @@ export function AcademyCard({ days, enabled }: { days: HomePeriod; enabled: bool
       ) : q.isLoading || !a ? (
         <Skeleton rows={2} label={t("home.academy.loading")} />
       ) : (
-        <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[auto_auto_1fr] lg:items-start">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 lg:contents">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <Figure label={t("home.academy.activeStudents", { n: a.activeStudents.data?.count ?? 0 })} value={f.number(a.activeStudents.data?.count ?? 0)} tone="brand" href={`${a.href}?tab=matriculas`} s={a.activeStudents} />
             <Figure label={t("home.academy.newEnrollments", { n: a.newEnrollments.data?.count ?? 0 })} value={f.number(a.newEnrollments.data?.count ?? 0)} detail={(a.newEnrollments.data?.demo ?? 0) > 0 ? t("home.academy.newEnrollmentsDemo", { n: a.newEnrollments.data!.demo }) : undefined} tone="info" href={`${a.href}?tab=matriculas`} s={a.newEnrollments} />
             <Figure size="md" label={t("home.academy.expiring", { n: a.expiring.data?.count ?? 0, days: a.expiring.data?.days ?? 7 })} value={f.number(a.expiring.data?.count ?? 0)} tone={(a.expiring.data?.count ?? 0) > 0 ? "warning" : "neutral"} href={`${a.href}?tab=matriculas`} s={a.expiring} />
             <Figure size="md" label={t("home.academy.publishedCourses", { n: a.publishedCourses.data?.count ?? 0 })} value={f.number(a.publishedCourses.data?.count ?? 0)} tone="neutral" href={`${a.href}?tab=cursos`} s={a.publishedCourses} />
           </div>
           {a.storage && (
-            <div className="min-w-0 lg:col-span-3 lg:border-t lg:border-border lg:pt-3">
+            <div className="min-w-0 border-t border-border pt-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <GraduationCap className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 <span className="font-medium text-foreground">{t("home.academy.storage")}</span>
