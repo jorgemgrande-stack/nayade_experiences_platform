@@ -27,6 +27,17 @@ se queda corto, se completa con la regla semanal tras la última fecha publicada
 sirve a la ficha, el carrito y el checkout (`recurringSessions.preview`, público y de solo lectura), a la concesión al pagar
 (`sessions_json`) y al aviso posterior: lo mostrado antes de pagar es lo confirmado después.
 
+## Margen del checkout (caso de Dirección, 02/12/2026)
+La sesión de pago de Stripe caduca a los 31 minutos. Para que lo visto al abrir el pago sea exactamente lo concedido
+aunque entre medias se cruce el límite de antelación (60 min) de la primera sesión:
+- `planForCheckout` enseña las fechas como si se pagara al final del margen: si la primera sesión quedaría a menos de 31 min
+  del límite de antelación, se parte ya de la siguiente fecha. La ficha, el carrito y el checkout usan este cálculo.
+- Al abrir el pago (`cartCheckout`), `snapshotRecurringPlans` fija esas fechas en cada línea (`reservations.changes_log`,
+  entrada `recurring_plan`, sin migración). Al confirmarse el pago, `grantRecurringFromOrder` concede las fechas fijadas
+  mientras su primera sesión no haya empezado; si ya empezó (pago muy tardío) o no hay entrada, calcula al pagar.
+- El checkout envía la primera fecha que el cliente vio (`recurringSeen`); si ya no coincide con la fijada, el servidor
+  rechaza el pago con `coRecurringChanged`, el checkout vuelve a pedir las fechas y enseña la nueva selección para confirmarla.
+
 ## Garantías
 - Reintentos del cobro / avisos repetidos / pasadas simultáneas: un derecho y un correo (clave única en BD + reserva `pending → sending` + clave de idempotencia del correo).
 - Un aviso caído (`sending` más de 10 min) se puede retomar; un correo fallido queda `failed` con el motivo y se reintenta a mano sin duplicar.

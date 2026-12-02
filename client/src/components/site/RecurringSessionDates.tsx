@@ -3,6 +3,7 @@
  * cálculo que la concesión al pagar (`recurringSessions.preview`). Se enseñan antes de pagar en la ficha (`box`), en el
  * carrito y en el checkout (`line`). Sin oferta activa no pinta nada.
  */
+import { useEffect } from "react";
 import { CalendarDays } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { fillUiText, siteUiText } from "@shared/siteUiText";
@@ -14,10 +15,14 @@ export function useRecurringPreview(productId: number | undefined, variantId: nu
   return trpc.recurringSessions.preview.useQuery({ productId: productId ?? 0, variantId: variantId ?? null }, { enabled: enabled && !!productId, staleTime: 60_000, retry: false });
 }
 
-export default function RecurringSessionDates({ productId, variantId, locale, mode = "box" }: { productId: number | undefined; variantId?: number | null; locale: string; mode?: "box" | "line" }) {
+export default function RecurringSessionDates({ productId, variantId, locale, mode = "box", onLoaded }: { productId: number | undefined; variantId?: number | null; locale: string; mode?: "box" | "line"; onLoaded?: (p: { productId: number; variantId: number | null; firstStartsAt: number }) => void }) {
   const t = siteUiText(locale);
   const q = useRecurringPreview(productId, variantId);
   const d = q.data;
+  const first = d?.slots[0]?.startsAt;
+  useEffect(() => {
+    if (onLoaded && productId && first) onLoaded({ productId, variantId: variantId ?? null, firstStartsAt: first });
+  }, [onLoaded, productId, variantId, first]);
   if (!d || !d.slots.length) return null;
   const lang = recurringLang(locale);
   const n = String(d.slots.length);

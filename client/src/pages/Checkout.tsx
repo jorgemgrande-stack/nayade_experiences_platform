@@ -4,7 +4,7 @@
  * Muestra todos los artículos del carrito, permite editar datos del cliente
  * y lanza el pago Redsys con un único formulario POST.
  */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { supplementIdsFor } from "../../../shared/supplementCart";
 import { Link, useLocation } from "wouter";
 import PublicLayout from "@/components/PublicLayout";
@@ -110,6 +110,12 @@ export default function Checkout() {
   const participantItems = cfg.participantsEnabled ? items.filter((i) => i.people > 1) : [];
 
   const cartCheckout = trpc.reservations.cartCheckout.useMutation();
+  const trpcUtils = trpc.useUtils();
+  // Bonos de sesiones recurrentes: la primera fecha que el comprador ha visto por línea (el servidor rechaza el pago si cambia)
+  const recurringSeen = useRef<Record<string, number>>({});
+  const rememberRecurringSeen = useCallback((p: { productId: number; variantId: number | null; firstStartsAt: number }) => {
+    recurringSeen.current[`${p.productId}:${p.variantId ?? 0}`] = p.firstStartsAt;
+  }, []);
 
   // Métodos de pago de la empresa: Redsys como siempre; Stripe solo si la empresa tiene su cuenta verificada y activada.
   // Con los dos, elige quien compra (por defecto Redsys); con solo Stripe, Stripe.
@@ -171,6 +177,9 @@ export default function Checkout() {
         })),
         locale,
         consentAccepted: cfg.consentRequired ? consent : undefined,
+        recurringSeen: Object.keys(recurringSeen.current).length
+          ? Object.entries(recurringSeen.current).map(([k, firstStartsAt]) => { const [pid, vid] = k.split(":").map(Number); return { productId: pid, variantId: vid || null, firstStartsAt }; })
+          : undefined,
         customerName: name.trim(),
         customerEmail: email.trim(),
         customerPhone: phone.trim() || undefined,
@@ -232,6 +241,8 @@ export default function Checkout() {
     } catch (err: unknown) {
       const e = err as { message?: string; data?: { code?: string } | null } | null;
       setSubmitError(checkoutErrorMessage({ code: e?.data?.code ?? null, message: e?.message ?? null }, locale));
+      // Si las fechas de un bono han cambiado, el checkout vuelve a pedirlas y enseña la nueva selección antes de otro intento
+      void trpcUtils.recurringSessions.preview.invalidate();
     }
   }
 
@@ -345,7 +356,7 @@ export default function Checkout() {
                                 {formatDate(item.bookingDate, locale)}
                               </span>
                             )}
-                            {!formatDate(item.bookingDate, locale) && <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" />}
+                            {!formatDate(item.bookingDate, locale) && <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" onLoaded={rememberRecurringSeen} />}
                             <span className="flex items-center gap-1">
                               <QtyIcon className="w-3 h-3 text-primary" aria-hidden="true" />
                               {item.quantityKind === "participants" ? quantityText(t, item.people, "participants") : text.quantity(item.people)}

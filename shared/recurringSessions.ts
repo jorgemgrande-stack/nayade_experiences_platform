@@ -138,6 +138,31 @@ export function planSessions(paidAtMs: number, sched: RecurringSchedule, calenda
   return upcomingSessions(paidAtMs, sched);
 }
 
+/**
+ * Margen del checkout: la sesión de pago de Stripe de un pedido de tienda caduca a los 31 minutos. Las fechas que se enseñan
+ * antes de pagar se calculan como si se pagara al final de ese margen, de modo que lo visto al abrir el checkout sigue
+ * siendo válido cuando llega el pago aunque entre medias se cruce el límite de antelación de la primera sesión.
+ */
+export const CHECKOUT_PLAN_TTL_MS = 31 * 60_000;
+
+export interface CheckoutPlan {
+  slots: SessionSlot[];
+  /** Hasta cuándo (ms UTC) la selección sigue siendo válida: inicio de la primera sesión menos la antelación mínima */
+  validUntil: number;
+}
+
+/**
+ * Fechas que verá y recibirá quien abra el checkout en `nowMs`: si la primera sesión quedaría dentro del margen del checkout
+ * (podría cruzarse el límite de antelación antes de pagar), se parte directamente de la siguiente. Resultado: la selección
+ * enseñada es válida al menos hasta `nowMs + CHECKOUT_PLAN_TTL_MS`, cuando ya habrá caducado la sesión de pago.
+ */
+export function planForCheckout(nowMs: number, sched: RecurringSchedule, calendar?: readonly CalendarDate[] | null, ttlMs = CHECKOUT_PLAN_TTL_MS): CheckoutPlan {
+  const lead = sched.leadMinutes * 60_000;
+  let slots = planSessions(nowMs, sched, calendar);
+  if (slots[0].startsAt - lead < nowMs + ttlMs) slots = planSessions(nowMs + ttlMs, sched, calendar);
+  return { slots, validUntil: slots[0].startsAt - lead };
+}
+
 // ─── Aviso de compra (de/es/en/fr) ───────────────────────────────────────────────────────────────
 
 export type RecurringLang = "de" | "es" | "en" | "fr";

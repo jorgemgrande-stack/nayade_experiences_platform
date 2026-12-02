@@ -197,3 +197,38 @@ describe("planSessions · bono de 4 sesiones según el calendario publicado", ()
     ]);
   });
 });
+
+// ─── Margen del checkout: lo visto al abrir el pago es lo concedido al pagar ───────────────────────────────────────────────
+
+import { CHECKOUT_PLAN_TTL_MS, planForCheckout } from "../shared/recurringSessions";
+
+describe("planForCheckout · la selección enseñada sigue válida cuando llega el pago (sesión de Stripe de 31 min)", () => {
+  const LUNES_0730 = utc("2026-12-07T06:30:00Z"); // lunes 07/12 07:30 Europe/Madrid
+  it("el caso de Dirección: checkout abierto 70 min antes (quedan más de 60) pero el pago llega pasado el límite → se enseña y se concede desde la siguiente fecha, idéntico antes y después", () => {
+    const abierto = LUNES_0730 - 70 * 60_000;
+    const p = planForCheckout(abierto, MI, CAL);
+    expect(dias(p.slots)).toEqual(["2026-12-14", "2026-12-21", "2027-01-11", "2027-01-18"]);
+    expect(p.validUntil).toBeGreaterThanOrEqual(abierto + CHECKOUT_PLAN_TTL_MS);
+    // El pago llega 15 min después (ya a menos de 60 min de la sesión del 07/12): la selección fijada sigue siendo válida
+    expect(p.validUntil).toBeGreaterThan(abierto + 15 * 60_000);
+    expect(p.slots[0].startsAt).toBeGreaterThan(abierto + 15 * 60_000);
+  });
+  it("si el límite de antelación cae dentro del margen del checkout, se parte ya de la siguiente fecha", () => {
+    // Abierto 80 min antes: T−60 queda a 20 min, dentro de los 31 min de la sesión de pago → se enseña desde el 14/12
+    const p = planForCheckout(LUNES_0730 - 80 * 60_000, MI, CAL);
+    expect(dias(p.slots)).toEqual(["2026-12-14", "2026-12-21", "2027-01-11", "2027-01-18"]);
+    expect(p.validUntil).toBeGreaterThanOrEqual(LUNES_0730 - 80 * 60_000 + CHECKOUT_PLAN_TTL_MS);
+  });
+  it("abierto con holgura (2 h antes): incluye la sesión del día y la selección vale más de 31 min", () => {
+    const p = planForCheckout(LUNES_0730 - 120 * 60_000, MI, CAL);
+    expect(dias(p.slots)[0]).toBe("2026-12-07");
+    expect(p.validUntil - (LUNES_0730 - 120 * 60_000)).toBe(60 * 60_000);
+  });
+  it("abierto después de la sesión: la siguiente fecha; con la pausa, el 11/01 tras el 21/12", () => {
+    expect(dias(planForCheckout(utc("2026-12-21T09:00:00Z"), MI, CAL).slots)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
+  });
+  it("sin calendario aplica la misma regla sobre la regla semanal", () => {
+    const p = planForCheckout(LUNES_0730 - 80 * 60_000, MI, []);
+    expect(dias(p.slots)[0]).toBe("2026-12-14");
+  });
+});

@@ -211,6 +211,28 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     // Vista previa pública: mismo cálculo que la concesión
     const prev = await db.previewSessions(24, 12, utc("2026-12-16T10:00:00Z"));
     expect(prev?.slots.map((x) => x.startsOn)).toEqual(e.sessions.map((x) => x.startsOn));
+    // Margen del checkout (caso de Dirección): se abre el pago 70 min antes de la sesión del 21/12 y se paga pasado el límite de
+    // 60 min → las fechas fijadas al abrir son las concedidas (idénticas a las vistas); el cálculo «en vivo» ya no se usa
+    const lunes2112 = monday("2026-12-21");
+    await line({ id: 21, order: "ORD-MARGEN", email: "margen@sintetico.invalid" });
+    const fijadas = await db.snapshotRecurringPlans("ORD-MARGEN", [], lunes2112 - 70 * 60_000);
+    expect(fijadas).toBe(1);
+    const prevAlAbrir = await db.previewSessions(24, 12, lunes2112 - 70 * 60_000);
+    const r2 = await db.grantRecurringFromOrder("ORD-MARGEN", lunes2112 - 50 * 60_000); // paga 50 min antes (pasado el límite)
+    expect(r2).toMatchObject({ status: "granted", created: 1 });
+    const e2 = (await db.listEntitlements()).find((x) => x.reservationId === 21)!;
+    expect(e2.sessions.map((x) => x.startsOn)).toEqual(prevAlAbrir!.slots.map((x) => x.startsOn));
+    expect(e2.sessions.map((x) => x.startsOn)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
+    // Si el cliente envía la primera fecha que vio y ya no coincide (la selección caducó), el pago se rechaza y hay que confirmar la nueva
+    await line({ id: 22, order: "ORD-VISTO", email: "visto@sintetico.invalid" });
+    await expect(db.snapshotRecurringPlans("ORD-VISTO", [{ productId: 24, variantId: 12, firstStartsAt: monday("2026-12-07") }], utc("2026-12-16T10:00:00Z"))).rejects.toBeInstanceOf(db.RecurringPlanChanged);
+    expect(await db.snapshotRecurringPlans("ORD-VISTO", [{ productId: 24, variantId: 12, firstStartsAt: monday("2026-12-21") }], utc("2026-12-16T10:00:00Z"))).toBe(1);
+    // Una selección fijada cuya primera sesión ya empezó no se concede tal cual: se recalcula al pagar
+    await line({ id: 23, order: "ORD-TARDE", email: "tarde@sintetico.invalid" });
+    await db.snapshotRecurringPlans("ORD-TARDE", [], utc("2026-12-16T10:00:00Z")); // fijado: 21/12, 11/01, 18/01, 25/01
+    await db.grantRecurringFromOrder("ORD-TARDE", monday("2026-12-21") + 60 * 60_000); // el pago llega cuando la del 21/12 ya empezó
+    const e3 = (await db.listEntitlements()).find((x) => x.reservationId === 23)!;
+    expect(e3.sessions.map((x) => x.startsOn)[0]).toBe("2027-01-11");
     await admin.query("DROP TABLE product_editions");
     expect(await db.previewSessions(24, 12, NOW)).not.toBeNull(); // sin la tabla: regla semanal, no lanza
   });
