@@ -3,6 +3,7 @@
  * Sin la migración, las lecturas devuelven «vacío» y las escrituras lanzan `PaymentsSchemaMissing`, que el router
  * traduce a un aviso claro.
  */
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db";
 import type { PaymentAccountStatus, PaymentMode } from "../../shared/paymentAccounts";
@@ -87,6 +88,11 @@ export interface PaymentStore {
   /** Vuelve a «pending» una sesión marcada «paid» cuyo efecto no llegó a aplicarse (para que el reintento de Stripe actúe). */
   revertCheckoutPaid(sessionId: string): Promise<void>;
   setCheckoutStatus(sessionId: string, status: "expired" | "failed"): Promise<void>;
+  /**
+   * Ejecuta `fn` con un cerrojo COMPARTIDO entre procesos para esa clave (relectura en Stripe + escritura del estado de la
+   * cuenta). Opcional: el almacén en memoria de las pruebas no lo necesita; el de MySQL lo implementa con GET_LOCK.
+   */
+  withAccountLock?<T>(key: string, fn: () => Promise<T>): Promise<T>;
 }
 
 type Row = Record<string, any>;
@@ -148,9 +154,13 @@ const isDuplicate = (e: unknown) => {
   return (x?.code ?? x?.cause?.code) === "ER_DUP_ENTRY" || (x?.errno ?? x?.cause?.errno) === 1062;
 };
 
-export function mysqlPaymentStore(): PaymentStore {
+/** Segundos de espera máxima por el cerrojo de una cuenta (una relectura en Stripe dura ~1 s). */
+const ACCOUNT_LOCK_WAIT_SECONDS = 15;
+
+/** @param dbProvider base de la empresa (por defecto la del contexto actual); las pruebas MySQL inyectan la suya. */
+export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<typeof getDb>>> = getDb): PaymentStore {
   async function exec() {
-    const d = await getDb();
+    const d = await dbProvider();
     if (!d) throw new Error("Base de datos no disponible");
     return d;
   }
@@ -282,6 +292,23 @@ export function mysqlPaymentStore(): PaymentStore {
     },
     async setCheckoutStatus(sessionId, status) {
       await run(sql`UPDATE payment_checkouts SET status=${status} WHERE session_id=${sessionId} AND status='pending'`);
+    },
+    async withAccountLock(key, fn) {
+      // Cerrojo con nombre de MySQL (GET_LOCK): lo ve cualquier proceso que use la misma base, así que serializa relectura +
+      // escritura también entre instancias. Vive en la conexión que lo pide, por eso se toma dentro de una transacción
+      // (una sola conexión dedicada mientras dura `fn`); las escrituras de `fn` van por sus propias conexiones, sin filas
+      // bloqueadas (a diferencia de SELECT … FOR UPDATE, que haría esperar a esas escrituras). Nombre ≤ 64 caracteres.
+      const name = `pc:${createHash("sha1").update(key).digest("hex")}`;
+      const db = await exec();
+      return db.transaction(async (tx) => {
+        const [r] = (await tx.execute(sql`SELECT GET_LOCK(${name}, ${ACCOUNT_LOCK_WAIT_SECONDS}) AS got`)) as unknown as [Row[]];
+        if (Number(r?.[0]?.got) !== 1) throw new Error("No se pudo obtener el cerrojo de la cuenta de cobros");
+        try {
+          return await fn();
+        } finally {
+          await tx.execute(sql`SELECT RELEASE_LOCK(${name})`).catch(() => undefined);
+        }
+      });
     },
   };
 }

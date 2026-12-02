@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { StripeAccountFacts } from "../../shared/paymentAccounts";
 import type { ConnectConfig } from "./config";
 import { connectAccount, handleConnectEvent, refreshAccount, setOnlineEnabled, type ConnectEvent, type PaymentsDeps } from "./service";
+import type { PaymentStore } from "./store";
 import { FakeConnectGateway, FakeQuotes, FakeShop, MemoryAccountIndex, MemoryPaymentStore } from "./testing";
 
 const CONFIG: ConnectConfig = { mode: "test", apiKey: "rk_test_" + "b".repeat(24), webhookSecret: "whsec_" + "a".repeat(32) };
@@ -149,6 +150,50 @@ describe("account.updated fuera de orden no pisa un estado más reciente", () =>
     expect(a.status).toBe("verificada");
     expect(a.chargesEnabled).toBe(true);
     expect(a.lastEventId).toBe("evt_c2");
+  });
+
+  it("«Comprobar estado» (refreshAccount) y un account.updated simultáneos pasan por la misma cola", async () => {
+    const s = await setup();
+    const pending: Array<(f: StripeAccountFacts) => void> = [];
+    s.gateway.retrieveAccount = () => new Promise<StripeAccountFacts>((resolve) => pending.push(resolve));
+    const manual = refreshAccount(s.d, "indira");
+    const webhook = handleConnectEvent(s.d, updated("evt_r1", NEW_CREATED, VERIFIED));
+    await tick();
+    expect(pending).toHaveLength(1);
+    pending[0](RESTRICTED);
+    expect((await manual)?.status).toBe("restringida");
+    await tick();
+    expect(pending).toHaveLength(2);
+    pending[1](VERIFIED);
+    expect(await webhook).toBe("applied");
+    expect((await s.store.getAccount("test"))?.status).toBe("verificada");
+  });
+
+  it("si el almacén ofrece un cerrojo compartido, relectura y escritura van dentro de él (también en la baja de autorización)", async () => {
+    const s = await setup();
+    const trace: string[] = [];
+    (s.store as MemoryPaymentStore & { withAccountLock: PaymentStore["withAccountLock"] }).withAccountLock = async (key, fn) => {
+      trace.push(`lock:${key}`);
+      try {
+        return await fn();
+      } finally {
+        trace.push("unlock");
+      }
+    };
+    s.gateway.retrieveAccount = async () => {
+      trace.push("retrieve");
+      return VERIFIED;
+    };
+    const updateAccount = s.store.updateAccount.bind(s.store);
+    s.store.updateAccount = async (mode, u) => {
+      trace.push(`write:${u.status}`);
+      return updateAccount(mode, u);
+    };
+    expect(await handleConnectEvent(s.d, updated("evt_l1", NEW_CREATED, VERIFIED))).toBe("applied");
+    expect(trace).toEqual([`lock:quantum:test:${ACCT}`, "retrieve", "write:verificada", "unlock"]);
+    trace.length = 0;
+    expect(await handleConnectEvent(s.d, { ...updated("evt_l2", NEW_CREATED + 1, VERIFIED), type: "account.application.deauthorized" })).toBe("applied");
+    expect(trace).toEqual([`lock:quantum:test:${ACCT}`, "write:restringida", "unlock"]);
   });
 
   it("la cola serializa aunque la relectura anterior falle (un fallo no bloquea las siguientes)", async () => {
