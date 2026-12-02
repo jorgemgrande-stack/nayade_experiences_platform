@@ -306,20 +306,35 @@ export async function handleConnectEvent(d: PaymentsDeps, ev: ConnectEvent): Pro
 }
 
 /**
- * Hechos de la cuenta al recibir `account.updated`. Stripe reintenta las entregas fallidas y puede entregarlas FUERA DE
- * ORDEN (24/11/2026: un evento del 23/11 14:41, cuenta aún sin verificar, llegó después de otro del 23/11 23:19 con la
- * cuenta habilitada y la dejó «restringida» en el Core). El almacén no guarda la marca de origen (`created`) del último
- * evento aplicado, así que, en lugar de fiarse de la foto del evento, se relee el estado REAL de la cuenta en Stripe y se
- * aplica ese. La foto del evento queda solo de respaldo cuando la relectura falla (como antes).
+ * Relectura + escritura del estado de una cuenta, en serie por cuenta (cola de promesas en memoria, dentro del proceso).
+ * Dos `account.updated` casi simultáneos lanzan dos relecturas en Stripe y la primera puede resolver DESPUÉS de la segunda:
+ * sin la cola, el resultado más antiguo pisaría al más reciente. Encadenar relectura y escritura por cuenta garantiza que
+ * cada relectura empieza después de la escritura anterior, así que la última que se guarda es siempre la más reciente.
+ * Se eligió esta guarda frente a un compare-and-set por `updated_at` porque no toca el almacén (sin migración ni cambios
+ * de SQL) y cubre también el empate de milisegundo; su límite es que serializa dentro de UN proceso (una instancia).
  */
-async function currentAccountFacts(d: PaymentsDeps, ev: ConnectEvent): Promise<StripeAccountFacts> {
-  const fromEvent = factsFromEventAccount(ev.data.object);
-  if (!ev.account) return fromEvent;
-  try {
-    return await d.gateway.retrieveAccount(ev.account);
-  } catch {
-    return fromEvent;
-  }
+const accountWriteQueues = new Map<string, Promise<unknown>>();
+function serializedByAccount<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const previous = accountWriteQueues.get(key) ?? Promise.resolve();
+  const run = previous.then(fn, fn);
+  const settled = run.then(() => undefined, () => undefined);
+  accountWriteQueues.set(key, settled);
+  void settled.then(() => {
+    if (accountWriteQueues.get(key) === settled) accountWriteQueues.delete(key);
+  });
+  return run;
+}
+
+/**
+ * `account.updated`: Stripe reintenta las entregas fallidas y puede entregarlas FUERA DE ORDEN (24/11/2026: un evento del
+ * 23/11 14:41, cuenta aún sin verificar, llegó después de otro del 23/11 23:19 con la cuenta habilitada y la dejó
+ * «restringida» en el Core). El almacén no guarda la marca de origen (`created`) del último evento aplicado, así que, en
+ * lugar de fiarse de la foto del evento, se relee el estado REAL de la cuenta en Stripe y se aplica ese. Si Stripe no
+ * responde, NO se aplica la foto del evento (podría ser antigua): se conserva el último estado conocido y el error se
+ * propaga para que el evento quede «failed» y Stripe lo reintente (mismo camino que un pago que falla al aplicarse).
+ */
+function applyAccountUpdated(d: PaymentsDeps, accountId: string): Promise<PaymentAccountRow | null> {
+  return serializedByAccount(`${d.tenantId}:${d.config.mode}:${accountId}`, async () => applyFacts(d, await d.gateway.retrieveAccount(accountId), "Stripe"));
 }
 
 /** Cierra, sin fallar nunca, las sesiones aún abiertas del presupuesto distintas de la pagada (best effort). */
@@ -343,7 +358,8 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
     return "applied";
   }
   if (ev.type === "account.updated") {
-    await applyFacts(d, await currentAccountFacts(d, ev), "Stripe");
+    // ev.account ya se contrastó con la cuenta vinculada en handleConnectEvent
+    await applyAccountUpdated(d, ev.account!);
     return "applied";
   }
   if (ev.type === "charge.refunded" || ev.type === "charge.dispute.created" || ev.type === "charge.dispute.closed") return applyPostPayment(d, ev);

@@ -26,6 +26,9 @@ const updated = (id: string, created: number, facts: StripeAccountFacts): Connec
 });
 
 // Origen real del caso: 23/11 14:41 (cuenta sin verificar) y 23/11 23:19 (cuenta habilitada)
+/** Deja correr todo lo que ya puede avanzar (microtareas) sin resolver las promesas controladas. */
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
 const OLD_CREATED = Math.floor(Date.parse("2026-11-23T14:41:00Z") / 1000);
 const NEW_CREATED = Math.floor(Date.parse("2026-11-23T23:19:00Z") / 1000);
 
@@ -87,16 +90,79 @@ describe("account.updated fuera de orden no pisa un estado más reciente", () =>
     expect(a.requirementsDue).toEqual(RESTRICTED.requirementsDue);
   });
 
-  it("si la relectura en Stripe falla, se aplica la foto del evento (comportamiento anterior)", async () => {
+  it("evento antiguo con Stripe no disponible: se conserva el último estado conocido y el evento queda reintentable", async () => {
     const s = await setup();
+    s.gateway.accountFacts = VERIFIED;
+    await refreshAccount(s.d, "indira");
+    await setOnlineEnabled(s.d, "test", true, "indira");
+    s.gateway.calls.length = 0;
+
+    const original = s.gateway.retrieveAccount.bind(s.gateway);
     s.gateway.retrieveAccount = async () => {
       s.gateway.calls.push("retrieveAccount");
       throw new Error("Stripe no disponible");
     };
-    expect(await handleConnectEvent(s.d, updated("evt_sin_stripe", NEW_CREATED, VERIFIED))).toBe("applied");
+    const stale = updated("evt_antiguo_sin_stripe", OLD_CREATED, RESTRICTED);
+    // La foto del evento (restringida) NO se aplica: el error se propaga para que el receptor responda 500 y Stripe reintente
+    await expect(handleConnectEvent(s.d, stale)).rejects.toThrow("Stripe no disponible");
+    expect(s.gateway.calls).toEqual(["retrieveAccount"]);
+    let a = (await s.store.getAccount("test"))!;
+    expect(a.status).toBe("verificada");
+    expect(a.chargesEnabled).toBe(true);
+    expect(a.onlineEnabled).toBe(true);
+    expect(a.requirementsDue).toEqual([]);
+    expect(s.store.events.get(stale.id)?.outcome).toBe("failed");
+    expect(a.lastEventId).not.toBe(stale.id);
+
+    // Segunda entrega del MISMO evento con Stripe disponible: se reintenta (no cuenta como repetido) y aplica la realidad
+    s.gateway.retrieveAccount = original;
+    expect(await handleConnectEvent(s.d, stale)).toBe("applied");
+    a = (await s.store.getAccount("test"))!;
+    expect(a.status).toBe("verificada");
+    expect(a.onlineEnabled).toBe(true);
+    expect(s.store.events.get(stale.id)?.outcome).toBe("applied");
+    expect(a.lastEventId).toBe(stale.id);
+  });
+
+  it("dos consultas con resultados en orden inverso: queda la lectura más reciente, sin pisarse", async () => {
+    const s = await setup();
+    // Cada relectura devuelve una promesa controlada desde la prueba: la 1.ª (restringida) resolverá DESPUÉS de la 2.ª
+    const pending: Array<{ resolve: (f: StripeAccountFacts) => void }> = [];
+    s.gateway.retrieveAccount = () => {
+      s.gateway.calls.push("retrieveAccount");
+      return new Promise<StripeAccountFacts>((resolve) => pending.push({ resolve }));
+    };
+    const first = handleConnectEvent(s.d, updated("evt_c1", OLD_CREATED, RESTRICTED));
+    const second = handleConnectEvent(s.d, updated("evt_c2", NEW_CREATED, VERIFIED));
+    await tick();
+    // Con la cola por cuenta solo hay UNA relectura en vuelo: la segunda no empieza hasta que la primera termina de escribir
+    expect(pending).toHaveLength(1);
+    // La «primera» es la que tarda: en Stripe la cuenta pasó de restringida a verificada mientras tanto
+    pending[0].resolve(RESTRICTED);
+    expect(await first).toBe("applied");
+    expect((await s.store.getAccount("test"))?.status).toBe("restringida");
+    await tick();
+    expect(pending).toHaveLength(2);
+    pending[1].resolve(VERIFIED);
+    expect(await second).toBe("applied");
     const a = (await s.store.getAccount("test"))!;
     expect(a.status).toBe("verificada");
     expect(a.chargesEnabled).toBe(true);
-    expect(s.gateway.calls).toContain("retrieveAccount");
+    expect(a.lastEventId).toBe("evt_c2");
+  });
+
+  it("la cola serializa aunque la relectura anterior falle (un fallo no bloquea las siguientes)", async () => {
+    const s = await setup();
+    let n = 0;
+    s.gateway.retrieveAccount = async () => {
+      s.gateway.calls.push("retrieveAccount");
+      if (++n === 1) throw new Error("Stripe no disponible");
+      return VERIFIED;
+    };
+    const first = handleConnectEvent(s.d, updated("evt_f1", OLD_CREATED, RESTRICTED));
+    const second = handleConnectEvent(s.d, updated("evt_f2", NEW_CREATED, VERIFIED));
+    await expect(first).rejects.toThrow("Stripe no disponible");
+    expect(await second).toBe("applied");
+    expect((await s.store.getAccount("test"))?.status).toBe("verificada");
   });
 });
