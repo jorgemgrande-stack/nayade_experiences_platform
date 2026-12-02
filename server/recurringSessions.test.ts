@@ -129,3 +129,145 @@ describe("IVA provisional del 21 % sobre el PVP de Morning Impulse (49 € con I
     expect([a.subtotal, a.taxAmount, a.total]).toEqual([40.5, 8.5, 49]);
   });
 });
+
+// ─── Bono según el calendario publicado (MORNING IMPULSE: 4 lunes con sesión, pausa 23/12–07/01) ────────────────────────
+
+import { planSessions, sessionsFromCalendar, type CalendarDate } from "../shared/recurringSessions";
+import { localToUtcMs } from "../shared/editions";
+
+/** Calendario de lunes 07:30 Europe/Madrid del 07/12/2026 al 20/12/2027 sin los lunes de la pausa (28/12/2026, 04/01/2027, 27/12/2027). */
+function calendarioLunes(): CalendarDate[] {
+  const out: CalendarDate[] = [];
+  for (let t = Date.UTC(2026, 11, 7); t <= Date.UTC(2027, 11, 31); t += 7 * 86_400_000) {
+    const d = new Date(t);
+    const ds = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    const m = d.getUTCMonth() + 1, day = d.getUTCDate();
+    if ((m === 12 && day >= 23) || (m === 1 && day <= 7)) continue;
+    const startsAt = localToUtcMs(`${ds}T07:30`, MI.timezone) as number;
+    out.push({ startsAt, endsAt: startsAt + 30 * 60_000 });
+  }
+  return out;
+}
+const CAL = calendarioLunes();
+const dias = (s: { startsOn: string }[]) => s.map((x) => x.startsOn);
+
+describe("planSessions · bono de 4 sesiones según el calendario publicado", () => {
+  it("semanas normales: compra un miércoles → los 4 lunes siguientes del calendario a las 07:30 locales", () => {
+    const s = planSessions(utc("2026-12-02T12:00:00Z"), MI, CAL);
+    expect(dias(s)).toEqual(["2026-12-07", "2026-12-14", "2026-12-21", "2027-01-11"]);
+    expect(s.every((x) => local(x.startsAt).endsWith("T07:30") && x.endsAt - x.startsAt === 30 * 60_000)).toBe(true);
+    expect(s.map((x) => x.n)).toEqual([1, 2, 3, 4]);
+  });
+  it("cruce de la pausa: compra el 16/12 → 21/12 y después salta al 11/01 (no hay sesión el 28/12 ni el 04/01)", () => {
+    expect(dias(planSessions(utc("2026-12-16T10:00:00Z"), MI, CAL))).toEqual(["2026-12-21", "2027-01-11", "2027-01-18", "2027-01-25"]);
+  });
+  it("compra en plena pausa (30/12): la primera sesión es el primer lunes publicado después, 11/01", () => {
+    expect(dias(planSessions(utc("2026-12-30T10:00:00Z"), MI, CAL))).toEqual(["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
+  });
+  it("compra después de la sesión del lunes (lunes 09:00 locales): ese lunes ya no cuenta", () => {
+    expect(dias(planSessions(utc("2026-12-07T08:00:00Z"), MI, CAL))).toEqual(["2026-12-14", "2026-12-21", "2027-01-11", "2027-01-18"]);
+  });
+  it("compra el lunes con menos de 60 min de antelación (06:45 locales) también salta ese lunes; con más antelación (06:00) entra", () => {
+    expect(dias(planSessions(utc("2026-12-07T05:45:00Z"), MI, CAL))[0]).toBe("2026-12-14");
+    expect(dias(planSessions(utc("2026-12-07T05:00:00Z"), MI, CAL))[0]).toBe("2026-12-07");
+  });
+  it("sin calendario (producto sin convocatorias abiertas): regla semanal de siempre", () => {
+    expect(planSessions(utc("2026-12-02T12:00:00Z"), MI, [])).toEqual(upcomingSessions(utc("2026-12-02T12:00:00Z"), MI));
+    expect(planSessions(utc("2026-12-02T12:00:00Z"), MI, null)).toEqual(upcomingSessions(utc("2026-12-02T12:00:00Z"), MI));
+    expect(sessionsFromCalendar(utc("2026-12-02T12:00:00Z"), MI, [])).toBeNull();
+  });
+  it("calendario agotado: las fechas que quedan y, después de la última, la regla semanal", () => {
+    const s = planSessions(utc("2027-12-15T12:00:00Z"), MI, CAL);
+    expect(dias(s)).toEqual(["2027-12-20", "2027-12-27", "2028-01-03", "2028-01-10"]);
+  });
+  it("el calendario se ordena y deduplica, y respeta la hora de fin publicada", () => {
+    const dup = [CAL[1], CAL[0], CAL[0], { startsAt: CAL[2].startsAt, endsAt: CAL[2].startsAt + 45 * 60_000 }];
+    const s = sessionsFromCalendar(utc("2026-12-02T12:00:00Z"), MI, dup)!;
+    expect(dias(s).slice(0, 3)).toEqual(["2026-12-07", "2026-12-14", "2026-12-21"]);
+    expect(s[2].endsAt - s[2].startsAt).toBe(45 * 60_000);
+  });
+  it("el aviso tras el pago lista exactamente esas fechas (mismo cálculo antes y después de pagar)", () => {
+    const s = planSessions(utc("2026-12-16T10:00:00Z"), MI, CAL);
+    const n = buildRecurringNotice({ lang: "es", productName: "MORNING IMPULSE", slots: s, timezone: MI.timezone, seats: 1, zoomUrl: null });
+    expect(n.paragraphs.filter((p) => /^\d\. /.test(p))).toEqual([
+      "1. lunes, 21 de diciembre de 2026, 07:30 (Europe/Madrid)",
+      "2. lunes, 11 de enero de 2027, 07:30 (Europe/Madrid)",
+      "3. lunes, 18 de enero de 2027, 07:30 (Europe/Madrid)",
+      "4. lunes, 25 de enero de 2027, 07:30 (Europe/Madrid)",
+    ]);
+  });
+});
+
+// ─── Margen del checkout: lo visto al abrir el pago es lo concedido al pagar ───────────────────────────────────────────────
+
+import { CHECKOUT_PLAN_TTL_MS, planForCheckout } from "../shared/recurringSessions";
+
+describe("planForCheckout · la selección enseñada sigue válida cuando llega el pago (sesión de Stripe de 31 min)", () => {
+  const LUNES_0730 = utc("2026-12-07T06:30:00Z"); // lunes 07/12 07:30 Europe/Madrid
+  it("el caso de Dirección: checkout abierto 70 min antes (quedan más de 60) pero el pago llega pasado el límite → se enseña y se concede desde la siguiente fecha, idéntico antes y después", () => {
+    const abierto = LUNES_0730 - 70 * 60_000;
+    const p = planForCheckout(abierto, MI, CAL);
+    expect(dias(p.slots)).toEqual(["2026-12-14", "2026-12-21", "2027-01-11", "2027-01-18"]);
+    expect(p.validUntil).toBeGreaterThanOrEqual(abierto + CHECKOUT_PLAN_TTL_MS);
+    // El pago llega 15 min después (ya a menos de 60 min de la sesión del 07/12): la selección fijada sigue siendo válida
+    expect(p.validUntil).toBeGreaterThan(abierto + 15 * 60_000);
+    expect(p.slots[0].startsAt).toBeGreaterThan(abierto + 15 * 60_000);
+  });
+  it("si el límite de antelación cae dentro del margen del checkout, se parte ya de la siguiente fecha", () => {
+    // Abierto 80 min antes: T−60 queda a 20 min, dentro de los 31 min de la sesión de pago → se enseña desde el 14/12
+    const p = planForCheckout(LUNES_0730 - 80 * 60_000, MI, CAL);
+    expect(dias(p.slots)).toEqual(["2026-12-14", "2026-12-21", "2027-01-11", "2027-01-18"]);
+    expect(p.validUntil).toBeGreaterThanOrEqual(LUNES_0730 - 80 * 60_000 + CHECKOUT_PLAN_TTL_MS);
+  });
+  it("abierto con holgura (2 h antes): incluye la sesión del día y la selección vale más de 31 min", () => {
+    const p = planForCheckout(LUNES_0730 - 120 * 60_000, MI, CAL);
+    expect(dias(p.slots)[0]).toBe("2026-12-07");
+    expect(p.validUntil - (LUNES_0730 - 120 * 60_000)).toBe(60 * 60_000);
+  });
+  it("abierto después de la sesión: la siguiente fecha; con la pausa, el 11/01 tras el 21/12", () => {
+    expect(dias(planForCheckout(utc("2026-12-21T09:00:00Z"), MI, CAL).slots)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
+  });
+  it("sin calendario aplica la misma regla sobre la regla semanal", () => {
+    const p = planForCheckout(LUNES_0730 - 80 * 60_000, MI, []);
+    expect(dias(p.slots)[0]).toBe("2026-12-14");
+  });
+});
+
+// ─── «Próximas fechas»: las convocatorias de un producto con bono se agrupan en una tarjeta ────────────────────────────────
+
+import { endTimeOf, groupRecurringUpcoming, weekdayName, type PublicRecurringOffer } from "../shared/recurringUpcoming";
+import { siteUiText, fillUiText } from "../shared/siteUiText";
+
+describe("groupRecurringUpcoming · una tarjeta por producto con bono", () => {
+  const offer: PublicRecurringOffer = { productId: 24, variantId: 12, weekday: 1, startTime: "07:30", durationMinutes: 30, sessionsCount: 4, timezone: "Europe/Madrid", active: false };
+  const it_ = (id: number, experienceId: number, startsAt: number) => ({ id, experienceId, startsAt });
+  it("MORNING IMPULSE (3 lunes) + un retiro → 2 entradas: el grupo con la próxima sesión y el total, y el retiro tal cual", () => {
+    const items = [it_(15, 24, 100), it_(7, 28, 150), it_(16, 24, 200), it_(17, 24, 300)];
+    const out = groupRecurringUpcoming(items, [offer]);
+    expect(out.map((x) => x.kind)).toEqual(["group", "edition"]);
+    expect(out[0].kind === "group" && out[0].e.id).toBe(15);
+    expect(out[0].kind === "group" && out[0].total).toBe(3);
+    expect(out[1].e.id).toBe(7);
+  });
+  it("representa al grupo la sesión más próxima aunque llegue desordenada; sin ofertas no agrupa nada", () => {
+    const items = [it_(16, 24, 200), it_(15, 24, 100)];
+    const out = groupRecurringUpcoming(items, [offer]);
+    expect(out).toHaveLength(1);
+    expect(out[0].e.id).toBe(15);
+    expect(groupRecurringUpcoming(items, []).map((x) => x.kind)).toEqual(["edition", "edition"]);
+  });
+  it("hora de fin y nombre del día en cada idioma; textos de la tarjeta sin literales", () => {
+    expect(endTimeOf("07:30", 30)).toBe("08:00");
+    expect(endTimeOf("23:45", 30)).toBe("00:15");
+    expect(weekdayName(1, "es")).toBe("Lunes");
+    expect(weekdayName(1, "de")).toBe("Montag");
+    expect(weekdayName(7, "en")).toBe("Sunday");
+    const es = siteUiText("es"), de = siteUiText("de");
+    expect(fillUiText(es.recurringWeeklyLine, { weekday: weekdayName(1, "es"), start: "07:30", end: "08:00", place: "Online · Zoom" })).toBe("Lunes de 07:30 a 08:00 · Online · Zoom");
+    expect(fillUiText(es.recurringBonoLine, { n: "4", price: "49,00 €" })).toBe("Bono de 4 sesiones · 49,00 € en total, IVA incluido");
+    expect(fillUiText(de.recurringWeeklyLine, { weekday: weekdayName(1, "de"), start: "07:30", end: "08:00", place: "Online · Zoom" })).toBe("Montag von 07:30 bis 08:00 Uhr · Online · Zoom");
+    expect(fillUiText(de.recurringBonoLine, { n: "4", price: "49,00 €" })).toBe("Paket mit 4 Sitzungen · 49,00 € gesamt, inkl. MwSt.");
+    expect(es.recurringSeeDates).toBe("Ver próximas fechas");
+    expect(de.recurringSeeDates).toBe("Nächste Termine ansehen");
+  });
+});

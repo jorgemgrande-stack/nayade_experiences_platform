@@ -21,6 +21,7 @@ import { useBuyerLocale } from "@/hooks/useBuyerLocale";
 import { cartItemDate } from "@shared/publicSite";
 import { fillUiText, siteUiText } from "@shared/siteUiText";
 import { formatEuros, variantUnitPrice } from "@shared/storefront";
+import RecurringSessionDates from "@/components/site/RecurringSessionDates";
 
 /** Importe en formato es-ES («1.234,50 €»). */
 const eur = (n: number) => formatEuros(n) ?? "0,00 €";
@@ -105,6 +106,12 @@ function CartItemRow({ item }: { item: CartItem }) {
             <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
               <Calendar className="w-3 h-3" />
               {date}
+            </div>
+          )}
+          {/* Bono de sesiones recurrentes: las fechas que recibirá al pagar (mismo cálculo que la confirmación) */}
+          {!date && (
+            <div className="mt-1 text-xs text-muted-foreground">
+              <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" />
             </div>
           )}
           {/* Horario seleccionado (time slot) */}

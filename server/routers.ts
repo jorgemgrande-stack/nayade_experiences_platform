@@ -2828,6 +2828,8 @@ export const appRouter = router({
         locale: z.string().max(12).optional(),
         /** Aceptación de condiciones: el servidor la exige solo si la empresa lo ha configurado. */
         consentAccepted: z.boolean().optional(),
+        /** Bonos de sesiones recurrentes: primera fecha que el cliente VIO por producto/variante; si ya no coincide, se rechaza y se pide confirmar la nueva selección. */
+        recurringSeen: z.array(z.object({ productId: z.number().int().positive(), variantId: z.number().int().positive().nullable().optional(), firstStartsAt: z.number() })).max(20).optional(),
         customerName: z.string().min(2),
         customerEmail: z.string().email(),
         customerPhone: z.string().optional(),
@@ -3120,6 +3122,17 @@ export const appRouter = router({
             : `${productNames.length} experiencias — ${companyName()}`;
         // Cuenta Stripe de la empresa: el pedido (reservas pendientes de pago) ya está creado; solo se abre la sesión de pago
         // con el importe calculado aquí. Las reservas pasan a pagadas únicamente con el evento firmado de Stripe.
+        // Bonos de sesiones recurrentes: se fijan ahora las fechas que verá quien paga (válidas más allá de la caducidad de la
+        // sesión de pago); si las que vio el cliente ya no coinciden, el checkout debe enseñar la nueva selección y confirmarla
+        {
+          const rec = await import("./recurringSessionsDb");
+          try {
+            await rec.snapshotRecurringPlans(merchantOrder, input.recurringSeen ?? []);
+          } catch (e) {
+            if (e instanceof rec.RecurringPlanChanged) throw new TRPCError({ code: "BAD_REQUEST", message: (await import("../shared/siteUiText")).siteUiText(input.locale).coRecurringChanged });
+            if (!(e instanceof rec.RecurringNotInstalled)) throw e;
+          }
+        }
         if (input.provider === "stripe") {
           const s = await stripeCheckoutForShopOrder({ merchantOrder, amountCents: finalAmountCents, description: description.slice(0, 125), email: input.customerEmail });
           return { merchantOrder, totalAmountCents, totalAmountEuros: totalAmountCents / 100, itemCount: input.items.length, redsysForm: null as null, stripeUrl: s.url };

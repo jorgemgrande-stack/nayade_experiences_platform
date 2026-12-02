@@ -87,6 +87,82 @@ export function upcomingSessions(paidAtMs: number, sched: RecurringSchedule): Se
   return out;
 }
 
+// ─── Calendario publicado (convocatorias abiertas) ──────────────────────────────────────────────
+
+/** Fecha abierta del calendario publicado del producto (convocatoria `open`), en milisegundos UTC. */
+export interface CalendarDate {
+  startsAt: number;
+  endsAt?: number | null;
+}
+
+/**
+ * Las `sessionsCount` sesiones de quien paga en `paidAtMs` según el CALENDARIO PUBLICADO: las próximas fechas abiertas con
+ * al menos `leadMinutes` de antelación, en orden. Así se respetan las pausas (p. ej. del 23/12 al 07/01: no hay fecha abierta)
+ * y una compra hecha después de empezar la sesión del día salta a la siguiente fecha. Si el calendario tiene menos fechas
+ * futuras que sesiones, se completa con la regla semanal a partir de la última fecha (semanas siguientes a la misma hora local).
+ * Devuelve `null` si el calendario no tiene ninguna fecha válida: entonces se aplica `upcomingSessions`.
+ */
+export function sessionsFromCalendar(paidAtMs: number, sched: RecurringSchedule, calendar: readonly CalendarDate[]): SessionSlot[] | null {
+  const bad = validateSchedule(sched);
+  if (bad.length) throw new Error(`Configuración de sesiones no válida: ${bad.join(", ")}`);
+  const lead = sched.leadMinutes * 60_000;
+  const valid = Array.from(new Set(calendar.map((c) => Number(c.startsAt)).filter((ms) => Number.isFinite(ms) && ms - paidAtMs >= lead))).sort((a, b) => a - b);
+  if (!valid.length) return null;
+  const endOf = new Map<number, number>();
+  for (const c of calendar) if (c.endsAt != null && Number.isFinite(Number(c.endsAt)) && Number(c.endsAt) > Number(c.startsAt)) endOf.set(Number(c.startsAt), Number(c.endsAt));
+  const out: SessionSlot[] = [];
+  for (const startsAt of valid.slice(0, sched.sessionsCount)) {
+    const localStart = utcMsToLocal(startsAt, sched.timezone);
+    out.push({ n: out.length + 1, startsOn: localStart.slice(0, 10), startTime: localStart.slice(11, 16), startsAt, endsAt: endOf.get(startsAt) ?? startsAt + sched.durationMinutes * 60_000 });
+  }
+  // Calendario más corto que el bono: continúa con la regla semanal después de la última fecha publicada
+  let date = out[out.length - 1].startsOn;
+  while (out.length < sched.sessionsCount) {
+    date = addDays(date, 7);
+    const startsAt = localToUtcMs(`${date}T${sched.startTime}`, sched.timezone) as number;
+    out.push({ n: out.length + 1, startsOn: date, startTime: sched.startTime, startsAt, endsAt: startsAt + sched.durationMinutes * 60_000 });
+  }
+  return out;
+}
+
+/**
+ * ÚNICO punto de cálculo de las fechas de un bono: lo usan la ficha, el carrito, el checkout, la concesión al pagar y el aviso
+ * posterior, para que lo mostrado antes de pagar sea exactamente lo confirmado después. Con calendario publicado, sus fechas;
+ * sin él, la regla semanal.
+ */
+export function planSessions(paidAtMs: number, sched: RecurringSchedule, calendar?: readonly CalendarDate[] | null): SessionSlot[] {
+  if (calendar && calendar.length) {
+    const fromCalendar = sessionsFromCalendar(paidAtMs, sched, calendar);
+    if (fromCalendar) return fromCalendar;
+  }
+  return upcomingSessions(paidAtMs, sched);
+}
+
+/**
+ * Margen del checkout: la sesión de pago de Stripe de un pedido de tienda caduca a los 31 minutos. Las fechas que se enseñan
+ * antes de pagar se calculan como si se pagara al final de ese margen, de modo que lo visto al abrir el checkout sigue
+ * siendo válido cuando llega el pago aunque entre medias se cruce el límite de antelación de la primera sesión.
+ */
+export const CHECKOUT_PLAN_TTL_MS = 31 * 60_000;
+
+export interface CheckoutPlan {
+  slots: SessionSlot[];
+  /** Hasta cuándo (ms UTC) la selección sigue siendo válida: inicio de la primera sesión menos la antelación mínima */
+  validUntil: number;
+}
+
+/**
+ * Fechas que verá y recibirá quien abra el checkout en `nowMs`: si la primera sesión quedaría dentro del margen del checkout
+ * (podría cruzarse el límite de antelación antes de pagar), se parte directamente de la siguiente. Resultado: la selección
+ * enseñada es válida al menos hasta `nowMs + CHECKOUT_PLAN_TTL_MS`, cuando ya habrá caducado la sesión de pago.
+ */
+export function planForCheckout(nowMs: number, sched: RecurringSchedule, calendar?: readonly CalendarDate[] | null, ttlMs = CHECKOUT_PLAN_TTL_MS): CheckoutPlan {
+  const lead = sched.leadMinutes * 60_000;
+  let slots = planSessions(nowMs, sched, calendar);
+  if (slots[0].startsAt - lead < nowMs + ttlMs) slots = planSessions(nowMs + ttlMs, sched, calendar);
+  return { slots, validUntil: slots[0].startsAt - lead };
+}
+
 // ─── Aviso de compra (de/es/en/fr) ───────────────────────────────────────────────────────────────
 
 export type RecurringLang = "de" | "es" | "en" | "fr";
