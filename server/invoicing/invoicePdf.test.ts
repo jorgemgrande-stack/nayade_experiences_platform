@@ -14,6 +14,7 @@ import type { ExternalEvent, ExternalSubscription } from "../external/types";
 import { ISSUER } from "../stripe/issuer";
 import { createInvoicingRouter } from "./api";
 import { InvoicingAutomation, invoicePdfBlocks, rectifiedOf, renderInvoicePdf } from "./delivery";
+import { invoiceHtml } from "./document";
 import type { CompanyFiscal } from "./rules";
 import { InvoicingService } from "./service";
 import { MemoryInvoicingStore } from "./store";
@@ -70,6 +71,23 @@ describe("PDF auténtico de las facturas", () => {
     expect(text).not.toContain("referencia interna");
     expect(isPdf(await renderInvoicePdf(rect, ISSUER_PARTY, { original }))).toBe(true);
   });
+
+  it("facturación en modo de pruebas: leyenda «DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL»; en modo real, nada (mismos número e importes)", async () => {
+    const { inv } = await issued();
+    const legend = "DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL";
+    const real = JSON.stringify(invoicePdfBlocks(inv, ISSUER_PARTY)).replace(/[  ]/g, " ");
+    const test = JSON.stringify(invoicePdfBlocks(inv, ISSUER_PARTY, { testMode: true })).replace(/[  ]/g, " ");
+    expect(real).not.toContain("DOCUMENTO DE PRUEBA");
+    expect(test).toContain(legend);
+    expect(test).toContain("no es un documento fiscal real");
+    // Solo se añade la caja de aviso: número, bases, cuotas y total son los mismos
+    for (const s of ["EB-2026-00001", "1.000,00 €", "210,00 €", "1.210,00 €"]) expect(test).toContain(s);
+    expect(JSON.parse(test).filter((b: { kind: string }) => b.kind !== "box" || !JSON.stringify(b).includes(legend))).toEqual(JSON.parse(real));
+    expect(isPdf(await renderInvoicePdf(inv, ISSUER_PARTY, { testMode: true }))).toBe(true);
+    const html = invoiceHtml(inv, ISSUER_PARTY, { testMode: true });
+    expect(html).toContain(legend);
+    expect(invoiceHtml(inv, ISSUER_PARTY)).not.toContain("DOCUMENTO DE PRUEBA");
+  });
 });
 
 describe("GET /invoicing/invoices/:id/pdf", () => {
@@ -82,6 +100,8 @@ describe("GET /invoicing/invoices/:id/pdf", () => {
     const app = express();
     app.use(authenticate([{ id: "crm", sha256: hashToken(TOKEN), scopes: ["billing:read"], actorType: "crm" }]));
     app.use("/cp/v1/invoicing", createInvoicingRouter(svc, ISSUER_PARTY));
+    // La misma facturación montada en modo de pruebas (lo que hace el plano de control con store.mode = "test")
+    app.use("/cp/v1/invoicing-test", createInvoicingRouter(svc, ISSUER_PARTY, undefined, undefined, { mode: "test" }));
     server = http.createServer(app);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/cp/v1/invoicing`;
@@ -98,5 +118,17 @@ describe("GET /invoicing/invoices/:id/pdf", () => {
     expect((await PDFDocument.load(body)).getPageCount()).toBeGreaterThanOrEqual(1);
     const html = await fetch(`${base}/invoices/${id}/document`, { headers: { authorization: `Bearer ${TOKEN}` } });
     expect(html.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await html.text()).not.toContain("DOCUMENTO DE PRUEBA");
+  }, 20_000);
+
+  it("en modo de pruebas el HTML lleva la marca y el PDF sigue siendo un PDF de verdad con el mismo nombre", async () => {
+    const testBase = base.replace("/invoicing", "/invoicing-test");
+    const html = await fetch(`${testBase}/invoices/${id}/document`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(html.status).toBe(200);
+    expect(await html.text()).toContain("DOCUMENTO DE PRUEBA · SIN VALIDEZ FISCAL");
+    const res = await fetch(`${testBase}/invoices/${id}/pdf`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain("factura-EB-2026-00001.pdf");
+    expect(isPdf(new Uint8Array(await res.arrayBuffer()))).toBe(true);
   }, 20_000);
 });

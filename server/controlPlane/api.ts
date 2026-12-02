@@ -3330,7 +3330,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           },
         });
       }
-      router.use("/invoicing", createInvoicingRouter(invoicing, issuer, charges, chargePaymentsRef.svc));
+      // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
+      router.use("/invoicing", createInvoicingRouter(invoicing, issuer, charges, chargePaymentsRef.svc, { mode: (d.invoicing.store as { mode?: "test" | "live" }).mode ?? "test" }));
       // Cobros únicos e infraestructura recurrente de clientes externos (CRM 0041): emiten cargos de esta facturación
       if (charges && d.invoicing.operations) {
         const ops = new ExternalOperationsService({
