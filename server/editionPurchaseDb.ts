@@ -9,8 +9,9 @@
  */
 import { sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "./db";
+import { getDb, getExperienceById } from "./db";
 import { isMissingEditionsSchema } from "./editionsDb";
+import { serviceDateModeOf } from "../shared/storefront";
 import { applyPaymentToInventoryHolds, holdEditionSeatsAndCreateReservation, settleEditionSeats } from "./inventoryHoldsDb";
 import {
   editionLocalDate,
@@ -66,12 +67,19 @@ export async function loadProductEditions(experienceId: number): Promise<SaleEdi
 const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
 
 /**
- * Valida la línea contra la convocatoria. null = el producto no tiene convocatorias (comportamiento de siempre).
+ * Valida la línea contra la convocatoria. null = el producto no tiene convocatorias (comportamiento de siempre) o es una
+ * oferta permanente (`serviceDateMode = 'none'`, 0098), que nunca exige ni acepta convocatoria.
  * Lanza BAD_REQUEST con un texto para la persona si falta elegir fecha, no hay fechas abiertas, la edición es ajena,
  * está cerrada/empezada/completa o no quedan plazas suficientes.
  */
 export async function prepareEditionLine(input: { experienceId: number; editionId?: number; people: number; now?: number; ignoreSeats?: boolean }): Promise<EditionLine | null> {
   const now = input.now ?? Date.now();
+  // Oferta permanente: se vende sin fecha aunque conserve convocatorias históricas (p. ej. canceladas). Esa incoherencia
+  // la señala el aviso de preparación `permanent_offer_has_editions`; aquí no debe bloquear el cobro (RECONNECT, Quantum).
+  if (serviceDateModeOf(await getExperienceById(input.experienceId)) === "none") {
+    if (input.editionId) throw bad("La fecha elegida no corresponde a este producto. Vuelve a elegirla en la ficha.");
+    return null;
+  }
   const editions = await loadProductEditions(input.experienceId);
   const requirement = editionRequirement(editions, now);
   if (requirement === "none") {

@@ -879,6 +879,19 @@ describe("6. aislamiento multiempresa", () => {
     await expect(checkout([line(RETIRO, { people: 1, editionId: 5 })], { customerEmail: "x@example.invalid" })).rejects.toThrow(/no corresponde/);
   });
 
+  it("oferta permanente (RECONNECT, serviceDateMode 'none') con una convocatoria cancelada: el checkout no se bloquea y no retiene plazas", async () => {
+    Q().products[VIDEO].serviceDateMode = "none";
+    Q().editions.push(edition({ id: 5, experience_id: VIDEO, status: "cancelled", starts_at: Date.now() - 60 * DAY, ends_at: Date.now() - 57 * DAY }));
+    const r = await checkout([line(VIDEO, { people: 1, variantId: 201 })]);
+    expect(r.totalAmountCents).toBe(4900);
+    const rows = orderRows(r.merchantOrder);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ bookingDate: "", inventory_kind: null, hold_status: null });
+    expect(Q().editions.find((e: any) => e.id === 5).reserved).toBe(0);
+    // Con convocatoria elegida se rechaza: la oferta permanente no acepta fecha
+    await expect(checkout([line(VIDEO, { people: 1, variantId: 201, editionId: 5 })], { customerEmail: "x@example.invalid" })).rejects.toThrow(/no corresponde/);
+  });
+
   it("los consentimientos y las huellas no cruzan empresas: el mismo carrito del mismo comprador en dos empresas son dos pedidos independientes", async () => {
     Q().settings = [{ key: CHECKOUT_SETTINGS.consentRequired, value: "true" }];
     const O = H.T.get("otra");
