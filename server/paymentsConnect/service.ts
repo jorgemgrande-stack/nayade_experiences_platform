@@ -305,6 +305,23 @@ export async function handleConnectEvent(d: PaymentsDeps, ev: ConnectEvent): Pro
   }
 }
 
+/**
+ * Hechos de la cuenta al recibir `account.updated`. Stripe reintenta las entregas fallidas y puede entregarlas FUERA DE
+ * ORDEN (24/11/2026: un evento del 23/11 14:41, cuenta aún sin verificar, llegó después de otro del 23/11 23:19 con la
+ * cuenta habilitada y la dejó «restringida» en el Core). El almacén no guarda la marca de origen (`created`) del último
+ * evento aplicado, así que, en lugar de fiarse de la foto del evento, se relee el estado REAL de la cuenta en Stripe y se
+ * aplica ese. La foto del evento queda solo de respaldo cuando la relectura falla (como antes).
+ */
+async function currentAccountFacts(d: PaymentsDeps, ev: ConnectEvent): Promise<StripeAccountFacts> {
+  const fromEvent = factsFromEventAccount(ev.data.object);
+  if (!ev.account) return fromEvent;
+  try {
+    return await d.gateway.retrieveAccount(ev.account);
+  } catch {
+    return fromEvent;
+  }
+}
+
 /** Cierra, sin fallar nunca, las sesiones aún abiertas del presupuesto distintas de la pagada (best effort). */
 async function closeOtherQuoteSessions(d: PaymentsDeps, accountId: string, quoteId: number, paidSessionId: string): Promise<void> {
   try {
@@ -326,7 +343,7 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
     return "applied";
   }
   if (ev.type === "account.updated") {
-    await applyFacts(d, factsFromEventAccount(o), "Stripe");
+    await applyFacts(d, await currentAccountFacts(d, ev), "Stripe");
     return "applied";
   }
   if (ev.type === "charge.refunded" || ev.type === "charge.dispute.created" || ev.type === "charge.dispute.closed") return applyPostPayment(d, ev);

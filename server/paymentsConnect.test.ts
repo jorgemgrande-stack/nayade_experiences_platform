@@ -199,6 +199,8 @@ describe("eventos firmados de Stripe", () => {
   });
   it("account.updated actualiza el estado; la sesión expirada se marca", async () => {
     const s = await withSession();
+    // account.updated relee la cuenta en Stripe (los reintentos llegan fuera de orden): lo que manda es el estado real
+    s.gateway.accountFacts = facts({ chargesEnabled: false, payoutsEnabled: false, requirementsDue: ["x"], disabledReason: "requirements.past_due" });
     const upd: ConnectEvent = { id: "evt_a", type: "account.updated", livemode: false, account: ACCT, data: { object: { id: ACCT, charges_enabled: false, payouts_enabled: false, details_submitted: true, requirements: { currently_due: ["x"], disabled_reason: "requirements.past_due" } } } };
     expect(await handleConnectEvent(s.d, upd)).toBe("applied");
     expect((await s.store.getAccount("test"))?.status).toBe("restringida");
