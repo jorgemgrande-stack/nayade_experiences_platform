@@ -29,6 +29,8 @@ vi.mock("./db", async (importOriginal) => {
 });
 
 // Idempotencia del checkout (consultas SQL del pedido): fuera de este test
+// Venta de prueba por producto: aquí no hay ninguno marcado (su bloqueo se prueba en testSale.test.ts)
+vi.mock("./testSaleDb", () => ({ assertNotTestSale: async () => undefined, testSaleProductIds: async () => [] }));
 vi.mock("./shopOrdersDb", async (importOriginal) => ({
   ...(await importOriginal<any>()),
   recordCheckoutDetails: async () => {},
