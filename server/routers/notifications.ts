@@ -134,6 +134,8 @@ async function sourceLeads(userId: number): Promise<FeedSection> {
     .from(leads)
     .where(and(
       eq(leads.opportunityStatus, "nueva"),
+      // Las solicitudes marcadas como prueba (modo de pruebas del CRM) no son avisos
+      eq(leads.isTest, false),
       or(
         isNull(leads.lastContactAt),
         sql`UNIX_TIMESTAMP(${leads.lastContactAt}) * 1000 < ${staleThresholdMs}`,
