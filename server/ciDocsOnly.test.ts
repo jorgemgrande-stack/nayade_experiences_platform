@@ -95,8 +95,9 @@ describe("detección de PR solo de documentación", () => {
     // Nombres de los checks obligatorios intactos
     expect(ci).toContain("name: Suites del Core multiempresa (bloqueante)");
     expect(ci).toContain("name: Secretos y ficheros sensibles (bloqueante)");
-    // El job de las suites no tiene condición propia (siempre existe, nunca queda pendiente): solo se omiten PASOS
-    expect(suites.split("\n").slice(0, 4).join("\n")).not.toMatch(/\n    if:/);
+    // La única condición del job es el interruptor del despliegue rápido (omitido del todo, nunca «verde» sin ejecutar):
+    // la publicación exige entonces la validación previa en su lugar (server/ciDespliegueRapido.test.ts)
+    expect(suites.slice(0, suites.indexOf("    steps:")).split("\n").filter((l) => /^    if:/.test(l))).toEqual(["    if: vars.ES_VALIDACION != 'rapida'"]);
     // La detección falla hacia el CI completo
     expect(suites).toMatch(/id: docs\n\s+if: github\.event_name == 'pull_request' && steps\.arbol\.outputs\.probado != 'true'\n\s+continue-on-error: true/);
     // Cada paso pesado se omite solo si docs_only == 'true' (se compara con != 'true': vacío o false ejecutan todo)

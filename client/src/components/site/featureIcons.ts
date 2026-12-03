@@ -1,4 +1,4 @@
-/** Iconos de las ventajas o servicios (módulo «Ventajas o servicios»): la lista cerrada de shared/studio/modules.ts. */
+/** Iconos de las ventajas o servicios (módulo «Ventajas o servicios»): la lista cerrada de shared/studio/modules.ts. Un icono desconocido no rompe la página. */
 import {
   Award, Calendar, Check, Clock, Heart, Leaf, MapPin, Phone, Shield, Smile, Sparkles, Star, Truck, Users, Wallet, Zap, type LucideIcon,
 } from "lucide-react";

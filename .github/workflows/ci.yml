@@ -26,6 +26,8 @@ concurrency:
 jobs:
   quality:
     name: Calidad (informativo)
+    # Con la validación rápida, lo informativo no retrasa a Railway (la suite completa va en segundo plano)
+    if: vars.ES_VALIDACION != 'rapida'
     permissions:
       contents: read
       statuses: read
@@ -214,6 +216,7 @@ jobs:
   # facturación, copias verificadas, aplicación real en multiempresa).
   core-suites:
     name: Suites del Core multiempresa (bloqueante)
+    if: vars.ES_VALIDACION != 'rapida'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -334,6 +337,121 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: gh api "repos/${GITHUB_REPOSITORY}/statuses/${PR_HEAD}" -f state=success -f context=elephant-source/arbol-probado -f description="$(git rev-parse HEAD^{tree})" > /dev/null
 
+  # Validación previa del despliegue rápido (docs/elephant-source/DESPLIEGUE_RAPIDO.md): solo con ES_VALIDACION = rapida.
+  # Compila, comprueba tipos y ejecuta las suites obligatorias y las pruebas del comportamiento afectado. Si el impacto
+  # no se puede acotar (migraciones, dependencias, arranque, flujos…), ejecuta además TODAS las pruebas con MySQL.
+  validacion:
+    name: Validación previa (bloqueante)
+    if: vars.ES_VALIDACION == 'rapida'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only
+          MYSQL_DATABASE: registry_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+      REGISTRY_TEST_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/registry_test
+      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      # Fusión cuyo árbol EXACTO ya validó su PR: no se repite (un árbol distinto, p. ej. otra fusión entremedias, se valida)
+      - name: Árbol ya validado en el PR
+        id: arbol
+        if: github.event_name == 'push'
+        run: |
+          C=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}")
+          TREE=$(printf '%s' "${C}" | jq -r .commit.tree.sha)
+          PR_HEAD=$(printf '%s' "${C}" | jq -r '.parents[1].sha // empty')
+          # Fusión comprimida (un solo padre): la cabeza es la del PR que dio este commit
+          if [ -z "${PR_HEAD}" ]; then PR_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '[.[] | select(.merge_commit_sha == "'"${GITHUB_SHA}"'") | .head.sha] | first // ""'); fi
+          if [ -n "${PR_HEAD}" ] && gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/statuses" --jq '.[] | select(.context == "elephant-source/validacion-previa" and .state == "success") | .description' | grep -Fxq "${TREE}"; then
+            echo "Árbol ${TREE} ya validado en el PR (${PR_HEAD})"
+            echo "probado=true" >> "${GITHUB_OUTPUT}"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Si la suite completa de una versión anterior falló, no se publica nada que no sea su corrección declarada
+      - name: Publicaciones no pausadas por la suite completa
+        if: github.event_name == 'push'
+        run: sh scripts/ci/suite-estado.sh "${GITHUB_SHA}"
+      - uses: pnpm/action-setup@v4
+        if: steps.arbol.outputs.probado != 'true'
+      - uses: actions/setup-node@v4
+        if: steps.arbol.outputs.probado != 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Instalar dependencias
+        if: steps.arbol.outputs.probado != 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Seleccionar las pruebas del cambio
+        id: sel
+        if: steps.arbol.outputs.probado != 'true'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then BASE=$(git merge-base "${PR_BASE}" "${PR_HEAD}"); HEAD="${PR_HEAD}"
+          elif [ -n "${BEFORE}" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then BASE="${BEFORE}"; HEAD="${GITHUB_SHA}"
+          else BASE=""; HEAD="${GITHUB_SHA}"; fi
+          if [ -n "${BASE}" ]; then git -c core.quotepath=false diff --name-only --no-renames "${BASE}" "${HEAD}"; fi | node scripts/ci/seleccion-pruebas.mjs | tee -a "${GITHUB_OUTPUT}"
+      - name: Verificar migraciones (todos los carriles)
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
+        run: |
+          pnpm exec tsx scripts/db/migrate.ts verify --dir db/migrations
+          if [ -d db/crm/migrations ]; then pnpm exec tsx scripts/db/migrate.ts verify --dir db/crm/migrations; fi
+      - name: Tipos (sin errores nuevos)
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
+        run: node scripts/ci/tsc-baseline.mjs
+      - name: Compilación
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
+        run: pnpm build
+      - name: Suites unitarias obligatorias
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
+        run: bash scripts/ci/unitarias-obligatorias.sh
+      - name: Pruebas del comportamiento afectado
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'afectadas' && steps.sel.outputs.unitarias != ''
+        env:
+          UNITARIAS: ${{ steps.sel.outputs.unitarias }}
+        run: eval "pnpm exec vitest run ${UNITARIAS}"
+      - name: Pruebas relacionadas por importación (sin base de datos)
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'afectadas' && steps.sel.outputs.relacionados != ''
+        env:
+          RELACIONADOS: ${{ steps.sel.outputs.relacionados }}
+        # Informativo mientras el resto del repositorio tenga fallos previos: el resultado queda a la vista
+        continue-on-error: true
+        run: eval "pnpm exec vitest related --run --exclude '**/*.mysql.test.ts' --exclude 'node_modules/**' ${RELACIONADOS}"
+      - name: Pruebas con base de datos afectadas
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'afectadas' && steps.sel.outputs.mysql != ''
+        env:
+          AFECTADAS: ${{ steps.sel.outputs.mysql }}
+        run: eval "pnpm exec vitest run --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 ${AFECTADAS}"
+      - name: Impacto incierto — todas las pruebas con MySQL
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'completa'
+        run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000
+      - name: Anotar el árbol validado
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/statuses/${PR_HEAD}" -f state=success -f context=elephant-source/validacion-previa -f description="$(git rev-parse HEAD^{tree})" > /dev/null
+
   # Secretos y ficheros sensibles: BLOQUEANTE. Solo mira lo nuevo de cada PR o push (el historial anterior
   # se trata aparte); el árbol completo sí debe estar limpio.
   secrets:
@@ -400,8 +518,9 @@ jobs:
   # sigue a cada despliegue nativo de Railway (publicacion.yml), sin subir el Core, que ya despliega Railway.
   publicar:
     name: Publicar (lanzado a mano)
-    needs: [quality, core-suites, secrets]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/elephant-source'
+    needs: [quality, core-suites, validacion, secrets]
+    # Según el modo, unos trabajos quedan omitidos: se publica solo si ninguno falló ni se canceló
+    if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/elephant-source' }}
     permissions:
       contents: read
       checks: read
