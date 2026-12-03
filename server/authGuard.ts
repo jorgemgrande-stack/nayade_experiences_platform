@@ -157,6 +157,11 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "reservations.getStatus",
   "reservations.getByLocator",
 
+  // ── Bonos de sesiones recurrentes (ficha, carrito y checkout sin sesión): fechas que recibiría quien compre ahora
+  //    y ofertas públicas (sin enlace de Zoom). Solo lectura; ninguna devuelve datos personales.
+  "recurringSessions.preview",
+  "recurringSessions.offersPublic",
+
   // ── Activación de cuentas por token (páginas públicas, el usuario aún
   //    no tiene sesión: /empleado/activar y /partner/activar) ───────────────
   "hr.portal.activate",

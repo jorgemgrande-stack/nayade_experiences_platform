@@ -57,7 +57,7 @@ const business = [...PUBLIC_TRPC_ROUTES].filter((p) => !p.startsWith("auth."));
 
 describe("suspendida: lecturas públicas de negocio", () => {
   it("el inventario de procedimientos públicos de authGuard incluye public/hotel/spa/restaurants/ticketing", () => {
-    for (const p of ["public.getTheme", "public.getExperiences", "hotel.getRoomTypes", "spa.getTreatments", "restaurants.getAll", "ticketing.listActiveProducts"]) expect(PUBLIC_TRPC_ROUTES.has(p), p).toBe(true);
+    for (const p of ["public.getTheme", "public.getExperiences", "hotel.getRoomTypes", "spa.getTreatments", "restaurants.getAll", "ticketing.listActiveProducts", "recurringSessions.preview", "recurringSessions.offersPublic"]) expect(PUBLIC_TRPC_ROUTES.has(p), p).toBe(true);
   });
 
   it("sin sesión: TODOS los procedimientos públicos de negocio dan 503 neutro, sin datos", async () => {
