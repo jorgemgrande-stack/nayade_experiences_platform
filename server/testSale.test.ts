@@ -14,6 +14,7 @@ vi.mock("./db", () => ({
 
 import { assertNotTestSale, testSaleProductIds } from "./testSaleDb";
 import { parseTestSaleIds, TEST_SALE_TEXT } from "../shared/testSale";
+import { checkoutErrorMessage } from "../shared/shopOrders";
 
 const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
 
@@ -57,5 +58,14 @@ describe("venta de prueba: bloqueo en servidor", () => {
     const direct = routers.slice(routers.indexOf("    createAndPay: publicProcedure"));
     expect(direct.indexOf("assertNotTestSale([input.productId])")).toBeGreaterThan(0);
     expect(direct.indexOf("assertNotTestSale([input.productId])")).toBeLessThan(direct.indexOf("isRedsysConfigured()"));
+  });
+});
+
+describe("venta de prueba: lo que lee quien compra", () => {
+  it("el checkout enseña el aviso del servidor en su idioma, no «el pago con tarjeta no está disponible»", () => {
+    for (const lang of ["es", "de", "en", "fr"] as const) {
+      expect(checkoutErrorMessage({ code: "PRECONDITION_FAILED", message: TEST_SALE_TEXT[lang].blocked }, lang)).toBe(TEST_SALE_TEXT[lang].blocked);
+    }
+    expect(checkoutErrorMessage({ code: "PRECONDITION_FAILED", message: "El pago online no está configurado en esta empresa." }, "es")).not.toContain("configurado");
   });
 });

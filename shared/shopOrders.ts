@@ -15,6 +15,7 @@
 import { isValidSpanishTaxId, normalizeTaxId, validateEmail, validatePhone } from "./formValidation";
 import { isFixedOffer } from "./offerMode";
 import { siteUiText, type SiteUiText } from "./siteUiText";
+import { TEST_SALE_TEXT } from "./testSale";
 
 export type OrderStage = "pending_payment" | "paid" | "prepared" | "delivered" | "cancelled" | "failed";
 
@@ -221,6 +222,8 @@ export function checkoutErrorMessage(err: { code?: string | null; message?: stri
   const t = siteUiText(locale);
   const code = err?.code ?? "";
   const msg = (err?.message ?? "").trim();
+  // Venta de prueba: el servidor explica que no se puede pagar y que no se ha creado nada; se enseña tal cual
+  if (code === "PRECONDITION_FAILED" && Object.values(TEST_SALE_TEXT).some((x) => x.blocked === msg)) return msg;
   if (code === "PRECONDITION_FAILED" || code === "FORBIDDEN") return t.coErrPayUnavailable;
   if (code === "TOO_MANY_REQUESTS") return t.coErrTooMany;
   // Los errores de validación de formato llegan como JSON («[{…}]»): nunca se enseñan
