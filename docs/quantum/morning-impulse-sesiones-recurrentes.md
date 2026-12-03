@@ -42,6 +42,7 @@ aunque entre medias se cruce el límite de antelación (60 min) de la primera se
 - Reintentos del cobro / avisos repetidos / pasadas simultáneas: un derecho y un correo (clave única en BD + reserva `pending → sending` + clave de idempotencia del correo).
 - Un aviso caído (`sending` más de 10 min) se puede retomar; un correo fallido queda `failed` con el motivo y se reintenta a mano sin duplicar.
 - Aislamiento por tenant (tablas en la base de la empresa); migración **0097** aditiva, reversible sin perder datos (RENAME).
+- Sin variante elegida (la ficha no obliga a marcarla cuando el producto tiene una sola): si el producto tiene **una sola** oferta, esa oferta vale tanto para enseñar «Tus 4 fechas» como para conceder las sesiones al pagar; con varias ofertas de variante no se adivina ninguna (03/12/2026).
 - Reembolsos: este circuito **no** retira una participación ya concedida (un enlace de Zoom enviado no se puede revocar); un reembolso lo gestiona la titular.
 
 ## Decisiones pendientes de Indira (no se automatizan hasta tenerlas)

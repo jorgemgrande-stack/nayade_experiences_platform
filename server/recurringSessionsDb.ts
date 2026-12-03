@@ -157,9 +157,20 @@ export async function saveOffer(i: OfferInput, now = Date.now()): Promise<number
 }
 
 /** La oferta ACTIVA que corresponde a un producto y variante (la específica de la variante manda sobre la de todo el producto). */
+/**
+ * Oferta que corresponde a una línea: la de su variante, si no la general (variant_id 0). Si no se eligió variante (la ficha
+ * no obliga a elegirla cuando el producto tiene una sola) y el producto tiene UNA sola oferta, esa oferta vale: así la compra
+ * sin variante marcada recibe sus sesiones igual que la ficha enseña sus fechas.
+ */
+function offerMatch(productId: number, variantId: number | null) {
+  const sinVariante = variantId == null ? 1 : 0;
+  return sql`o.product_id = ${productId} AND (o.variant_id IN (0, ${variantId ?? 0})
+    OR (${sinVariante} = 1 AND (SELECT COUNT(*) FROM recurring_session_offers x WHERE x.product_id = o.product_id) = 1))`;
+}
+
 async function offerFor(productId: number, variantId: number | null): Promise<Offer | null> {
   const r = await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o LEFT JOIN experiences e ON e.id = o.product_id
-    WHERE o.product_id = ${productId} AND o.active = 1 AND o.variant_id IN (0, ${variantId ?? 0}) ORDER BY o.variant_id DESC LIMIT 1`);
+    WHERE ${offerMatch(productId, variantId)} AND o.active = 1 ORDER BY o.variant_id DESC LIMIT 1`);
   return r.rows[0] ? offerFrom(r.rows[0]) : null;
 }
 
@@ -287,7 +298,7 @@ export async function calendarFor(productId: number, now = Date.now()): Promise<
  */
 async function offerForDisplay(productId: number, variantId: number | null): Promise<Offer | null> {
   const r = await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o JOIN experiences e ON e.id = o.product_id AND e.isPublished = 1
-    WHERE o.product_id = ${productId} AND o.variant_id IN (0, ${variantId ?? 0}) ORDER BY o.active DESC, o.variant_id DESC LIMIT 1`);
+    WHERE ${offerMatch(productId, variantId)} ORDER BY o.active DESC, o.variant_id DESC LIMIT 1`);
   return r.rows[0] ? offerFrom(r.rows[0]) : null;
 }
 
