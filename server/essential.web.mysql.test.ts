@@ -238,11 +238,16 @@ describe.skipIf(!URL_)("Essential — Web y CMS (aplicación real, dos empresas 
     expect(sm.text).toContain(`<loc>https://${custom}/</loc>`);
     // Autoservicio desde el panel: solo domains.*, solo la administración, y sin canal con el plano de control no está disponible
     const { appRouter } = await import("./routers");
-    expect(Object.keys((appRouter as any)._def.procedures).filter((p) => /domain/i.test(p)).sort()).toEqual(["domains.add", "domains.check", "domains.disconnect", "domains.setPrimary", "domains.status"]);
+    expect(Object.keys((appRouter as any)._def.procedures).filter((p) => /domain/i.test(p)).sort()).toEqual(["domains.add", "domains.check", "domains.disconnect", "domains.search", "domains.searchStatus", "domains.setPrimary", "domains.status"]);
     expect(errCode(await ess.q("a", "domains.status", undefined, agA))).toBe("FORBIDDEN");
     expect((await ess.q("a", "domains.status")).status).toBe(401);
     expect(data(await ess.q("a", "domains.status", undefined, admA))).toMatchObject({ available: false });
     expect(errCode(await ess.m("a", "domains.add", { domain: "www.otra.example" }, admA))).toBe("PRECONDITION_FAILED");
+    // La búsqueda en el registrador, con las mismas reglas: solo administración y nada sin canal
+    expect(errCode(await ess.q("a", "domains.searchStatus", undefined, agA))).toBe("FORBIDDEN");
+    expect(errCode(await ess.m("a", "domains.search", { term: "otra" }, agA))).toBe("FORBIDDEN");
+    expect(data(await ess.q("a", "domains.searchStatus", undefined, admA))).toEqual({ enabled: false });
+    expect(errCode(await ess.m("a", "domains.search", { term: "otra" }, admA))).toBe("PRECONDITION_FAILED");
   });
 
   it("cms-blog: crear, publicar y programar; lo público solo ve lo publicado; sitemap; permisos; licencia; aislamiento A/B", async () => {
