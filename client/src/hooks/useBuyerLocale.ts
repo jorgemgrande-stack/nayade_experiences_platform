@@ -3,23 +3,12 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { checkoutConfigFrom, type CheckoutConfig } from "@shared/checkoutExtras";
-
-const KEY = "be_buyer_locale";
-
-/** Páginas sin prefijo de idioma que usa quien compra: el idioma es el de la web en que estaba al añadir al carrito. */
-const isBuyerFlowPath = (p: string) => p === "/checkout" || p.startsWith("/reserva/");
-
-function read(): string | null {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-}
+import { rememberBuyerLocale } from "@/lib/buyerLocaleStore";
+import { isBuyerFlowPath } from "@shared/buyerFlowLocale";
 
 /**
  * Idioma de quien compra (carrito, pago y retorno del pago). En las páginas de la web es el de la URL y se recuerda;
- * en /checkout y /reserva/* (sin prefijo de idioma) es el recordado, con respaldo al principal de la empresa.
+ * en /checkout y /reserva/* (sin prefijo de idioma) `useSiteLocale` ya resuelve el recordado para toda la página.
  */
 export function useBuyerLocale(): string {
   const [location] = useLocation();
@@ -27,15 +16,9 @@ export function useBuyerLocale(): string {
   const flow = isBuyerFlowPath(location);
   useEffect(() => {
     if (flow || site.isLoading) return;
-    try {
-      localStorage.setItem(KEY, site.locale);
-    } catch {
-      /* sin almacenamiento: se usa el idioma de la página */
-    }
+    rememberBuyerLocale(site.locale);
   }, [flow, site.locale, site.isLoading]);
-  if (!flow) return site.locale;
-  const remembered = read();
-  return remembered && (!site.multilingual || site.locales.includes(remembered)) ? remembered : site.locale;
+  return site.locale;
 }
 
 /** Ajustes del pago de la empresa (condiciones y participantes). Sin configurar, nada se exige. */
