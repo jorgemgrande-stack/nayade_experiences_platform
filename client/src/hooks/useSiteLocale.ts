@@ -1,28 +1,29 @@
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { readBuyerLocale } from "@/lib/buyerLocaleStore";
+import { siteLocalePrefix } from "@shared/buyerFlowLocale";
 
 /**
  * Idioma de la web pública de la empresa (E-1). Sin idiomas adicionales validados devuelve `multilingual = false` y
  * el idioma principal: todo se comporta como siempre. El idioma sale del prefijo de la URL (`/de/…`); sin prefijo es
- * el principal.
+ * el principal. En el recorrido de compra (/checkout, /reserva/*), sin prefijo, es el de la web en que estaba quien compra.
  */
 export function useSiteLocale() {
   const [location] = useLocation();
   const q = trpc.public.getSiteLocales.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
   const data = q.data;
-  const first = location.split("/")[1] ?? "";
   const multilingual = !!data?.multilingual;
-  const isPrefixed = multilingual && first !== data!.defaultLocale && data!.locales.includes(first);
-  const locale = isPrefixed ? first : data?.defaultLocale ?? "es";
+  const prefix = siteLocalePrefix(location, data, readBuyerLocale());
+  const locale = prefix ?? data?.defaultLocale ?? "es";
   return {
     multilingual,
     locale,
     defaultLocale: data?.defaultLocale ?? "es",
     locales: data?.locales ?? ["es"],
     /** Idioma adicional de la URL actual, o undefined en el principal. */
-    prefix: isPrefixed ? first : undefined,
+    prefix,
     /** Ruta de la portada en el idioma actual. */
-    home: isPrefixed ? `/${first}` : "/",
+    home: prefix ? `/${prefix}` : "/",
     isLoading: q.isLoading,
     /** Los idiomas de la empresa ya se conocen (sin ellos, `locale` es solo el valor por defecto). */
     ready: !!data,
