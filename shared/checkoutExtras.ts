@@ -124,6 +124,8 @@ export interface OrderConsent {
   acceptedAt: number;
   ip: string | null;
   urls: { terms?: string; privacy?: string; cancellation?: string };
+  /** Versión publicada e idioma de cada texto propio que se enlazó (desde el 03/12/2026). */
+  policies?: Partial<Record<"terms" | "privacy" | "cancellation", { url: string; version: string; locale: string }>>;
 }
 
 type LogEntry = { ts: number; actor: string; action: string; to: string };
@@ -147,7 +149,7 @@ export function consentFromLog(log: unknown): OrderConsent | null {
   try {
     const c = JSON.parse(raw) as Partial<OrderConsent>;
     if (typeof c.text !== "string" || typeof c.textHash !== "string") return null;
-    return { text: c.text, textHash: c.textHash, locale: String(c.locale ?? ""), acceptedAt: Number(c.acceptedAt) || 0, ip: c.ip ? String(c.ip) : null, urls: c.urls ?? {} };
+    return { text: c.text, textHash: c.textHash, locale: String(c.locale ?? ""), acceptedAt: Number(c.acceptedAt) || 0, ip: c.ip ? String(c.ip) : null, urls: c.urls ?? {}, ...(c.policies ? { policies: c.policies } : {}) };
   } catch {
     return null;
   }
