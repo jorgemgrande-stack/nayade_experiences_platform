@@ -13,7 +13,7 @@ import {
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
-  sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock,
+  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock,
 } from "../../shared/pageBlocks";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
@@ -78,7 +78,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
     case "text":
       return { title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
     case "image":
-      return { url: safeImage(d.url), alt: str(d.alt), caption: str(d.caption), size: oneOf(d.size, ["medium", "wide"] as const, "medium") };
+      return {
+        url: safeImage(d.url), alt: str(d.alt), caption: str(d.caption), size: oneOf(d.size, ["medium", "wide"] as const, "medium"),
+        ratio: oneOf(d.ratio, IMAGE_RATIOS, "auto"), ratioMobile: oneOf(d.ratioMobile, IMAGE_RATIOS, "auto"),
+        focusX: oneOf(d.focusX, IMAGE_FOCUS, "50"), focusY: oneOf(d.focusY, IMAGE_FOCUS, "50"),
+      };
     case "gallery": {
       const raw = Array.isArray(d.images) ? d.images : [];
       if (raw.length > PAGE_LIMITS.galleryImages) throw new PageBlocksError(`Una galería admite hasta ${PAGE_LIMITS.galleryImages} imágenes.`);
@@ -91,7 +95,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       };
     }
     case "button":
-      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center") };
+      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center") };
     case "columns":
       return {
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
@@ -176,6 +180,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
   const hide = Array.isArray(v.hideOn) ? v.hideOn : [];
   const style: BlockStyle = {
     background: oneOf(v.background, BLOCK_BACKGROUNDS, "none"),
+    bgColor: typeof v.bgColor === "string" && BLOCK_COLOR_RE.test(v.bgColor) ? v.bgColor.toLowerCase() : "",
     gradient: oneOf(v.gradient, BLOCK_GRADIENTS, "brand"),
     bgImage: safeImage(v.bgImage),
     overlay: oneOf(v.overlay, BLOCK_OVERLAYS, "dark"),
@@ -220,6 +225,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
   };
   // Degradado, imagen y capa solo se guardan con su fondo
   if (style.background !== "gradient") style.gradient = DEFAULT_BLOCK_STYLE.gradient;
+  if (style.background !== "color") style.bgColor = "";
   if (style.background !== "image") {
     style.bgImage = "";
     style.overlay = DEFAULT_BLOCK_STYLE.overlay;
@@ -566,7 +572,7 @@ export function htmlToBlocks(input: string): PageBlock[] {
     const imgs = s.tag === "img" ? onlyImages(s.outer) : s.tag && ["p", "div", "figure", "span", "a"].includes(s.tag) && !/<figcaption/i.test(s.inner) ? onlyImages(s.inner) : null;
     if (imgs && !(s.tag === "a")) {
       flush();
-      if (imgs.length === 1) blocks.push({ id: newBlockId(), type: "image", data: { url: imgs[0].url, alt: imgs[0].alt, caption: "", size: "medium" } });
+      if (imgs.length === 1) blocks.push({ id: newBlockId(), type: "image", data: { url: imgs[0].url, alt: imgs[0].alt, caption: "", size: "medium", ratio: "auto", ratioMobile: "auto", focusX: "50", focusY: "50" } });
       else blocks.push({ id: newBlockId(), type: "gallery", data: { title: "", images: imgs.slice(0, PAGE_LIMITS.galleryImages), layout: "grid", lightbox: "on" } });
       continue;
     }

@@ -531,6 +531,7 @@ const BACKGROUNDS: ReadonlyArray<{ value: BlockStyle["background"]; label: strin
   { value: "dark", label: "Oscuro", swatch: "bg-slate-900" },
   { value: "gradient", label: "Degradado", swatch: "bg-gradient-to-br from-primary to-slate-900" },
   { value: "image", label: "Imagen", swatch: "bg-[linear-gradient(135deg,#94a3b8,#475569)]" },
+  { value: "color", label: "Color propio", swatch: "bg-[linear-gradient(135deg,#f3f0e3,#e9e1d2)]" },
 ];
 /** Muestras de los degradados (los mismos que en la web, con el color de marca del panel) */
 const GRADIENT_OPTIONS: ReadonlyArray<{ value: BlockStyle["gradient"]; label: string; css: string }> = [
@@ -616,6 +617,12 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
             </button>
           ))}
         </div>
+        {style.background === "color" && (
+          <label className="flex items-center justify-between gap-3 text-sm">
+            {tx("Color del fondo")}
+            <input type="color" value={style.bgColor || "#f3f0e3"} onChange={(e) => setStyle({ bgColor: e.target.value })} className="h-9 w-16 cursor-pointer rounded-md border border-border bg-background" />
+          </label>
+        )}
         {style.background === "gradient" && (
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tx("Degradado")}>
             {GRADIENT_OPTIONS.map((g) => (

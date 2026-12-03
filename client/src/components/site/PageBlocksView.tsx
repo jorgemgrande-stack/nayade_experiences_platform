@@ -517,6 +517,10 @@ function EmptyMedia({ children }: { children: ReactNode }) {
   );
 }
 
+const RATIO_MOBILE: Record<string, string> = { auto: "", "1-1": "aspect-square", "5-4": "aspect-[5/4]", "4-3": "aspect-[4/3]", "3-2": "aspect-[3/2]", "2-1": "aspect-[2/1]" };
+const RATIO_DESKTOP: Record<string, string> = { auto: "", "1-1": "md:aspect-square", "5-4": "md:aspect-[5/4]", "4-3": "md:aspect-[4/3]", "3-2": "md:aspect-[3/2]", "2-1": "md:aspect-[2/1]" };
+const cropped = (d: BlockOf<"image">["data"]): boolean => (d.ratio ?? "auto") !== "auto" || (d.ratioMobile ?? "auto") !== "auto";
+
 function ImageBlock({ b }: { b: BlockOf<"image"> }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
@@ -524,7 +528,7 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure className={cn("mx-auto", b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")}>
+      <figure className={cn("mx-auto", b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -534,7 +538,7 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
           ) : showBroken ? (
             <EmptyMedia>No se puede mostrar la imagen elegida. Haz clic para elegir otra.</EmptyMedia>
           ) : (
-            <img src={b.data.url} alt={b.data.alt} className="h-auto w-full rounded-2xl object-cover" loading="lazy" onError={() => setBroken(b.data.url)} />
+            <img src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
           )}
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
@@ -756,13 +760,18 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
   if (!show && !ed) return null;
+  const link = (
+    <SmartLink href={b.data.url || "#"} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+      <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
+    </SmartLink>
+  );
   return (
-    <section className={cn("container py-6", b.data.align === "center" && "text-center")}>
-      <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"}>
-        <SmartLink href={b.data.url || "#"} preview={preview} className="studio-cta">
-          <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
-        </SmartLink>
-      </Button>
+    <section className={cn("container", b.data.variant === "link" ? "!py-1" : "py-6", b.data.align === "center" && "text-center")}>
+      {b.data.variant === "link" ? link : (
+        <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"} className="rounded-[5px] text-base max-md:h-12 max-md:w-full md:h-[52px] md:px-12">
+          {link}
+        </Button>
+      )}
     </section>
   );
 }
@@ -1710,6 +1719,11 @@ function backgroundOf(s: BlockStyle): { outer?: CSSProperties; inner?: CSSProper
   switch (s.background) {
     case "soft":
       return { cls: "bg-muted/60" };
+    case "color": {
+      if (!s.bgColor) return {};
+      const outer = withBrand({ backgroundColor: s.bgColor });
+      return isLightColor(s.bgColor) ? { outer, inner: LIGHT_COLOR_INNER, cls: "[&_strong]:text-primary [&_p]:max-w-[36rem] max-md:[&_section.container:has(>div.grid)]:px-6" } : { outer, inner: DARK_INNER };
+    }
     case "brand":
       return { outer: BRAND_OUTER, inner: BRAND_INNER };
     case "dark":
@@ -1732,6 +1746,15 @@ function backgroundOf(s: BlockStyle): { outer?: CSSProperties; inner?: CSSProper
       return {};
   }
 }
+
+/** Luminancia aproximada de `#rrggbb`: decide si el texto encima va oscuro o claro */
+const isLightColor = (hex: string): boolean => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 140;
+};
+const LIGHT_COLOR_INNER = {
+  "--foreground": "#27251d", "--muted-foreground": "#4d493f", "--primary": "color-mix(in srgb, var(--studio-brand) 78%, #000)", color: "#27251d",
+} as CSSProperties;
 
 function typographyClasses(s: BlockStyle): string {
   return cn(HEADING_FONT[s.headingFont], TEXT_FONT[s.textFont], STYLE_HEADING_SIZE[s.headingSize], TEXT_SIZE[s.textSize], ALIGN[s.align], MOBILE_ALIGN[s.mobileAlign], HEADING_COLOR[s.headingColor]);
@@ -2217,6 +2240,25 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
       : tablet === "columns" || !many
         ? "md:[grid-template-columns:var(--studio-cols)]"
         : "md:grid-cols-2 lg:[grid-template-columns:var(--studio-cols)]";
+  if (b.data.composition === "split" && b.data.columns.length === 2) {
+    const column = (i: number, className: string, children: ReactNode) => (
+      <div key={i} className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
+        {children}
+      </div>
+    );
+    const list = (i: number) => <BlockList blocks={b.data.columns[i].blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />;
+    // `data-solid-header`: la foto no cuenta como portada a todo el ancho; la cabecera es una barra propia encima
+    return (
+      <section data-solid-header="" data-composition="split" className="grid grid-cols-1 md:min-h-[515px] md:grid-cols-[minmax(0,48fr)_minmax(0,52fr)]">
+        {column(0, cn(COLUMN_CLASS, "order-2 flex flex-col justify-center px-6 py-6 md:order-1 md:py-10 md:pl-12 md:pr-8 xl:pl-20 [&_section]:!py-2 [&_h1]:text-[44px] [&_h1]:leading-[1.08] lg:[&_h1]:text-[60px] xl:[&_h1]:text-[76px] [&_h1+p]:max-w-md [&_h1+p]:text-base md:[&_h1+p]:text-lg xl:[&_h1+p]:text-[22px] xl:[&_h1+p]:leading-relaxed"), list(0))}
+        {column(1, "relative order-1 h-[216px] overflow-hidden md:order-2 md:h-auto", (
+          <div className="absolute inset-0 [&_div]:h-full [&_figure]:!m-0 [&_figure]:h-full [&_figure]:!max-w-none [&_img]:!aspect-auto [&_img]:!h-full [&_img]:!w-full [&_img]:!rounded-none [&_section]:!m-0 [&_section]:h-full [&_section]:!max-w-none [&_section]:!p-0">
+            {list(1)}
+          </div>
+        ))}
+      </section>
+    );
+  }
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)}>
       <div
@@ -2352,7 +2394,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   return (
     <HoverCtx.Provider value={hover}>
       <div
-        className="pb-8"
+        className={blocks[blocks.length - 1]?.style?.background === "color" ? undefined : "pb-8"}
         role={editing?.a11y ? "tree" : undefined}
         aria-label={editing?.a11y?.treeLabel}
         onMouseLeave={() => setHoverId(null)}

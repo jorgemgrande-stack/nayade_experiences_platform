@@ -234,6 +234,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     setExpandedMobile(null);
   }, [location]);
 
+  // Menú desplegado: Escape lo cierra y el foco vuelve al botón que lo abrió
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setIsOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen]);
+
   // Tienda de la pyme: accesible desde el menú aunque la empresa aún no la haya añadido a sus enlaces
   // (no si la web oculta el carrito: no vende en línea)
   const showShopLink = !!site?.licensed && site.store && headerCta?.showCart !== false && !navLinks.some((l) => l.href === siteText.shopHref);
@@ -244,14 +257,18 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Con muchas opciones (más de 5 en el menú) el escritorio de la cabecera centrada empieza en 1280 px: a 1024 el logo y el
   // selector de idioma no caben junto al menú y se cortaban; hasta entonces se usa el menú desplegable.
   const wide = navLinks.length + (showContactLink ? 1 : 0) > 5;
+  // Acabado editorial: barra marfil más alta, enlace actual subrayado y, en el móvil, menú a la izquierda e idiomas a la derecha
+  const editorial = centered && tenantTheme?.finish === "editorial";
   const centeredLinkCls =cn("font-display text-sm lg:text-[15px] font-medium tracking-wide whitespace-nowrap transition-colors duration-200 hover:text-primary", txt);
+  const isCurrent = (href: string) => location === href;
+  const currentCls = editorial ? "underline underline-offset-8 decoration-1 text-foreground font-semibold" : "text-primary";
   const renderCentered = (link: NavItem) =>
     link.children ? (
       <NavDropdown key={link.href} label={link.label} href={link.href} target={link.target} children={link.children} isActive={location.startsWith(link.href)} />
     ) : isExternalUrl(link.href) ? (
       <a key={link.href} href={link.href} target={link.target ?? "_self"} rel={link.target === "_blank" ? "noreferrer" : undefined} className={centeredLinkCls}>{link.label}</a>
     ) : (
-      <Link key={link.href} href={link.href} className={cn(centeredLinkCls, location === link.href && "text-primary")}>{link.label}</Link>
+      <Link key={link.href} href={link.href} aria-current={isCurrent(link.href) ? "page" : undefined} className={cn(centeredLinkCls, isCurrent(link.href) && (solid ? currentCls : "underline underline-offset-8 decoration-1"))}>{link.label}</Link>
     );
 
   const mobileNavigate = (to: string) => {
@@ -292,13 +309,13 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
 
       {centered && tenantTheme && (
         <div className="container">
-          <div className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]", solid ? (wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
+          <div className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]", solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
             <nav className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", wide ? "xl:flex" : "lg:flex")} aria-label="Menú principal">
               {navLinks.slice(0, Math.ceil(navLinks.length / 2)).map(renderCentered)}
             </nav>
             <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("justify-self-center", wide ? "xl:col-start-2" : "lg:col-start-2")}>
               {tenantTheme.logoUrl && (
-                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height,filter] duration-300 ease-out", solid ? (wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
+                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height,filter] duration-300 ease-out", solid ? (editorial ? (wide ? "h-14 xl:h-[74px]" : "h-14 lg:h-[74px]") : wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
                   !solid && (tone === "light" ? "[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_0_14px_rgba(0,0,0,0.45))]" : "[filter:drop-shadow(0_1px_2px_rgba(255,255,255,0.75))_drop-shadow(0_0_14px_rgba(255,255,255,0.6))]"))} />
               )}
             </Link>
@@ -307,18 +324,24 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                 {navLinks.slice(Math.ceil(navLinks.length / 2)).map(renderCentered)}
               </nav>
               <div className={cn("flex items-center gap-1", txt)}>
-                <LanguageSwitcher inherit />
+                <LanguageSwitcher inherit short={editorial} />
                 {showCart && <CartIcon />}
               </div>
             </div>
             <button
+              ref={menuButton}
               onClick={() => setIsOpen(!isOpen)}
               aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
               aria-expanded={isOpen}
-              className={cn("absolute right-0 top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", wide ? "xl:hidden" : "lg:hidden", txt)}
+              className={cn("absolute top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", editorial ? "left-0 flex h-11 w-11 items-center justify-center" : "right-0", wide ? "xl:hidden" : "lg:hidden", txt)}
             >
               {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
+            {editorial && (
+              <div className={cn("absolute right-0 top-1/2 -translate-y-1/2", wide ? "xl:hidden" : "lg:hidden", txt)}>
+                <LanguageSwitcher inherit short />
+              </div>
+            )}
           </div>
         </div>
       )}

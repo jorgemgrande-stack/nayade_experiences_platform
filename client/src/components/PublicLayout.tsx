@@ -44,6 +44,8 @@ function useHeaderOverlay(enabled: boolean) {
           const nodes = [first, ...Array.from(first.querySelectorAll<HTMLElement>("img,video,div")).slice(0, 80)];
           hero = nodes.some((el) => {
             const r = el.getBoundingClientRect();
+            // Portada dividida: su foto no cuenta como portada a todo el ancho (en el móvil ocupa toda la línea)
+            if (el.closest("[data-solid-header]")) return false;
             if (r.width < window.innerWidth * 0.9 || r.height < 200 || r.top + window.scrollY > 160) return false;
             return el.tagName === "IMG" || el.tagName === "VIDEO" || getComputedStyle(el).backgroundImage.includes("url(");
           });
@@ -80,6 +82,8 @@ export default function PublicLayout({
   const brand = neutral ? brandTokens(theme) : null;
   const centered = neutral && theme?.header?.style === "centered" && !!theme.logoUrl;
   const hdr = useHeaderOverlay(centered);
+  // Acabado editorial: la barra compacta es más alta (logo legible) y el contenido empieza debajo de ella
+  const editorialBar = centered && theme?.finish === "editorial";
   const [location] = useLocation();
   useEditorialReveal(neutral && theme?.finish === "editorial", location);
 
@@ -112,7 +116,7 @@ export default function PublicLayout({
         style={brand ?? undefined}
       >
         <PublicNav overlay={{ centered, ...hdr }} />
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !(centered && hdr.overHero) && (centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !(centered && hdr.overHero) && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />
