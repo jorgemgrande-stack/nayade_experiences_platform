@@ -170,7 +170,7 @@ describe("textos de la tienda sin vocabulario sectorial", () => {
   it("pedidos del panel, tienda, carrito genérico y página de pago correcto genérica", () => {
     const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
     for (const f of ["client/src/pages/admin/shop/OnlineOrders.tsx", "client/src/pages/Shop.tsx", "shared/shopOrders.ts"]) {
-      const code = strip(read(f)).replace(/reservations\.\w+|resId|tab=reservations|statusReservation/g, "");
+      const code = strip(read(f)).replace(/reservations\.\w+|resId|tab=reservations|active="reservations"|statusReservation/g, "");
       expect(code, f).not.toMatch(/experiencia|reserva|hu[eé]sped|\bpersonas?\b|actividad|fecha del servicio|n[aá]yade/i);
     }
     // La página de pago correcto de la tienda: el bloque genérico no habla de reservas ni de personas

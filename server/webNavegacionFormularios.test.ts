@@ -20,8 +20,8 @@ describe("anclas de la web", () => {
     expect(targetTop(10, 0, 80)).toBe(0);
   });
   it("los enlaces #id del constructor desplazan y la entrada con ancla espera a que la sección exista", () => {
-    const blocks = read("../client/src/components/site/PageBlocksView.tsx");
-    expect(blocks).toMatch(/if \(href\.startsWith\("#"\)\)/);
+    const link = read("../client/src/components/site/SmartLink.tsx");
+    expect(link).toMatch(/if \(href\.startsWith\("#"\)\)/);
     const scroll = read("../client/src/components/ScrollToTop.tsx");
     expect(scroll).toContain("scrollToHash(hash");
     expect(scroll).toContain('addEventListener("hashchange"');
