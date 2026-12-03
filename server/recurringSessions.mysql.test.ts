@@ -44,7 +44,7 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     admin = await mysql.createConnection({ uri: URL_!, multipleStatements: false });
     await admin.query(`CREATE DATABASE \`${DB}\` CHARACTER SET utf8mb4`);
     await admin.query(`USE \`${DB}\``);
-    await admin.query("CREATE TABLE experiences (id INT PRIMARY KEY, title VARCHAR(200) NOT NULL)");
+    await admin.query("CREATE TABLE experiences (id INT PRIMARY KEY, title VARCHAR(200) NOT NULL, isPublished TINYINT(1) NOT NULL DEFAULT 1)");
     await admin.query("INSERT INTO experiences (id, title) VALUES (24, 'MORNING IMPULSE'), (25, 'Otro producto')");
     await admin.query(`CREATE TABLE reservations (id INT PRIMARY KEY, merchant_order VARCHAR(64), status VARCHAR(16), product_id INT, variant_id INT NULL, customer_name VARCHAR(200), customer_email VARCHAR(254), people INT DEFAULT 1, changes_log JSON NULL)`);
     for (const st of splitStatements(fs.readFileSync(path.join(DIR, "0097_sesiones_recurrentes.sql"), "utf8"))) await admin.query(st);
@@ -235,6 +235,23 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     expect(e3.sessions.map((x) => x.startsOn)[0]).toBe("2027-01-11");
     await admin.query("DROP TABLE product_editions");
     expect(await db.previewSessions(24, 12, NOW)).not.toBeNull(); // sin la tabla: regla semanal, no lanza
+  });
+
+  it("lecturas públicas (sin sesión): un producto publicado «por solicitud» enseña sus fechas; uno sin publicar no devuelve nada", async () => {
+    // (a) publicado (isPublished=1), con oferta inactiva o activa, modo de venta indiferente: fechas y oferta visibles
+    await admin.query("UPDATE experiences SET isPublished = 1 WHERE id IN (24, 25)");
+    expect((await db.previewSessions(24, 12, NOW))?.slots).toHaveLength(4);
+    expect((await db.listOffersPublic()).map((o) => o.productId).sort()).toEqual([24, 25]);
+    // (b) sin publicar: ni vista previa ni oferta pública, aunque la oferta exista (y esté activa) y la concesión al pagar siga funcionando
+    await admin.query("UPDATE experiences SET isPublished = 0 WHERE id = 25");
+    expect(await db.previewSessions(25, 77, NOW)).toBeNull();
+    expect((await db.listOffersPublic()).map((o) => o.productId)).toEqual([24]);
+    await admin.query("UPDATE experiences SET isPublished = 0 WHERE id = 24");
+    expect(await db.previewSessions(24, 12, NOW)).toBeNull();
+    expect(await db.listOffersPublic()).toEqual([]);
+    // Lo que ya se vendió no depende de la publicación: los derechos concedidos siguen ahí
+    expect((await db.listEntitlements()).length).toBeGreaterThan(0);
+    await admin.query("UPDATE experiences SET isPublished = 1 WHERE id IN (24, 25)");
   });
 
   it("la reversión conserva los datos (renombra, no borra) y la 0097 se puede volver a aplicar", async () => {
