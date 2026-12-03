@@ -83,6 +83,8 @@ async function getBrowser(): Promise<Browser> {
       executablePath,
       args: LAUNCH_ARGS,
       headless: true,
+      // El primer arranque en frío puede pasar de los 30 s de serie (visto en la suite completa y en máquinas lentas)
+      timeout: 90_000,
     });
     _browser = browser;
     // Limpiar referencia si el proceso del browser muere inesperadamente

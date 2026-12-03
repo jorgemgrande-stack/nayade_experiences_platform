@@ -127,7 +127,9 @@ describe("la web pública usa estas decisiones", () => {
   it("404 en español y con la marca de la empresa", () => {
     const nf = read("client/src/pages/NotFound.tsx");
     expect(nf).toContain("Página no encontrada");
-    expect(nf).toContain("Volver al inicio");
+    // El texto del botón sale del diccionario de la web, en su idioma
+    expect(nf).toContain("t.nfHome");
+    expect(read("shared/siteUiText.ts")).toContain('nfHome: "Volver al inicio"');
     expect(nf).not.toMatch(/Page Not Found|Go Home|Sorry/);
     expect(nf).toMatch(/<PublicLayout>/);
   });
