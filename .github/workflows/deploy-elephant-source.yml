@@ -514,13 +514,18 @@ jobs:
           # Todas las páginas: un commit de fusión puede tener más de 100 comprobaciones (CI + publicaciones encadenadas) y
           # las bloqueantes pueden quedar fuera de la primera. filter=latest: solo el último intento de cada comprobación.
           RUNS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${ES_DEPLOY_SHA}/check-runs?per_page=100&filter=latest" --jq '.check_runs[] | "\(.name)|\(.conclusion)"')
-          for JOB in "Suites del Core multiempresa (bloqueante)" "Secretos y ficheros sensibles (bloqueante)"; do
+          # Despliegue rápido: si en ESTE commit la suite quedó omitida, se exige en su lugar la validación previa en verde
+          CORE="Suites del Core multiempresa (bloqueante)"
+          if printf '%s\n' "${RUNS}" | grep -Fxq "${CORE}|skipped" && ! printf '%s\n' "${RUNS}" | grep -Fxq "${CORE}|success"; then CORE="Validación previa (bloqueante)"; fi
+          for JOB in "${CORE}" "Secretos y ficheros sensibles (bloqueante)"; do
             # Al menos una en verde y ninguna otra con el mismo nombre en otro estado (nombres duplicados de otro flujo)
             if ! printf '%s\n' "${RUNS}" | grep -Fxq "${JOB}|success" \
               || printf '%s\n' "${RUNS}" | grep -F "${JOB}|" | grep -Fxvq "${JOB}|success"; then
               echo "El CI «${JOB}» no está en verde para ${ES_DEPLOY_SHA}. No se publica."; exit 1
             fi
           done
+          # Si la suite completa de una versión anterior falló, no se publica nada que no sea su corrección declarada
+          sh scripts/ci/suite-estado.sh "${ES_DEPLOY_SHA}"
           echo "CI y live superados por ${ES_DEPLOY_SHA}"
 
       - name: Publicar — qué trae respecto a lo activo (en production, nada que exija el procedimiento protegido)

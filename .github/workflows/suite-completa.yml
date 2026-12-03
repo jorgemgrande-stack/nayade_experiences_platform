@@ -1,0 +1,139 @@
+# Suite completa en segundo plano (docs/elephant-source/DESPLIEGUE_RAPIDO.md). NO se dispara con el push: Railway espera
+# todas las ejecuciones del commit. Arranca cuando Railway confirma el despliegue en live (o a mano, para medir) y anota el
+# resultado en el MISMO SHA como estado `elephant-source/suite-completa`. Solo actúa con ES_VALIDACION = rapida.
+name: Suite completa (segundo plano)
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit a comprobar (40 caracteres); vacío = cabeza de integration/elephant-source"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suite-completa-${{ github.event.deployment.sha || inputs.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    name: Qué commit se comprueba
+    if: github.event_name == 'workflow_dispatch' || (vars.ES_VALIDACION == 'rapida' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Elephant Source / live')
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PEDIDO: ${{ github.event.deployment.sha || inputs.sha || github.sha }}
+    outputs:
+      sha: ${{ steps.s.outputs.sha }}
+      correr: ${{ steps.s.outputs.correr }}
+    steps:
+      - id: s
+        run: |
+          printf '%s' "${PEDIDO}" | grep -Eq '^[0-9a-f]{40}$' || { echo "SHA no válido"; exit 1; }
+          PREVIO=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PEDIDO}/status" --jq '[.statuses[] | select(.context == "elephant-source/suite-completa") | .state] | first // ""')
+          echo "sha=${PEDIDO}" >> "${GITHUB_OUTPUT}"
+          # Un solo arranque por commit (Railway avisa una vez por servicio)
+          if [ -n "${PREVIO}" ] && [ "${GITHUB_EVENT_NAME}" = "deployment_status" ]; then echo "Ya lanzada para ${PEDIDO} (${PREVIO})"; echo "correr=no" >> "${GITHUB_OUTPUT}"; exit 0; fi
+          echo "correr=si" >> "${GITHUB_OUTPUT}"
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${PEDIDO}" -f state=pending -f context=elephant-source/suite-completa -f description="Suite completa en curso" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null
+
+  unitarias:
+    name: Pruebas sin base de datos
+    needs: [preparar]
+    if: needs.preparar.outputs.correr == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_ENV: test
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Las mismas suites unitarias que bloquean hoy (el resto del repositorio tiene fallos previos y sigue informativo)
+      - name: Suites unitarias obligatorias
+        run: bash scripts/ci/unitarias-obligatorias.sh
+
+  mysql:
+    name: MySQL real (parte ${{ matrix.parte }}/3)
+    needs: [preparar]
+    if: needs.preparar.outputs.correr == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only
+          MYSQL_DATABASE: registry_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+      REGISTRY_TEST_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/registry_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Suites de integración (en serie dentro de cada parte)
+        run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 --shard=${{ matrix.parte }}/3
+
+  resultado:
+    name: Anotar el resultado en el commit
+    needs: [preparar, unitarias, mysql]
+    if: always() && needs.preparar.outputs.correr == 'si'
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+      issues: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.preparar.outputs.sha }}
+      OK: ${{ needs.unitarias.result == 'success' && needs.mysql.result == 'success' }}
+      URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Estado y aviso
+        run: |
+          if [ "${OK}" = "true" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" -f state=success -f context=elephant-source/suite-completa -f description="Suite completa en verde" -f target_url="${URL}" > /dev/null
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" -f state=failure -f context=elephant-source/suite-completa -f description="Suite completa FALLIDA: publicaciones pausadas" -f target_url="${URL}" > /dev/null
+          ACTIVA=$(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=elephant-source-production-despliegue&per_page=1" --jq '.[0].sha // "desconocida"')
+          gh issue create --repo "${GITHUB_REPOSITORY}" --title "Suite completa fallida en ${SHA}" --body "La suite completa falló para \`${SHA}\`: ${URL}. Última versión enviada a production: \`${ACTIVA}\`. Las publicaciones nuevas quedan pausadas hasta publicar una corrección o reversión con \`Corrige-suite: ${SHA}\` en el mensaje. Decidir con esta evidencia si corregir o revertir."
+          echo "::error title=Suite completa fallida::${SHA}. Publicaciones pausadas."
+          exit 1
