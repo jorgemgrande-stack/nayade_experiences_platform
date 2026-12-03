@@ -120,6 +120,7 @@ import { DEFAULT_CORE_INTERNAL_URL, coreAccessClient } from "./tenantAccess";
 import { commerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
+import { dinahostingFromEnv } from "./dinahostingClient";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
@@ -1119,6 +1120,7 @@ async function main() {
     quotaDefaults: parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? undefined,
     platformTarget: process.env.CP_PLATFORM_TARGET ?? "",
     domainProvider: domainProviderFromEnv(process.env),
+    registrar: dinahostingFromEnv(process.env),
     // Dominios propios en curso y activos: DNS, certificado y HTTPS cada 5 minutos (CP_DOMAIN_CHECKS_SECONDS; 0 = apagado)
     domainChecksEveryMs: (process.env.CP_DOMAIN_CHECKS_SECONDS === undefined ? 300 : Number(process.env.CP_DOMAIN_CHECKS_SECONDS) || 0) * 1000,
     platformDomain,

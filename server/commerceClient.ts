@@ -145,6 +145,8 @@ export interface CommerceClient {
   restoreSite?(tenantId: string, siteId: string, input: { requestedBy: string }): Promise<PanelSites>;
   /** Dominios propios (autoservicio): estado, alta, comprobación, principal y desconexión. Opcionales en los dobles. */
   domains?(tenantId: string): Promise<unknown>;
+  domainSearchStatus?(tenantId: string): Promise<unknown>;
+  domainSearch?(tenantId: string, input: { term: string }): Promise<unknown>;
   addDomain?(tenantId: string, input: { domain: string; requestedBy: string }): Promise<unknown>;
   domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect", input: { requestedBy: string }): Promise<unknown>;
 }
@@ -247,6 +249,8 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     planChangePreview: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/plan-change/preview`, input)) as { preview: unknown }).preview,
     changePlan: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/plan-change`, input)) as { planChange: unknown }).planChange,
     domains: async (tenantId) => ((await call("GET", `${seg(tenantId)}/domains`)) as { overview: unknown }).overview,
+    domainSearchStatus: async (tenantId) => await call("GET", `${seg(tenantId)}/domain-search`),
+    domainSearch: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-search`, input)) as { search: unknown }).search,
     addDomain: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domains`, input)) as { domain: unknown }).domain,
     domainAction: async (tenantId, domain, action, input) => await call("POST", `${seg(tenantId)}/domains/${encodeURIComponent(domain)}/${action}`, input),
     retryActivation: async (tenantId, key) => {

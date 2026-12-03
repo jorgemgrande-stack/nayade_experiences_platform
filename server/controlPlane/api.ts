@@ -39,6 +39,8 @@ import { collectJobCircuits } from "./jobCircuits";
 import { manualDomainProvider, type DomainProvider } from "./domainProvider";
 import { CustomDomainService, type Allowance } from "./customDomains";
 import { createPanelDomainsRouter } from "../commerce/panelDomains";
+import { createDomainSearch, createPanelDomainSearchRouter, createRegistrarOperatorRouter } from "../commerce/panelDomainSearch";
+import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
 import { ProvisioningError } from "../_core/provisioning/types";
 import type { SubscriptionService } from "../_core/billing/service";
@@ -280,6 +282,8 @@ export interface ControlPlaneDeps {
   verifyDomain?: typeof verifyDomainOwnership;
   /** Alta de dominios propios en el proveedor (Railway con CP_RAILWAY_DOMAIN_TOKEN; si no, manual). */
   domainProvider?: DomainProvider;
+  /** Registrador de dominios (cuenta reseller central). Sin credenciales: sin búsqueda ni saldo. Solo consultas. */
+  registrar?: DinahostingClient | null;
   /** Autoservicio de dominios propios (por defecto, con el proveedor, el DNS y la comprobación HTTPS reales). */
   customDomains?: CustomDomainService;
   /** Cada cuánto se comprueban solos los dominios propios en curso y activos (ms; sin valor, no se programan). */
@@ -1060,6 +1064,11 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       log: (event, data) => opsLog("info", "Domains", event, data),
     });
   router.use("/commerce", createPanelDomainsRouter(customDomains, (event, data) => opsLog("error", "Domains", event, data)));
+  // Búsqueda en el registrador (canal del Core) y saldo/comprobación solo para la administración de Big Elephant
+  const registrar = d.registrar ?? null;
+  const domainSearch = createDomainSearch({ client: registrar, tenantExists: async (id) => !!(await d.reader.getTenant(id)), log: (event, data) => opsLog("error", "Domains", event, data) });
+  router.use("/commerce", createPanelDomainSearchRouter(domainSearch));
+  router.use(createRegistrarOperatorRouter(registrar));
   if (d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     const every = Math.max(60_000, d.domainChecksEveryMs);
     let running = false;
