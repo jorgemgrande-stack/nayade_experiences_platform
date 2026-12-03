@@ -13,6 +13,7 @@ import {
   fromPrice,
   needsServiceDate,
   productPath,
+  requiresEditionChoice,
   resolveStorefront,
   variantUnitPrice,
   type Storefront,
@@ -206,5 +207,28 @@ describe("páginas y enlaces", () => {
     expect(shop).toContain("productPath(slug)");
     expect(read("server/authGuard.ts")).not.toContain("getStorefront");
     expect(read("client/src/components/StorefrontRoute.tsx")).toContain("trpc.public.getTheme.useQuery");
+  });
+});
+
+describe("ficha a la venta: cuándo exige elegir convocatoria (misma regla que el servidor al pagar)", () => {
+  it("oferta permanente (serviceDateMode 'none'): nunca exige convocatoria aunque tenga fechas abiertas (bono MORNING IMPULSE con calendario informativo)", () => {
+    expect(requiresEditionChoice({ serviceDateMode: "none" }, { hasEditions: true, datePending: false })).toBe(false);
+    expect(requiresEditionChoice({ serviceDateMode: "none" }, { hasEditions: true, datePending: true })).toBe(false);
+    expect(requiresEditionChoice({ serviceDateMode: "none" }, { hasEditions: false, datePending: false })).toBe(false);
+  });
+
+  it("modo automático o explícito 'required': con convocatorias (o fecha pendiente) hay que elegir una; sin ellas, no", () => {
+    expect(requiresEditionChoice({ serviceDateMode: "auto" }, { hasEditions: true, datePending: false })).toBe(true);
+    expect(requiresEditionChoice({}, { hasEditions: true, datePending: false })).toBe(true);
+    expect(requiresEditionChoice({ serviceDateMode: "required" }, { hasEditions: false, datePending: true })).toBe(true);
+    expect(requiresEditionChoice({ serviceDateMode: "auto" }, { hasEditions: false, datePending: false })).toBe(false);
+  });
+
+  it("la ficha usa la regla compartida: sin convocatoria exigida enseña «Tus 4 fechas» y «Añadir al carrito», no el selector", () => {
+    const src = read("client/src/pages/ProductDetail.tsx");
+    expect(src).toContain("const needsEdition = buyable && requiresEditionChoice(product, { hasEditions: editions.length > 0, datePending });");
+    expect(src).toContain("{!needsEdition && !datePending && <RecurringSessionDates");
+    expect(src).toContain("{needsEdition ? t.buySeat : t.addToCart}");
+    expect(src).not.toContain("buyable && (editions.length > 0 || datePending)");
   });
 });
