@@ -22,6 +22,7 @@ import { cartItemDate } from "@shared/publicSite";
 import { fillUiText, siteUiText } from "@shared/siteUiText";
 import { formatEuros, variantUnitPrice } from "@shared/storefront";
 import RecurringSessionDates from "@/components/site/RecurringSessionDates";
+import { TestSaleBadge, useTestSale } from "@/components/site/TestSale";
 
 /** Importe en formato es-ES («1.234,50 €»). */
 const eur = (n: number) => formatEuros(n) ?? "0,00 €";
@@ -46,6 +47,7 @@ function CartItemRow({ item }: { item: CartItem }) {
   const generic = !features || features.licensed;
   const QtyIcon = generic ? Package : Users;
   const date = formatDate(item.bookingDate, locale);
+  const isTestSale = useTestSale();
   const participants = item.quantityKind === "participants";
   const noun = participants ? t.coNounParticipants : text.quantityNoun;
 
@@ -101,6 +103,7 @@ function CartItemRow({ item }: { item: CartItem }) {
             </button>
           </div>
 
+          {isTestSale(item.productId) && <TestSaleBadge locale={locale} className="mt-1 inline-block" />}
           {/* Fecha (solo si el artículo la tiene) */}
           {date && (
             <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">

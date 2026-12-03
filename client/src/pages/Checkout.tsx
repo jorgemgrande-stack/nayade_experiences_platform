@@ -29,6 +29,7 @@ import { formatEuros } from "@shared/storefront";
 import { checkoutErrorMessage, validateBuyer } from "@shared/shopOrders";
 import { onlinePayable } from "@shared/purchaseState";
 import RecurringSessionDates from "@/components/site/RecurringSessionDates";
+import { TestSaleNotice, useTestSale } from "@/components/site/TestSale";
 import { estimateCartLine, madridToday, type PricingRule } from "@shared/pricingRules";
 import { useStorefront } from "@/components/StorefrontRoute";
 
@@ -71,6 +72,7 @@ export default function Checkout() {
   const [billingAddress, setBillingAddress] = useState("");
   // La confirmación por correo solo se promete si llega al comprador (no en la prueba gratuita)
   const { storefront } = useStorefront();
+  const isTestSale = useTestSale();
   const buyerEmails = site?.licensed ? storefront?.buyerEmails === true : true;
   const QtyIcon = site?.licensed ? Package : Users;
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -621,6 +623,8 @@ export default function Checkout() {
                       ))}
                     </fieldset>
                   )}
+
+                  {items.some((i) => isTestSale(i.productId)) && <TestSaleNotice locale={locale} />}
 
                   {/* Error de envío */}
                   {submitError && (

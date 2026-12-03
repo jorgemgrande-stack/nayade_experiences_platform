@@ -133,6 +133,8 @@ export default {
     delete: "Borrar",
   },
   modal: {
+    testSale: "Venta de prueba (no se puede pagar)",
+    testSaleHelp: "Se ve y se añade al carrito, pero el pago se rechaza antes de crear nada. Úsalo mientras el precio, la fecha o las condiciones sean provisionales.",
     sections: { general: "General", price: "Precio e impuestos", images: "Imágenes", availability: "Disponibilidad", content: "Contenido", advanced: "Avanzado", label: "Secciones del producto", withErrors: "con errores" },
     variantsTitle: "Variantes y extras",
     variantsHint: "Opciones de precio y extras de este producto. Se editan en la pantalla de variantes.",

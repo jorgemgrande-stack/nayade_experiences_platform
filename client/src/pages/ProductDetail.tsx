@@ -27,6 +27,7 @@ import { ProductEditionsSection, type PublicEditionItem } from "@/components/sit
 import { editionLocalDate } from "@shared/editionPurchase";
 import { formatEditionDates } from "@shared/editions";
 import RecurringSessionDates from "@/components/site/RecurringSessionDates";
+import { TestSaleNotice, useTestSale } from "@/components/site/TestSale";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { fillUiText, offerBadgeText, siteUiText, untranslatedNotice } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
@@ -80,6 +81,7 @@ export default function ProductDetail() {
   const [variantId, setVariantId] = useState<number | undefined>(() => initialOption(typeof window === "undefined" ? "" : window.location.search));
   const [date, setDate] = useState("");
   const [editionId, setEditionId] = useState<number | undefined>(undefined);
+  const isTestSale = useTestSale();
   const [requestOpen, setRequestOpen] = useState(false);
   const [pickedSupps, setPickedSupps] = useState<string[]>([]);
 
@@ -314,6 +316,8 @@ export default function ProductDetail() {
                 </div>
               )}
 
+              {isTestSale(product.id) && <TestSaleNotice locale={site.locale} />}
+
               {datePending && (
                 <p className="inline-flex rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-semibold text-foreground" data-testid="fecha-pendiente">{t.datePending}</p>
               )}
@@ -386,6 +390,11 @@ export default function ProductDetail() {
                   ) : (
                     <Button onClick={add} disabled={needsEdition && openEditions.length === 0} className="w-full h-12 text-base font-semibold">
                       <ShoppingCart className="mr-2 w-4 h-4" /> {needsEdition ? t.buySeat : t.addToCart}
+                    </Button>
+                  )}
+                  {isTestSale(product.id) && !datePending && !soldOut && !soonOnline && (
+                    <Button variant="outline" onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
+                      {str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
                     </Button>
                   )}
                 </>
