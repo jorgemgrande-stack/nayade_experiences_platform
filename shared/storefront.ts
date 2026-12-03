@@ -22,6 +22,8 @@ export interface Storefront {
   buyerEmails?: boolean;
   /** Métodos de pago con tarjeta que ofrece la empresa. Sin dato: solo la pasarela de siempre. */
   payments?: { redsys: boolean; stripe: boolean };
+  /** Productos en venta de prueba: se rotulan y no se pueden pagar. */
+  testSaleProductIds?: number[];
 }
 
 export interface StorefrontInput {

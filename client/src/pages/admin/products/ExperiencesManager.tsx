@@ -31,6 +31,7 @@ import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import TimeSlotsPanel from "@/components/TimeSlotsPanel";
 import { EditionsPanel, UpcomingEditionsView } from "./EditionsPanel";
 import { SaleReadinessPanel } from "./SaleReadinessPanel";
+import { TestSaleToggle } from "./TestSaleToggle";
 import { EconomyPager } from "../accounting/shared/EconomyParts";
 import { ProductTranslationsPanel } from "./ProductTranslationsPanel";
 import { isMultilingual } from "@shared/i18n";
@@ -1068,6 +1069,7 @@ export default function ExperiencesManager() {
   )}
   <p className="text-xs text-muted-foreground">{t("productsCatalog.modal.variantsHint")}</p>
 </div>
+              {editingId && <TestSaleToggle experienceId={editingId} />}
               {editingId && <SaleReadinessPanel experienceId={editingId} />}
 </div>
 <div className={secCls("images")}>

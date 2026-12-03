@@ -557,7 +557,8 @@ export const appRouter = router({
       const { readPublicSiteFeatures } = await import("./publicSite");
       // Con los correos a compradores bloqueados (prueba gratuita) la tienda no promete la confirmación por correo
       const { buyerEmailsEnabled } = await import("./shopOrdersDb");
-      return { ...theme, storefront: { ...(await getStorefront()), buyerEmails: await buyerEmailsEnabled(), payments: { redsys: isRedsysConfigured(), stripe: await stripeAvailableForPublic() } }, siteFeatures: theme.neutralSite ? await readPublicSiteFeatures() : null };
+      const testSaleIds = await (await import("./testSaleDb")).testSaleProductIds().catch(() => [] as number[]);
+      return { ...theme, storefront: { ...(await getStorefront()), buyerEmails: await buyerEmailsEnabled(), payments: { redsys: isRedsysConfigured(), stripe: await stripeAvailableForPublic() }, testSaleProductIds: testSaleIds }, siteFeatures: theme.neutralSite ? await readPublicSiteFeatures() : null };
     }),
 
     // Página estática del tenant, con HTML saneado (lista blanca)
@@ -1759,6 +1760,12 @@ export const appRouter = router({
         return createExperience(processedData as any);
       }),
 
+    /** Venta de prueba: el producto se puede añadir al carrito, pero no pagar (datos provisionales). */
+    testSaleIds: adminProcedure.query(async () => (await import("./testSaleDb")).testSaleProductIds()),
+    setTestSale: adminProcedure
+      .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(200), enabled: z.boolean() }))
+      .mutation(async ({ input }) => (await import("./testSaleDb")).setTestSale(input.ids, input.enabled)),
+
     update: adminProcedure
       .input(z.object({
         id: z.number(),
@@ -2620,6 +2627,7 @@ export const appRouter = router({
         fbc: z.string().max(255).optional(),
       }))
       .mutation(async ({ input, ctx }) => {
+        await (await import("./testSaleDb")).assertNotTestSale([input.productId]);
         // Sin pasarela configurada no se crea una pre-reserva que nunca podrá pagarse
         if (!isRedsysConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El pago online no está configurado en esta empresa." });
         // 1. Obtener el producto y validar que existe y tiene precio
@@ -2848,6 +2856,8 @@ export const appRouter = router({
         provider: z.enum(["redsys", "stripe"]).default("redsys"),
       }))
       .mutation(async ({ input, ctx }) => {
+        // Venta de prueba (datos provisionales): se rechaza el pedido entero antes de crear nada
+        await (await import("./testSaleDb")).assertNotTestSale(input.items.map((i) => i.productId), input.locale);
         if (input.provider === "stripe") {
           if (!(await stripeAvailableForPublic())) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El pago con Stripe no está disponible en esta empresa." });
         } else if (!isRedsysConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El pago online no está configurado en esta empresa." });

@@ -134,6 +134,8 @@ export default {
     delete: "Löschen",
   },
   modal: {
+    testSale: "Testverkauf (keine Zahlung möglich)",
+    testSaleHelp: "Sichtbar und in den Warenkorb legbar, aber die Zahlung wird abgelehnt, bevor etwas angelegt wird. Nutze es, solange Preis, Termin oder Bedingungen vorläufig sind.",
     sections: { general: "Allgemein", price: "Preis und Steuern", images: "Bilder", availability: "Verfügbarkeit", content: "Inhalt", advanced: "Erweitert", label: "Abschnitte des Produkts", withErrors: "mit Fehlern" },
     variantsTitle: "Varianten und Extras",
     variantsHint: "Preisoptionen und Extras dieses Produkts. Sie werden im Bildschirm der Varianten bearbeitet.",

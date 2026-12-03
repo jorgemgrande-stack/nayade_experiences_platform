@@ -24,6 +24,7 @@ import { onlinePayable } from "@shared/purchaseState";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { offerModeOf, showsPrice } from "@shared/offerMode";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
+import { TestSaleBadge, useTestSale } from "@/components/site/TestSale";
 import { shopTitleFromMenu } from "@shared/tenantNav";
 
 type Item = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
@@ -50,6 +51,7 @@ export default function Shop() {
   const shopHref = site.prefix ? `/${site.prefix}${SHOP_PATH}` : SHOP_PATH;
   // Sin pasarela de cobro activa, lo comprable se anuncia «Pronto disponible online» (la ficha y el pago lo repiten)
   const { storefront } = useStorefront();
+  const isTestSale = useTestSale();
   const payable = onlinePayable(storefront?.payments);
   const title = shopTitleFromMenu(menu as Array<{ label?: string | null; url?: string | null; isActive?: boolean | null }> | undefined, shopHref) ?? t.shop;
   useDocumentMeta({ title: brandName ? `${title} · ${brandName}` : title });
@@ -131,6 +133,7 @@ export default function Shop() {
                       {soldOut && <span className="absolute left-3 top-3 rounded-full bg-foreground/80 px-2.5 py-1 text-xs font-semibold text-background">{t.soldOut}</span>}
                       {soonOnline && <span data-testid="insignia-pronto-online" className="absolute left-3 top-3 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">{t.soonOnline}</span>}
                       {offerBadge && <span data-testid="insignia-oferta" className="absolute left-3 top-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">{offerBadge}</span>}
+                      {isTestSale(p.id) && <TestSaleBadge locale={site.locale} className="absolute right-3 top-3" />}
                     </div>
                     <div className="p-4 space-y-1">
                       <h2 className="font-heading font-semibold group-hover:text-primary break-words">{p.title}</h2>
