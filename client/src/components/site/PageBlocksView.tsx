@@ -27,7 +27,7 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, readBlockText, type BlockOf, type BlockStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type BlockOf, type BlockStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { formatEuros, productPath } from "@shared/storefront";
 import { isPurchasable } from "@shared/shopOrders";
@@ -2344,8 +2344,8 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
-  // La página ya tiene su titular principal si un módulo «Título» lo declara como H1
-  const ownH1 = blocks.some((b) => b.type === "heading" && b.data.level === "h1");
+  // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
+  const ownH1 = hasOwnH1(blocks);
   const firstTitled = ownH1 ? -1 : blocks.findIndex(hasTitle);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);

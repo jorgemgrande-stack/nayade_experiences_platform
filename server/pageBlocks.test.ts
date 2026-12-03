@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import { blocksToHtml, htmlText, htmlToBlocks, normalizeBlocks, PageBlocksError, readStoredBlocks, renderBlockTokens, expireTimedText, safeLink } from "./_core/pageBlocks";
 import { STARTER_PAGES } from "./_core/templates/starterSite";
 import { sanitizeRichHtml } from "./_core/htmlSanitize";
-import { BLOCK_TYPES, PAGE_TEMPLATES, createBlock, duplicateBlock, pageSlugProblem, slugFromTitle, templateBlocks, readBlockText, writeBlockText, type PageBlock } from "../shared/pageBlocks";
+import { BLOCK_TYPES, PAGE_TEMPLATES, createBlock, duplicateBlock, hasOwnH1, pageSlugProblem, slugFromTitle, templateBlocks, readBlockText, writeBlockText, type PageBlock } from "../shared/pageBlocks";
 
 describe("validación y saneado de los bloques", () => {
   it("completa los datos que faltan y descarta los que sobran", () => {
@@ -218,5 +218,33 @@ describe("texto con vigencia", () => {
   });
   it("sin marcador no cambia nada", () => {
     expect(expireTimedText("Hola {{nombre}}", new Date())).toBe("Hola {{nombre}}");
+  });
+});
+
+describe("titular principal de la página (un solo H1)", () => {
+  const h1 = createBlock("heading") as PageBlock & { type: "heading" };
+  h1.data.level = "h1";
+  const h2 = createBlock("heading") as PageBlock & { type: "heading" };
+  h2.data.level = "h2";
+  it("lo detecta en el primer nivel", () => {
+    expect(hasOwnH1([h1, createBlock("pricing")])).toBe(true);
+  });
+  it("lo detecta dentro de una sección y de una ventana emergente", () => {
+    const section = createBlock("section") as PageBlock & { type: "section" };
+    section.data.columns = [{ blocks: [createBlock("image")] }, { blocks: [h1] }];
+    expect(hasOwnH1([section, createBlock("pricing")])).toBe(true);
+    const modal = createBlock("modal") as PageBlock & { type: "modal" };
+    modal.data.columns = [{ blocks: [h1] }];
+    expect(hasOwnH1([modal])).toBe(true);
+  });
+  it("sin módulo Título en H1 no lo hay (aunque haya otros niveles)", () => {
+    const section = createBlock("section") as PageBlock & { type: "section" };
+    section.data.columns = [{ blocks: [h2] }];
+    expect(hasOwnH1([section, createBlock("cta")])).toBe(false);
+    expect(hasOwnH1([])).toBe(false);
+  });
+  it("la vista pública usa ese criterio para no pintar un segundo H1", () => {
+    const view = fs.readFileSync(path.join(__dirname, "../client/src/components/site/PageBlocksView.tsx"), "utf8");
+    expect(view).toContain("const ownH1 = hasOwnH1(blocks);");
   });
 });

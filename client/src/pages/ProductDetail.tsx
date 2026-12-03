@@ -131,6 +131,8 @@ export default function ProductDetail() {
   const gallery = images.length ? images : list(p.gallery);
   if (!gallery.length && str(p.coverImageUrl)) gallery.push(str(p.coverImageUrl)!);
   const current = gallery[Math.min(imageIndex, gallery.length - 1)];
+  // Sin ninguna imagen, la galería no ocupa su columna: el bloque de compra pasa a un ancho de lectura cómodo
+  const hasGallery = gallery.length > 0;
 
   const basePrice = Number(product.basePrice ?? 0);
   // E-6: «bajo petición» y «próximamente» no enseñan precio ni se compran: solo se pide información
@@ -200,8 +202,9 @@ export default function ProductDetail() {
       </nav>
 
       <div className="container pb-16 text-foreground">
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 lg:gap-10">
-          {/* Imágenes */}
+        <div className={hasGallery ? "grid grid-cols-1 lg:grid-cols-5 gap-8 lg:gap-10" : "mx-auto max-w-3xl"} data-testid={hasGallery ? undefined : "ficha-sin-galeria"}>
+          {/* Imágenes (si el producto no tiene ninguna, la columna no se pinta) */}
+          {hasGallery && (
           <div className="lg:col-span-3 min-w-0">
             {current ? (
               <div className="relative rounded-2xl overflow-hidden aspect-[4/3] bg-muted">
@@ -228,10 +231,11 @@ export default function ProductDetail() {
               </div>
             )}
           </div>
+          )}
 
           {/* Compra (en móvil, el botón flotante de WhatsApp se aparta para no taparla) */}
-          <div className="lg:col-span-2 min-w-0" data-whatsapp-avoid="">
-            <div className="lg:sticky lg:top-28 space-y-5">
+          <div className={cn("min-w-0", hasGallery && "lg:col-span-2")} data-whatsapp-avoid="">
+            <div className={cn("space-y-5", hasGallery && "lg:sticky lg:top-28")}>
               {onRequest && (
                 <span data-testid="insignia-oferta" className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
                   {offerBadgeText(t, offer)}

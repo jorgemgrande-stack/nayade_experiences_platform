@@ -159,6 +159,18 @@ describe("servidor: ficha de la empresa en curso", () => {
   });
 });
 
+describe("ficha sin imagen: la galería no ocupa su columna", () => {
+  const detail = read("client/src/pages/ProductDetail.tsx");
+  it("con imágenes mantiene la rejilla 3+2 y el panel fijo; sin ellas, una sola columna de lectura", () => {
+    expect(detail).toContain("const hasGallery = gallery.length > 0;");
+    expect(detail).toContain('className={hasGallery ? "grid grid-cols-1 lg:grid-cols-5 gap-8 lg:gap-10" : "mx-auto max-w-3xl"}');
+    expect(detail).toContain('data-testid={hasGallery ? undefined : "ficha-sin-galeria"}');
+    expect(detail).toContain("{hasGallery && (");
+    expect(detail).toContain('cn("min-w-0", hasGallery && "lg:col-span-2")');
+    expect(detail).toContain('cn("space-y-5", hasGallery && "lg:sticky lg:top-28")');
+  });
+});
+
 describe("páginas y enlaces", () => {
   const detail = read("client/src/pages/ProductDetail.tsx");
   const shop = read("client/src/pages/Shop.tsx");

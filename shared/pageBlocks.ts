@@ -389,6 +389,18 @@ export function filterScheduledBlocks<B extends { style?: Partial<BlockStyle>; d
     });
 }
 
+/**
+ * Si la página declara su titular principal con un módulo «Título» en nivel H1, esté en el primer nivel o dentro de las
+ * columnas de una sección o ventana. Así el primer bloque con título (precios, CTA…) no se pinta también como H1.
+ */
+export function hasOwnH1(blocks: ReadonlyArray<{ type?: string; data?: unknown }>): boolean {
+  return blocks.some((b) => {
+    if (b.type === "heading" && (b.data as { level?: string } | undefined)?.level === "h1") return true;
+    const cols = (b.data as { columns?: unknown } | undefined)?.columns;
+    return Array.isArray(cols) && cols.some((c) => c && Array.isArray((c as { blocks?: unknown }).blocks) && hasOwnH1((c as { blocks: PageBlock[] }).blocks));
+  });
+}
+
 /** Si el diseño del bloque es el de serie (entonces no se guarda). */
 export function isDefaultStyle(s: Partial<BlockStyle> | undefined): boolean {
   if (!s) return true;
