@@ -234,6 +234,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     setExpandedMobile(null);
   }, [location]);
 
+  // Menú desplegado: Escape lo cierra y el foco vuelve al botón que lo abrió
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setIsOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen]);
+
   // Tienda de la pyme: accesible desde el menú aunque la empresa aún no la haya añadido a sus enlaces
   // (no si la web oculta el carrito: no vende en línea)
   const showShopLink = !!site?.licensed && site.store && headerCta?.showCart !== false && !navLinks.some((l) => l.href === siteText.shopHref);
@@ -316,6 +329,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               </div>
             </div>
             <button
+              ref={menuButton}
               onClick={() => setIsOpen(!isOpen)}
               aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
               aria-expanded={isOpen}
