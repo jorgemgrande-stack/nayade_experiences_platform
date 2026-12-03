@@ -18,6 +18,7 @@ import { useBuyerLocale, useCheckoutConfig } from "@/hooks/useBuyerLocale";
 import { cartItemDate, quantityText } from "@shared/publicSite";
 import { fillUiText, siteUiText } from "@shared/siteUiText";
 import { consentSentenceParts } from "@shared/checkoutExtras";
+import { useShownPolicies } from "@/hooks/useShownPolicies";
 import { usePageTitle } from "@/components/TenantTheme";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +57,7 @@ export default function Checkout() {
   usePageTitle(t.coCheckoutTitle);
   // Condiciones y participantes: solo si la empresa los ha configurado (sin configurar, el pago de siempre)
   const cfg = useCheckoutConfig();
+  const policies = useShownPolicies(cfg, locale);
   const [consent, setConsent] = useState(false);
   const [participants, setParticipants] = useState<Record<string, string[]>>({});
   const hasConsent = useMarketingConsent();
@@ -179,6 +181,7 @@ export default function Checkout() {
         })),
         locale,
         consentAccepted: cfg.consentRequired ? consent : undefined,
+        policiesSeen: cfg.consentRequired ? policies.seen : undefined,
         recurringSeen: Object.keys(recurringSeen.current).length
           ? Object.entries(recurringSeen.current).map(([k, firstStartsAt]) => { const [pid, vid] = k.split(":").map(Number); return { productId: pid, variantId: vid || null, firstStartsAt }; })
           : undefined,
@@ -666,13 +669,14 @@ export default function Checkout() {
                           <input
                             type="checkbox"
                             checked={consent}
+                            disabled={policies.loading}
                             onChange={(e) => { setConsent(e.target.checked); setErrors((p) => ({ ...p, consent: "" })); }}
                             aria-invalid={!!errors.consent}
                             data-testid="checkout-consent"
                             className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
                           />
                           <span>
-                            {consentSentenceParts(cfg, t).map((part, i) =>
+                            {consentSentenceParts(policies.cfg, t).map((part, i) =>
                               part.href ? (
                                 <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" className="underline text-primary">{part.text}</a>
                               ) : (

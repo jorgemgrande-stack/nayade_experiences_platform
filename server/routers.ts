@@ -680,10 +680,15 @@ export const appRouter = router({
 
     /** Versiones de la página en la ruta dada, para el selector de idioma (enlaces reales, sin origen). */
     getPageAlternates: publicProcedure
-      .input(z.object({ path: z.string().max(300) }))
+      // `policyLocale`: además, la dirección y versión de ese texto legal para un comprador en ese idioma (pago)
+      .input(z.object({ path: z.string().max(300), policyLocale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         const { isMultiTenant } = await import("./_core/tenant");
         if (!isMultiTenant()) return { htmlLang: "es", alternates: [] };
+        if (input.policyLocale) {
+          const policy = await (await import("./checkoutPoliciesDb")).resolvePolicy(input.path, input.path, input.policyLocale);
+          return { htmlLang: policy?.locale ?? "es", alternates: [], policy };
+        }
         const [{ resolveRequest }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
         const r = await resolveRequest(sqlI18nRepo(), input.path, "");
         if (r.kind === "page") return { htmlLang: r.seo.htmlLang, alternates: r.seo.alternates.filter((a) => a.hreflang !== "x-default") };
@@ -2836,6 +2841,8 @@ export const appRouter = router({
         locale: z.string().max(12).optional(),
         /** Aceptación de condiciones: el servidor la exige solo si la empresa lo ha configurado. */
         consentAccepted: z.boolean().optional(),
+        /** Versión de cada texto legal que se enlazó junto a la casilla (shared/checkoutPolicies.ts). */
+        policiesSeen: z.object({ terms: z.string().max(64).optional(), privacy: z.string().max(64).optional(), cancellation: z.string().max(64).optional() }).optional(),
         /** Bonos de sesiones recurrentes: primera fecha que el cliente VIO por producto/variante; si ya no coincide, se rechaza y se pide confirmar la nueva selección. */
         recurringSeen: z.array(z.object({ productId: z.number().int().positive(), variantId: z.number().int().positive().nullable().optional(), firstStartsAt: z.number() })).max(20).optional(),
         customerName: z.string().min(2),
@@ -2870,6 +2877,11 @@ export const appRouter = router({
         const checkoutExtras = await import("./checkoutExtrasDb");
         const checkoutCfg = await checkoutExtras.getCheckoutConfig();
         checkoutExtras.assertConsentAccepted(checkoutCfg, input.consentAccepted, input.locale);
+        // Textos legales en el idioma de quien compra: si cambiaron mientras compraba, se piden revisar ANTES de crear nada
+        const policies = checkoutCfg.consentRequired ? await (await import("./checkoutPoliciesDb")).shownPolicies(checkoutCfg, checkoutExtras.uiLocaleOf(input.locale), input.origin) : {};
+        if ((await import("../shared/checkoutPolicies")).policiesChanged(input.policiesSeen, policies)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: (await import("../shared/siteUiText")).siteUiText(checkoutExtras.uiLocaleOf(input.locale)).coPolicyChanged });
+        }
         const { getExperienceById: getExpById, getVariantsByExperience: getVariants } = await import("./db");
         const storefront = await (await import("./storefront")).getStorefront();
         // 1. Calcular el importe total de todos los artículos en backend
@@ -3114,7 +3126,7 @@ export const appRouter = router({
           try {
             await checkoutExtras.recordCheckoutExtras(merchantOrder, {
               locale: input.locale ? checkoutExtras.uiLocaleOf(input.locale) : null,
-              consent: checkoutCfg.consentRequired && input.consentAccepted ? checkoutExtras.buildConsent(checkoutCfg, input.locale, cartClientIp ?? null) : null,
+              consent: checkoutCfg.consentRequired && input.consentAccepted ? checkoutExtras.buildConsent(checkoutCfg, input.locale, cartClientIp ?? null, Date.now(), policies) : null,
               participantsByLine: checkoutCfg.participantsEnabled ? input.items.map((i) => i.participants) : [],
               quantities: input.items.map((i) => i.people),
             });

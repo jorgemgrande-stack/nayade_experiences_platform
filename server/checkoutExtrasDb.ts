@@ -27,6 +27,7 @@ import {
   type CheckoutConfig,
   type OrderConsent,
 } from "../shared/checkoutExtras";
+import { withShownPolicies, type PolicyKind, type ShownPolicy } from "../shared/checkoutPolicies";
 
 export async function getCheckoutConfig(): Promise<CheckoutConfig> {
   try {
@@ -54,12 +55,14 @@ export function assertConsentAccepted(cfg: CheckoutConfig, accepted: boolean | u
   }
 }
 
-export function buildConsent(cfg: CheckoutConfig, locale: unknown, ip: string | null, now = Date.now()): OrderConsent {
+export function buildConsent(cfg: CheckoutConfig, locale: unknown, ip: string | null, now = Date.now(), policies: Partial<Record<PolicyKind, ShownPolicy>> = {}): OrderConsent {
   const lang = uiLocaleOf(locale);
   const text = consentSentenceText(cfg, siteUiText(lang));
-  const urls = { ...(cfg.termsUrl ? { terms: cfg.termsUrl } : {}), ...(cfg.privacyUrl ? { privacy: cfg.privacyUrl } : {}), ...(cfg.cancellationUrl ? { cancellation: cfg.cancellationUrl } : {}) };
-  const textHash = createHash("sha256").update(JSON.stringify({ text, urls })).digest("hex");
-  return { text, textHash, locale: lang, acceptedAt: now, ip, urls };
+  const seen = withShownPolicies(cfg, policies);
+  const urls = { ...(seen.termsUrl ? { terms: seen.termsUrl } : {}), ...(seen.privacyUrl ? { privacy: seen.privacyUrl } : {}), ...(seen.cancellationUrl ? { cancellation: seen.cancellationUrl } : {}) };
+  const versioned = Object.keys(policies).length ? { policies } : {};
+  const textHash = createHash("sha256").update(JSON.stringify({ text, urls, ...versioned })).digest("hex");
+  return { text, textHash, locale: lang, acceptedAt: now, ip, urls, ...versioned };
 }
 
 export interface CheckoutExtrasInput {
