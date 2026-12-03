@@ -36,15 +36,24 @@ export interface GalleryImage {
   alt: string;
 }
 
+export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
+export type ImageRatio = (typeof IMAGE_RATIOS)[number];
+export const IMAGE_FOCUS = ["0", "20", "35", "50", "65", "80", "100"] as const;
+export type ImageFocus = (typeof IMAGE_FOCUS)[number];
+
 export interface BlockDataMap {
   /** Cabecera con imagen de fondo, título, subtítulo y botón */
   hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
-  image: { url: string; alt: string; caption: string; size: "medium" | "wide" };
+  image: {
+    url: string; alt: string; caption: string; size: "medium" | "wide";
+    /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
+    ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
+  };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
-  button: { label: string; url: string; variant: "primary" | "outline"; align: "left" | "center" };
+  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center" };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
   columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
@@ -123,6 +132,8 @@ export interface BlockDataMap {
     width: "normal" | "wide" | "full";
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
+    /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
+    composition: "default" | "split";
     columns: SectionColumn[];
   };
   /**
@@ -154,7 +165,7 @@ export interface BlockDataMap {
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
-export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "1-1-1", "1-2-1", "1-1-1-1"] as const;
+export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 export interface SectionColumn {
@@ -267,7 +278,9 @@ export interface FaqItem {
  * espacios, comportamiento por dispositivo y ancla. Son valores de una lista cerrada (nada de CSS libre), así que el
  * resultado respeta siempre los colores de la marca y se lee bien en cualquier pantalla.
  */
-export const BLOCK_BACKGROUNDS = ["none", "soft", "brand", "dark", "gradient", "image"] as const;
+export const BLOCK_BACKGROUNDS = ["none", "soft", "brand", "dark", "gradient", "image", "color"] as const;
+/** Color propio de fondo: solo hexadecimal de seis cifras (nunca CSS libre) */
+export const BLOCK_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 /** Degradados construidos con el color de la marca */
 export const BLOCK_GRADIENTS = ["brand", "soft", "night", "glow"] as const;
 /** Capa sobre la imagen de fondo para que el texto se lea */
@@ -304,6 +317,8 @@ export const BLOCK_BG_FITS = ["cover", "width"] as const;
 export const BLOCK_BG_MOTIONS = ["off", "on"] as const;
 export interface BlockStyle {
   background: (typeof BLOCK_BACKGROUNDS)[number];
+  /** Color del fondo cuando es «color» (`#rrggbb`) */
+  bgColor: string;
   gradient: (typeof BLOCK_GRADIENTS)[number];
   /** Imagen de fondo (con fondo «image»): ruta propia o https */
   bgImage: string;
@@ -354,7 +369,7 @@ export interface BlockStyle {
   bgMotionSeconds: number;
 }
 export const DEFAULT_BLOCK_STYLE: BlockStyle = {
-  background: "none", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
+  background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
   minHeight: "auto", minHeightPx: 600, minHeightM: 0, contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
@@ -407,6 +422,7 @@ export function isDefaultStyle(s: Partial<BlockStyle> | undefined): boolean {
   // Degradado, imagen y capa solo cuentan con su fondo elegido
   const relevant = (k: keyof BlockStyle) =>
     (k !== "gradient" || s.background === "gradient") &&
+    (k !== "bgColor" || s.background === "color") &&
     (!STYLE_ONLY_WITH_IMAGE.includes(k) || s.background === "image") &&
     (!STYLE_ONLY_WITH_OWN_MOBILE.includes(k) || (s.background === "image" && s.bgMobile === "own")) &&
     (k !== "minHeightPx" || s.minHeight === "custom");
@@ -471,7 +487,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
   const d: { [T in BlockType]: BlockDataMap[T] } = {
     hero: { title: "Escribe aquí tu titular", subtitle: "Una frase que explique lo que ofreces", imageUrl: "", imageAlt: "", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto" },
     text: { title: "", html: "<p>Escribe aquí el texto de esta sección.</p>", align: "left" },
-    image: { url: "", alt: "", caption: "", size: "medium" },
+    image: { url: "", alt: "", caption: "", size: "medium", ratio: "auto", ratioMobile: "auto", focusX: "50", focusY: "50" },
     gallery: { title: "", images: [], layout: "grid", lightbox: "on" },
     button: { label: "Contacta con nosotros", url: "/contacto", variant: "primary", align: "center" },
     columns: { title: "Título de la sección", html: "<p>Cuenta aquí lo que quieras destacar.</p>", imageUrl: "", imageAlt: "", imagePosition: "right", buttonLabel: "", buttonUrl: "" },
@@ -577,7 +593,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
     },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
-    section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", columns: [{ blocks: [] }, { blocks: [] }] },
+    section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },
     modal: {
       slug: "ventana", title: "Título de la ventana", imageUrl: "", imageAlt: "", size: "m", align: "left",
       closeLabel: "Cerrar", showClose: "on", closeOnOverlay: "on", closeOnEsc: "on",

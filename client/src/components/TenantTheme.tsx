@@ -19,7 +19,7 @@ import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
-import { legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
+import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
 import { siteUiText } from "@shared/siteUiText";
 import { SocialIcon } from "@/components/site/SocialIcon";
@@ -192,6 +192,14 @@ export function TenantFooter({ theme }: { theme: Theme }) {
   const social = f.social ?? [];
   const structured = columns.length > 0 || social.length > 0;
   const poweredLabel = theme.poweredBy ? ui.poweredBy : undefined;
+  // Pie editorial (acabado «Editorial» y pie oscuro): navegación prioritaria = las tres primeras del menú y el contacto
+  const editorial = theme.finish === "editorial" && f.style === "dark";
+  const headerMenu = trpc.public.getMenuItems.useQuery({ zone: "header", ...(footerLocale ? { locale: footerLocale } : {}) }, { staleTime: 5 * 60_000, retry: false, enabled: editorial });
+  const roots = ((headerMenu.data ?? []) as unknown as Array<{ id: number; label: string; url: string | null; parentId: number | null; isActive?: boolean; sortOrder: number }>)
+    .filter((m) => !m.parentId && m.isActive !== false && !!m.url)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const contactItem = roots.find((m) => isContactUrl(m.url as string));
+  const priority = [...roots.filter((m) => m !== contactItem).slice(0, 3), ...(contactItem ? [contactItem] : [])];
 
   const linkEl = (l: FooterLink) =>
     /^(https?:|mailto:|tel:)/i.test(l.url) ? (
@@ -203,6 +211,50 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         <span className={`cursor-pointer ${st.hover}`}>{l.label}</span>
       </Link>
     );
+
+  if (editorial) {
+    const wa = c.whatsapp ? `https://wa.me/${c.whatsapp}` : null;
+    const small = "inline-flex min-h-11 items-center text-xs text-white/70 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-current rounded-sm";
+    const logoSrc = theme.header?.logoLight ?? theme.logoUrl;
+    return (
+      <footer className="bg-[#132235] text-white" data-footer="editorial">
+        <div className="container flex items-center justify-between gap-6 py-4 md:py-7">
+          {logoSrc ? <img src={logoSrc} alt={theme.brandName ?? ""} className="h-14 w-auto object-contain md:h-16" /> : <p className="font-heading text-xl font-bold">{theme.brandName}</p>}
+          <nav aria-label={ui.footerLinksLabel}>
+            <ul className="flex flex-wrap items-center gap-x-8 gap-y-1 text-sm">
+              {priority.map((m) => (
+                // En el móvil, en la primera fila solo el contacto: el resto está en el menú
+                <li key={m.id} className={m === contactItem ? undefined : "max-md:hidden"}>
+                  <Link href={m.url as string} className="inline-flex min-h-11 items-center text-white/90 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-current rounded-sm">{m.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+        {/* Segundo nivel compacto: contacto, redes y legales. El margen inferior deja libre el botón flotante en el móvil */}
+        <div className="border-t border-white/10">
+          <div className="container flex flex-col gap-1 pb-20 pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:pb-3 md:pr-20">
+            <ul className="flex flex-wrap items-center gap-x-5">
+              {showContact && c.email && <li><a href={`mailto:${c.email}`} className={small}>{c.email}</a></li>}
+              {showContact && c.phone && f.showPhone !== false && <li><a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className={small}>{c.phone}</a></li>}
+              {wa && <li><a href={wa} target="_blank" rel="noopener noreferrer" className={small}>{ui.footerWhatsapp}<span className="sr-only"> ({ui.footerNewTab})</span></a></li>}
+              {social.map((s) => (
+                <li key={s.network}>
+                  <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_LABELS[s.network]} (${ui.footerNewTab})`} className="inline-flex h-11 w-9 items-center justify-center text-white/70 hover:text-white"><SocialIcon network={s.network} /></a>
+                </li>
+              ))}
+            </ul>
+            <nav aria-label={ui.footerLegalLabel} className="flex flex-wrap items-center gap-x-5">
+              {footerLinks.map((l) => <span key={l.id} className={small}>{linkEl(l)}</span>)}
+              {legalLinks.map((l) => <Link key={l.url} href={l.url} className={small}>{l.label}</Link>)}
+              <span className="text-xs text-white/40">© {new Date().getFullYear()} {theme.brandName}</span>
+              <PoweredBy theme={theme} className="text-xs text-white/40" label={poweredLabel} />
+            </nav>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   if (!structured) {
     return (

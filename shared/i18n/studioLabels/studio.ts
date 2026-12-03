@@ -188,6 +188,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Sin fondo": "Ohne Hintergrund",
   Suave: "Sanft",
   "Color de marca": "Markenfarbe",
+  "Color propio": "Eigene Farbe",
+  "Color del fondo": "Hintergrundfarbe",
   Oscuro: "Dunkel",
   Degradado: "Farbverlauf",
   "Marca intenso": "Marke kräftig",

@@ -102,12 +102,25 @@ const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: stri
   type, label: info(type).label, description: info(type).description, family, icon, keywords, fields, ...extra,
 });
 
+const RATIO_OPTIONS = [
+  { value: "auto", label: "La de la imagen" }, { value: "1-1", label: "Cuadrada (1:1)" }, { value: "5-4", label: "5:4" },
+  { value: "4-3", label: "4:3" }, { value: "3-2", label: "3:2" }, { value: "2-1", label: "Apaisada (2:1)" },
+] as const;
+const FOCUS_X_OPTIONS = [
+  { value: "50", label: "Centro" }, { value: "0", label: "Borde izquierdo" }, { value: "20", label: "20 %" }, { value: "35", label: "35 %" },
+  { value: "65", label: "65 %" }, { value: "80", label: "80 %" }, { value: "100", label: "Borde derecho" },
+] as const;
+const FOCUS_Y_OPTIONS = [
+  { value: "50", label: "Centro" }, { value: "0", label: "Arriba" }, { value: "20", label: "20 %" }, { value: "35", label: "35 %" },
+  { value: "65", label: "65 %" }, { value: "80", label: "80 %" }, { value: "100", label: "Abajo" },
+] as const;
+
 export const MODULES: readonly ModuleDef[] = [
   mod("section", "estructura", "section", "seccion columnas contenedor rejilla grid estructura dos tres cuatro maquetacion", [
     {
       key: "layout", label: "Columnas", kind: "select",
       options: [
-        { value: "1", label: "Una" }, { value: "1-1", label: "Dos iguales" }, { value: "1-2", label: "Estrecha y ancha" }, { value: "2-1", label: "Ancha y estrecha" },
+        { value: "1", label: "Una" }, { value: "1-1", label: "Dos iguales" }, { value: "1-2", label: "Estrecha y ancha" }, { value: "2-1", label: "Ancha y estrecha" }, { value: "2-3", label: "Dos y tres quintos" },
         { value: "1-1-1", label: "Tres iguales" }, { value: "1-2-1", label: "Tres, la central ancha" }, { value: "1-1-1-1", label: "Cuatro iguales" },
       ],
     },
@@ -117,6 +130,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "tablet", label: "En la tableta", kind: "select", options: [{ value: "auto", label: "Automático" }, { value: "stack", label: "Una debajo de otra" }, { value: "columns", label: "Todas en fila" }], advanced: true },
     { key: "width", label: "Ancho", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "wide", label: "Amplio" }, { value: "full", label: "Toda la pantalla" }], advanced: true },
     { key: "vspace", label: "Espacio vertical de la sección", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "compact", label: "Reducido" }, { value: "none", label: "Sin espacio" }] },
+    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }] },
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [
     { key: "title", label: "Título de la ventana", kind: "text", max: 200, inline: true },
@@ -157,11 +171,15 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "alt", label: ALT, kind: "text", max: 300, hint: "La leen los buscadores y los lectores de pantalla." },
     { key: "caption", label: "Pie de foto (opcional)", kind: "text", max: 300, inline: true },
     { key: "size", label: "Tamaño", kind: "select", options: [{ value: "medium", label: "Normal" }, { value: "wide", label: "Ancho" }] },
+    { key: "ratio", label: "Proporción en ordenador", kind: "select", options: RATIO_OPTIONS },
+    { key: "ratioMobile", label: "Proporción en móvil", kind: "select", options: RATIO_OPTIONS },
+    { key: "focusX", label: "Punto focal horizontal", kind: "select", options: FOCUS_X_OPTIONS },
+    { key: "focusY", label: "Punto focal vertical", kind: "select", options: FOCUS_Y_OPTIONS },
   ]),
   mod("button", "basicos", "button", "boton enlace", [
     { key: "label", label: "Texto del botón", kind: "text", max: 80, inline: true },
     { key: "url", label: "A dónde lleva", kind: "link" },
-    { key: "variant", label: "Estilo", kind: "select", options: [{ value: "primary", label: "Relleno" }, { value: "outline", label: "Solo borde" }] },
+    { key: "variant", label: "Estilo", kind: "select", options: [{ value: "primary", label: "Relleno" }, { value: "outline", label: "Solo borde" }, { value: "link", label: "Enlace de texto" }] },
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
   ]),
   mod("video", "basicos", "video", "video youtube vimeo", [
@@ -561,7 +579,7 @@ export function libraryMatch(q: string, ...texts: string[]): boolean {
 export type InspectorTab = "content" | "design" | "behavior" | "advanced";
 
 /** Opciones de aspecto y distribución (pestaña Diseño). */
-const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight"]);
+const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY"]);
 /** Lo que pasa al usarlo: avance, intervalos, interacciones y opciones funcionales (pestaña Comportamiento). */
 const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays"]);
 /** Ajustes técnicos, solo en el modo profesional (pestaña Avanzado). */
