@@ -171,7 +171,7 @@ export default function ExperiencesManager() {
   const [showModal, setShowModal] = useState(false);
   const [sec, setSec] = useState<(typeof EDITOR_SECTIONS)[number]>("general");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [confirmReadiness, setConfirmReadiness] = useState(false);
+  const [saleWarnings, setSaleWarnings] = useState<string | null>(null);
   const [form, setForm] = useState<ExpForm>(emptyForm);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -276,7 +276,14 @@ export default function ExperiencesManager() {
   });
   const updateMutation = trpc.products.update.useMutation({
     onSuccess: () => { toast.success(tn("updated")); refetch(); setShowModal(false); setEditingId(null); setSubmitted(false); },
-    onError: (e) => { setServerError(errorMessage(e, e.message || t("productsCatalog.toast.updateFailedDefault"))); toast.error(t("productsCatalog.toast.updateFailed")); },
+    onError: (e, input) => {
+      if (e.data?.code === "PRECONDITION_FAILED" && input.offerMode === "fixed" && !input.confirmReadiness) {
+        setSaleWarnings(e.message);
+        return;
+      }
+      setServerError(errorMessage(e, e.message || t("productsCatalog.toast.updateFailedDefault")));
+      toast.error(t("productsCatalog.toast.updateFailed"));
+    },
   });
   const deleteMutation = trpc.products.delete.useMutation({
     onSuccess: () => { toast.success(tn("deactivated")); refetch(); },
@@ -301,7 +308,7 @@ export default function ExperiencesManager() {
 
   const openCreate = () => { setEditingId(null); setForm({ ...emptyForm, ...newProductDefaults({ licensed: isNewCompany, can: sub.can }) }); setSubmitted(false); setServerError(null); setSec("general"); setShowModal(true); };
   const openEdit = (exp: Record<string, unknown>) => {
-    setEditingId(Number(exp.id)); setConfirmReadiness(false);
+    setEditingId(Number(exp.id));
     setForm({
       slug: String(exp.slug ?? ""), title: String(exp.title ?? ""),
       shortDescription: String(exp.shortDescription ?? ""),
@@ -370,6 +377,7 @@ export default function ExperiencesManager() {
   const secCls = (s: (typeof EDITOR_SECTIONS)[number]) => cn("contents", sec !== s && "hidden");
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (updateMutation.isPending || createMutation.isPending || saleWarnings) return;
     setSubmitted(true);
     setServerError(null);
     const firstError = (["title", "basePrice", "categoryId", "locationId", "minPersons", "maxPersons", "unitCapacity", "discountPercent"] as const).find((k) => formErrors[k]);
@@ -423,7 +431,7 @@ export default function ExperiencesManager() {
       // hasTimeSlots is managed separately via TimeSlotsPanel toggle
     };
     if (editingId) {
-      updateMutation.mutate({ id: editingId, ...data, confirmReadiness });
+      updateMutation.mutate({ id: editingId, ...data });
     } else {
       createMutation.mutate(data);
     }
@@ -727,7 +735,9 @@ export default function ExperiencesManager() {
       <ProductTranslationsPanel experienceId={translationsFor?.id ?? null} title={translationsFor?.title ?? ""} open={!!translationsFor} onOpenChange={(o) => !o && setTranslationsFor(null)} />
 
       {/* Modal */}
-      <Dialog open={showModal} onOpenChange={setShowModal}>
+      <Dialog open={showModal} onOpenChange={(open) => {
+        if (open || !updateMutation.isPending) setShowModal(open);
+      }}>
         <DialogContent className="flex h-[92vh] max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
           <DialogHeader className="shrink-0 border-b border-border px-6 pb-3 pt-5 pr-12">
             <DialogTitle className="font-display">{editingId ? tn("editTitle") : isNewCompany ? t("productsCatalog.modal.newTitleP") : t("productsCatalog.modal.newTitleE")}</DialogTitle>
@@ -1058,7 +1068,7 @@ export default function ExperiencesManager() {
   )}
   <p className="text-xs text-muted-foreground">{t("productsCatalog.modal.variantsHint")}</p>
 </div>
-              {editingId && <div className="sm:col-span-2"><SaleReadinessPanel experienceId={editingId} targetMode={form.offerMode} confirmed={confirmReadiness} onConfirmChange={setConfirmReadiness} /></div>}
+              {editingId && <SaleReadinessPanel experienceId={editingId} />}
 </div>
 <div className={secCls("images")}>
             <div className="sm:col-span-2">
@@ -1278,7 +1288,7 @@ export default function ExperiencesManager() {
               </div>
             </div>
             <div className="flex shrink-0 gap-3 border-t border-border bg-background px-6 py-3 max-sm:pb-6">
-              <Button type="button" variant="outline" onClick={() => setShowModal(false)} className="flex-1">{t("productsCatalog.modal.cancel")}</Button>
+              <Button type="button" variant="outline" disabled={updateMutation.isPending} onClick={() => setShowModal(false)} className="flex-1">{t("productsCatalog.modal.cancel")}</Button>
               <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="flex-1 font-semibold">
                 {editingId ? t("productsCatalog.modal.saveChanges") : isNewCompany ? t("productsCatalog.modal.createP") : t("productsCatalog.modal.createE")}
               </Button>
@@ -1286,6 +1296,26 @@ export default function ExperiencesManager() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={saleWarnings !== null} onOpenChange={(open) => { if (!open) setSaleWarnings(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("saleReadiness.confirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{saleWarnings}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("productsCatalog.modal.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => {
+              const input = updateMutation.variables;
+              if (!saleWarnings || !input || updateMutation.isPending) return;
+              setSaleWarnings(null);
+              updateMutation.mutate({ ...input, confirmReadiness: true });
+            }}>
+              {t("saleReadiness.confirmAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Modal de clonación con nombre */}
       <Dialog open={!!cloneModal} onOpenChange={(open) => { if (!open) { setCloneModal(null); setCloneName(""); } }}>

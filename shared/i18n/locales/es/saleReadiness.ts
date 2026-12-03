@@ -13,8 +13,8 @@ export default {
   scope: { technical: "Técnico", commercial: "Comercial (decide la Dirección)" },
   severity: { ok: "Correcto", warning: "Aviso", blocker: "Bloqueo" },
   fix: "Qué falta:",
-  confirmLabel: "He revisado los avisos y autorizo pasar este producto a precio fijo.",
-  confirmNeeded: "Hay avisos sin cerrar: confirma que los has revisado para pasar a precio fijo.",
+  confirmTitle: "Revisa los avisos antes de pasar a precio fijo",
+  confirmAction: "Confirmar y guardar a precio fijo",
   server: {
     blocked: "No se puede pasar «{title}» a precio fijo todavía. Faltan datos: {list}",
     needsConfirm: "«{title}» tiene avisos sin cerrar ({list}). Revísalos y confirma la autorización para pasarlo a precio fijo.",

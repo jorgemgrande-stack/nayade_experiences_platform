@@ -15,8 +15,8 @@ export default {
   scope: { technical: "Technisch", commercial: "Kaufmännisch (entscheidet die Geschäftsleitung)" },
   severity: { ok: "In Ordnung", warning: "Hinweis", blocker: "Blockiert" },
   fix: "Was fehlt:",
-  confirmLabel: "Ich habe die Hinweise geprüft und genehmige die Umstellung dieses Produkts auf Festpreis.",
-  confirmNeeded: "Es gibt offene Hinweise: Bestätige, dass du sie geprüft hast, um auf Festpreis umzustellen.",
+  confirmTitle: "Hinweise vor der Umstellung auf Festpreis prüfen",
+  confirmAction: "Bestätigen und als Festpreis speichern",
   server: {
     blocked: "„{title}“ kann noch nicht auf Festpreis umgestellt werden. Es fehlen Angaben: {list}",
     needsConfirm: "„{title}“ hat offene Hinweise ({list}). Prüfe sie und bestätige die Genehmigung, um auf Festpreis umzustellen.",
