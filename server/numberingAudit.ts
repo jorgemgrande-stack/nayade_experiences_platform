@@ -85,7 +85,7 @@ export async function runNumberingAudit(): Promise<NumberingAudit> {
 
     await conn.query("COMMIT");
 
-    const years = [...new Set([...devTransactions.map((d) => d.year), ...counters.filter((c) => c.documentType === "devolucion").map((c) => c.year)])].sort((a, b) => a - b);
+    const years = Array.from(new Set([...devTransactions.map((d) => d.year), ...counters.filter((c) => c.documentType === "devolucion").map((c) => c.year)])).sort((a, b) => a - b);
     const assessment = years.map((year) => {
       const dev = devTransactions.find((d) => d.year === year);
       const cs = counters.find((c) => c.documentType === "devolucion" && c.year === year);
