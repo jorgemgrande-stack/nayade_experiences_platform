@@ -183,9 +183,9 @@ describe("páginas y enlaces", () => {
       expect(src).not.toContain("toFixed(0)");
     }
     expect(detail).toContain("<ReviewSection");
-    expect(detail).toContain("generic />");
+    expect(detail).toMatch(/<ReviewSection[^>]*generic/);
     // Los textos fijos salen del diccionario de la web (shared/siteUiText.ts), en el idioma de la página
-    expect(detail).toContain("{t.addToCart}");
+    expect(detail).toContain("{needsEdition ? t.buySeat : t.addToCart}");
     expect(detail).toContain("{t.vatIncluded}");
     expect(read("shared/siteUiText.ts")).toContain('addToCart: "Añadir al carrito"');
     expect(read("shared/siteUiText.ts")).toContain('vatIncluded: "IVA incluido"');
