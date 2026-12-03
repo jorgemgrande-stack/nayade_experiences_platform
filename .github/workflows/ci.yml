@@ -377,6 +377,8 @@ jobs:
           C=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}")
           TREE=$(printf '%s' "${C}" | jq -r .commit.tree.sha)
           PR_HEAD=$(printf '%s' "${C}" | jq -r '.parents[1].sha // empty')
+          # Fusión comprimida (un solo padre): la cabeza es la del PR que dio este commit
+          if [ -z "${PR_HEAD}" ]; then PR_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '[.[] | select(.merge_commit_sha == "'"${GITHUB_SHA}"'") | .head.sha] | first // ""'); fi
           if [ -n "${PR_HEAD}" ] && gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/statuses" --jq '.[] | select(.context == "elephant-source/validacion-previa" and .state == "success") | .description' | grep -Fxq "${TREE}"; then
             echo "Árbol ${TREE} ya validado en el PR (${PR_HEAD})"
             echo "probado=true" >> "${GITHUB_OUTPUT}"

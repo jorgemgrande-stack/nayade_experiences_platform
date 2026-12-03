@@ -22,7 +22,8 @@ Railway espera todas las ejecuciones de Actions del commit («Wait for CI»): un
 
 ## Control por commit
 - La publicación exige, para el SHA exacto, `elephant-source/live = success` y los trabajos en verde de ESE SHA. Si la suite bloqueante quedó omitida en él, exige «Validación previa (bloqueante)». Pendiente, ausente o de otro commit no valen.
-- La validación de un PR solo se reutiliza al fusionar si el árbol es idéntico (`elephant-source/validacion-previa`).
+- La validación de un PR solo se reutiliza al fusionar si el árbol es idéntico (`elephant-source/validacion-previa`), también en fusiones comprimidas.
+- Hallazgo (03/12): en el circuito actual la reutilización (`arbol-probado`) solo reconoce fusiones con dos padres. Una fusión comprimida repite la suite completa (#1167): con el circuito actual, fusionar siempre sin comprimir.
 
 ## Suite completa en segundo plano (`.github/workflows/suite-completa.yml`)
 - No se dispara con el push. Arranca cuando Railway confirma el despliegue en live (evento `deployment_status`).
