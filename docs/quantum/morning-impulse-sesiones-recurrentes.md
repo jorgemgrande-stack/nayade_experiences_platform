@@ -43,6 +43,7 @@ aunque entre medias se cruce el límite de antelación (60 min) de la primera se
 - Un aviso caído (`sending` más de 10 min) se puede retomar; un correo fallido queda `failed` con el motivo y se reintenta a mano sin duplicar.
 - Aislamiento por tenant (tablas en la base de la empresa); migración **0097** aditiva, reversible sin perder datos (RENAME).
 - Sin variante elegida (la ficha no obliga a marcarla cuando el producto tiene una sola): si el producto tiene **una sola** oferta, esa oferta vale tanto para enseñar «Tus 4 fechas» como para conceder las sesiones al pagar; con varias ofertas de variante no se adivina ninguna (03/12/2026).
+- Ficha a la venta con calendario informativo (las convocatorias abiertas de los lunes): con `serviceDateMode = none` la ficha NO exige elegir convocatoria, no enseña el selector ni «Elige una fecha antes de añadir al carrito», muestra «Tus 4 fechas» y el botón «Añadir al carrito»; la línea va al carrito sin `editionId` ni fecha, igual que exige el servidor (`prepareEditionLine`, que rechaza una convocatoria en ese modo). Regla compartida `requiresEditionChoice` en shared/storefront.ts (03/12/2026).
 - Reembolsos: este circuito **no** retira una participación ya concedida (un enlace de Zoom enviado no se puede revocar); un reembolso lo gestiona la titular.
 
 ## Decisiones pendientes de Indira (no se automatizan hasta tenerlas)

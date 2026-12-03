@@ -40,6 +40,7 @@ import {
   isParticipantsProduct,
   MAX_QUANTITY,
   needsServiceDate,
+  requiresEditionChoice,
   SHOP_PATH,
   variantUnitPrice,
 } from "@shared/storefront";
@@ -161,7 +162,9 @@ export default function ProductDetail() {
   // Comprable pero la empresa aún no puede cobrar online (sin pasarela): estado honesto «Pronto disponible online»
   const soonOnline = buyable && !soldOut && purchaseState(product, variants, storefront?.payments) === "coming_soon_online";
   const datePending = !!(product as { datePending?: boolean } | undefined)?.datePending;
-  const needsEdition = buyable && (editions.length > 0 || datePending);
+  // Misma regla que el servidor (prepareEditionLine): una oferta permanente (`serviceDateMode = 'none'`, p. ej. un bono de
+  // sesiones recurrentes con calendario informativo) nunca exige ni acepta convocatoria, aunque tenga fechas abiertas
+  const needsEdition = buyable && requiresEditionChoice(product, { hasEditions: editions.length > 0, datePending });
 
   const add = () => {
     if (soldOut || soonOnline) return;

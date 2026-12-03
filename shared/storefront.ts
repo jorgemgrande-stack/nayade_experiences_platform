@@ -160,6 +160,17 @@ export function needsServiceDate(product: ProductLike, storefront: Storefront): 
 }
 
 /**
+ * Si la ficha a la venta debe exigir elegir una convocatoria. Misma regla que el servidor al pagar
+ * (`prepareEditionLine`): una oferta permanente (`serviceDateMode = 'none'`) nunca exige ni acepta convocatoria, aunque
+ * conserve fechas abiertas a modo de calendario (p. ej. un bono de sesiones recurrentes). En los demás modos, tener
+ * convocatorias (o la fecha «pendiente de confirmar») obliga a elegir una.
+ */
+export function requiresEditionChoice(product: { serviceDateMode?: unknown } | null | undefined, ctx: { hasEditions: boolean; datePending: boolean }): boolean {
+  if (serviceDateModeOf(product) === "none") return false;
+  return ctx.hasEditions || ctx.datePending;
+}
+
+/**
  * Fecha de servicio que se guarda en el pedido, o el problema si falta. Con `none` la fecha se limpia (una oferta
  * permanente no tiene fecha aunque el carrito traiga una). Solo el modo explícito `required` rechaza una fecha vacía
  * en el servidor: en `auto` se conserva el comportamiento anterior (la ficha la pide; el servidor la guarda tal cual).
