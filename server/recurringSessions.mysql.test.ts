@@ -254,6 +254,26 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     await admin.query("UPDATE experiences SET isPublished = 1 WHERE id IN (24, 25)");
   });
 
+  it("sin variante elegida: si el producto tiene UNA sola oferta, la ficha enseña sus fechas y la compra recibe sus sesiones; con varias, no se adivina", async () => {
+    // El producto 25 solo tiene la oferta de la variante 77 (activa, miércoles 18:15, 2 sesiones). La ficha «por solicitud» no
+    // obliga a marcar la variante, así que pide la vista previa sin ella: debe enseñar esas fechas igualmente.
+    const prev = await db.previewSessions(25, null, NOW);
+    expect(prev?.slots.map((x) => x.startsOn)).toEqual(["2026-11-25", "2026-12-02"]);
+    // Y una línea pagada sin variante (variant_id NULL) recibe el derecho de esa única oferta
+    sent.length = 0;
+    await line({ id: 30, order: "ORD-SIN-VARIANTE", product: 25, variant: null, email: "sinvariante@sintetico.invalid" });
+    expect(await db.grantRecurringFromOrder("ORD-SIN-VARIANTE", NOW)).toMatchObject({ status: "granted", created: 1, notified: 1 });
+    expect((await db.listEntitlements()).find((x) => x.reservationId === 30)!.sessions.map((x) => x.startsOn)).toEqual(["2026-11-25", "2026-12-02"]);
+    // Con una variante distinta marcada no vale: la oferta es de la 77
+    expect(await db.previewSessions(25, 78, NOW)).toBeNull();
+    // Si el producto tiene varias ofertas de variante, sin variante elegida no se adivina ninguna (ni fechas ni derecho)
+    const id78 = await db.saveOffer({ ...offerInput, productId: 25, variantId: 78, title: "Variante 78", active: true, weekday: 4, startTime: "19:00", sessionsCount: 2 }, NOW);
+    expect(await db.previewSessions(25, null, NOW)).toBeNull();
+    await line({ id: 31, order: "ORD-AMBIGUO", product: 25, variant: null, email: "ambiguo@sintetico.invalid" });
+    expect(await db.grantRecurringFromOrder("ORD-AMBIGUO", NOW)).toEqual({ status: "skipped", reason: "no_offer" });
+    await admin.query("DELETE FROM recurring_session_offers WHERE id = ?", [id78]);
+  });
+
   it("la reversión conserva los datos (renombra, no borra) y la 0097 se puede volver a aplicar", async () => {
     const down = fs.readFileSync(path.join(DIR, "0097_sesiones_recurrentes.down.sql"), "utf8");
     for (const st of splitStatements(down)) await admin.query(st);
