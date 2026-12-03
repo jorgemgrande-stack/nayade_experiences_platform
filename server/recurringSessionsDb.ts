@@ -280,16 +280,22 @@ export async function calendarFor(productId: number, now = Date.now()): Promise<
   }
 }
 
-/** Oferta del producto/variante para ENSEÑAR (activa o no: la ficha «por solicitud» también muestra sus fechas); la concesión sigue exigiendo oferta activa. */
+/**
+ * Oferta del producto/variante para ENSEÑAR (activa o no: la ficha «por solicitud» también muestra sus fechas); la concesión sigue
+ * exigiendo oferta activa. Mismo filtro de publicación que la ficha pública (`public.getExperienceBySlug`: `isPublished`): un
+ * producto sin publicar no enseña sus horarios a visitantes; el modo de venta no influye.
+ */
 async function offerForDisplay(productId: number, variantId: number | null): Promise<Offer | null> {
-  const r = await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o LEFT JOIN experiences e ON e.id = o.product_id
+  const r = await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o JOIN experiences e ON e.id = o.product_id AND e.isPublished = 1
     WHERE o.product_id = ${productId} AND o.variant_id IN (0, ${variantId ?? 0}) ORDER BY o.active DESC, o.variant_id DESC LIMIT 1`);
   return r.rows[0] ? offerFrom(r.rows[0]) : null;
 }
 
-/** Ofertas de bono visibles en la web (sin enlace de Zoom): para agrupar sus convocatorias en «Próximas fechas». */
+/** Ofertas de bono visibles en la web (sin enlace de Zoom), solo de productos PUBLICADOS: para agrupar sus convocatorias en «Próximas fechas». */
 export async function listOffersPublic(): Promise<Array<{ productId: number; variantId: number; weekday: number; startTime: string; durationMinutes: number; sessionsCount: number; timezone: string; active: boolean }>> {
-  const offers = await listOffers().catch((e) => (e instanceof RecurringNotInstalled ? [] : Promise.reject(e)));
+  const offers = await guarded(async () =>
+    (await exec(sql`SELECT o.*, e.title AS product_title FROM recurring_session_offers o JOIN experiences e ON e.id = o.product_id AND e.isPublished = 1 ORDER BY o.id`)).rows.map(offerFrom),
+  ).catch((e) => (e instanceof RecurringNotInstalled ? [] : Promise.reject(e)));
   return offers.map((o) => ({ productId: o.productId, variantId: o.variantId, weekday: o.weekday, startTime: o.startTime, durationMinutes: o.durationMinutes, sessionsCount: o.sessionsCount, timezone: o.timezone, active: o.active }));
 }
 
