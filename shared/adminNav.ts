@@ -347,7 +347,7 @@ export const TASK_NAV: NavSection[] = [
         ],
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
-      { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN, capabilities: ["cms-editor"] },
+      { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
     ],
   },
   {
@@ -757,6 +757,9 @@ function buildRouteCapabilities(): Map<string, Set<string>> {
 }
 const ROUTE_CAPABILITIES = buildRouteCapabilities();
 
+/** Dominio propio: la administración de cualquier empresa puede buscar y contratar un dominio, tenga el plan que tenga. */
+const OPEN_ROUTES: ReadonlySet<string> = new Set(["/admin/configuracion/dominios"]);
+
 /** Tabla de rutas con las de extensiones que da el servidor (`panel.navigation.routes`). */
 function routeTable(extra?: readonly PanelRoute[]): Map<string, Set<string>> {
   if (!extra?.length) return ROUTE_CAPABILITIES;
@@ -774,12 +777,14 @@ function routeTable(extra?: readonly PanelRoute[]): Map<string, Set<string>> {
 /**
  * Capacidades que licencian una ruta del panel: la entrada más específica que la contiene
  * (`/admin/personal/empleados/7` → la de `/admin/personal`). null = la ruta no depende de
- * ninguna capacidad (inicio, suscripción, ayuda, mi cuenta…). `extensionRoutes`: rutas de
+ * ninguna capacidad (inicio, suscripción, ayuda, mi cuenta, dominio propio…). `extensionRoutes`: rutas de
  * extensiones que da el servidor (las del Core ya están en la tabla).
  */
 export function routeCapabilities(pathname: string, extensionRoutes?: readonly PanelRoute[]): string[] | null {
   const table = routeTable(extensionRoutes);
   let p = pathOf(pathname);
+  // Abiertas a cualquier plan: sin esto heredarían la capacidad de la pantalla que las contiene
+  if (OPEN_ROUTES.has(p)) return null;
   while (p.startsWith("/admin/")) {
     const caps = table.get(p);
     if (caps) return Array.from(caps);

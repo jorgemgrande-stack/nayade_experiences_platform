@@ -593,11 +593,13 @@ describe("pantalla de llamadas: la dirección del webhook sin la clave", () => {
   it("no muestra «(secret: …)» y no corta la dirección con truncate", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const src = fs.readFileSync(path.resolve(__dirname, "../client/src/pages/admin/commercial/VapiAgente.tsx"), "utf8");
-    expect(src).not.toContain("(secret:");
-    const line = src.split(/\r?\n/).find((l) => l.includes("text-sky-300") && l.includes("<code"))!;
-    expect(line).toContain("break-all");
-    expect(line).not.toMatch(/\btruncate\b/);
+    const read = (f: string) => fs.readFileSync(path.resolve(__dirname, "../client/src/pages/admin/commercial", f), "utf8");
+    // La dirección se pinta en el panel de configuración (VapiAgenteParts) desde el rediseño de la pantalla
+    const src = read("VapiAgenteParts.tsx");
+    expect(src + read("VapiAgente.tsx")).not.toContain("(secret:");
+    const block = /<code className="([^"]*)">(?:(?!<\/code>)[\s\S])*\{webhookUrl\}/.exec(src);
+    expect(block?.[1]).toContain("break-all");
+    expect(block?.[1]).not.toMatch(/\btruncate\b/);
   });
 });
 

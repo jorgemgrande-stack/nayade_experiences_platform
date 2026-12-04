@@ -250,9 +250,9 @@ describe("menú del panel", () => {
     expect(items.find((i) => i.label === "Plan y uso")?.readOnly).toBe(false);
   });
 
-  it("sin licencias: solo Inicio, Suscripción, Ayuda y Soporte (nada no contratado aparece como activo)", () => {
+  it("sin licencias: solo Inicio, Dominio propio (abierto a todo plan), Suscripción, Ayuda y Soporte", () => {
     const resolved = resolveNav(TASK_NAV, { ...allVisible, capabilityState: () => null });
-    expect(labels(resolved)).toEqual(["Inicio", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
+    expect(labels(resolved)).toEqual(["Inicio", "Dominio propio", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
   });
 
   it("agente comercial: solo ventas y facturación de cara al cliente", () => {
