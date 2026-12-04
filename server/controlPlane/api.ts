@@ -1100,6 +1100,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       orders: purchase.store,
       renewals: purchase.renewals,
       payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+      autorenew: purchase.autorenew,
+      autorenewPending: async (o) => domainTask(`domain-order:${o.id}:autorenew`, o.tenantId, `No se ha podido desactivar y verificar la autorrenovación de ${o.domain}: desactívala en Dinahosting y anótalo en Big Elephant.`, "Desactivar"),
       notify: async (n) => {
         if (!customerNotices) return false;
         const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
@@ -1127,7 +1129,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     payments: domainPayments,
     renewalsOf: async (rows, tenantId) => (domainRenewals ? domainRenewals.currentFor(rows, tenantId) : new Map()),
     onRegistered: async (o) => {
-      if (!o.simulated) await domainTask(`domain-order:${o.id}:registered`, o.tenantId, `${o.domain} registrado: comprueba en Dinahosting que la autorrenovación está desactivada y anota la caducidad en Big Elephant.`, "Comprobar");
+      if (o.simulated) return;
+      const off = (await domainRenewals?.secureAutorenew(o)) ?? false;
+      await domainTask(`domain-order:${o.id}:registered`, o.tenantId, `${o.domain} registrado. ${off ? "Autorrenovación desactivada y verificada" : "Autorrenovación SIN verificar: compruébala en Dinahosting"}. Anota la caducidad en Big Elephant.`, "Comprobar");
     },
     tenantExists: async (id) => !!(await d.reader.getTenant(id)),
     alert: async (o) => {

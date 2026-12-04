@@ -43,6 +43,8 @@ En `simulated` se consultan disponibilidad y tarifas reales, pero no se cobra ni
 ### Renovación (decisión de Dirección, 04/12)
 La autorrenovación de Dinahosting queda **desactivada** (no se puede condicionar al pago). La renovación la hace un operador a mano.
 
+Dinahosting la activa por defecto. Tras cada alta real, el plano de control la desactiva (`Billing_Autorenew_GetAll` + `Billing_Autorenew_SetOff`) y la relee. Solo un «desactivada» explícito la marca como verificada; si no, reintenta cada 15 minutos y avisa al operador, que puede comprobarla y anotarla a mano. La forma de la respuesta no está documentada: **se confirma con el primer alta real** (el registro deja los nombres de los campos si no los reconoce).
+
 1. La caducidad se anota como «alta + 1 año» hasta que el operador la confirma con la fecha del registrador.
 2. A 30 y 15 días se avisa al contacto principal de la empresa.
 3. La empresa paga desde «Mi dominio» hasta las **23:59 (Madrid) de 3 días antes** del vencimiento; los dos avisos dicen esa fecha. Pagado → «Pendiente de renovación» (aviso al operador).
