@@ -154,9 +154,16 @@ describe("servidor: ficha de la empresa en curso", () => {
       getCapabilityAccess: () => ({ enforcing: () => true, currentTime: () => 0, list: async () => { if (fail) throw new Error("caído"); return [grant("shop-store"), grant("bookings-generic")]; } }),
     }));
     const { getStorefront } = await import("./storefront");
-    expect(await getStorefront()).toEqual({ kind: "generic", datedServices: true });
+    const { runWithTenant } = await import("./_core/tenant");
+    expect(await runWithTenant("otra-empresa", getStorefront)).toEqual({ kind: "generic", datedServices: true });
+    expect(await runWithTenant("t12-quantum-soulrise", getStorefront)).toEqual({
+      kind: "generic", datedServices: true, inlineProductDescription: true,
+    });
     fail = true;
     expect(await getStorefront()).toEqual({ kind: "generic", datedServices: false });
+    expect(await runWithTenant("t12-quantum-soulrise", getStorefront)).toEqual({
+      kind: "generic", datedServices: false, inlineProductDescription: true,
+    });
   });
 });
 
