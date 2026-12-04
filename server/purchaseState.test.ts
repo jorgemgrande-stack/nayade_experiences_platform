@@ -82,7 +82,8 @@ describe("textos y pantallas de «pronto disponible online»", () => {
     const pd = read("client/src/pages/ProductDetail.tsx");
     expect(pd).toContain('purchaseState(product, variants, storefront?.payments) === "coming_soon_online"');
     expect(pd).toContain('data-testid="pronto-online"');
-    expect(pd).toContain("{(onRequest || soonOnline) && <ProductRequestDialog");
+    expect(pd).toContain("const canRequest = onRequest || (!soldOut && (!hasPrice || soonOnline || datePending || testSale));");
+    expect(pd).toContain("{canRequest && <ProductRequestDialog");
     const ed = read("client/src/pages/ExperienceDetail.tsx");
     expect(ed).toContain('purchaseState(exp, variants, storefront?.payments) === "coming_soon_online"');
     expect(ed).toContain("{soonOnline && <ProductRequestDialog");

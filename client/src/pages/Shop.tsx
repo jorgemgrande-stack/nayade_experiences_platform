@@ -22,8 +22,9 @@ import { formatEuros, productPath, SHOP_PATH } from "@shared/storefront";
 import { isPurchasable } from "@shared/shopOrders";
 import { onlinePayable } from "@shared/purchaseState";
 import { useStorefront } from "@/components/StorefrontRoute";
-import { offerModeOf, showsPrice } from "@shared/offerMode";
+import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { editionModeText, fillUiText, offerBadgeText, siteUiText, type SiteUiText } from "@shared/siteUiText";
+import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { formatEditionDates } from "@shared/editions";
 import { TestSaleBadge, useTestSale } from "@/components/site/TestSale";
 import { shopTitleFromMenu } from "@shared/tenantNav";
@@ -34,9 +35,14 @@ type Item = {
   title: string;
   categoryId?: number | null;
   shortDescription?: string | null;
+  description?: string | null;
+  requestCtaLabel?: string | null;
   image1?: string | null;
   coverImageUrl?: string | null;
   duration?: string | null;
+  durationDays?: number | null;
+  maxPersons?: number | null;
+  serviceDateMode?: string | null;
   datePending?: boolean;
   nextEdition?: { startsAt: number; endsAt: number | null; timezone: string; datePrecision: string; mode: "online" | "presencial" | "hibrido"; locationNote: string; seatsLeft: number | null } | null;
   basePrice?: string | null;
@@ -48,7 +54,7 @@ type Item = {
 };
 
 /**
- * Tarjeta de oferta: foto de proporción fija (1,63:1) con el título encima, descripción a dos líneas, datos que constan
+ * Tarjeta de oferta: foto de proporción fija (1,63:1) con el título encima, resumen comercial, datos que constan
  * y franja de precio alineada abajo. Nada se inventa: sin dato, no hay icono.
  */
 function ShopProductCard({ item, href, t, locale, payable, testSale }: {
@@ -65,28 +71,39 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
   const price = amount > 0 && showsPrice(item) ? formatEuros(amount) : null;
   const offerBadge = mode === "fixed" ? null : offerBadgeText(t, mode);
   const soldOut = !offerBadge && !isPurchasable(item);
-  const soonOnline = !offerBadge && !soldOut && !payable;
-  const next = item.nextEdition ?? null;
-  // Encima del título, el formato; debajo, la próxima fecha. Esos dos datos no se repiten en los iconos
+  const soonOnline = !!price && mode === "fixed" && !soldOut && !payable;
+  const requestsInfo = mode !== "fixed" || (!soldOut && (!price || soonOnline || item.datePending));
+  const request = mode !== "fixed" && item.requestCtaLabel?.trim() ? requestCtaLabel(item) : t.requestInfo;
+  const action = requestsInfo ? request : t.viewDetails;
+  const actionHref = requestsInfo ? `${href}?solicitar=1` : href;
+  const priceStatus = offerBadge ?? (soldOut ? t.soldOut : t.shopPriceOnRequest);
+  const { kicker, body } = productCardExcerpt(item.shortDescription, item.description);
+  const next = item.nextEdition;
   const format = next ? editionModeText(t, next.mode) : null;
-  const nextDate = next && next.datePrecision === "exact"
+  const nextDate = next?.datePrecision === "exact"
     ? fillUiText(t.shopNextDate, { date: formatEditionDates(next.startsAt, next.endsAt, next.timezone, false, locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "es-ES") })
     : null;
+  const availability = nextDate ?? (item.datePending ? t.datePending
+    : item.serviceDateMode === "none" && mode === "fixed" && !soldOut && !soonOnline && !!price && !testSale ? t.shopNoFixedDate : null);
+  const duration = item.duration?.trim() || (item.durationDays && item.durationDays > 0
+    ? item.durationDays === 1 ? t.shopOneDay : fillUiText(t.daysCount, { n: item.durationDays })
+    : null);
+  const place = next?.locationNote?.trim();
+  const people = next?.seatsLeft != null && next.seatsLeft > 0
+    ? fillUiText(t.seatsLeft, { n: next.seatsLeft })
+    : item.maxPersons && item.maxPersons > 0 ? fillUiText(t.shopMaxParticipants, { n: item.maxPersons }) : null;
+  const logistics = [duration, place && place.toLowerCase() !== (format ?? "").toLowerCase() ? place : null].filter(Boolean).join(" · ");
   const facts = [
-    item.duration?.trim() && { key: "duration", icon: Clock, text: item.duration.trim() },
-    next?.locationNote?.trim() && next.locationNote.trim().toLowerCase() !== (format ?? "").toLowerCase() && { key: "place", icon: MapPin, text: next.locationNote.trim() },
-    next?.seatsLeft != null && next.seatsLeft > 0 && { key: "seats", icon: Users, text: fillUiText(t.seatsLeft, { n: next.seatsLeft }) },
-    item.datePending && { key: "pending", icon: CalendarClock, text: t.datePending },
-  ].filter(Boolean) as Array<{ key: string; icon: typeof Clock; text: string }>;
+    { key: "availability", icon: CalendarClock, text: availability },
+    { key: "logistics", icon: duration ? Clock : MapPin, text: logistics },
+    { key: "people", icon: Users, text: people },
+  ].filter((fact) => fact.text);
   const overlay = !!img;
 
   return (
     <li className="min-w-0" data-testid="tarjeta-oferta" data-producto={item.id}>
-      <Link
-        href={href}
-        className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-      >
-        <div className="relative isolate aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted" data-zona="foto">
+      <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg">
+        <Link href={href} className="group relative isolate block aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring" data-zona="foto">
           {img ? (
             <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" loading="lazy" decoding="async" />
           ) : (
@@ -103,31 +120,35 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
           <div className={cn("absolute inset-x-0 bottom-0 break-words px-6 pb-5 pt-16", overlay && "bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white")} data-zona="titulo">
             {format && <p className="mb-1 text-xs font-semibold uppercase tracking-wider opacity-90">{format}</p>}
             <h3 className="line-clamp-3 font-heading text-xl font-semibold leading-tight 2xl:text-[1.75rem]">{item.title}</h3>
-            {nextDate && <p className="mt-1.5 text-sm font-medium opacity-95">{nextDate}</p>}
           </div>
-        </div>
-        <div className="flex flex-1 flex-col gap-3 px-6 py-4 2xl:min-h-[9rem] 2xl:py-5" data-zona="texto">
-          {item.shortDescription && <p className="line-clamp-2 text-[0.95rem] leading-6 text-muted-foreground" data-zona="descripcion">{item.shortDescription}</p>}
+        </Link>
+        <div className="flex flex-1 flex-col gap-3 px-5 py-5 xl:px-6" data-zona="texto">
+          {(kicker || body) && (
+            <div className="space-y-1.5" data-zona="descripcion">
+              {kicker && <p className="text-sm font-medium text-card-foreground">{kicker}</p>}
+              {body && <p className="line-clamp-4 break-words leading-6 text-muted-foreground">{body}</p>}
+            </div>
+          )}
           {facts.length > 0 && (
-            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground" data-zona="datos">
+            <ul className="mt-auto flex flex-wrap gap-2 text-sm text-card-foreground" data-zona="datos">
               {facts.map((f) => (
-                <li key={f.key} className="inline-flex min-w-0 items-start gap-2"><f.icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{f.text}</li>
+                <li key={f.key} className="inline-flex min-w-0 items-start gap-2 rounded-lg bg-muted px-2.5 py-1.5"><f.icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 break-words">{f.text}</span></li>
               ))}
             </ul>
           )}
         </div>
-        <div className={cn("mt-auto flex min-h-[5.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/60 px-4 py-3 xl:gap-3 xl:px-6", !price && "justify-end")} data-zona="precio">
-          {price && (
+        <div className="flex min-h-[5.25rem] flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/60 px-5 py-3 xl:px-6" data-zona="precio">
+          {price ? (
             <p className="flex flex-col">
               {item.hasOptions && <span className="text-xs font-medium text-muted-foreground">{t.from}</span>}
               <span className={cn("font-heading text-2xl font-semibold leading-tight tabular-nums xl:text-3xl", soldOut && "text-muted-foreground")}>{price}</span>
             </p>
-          )}
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-primary-foreground xl:gap-2 xl:px-5">
-            {t.viewDetails}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </span>
+          ) : <p className="text-sm font-semibold text-card-foreground">{priceStatus}</p>}
+          <Link href={actionHref} aria-label={`${action} · ${item.title}`} className="inline-flex min-w-0 items-center gap-2 break-words rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:px-5">
+            <span className="min-w-0">{action}</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
         </div>
-      </Link>
+      </article>
     </li>
   );
 }

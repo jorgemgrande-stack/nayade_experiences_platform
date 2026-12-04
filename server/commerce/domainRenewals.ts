@@ -5,14 +5,20 @@
  *  - pago desde «Mi dominio» hasta las 23:59 (Madrid) de `RENEWAL_MARGIN_DAYS` días antes; pagado → «pendiente de
  *    renovación». Pasado el plazo y mientras el dominio siga vigente: soporte, y solo un operador puede reabrir el pago;
  *  - el operador renueva y anota la nueva fecha. Un registro por vencimiento: no se cobra ni se renueva dos veces.
+ *  - tras cada alta real se desactiva la autorrenovación del registrador y se verifica; mientras no conste, se reintenta
+ *    y queda pendiente del operador.
  */
 import { withVat, type DomainRenewalStatus, type DomainRenewalView } from "../../shared/domainOrders";
+import type { DomainAutorenew } from "../controlPlane/dinahostingAutorenew";
 import { DomainOrderError, type DomainOrder, type DomainOrderStore, type OrderPayments } from "./domainOrders";
 
 export const DAY_MS = 86_400_000;
 export const NOTICE_DAYS = [30, 15] as const;
 /** Días antes del vencimiento en que se cierra el pago, para que el operador llegue a renovar. */
 export const RENEWAL_MARGIN_DAYS = 3;
+/** Sin verificar, la autorrenovación se vuelve a intentar como mucho cada 15 minutos (el registrador limita el ritmo). */
+export const AUTORENEW_RETRY_MS = 15 * 60_000;
+export const AUTORENEW_ACTOR = "Big Elephant (API de Dinahosting)";
 
 export interface DomainRenewal {
   id: number;
@@ -98,6 +104,10 @@ export interface DomainRenewalDeps {
   /** Devuelve true si el aviso quedó entregado a la bandeja de salida. */
   notify: (n: RenewalNotice) => Promise<boolean>;
   alert: (kind: RenewalAlert, r: DomainRenewal) => Promise<void>;
+  /** Sin él, la desactivación la comprueba y anota un operador. */
+  autorenew?: DomainAutorenew | null;
+  /** No se ha podido desactivar y verificar: tarea del operador. */
+  autorenewPending?: (o: DomainOrder) => Promise<void>;
   log?: (event: string, data: Record<string, unknown>) => void;
   now?: () => number;
 }
@@ -169,8 +179,27 @@ export function createDomainRenewals(d: DomainRenewalDeps) {
     await change(r, days === 15 ? { notice15At: now() } : { notice30At: now() });
   }
 
+  const attempts = new Map<number, number>();
+  /** Alta real sin la autorrenovación verificada: desactivarla, releer y anotarlo. Devuelve si consta desactivada. */
+  async function secureAutorenew(order: DomainOrder): Promise<boolean> {
+    if (order.simulated || order.status !== "registered") return false;
+    if (order.autorenewOffAt !== null) return true;
+    if (!d.autorenew || now() - (attempts.get(order.id) ?? -Infinity) < AUTORENEW_RETRY_MS) return false;
+    attempts.set(order.id, now());
+    if ((await d.autorenew.ensureOff(order.domain)) !== "off") {
+      await d.autorenewPending?.(order).catch(() => d.log?.("domain_alert_failed", { order: order.id }));
+      return false;
+    }
+    const fresh = await d.orders.get(order.id);
+    if (!fresh) return false;
+    if (fresh.autorenewOffAt !== null) return true;
+    return Boolean(await d.orders.update(fresh.id, fresh.version, { autorenewOffAt: now(), autorenewOffBy: AUTORENEW_ACTOR }, now()));
+  }
+
   async function advance(order: DomainOrder): Promise<void> {
-    if (order.status !== "registered" || order.expiresAt === null) return;
+    if (order.status !== "registered") return;
+    await secureAutorenew(order);
+    if (order.expiresAt === null) return;
     // Pagos de vencimientos anteriores (p. ej. confirmados tarde) que sigan abiertos
     for (const r of await d.renewals.list({ orderId: order.id })) await checkPayment(r);
     if (order.expiresAt - now() > NOTICE_DAYS[0] * DAY_MS) return;
@@ -199,6 +228,7 @@ export function createDomainRenewals(d: DomainRenewalDeps) {
   }
 
   return {
+    secureAutorenew,
     /** Vista de la renovación vigente de cada pedido de una empresa. */
     async currentFor(orders: DomainOrder[], tenantId: string): Promise<Map<number, DomainRenewalView>> {
       const rows = await d.renewals.list({ tenantId });
