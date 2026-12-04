@@ -137,7 +137,7 @@ describe("avisos", () => {
   it("el correo explica la renovación y que sin pago el dominio caduca", () => {
     for (const days of [30, 15]) {
       const m = JSON.stringify(extraTemplates.domainRenewal({ domain: "miempresa.es", days, expiresAt: Date.UTC(2027, 11, 4, 12), deadline: deadlineOf(Date.UTC(2027, 11, 4, 12)), totalCents: TOTAL, panelUrl: null, simulated: false }));
-      for (const text of ["1 de diciembre de 2027", "23:59", "hora peninsular", "Mi dominio"]) expect(m, `${days} ${text}`).toContain(text);
+      for (const text of ["1 de diciembre de 2027", "23:59", "hora peninsular", "Configuración › Dominio propio"]) expect(m, `${days} ${text}`).toContain(text);
     }
     const mail = extraTemplates.domainRenewal({ domain: "miempresa.es", days: 30, expiresAt: Date.UTC(2027, 11, 4), deadline: Date.UTC(2027, 11, 1), totalCents: TOTAL, panelUrl: "https://empresa.example/admin/configuracion/dominios", simulated: true });
     const all = JSON.stringify(mail);
