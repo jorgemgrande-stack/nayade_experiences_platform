@@ -172,7 +172,11 @@ describe("cableado de las pantallas (texto de Náyade no fijo en modo pyme)", ()
       expect(crm, fixed).not.toContain(fixed);
     }
     expect(crm).toContain("visibleCrmTabs(");
-    expect(crm).toContain(".filter(({ key }) => visibleTabs.includes(key))");
+    // Las pestañas viven en la estructura común de la familia Ventas
+    expect(crm).toContain("visibleTabs.includes(tab)");
+    const shell = read("client/src/components/admin/SalesFamilyShell.tsx");
+    expect(shell).toContain("visibleCrmTabs(ALL_TABS");
+    expect(shell).toContain("tabs.filter((x) => visible.includes(x.key))");
   });
 
   it("CRM: el pago con Redsys «legacy» no se ofrece a una pyme", () => {
