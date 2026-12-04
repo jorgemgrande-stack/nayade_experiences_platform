@@ -1,12 +1,13 @@
 /** Pedidos de dominio en la BD del CRM (migración 0054). */
 import type mysql from "mysql2/promise";
-import type { DomainOrderStatus, Registrant } from "../../shared/domainOrders";
+import type { DomainOrderStatus, DomainRenewalStatus, Registrant } from "../../shared/domainOrders";
+import type { DomainRenewal, DomainRenewalPatch, DomainRenewalStore, NewDomainRenewal } from "./domainRenewals";
 import { DomainOrderError, HOLDS_DOMAIN, type DomainOrder, type DomainOrderPatch, type DomainOrderStore, type NewDomainOrder } from "./domainOrders";
 
 type Row = mysql.RowDataPacket & Record<string, unknown>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
-const COLUMN: Record<keyof DomainOrderPatch, string> = { status: "status", paymentRef: "payment_ref", paymentUrl: "payment_url", attemptedAt: "attempted_at", detail: "detail", resolutionRef: "resolution_ref", registeredAt: "registered_at" };
+const COLUMN: Record<keyof DomainOrderPatch, string> = { status: "status", paymentRef: "payment_ref", paymentUrl: "payment_url", attemptedAt: "attempted_at", detail: "detail", resolutionRef: "resolution_ref", registeredAt: "registered_at", expiresAt: "expires_at", expiryConfirmedAt: "expiry_confirmed_at", autorenewOffAt: "autorenew_off_at", autorenewOffBy: "autorenew_off_by" };
 
 const rowOf = (r: Row): DomainOrder => ({
   id: Number(r.id),
@@ -29,6 +30,10 @@ const rowOf = (r: Row): DomainOrder => ({
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
   registeredAt: num(r.registered_at),
+  expiresAt: num(r.expires_at),
+  expiryConfirmedAt: num(r.expiry_confirmed_at),
+  autorenewOffAt: num(r.autorenew_off_at),
+  autorenewOffBy: str(r.autorenew_off_by),
   version: Number(r.version),
 });
 
@@ -86,6 +91,74 @@ export class MysqlDomainOrderStore implements DomainOrderStore {
     const [r] = await this.pool.query<mysql.ResultSetHeader>(
       `UPDATE domain_orders SET ${sets.join(", ")}${sets.length ? ", " : ""}updated_at = ?, version = version + 1 WHERE id = ? AND livemode = ? AND version = ?`,
       [...args, now, id, this.lm, expectedVersion],
+    );
+    return r.affectedRows ? this.get(id) : null;
+  }
+}
+
+const RENEWAL_COLUMN: Record<keyof DomainRenewalPatch, string> = { status: "status", notice30At: "notice30_at", notice15At: "notice15_at", paymentRef: "payment_ref", paymentUrl: "payment_url", paidAt: "paid_at", newExpiresAt: "new_expires_at", renewedBy: "renewed_by" };
+
+const renewalOf = (r: Row): DomainRenewal => ({
+  id: Number(r.id),
+  orderId: Number(r.order_id),
+  tenantId: String(r.tenant_id),
+  domain: String(r.domain),
+  simulated: Number(r.simulated) === 1,
+  expiresAt: Number(r.expires_at),
+  netCents: Number(r.net_cents),
+  status: String(r.status) as DomainRenewalStatus,
+  notice30At: num(r.notice30_at),
+  notice15At: num(r.notice15_at),
+  paymentRef: str(r.payment_ref),
+  paymentUrl: str(r.payment_url),
+  paidAt: num(r.paid_at),
+  newExpiresAt: num(r.new_expires_at),
+  renewedBy: str(r.renewed_by),
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at),
+  version: Number(r.version),
+});
+
+export class MysqlDomainRenewalStore implements DomainRenewalStore {
+  private lm: number;
+  constructor(
+    private pool: mysql.Pool,
+    mode: "test" | "live",
+  ) {
+    this.lm = mode === "live" ? 1 : 0;
+  }
+
+  async open(r: NewDomainRenewal) {
+    // La clave única por vencimiento hace que repetirlo no cree otro registro
+    await this.pool.query(
+      `INSERT INTO domain_renewals (livemode, order_id, tenant_id, domain, simulated, expires_at, net_cents, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'upcoming', ?, ?) ON DUPLICATE KEY UPDATE id = id`,
+      [this.lm, r.orderId, r.tenantId, r.domain, r.simulated ? 1 : 0, r.expiresAt, r.netCents, r.createdAt, r.createdAt],
+    );
+    const [rows] = await this.pool.query<Row[]>("SELECT * FROM domain_renewals WHERE livemode = ? AND order_id = ? AND expires_at = ?", [this.lm, r.orderId, r.expiresAt]);
+    return renewalOf(rows[0]!);
+  }
+
+  async get(id: number) {
+    const [rows] = await this.pool.query<Row[]>("SELECT * FROM domain_renewals WHERE id = ? AND livemode = ?", [id, this.lm]);
+    return rows[0] ? renewalOf(rows[0]) : null;
+  }
+
+  async list(f: { tenantId?: string; orderId?: number } = {}) {
+    const where = ["livemode = ?"];
+    const args: unknown[] = [this.lm];
+    if (f.tenantId) (where.push("tenant_id = ?"), args.push(f.tenantId));
+    if (f.orderId) (where.push("order_id = ?"), args.push(f.orderId));
+    const [rows] = await this.pool.query<Row[]>(`SELECT * FROM domain_renewals WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT 500`, args);
+    return rows.map(renewalOf);
+  }
+
+  async update(id: number, expectedVersion: number, patch: DomainRenewalPatch, now: number) {
+    const keys = Object.keys(patch) as Array<keyof DomainRenewalPatch>;
+    const sets = keys.map((k) => `${RENEWAL_COLUMN[k]} = ?`);
+    const [r] = await this.pool.query<mysql.ResultSetHeader>(
+      `UPDATE domain_renewals SET ${sets.join(", ")}${sets.length ? ", " : ""}updated_at = ?, version = version + 1 WHERE id = ? AND livemode = ? AND version = ?`,
+      [...keys.map((k) => patch[k] ?? null), now, id, this.lm, expectedVersion],
     );
     return r.affectedRows ? this.get(id) : null;
   }

@@ -53,6 +53,16 @@ export default {
   primaryUpdated: "Hauptdomain aktualisiert",
   disconnected: "Domain getrennt",
   buy: {
+    renewalTerms: "Die Verlängerung wird erst nach deiner Zahlung durchgeführt. Wir erinnern dich 30 und 15 Tage vor Ablauf; zahlen kannst du bis 3 Tage vorher. Ohne rechtzeitige Zahlung läuft die Domain aus.",
+    expires: "Läuft am {date} ab.",
+    payRenewal: "Verlängerung bezahlen {total}",
+    renewalStatus: {
+      upcoming: "Verlängerung fällig. Zahle bis {date}, sonst läuft die Domain aus.",
+      awaiting_payment: "Verlängerung noch nicht bezahlt. Zahle bis {date}.",
+      paid: "Zahlung eingegangen. Verlängerung ausstehend: Wir führen sie durch.",
+      renewed: "Verlängert.",
+      lapsed: "Nicht rechtzeitig bezahlt: Die Domain läuft aus.",
+    },
     start: "Kaufen",
     heading: "{domain} kaufen",
     close: "Schließen",
@@ -68,7 +78,7 @@ export default {
     company: "Ein Unternehmen oder eine Organisation",
     choose: "Bitte wählen",
     spainLink: "Der Inhaber hat einen Bezug zu Spanien (Voraussetzung für .es-Domains).",
-    accept: "Ich bestätige, dass die Inhaberdaten korrekt sind, und möchte {domain} für ein Jahr zum Preis von {total} registrieren. Die Verlängerung wird nicht automatisch abgebucht.",
+    accept: "Ich bestätige, dass die Inhaberdaten korrekt sind, und möchte {domain} für ein Jahr zum Preis von {total} registrieren. Ich habe die Verlängerungsbedingungen gelesen.",
     review: "Bitte prüfe diese Felder: {fields}.",
     pay: "Bestätigen und {total} bezahlen",
     field: {

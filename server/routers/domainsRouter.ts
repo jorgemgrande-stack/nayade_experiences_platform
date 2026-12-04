@@ -13,7 +13,7 @@ import { getTenantId, getTenantMode } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
 import type { CustomDomainView, DomainsOverview } from "../../shared/customDomains";
 import type { DomainSearchResult } from "../../shared/domainSearch";
-import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote } from "../../shared/domainOrders";
+import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote, type DomainRenewalView } from "../../shared/domainOrders";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 
 const TRPC_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 429: "TOO_MANY_REQUESTS", 503: "PRECONDITION_FAILED" };
@@ -40,12 +40,12 @@ async function reach<T>(fn: (c: Required<Pick<CommerceClient, "domains" | "addDo
 
 const who = (u: { id: number | string; email?: string | null }) => `user:${u.id}`;
 
-type OrderClient = Required<Pick<CommerceClient, "domainOrders" | "domainQuote" | "domainOrderCreate" | "domainOrderAction">>;
+type OrderClient = Required<Pick<CommerceClient, "domainOrders" | "domainQuote" | "domainOrderCreate" | "domainOrderAction" | "domainRenewalAction">>;
 
 /** Compra de dominios: la empresa sale de la sesión; el plano de control decide el precio, el cobro y el alta. */
 async function orders<T>(fn: (c: OrderClient, tenantId: string) => Promise<unknown>): Promise<T> {
   const c = client();
-  if (!c?.domainOrders || !c.domainQuote || !c.domainOrderCreate || !c.domainOrderAction) throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNAVAILABLE });
+  if (!c?.domainOrders || !c.domainQuote || !c.domainOrderCreate || !c.domainOrderAction || !c.domainRenewalAction) throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNAVAILABLE });
   try {
     return (await fn(c as OrderClient, getTenantId())) as T;
   } catch (e) {
@@ -104,6 +104,12 @@ export const domainsRouter = router({
         .strict(),
     )
     .mutation(({ ctx, input }) => orders<DomainOrderView>((c, t) => c.domainOrderCreate(t, { ...input, requestedBy: who(ctx.user), returnUrl: `${getTrustedBaseUrl()}/admin/configuracion/dominios` }))),
+  /** Renovación del vencimiento vigente: la empresa paga; la renueva un operador. */
+  payRenewal: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), expectedTotalCents: z.number().int().positive() }).strict())
+    .mutation(({ ctx, input }) => orders<DomainRenewalView>((c, t) => c.domainRenewalAction(t, input.id, "pay", { expectedTotalCents: input.expectedTotalCents, requestedBy: who(ctx.user), returnUrl: `${getTrustedBaseUrl()}/admin/configuracion/dominios` }))),
+  refreshRenewal: adminProcedure.input(orderId).mutation(({ input }) => orders<DomainRenewalView>((c, t) => c.domainRenewalAction(t, input.id, "refresh", {}))),
+  simulateRenewalPayment: adminProcedure.input(orderId).mutation(({ input }) => orders<DomainRenewalView>((c, t) => c.domainRenewalAction(t, input.id, "simulate-payment", {}))),
   refreshOrder: orderAction("refresh"),
   cancelOrder: orderAction("cancel"),
   simulatePayment: orderAction("simulate-payment"),

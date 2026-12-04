@@ -108,6 +108,23 @@ export interface DomainQuote {
   simulated: boolean;
 }
 
+/**
+ * `upcoming`: avisada o por avisar · `awaiting_payment`: pago abierto · `paid`: pendiente de renovación manual ·
+ * `renewed`: renovada · `lapsed`: venció sin pago.
+ */
+export type DomainRenewalStatus = "upcoming" | "awaiting_payment" | "paid" | "renewed" | "lapsed";
+
+export interface DomainRenewalView {
+  id: number;
+  status: DomainRenewalStatus;
+  expiresAt: number;
+  /** Último momento para pagar. */
+  deadline: number;
+  amount: DomainAmount;
+  paymentUrl: string | null;
+  canPay: boolean;
+}
+
 /** Lo que ve la empresa de un pedido. Sin documento de identidad, tarifas del proveedor ni saldo. */
 export interface DomainOrderView {
   id: number;
@@ -122,6 +139,9 @@ export interface DomainOrderView {
   paymentUrl: string | null;
   createdAt: number;
   registeredAt: number | null;
+  expiresAt: number | null;
+  /** La renovación del vencimiento vigente, desde 30 días antes. */
+  due: DomainRenewalView | null;
 }
 
 export interface DomainOrdersState {

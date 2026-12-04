@@ -51,6 +51,16 @@ export default {
   primaryUpdated: "Dominio principal actualizado",
   disconnected: "Dominio desconectado",
   buy: {
+    renewalTerms: "La renovación se tramita después de tu pago. Te avisaremos 30 y 15 días antes del vencimiento; puedes pagarla hasta 3 días antes. Si no pagas a tiempo, el dominio caducará.",
+    expires: "Caduca el {date}.",
+    payRenewal: "Pagar renovación {total}",
+    renewalStatus: {
+      upcoming: "Toca renovar. Paga antes del {date} o el dominio caducará.",
+      awaiting_payment: "Renovación pendiente de pago. Paga antes del {date}.",
+      paid: "Pago recibido. Pendiente de renovación: la tramitamos nosotros.",
+      renewed: "Renovado.",
+      lapsed: "No se pagó a tiempo: el dominio caduca.",
+    },
     start: "Comprar",
     heading: "Comprar {domain}",
     close: "Cerrar",
@@ -66,7 +76,7 @@ export default {
     company: "Una empresa o entidad",
     choose: "Elige una opción",
     spainLink: "El titular tiene vínculo con España (requisito de los dominios .es).",
-    accept: "Confirmo que los datos del titular son correctos y quiero registrar {domain} durante un año por {total}. La renovación no se cobra automáticamente.",
+    accept: "Confirmo que los datos del titular son correctos y quiero registrar {domain} durante un año por {total}. He leído las condiciones de renovación.",
     review: "Revisa estos campos: {fields}.",
     pay: "Confirmar y pagar {total}",
     field: {

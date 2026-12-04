@@ -1,0 +1,257 @@
+/**
+ * Renovación de los dominios registrados. La renovación en el registrador la hace SIEMPRE un operador a mano; aquí:
+ *  - avisos a la empresa 30 y 15 días antes del vencimiento;
+ *  - pago desde «Mi dominio» hasta `RENEWAL_MARGIN_DAYS` antes; pagado → «pendiente de renovación»;
+ *  - el operador renueva y anota la nueva fecha. Un registro por vencimiento: no se cobra ni se renueva dos veces.
+ */
+import { withVat, type DomainRenewalStatus, type DomainRenewalView } from "../../shared/domainOrders";
+import { DomainOrderError, type DomainOrder, type DomainOrderStore, type OrderPayments } from "./domainOrders";
+
+export const DAY_MS = 86_400_000;
+export const NOTICE_DAYS = [30, 15] as const;
+/** Días antes del vencimiento en que se cierra el pago, para que el operador llegue a renovar. */
+export const RENEWAL_MARGIN_DAYS = 3;
+
+export interface DomainRenewal {
+  id: number;
+  orderId: number;
+  tenantId: string;
+  domain: string;
+  simulated: boolean;
+  /** Vencimiento que se renueva. */
+  expiresAt: number;
+  netCents: number;
+  status: DomainRenewalStatus;
+  notice30At: number | null;
+  notice15At: number | null;
+  paymentRef: string | null;
+  paymentUrl: string | null;
+  paidAt: number | null;
+  newExpiresAt: number | null;
+  renewedBy: string | null;
+  createdAt: number;
+  updatedAt: number;
+  version: number;
+}
+
+export type NewDomainRenewal = Pick<DomainRenewal, "orderId" | "tenantId" | "domain" | "simulated" | "expiresAt" | "netCents" | "createdAt">;
+export type DomainRenewalPatch = Partial<Pick<DomainRenewal, "status" | "notice30At" | "notice15At" | "paymentRef" | "paymentUrl" | "paidAt" | "newExpiresAt" | "renewedBy">>;
+
+export interface DomainRenewalStore {
+  /** El registro de ese vencimiento; lo crea si no existe. */
+  open(r: NewDomainRenewal): Promise<DomainRenewal>;
+  get(id: number): Promise<DomainRenewal | null>;
+  list(f?: { tenantId?: string; orderId?: number }): Promise<DomainRenewal[]>;
+  update(id: number, expectedVersion: number, patch: DomainRenewalPatch, now: number): Promise<DomainRenewal | null>;
+}
+
+export class MemoryDomainRenewalStore implements DomainRenewalStore {
+  rows: DomainRenewal[] = [];
+  async open(r: NewDomainRenewal) {
+    let row = this.rows.find((x) => x.orderId === r.orderId && x.expiresAt === r.expiresAt);
+    if (!row) {
+      row = { ...r, id: this.rows.length + 1, status: "upcoming", notice30At: null, notice15At: null, paymentRef: null, paymentUrl: null, paidAt: null, newExpiresAt: null, renewedBy: null, updatedAt: r.createdAt, version: 1 };
+      this.rows.push(row);
+    }
+    return structuredClone(row);
+  }
+  async get(id: number) {
+    const r = this.rows.find((x) => x.id === id);
+    return r ? structuredClone(r) : null;
+  }
+  async list(f: { tenantId?: string; orderId?: number } = {}) {
+    return this.rows
+      .filter((r) => (!f.tenantId || r.tenantId === f.tenantId) && (!f.orderId || r.orderId === f.orderId))
+      .sort((a, b) => b.id - a.id)
+      .map((r) => structuredClone(r));
+  }
+  async update(id: number, expectedVersion: number, patch: DomainRenewalPatch, now: number) {
+    const r = this.rows.find((x) => x.id === id);
+    if (!r || r.version !== expectedVersion) return null;
+    Object.assign(r, patch, { updatedAt: now, version: r.version + 1 });
+    return structuredClone(r);
+  }
+}
+
+export interface RenewalNotice {
+  tenantId: string;
+  renewalId: number;
+  domain: string;
+  days: (typeof NOTICE_DAYS)[number];
+  expiresAt: number;
+  deadline: number;
+  totalCents: number;
+  simulated: boolean;
+}
+
+export type RenewalAlert = "renewal_paid" | "renewal_lapsed" | "renewal_no_notice";
+
+export interface DomainRenewalDeps {
+  orders: DomainOrderStore;
+  renewals: DomainRenewalStore;
+  payments: OrderPayments;
+  /** Devuelve true si el aviso quedó entregado a la bandeja de salida. */
+  notify: (n: RenewalNotice) => Promise<boolean>;
+  alert: (kind: RenewalAlert, r: DomainRenewal) => Promise<void>;
+  log?: (event: string, data: Record<string, unknown>) => void;
+  now?: () => number;
+}
+
+export const deadlineOf = (expiresAt: number) => expiresAt - RENEWAL_MARGIN_DAYS * DAY_MS;
+
+export function createDomainRenewals(d: DomainRenewalDeps) {
+  const now = d.now ?? Date.now;
+
+  const view = (r: DomainRenewal): DomainRenewalView => ({
+    id: r.id,
+    status: r.status,
+    expiresAt: r.expiresAt,
+    deadline: deadlineOf(r.expiresAt),
+    amount: withVat(r.netCents),
+    paymentUrl: r.status === "awaiting_payment" ? r.paymentUrl : null,
+    canPay: (r.status === "upcoming" || r.status === "awaiting_payment") && now() < deadlineOf(r.expiresAt),
+  });
+
+  const open = (r: DomainRenewal) => r.status === "upcoming" || r.status === "awaiting_payment";
+  const alert = (kind: RenewalAlert, r: DomainRenewal) => d.alert(kind, r).catch(() => d.log?.("domain_alert_failed", { renewal: r.id }));
+
+  async function change(r: DomainRenewal, patch: DomainRenewalPatch): Promise<DomainRenewal> {
+    return (await d.renewals.update(r.id, r.version, patch, now())) ?? (await d.renewals.get(r.id))!;
+  }
+
+  /** Pago confirmado → pendiente de renovación manual, avisando al operador una sola vez. */
+  async function checkPayment(r: DomainRenewal): Promise<DomainRenewal> {
+    if (!r.paymentRef || (r.status !== "awaiting_payment" && r.status !== "lapsed")) return r;
+    if ((await d.payments.state({ paymentRef: r.paymentRef })) !== "paid") return r;
+    const next = await d.renewals.update(r.id, r.version, { status: "paid", paidAt: now() }, now());
+    if (!next) return (await d.renewals.get(r.id))!;
+    await alert("renewal_paid", next);
+    return next;
+  }
+
+  async function notices(r: DomainRenewal): Promise<void> {
+    if (!open(r)) return;
+    const left = (r.expiresAt - now()) / DAY_MS;
+    // Si la primera pasada llega con 15 días o menos, solo el aviso de 15
+    const days = left <= 15 ? 15 : left <= 30 ? 30 : null;
+    if (days === null || (days === 15 ? r.notice15At : r.notice30At)) return;
+    const sent = await d
+      .notify({ tenantId: r.tenantId, renewalId: r.id, domain: r.domain, days, expiresAt: r.expiresAt, deadline: deadlineOf(r.expiresAt), totalCents: withVat(r.netCents).totalCents, simulated: r.simulated })
+      .catch(() => false);
+    if (!sent) return void (await alert("renewal_no_notice", r));
+    await change(r, days === 15 ? { notice15At: now() } : { notice30At: now() });
+  }
+
+  async function advance(order: DomainOrder): Promise<void> {
+    if (order.status !== "registered" || order.expiresAt === null) return;
+    // Pagos de vencimientos anteriores (p. ej. confirmados tarde) que sigan abiertos
+    for (const r of await d.renewals.list({ orderId: order.id })) await checkPayment(r);
+    if (order.expiresAt - now() > NOTICE_DAYS[0] * DAY_MS) return;
+    const r = await d.renewals.open({ orderId: order.id, tenantId: order.tenantId, domain: order.domain, simulated: order.simulated, expiresAt: order.expiresAt, netCents: order.renewalNetCents, createdAt: now() });
+    if (open(r) && now() >= r.expiresAt) {
+      const next = await d.renewals.update(r.id, r.version, { status: "lapsed" }, now());
+      if (next) await alert("renewal_lapsed", next);
+      return;
+    }
+    await notices(r);
+  }
+
+  /** El registro del vencimiento vigente de un pedido de esa empresa. */
+  async function current(tenantId: string, orderId: number): Promise<DomainRenewal> {
+    const order = await d.orders.get(orderId);
+    if (!order || order.tenantId !== tenantId || order.expiresAt === null) throw new DomainOrderError(404, "not_found", "Pedido no encontrado");
+    const r = (await d.renewals.list({ orderId })).find((x) => x.expiresAt === order.expiresAt);
+    if (!r) throw new DomainOrderError(409, "invalid_state", "Todavía no toca renovar este dominio.");
+    return checkPayment(r);
+  }
+
+  async function registeredOrder(orderId: number): Promise<DomainOrder> {
+    const o = await d.orders.get(orderId);
+    if (!o || o.status !== "registered") throw new DomainOrderError(409, "invalid_state", "El dominio no consta como registrado");
+    return o;
+  }
+
+  return {
+    /** Vista de la renovación vigente de cada pedido de una empresa. */
+    async currentFor(orders: DomainOrder[], tenantId: string): Promise<Map<number, DomainRenewalView>> {
+      const rows = await d.renewals.list({ tenantId });
+      const out = new Map<number, DomainRenewalView>();
+      for (const o of orders) {
+        const r = rows.find((x) => x.orderId === o.id && x.expiresAt === o.expiresAt);
+        if (r) out.set(o.id, view(r));
+      }
+      return out;
+    },
+    async sweep(): Promise<void> {
+      for (const order of await d.orders.list({ statuses: ["registered"] })) {
+        try {
+          await advance(order);
+        } catch (e) {
+          d.log?.("domain_renewal_failed", { order: order.id, error: e instanceof Error ? e.name : "error" });
+        }
+      }
+    },
+    /** La empresa paga la renovación: abre (o reutiliza) el cargo de ese vencimiento. */
+    async pay(tenantId: string, orderId: number, i: { expectedTotalCents: number; requestedBy: string; returnUrl: string | null }): Promise<DomainRenewalView> {
+      const r = await current(tenantId, orderId);
+      if (r.status === "paid" || r.status === "renewed") return view(r);
+      if (!view(r).canPay) throw new DomainOrderError(409, "renewal_closed", "El plazo para pagar la renovación ha terminado. Escríbenos cuanto antes.");
+      if (withVat(r.netCents).totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
+      await d.payments.precheck(tenantId);
+      // Siempre la misma clave por vencimiento: repetir no crea otro cargo
+      const pay = await d.payments.start(
+        {
+          id: r.id,
+          tenantId,
+          key: `renew:${r.orderId}:${r.expiresAt}`,
+          concept: `Renovación del dominio ${r.domain} (1 año)`,
+          netCents: r.netCents,
+          billingRef: `domain:renewal:${r.id}`,
+          notice: `Renovación de ${r.domain} durante 1 año. Importe con IVA incluido. La renovación se tramita tras el pago.`,
+          requestedBy: i.requestedBy,
+        },
+        i.returnUrl,
+      );
+      return view(await change(r, { status: "awaiting_payment", paymentRef: pay.ref, paymentUrl: pay.url }));
+    },
+    async refresh(tenantId: string, orderId: number) {
+      return view(await current(tenantId, orderId));
+    },
+    /** Solo en modo simulado (lo comprueba quien llama): confirma el pago sin cobrar. */
+    async simulatePayment(tenantId: string, orderId: number) {
+      let r = await current(tenantId, orderId);
+      if (!r.simulated) throw new DomainOrderError(404, "not_found", "Pedido no encontrado");
+      if (r.status !== "awaiting_payment") return view(r);
+      r = await change(r, { paymentRef: `sim:paid:${r.id}` });
+      return view(await checkPayment(r));
+    },
+    operatorList: () => d.renewals.list(),
+    /** El operador ya renovó en el registrador y anota la nueva caducidad. */
+    async markRenewed(id: number, newExpiresAt: number, actor: string) {
+      const r = await d.renewals.get(id);
+      if (!r) throw new DomainOrderError(404, "not_found", "Renovación no encontrada");
+      if (r.status !== "paid") throw new DomainOrderError(409, "invalid_state", r.status === "renewed" ? "Este vencimiento ya consta como renovado" : "El cliente no ha pagado esta renovación");
+      if (newExpiresAt < r.expiresAt + 300 * DAY_MS) throw new DomainOrderError(400, "invalid_date", "La nueva caducidad debe ser al menos un año posterior a la anterior");
+      // Primero el registro (cerrojo optimista); después la fecha del dominio
+      const done = await d.renewals.update(r.id, r.version, { status: "renewed", newExpiresAt, renewedBy: actor.slice(0, 120) }, now());
+      if (!done) throw new DomainOrderError(409, "conflict", "La renovación ha cambiado: vuelve a cargarla");
+      const order = await d.orders.get(r.orderId);
+      if (order && order.expiresAt === r.expiresAt) await d.orders.update(order.id, order.version, { expiresAt: newExpiresAt, expiryConfirmedAt: now() }, now());
+      return done;
+    },
+    /** Fecha de caducidad vista por el operador en el registrador. */
+    async confirmExpiry(orderId: number, expiresAt: number) {
+      const o = await registeredOrder(orderId);
+      if ((await d.renewals.list({ orderId })).some((r) => r.expiresAt === o.expiresAt && (r.status === "paid" || r.status === "awaiting_payment")))
+        throw new DomainOrderError(409, "invalid_state", "Hay un pago de renovación en curso para la fecha actual");
+      return d.orders.update(o.id, o.version, { expiresAt, expiryConfirmedAt: now() }, now());
+    },
+    /** El operador comprobó en el registrador que la autorrenovación está desactivada. */
+    async confirmAutorenewOff(orderId: number, actor: string) {
+      const o = await registeredOrder(orderId);
+      return d.orders.update(o.id, o.version, { autorenewOffAt: now(), autorenewOffBy: actor.slice(0, 120) }, now());
+    },
+  };
+}
+
+export type DomainRenewals = ReturnType<typeof createDomainRenewals>;

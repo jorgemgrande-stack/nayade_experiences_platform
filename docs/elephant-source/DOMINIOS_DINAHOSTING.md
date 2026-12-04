@@ -8,7 +8,8 @@
 | Pago y alta simulados | Implementados (modo `simulated`) |
 | Cobro real y alta real | Implementados, sin probar contra Stripe live ni contra la cuenta |
 | Devolución del dinero | **Manual** (Stripe) y anotada por el operador |
-| Renovación, DNS, cambios de contacto, transferencias | No existen |
+| Renovación | Manual por un operador, tras el pago; avisos a 30 y 15 días |
+| DNS, cambios de contacto, transferencias | No existen |
 
 Pasarela de las peticiones: panel → Core (`domains.*`) → plano de control (`/cp/v1/commerce/tenants/:id/…`) → Dinahosting. Solo el plano de control tiene las credenciales.
 
@@ -39,6 +40,18 @@ En `simulated` se consultan disponibilidad y tarifas reales, pero no se cobra ni
 - `POST /cp/v1/domain-orders/:id/refunded` `{"reference":"re_…"}` (`billing:write`): anotar la devolución hecha en Stripe. Falta hacer también la factura rectificativa.
 - Pedidos en `refund_required` o `review` generan el aviso administrativo de error de cobro.
 
+### Renovación (decisión de Dirección, 04/12)
+La autorrenovación de Dinahosting queda **desactivada** (no se puede condicionar al pago). La renovación la hace un operador a mano.
+
+1. La caducidad se anota como «alta + 1 año» hasta que el operador la confirma con la fecha del registrador.
+2. A 30 y 15 días se avisa al contacto principal de la empresa.
+3. La empresa paga desde «Mi dominio» hasta **3 días antes**. Pagado → pendiente de renovación (aviso al operador).
+4. El operador renueva en Dinahosting y anota la nueva fecha (al menos un año más). Sin pago no se hace nada y el dominio caduca.
+
+Un registro por dominio y vencimiento: no se cobra ni se anota dos veces. API: `GET /cp/v1/domain-renewals`, `POST /domain-renewals/:id/renewed {"expiresOn"}`, `POST /domain-orders/:id/expiry`, `POST /domain-orders/:id/autorenew-off`. Migración CRM `0055_domain_renewals`.
+
+**Antes del primer alta real:** comprobar en el panel de Dinahosting que la autorrenovación está desactivada por defecto y poner `CP_DOMAIN_AUTORENEW_CHECKED=1` (sin ello el modo `real` no arranca). Después de cada alta real, comprobarlo en ese dominio y anotarlo.
+
 ### Antes de activar compras reales
 1. Confirmar en el panel de Dinahosting que el usuario técnico puede registrar (si no, error `2105`).
 2. Saldo o bonos en la cuenta (04/12: 0 €).
@@ -48,7 +61,6 @@ En `simulated` se consultan disponibilidad y tarifas reales, pero no se cobra ni
 
 ### Límites conocidos
 - Un pedido cancelado o caducado en real deja su cargo aprobado y la factura en borrador (los cargos aprobados no se anulan): hay que decidir cómo cerrarlos. No se envía proforma.
-- Sin renovación: ni cobro ni aviso de caducidad.
 - El DNS del dominio comprado se configura a mano para conectarlo; se ofrece `www.<dominio>`.
 - Una empresa sin cliente de Stripe previo crea uno al pagar sin vincularlo a su espacio.
 

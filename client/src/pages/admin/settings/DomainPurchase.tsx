@@ -112,6 +112,7 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
             submit();
           }}
         >
+          <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.renewalTerms")}</p>
           {q.simulated && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning" role="note">{t("settingsDomains.buy.simulated")}</p>}
           <dl className="grid gap-1 rounded-md bg-muted/50 p-3 text-sm">
             <div className="flex justify-between gap-3"><dt>{t("settingsDomains.buy.firstYear")}</dt><dd>{money(q.firstYear.netCents)}</dd></div>
@@ -184,6 +185,31 @@ const TONE: Record<DomainOrderStatus, string> = {
 
 const OPEN: ReadonlySet<DomainOrderStatus> = new Set<DomainOrderStatus>(["awaiting_payment", "registering", "review"]);
 
+/** Caducidad del dominio registrado y, desde 30 días antes, el pago de su renovación. */
+function Renewal({ order }: { order: DomainOrderView }) {
+  const { t, locale } = useI18n();
+  const money = useMoney();
+  const utils = trpc.useUtils();
+  const done = { onSuccess: () => utils.domains.orders.invalidate() };
+  const pay = trpc.domains.payRenewal.useMutation({ onSuccess: async (r) => { await utils.domains.orders.invalidate(); goToPayment(r.paymentUrl); } });
+  const simulate = trpc.domains.simulateRenewalPayment.useMutation(done);
+  const date = (ms: number) => new Date(ms).toLocaleDateString(locale === "de" ? "de-DE" : "es-ES");
+  const r = order.due;
+  const error = pay.error ?? simulate.error;
+  if (order.status !== "registered" || !order.expiresAt) return null;
+  return (
+    <div className="space-y-2 border-t pt-2 text-sm">
+      <p className="text-muted-foreground">{t("settingsDomains.buy.expires", { date: date(order.expiresAt) })}</p>
+      {r && <p className={cn(r.status === "lapsed" ? "text-danger" : "text-warning")}>{t(`settingsDomains.buy.renewalStatus.${r.status}`, { date: date(r.deadline) })}</p>}
+      <div className="flex flex-wrap gap-2">
+        {r?.canPay && <Button size="sm" disabled={pay.isPending} onClick={() => pay.mutate({ id: order.id, expectedTotalCents: r.amount.totalCents })}>{t("settingsDomains.buy.payRenewal", { total: money(r.amount.totalCents) })}</Button>}
+        {r?.status === "awaiting_payment" && order.simulated && <Button size="sm" variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate({ id: order.id })}>{t("settingsDomains.buy.simulatePay")}</Button>}
+      </div>
+      {error && <p className="text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}
+    </div>
+  );
+}
+
 function OrderRow({ order }: { order: DomainOrderView }) {
   const { t, locale } = useI18n();
   const money = useMoney();
@@ -216,6 +242,7 @@ function OrderRow({ order }: { order: DomainOrderView }) {
       </div>
       {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}
       {error && <p className="text-sm text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}
+      <Renewal order={order} />
     </li>
   );
 }

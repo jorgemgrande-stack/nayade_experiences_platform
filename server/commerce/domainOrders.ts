@@ -57,11 +57,16 @@ export interface DomainOrder {
   createdAt: number;
   updatedAt: number;
   registeredAt: number | null;
+  /** Caducidad del dominio registrado; estimada (un año) hasta que el operador la confirma. */
+  expiresAt: number | null;
+  expiryConfirmedAt: number | null;
+  autorenewOffAt: number | null;
+  autorenewOffBy: string | null;
   version: number;
 }
 
-export type NewDomainOrder = Omit<DomainOrder, "id" | "status" | "paymentRef" | "paymentUrl" | "attemptedAt" | "detail" | "resolutionRef" | "updatedAt" | "registeredAt" | "version">;
-export type DomainOrderPatch = Partial<Pick<DomainOrder, "status" | "paymentRef" | "paymentUrl" | "attemptedAt" | "detail" | "resolutionRef" | "registeredAt">>;
+export type NewDomainOrder = Omit<DomainOrder, "id" | "status" | "paymentRef" | "paymentUrl" | "attemptedAt" | "detail" | "resolutionRef" | "updatedAt" | "registeredAt" | "expiresAt" | "expiryConfirmedAt" | "autorenewOffAt" | "autorenewOffBy" | "version">;
+export type DomainOrderPatch = Partial<Pick<DomainOrder, "status" | "paymentRef" | "paymentUrl" | "attemptedAt" | "detail" | "resolutionRef" | "registeredAt" | "expiresAt" | "expiryConfirmedAt" | "autorenewOffAt" | "autorenewOffBy">>;
 
 /** Estados en los que el dominio queda reservado: nadie más puede abrir un pedido por él. */
 export const HOLDS_DOMAIN: ReadonlySet<DomainOrderStatus> = new Set<DomainOrderStatus>(["awaiting_payment", "registering", "review", "registered"]);
@@ -82,7 +87,7 @@ export class MemoryDomainOrderStore implements DomainOrderStore {
     const cur = this.rows.find((r) => r.tenantId === o.tenantId && r.orderKey === o.orderKey);
     if (cur) return { order: structuredClone(cur), created: false };
     if (this.rows.some((r) => r.domain === o.domain && HOLDS_DOMAIN.has(r.status))) throw new DomainOrderError(409, "domain_taken", "Ese dominio ya tiene un pedido en curso.");
-    const row: DomainOrder = { ...structuredClone(o), id: ++this.seq, status: "awaiting_payment", paymentRef: null, paymentUrl: null, attemptedAt: null, detail: null, resolutionRef: null, updatedAt: o.createdAt, registeredAt: null, version: 1 };
+    const row: DomainOrder = { ...structuredClone(o), id: ++this.seq, status: "awaiting_payment", paymentRef: null, paymentUrl: null, attemptedAt: null, detail: null, resolutionRef: null, updatedAt: o.createdAt, registeredAt: null, expiresAt: null, expiryConfirmedAt: null, autorenewOffAt: null, autorenewOffBy: null, version: 1 };
     this.rows.push(row);
     return { order: structuredClone(row), created: true };
   }
@@ -117,12 +122,42 @@ export interface OrderRegistrar {
 
 export type PaymentState = "pending" | "paid" | "expired";
 
+/** Lo que se cobra: un registro o una renovación. `key` identifica el cargo: repetirla no crea otro. */
+export interface PaymentRequest {
+  id: number;
+  tenantId: string;
+  key: string;
+  concept: string;
+  netCents: number;
+  billingRef: string;
+  notice: string;
+  requestedBy: string;
+}
+
 export interface OrderPayments {
   /** Comprobaciones previas de la empresa (p. ej. datos fiscales). Lanza DomainOrderError. */
   precheck(tenantId: string): Promise<void>;
-  /** Abre el pago del pedido. Repetirlo devuelve el mismo cargo. */
-  start(o: DomainOrder, returnUrl: string | null): Promise<{ ref: string; url: string | null }>;
-  state(o: DomainOrder): Promise<PaymentState>;
+  /** Abre el pago. Repetirlo devuelve el mismo cargo. */
+  start(p: PaymentRequest, returnUrl: string | null): Promise<{ ref: string; url: string | null }>;
+  state(p: { paymentRef: string | null }): Promise<PaymentState>;
+}
+
+export const registrationPayment = (o: DomainOrder): PaymentRequest => ({
+  id: o.id,
+  tenantId: o.tenantId,
+  key: o.orderKey,
+  concept: `Registro del dominio ${o.domain} (1 año)`,
+  netCents: o.netCents,
+  billingRef: `domain:${o.id}`,
+  notice: `Registro de ${o.domain} durante 1 año. Importe con IVA incluido. La renovación se tramita tras su pago; sin pago a tiempo, el dominio caduca.`,
+  requestedBy: o.requestedBy,
+});
+
+/** Un año de calendario después. */
+export function oneYearAfter(ms: number): number {
+  const date = new Date(ms);
+  date.setUTCFullYear(date.getUTCFullYear() + 1);
+  return date.getTime();
 }
 
 /** Precio de venta por extensión (sin IVA). Sin precio, la extensión no se vende. */
@@ -155,6 +190,10 @@ export interface DomainOrderDeps {
   prices: SalePrices;
   tenantExists: (tenantId: string) => Promise<boolean>;
   alert?: (o: DomainOrder) => Promise<void>;
+  /** Alta real confirmada: el operador debe comprobar la autorrenovación y la caducidad. */
+  onRegistered?: (o: DomainOrder) => Promise<void>;
+  /** Vista de la renovación vigente de cada pedido. */
+  renewalsOf?: (orders: DomainOrder[], tenantId: string) => Promise<Map<number, DomainOrderView["due"]>>;
   log?: (event: string, data: Record<string, unknown>) => void;
   now?: () => number;
 }
@@ -199,6 +238,8 @@ export function createDomainOrders(d: DomainOrderDeps) {
     paymentUrl: o.status === "awaiting_payment" ? o.paymentUrl : null,
     createdAt: o.createdAt,
     registeredAt: o.registeredAt,
+    expiresAt: o.expiresAt,
+    due: null,
   });
 
   /** Disponibilidad y precio vigentes. El margen se mide contra la tarifa sin promoción (la mayor de alta y renovación). */
@@ -248,7 +289,7 @@ export function createDomainOrders(d: DomainOrderDeps) {
       ).order;
     }
     if (order.status === "awaiting_payment" && !order.paymentRef) {
-      const pay = await payments.start(order, i.returnUrl);
+      const pay = await payments.start(registrationPayment(order), i.returnUrl);
       order = (await store.update(order.id, order.version, { paymentRef: pay.ref, paymentUrl: pay.url }, now())) ?? (await store.get(order.id))!;
     }
     return view(order);
@@ -263,7 +304,11 @@ export function createDomainOrders(d: DomainOrderDeps) {
     return next;
   }
 
-  const registered = (o: DomainOrder) => settle(o, { status: "registered", detail: null, registeredAt: now() });
+  async function registered(o: DomainOrder): Promise<DomainOrder> {
+    const next = await settle(o, { status: "registered", detail: null, registeredAt: now(), expiresAt: oneYearAfter(now()) });
+    if (next.status === "registered") await d.onRegistered?.(next).catch(() => d.log?.("domain_alert_failed", { order: next.id }));
+    return next;
+  }
 
   async function register(o: DomainOrder): Promise<DomainOrder> {
     const registrar = d.registrar!;
@@ -320,7 +365,9 @@ export function createDomainOrders(d: DomainOrderDeps) {
     create,
     async state(tenantId: string): Promise<DomainOrdersState> {
       if (!enabledFor(tenantId)) return { enabled: false, simulated, orders: [] };
-      return { enabled: true, simulated, orders: (await d.store!.list({ tenantId })).map(view) };
+      const rows = await d.store!.list({ tenantId });
+      const renewals = await d.renewalsOf?.(rows, tenantId);
+      return { enabled: true, simulated, orders: rows.map((o) => ({ ...view(o), due: renewals?.get(o.id) ?? null })) };
     },
     async refresh(tenantId: string, id: number) {
       return view(await advance(await mine(tenantId, id)));
