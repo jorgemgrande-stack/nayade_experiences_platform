@@ -1,9 +1,11 @@
 /**
  * «Correo profesional» y «Traer mi dominio» en «Dominio propio» (domains.services y siguientes). El precio, el cobro y
- * cada orden los decide el plano de control. Sin el servicio abierto ni pedidos, no aparece nada.
+ * cada orden los decide el plano de control. Las dos tarjetas se ven siempre: sin la venta abierta, «Próximamente»
+ * (sin precio ni botón); abierta, el precio final con IVA y el botón de contratación.
  */
 import { useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -304,37 +306,63 @@ export function ServiceOrder({ order }: { order: DomainServiceView }) {
   );
 }
 
-export default function DomainServices() {
+type Kind = "mail" | "transfer";
+
+/** Precio final (IVA incluido) del servicio abierto. */
+function ServicePrice({ kind, data }: { kind: Kind; data: DomainServicesState }) {
   const { t } = useI18n();
+  const money = useMoney();
+  if (kind === "mail") {
+    const p = data.mail.price;
+    if (!p) return null;
+    const same = p.first.totalCents === p.renewal.totalCents;
+    return <p className="text-lg font-bold tabular-nums">{t(same ? "settingsDomains.mail.priceSame" : "settingsDomains.mail.priceDiffer", { total: money(p.first.totalCents), renewal: money(p.renewal.totalCents) })}</p>;
+  }
+  if (!data.transfer.prices.length) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-muted-foreground">{t("settingsDomains.transfer.priceList")}</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-lg font-bold tabular-nums">{data.transfer.prices.map((p) => <li key={p.tld} className="whitespace-nowrap">.{p.tld} {money(p.first.totalCents)}</li>)}</ul>
+    </div>
+  );
+}
+
+export function ServiceCards({ data }: { data: DomainServicesState }) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState<Partial<Record<Kind, boolean>>>({});
+  const card = (kind: Kind) => {
+    const open = data[kind].enabled;
+    const orders = data.orders.filter((o) => o.kind === kind);
+    return (
+      <Card key={kind} data-service={kind} className="min-w-0">
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-base">{t(`settingsDomains.${kind}.title`)}</CardTitle>
+            {!open && !orders.length && <Badge variant="secondary">{t("settingsDomains.services.comingSoon")}</Badge>}
+          </div>
+          <CardDescription>{t(`settingsDomains.${kind}.help`, { mailboxes: MAIL_PLAN.mailboxes, space: MAIL_PLAN.spaceGb })}</CardDescription>
+        </CardHeader>
+        {(open || orders.length > 0) && (
+          <CardContent className="space-y-3">
+            {open && data[kind].simulated && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning" role="note">{t("settingsDomains.services.simulated")}</p>}
+            {orders.length > 0 && <ul className="space-y-3">{orders.map((o) => <ServiceOrder key={o.id} order={o} />)}</ul>}
+            {open && <ServicePrice kind={kind} data={data} />}
+            {open && !opened[kind] && <Button type="button" onClick={() => setOpened((v) => ({ ...v, [kind]: true }))}>{t(`settingsDomains.${kind}.hire`)}</Button>}
+            {open && opened[kind] && (kind === "mail" ? <MailOffer state={data.mail} /> : <TransferOffer />)}
+          </CardContent>
+        )}
+      </Card>
+    );
+  };
+  // Con pedidos que gestionar, a todo el ancho
+  return <div className={data.orders.length ? "space-y-4" : "grid items-start gap-4 md:grid-cols-2"}>{(["mail", "transfer"] as const).map(card)}</div>;
+}
+
+export default function DomainServices() {
   const services = trpc.domains.services.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: (q) => (q.state.data?.orders.some((o) => o.status === "submitting" || (o.status === "awaiting_payment" && !!o.paymentUrl)) ? 15_000 : false),
   });
-  const data = services.data;
-  if (!data) return null;
-  const section = (kind: "mail" | "transfer") => {
-    const open = data[kind].enabled;
-    const orders = data.orders.filter((o) => o.kind === kind);
-    if (!open && !orders.length) return null;
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t(`settingsDomains.${kind}.title`)}</CardTitle>
-          <CardDescription>{t(`settingsDomains.${kind}.help`, { mailboxes: MAIL_PLAN.mailboxes, space: MAIL_PLAN.spaceGb })}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {open && data[kind].simulated && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning" role="note">{t("settingsDomains.services.simulated")}</p>}
-          {orders.length > 0 && <ul className="space-y-3">{orders.map((o) => <ServiceOrder key={o.id} order={o} />)}</ul>}
-          {open && (kind === "mail" ? <MailOffer state={data.mail} /> : <TransferOffer />)}
-        </CardContent>
-      </Card>
-    );
-  };
-  return (
-    <>
-      {section("mail")}
-      {section("transfer")}
-    </>
-  );
+  return services.data ? <ServiceCards data={services.data} /> : null;
 }
