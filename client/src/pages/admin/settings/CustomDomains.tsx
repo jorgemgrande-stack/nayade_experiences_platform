@@ -318,6 +318,9 @@ export default function CustomDomains() {
           </Card>
         )}
 
+        {/* Fuera del estado de dominios conectados: la búsqueda tiene su propio permiso y se ve aunque ese falle */}
+        <DomainSearch />
+
         {overview && (
           <>
             <Card>
@@ -411,8 +414,6 @@ export default function CustomDomains() {
                 )}
               </CardContent>
             </Card>
-
-            <DomainSearch />
 
             {disconnected.length > 0 && (
               <p className="text-xs text-muted-foreground">

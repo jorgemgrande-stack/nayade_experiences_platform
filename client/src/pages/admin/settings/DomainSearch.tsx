@@ -1,6 +1,6 @@
 /**
- * Buscar un dominio nuevo: disponibilidad y tarifa que devuelve el registrador. Solo consulta (domains.search); la
- * compra todavía no existe. Si no hay registrador configurado, la tarjeta no aparece.
+ * Buscar un dominio nuevo: solo si está libre (domains.search). Sin tarifas y sin compra. Si no hay registrador
+ * configurado, la tarjeta no aparece.
  */
 import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
@@ -19,7 +19,6 @@ export default function DomainSearch() {
   const search = trpc.domains.search.useMutation();
   const [term, setTerm] = useState("");
   if (!status.data?.enabled) return null;
-  const money = (cents: number) => new Intl.NumberFormat(locale === "de" ? "de-DE" : "es-ES", { style: "currency", currency: "EUR" }).format(cents / 100);
 
   return (
     <Card>
@@ -59,16 +58,8 @@ export default function DomainSearch() {
                 >
                   {t(item.status === "available" ? "settingsDomains.search.available" : item.status === "error" ? "settingsDomains.search.failed" : "settingsDomains.search.unavailable")}
                 </span>
-                {item.status === "available" && (
-                  <span className="text-sm text-muted-foreground sm:ml-auto">
-                    {item.price
-                      ? `${t("settingsDomains.search.firstYear", { price: money(item.price.registrationCents) })} · ${t("settingsDomains.search.renewal", { price: money(item.price.renewalCents) })}`
-                      : t("settingsDomains.search.noPrice")}
-                  </span>
-                )}
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">{t("settingsDomains.search.note")}</p>
           </div>
         )}
       </CardContent>

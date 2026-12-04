@@ -15,6 +15,7 @@ import { createDomainSearch, createPanelDomainSearchRouter, createRegistrarOpera
 import { authenticate, hashToken, type Scope } from "./controlPlane/auth";
 import { parseSearchTerm } from "../shared/domainSearch";
 import { commerceClientFromEnv } from "./commerceClient";
+import { createPanelDomainsRouter } from "./commerce/panelDomains";
 
 type Sent = { url: string; init: RequestInit; params: Record<string, string> };
 
@@ -142,20 +143,17 @@ describe("búsqueda del panel", () => {
     for (const bad of ["", "a b", "peña.es", "empresa.com.es", "empresa.dev", "-a.es", "ab--c.es", "a@b.es"]) expect(parseSearchTerm(bad), bad).toHaveProperty("error");
   });
 
-  it("libre con su tarifa, ocupado sin ella, IVA sin verificar; la tarifa por extensión no se repite", async () => {
+  it("libre u ocupado y nada más: la empresa no recibe tarifas ni se consultan", async () => {
     const { search, sent } = svc();
-    const a = await search.search("t1-uno", "miempresa.es");
-    expect(a.body).toEqual({ search: { vat: "unverified", items: [{ domain: "miempresa.es", tld: "es", status: "available", price: { currency: "EUR", years: 1, registrationCents: 995, renewalCents: 1250 } }] } });
-    const b = await search.search("t1-uno", "ocupado.es");
-    expect(b.body).toMatchObject({ search: { items: [{ status: "unavailable", price: null }] } });
-    await search.search("t2-dos", "otra.es");
-    expect(sent.filter((s) => s.params.command === "Billing_Price_Domain")).toHaveLength(2);
+    expect((await search.search("t1-uno", "miempresa.es")).body).toEqual({ search: { items: [{ domain: "miempresa.es", tld: "es", status: "available" }] } });
+    expect((await search.search("t1-uno", "ocupado.es")).body).toEqual({ search: { items: [{ domain: "ocupado.es", tld: "es", status: "unavailable" }] } });
+    expect(sent.map((s) => s.params.command)).toEqual(["Domain_CheckForRegister", "Domain_CheckForRegister"]);
   });
 
-  it("proveedor caído: 503 con texto claro; fallo solo de tarifa: libre sin precio", async () => {
+  it("proveedor caído: 503 con texto claro; fallo en una extensión: las demás se ven", async () => {
     expect((await svc(() => new Error("x")).search.search("t1-uno", "a.es")).status).toBe(503);
-    const r = await svc((p) => (p.command === "Billing_Price_Domain" ? { responseCode: 2400 } : ok(true))).search.search("t1-uno", "a.es");
-    expect(r.body).toMatchObject({ search: { items: [{ status: "available", price: null }] } });
+    const r = await svc((p) => (p.domain === "a.com" ? { responseCode: 2400 } : ok(true))).search.search("t1-uno", "a");
+    expect(r.body).toMatchObject({ search: { items: [{ status: "available" }, { status: "error" }, { status: "available" }, { status: "available" }] } });
   });
 
   it("límite por empresa, empresa inexistente y sin credenciales", async () => {
@@ -201,7 +199,7 @@ describe("permisos: el saldo es solo del equipo operador", () => {
     expect(hashToken(CORE)).toBe(tokens[0]!.sha256);
     const search = await call(CORE, "POST", "/commerce/tenants/t1-uno/domain-search", { term: "miempresa.es" });
     expect(search.status).toBe(200);
-    expect(search.text).not.toMatch(/balance|totalCents|creditCents/);
+    expect(search.text).not.toMatch(/balance|totalCents|creditCents|price|Cents|vat/);
     expect((await call(CORE, "GET", "/domain-registrar/balance")).status).toBe(403);
     expect((await call(CORE, "GET", "/domain-registrar/check?domain=a.es")).status).toBe(403);
     expect((await call(OPERADOR, "GET", "/domain-registrar/balance")).text).toContain("12050");
@@ -221,7 +219,39 @@ describe("cadena completa: canal del Core → plano de control (HTTP local, prov
   it("el cliente del Core obtiene el estado y la búsqueda, y recibe el error con su texto", async () => {
     const core = commerceClientFromEnv({ NODE_ENV: "test", CP_COMMERCE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, CP_COMMERCE_TOKEN: TOKEN })!;
     expect(await core.domainSearchStatus!("t1-uno")).toEqual({ enabled: true });
-    expect(await core.domainSearch!("t1-uno", { term: "miempresa" })).toMatchObject({ vat: "unverified", items: [{ domain: "miempresa.es" }, { domain: "miempresa.com" }, { domain: "miempresa.net" }, { domain: "miempresa.org" }] });
+    expect(await core.domainSearch!("t1-uno", { term: "miempresa" })).toMatchObject({ items: [{ domain: "miempresa.es" }, { domain: "miempresa.com" }, { domain: "miempresa.net" }, { domain: "miempresa.org" }] });
     await expect(core.domainSearch!("t1-uno", { term: "empresa.dev" })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("solo se pueden buscar") });
+  });
+});
+
+describe("permiso mínimo commerce:domain-search: abre la búsqueda y nada más", () => {
+  const TOKEN = "token-sintetico-solo-busqueda";
+  const app = express();
+  app.use(express.json());
+  app.use(authenticate([{ id: "core", sha256: hashToken(TOKEN), scopes: ["commerce:withdrawal", "commerce:domain-search"] }]));
+  const unused = new Proxy({}, { get: () => () => Promise.reject(new Error("no debe llegar al servicio")) }) as never;
+  app.use("/commerce", createPanelDomainSearchRouter(createDomainSearch({ client: fake(normal).client, tenantExists: async () => true })));
+  app.use("/commerce", createPanelDomainsRouter(unused));
+  app.use(createRegistrarOperatorRouter(fake(normal).client));
+  const server = http.createServer(app).listen(0);
+  afterAll(() => void server.close());
+  const status = async (method: string, url: string, body?: unknown) =>
+    (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${url}`, { method, headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })).status;
+
+  it("busca; no conecta, no desconecta, no ve dominios conectados, ni tarifas ni saldo", async () => {
+    expect(await status("GET", "/commerce/tenants/t1-uno/domain-search")).toBe(200);
+    expect(await status("POST", "/commerce/tenants/t1-uno/domain-search", { term: "a.es" })).toBe(200);
+    expect(await status("GET", "/commerce/tenants/t1-uno/domains")).toBe(403);
+    expect(await status("POST", "/commerce/tenants/t1-uno/domains", { domain: "www.a.es" })).toBe(403);
+    expect(await status("POST", "/commerce/tenants/t1-uno/domains/www.a.es/disconnect", {})).toBe(403);
+    expect(await status("GET", "/domain-registrar/balance")).toBe(403);
+    expect(await status("GET", "/domain-registrar/check?domain=a.es")).toBe(403);
+  });
+
+  it("ningún otro fichero del plano de control acepta ese permiso", () => {
+    const root = path.resolve(__dirname);
+    const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /(?<!\.test)\.ts$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    const using = files(root).filter((f) => fs.readFileSync(f, "utf8").includes("commerce:domain-search")).map((f) => path.relative(root, f).replace(/\\/g, "/")).sort();
+    expect(using).toEqual(["commerce/panelDomainSearch.ts", "controlPlane/auth.ts"]);
   });
 });
