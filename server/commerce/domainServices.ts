@@ -30,7 +30,7 @@ import {
   type TransferState,
 } from "../../shared/domainServices";
 import type { RegistrationOutcome } from "../controlPlane/dinahostingOutcome";
-import { ATTEMPT_TIMEOUT_MS, DomainOrderError, PAYMENT_TTL_MS, oneYearAfter, type DomainOrderStore, type OrderPayments, type SalePrices } from "./domainOrders";
+import { ATTEMPT_TIMEOUT_MS, DomainOrderError, PAYMENT_TTL_MS, oneYearAfter, providerDebit, type DomainOrderStore, type OrderPayments, type SalePrices } from "./domainOrders";
 
 export interface DomainService {
   id: number;
@@ -270,7 +270,7 @@ export function createDomainServices(d: DomainServicesDeps) {
     if (q.first.totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
     await d.payments(q.simulated).precheck(tenantId);
     const cost = await provider.mailPriceCents("create");
-    if ((await provider.balanceCents().catch(() => 0)) < cost) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede contratar. Hemos avisado al equipo.");
+    if ((await provider.balanceCents().catch(() => 0)) < providerDebit(cost)) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede contratar. Hemos avisado al equipo.");
     const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "mail", domain: i.domain, tld: i.domain.split(".").slice(1).join("."), simulated: q.simulated, registrant: null, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: [], requestedBy: i.requestedBy, createdAt: now() });
     return checkout("mail", service, i.returnUrl);
   }
@@ -285,7 +285,7 @@ export function createDomainServices(d: DomainServicesDeps) {
     if (q.first.totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
     await d.payments(q.simulated).precheck(tenantId);
     const cost = await provider.transferPriceCents(q.tld as SearchTld, "transfer");
-    if ((await provider.balanceCents().catch(() => 0)) < cost) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede trasladar. Hemos avisado al equipo.");
+    if ((await provider.balanceCents().catch(() => 0)) < providerDebit(cost)) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede trasladar. Hemos avisado al equipo.");
     const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "transfer", domain: q.domain, tld: q.tld, simulated: q.simulated, registrant: i.registrant, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: q.nameservers, requestedBy: i.requestedBy, createdAt: now() });
     return checkout("transfer", service, i.returnUrl);
   }
@@ -347,6 +347,8 @@ export function createDomainServices(d: DomainServicesDeps) {
       nameservers = await d.dns.nameservers(s.domain).catch(() => [] as string[]);
       if (nameservers.length < 2) return s;
     }
+    // Pagado pero sin saldo: se conserva el pedido y se tramita al recargar, sin volver a cobrar
+    if ((await provider.balanceCents().catch(() => 0)) < providerDebit(s.providerCostCents)) return s.detail === "insufficient_balance" ? s : settle(s, { detail: "insufficient_balance" });
     // El cambio de estado es el cerrojo: solo quien lo consigue envía la orden
     const locked = await d.store!.update(s.id, s.version, { status: "submitting", attemptedAt: now() }, now());
     if (!locked) return (await d.store!.get(s.id))!;

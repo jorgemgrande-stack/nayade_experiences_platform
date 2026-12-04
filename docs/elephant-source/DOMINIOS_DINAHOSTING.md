@@ -190,3 +190,13 @@ Avisos a 30 y 15 días con la fecha límite, pago desde el panel hasta las 23:59
 - No hay borrado de buzones ni cambio de contraseña.
 - SPF, DKIM y DMARC no se tocan.
 - La devolución del dinero es manual en Stripe.
+
+## Centro de dominios del CRM
+
+API del plano de control `/cp/v1/domain-center/*` (`margins:read`; acciones también `billing:write`), migración `0057_domain_center`. Las vistas se calculan desde los pedidos y servicios originales (`domain_orders`, `domain_renewals`, `domain_services`, facturación y registro de dominios conectados); solo se guardan el umbral, la última foto del registrador, la marca de inicio de avisos y quién resolvió cada incidencia.
+
+- **Conciliación:** al arrancar y cada 6 horas, solo consultas (saldo, `Services_GetDomains`, `Billing_Autorenew_GetAll`). Si el proveedor no responde se conserva el último dato y se anota el fallo. La caducidad real se escribe en el pedido cuando coincide (±2 días) con la estimada; si difiere más, va a la cola.
+- **Cobro:** el estado del pago sale de la factura del cargo (la que marca el webhook firmado de Stripe); no se consulta Stripe aparte.
+- **Saldo:** el registrador descuenta su tarifa **más IVA** (primera alta real: 11,99 → 14,51). Se comprueba antes de abrir el pago; pagado sin saldo, el pedido espera y se tramita al recargar, sin volver a cobrar.
+- **Avisos** (`admin.domain_registered|attention|balance_low|expiring`, destinatarios de Administración configurables en el CRM): apagados salvo `CP_DOMAIN_CENTER_ALERTS=1`; solo lo ocurrido desde que se encienden. Al encenderlos sustituyen a los avisos sueltos de dominios.
+- **Margen** mostrado: venta sin IVA − coste del registrador sin IVA, antes de comisiones.
