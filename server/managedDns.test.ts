@@ -22,7 +22,8 @@ function zone(initial: { a?: Record<string, string[]>; cname?: Record<string, st
   const txt = new Map(Object.entries(initial.txt ?? {}));
   const calls: Record<string, string>[] = [];
   const codes = new Map<string, number>();
-  const records: PublicRecords = { txt: async (n) => txt.get(n) ?? [], cname: async (n) => cname.get(n) ?? [], a: async (n) => a.get(n) ?? [], aaaa: async () => [] };
+  const ns = new Map<string, string[]>([["miempresa.es", ["ns.gestiondecuenta.com", "ns2.gestiondecuenta.com"]]]);
+  const records: PublicRecords = { ns: async (z) => ns.get(z) ?? [], txt: async (n) => txt.get(n) ?? [], cname: async (n) => cname.get(n) ?? [], a: async (n) => a.get(n) ?? [], aaaa: async () => [] };
   const fetch = (async (_u: string, init: { body: URLSearchParams }) => {
     const p = Object.fromEntries(init.body);
     calls.push(p);
@@ -36,7 +37,7 @@ function zone(initial: { a?: Record<string, string[]>; cname?: Record<string, st
     }
     return { status: 200, json: async () => ({ responseCode: code }) };
   }) as unknown as typeof globalThis.fetch;
-  return { a, cname, txt, calls, codes, records, fetch };
+  return { a, cname, txt, calls, codes, records, fetch, ns };
 }
 
 async function setup(z = zone()) {
@@ -134,6 +135,16 @@ describe("zona gestionada", () => {
     expect(s.z.calls).toEqual([]);
     expect(await s.managedDns.zoneFor("beta", "www.miempresa.es")).toBeNull();
     await expect(s.svc.replaceDns("beta", "www.miempresa.es")).rejects.toMatchObject({ code: "no_conflict" });
+  });
+
+  it("con los servidores de nombres en otro proveedor (o ilegibles) no se escribe: instrucciones manuales", async () => {
+    const s = await setup();
+    for (const servers of [["ns1.otro.example", "ns2.otro.example"], ["ns.gestiondecuenta.com", "ns1.otro.example"], [], ["ns.gestiondecuenta.com.atacante.example"]]) {
+      s.z.ns.set("miempresa.es", servers);
+      expect(await s.managedDns.zoneFor("alfa", "www.miempresa.es"), servers.join()).toBeNull();
+    }
+    expect((await s.svc.add("alfa", "www.miempresa.es")).managedDns).toBeNull();
+    expect(s.z.calls).toEqual([]);
   });
 
   it("la raíz de la zona y los dominios externos se quedan en manual", async () => {

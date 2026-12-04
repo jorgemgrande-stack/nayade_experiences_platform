@@ -146,6 +146,7 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting).
 
 - **Alcance:** solo subdominios (`www`) de un dominio que **esa empresa** registró aquí (pedido real `registered`). La cuenta del registrador es común: nada se decide por estar el dominio en ella.
+- La zona debe ser **autoritativa** en Dinahosting (todos sus servidores de nombres suyos); si no, instrucciones manuales. El permiso de escritura se comprueba al escribir: si falla, manual.
 - Crea el TXT de titularidad (`_elephant-verify.www`), el CNAME de Railway y su TXT de verificación. No toca MX, SPF ni la raíz.
 - Si `www` ya apunta a otra web, no se sustituye: la empresa debe confirmarlo (se borran solo A, AAAA o CNAME de ese nombre).
 - El dominio **solo figura conectado cuando la comprobación HTTPS responde** (sin cambios respecto al flujo manual).

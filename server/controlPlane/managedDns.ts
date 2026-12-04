@@ -4,6 +4,8 @@
  * Reglas:
  *  - La cuenta del registrador es común a todas las empresas: solo se actúa sobre un dominio que ESA empresa registró
  *    aquí (pedido real registrado). Sin eso, los registros se ponen a mano como hasta ahora.
+ *  - La zona tiene que ser AUTORITATIVA en Dinahosting (sus servidores de nombres): si el dominio usa DNS de otro,
+ *    escribir en nuestra zona no tendría efecto y se dan las instrucciones manuales.
  *  - Solo subdominios (p. ej. `www`): nunca la raíz de la zona, y nunca registros MX. El correo no se toca.
  *  - Si en ese nombre ya hay una web (A, AAAA o CNAME a otro sitio) no se sustituye sin confirmación expresa.
  *  - Añadir lo que ya está no se repite. Lo que no se entiende se deja para hacerlo a mano.
@@ -30,6 +32,7 @@ export interface ManagedDns {
 }
 
 export interface PublicRecords {
+  ns(zone: string): Promise<string[]>;
   txt(name: string): Promise<string[]>;
   cname(name: string): Promise<string[]>;
   a(name: string): Promise<string[]>;
@@ -45,7 +48,11 @@ const empty = async <T>(p: Promise<T[]>): Promise<T[]> => {
     throw e;
   }
 };
+/** Servidores de nombres de Dinahosting (los de sus cuentas, confirmados con la primera alta real). */
+const AUTHORITATIVE = /(^|.)(gestiondecuenta.com|dinahosting.com).?$/i;
+
 export const systemRecords: PublicRecords = {
+  ns: (z) => empty(dns.resolveNs(z)),
   txt: async (n) => (await empty(dns.resolveTxt(n))).map((c) => c.join("")),
   cname: (n) => empty(dns.resolveCname(n)),
   a: (n) => empty(dns.resolve4(n)),
@@ -130,7 +137,9 @@ export function createDinahostingDns({ username, password, ownedZones, records =
       const name = clean(host);
       if (isApexDomain(name)) return null;
       const zone = registrableDomain(name);
-      return (await ownedZones(tenantId)).map(clean).includes(zone) ? zone : null;
+      if (!(await ownedZones(tenantId)).map(clean).includes(zone)) return null;
+      const servers = await records.ns(zone).catch(() => [] as string[]);
+      return servers.length && servers.every((x) => AUTHORITATIVE.test(clean(x))) ? zone : null;
     },
     apply,
     async replace(zone, record) {
