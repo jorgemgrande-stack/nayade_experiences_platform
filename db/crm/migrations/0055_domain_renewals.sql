@@ -25,6 +25,9 @@ CREATE TABLE domain_renewals (
   paid_at BIGINT NULL,
   new_expires_at BIGINT NULL,
   renewed_by VARCHAR(120) NULL,
+  -- El operador volvió a permitir el pago pasado el plazo (sin garantizar la renovación)
+  reopened_at BIGINT NULL,
+  reopened_by VARCHAR(120) NULL,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   version INT NOT NULL DEFAULT 1,

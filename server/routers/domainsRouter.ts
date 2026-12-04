@@ -15,6 +15,7 @@ import type { CustomDomainView, DomainsOverview } from "../../shared/customDomai
 import type { DomainSearchResult } from "../../shared/domainSearch";
 import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote, type DomainRenewalView } from "../../shared/domainOrders";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
+import { resolveSupportContact } from "../supportContact";
 
 const TRPC_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 429: "TOO_MANY_REQUESTS", 503: "PRECONDITION_FAILED" };
 const UNAVAILABLE = "La conexión de dominios propios no está disponible en este entorno";
@@ -88,7 +89,8 @@ export const domainsRouter = router({
     const c = client();
     if (!c?.domainOrders) return closed;
     const s = (await c.domainOrders(getTenantId()).catch(() => null)) as DomainOrdersState | null;
-    return s?.enabled === true ? s : closed;
+    if (s?.enabled !== true) return closed;
+    return { ...s, supportEmail: (await resolveSupportContact().catch(() => ({ email: null }))).email };
   }),
   quote: adminProcedure.input(domainInput).mutation(({ input }) => orders<DomainQuote>((c, t) => c.domainQuote(t, { domain: input.domain }))),
   buy: adminProcedure

@@ -343,7 +343,7 @@ const DE: Record<string, string> = {
 
   // Compra de dominios
   "Todavía no toca renovar este dominio.": "Diese Domain muss noch nicht verlängert werden.",
-  "El plazo para pagar la renovación ha terminado. Escríbenos cuanto antes.": "Die Frist für die Verlängerungszahlung ist abgelaufen. Schreib uns so bald wie möglich.",
+  "El plazo para pagar la renovación ha terminado. Contacta con soporte.": "Die Frist für die Verlängerungszahlung ist abgelaufen. Kontaktiere den Support.",
   "La renovación todavía no está disponible.": "Die Verlängerung ist noch nicht verfügbar.",
   "La compra de dominios todavía no está disponible.": "Der Domainkauf ist noch nicht verfügbar.",
   "Indica un dominio completo, por ejemplo miempresa.es.": "Gib eine vollständige Domain an, zum Beispiel meinunternehmen.es.",

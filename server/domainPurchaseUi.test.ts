@@ -41,14 +41,23 @@ describe("compra de dominios en el panel", () => {
 
   it("desde 30 días antes: caducidad, plazo y botón de pagar la renovación; pagada, pendiente de renovación", () => {
     const base = { id: 3, domain: "miempresa.es", status: "registered", simulated: false, holder: "Ana", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: Date.UTC(2027, 11, 4, 12) };
-    const due = { id: 1, status: "upcoming", expiresAt: base.expiresAt, deadline: Date.UTC(2027, 11, 1, 12), amount: { totalCents: 2299 }, paymentUrl: null, canPay: true };
+    const due = { id: 1, contactSupport: false, late: false, status: "upcoming", expiresAt: base.expiresAt, deadline: Date.UTC(2027, 11, 1, 12), amount: { totalCents: 2299 }, paymentUrl: null, canPay: true };
     m.orders = { enabled: true, simulated: false, orders: [{ ...base, due }] };
     const out = html(React.createElement(DomainOrdersCard));
-    for (const text of ["Caduca el 4/12/2027", "Paga antes del 1/12/2027", "Pagar renovación 22,99 €"]) expect(out, text).toContain(text);
+    for (const text of ["Caduca el 4/12/2027", "1 de diciembre de 2027", "hora peninsular", "Pagar renovación 22,99 €"]) expect(out, text).toContain(text);
     m.orders = { enabled: true, simulated: false, orders: [{ ...base, due: { ...due, status: "paid", canPay: false } }] };
     const paid = html(React.createElement(DomainOrdersCard));
     expect(paid).toContain("Pendiente de renovación");
     expect(paid).not.toContain("Pagar renovación");
+  });
+
+  it("plazo cerrado: soporte en lugar del pago, sin prometer la renovación", () => {
+    const due = { id: 1, status: "awaiting_payment", expiresAt: Date.UTC(2027, 11, 4, 12), deadline: Date.UTC(2027, 11, 1, 22, 59, 59), amount: { totalCents: 2299 }, paymentUrl: null, canPay: false, contactSupport: true, late: false };
+    m.orders = { enabled: true, simulated: true, supportEmail: "soporte@example.test", orders: [{ id: 4, domain: "miempresa.es", status: "registered", simulated: true, holder: "Ana", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: due.expiresAt, due }] };
+    const out = html(React.createElement(DomainOrdersCard));
+    for (const text of ["Contactar con soporte", "mailto:soporte@example.test", "sin garantizarlo"]) expect(out, text).toContain(text);
+    expect(out).not.toContain("Pagar renovación");
+    expect(out).not.toContain("Simular pago");
   });
 
   it("registro fallido después de pagar: el cliente ve que no se registró y que se le devolverá", () => {

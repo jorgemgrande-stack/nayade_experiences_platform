@@ -123,6 +123,15 @@ export interface DomainRenewalView {
   amount: DomainAmount;
   paymentUrl: string | null;
   canPay: boolean;
+  /** Plazo cerrado y dominio aún vigente: se ofrece contactar con soporte, sin prometer la renovación. */
+  contactSupport: boolean;
+  /** Pagada después del plazo: hay que comprobar si todavía se puede tramitar. */
+  late: boolean;
+}
+
+/** Fecha y hora exactas en la península, como se le dicen al cliente. */
+export function madridDateTime(ms: number, locale: "es" | "de" = "es"): string {
+  return new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "es-ES", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }).format(new Date(ms));
 }
 
 /** Lo que ve la empresa de un pedido. Sin documento de identidad, tarifas del proveedor ni saldo. */
@@ -148,4 +157,6 @@ export interface DomainOrdersState {
   enabled: boolean;
   simulated: boolean;
   orders: DomainOrderView[];
+  /** Correo de soporte para las renovaciones fuera de plazo (lo añade el Core). */
+  supportEmail?: string | null;
 }

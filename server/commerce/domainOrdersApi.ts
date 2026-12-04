@@ -127,10 +127,10 @@ export function createDomainOrdersOperatorRouter(svc: DomainOrders, log: Log = (
     if (!renewals) throw new DomainOrderError(503, "not_enabled", "Las renovaciones no están disponibles (falta la migración 0055).");
     return renewals;
   };
-  /** Fin (UTC) del día indicado en el cuerpo; error si la fecha no existe. */
+  /** Mediodía UTC del día indicado (el mismo día en Madrid); error si la fecha no existe. */
   const expiryFrom = (req: Request) => {
     const b = z.object({ expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict().safeParse(req.body);
-    const t = b.success ? Date.parse(`${b.data.expiresOn}T23:59:59.000Z`) : NaN;
+    const t = b.success ? Date.parse(`${b.data.expiresOn}T12:00:00.000Z`) : NaN;
     if (!b.success || !Number.isFinite(t) || !new Date(t).toISOString().startsWith(b.data.expiresOn)) throw new DomainOrderError(400, "invalid_date", "Indica la fecha de caducidad (AAAA-MM-DD)");
     return t;
   };
@@ -150,6 +150,7 @@ export function createDomainOrdersOperatorRouter(svc: DomainOrders, log: Log = (
         .map((o) => ({ id: o.id, tenantId: o.tenantId, domain: o.domain, simulated: o.simulated, expiresAt: o.expiresAt, expiryConfirmedAt: o.expiryConfirmedAt, autorenewOffAt: o.autorenewOffAt, autorenewOffBy: o.autorenewOffBy })),
     })),
   );
+  post("/domain-renewals/:id/reopen", async (req, id) => ready().reopen(id, actorOf(req)));
   post("/domain-renewals/:id/renewed", async (req, id) => ready().markRenewed(id, expiryFrom(req), actorOf(req)));
   post("/domain-orders/:id/expiry", async (req, id) => ({ expiresAt: (await ready().confirmExpiry(id, expiryFrom(req)))?.expiresAt ?? null }));
   post("/domain-orders/:id/autorenew-off", async (req, id) => ({ autorenewOffAt: (await ready().confirmAutorenewOff(id, actorOf(req)))?.autorenewOffAt ?? null }));

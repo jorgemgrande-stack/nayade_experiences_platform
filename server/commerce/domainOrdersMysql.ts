@@ -96,7 +96,7 @@ export class MysqlDomainOrderStore implements DomainOrderStore {
   }
 }
 
-const RENEWAL_COLUMN: Record<keyof DomainRenewalPatch, string> = { status: "status", notice30At: "notice30_at", notice15At: "notice15_at", paymentRef: "payment_ref", paymentUrl: "payment_url", paidAt: "paid_at", newExpiresAt: "new_expires_at", renewedBy: "renewed_by" };
+const RENEWAL_COLUMN: Record<keyof DomainRenewalPatch, string> = { status: "status", notice30At: "notice30_at", notice15At: "notice15_at", paymentRef: "payment_ref", paymentUrl: "payment_url", paidAt: "paid_at", newExpiresAt: "new_expires_at", renewedBy: "renewed_by", reopenedAt: "reopened_at", reopenedBy: "reopened_by" };
 
 const renewalOf = (r: Row): DomainRenewal => ({
   id: Number(r.id),
@@ -114,6 +114,8 @@ const renewalOf = (r: Row): DomainRenewal => ({
   paidAt: num(r.paid_at),
   newExpiresAt: num(r.new_expires_at),
   renewedBy: str(r.renewed_by),
+  reopenedAt: num(r.reopened_at),
+  reopenedBy: str(r.reopened_by),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
   version: Number(r.version),

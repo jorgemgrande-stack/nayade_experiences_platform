@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { authenticate, type Scope } from "./controlPlane/auth";
 import { createDomainOrders, DomainOrderError, MemoryDomainOrderStore, oneYearAfter, type OrderRegistrar, type PaymentRequest } from "./commerce/domainOrders";
 import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "./commerce/domainOrdersApi";
-import { createDomainRenewals, DAY_MS, MemoryDomainRenewalStore, RENEWAL_MARGIN_DAYS, type RenewalAlert, type RenewalNotice } from "./commerce/domainRenewals";
+import { createDomainRenewals, DAY_MS, deadlineOf, MemoryDomainRenewalStore, validUntil, type RenewalAlert, type RenewalNotice } from "./commerce/domainRenewals";
 import { simulatedPayments } from "./commerce/domainPayments";
 import { domainPurchaseFromEnv } from "./commerce/domainPurchaseConfig";
 import { createDinahostingClient } from "./controlPlane/dinahostingClient";
@@ -38,7 +38,8 @@ async function setup(o: { deliver?: boolean } = {}) {
   const order = (await store.get(created.id))!;
   const at = (daysBefore: number) => (now = order.expiresAt! - daysBefore * DAY_MS);
   const view = async () => (await orders.state("t1-uno")).orders[0]!;
-  return { orders, renewals, store, renewalStore, order, at, view, notices, alerts, charges, setDeliver: (v: boolean) => (deliver = v), now: () => now };
+  const setNow = (ms: number) => (now = ms);
+  return { orders, renewals, store, renewalStore, order, at, setNow, view, notices, alerts, charges, setDeliver: (v: boolean) => (deliver = v), now: () => now };
 }
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof DomainOrderError ? e.code : String(e)));
 const pay = (s: Awaited<ReturnType<typeof setup>>, total = TOTAL) => s.renewals.pay("t1-uno", s.order.id, { expectedTotalCents: total, requestedBy: "user:1", returnUrl: null });
@@ -61,7 +62,7 @@ describe("avisos", () => {
       await s.renewals.sweep();
     }
     expect(s.notices.map((n) => n.days)).toEqual([30, 15]);
-    expect(s.notices[1]).toMatchObject({ domain: "miempresa.es", totalCents: TOTAL, deadline: s.order.expiresAt! - RENEWAL_MARGIN_DAYS * DAY_MS });
+    expect(s.notices[1]).toMatchObject({ domain: "miempresa.es", totalCents: TOTAL, deadline: deadlineOf(s.order.expiresAt!) });
   });
 
   it("si no se puede entregar, avisa al equipo y reintenta; si llega tarde, solo el de 15", async () => {
@@ -75,7 +76,61 @@ describe("avisos", () => {
     expect(s.notices.map((n) => n.days)).toEqual([15]);
   });
 
+  it("fecha límite exacta: 23:59 de Madrid, 3 días de calendario antes, con horario de verano e invierno", () => {
+    expect(new Date(deadlineOf(Date.UTC(2027, 11, 4, 12))).toISOString()).toBe("2027-12-01T22:59:59.000Z");
+    expect(new Date(deadlineOf(Date.UTC(2027, 6, 4, 12))).toISOString()).toBe("2027-07-01T21:59:59.000Z");
+    expect(new Date(validUntil(Date.UTC(2027, 11, 4, 12))).toISOString()).toBe("2027-12-04T22:59:59.000Z");
+    // Cambio de hora entre medias (31/10/2027)
+    expect(new Date(deadlineOf(Date.UTC(2027, 10, 2, 12))).toISOString()).toBe("2027-10-30T21:59:59.000Z");
+  });
+
+  it("justo en el límite se puede pagar; un segundo después, soporte y sin aviso de pago", async () => {
+    const s = await setup();
+    s.at(20);
+    await s.renewals.sweep();
+    s.setNow(deadlineOf(s.order.expiresAt!));
+    expect((await s.view()).due).toMatchObject({ canPay: true, contactSupport: false });
+    s.setNow(deadlineOf(s.order.expiresAt!) + 1000);
+    expect((await s.view()).due).toMatchObject({ canPay: false, contactSupport: true, paymentUrl: null, status: "upcoming" });
+    expect(await code(pay(s))).toBe("renewal_closed");
+    const sent = s.notices.length;
+    await s.renewals.sweep();
+    expect(s.notices).toHaveLength(sent);
+    expect((await s.renewals.operatorList())[0]).toMatchObject({ closed: true, late: false });
+  });
+
+  it("el operador reabre el pago solo con el plazo cerrado y el dominio vigente", async () => {
+    const s = await setup();
+    s.at(20);
+    await s.renewals.sweep();
+    expect(await code(s.renewals.reopen(1, "operador:ana"))).toBe("invalid_state");
+    s.setNow(deadlineOf(s.order.expiresAt!) + 1000);
+    await s.renewals.reopen(1, "operador:ana");
+    expect((await s.view()).due).toMatchObject({ canPay: true, contactSupport: false, deadline: validUntil(s.order.expiresAt!) });
+    await pay(s);
+    expect(await s.renewals.simulatePayment("t1-uno", s.order.id)).toMatchObject({ status: "paid", late: false });
+    const t = await setup();
+    t.at(20);
+    await t.renewals.sweep();
+    t.setNow(validUntil(t.order.expiresAt!) + 1000);
+    expect(await code(t.renewals.reopen(1, "operador:ana"))).toBe("invalid_state");
+  });
+
+  it("un pago confirmado fuera de plazo queda marcado y manda a soporte", async () => {
+    const s = await setup();
+    s.at(5);
+    await s.renewals.sweep();
+    await pay(s);
+    s.setNow(deadlineOf(s.order.expiresAt!) + 1000);
+    expect(await s.renewals.simulatePayment("t1-uno", s.order.id).catch(() => null)).not.toBeNull();
+    expect((await s.view()).due).toMatchObject({ status: "paid", late: true, contactSupport: true });
+  });
+
   it("el correo explica la renovación y que sin pago el dominio caduca", () => {
+    for (const days of [30, 15]) {
+      const m = JSON.stringify(extraTemplates.domainRenewal({ domain: "miempresa.es", days, expiresAt: Date.UTC(2027, 11, 4, 12), deadline: deadlineOf(Date.UTC(2027, 11, 4, 12)), totalCents: TOTAL, panelUrl: null, simulated: false }));
+      for (const text of ["1 de diciembre de 2027", "23:59", "hora peninsular", "Mi dominio"]) expect(m, `${days} ${text}`).toContain(text);
+    }
     const mail = extraTemplates.domainRenewal({ domain: "miempresa.es", days: 30, expiresAt: Date.UTC(2027, 11, 4), deadline: Date.UTC(2027, 11, 1), totalCents: TOTAL, panelUrl: "https://empresa.example/admin/configuracion/dominios", simulated: true });
     const all = JSON.stringify(mail);
     for (const text of ["[Prueba] Renueva miempresa.es", "si no pagas a tiempo, el dominio caducará", "22,99 €"]) expect(all, text).toContain(text);
