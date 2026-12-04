@@ -10,14 +10,16 @@ import { FALLBACK_GENERIC_STOREFRONT, resolveStorefront, type Storefront } from 
 export async function getStorefront(): Promise<Storefront> {
   const mode = getTenantMode();
   if (mode !== "multi") return resolveStorefront({ mode, licensing: "legacy", can: () => true });
-  const inlineProductDescription = peekTenantContext()?.tenantId === "t12-quantum-soulrise";
+  let storefront = FALLBACK_GENERIC_STOREFRONT;
   try {
     const access = getCapabilityAccess();
     const o = buildSubscriptionOverview({ mode, enforcing: access.enforcing(), grants: await access.list(), now: access.currentTime() });
     const visible = new Set(o.visible);
-    return { ...resolveStorefront({ mode, licensing: o.licensing, can: (id) => visible.has(id) }), inlineProductDescription };
+    storefront = resolveStorefront({ mode, licensing: o.licensing, can: (id) => visible.has(id) });
   } catch {
     // Sin poder leer las licencias: la ficha genérica, que no promete nada que la empresa no haya configurado
-    return { ...FALLBACK_GENERIC_STOREFRONT, inlineProductDescription };
   }
+  return peekTenantContext()?.tenantId === "t12-quantum-soulrise"
+    ? { ...storefront, inlineProductDescription: true }
+    : storefront;
 }
