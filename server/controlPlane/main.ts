@@ -121,6 +121,8 @@ import { commerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
+import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
+import { MysqlDomainOrderStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
@@ -1097,6 +1099,15 @@ async function main() {
   }
   console.log(JSON.stringify({ ctx: "Communications", mounted: !!communications, mail: !!platformMail.mailer, ...(communications ? {} : { reason: !crm || !crmPool ? "crm_not_configured" : !commTables ? "migration_0031_missing" : "crm_origin_missing" }) }));
 
+  // Compra de dominios (CRM 0054): apagada salvo CP_DOMAIN_PURCHASE_MODE
+  const domainTable = crmPool ? await crmPool.query("SELECT 1 FROM domain_orders LIMIT 0").then(() => true, () => false) : false;
+  const domainPurchase = domainPurchaseFromEnv(process.env, {
+    client: dinahostingFromEnv(process.env),
+    store: crmPool && domainTable ? new MysqlDomainOrderStore(crmPool, commercialEnvironment) : null,
+    stripeMode: commercialEnvironment,
+  });
+  console.log(JSON.stringify({ ctx: "Domains", purchase: domainPurchase.mode, ...(domainPurchase.reason ? { reason: domainPurchase.reason } : {}) }));
+
   const app = createControlPlaneApp({
     trialConclusion,
     tickets,
@@ -1121,6 +1132,7 @@ async function main() {
     platformTarget: process.env.CP_PLATFORM_TARGET ?? "",
     domainProvider: domainProviderFromEnv(process.env),
     registrar: dinahostingFromEnv(process.env),
+    domainPurchase,
     // Dominios propios en curso y activos: DNS, certificado y HTTPS cada 5 minutos (CP_DOMAIN_CHECKS_SECONDS; 0 = apagado)
     domainChecksEveryMs: (process.env.CP_DOMAIN_CHECKS_SECONDS === undefined ? 300 : Number(process.env.CP_DOMAIN_CHECKS_SECONDS) || 0) * 1000,
     platformDomain,

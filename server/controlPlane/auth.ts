@@ -65,6 +65,10 @@ export const SCOPES = [
   "commerce:withdrawal",
   // Soporte desde el panel de la empresa: SOLO el token de servicio del Core (también vale commerce:purchase)
   "commerce:support",
+  // Consultar desde el panel de una empresa si un dominio está libre, y nada más: no conecta, no compra y sin tarifas
+  "commerce:domain-search",
+  // Comprar y registrar dominios para la empresa (pedido, pago y estado). No abre la búsqueda ni la conexión de dominios
+  "commerce:domain-register",
   // Finanzas corporativas de Big Elephant (/finance): consulta, gastos, proveedores, contabilizar, gestoría, configuración,
   // exportaciones y operaciones sensibles (cierres y reaperturas) son permisos distintos (server/finance/permissions.ts)
   "finance:read",

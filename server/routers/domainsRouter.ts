@@ -13,6 +13,8 @@ import { getTenantId, getTenantMode } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
 import type { CustomDomainView, DomainsOverview } from "../../shared/customDomains";
 import type { DomainSearchResult } from "../../shared/domainSearch";
+import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote } from "../../shared/domainOrders";
+import { getTrustedBaseUrl } from "../_core/publicUrl";
 
 const TRPC_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 429: "TOO_MANY_REQUESTS", 503: "PRECONDITION_FAILED" };
 const UNAVAILABLE = "La conexión de dominios propios no está disponible en este entorno";
@@ -38,6 +40,24 @@ async function reach<T>(fn: (c: Required<Pick<CommerceClient, "domains" | "addDo
 
 const who = (u: { id: number | string; email?: string | null }) => `user:${u.id}`;
 
+type OrderClient = Required<Pick<CommerceClient, "domainOrders" | "domainQuote" | "domainOrderCreate" | "domainOrderAction">>;
+
+/** Compra de dominios: la empresa sale de la sesión; el plano de control decide el precio, el cobro y el alta. */
+async function orders<T>(fn: (c: OrderClient, tenantId: string) => Promise<unknown>): Promise<T> {
+  const c = client();
+  if (!c?.domainOrders || !c.domainQuote || !c.domainOrderCreate || !c.domainOrderAction) throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNAVAILABLE });
+  try {
+    return (await fn(c as OrderClient, getTenantId())) as T;
+  } catch (e) {
+    if (e instanceof CommerceError) throw new TRPCError({ code: TRPC_CODE[e.status] ?? "INTERNAL_SERVER_ERROR", message: e.message });
+    throw e;
+  }
+}
+
+const orderId = z.object({ id: z.number().int().positive() }).strict();
+const orderAction = (action: "refresh" | "cancel" | "simulate-payment") =>
+  adminProcedure.input(orderId).mutation(({ input }) => orders<DomainOrderView>((c, t) => c.domainOrderAction(t, input.id, action)));
+
 export const domainsRouter = router({
   /** Estado completo (dominios, respaldo, principal y lo que permite el plan). `available:false` si no aplica aquí. */
   status: adminProcedure.query(async (): Promise<{ available: true; overview: DomainsOverview } | { available: false; reason: string }> => {
@@ -62,6 +82,31 @@ export const domainsRouter = router({
       throw e;
     }
   }),
+  /** Pedidos de la empresa y si la compra está abierta. Cualquier fallo (permiso, versión anterior) cuenta como «no». */
+  orders: adminProcedure.query(async (): Promise<DomainOrdersState> => {
+    const closed = { enabled: false, simulated: false, orders: [] };
+    const c = client();
+    if (!c?.domainOrders) return closed;
+    const s = (await c.domainOrders(getTenantId()).catch(() => null)) as DomainOrdersState | null;
+    return s?.enabled === true ? s : closed;
+  }),
+  quote: adminProcedure.input(domainInput).mutation(({ input }) => orders<DomainQuote>((c, t) => c.domainQuote(t, { domain: input.domain }))),
+  buy: adminProcedure
+    .input(
+      z
+        .object({
+          orderKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+          domain: z.string().trim().min(3).max(260),
+          expectedTotalCents: z.number().int().positive(),
+          registrant: registrantSchema,
+          acceptTerms: z.literal(true),
+        })
+        .strict(),
+    )
+    .mutation(({ ctx, input }) => orders<DomainOrderView>((c, t) => c.domainOrderCreate(t, { ...input, requestedBy: who(ctx.user), returnUrl: `${getTrustedBaseUrl()}/admin/configuracion/dominios` }))),
+  refreshOrder: orderAction("refresh"),
+  cancelOrder: orderAction("cancel"),
+  simulatePayment: orderAction("simulate-payment"),
   add: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => (await reach((c, t) => c.addDomain(t, { domain: input.domain, requestedBy: who(ctx.user) }))) as CustomDomainView),
   check: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "check", { requestedBy: who(ctx.user) }))) as { domain: CustomDomainView }).domain),
   setPrimary: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "primary", { requestedBy: who(ctx.user) }))) as { overview: DomainsOverview }).overview),

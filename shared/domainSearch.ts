@@ -6,25 +6,15 @@
 export const SEARCH_TLDS = ["es", "com", "net", "org"] as const;
 export type SearchTld = (typeof SEARCH_TLDS)[number];
 
-export interface ProviderPrice {
-  currency: "EUR";
-  years: 1;
-  registrationCents: number;
-  renewalCents: number;
-}
-
+/** Lo que ve la empresa: solo si está libre. Las tarifas del proveedor y el saldo son de administración interna. */
 export interface DomainSearchItem {
   domain: string;
   tld: SearchTld;
   status: "available" | "unavailable" | "error";
-  /** Tarifa que devuelve el proveedor (NO es el precio de venta). null si no está libre o no se pudo consultar. */
-  price: ProviderPrice | null;
 }
 
 export interface DomainSearchResult {
   items: DomainSearchItem[];
-  /** La documentación del proveedor no dice si su tarifa incluye IVA: hasta confirmarlo, «sin verificar». */
-  vat: "unverified";
 }
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

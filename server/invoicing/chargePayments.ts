@@ -405,7 +405,7 @@ export class ChargePaymentService {
   }
 
   /** Enlace de pago de Stripe para un cargo aprobado. Repetir devuelve el enlace abierto (sin otro Checkout). */
-  async paymentLink(chargeId: number, actor: string) {
+  async paymentLink(chargeId: number, actor: string, o: { successUrl?: string; cancelUrl?: string; notice?: string } = {}) {
     const { c, inv } = await this.approved(chargeId);
     if (c.method !== "payment_link") throw new InvoicingError("invalid_state", c.method === "offline" ? "Este cargo se cobra fuera de Stripe: registra el pago externo" : "El cobro con la tarjeta guardada exige su autorización expresa y no se ejecuta desde aquí");
     const g = this.d.gateway;
@@ -431,10 +431,10 @@ export class ChargePaymentService {
         amountCents: c.amountCents,
         taxRateId,
         metadata: meta,
-        successUrl: this.d.urls.success,
-        cancelUrl: this.d.urls.cancel,
+        successUrl: o.successUrl ?? this.d.urls.success,
+        cancelUrl: o.cancelUrl ?? this.d.urls.cancel,
         expiresAt: Math.floor(now / 1000) + LINK_TTL_S,
-        notice: `Pago único de ${c.concept}. Importe con IVA incluido; no autoriza cobros futuros.`,
+        notice: o.notice ?? `Pago único de ${c.concept}. Importe con IVA incluido; no autoriza cobros futuros.`,
       },
       `es-${this.d.namespace}-charge-${c.id}-link-${prev.length + 1}`,
     );

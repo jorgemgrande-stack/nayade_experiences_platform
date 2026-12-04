@@ -147,6 +147,10 @@ export interface CommerceClient {
   domains?(tenantId: string): Promise<unknown>;
   domainSearchStatus?(tenantId: string): Promise<unknown>;
   domainSearch?(tenantId: string, input: { term: string }): Promise<unknown>;
+  domainOrders?(tenantId: string): Promise<unknown>;
+  domainQuote?(tenantId: string, input: { domain: string }): Promise<unknown>;
+  domainOrderCreate?(tenantId: string, input: Record<string, unknown>): Promise<unknown>;
+  domainOrderAction?(tenantId: string, id: number, action: "refresh" | "cancel" | "simulate-payment"): Promise<unknown>;
   addDomain?(tenantId: string, input: { domain: string; requestedBy: string }): Promise<unknown>;
   domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect", input: { requestedBy: string }): Promise<unknown>;
 }
@@ -251,6 +255,10 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     domains: async (tenantId) => ((await call("GET", `${seg(tenantId)}/domains`)) as { overview: unknown }).overview,
     domainSearchStatus: async (tenantId) => await call("GET", `${seg(tenantId)}/domain-search`),
     domainSearch: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-search`, input)) as { search: unknown }).search,
+    domainOrders: async (tenantId) => await call("GET", `${seg(tenantId)}/domain-orders`),
+    domainQuote: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-quote`, input)) as { quote: unknown }).quote,
+    domainOrderCreate: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-orders`, input)) as { order: unknown }).order,
+    domainOrderAction: async (tenantId, id, action) => ((await call("POST", `${seg(tenantId)}/domain-orders/${id}/${action}`, {})) as { order: unknown }).order,
     addDomain: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domains`, input)) as { domain: unknown }).domain,
     domainAction: async (tenantId, domain, action, input) => await call("POST", `${seg(tenantId)}/domains/${encodeURIComponent(domain)}/${action}`, input),
     retryActivation: async (tenantId, key) => {

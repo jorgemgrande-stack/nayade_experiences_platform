@@ -341,6 +341,22 @@ const DE: Record<string, string> = {
   "Verificada": "Verifiziert",
   "Restringida": "Eingeschränkt",
 
+  // Compra de dominios
+  "La compra de dominios todavía no está disponible.": "Der Domainkauf ist noch nicht verfügbar.",
+  "Indica un dominio completo, por ejemplo miempresa.es.": "Gib eine vollständige Domain an, zum Beispiel meinunternehmen.es.",
+  "El registrador de dominios no responde. Inténtalo de nuevo en unos minutos.": "Der Domain-Registrar antwortet nicht. Versuche es in ein paar Minuten erneut.",
+  "Ese dominio ya no está libre.": "Diese Domain ist nicht mehr frei.",
+  "Ese dominio ya tiene un pedido en curso.": "Für diese Domain läuft bereits ein Auftrag.",
+  "Todavía no se venden dominios .es.": "Domains mit .es werden noch nicht verkauft.",
+  "Todavía no se venden dominios .com.": "Domains mit .com werden noch nicht verkauft.",
+  "Todavía no se venden dominios .net.": "Domains mit .net werden noch nicht verkauft.",
+  "Todavía no se venden dominios .org.": "Domains mit .org werden noch nicht verkauft.",
+  "Revisa los datos del titular.": "Bitte prüfe die Inhaberdaten.",
+  "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.": "Der Preis hat sich geändert. Rufe ihn vor der Bestätigung erneut ab.",
+  "Ahora mismo no se puede registrar este dominio. Hemos avisado al equipo.": "Diese Domain kann im Moment nicht registriert werden. Wir haben das Team informiert.",
+  "Para comprar necesitamos los datos de facturación completos de tu empresa en España. Escríbenos y los revisamos.": "Für den Kauf benötigen wir die vollständigen Rechnungsdaten deines Unternehmens in Spanien. Schreib uns, wir prüfen sie.",
+  "Este pedido ya no se puede cancelar.": "Dieser Auftrag kann nicht mehr abgebrochen werden.",
+  "Pedido no encontrado": "Auftrag nicht gefunden",
   // Dominios propios: estado y avisos
   "La conexión de dominios propios no está disponible en este entorno": "Die Anbindung eigener Domains ist in dieser Umgebung nicht verfügbar",
   "No se han podido comprobar las condiciones de tu plan. Inténtalo más tarde.": "Die Bedingungen deines Tarifs konnten nicht geprüft werden. Versuche es später erneut.",

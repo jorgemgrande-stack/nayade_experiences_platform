@@ -20,6 +20,7 @@ export const READ_COMMANDS = [
   "Payment_Credit_GetTotal",
   "Payment_Credit_GetDetailed",
   "Domain_Status_Get",
+  "User_Data_GetValidLegalForms",
 ] as const;
 export type ReadCommand = (typeof READ_COMMANDS)[number];
 
@@ -106,6 +107,15 @@ export function createDinahostingClient({ username, password, fetch: request = f
 
     async price(tld: string, action: "create" | "renew"): Promise<number> {
       return cents(await read("Billing_Price_Domain", { tld, period: "1", action, currency: "EUR" }), "una tarifa");
+    },
+
+    /** Formas jurídicas que admite el registrador para un titular que no es persona física. */
+    async legalForms(): Promise<{ id: number; name: string }[]> {
+      const data = await read("User_Data_GetValidLegalForms");
+      if (!Array.isArray(data)) throw new DinahostingError("invalid_response", "Dinahosting devolvió una lista de formas jurídicas no válida.");
+      return (data as Array<{ idLegalForm?: unknown; description?: unknown }>)
+        .map((x) => ({ id: Number(x.idLegalForm), name: String(x.description ?? "") }))
+        .filter((x) => Number.isInteger(x.id) && x.id > 0 && x.name);
     },
 
     /** Saldo de la cuenta reseller: dato interno de Big Elephant. */

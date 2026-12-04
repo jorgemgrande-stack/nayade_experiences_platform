@@ -1,13 +1,61 @@
 # Dominios con Dinahosting (cuenta reseller central)
 
-## Estado: primera entrega, solo consultas
+## Estado: búsqueda y compra (la compra, apagada)
 | Pieza | Estado |
 |---|---|
-| Búsqueda en Configuración › Dominio propio (disponibilidad y tarifa del proveedor) | Implementada |
-| Saldo y comprobación de credenciales (equipo operador, API del plano de control) | Implementada, sin pantalla en el CRM |
-| Compra, renovación, cambios de DNS o contactos | **No existe ningún comando** en el cliente |
+| Búsqueda en Configuración › Dominio propio | Implementada |
+| Compra: precio → titular → pago → alta → estado → conectar | Implementada; **apagada** salvo `CP_DOMAIN_PURCHASE_MODE` |
+| Pago y alta simulados | Implementados (modo `simulated`) |
+| Cobro real y alta real | Implementados, sin probar contra Stripe live ni contra la cuenta |
+| Devolución del dinero | **Manual** (Stripe) y anotada por el operador |
+| Renovación, DNS, cambios de contacto, transferencias | No existen |
 
-Pasarela de las peticiones: panel → Core (`domains.search`) → plano de control (`/cp/v1/commerce/tenants/:id/domain-search`) → Dinahosting. Solo el plano de control tiene las credenciales.
+Pasarela de las peticiones: panel → Core (`domains.*`) → plano de control (`/cp/v1/commerce/tenants/:id/…`) → Dinahosting. Solo el plano de control tiene las credenciales.
+
+## Compra de dominios
+
+### Recorrido y estados
+`awaiting_payment` → (pago confirmado) → `registering` → `registered`. Salidas: `review` (sin resultado definitivo: se consulta, nunca se repite el alta), `refund_required` (pagado y no registrado), `refunded`, `cancelled` (sin pago, o caducado a las 24 h).
+
+- El alta se envía **una vez**: antes de llamar se guarda el intento. Si el proceso muere, a los 2 minutos pasa a revisión.
+- Tras cobrar se revalida la disponibilidad; si ya está ocupado no se envía nada.
+- «No registrado» tras una duda solo se da por bueno si el dominio sigue libre pasados 30 minutos; con respuesta «pendiente», nunca por esa vía.
+- Antes de cobrar: precio igual al aceptado, titular completo, saldo del registrador suficiente y, en real, datos fiscales en España (península y Baleares).
+- Una sola compra viva por dominio y una por clave de pedido.
+
+### Configuración (servicio controlplane)
+| Variable | Contenido |
+|---|---|
+| `CP_DOMAIN_PURCHASE_MODE` | `simulated` o `real`; sin ella, apagada |
+| `CP_DOMAIN_PURCHASE_TENANTS` | Empresas autorizadas separadas por comas, o `*`. Obligatoria |
+| `CP_DOMAIN_SALE_PRICES` | Céntimos **sin IVA** por extensión: `{"es":{"first":N,"renew":N},…}`. Sin precio no se vende; por debajo de la mayor tarifa del proveedor (alta o renovación), tampoco |
+
+Además: migración CRM `0054_domain_orders` aplicada y el ámbito `commerce:domain-register` en la entrada del Core de `CP_TOKENS` (añadirlo **después** de desplegar este código). `real` exige Stripe en modo live y `CP_EXTERNAL_LIVE_ENABLED=1` (el enlace de pago de cargos). El arranque registra `{"ctx":"Domains","purchase":…,"reason":…}`.
+
+En `simulated` se consultan disponibilidad y tarifas reales, pero no se cobra ni se envía el alta. El nombre decide la respuesta: contiene `rechazo`, `incierto` o `pendiente`; cualquier otro, registrado.
+
+### Operación (API del plano de control)
+- `GET /cp/v1/domain-orders` (`margins:read`): pedidos con motivo y coste.
+- `POST /cp/v1/domain-orders/:id/refunded` `{"reference":"re_…"}` (`billing:write`): anotar la devolución hecha en Stripe. Falta hacer también la factura rectificativa.
+- Pedidos en `refund_required` o `review` generan el aviso administrativo de error de cobro.
+
+### Antes de activar compras reales
+1. Confirmar en el panel de Dinahosting que el usuario técnico puede registrar (si no, error `2105`).
+2. Saldo o bonos en la cuenta (04/12: 0 €).
+3. Precios de venta decididos.
+4. El envío de `contacts[...]` como formulario y las claves salen del ejemplo público; se confirman con el primer alta, que necesita autorización expresa (dominio, titular e importe).
+5. Condiciones de contratación y desistimiento del dominio, y tratamiento de los datos del titular.
+
+### Límites conocidos
+- Un pedido cancelado o caducado en real deja su cargo aprobado y la factura en borrador (los cargos aprobados no se anulan): hay que decidir cómo cerrarlos. No se envía proforma.
+- Sin renovación: ni cobro ni aviso de caducidad.
+- El DNS del dominio comprado se configura a mano para conectarlo; se ofrece `www.<dominio>`.
+- Una empresa sin cliente de Stripe previo crea uno al pagar sin vincularlo a su espacio.
+
+## Permiso del token del Core
+`commerce:domain-search` abre la búsqueda y **nada más** (no conecta ni desconecta dominios, no ve los conectados, sin tarifas ni saldo). También la abren `commerce:support` y `commerce:purchase`, que ya tiene el token del Core donde están las compras o el soporte. `commerce:support` es mucho más amplio (conectar y desconectar dominios, sedes, solicitudes de contratación y baja, tickets): no se usa para esto.
+
+Para habilitarlo, añadir `"commerce:domain-search"` a los `scopes` de la entrada del Core en `CP_TOKENS` (en live, `core-desistimiento`). El código que conoce el permiso debe estar desplegado **antes**: una entrada con un ámbito desconocido se descarta entera, y lo mismo pasaría al volver a una versión anterior (quitar antes el ámbito).
 
 ## Secretos (servicio controlplane)
 | Variable | Contenido |
@@ -27,16 +75,18 @@ Orden fijo: `System_TestSimulation` (con `SIMULATE=true` debe responder `true` y
 Documentado («DH Api Documentation»): POST de formulario a `https://dinahosting.com/special/api.php`, `command`, `responseType=Json`, autenticación Basic, `SIMULATE=true`, parámetros de `Domain_CheckForRegister`, `Billing_Price_Domain` y `Payment_Credit_*`, códigos de error.
 
 **No documentado** (ni en el PDF ni en la web pública), por confirmar contra la cuenta:
-1. Forma de la respuesta. Se lee `responseCode`, `data` y `errors[].code` (paquete PHP oficial v0.9); lo demás se rechaza.
-2. Si la tarifa incluye IVA (el panel lo dice: «falta verificar»).
+1. Forma de la respuesta: confirmada en live (04/12) para las consultas (`responseCode`, `data`).
+2. IVA: en live (04/12) las tarifas coinciden con la web pública **sin** IVA (con «Ver impuestos», ×1,21). Deducción, no documentación; confirmar con una factura.
 3. Cómo se codifican listas y estructuras (`contacts`, `dnss`) en una petición de formulario.
 4. Permisos concretos del usuario técnico (consultar, y para el alta posterior: error `2105`) y si las altas se pagan con saldo o bono.
 5. `data` de `Payment_Credit_GetDetailed` (se leen `credit` y `bonos`, del ejemplo documentado).
-6. `Domain_Status_Get` para un dominio ajeno o inexistente (se espera `2201` o `2303`).
+6. `Domain_Status_Get` de un dominio ajeno, ocupado o libre: `2201` (confirmado en live 04/12).
+
+Diagnóstico 04/12: simulación correcta; disponibilidad, tarifas y saldo responden; saldo y bonos a 0 (un alta fallaría por crédito). Permiso de compra sin comprobar.
 
 La web de Dinahosting ofrece además una versión 1.0 del paquete PHP (no descargada).
 
-## Alta (preparada, sin implementar)
+## Resultados del alta
 | Resultado | Códigos | Qué hacer |
 |---|---|---|
 | Éxito | 1000 | Confirmar el estado del dominio |
@@ -65,10 +115,11 @@ Particularidades de **.es**:
 
 **.com, .net, .org:** la documentación no recoge requisitos propios.
 
-La lista completa de claves de cada contacto (nombre, dirección, país, teléfono, correo…) **no está en el PDF** (remite a un ejemplo de la web). Se obtendrá con las credenciales: `Domain_Contacts_GetAll` de un dominio de la cuenta, `System_MethodHelp` y `Billing_Help_DomainExtraData`. Esos comandos no están todavía en la lista permitida del cliente.
+Claves de cada contacto (ejemplo público de `Billing_Buy_Domain`, prefijos `Registrant`, `Admin`, `Tech`, `Billing`): `FirstName`, `LastName`, `OrganizationName`, `LegalForm`, `Address1`, `City`, `StateProvince`, `PostalCode`, `Country`, `Phone` (`+34.600000000`), `EmailAddress`, `Identification`, `Fax`.
+
+La persona de contacto que rellena el comprador se usa como administrativo, técnico y de facturación.
 
 ## Decisiones comerciales pendientes
-1. Precio de venta y margen por extensión (se configurará en Big Elephant).
-2. Si la empresa debe ver la tarifa del proveedor (hoy la ve, como pide esta entrega) o solo el precio de venta.
-3. Qué planes pueden buscar y comprar (hoy: cualquier administrador de empresa, 15 búsquedas cada 10 minutos).
-4. IVA y facturación del dominio.
+1. Precio de venta por extensión (`CP_DOMAIN_SALE_PRICES`).
+2. Qué planes pueden comprar (hoy: las empresas de `CP_DOMAIN_PURCHASE_TENANTS`).
+3. Devoluciones automáticas o a mano, y renovaciones.

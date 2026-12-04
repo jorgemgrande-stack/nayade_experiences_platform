@@ -1,7 +1,7 @@
 /**
  * Búsqueda de dominios desde el panel de la empresa (canal del Core, bajo /commerce) y consultas del equipo operador.
  *
- * La empresa solo ve disponibilidad y tarifa del proveedor. El saldo de la cuenta reseller y la verificación de las
+ * La empresa solo ve disponibilidad. Las tarifas del proveedor, el saldo de la cuenta reseller y la verificación de las
  * credenciales exigen `margins:read` (administración de Big Elephant): el token del Core no lo tiene.
  */
 import express, { type Request, type Response, type Router } from "express";
@@ -15,7 +15,9 @@ const tenant = z.string().refine(isValidTenantId);
 
 /** Búsquedas por empresa: la cuenta reseller es una para todas y el proveedor bloquea el exceso (código 2502). */
 export const SEARCH_LIMIT = { perTenant: 15, windowMs: 10 * 60_000, total: 120 } as const;
-const PRICE_TTL_MS = 10 * 60_000;
+
+/** Permisos del token del Core que abren la búsqueda. `commerce:domain-search` no abre nada más. */
+const SEARCH_SCOPES = ["commerce:domain-search", "commerce:support", "commerce:purchase"] as const;
 
 export interface DomainSearchDeps {
   client: DinahostingClient | null;
@@ -29,7 +31,6 @@ const errorData = (e: unknown) => (e instanceof DinahostingError ? { kind: e.kin
 export function createDomainSearch(d: DomainSearchDeps) {
   const now = d.now ?? Date.now;
   const used = new Map<string, number[]>();
-  const prices = new Map<string, { at: number; value: Promise<number> }>();
 
   const allow = (key: string, max: number) => {
     const recent = (used.get(key) ?? []).filter((t) => now() - t < SEARCH_LIMIT.windowMs);
@@ -38,30 +39,12 @@ export function createDomainSearch(d: DomainSearchDeps) {
     return true;
   };
 
-  /** La tarifa depende de la extensión y no de la empresa: se guarda unos minutos. */
-  const price = (tld: SearchTld, action: "create" | "renew") => {
-    const key = `${tld}:${action}`;
-    const hit = prices.get(key);
-    if (hit && now() - hit.at < PRICE_TTL_MS) return hit.value;
-    const value = d.client!.price(tld, action);
-    prices.set(key, { at: now(), value });
-    value.catch(() => prices.delete(key));
-    return value;
-  };
-
   async function item({ domain, tld }: { domain: string; tld: SearchTld }): Promise<DomainSearchItem> {
     try {
-      if (!(await d.client!.isAvailable(domain))) return { domain, tld, status: "unavailable", price: null };
+      return { domain, tld, status: (await d.client!.isAvailable(domain)) ? "available" : "unavailable" };
     } catch (e) {
       d.log?.("domain_search_failed", { step: "availability", tld, ...errorData(e) });
-      return { domain, tld, status: "error", price: null };
-    }
-    try {
-      const [registrationCents, renewalCents] = await Promise.all([price(tld, "create"), price(tld, "renew")]);
-      return { domain, tld, status: "available", price: { currency: "EUR", years: 1, registrationCents, renewalCents } };
-    } catch (e) {
-      d.log?.("domain_search_failed", { step: "price", tld, ...errorData(e) });
-      return { domain, tld, status: "available", price: null };
+      return { domain, tld, status: "error" };
     }
   }
 
@@ -74,7 +57,7 @@ export function createDomainSearch(d: DomainSearchDeps) {
     if (!allow(`t:${tenantId}`, SEARCH_LIMIT.perTenant) || !allow("total", SEARCH_LIMIT.total)) return fail(429, "too_many", "Has hecho muchas búsquedas seguidas. Espera unos minutos.");
     const items = await Promise.all(wanted.map(item));
     if (items.every((i) => i.status === "error")) return fail(503, "provider_unavailable", "El registrador de dominios no responde. Inténtalo de nuevo en unos minutos.");
-    return { status: 200, body: { search: { items, vat: "unverified" } } };
+    return { status: 200, body: { search: { items } } };
   }
 
   return { enabled: () => d.client !== null, search };
@@ -82,14 +65,14 @@ export function createDomainSearch(d: DomainSearchDeps) {
 
 export type DomainSearch = ReturnType<typeof createDomainSearch>;
 
-/** Canal del Core: mismo permiso que el resto de dominios propios; la empresa es la de la ruta que fija el Core. */
+/** Canal del Core: la empresa es la de la ruta, que fija el Core con la sesión. */
 export function createPanelDomainSearchRouter(svc: DomainSearch): Router {
   const r = express.Router();
   const guard = (req: Request, res: Response): string | null => {
     res.setHeader("Cache-Control", "no-store");
     const scopes = getAuth(req)?.scopes;
-    if (!scopes || !(scopes.has("commerce:support") || scopes.has("commerce:purchase"))) {
-      res.status(403).json({ error: "forbidden", scope: "commerce:support" });
+    if (!scopes || !SEARCH_SCOPES.some((s) => scopes.has(s))) {
+      res.status(403).json({ error: "forbidden", scope: "commerce:domain-search" });
       return null;
     }
     const t = tenant.safeParse(req.params.tenantId);
