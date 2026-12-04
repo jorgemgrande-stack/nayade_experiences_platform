@@ -263,7 +263,8 @@ export function DomainOrdersCard() {
     // Mientras haya algo en curso se vuelve a mirar (la vuelta del pago llega antes que la confirmación)
     refetchInterval: (q) => (q.state.data?.orders.some((o) => o.status === "registering" || (o.status === "awaiting_payment" && !!o.paymentUrl)) ? 15_000 : false),
   });
-  if (!orders.data?.enabled || !orders.data.orders.length) return null;
+  // Los dominios ya registrados se ven (y se renuevan) aunque las altas estén cerradas
+  if (!orders.data?.orders.length) return null;
   return (
     <Card>
       <CardHeader>

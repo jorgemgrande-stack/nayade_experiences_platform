@@ -364,10 +364,11 @@ export function createDomainOrders(d: DomainOrderDeps) {
     quote,
     create,
     async state(tenantId: string): Promise<DomainOrdersState> {
-      if (!enabledFor(tenantId)) return { enabled: false, simulated, orders: [] };
-      const rows = await d.store!.list({ tenantId });
+      // `enabled` gobierna las altas nuevas. Los pedidos ya hechos se ven siempre, con su renovación
+      if (!d.store) return { enabled: false, simulated, orders: [] };
+      const rows = await d.store.list({ tenantId });
       const renewals = await d.renewalsOf?.(rows, tenantId);
-      return { enabled: true, simulated, orders: rows.map((o) => ({ ...view(o), due: renewals?.get(o.id) ?? null })) };
+      return { enabled: enabledFor(tenantId), simulated, orders: rows.map((o) => ({ ...view(o), due: renewals?.get(o.id) ?? null })) };
     },
     async refresh(tenantId: string, id: number) {
       return view(await advance(await mine(tenantId, id)));

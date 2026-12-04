@@ -1091,12 +1091,15 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   // Aviso interno al equipo (solo dominios reales): incidencias del alta y trabajo de renovación
   const domainTask = async (key: string, tenantId: string, summary: string, label: string) =>
     void (await adminAlerts?.raise("admin.billing_error", { key, occurredAt: Date.now(), companyId: null, company: tenantId, summary, status: { label, tone: "error" }, reference: key, link: "#/dominios/renovaciones" }));
+  // Las renovaciones no dependen de que las altas estén abiertas: bastan sus tablas
+  const simulated = simulatedPayments();
+  const realRenewalPayments: OrderPayments = { precheck: async (t) => billingNow().precheck(t), start: async (p, back) => billingNow().start(p, back), state: async (p) => billingNow().state(p) };
   let domainRenewals: DomainRenewals | null = null;
-  if (purchase && purchase.mode !== "off" && purchase.store && purchase.renewals) {
+  if (purchase?.store && purchase.renewals) {
     domainRenewals = createDomainRenewals({
       orders: purchase.store,
       renewals: purchase.renewals,
-      payments: domainPayments,
+      payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
       notify: async (n) => {
         if (!customerNotices) return false;
         const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
@@ -1144,7 +1147,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   });
   router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
   router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
-  if (purchase && purchase.mode !== "off" && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+  if (purchase && (purchase.mode !== "off" || domainRenewals) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     let sweeping = false;
     setInterval(() => {
       if (sweeping) return;
@@ -3428,7 +3431,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }
       // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
       // Cobro de los pedidos de dominio: el cargo puntual de siempre (solo modo real)
-      if (d.domainPurchase?.mode === "real" && charges && chargePaymentsRef.svc) {
+      // También con las altas apagadas: las renovaciones de dominios reales se siguen cobrando
+      if (d.domainPurchase?.store && charges && chargePaymentsRef.svc) {
         const invoiceStore = d.invoicing.store;
         domainBilling.payments = billingPayments({
           charges,

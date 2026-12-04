@@ -53,6 +53,8 @@ Un registro por dominio y vencimiento: no se cobra ni se anota dos veces. API: `
 
 **Antes del primer alta real:** comprobar en el panel de Dinahosting que la autorrenovación está desactivada por defecto y poner `CP_DOMAIN_AUTORENEW_CHECKED=1` (sin ello el modo `real` no arranca). Después de cada alta real, comprobarlo en ese dominio y anotarlo.
 
+**Altas apagadas ≠ renovaciones apagadas.** Quitar `CP_DOMAIN_PURCHASE_MODE` cierra las compras nuevas; avisos, pago de renovación y pantalla del operador siguen funcionando para los dominios ya registrados (basta con las migraciones). Un dominio simulado se cobra siempre de forma simulada; uno real, por el cargo puntual.
+
 ### Antes de activar compras reales
 1. Confirmar en el panel de Dinahosting que el usuario técnico puede registrar (si no, error `2105`).
 2. Saldo o bonos en la cuenta (04/12: 0 €).

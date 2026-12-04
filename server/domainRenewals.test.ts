@@ -31,7 +31,7 @@ async function setup(o: { deliver?: boolean } = {}) {
   const store = new MemoryDomainOrderStore();
   const renewalStore = new MemoryDomainRenewalStore();
   let deliver = o.deliver ?? true;
-  const renewals = createDomainRenewals({ orders: store, renewals: renewalStore, payments, notify: async (n) => (deliver ? (notices.push(n), true) : false), alert: async (k) => void alerts.push(k), now: () => now });
+  const renewals = createDomainRenewals({ orders: store, renewals: renewalStore, payments: () => payments, notify: async (n) => (deliver ? (notices.push(n), true) : false), alert: async (k) => void alerts.push(k), now: () => now });
   const orders = createDomainOrders({ mode: "simulated", tenants: new Set(["*"]), store, registrar, payments, prices: { es: { firstCents: 1900, renewCents: 1900 } }, tenantExists: async () => true, renewalsOf: renewals.currentFor, now: () => now });
   const created = await orders.create("t1-uno", { orderKey: "clave-0001", domain: "miempresa.es", expectedTotalCents: TOTAL, registrant: PERSON, requestedBy: "user:1", returnUrl: null });
   await orders.simulatePayment("t1-uno", created.id);
@@ -39,7 +39,15 @@ async function setup(o: { deliver?: boolean } = {}) {
   const at = (daysBefore: number) => (now = order.expiresAt! - daysBefore * DAY_MS);
   const view = async () => (await orders.state("t1-uno")).orders[0]!;
   const setNow = (ms: number) => (now = ms);
-  return { orders, renewals, store, renewalStore, order, at, setNow, view, notices, alerts, charges, setDeliver: (v: boolean) => (deliver = v), now: () => now };
+  /** Las mismas tablas, con las altas apagadas (sin registrador ni precios) y los cobros reales de mentira. */
+  const off = () => {
+    const reals: PaymentRequest[] = [];
+    const real = { precheck: async () => undefined, start: async (p: PaymentRequest) => (reals.push(p), { ref: "charge:1", url: "https://checkout.stripe.com/x" }), state: async () => "pending" as const };
+    const ren = createDomainRenewals({ orders: store, renewals: renewalStore, payments: (isSimulated) => (isSimulated ? payments : real), notify: async (n) => (notices.push(n), true), alert: async (k) => void alerts.push(k), now: () => now });
+    const ord = createDomainOrders({ mode: "off", tenants: new Set(), store, registrar: null, payments, prices: {}, tenantExists: async () => true, renewalsOf: ren.currentFor, now: () => now });
+    return { renewals: ren, orders: ord, reals };
+  };
+  return { off, orders, renewals, store, renewalStore, order, at, setNow, view, notices, alerts, charges, setDeliver: (v: boolean) => (deliver = v), now: () => now };
 }
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof DomainOrderError ? e.code : String(e)));
 const pay = (s: Awaited<ReturnType<typeof setup>>, total = TOTAL) => s.renewals.pay("t1-uno", s.order.id, { expectedTotalCents: total, requestedBy: "user:1", returnUrl: null });
@@ -244,5 +252,57 @@ describe("permisos y configuración", () => {
     expect(domainPurchaseFromEnv(env, { ...d, renewals: null }).reason).toBe("migration_0055_missing");
     expect(domainPurchaseFromEnv(env, d).reason).toBe("autorenew_not_checked");
     expect(domainPurchaseFromEnv({ ...env, CP_DOMAIN_AUTORENEW_CHECKED: "1" }, d).mode).toBe("real");
+  });
+});
+
+describe("altas apagadas: los dominios ya registrados se siguen renovando", () => {
+  it("no se compra, pero llegan los avisos de 30 y 15, se paga y el operador anota la renovación (por HTTP)", async () => {
+    const s = await setup();
+    const off = s.off();
+    expect(await off.orders.state("t1-uno")).toMatchObject({ enabled: false, orders: [{ domain: "miempresa.es", status: "registered" }] });
+    expect(await code(off.orders.quote("t1-uno", "nuevo.es"))).toBe("not_enabled");
+    expect(await code(off.orders.create("t1-uno", { orderKey: "clave-0009", domain: "nuevo.es", expectedTotalCents: TOTAL, registrant: PERSON, requestedBy: "u", returnUrl: null }))).toBe("not_enabled");
+    for (const days of [30, 15]) {
+      s.at(days);
+      await off.renewals.sweep();
+    }
+    expect(s.notices.map((n) => n.days)).toEqual([30, 15]);
+
+    const token = (id: string, scopes: Scope[]) => ({ id, sha256: crypto.createHash("sha256").update(id).digest("hex"), scopes });
+    const BUYER = "token-sintetico-comprador", OPERATOR = "token-sintetico-operador";
+    const app = express();
+    app.use(express.json());
+    app.use(authenticate([token(BUYER, ["commerce:domain-register"]), token(OPERATOR, ["margins:read", "billing:write"])]));
+    app.use("/commerce", createDomainOrdersRouter(off.orders, undefined, off.renewals));
+    app.use(createDomainOrdersOperatorRouter(off.orders, undefined, off.renewals));
+    const server = http.createServer(app).listen(0);
+    afterAll(() => void server.close());
+    const call = async (who: string, method: string, url: string, body?: unknown) => {
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${url}`, { method, headers: { authorization: `Bearer ${who}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return { status: r.status, json: (await r.json()) as any };
+    };
+    const base = `/commerce/tenants/t1-uno/domain-orders/${s.order.id}/renewal`;
+    expect((await call(BUYER, "GET", "/commerce/tenants/t1-uno/domain-orders")).json).toMatchObject({ enabled: false, orders: [{ due: { canPay: true } }] });
+    expect((await call(BUYER, "POST", `${base}/pay`, { expectedTotalCents: TOTAL, requestedBy: "user:1", returnUrl: null })).status).toBe(200);
+    expect((await call(BUYER, "POST", `${base}/simulate-payment`, {})).json.renewal.status).toBe("paid");
+    const list = await call(OPERATOR, "GET", "/domain-renewals");
+    expect(list.status).toBe(200);
+    expect(list.json).toMatchObject({ mode: "off", renewals: [{ status: "paid" }], domains: [{ domain: "miempresa.es" }] });
+    const day = new Date(oneYearAfter(s.order.expiresAt!)).toISOString().slice(0, 10);
+    expect((await call(OPERATOR, "POST", "/domain-renewals/1/renewed", { expiresOn: day })).status).toBe(200);
+    expect((await call(OPERATOR, "POST", `/domain-orders/${s.order.id}/autorenew-off`, {})).status).toBe(200);
+    expect(off.reals).toEqual([]);
+  });
+
+  it("un dominio real se cobra por el circuito real y no admite el pago simulado", async () => {
+    const s = await setup();
+    const row = s.store.rows[0]!;
+    row.simulated = false;
+    const off = s.off();
+    s.at(20);
+    await off.renewals.sweep();
+    expect(await off.renewals.pay("t1-uno", s.order.id, { expectedTotalCents: TOTAL, requestedBy: "user:1", returnUrl: "https://empresa.example/x" })).toMatchObject({ status: "awaiting_payment", paymentUrl: "https://checkout.stripe.com/x" });
+    expect(off.reals).toHaveLength(1);
+    expect(await code(off.renewals.simulatePayment("t1-uno", s.order.id))).toBe("not_found");
   });
 });

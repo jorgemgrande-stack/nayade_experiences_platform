@@ -1,5 +1,6 @@
 /**
- * Renovación de los dominios registrados. La renovación en el registrador la hace SIEMPRE un operador a mano; aquí:
+ * Renovación de los dominios registrados. NO depende de que las altas estén abiertas: un dominio ya registrado se avisa,
+ * se cobra y se gestiona aunque la compra esté apagada. La renovación en el registrador la hace SIEMPRE un operador; aquí:
  *  - avisos a la empresa 30 y 15 días antes del vencimiento;
  *  - pago desde «Mi dominio» hasta las 23:59 (Madrid) de `RENEWAL_MARGIN_DAYS` días antes; pagado → «pendiente de
  *    renovación». Pasado el plazo y mientras el dominio siga vigente: soporte, y solo un operador puede reabrir el pago;
@@ -92,7 +93,8 @@ export type RenewalAlert = "renewal_paid" | "renewal_lapsed" | "renewal_no_notic
 export interface DomainRenewalDeps {
   orders: DomainOrderStore;
   renewals: DomainRenewalStore;
-  payments: OrderPayments;
+  /** El cobro lo decide cada registro: un dominio simulado nunca llega a Stripe. */
+  payments: (simulated: boolean) => OrderPayments;
   /** Devuelve true si el aviso quedó entregado a la bandeja de salida. */
   notify: (n: RenewalNotice) => Promise<boolean>;
   alert: (kind: RenewalAlert, r: DomainRenewal) => Promise<void>;
@@ -146,7 +148,7 @@ export function createDomainRenewals(d: DomainRenewalDeps) {
   /** Pago confirmado → pendiente de renovación manual, avisando al operador una sola vez. */
   async function checkPayment(r: DomainRenewal): Promise<DomainRenewal> {
     if (!r.paymentRef || (r.status !== "awaiting_payment" && r.status !== "lapsed")) return r;
-    if ((await d.payments.state({ paymentRef: r.paymentRef })) !== "paid") return r;
+    if ((await d.payments(r.simulated).state({ paymentRef: r.paymentRef })) !== "paid") return r;
     const next = await d.renewals.update(r.id, r.version, { status: "paid", paidAt: now() }, now());
     if (!next) return (await d.renewals.get(r.id))!;
     await alert("renewal_paid", next);
@@ -222,9 +224,10 @@ export function createDomainRenewals(d: DomainRenewalDeps) {
       if (r.status === "paid" || r.status === "renewed") return view(r);
       if (!canPay(r)) throw new DomainOrderError(409, "renewal_closed", "El plazo para pagar la renovación ha terminado. Contacta con soporte.");
       if (withVat(r.netCents).totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
-      await d.payments.precheck(tenantId);
+      const payments = d.payments(r.simulated);
+      await payments.precheck(tenantId);
       // Siempre la misma clave por vencimiento: repetir no crea otro cargo
-      const pay = await d.payments.start(
+      const pay = await payments.start(
         {
           id: r.id,
           tenantId,

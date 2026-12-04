@@ -95,7 +95,8 @@ export function createDomainOrdersRouter(svc: DomainOrders, log: Log = () => und
     const id = z.coerce.number().int().positive().safeParse(req.params.id);
     if (!id.success) return bad(res, "id");
     run(res, async () => {
-      if (!renewals || !svc.enabledFor(t)) throw new DomainOrderError(503, "not_enabled", "La renovación todavía no está disponible.");
+      // Sin mirar si las altas están abiertas: renovar lo ya registrado no depende de eso
+      if (!renewals) throw new DomainOrderError(503, "not_enabled", "La renovación todavía no está disponible.");
       return { renewal: await work(renewals, t, id.data) };
     });
   };
@@ -107,12 +108,8 @@ export function createDomainOrdersRouter(svc: DomainOrders, log: Log = () => und
     }),
   );
   r.post("/tenants/:tenantId/domain-orders/:id/renewal/refresh", (req, res) => withRenewals(req, res, (renew, t, id) => renew.refresh(t, id)));
-  r.post("/tenants/:tenantId/domain-orders/:id/renewal/simulate-payment", (req, res) =>
-    withRenewals(req, res, async (renew, t, id) => {
-      if (svc.mode() !== "simulated") throw new DomainOrderError(404, "not_found", "Pedido no encontrado");
-      return renew.simulatePayment(t, id);
-    }),
-  );
+  // Solo vale para dominios simulados (lo comprueba el servicio): en uno real responde «no encontrado»
+  r.post("/tenants/:tenantId/domain-orders/:id/renewal/simulate-payment", (req, res) => withRenewals(req, res, (renew, t, id) => renew.simulatePayment(t, id)));
   return r;
 }
 

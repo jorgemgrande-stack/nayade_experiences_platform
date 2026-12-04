@@ -89,7 +89,8 @@ export const domainsRouter = router({
     const c = client();
     if (!c?.domainOrders) return closed;
     const s = (await c.domainOrders(getTenantId()).catch(() => null)) as DomainOrdersState | null;
-    if (s?.enabled !== true) return closed;
+    // Con las altas apagadas siguen llegando los dominios ya registrados, para renovarlos
+    if (!s || (s.enabled !== true && !s.orders?.length)) return closed;
     return { ...s, supportEmail: (await resolveSupportContact().catch(() => ({ email: null }))).email };
   }),
   quote: adminProcedure.input(domainInput).mutation(({ input }) => orders<DomainQuote>((c, t) => c.domainQuote(t, { domain: input.domain }))),
