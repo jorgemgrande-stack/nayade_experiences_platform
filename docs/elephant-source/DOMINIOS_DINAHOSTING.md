@@ -140,3 +140,51 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 1. Precio de venta por extensión (`CP_DOMAIN_SALE_PRICES`).
 2. Qué planes pueden comprar (hoy: las empresas de `CP_DOMAIN_PURCHASE_TENANTS`).
 3. Devoluciones automáticas o a mano, y renovaciones.
+
+## Correo profesional y traer mi dominio
+
+Ambos **apagados** por defecto y sin precio de venta decidido. Mismo cobro (cargo puntual), mismo permiso (`commerce:domain-register`) y misma pantalla («Configuración › Dominio propio»).
+
+### Costes consultados en la cuenta reseller (04/12/2026, solo lectura)
+Importes que devuelve la API; se asume sin IVA, como en dominios (sin factura que lo confirme).
+
+| Concepto | Alta / traslado | Renovación anual |
+|---|---|---|
+| Correo (`Billing_Price_Hosting`, `hostingType=10`, 12 meses) | 15,00 € (la web lo anuncia como promoción) | 30,00 € |
+| Traslado .es | 4,70 € | 14,00 € |
+| Traslado .com | 10,89 € | 17,49 € |
+| Traslado .net | 12,14 € | 15,99 € |
+| Traslado .org | 11,10 € | 16,49 € |
+
+Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferencia ilimitada. No consta por API; confirmar con el primer alta.
+
+**Buzón gratuito con el dominio:** la web dice que el dominio incluye «una cuenta de correo», sin publicar capacidad ni si se gestiona por API. **No se ofrece en el panel** hasta confirmarlo con Dinahosting.
+
+**Requisitos de traslado** (`Billing_Transfer_GetRequirements`): las cuatro extensiones exigen datos del titular. Código de autorización del proveedor actual; `.es` se aprueba además en Red.es, el resto por correo al titular.
+
+### Configuración (controlplane)
+| Variable | Contenido |
+|---|---|
+| `CP_DOMAIN_MAIL_MODE` / `CP_DOMAIN_TRANSFER_MODE` | `simulated` o `real`; sin ella, apagado |
+| `CP_DOMAIN_SERVICES_TENANTS` | Empresas o `*` |
+| `CP_DOMAIN_MAIL_PRICE` | `{"first":N,"renew":N}` céntimos sin IVA; por debajo de 1500/3000 no se vende |
+| `CP_DOMAIN_TRANSFER_PRICES` | `{"es":{"first":N,"renew":N},…}` |
+
+`real` exige además Stripe en live, `CP_DOMAIN_AUTORENEW_CHECKED=1` y la migración `0056_domain_services`.
+
+### Recorridos
+- **Correo:** precio y MX actuales → pago → alta (una vez) → autorrenovación apagada → propuesta de MX → confirmación → buzones. Solo se cambian registros MX, primero añadiendo y después borrando; fuera de la zona de Dinahosting se muestran para ponerlos a mano.
+- **Traslado:** requisitos, DNS actuales y precio → titular → pago → orden con los servidores DNS leídos en ese momento (si no se leen, no se envía) → código (se envía y no se guarda) → estados del registrador → activo: caducidad real, autorrenovación apagada y alta en `domain_orders`, que ya avisa y cobra la renovación.
+- Rechazo → devolución pendiente (manual). Respuesta dudosa o proceso interrumpido → revisión, solo consultas.
+
+### Sin confirmar hasta la primera operación autorizada
+1. Codificación de `contacts[...]` y `dnss[...]` en el formulario.
+2. Forma de las respuestas de `Hosting_GetMailInfo`, `Domain_Zone_GetTypeMX`, `Hosting_Email_Account_GetAll`, `Services_GetHostings` y `Domain_GetExpirationDate`. Si no se reconocen: sin cambios de DNS y sin dar nada por hecho.
+3. Si `Billing_Buy_Hosting` modifica por sí solo la zona DNS de un dominio de la cuenta. Tras cada alta real se avisa al operador para comprobar los registros de la web.
+4. Si `Billing_Transfer_Domain` cambia los DNS pese a enviar los actuales, y cómo se devuelve el saldo de un traslado fallido.
+
+### Límites
+- **La renovación del correo no está automatizada:** hay caducidad guardada, pero no avisos ni cobro. Hay que resolverlo antes de vender el primer año.
+- No hay borrado de buzones ni cambio de contraseña.
+- SPF, DKIM y DMARC no se tocan.
+- La devolución del dinero es manual en Stripe.
