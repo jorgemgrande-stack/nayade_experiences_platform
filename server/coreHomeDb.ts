@@ -9,6 +9,7 @@ import { clients, invoices, leads, quotes, reservations, tpvSales } from "../dri
 import { getDb } from "./db";
 import { getCapabilityAccess } from "./_core/capabilities/access";
 import { orderActivityTitle } from "../shared/cashSaleLabel";
+import { notTestLead, notTestSql } from "./coreHomeQueuesDb";
 
 export type RecentKind = "client" | "lead" | "quote" | "order" | "invoice" | "sale";
 export interface RecentItem {
@@ -65,32 +66,32 @@ export async function recentActivity(limit = 8): Promise<RecentItem[]> {
   const tasks: Array<Promise<RecentItem[]>> = [];
   if (kinds.has("client")) {
     tasks.push(
-      db.select({ name: clients.name, at: clients.createdAt }).from(clients).orderBy(desc(clients.createdAt)).limit(PER_SOURCE)
+      db.select({ name: clients.name, at: clients.createdAt }).from(clients).where(notTestSql(clients.email, clients.name)).orderBy(desc(clients.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "client" as const, title: "Nuevo cliente", detail: r.name, at: ts(r.at), href: "/admin/crm/clientes" }))),
     );
   }
   if (kinds.has("lead")) {
     tasks.push(
-      db.select({ name: leads.name, at: leads.createdAt }).from(leads).orderBy(desc(leads.createdAt)).limit(PER_SOURCE)
+      db.select({ name: leads.name, at: leads.createdAt }).from(leads).where(notTestLead()).orderBy(desc(leads.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "lead" as const, title: "Nueva oportunidad", detail: r.name, at: ts(r.at), href: "/admin/crm?tab=leads" }))),
     );
   }
   if (kinds.has("quote")) {
     tasks.push(
-      db.select({ number: quotes.quoteNumber, title: quotes.title, total: quotes.total, at: quotes.createdAt }).from(quotes).orderBy(desc(quotes.createdAt)).limit(PER_SOURCE)
+      db.select({ number: quotes.quoteNumber, title: quotes.title, total: quotes.total, at: quotes.createdAt }).from(quotes).innerJoin(leads, eq(leads.id, quotes.leadId)).where(notTestLead()).orderBy(desc(quotes.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "quote" as const, title: `Presupuesto ${r.number}`, detail: [r.title, money(r.total)].filter(Boolean).join(" · "), at: ts(r.at), href: "/admin/crm?tab=quotes" }))),
     );
   }
   if (kinds.has("order")) {
     tasks.push(
       db.select({ customer: reservations.customerName, invoiceClient: invoices.clientName, product: reservations.productName, at: reservations.createdAt })
-        .from(reservations).leftJoin(invoices, eq(invoices.id, reservations.invoiceId)).orderBy(desc(reservations.createdAt)).limit(PER_SOURCE)
+        .from(reservations).leftJoin(invoices, eq(invoices.id, reservations.invoiceId)).where(notTestSql(reservations.customerEmail, reservations.customerName)).orderBy(desc(reservations.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "order" as const, title: orderActivityTitle({ customerName: r.customer, invoiceClientName: r.invoiceClient }), detail: r.product, at: ts(r.at), href: "/admin/crm?tab=reservations" }))),
     );
   }
   if (kinds.has("invoice")) {
     tasks.push(
-      db.select({ number: invoices.invoiceNumber, client: invoices.clientName, total: invoices.total, at: invoices.createdAt }).from(invoices).orderBy(desc(invoices.createdAt)).limit(PER_SOURCE)
+      db.select({ number: invoices.invoiceNumber, client: invoices.clientName, total: invoices.total, at: invoices.createdAt }).from(invoices).where(notTestSql(invoices.clientEmail, invoices.clientName)).orderBy(desc(invoices.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "invoice" as const, title: `Factura ${r.number}`, detail: [r.client, money(r.total)].filter(Boolean).join(" · "), at: ts(r.at), href: "/admin/crm?tab=invoices" }))),
     );
   }

@@ -11,7 +11,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { PanelError } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
 import { utcMsToLocal } from "@shared/editions";
-import { occupancy, type AgendaGroup } from "@shared/coreHomeSummary";
+import { editionLabelWithout, occupancy, type AgendaGroup } from "@shared/coreHomeSummary";
 import { Block, BlockLink, Meter, Skeleton } from "./HomeBlocks";
 
 function DateChip({ ms, tz }: { ms: number; tz: string }) {
@@ -34,6 +34,7 @@ function Row({ g, days }: { g: AgendaGroup; days: number }) {
   const end = n.endsAt ? utcMsToLocal(n.endsAt, n.timezone).slice(11) : null;
   const sameDay = n.endsAt ? utcMsToLocal(n.endsAt, n.timezone).slice(0, 10) === utcMsToLocal(n.startsAt, n.timezone).slice(0, 10) : true;
   const occ = occupancy(n);
+  const label = editionLabelWithout(n.label, g.productTitle);
   return (
     <li>
       <Link href={g.href} className="group -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -41,7 +42,7 @@ function Row({ g, days }: { g: AgendaGroup; days: number }) {
         <span className="min-w-0 flex-1">
           <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold text-foreground">{g.productTitle}</span>
           <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">
-            {start}{end && sameDay ? ` – ${end}` : ""}{!sameDay && n.endsAt ? ` → ${f.date(new Date(n.endsAt), { day: "numeric", month: "short", timeZone: n.timezone })}` : ""} · {n.label}
+            {start}{end && sameDay ? ` – ${end}` : ""}{!sameDay && n.endsAt ? ` → ${f.date(new Date(n.endsAt), { day: "numeric", month: "short", timeZone: n.timezone })}` : ""}{label ? ` · ${label}` : ""}
           </span>
           {occ ? (
             <span className="mt-1.5 block">
@@ -53,7 +54,8 @@ function Row({ g, days }: { g: AgendaGroup; days: number }) {
           ) : n.reserved > 0 ? (
             <span className="mt-1 block text-xs text-muted-foreground">{t("home.agenda.confirmed", { n: n.reserved })}</span>
           ) : null}
-          {g.count > 1 && <span className="mt-1 block text-xs font-medium text-primary">{t("home.agenda.more", { n: g.count - 1, days })} · {t("home.agenda.allDates")}</span>}
+          {g.count > 1 && <span className="mt-1 block text-xs text-muted-foreground">{t("home.agenda.more", { n: g.count - 1, days })}</span>}
+          <span className="mt-1 block text-xs font-medium text-primary underline-offset-4 group-hover:underline">{t("home.agenda.allDates")}</span>
         </span>
       </Link>
     </li>

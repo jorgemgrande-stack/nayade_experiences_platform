@@ -54,7 +54,8 @@ export function OnlineOrdersList() {
   const { t } = useI18n();
   const voc = useVocabulary();
   const { eur, fmtDate } = useOrderFormat();
-  const [stage, setStage] = useState<OrderStage | "all">("all");
+  // Desde Inicio se puede abrir ya filtrado (`?estado=paid`)
+  const [stage, setStage] = useState<OrderStage | "all">(() => (new URLSearchParams(window.location.search).get("estado") === "paid" ? "paid" : "all"));
   const [search, setSearch] = useState("");
   const q = trpc.reservations.onlineOrders.useQuery({ stage, search: search.trim() || undefined, limit: 100, offset: 0 }, { retry: false });
   const counts = q.data?.counts;

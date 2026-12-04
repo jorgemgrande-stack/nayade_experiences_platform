@@ -1,20 +1,17 @@
 /**
- * Inicio del panel para empresas con licencias por capacidad (Elephant Core): resumen operativo de la empresa.
+ * Inicio del panel para empresas con licencias por capacidad (Elephant Core): cuadro de mando del negocio.
  *
- * Jerarquía: (1) lo que requiere atención, (2) resumen del negocio por periodo (7/30/90 días) con evolución de
- * cobros, (3) agenda inmediata y (4) los módulos que la empresa usa (Academy solo si el servidor lo devuelve).
- * Más abajo: solicitudes y convocatorias, actividad reciente, pendientes, y en posición secundaria el plan, la
- * configuración y las extensiones. Todo con datos reales del servidor: no hay métricas inventadas; una cifra a cero es
- * un cero real, una fuente caída dice «no disponible» y ofrece reintentar. Cada consulta se hace solo si el plan
- * incluye la capacidad y el rol tiene acceso. La primera vez, el administrador ve la bienvenida.
+ * Primera pantalla: indicadores (cobrado, por cobrar, solicitudes nuevas), «Requiere atención» y «Próximos 7 días»
+ * (en móvil: pendientes, indicadores, agenda). Después: evolución de cobros y embudo comercial; resúmenes de los
+ * módulos activos; y al final actividad, configuración y suscripción. El detalle vive en cada módulo: cada cifra abre
+ * su listado con la misma definición. Cada consulta se hace solo si el plan y el rol lo permiten; nada se inventa.
  */
 import { Link } from "wouter";
 import {
-  ArrowRight, ChevronDown, ChevronRight, FilePlus2, FileText, Globe, Inbox, PackagePlus, Plus, Receipt, ShoppingCart, Sparkles, Target, UserPlus, Users,
+  ArrowRight, Banknote, CalendarX, CheckSquare, ClipboardList, FilePlus2, FileText, Globe, Inbox, PackagePlus, Plus, Receipt, Rocket, ShoppingBag, ShoppingCart, Sparkles, Target, UserPlus, Users,
 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
@@ -28,12 +25,13 @@ import { PLANS_HREF, trialConversionHref } from "@shared/subscriptionRecovery";
 import { configurationSteps, shouldOpenSetupWizard } from "@shared/setupWizard";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
-import { TONE_BADGE, TONE_TEXT } from "@/lib/panelTones";
-import { OperationalPanelCard } from "./OperationalPanelCard";
 import { ContractedBlock } from "./ContractedBlock";
 import { showContractedBlock } from "@shared/inicioContratado";
 import { AttentionBar, type AttentionItem } from "./AttentionBar";
-import { BusinessSummary } from "./BusinessSummary";
+import { CollectedPanel, FunnelPanel } from "./BusinessSummary";
+import { KpiRow } from "./KpiRow";
+import { ModuleSummaries } from "./ModuleSummaries";
+import { homeQueueHref } from "@shared/homeQueues";
 import { AgendaCard } from "./AgendaCard";
 import { AcademyCard } from "./AcademyCard";
 import { PeriodSelector, usePeriod } from "./HomeBlocks";
@@ -59,16 +57,6 @@ const ACTIVITY_DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "shor
 
 export default function EssentialHome() {
   const { t, format: f } = useI18n();
-  const FEED_LABELS: Record<string, string> = {
-    lead: t("home.feed.lead"),
-    quote: t("home.feed.quote"),
-    cancellation: t("home.feed.cancellation"),
-    pending_payment: t("home.feed.pending_payment"),
-    tpv_alert: t("home.feed.tpv_alert"),
-    upcoming_reservation: t("home.feed.upcoming_reservation"),
-    task: t("home.feed.task"),
-    community: t("home.feed.community"),
-  };
   const { user } = useAuth();
   const role = (user as { role?: string } | null)?.role ?? "user";
   const isAdmin = role === "admin";
@@ -97,56 +85,69 @@ export default function EssentialHome() {
   const canTasks = isSales && sub.can("crm-tasks");
   const taskSummary = trpc.crmTasks.summary.useQuery(undefined, { enabled: canTasks, retry: 1 });
   const recent = trpc.coreHome.recentActivity.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000 });
+  const summary = trpc.coreHome.summary.useQuery({ days }, { enabled: isSales, retry: 1, staleTime: 30_000, placeholderData: (prev) => prev });
+  const own = trpc.coreHome.pending.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
+  // Inscripciones por revisar (solo administración, como sus pantallas)
+  const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin, retry: 1, staleTime: 30_000 });
 
   const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
-  const pending = (feed.data?.sections ?? []).filter((s) => s.total > 0);
   // «Qué tienes contratado»: solo administración; todo sale de la suscripción y de los hechos del asistente ya cargados
   const showContracted = showContractedBlock({ isAdmin, overview: data });
-  // Mis tareas pendientes (además de las de hoy o vencidas que ya avisa el feed)
   const myTasks = canTasks ? taskSummary.data?.minePending ?? 0 : 0;
   const myOverdue = canTasks ? taskSummary.data?.mineOverdue ?? 0 : 0;
 
   const w = wizard.data;
   const showSetup = !!w && !(w.plan.completedAt !== null && w.plan.steps.every((s) => s.status === "done"));
 
-  // Acción de venta: la caja si se tiene; si no, un pedido
-  const saleAction =
-    canCash && sub.canWrite("bill-cash") ? { label: t("home.quick.newSale"), href: "/admin/tpv" }
-      : canOrders && sub.canWrite("shop-orders") ? { label: t("home.quick.newSale"), href: "/admin/crm?tab=reservations&nuevo=1" }
-        : null;
-  const invoiceAction = canInvoices && sub.canWrite("bill-invoices") ? { label: t("home.quick.newInvoice"), href: "/admin/crm?tab=invoices&nuevo=1" } : null;
-  const quoteAction = canQuotes && sub.canWrite("crm-quotes") ? { label: t("home.quick.newQuote"), href: "/admin/crm?tab=quotes&nuevo=1" } : null;
-  const clientAction = canClients && sub.canWrite("crm-contacts") ? { label: t("home.quick.newClient"), href: "/admin/crm/clientes?nuevo=1" } : null;
-  const productAction = canCatalog && sub.canWrite("shop-catalog") ? { label: t("home.quick.newProduct"), href: "/admin/productos/experiencias?nuevo=1" } : null;
-  const webAction = canWeb ? { label: t("home.quick.editWeb"), href: "/admin/studio" } : null;
-  const quick = [
-    saleAction && { ...saleAction, icon: ShoppingCart },
-    invoiceAction && { ...invoiceAction, icon: Receipt },
-    quoteAction && { ...quoteAction, icon: FilePlus2 },
-    clientAction && { ...clientAction, icon: UserPlus },
-    productAction && { ...productAction, icon: PackagePlus },
-    webAction && { ...webAction, icon: Globe },
-  ].filter(Boolean) as Array<{ label: string; href: string; icon: typeof UserPlus }>;
+  // Una sola acción principal: la primera que permitan el plan y el rol
+  const action = [
+    canCash && sub.canWrite("bill-cash") && { label: t("home.quick.newSale"), href: "/admin/tpv" },
+    canQuotes && sub.canWrite("crm-quotes") && { label: t("home.quick.newQuote"), href: "/admin/crm?tab=quotes&nuevo=1" },
+    canOrders && sub.canWrite("shop-orders") && { label: t("home.quick.newSale"), href: "/admin/crm?tab=reservations&nuevo=1" },
+    canInvoices && sub.canWrite("bill-invoices") && { label: t("home.quick.newInvoice"), href: "/admin/crm?tab=invoices&nuevo=1" },
+    canClients && sub.canWrite("crm-contacts") && { label: t("home.quick.newClient"), href: "/admin/crm/clientes?nuevo=1" },
+    canCatalog && sub.canWrite("shop-catalog") && { label: t("home.quick.newProduct"), href: "/admin/productos/experiencias?nuevo=1" },
+    canWeb && { label: t("home.quick.editWeb"), href: "/admin/studio" },
+  ].filter(Boolean)[0] as { label: string; href: string } | undefined;
 
-  // Requiere atención: cada fila con su motivo y su destino; ordenadas por urgencia (AttentionBar)
+  // Requiere atención. Solicitudes (web) y oportunidades (el resto) son colas distintas: ningún aviso se repite.
   const attention: AttentionItem[] = [];
-  for (const s of pending) {
-    if (s.kind === "upcoming_reservation") continue; // informativo, no es un aviso
-    attention.push({
-      key: `feed-${s.kind}`,
-      severity: s.severity === "critical" ? "critical" : s.severity === "warning" ? "warning" : "info",
-      text: FEED_LABELS[s.kind] ?? s.label,
-      count: s.total,
-      href: s.ctaAllPath,
-    });
+  const OWN = {
+    requestsUnanswered: { severity: "warning", icon: Inbox, href: homeQueueHref("requestsUnanswered", days), allowed: canLeads },
+    leadsUnattended: { severity: "warning", icon: Target, href: homeQueueHref("leadsUnattended", days), allowed: canLeads },
+    quotesWaiting: { severity: "warning", icon: FileText, href: homeQueueHref("quotesWaiting", days), allowed: canQuotes },
+    paidOrders: { severity: "info", icon: ShoppingBag, href: "/admin/tienda/pedidos?estado=paid", allowed: canOrders },
+  } as const;
+  for (const p of own.data ?? []) {
+    const def = OWN[p.key];
+    if (!def.allowed) continue;
+    attention.push({ key: p.key, severity: def.severity, icon: def.icon, href: def.href, count: p.count, text: p.count == null ? t(`home.attention.unread.${p.key}`) : t(`home.attention.own.${p.key}`, { n: p.count }) });
   }
-  if (myOverdue > 0) attention.push({ key: "tasks-overdue", severity: "warning", text: t("home.attention.reason.overdueTasks", { n: myOverdue }), count: myOverdue, href: "/admin/crm/tareas" });
-  else if (myTasks > 0) attention.push({ key: "tasks-mine", severity: "info", text: t("home.attention.reason.myTasks", { n: myTasks }), count: myTasks, href: "/admin/crm/tareas" });
-  if (w && !w.facts.fiscal && sub.can("bill-invoices")) attention.push({ key: "fiscal", severity: "warning", text: t("home.attention.reason.fiscal"), href: SETUP_WIZARD_PATH, cta: t("home.notice.fiscalCta") });
+  const FEED = {
+    cancellation: { icon: CalendarX, critical: true },
+    pending_payment: { icon: Banknote, critical: true },
+    tpv_alert: { icon: Receipt, critical: true },
+    task: { icon: CheckSquare, critical: false },
+    community: { icon: Users, critical: false },
+  } as const;
+  for (const s of feed.data?.sections ?? []) {
+    // Oportunidades y presupuestos ya salen arriba con su propio filtro; «pedidos para mañana» no es un aviso
+    const def = FEED[s.kind as keyof typeof FEED];
+    if (!def || s.total <= 0) continue;
+    attention.push({ key: `feed-${s.kind}`, severity: def.critical ? "critical" : s.severity === "warning" ? "warning" : "info", icon: def.icon, count: s.total, text: t("home.attention.reason.feed", { n: s.total, label: t(`home.feed.${s.kind}`) }), href: s.ctaAllPath });
+  }
+  for (const e of ops.data?.pendingEnrollments.items ?? []) {
+    attention.push({ key: `enroll-${e.editionId}`, severity: "warning", icon: ClipboardList, href: e.href, count: e.requested + e.waitlisted, text: t("home.attention.reason.enrollments", { n: e.requested + e.waitlisted, product: e.productTitle }) });
+  }
+  if (!attention.some((x) => x.key === "feed-task")) {
+    if (myOverdue > 0) attention.push({ key: "tasks-overdue", severity: "warning", icon: CheckSquare, text: t("home.attention.reason.overdueTasks", { n: myOverdue }), count: myOverdue, href: "/admin/crm/tareas" });
+    else if (myTasks > 0) attention.push({ key: "tasks-mine", severity: "info", icon: CheckSquare, text: t("home.attention.reason.myTasks", { n: myTasks }), count: myTasks, href: "/admin/crm/tareas" });
+  }
+  if (w && !w.facts.fiscal && sub.can("bill-invoices")) attention.push({ key: "fiscal", severity: "warning", icon: Receipt, text: t("home.attention.reason.fiscal"), href: SETUP_WIZARD_PATH, cta: t("home.notice.fiscalCta") });
   if (data?.trial && inTrial && isAdmin) {
     const planName = data.plan?.name ?? "Elephant Core";
     const href = trialConversionHref(data.plan?.key, conversion.data?.enabled);
-    attention.push({ key: "trial", severity: data.trial.daysLeft <= 3 ? "warning" : "info", text: t("home.attention.reason.trial", { plan: planName, days: data.trial.daysLeft }), href, cta: href === PLANS_HREF ? t("home.notice.seePlans") : t("home.notice.contract", { plan: planName }) });
+    attention.push({ key: "trial", severity: data.trial.daysLeft <= 3 ? "warning" : "info", icon: Rocket, text: t("home.attention.reason.trial", { plan: planName, days: data.trial.daysLeft }), href, cta: href === PLANS_HREF ? t("home.notice.seePlans") : t("home.notice.contract", { plan: planName }) });
   }
 
   // Primera entrada del administrador de una empresa nueva: bienvenida a pantalla completa
@@ -154,72 +155,58 @@ export default function EssentialHome() {
     return <WelcomeScreen firstName={firstName} tradeName={w.company.tradeName} steps={configurationSteps(w.plan.steps).length} />;
   }
   const tenantName = brand.name ?? w?.company.tradeName ?? null;
+  const s = summary.data;
   return (
     <AdminLayout>
       <div className="max-w-[1680px] space-y-5">
-        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{t("home.title")}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">{tenantName ?? (firstName ? t("home.hello", { name: firstName }) : t("home.subtitle"))}</p>
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{tenantName ?? (firstName ? t("home.hello", { name: firstName }) : t("home.title"))}</h1>
+            <p className="text-sm text-muted-foreground">{t("home.title")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isSales && <PeriodSelector value={days} onChange={setDays} />}
-            {quick.length > 0 && (
-              <nav aria-label={t("home.quick.aria")} className="flex items-center gap-2">
-                <Button asChild>
-                  <Link href={quick[0].href}>
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    {quick[0].label}
-                  </Link>
-                </Button>
-                {quick.length > 1 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" aria-label={t("home.quick.more")}>
-                        <span className="hidden sm:inline">{t("home.quick.more")}</span> <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="min-w-52">
-                      {quick.slice(1).map((q) => (
-                        <DropdownMenuItem key={q.href} asChild>
-                          <Link href={q.href} className="flex items-center gap-2">
-                            <q.icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                            {q.label}
-                          </Link>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </nav>
+            {action && (
+              <Button asChild>
+                <Link href={action.href}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {action.label}
+                </Link>
+              </Button>
             )}
           </div>
         </header>
 
-        {/* 1. Requiere atención */}
-        {isSales && <AttentionBar items={attention} loading={feed.isLoading || (canTasks && taskSummary.isLoading)} error={feed.isError ? feed.error : undefined} onRetry={() => feed.refetch()} allHref="#home-pending" />}
-
-        {/* 2 y 3. Resumen del negocio y agenda inmediata */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
-          <div className="min-w-0 space-y-5">
-            <BusinessSummary days={days} enabled={isSales} can={{ orders: canOrders || canCash, invoices: canInvoices, leads: canLeads, quotes: canQuotes, clients: canClients }} />
-            {/* 4. Módulos: Academy (el servidor decide si existe) */}
-            <AcademyCard days={days} enabled={isAdmin} />
-          </div>
-          <div className="min-w-0 space-y-5">
+        {/* Primera pantalla. En móvil: pendientes, indicadores, agenda */}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
+          {isSales && (
+            <div className="order-2 min-w-0 empty:hidden lg:order-1 lg:col-span-2">
+              <KpiRow days={days} summary={s} loading={summary.isLoading} error={summary.isError ? summary.error : undefined} onRetry={() => summary.refetch()} can={{ collected: canOrders || canCash, receivable: canInvoices, requests: canLeads }} />
+            </div>
+          )}
+          {isSales && (
+            <div className="order-1 min-w-0 lg:order-2">
+              <AttentionBar items={attention} loading={feed.isLoading || own.isLoading} error={feed.isError ? feed.error : own.isError ? own.error : undefined} onRetry={() => { void feed.refetch(); void own.refetch(); }} />
+            </div>
+          )}
+          <div className="order-3 min-w-0 empty:hidden">
             <AgendaCard enabled={isSales && sub.can("shop-catalog")} />
-            {/* Primera sesión de la prueba: datos de la empresa, primer cliente y primer presupuesto (omitible y retomable) */}
-            {isAdmin && inTrial && w && (
-              <TrialFirstSteps facts={w.facts} can={{ clients: canClients && sub.canWrite("crm-contacts"), quotes: canQuotes && sub.canWrite("crm-quotes") }} />
-            )}
           </div>
         </div>
 
-        {/* Solicitudes y convocatorias (detalle operativo) */}
-        <OperationalPanelCard enabled={isAdmin} />
+        {/* Segundo tramo: evolución de cobros y embudo comercial */}
+        {s && (
+          <div className="grid gap-4 empty:hidden xl:grid-cols-2">
+            {(canOrders || canCash) && <CollectedPanel days={days} summary={s} />}
+            {canLeads && canQuotes && <FunnelPanel days={days} summary={s} />}
+          </div>
+        )}
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
-          <div className="min-w-0 space-y-5">
+        {/* Módulos activos (el servidor decide si hay Academy) */}
+        <AcademyCard days={days} enabled={isAdmin} />
+        {s && <ModuleSummaries days={days} summary={s} can={{ clients: canClients }} />}
+
+        {/* Al final: actividad, configuración y suscripción */}
             {/* Actividad reciente */}
             {isSales && (
               <Section id="home-recent" title={t("home.recent.title")}>
@@ -255,72 +242,10 @@ export default function EssentialHome() {
                 )}
               </Section>
             )}
-          </div>
-          <div className="min-w-0 space-y-5">
-            {/* Pendientes (todas las colas, con su total) */}
-            {isSales && (
-              <Section id="home-pending" title={t("home.pending.title")} description={t("home.attention.reason.horizon")}>
-                {feed.isError ? (
-                  <PanelError error={feed.error} onRetry={() => feed.refetch()} title={t("home.pending.loadError")} />
-                ) : feed.isLoading ? (
-                  <div className="space-y-2" aria-busy="true">
-                    <span className="sr-only">{t("home.pending.loading")}</span>
-                    {[0, 1, 2].map((i) => <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />)}
-                  </div>
-                ) : pending.length === 0 && myTasks === 0 ? (
-                  <div className="flex items-start gap-3 text-sm text-muted-foreground">
-                    <Inbox className="w-5 h-5 shrink-0" aria-hidden="true" />
-                    <p>{t("home.pending.none")}</p>
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {myTasks > 0 && (
-                      <li>
-                        <Link
-                          href="/admin/crm/tareas"
-                          className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span className={cn("min-w-[28px] h-7 px-2 rounded-full border text-xs font-semibold flex items-center justify-center", TONE_BADGE.info)}>
-                            {myTasks}
-                          </span>
-                          <span className="flex-1 text-foreground">
-                            {t("home.pending.myTasks")}
-                            {myOverdue > 0 && (
-                              <span className={cn("ml-1 font-medium", TONE_TEXT.danger)}>{t("home.pending.overdue", { n: myOverdue })}</span>
-                            )}
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                        </Link>
-                      </li>
-                    )}
-                    {pending.map((s) => (
-                      <li key={s.kind}>
-                        <Link
-                          href={s.ctaAllPath}
-                          className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span
-                            className={cn(
-                              "min-w-[28px] h-7 px-2 rounded-full border text-xs font-semibold flex items-center justify-center",
-                              TONE_BADGE[s.severity === "critical" ? "danger" : s.severity === "warning" ? "warning" : "info"],
-                            )}
-                          >
-                            {s.total}
-                          </span>
-                          <span className="flex-1 text-foreground">{FEED_LABELS[s.kind] ?? s.label}</span>
-                          <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
-            )}
 
-            {/* Estado de configuración (asistente): se oculta cuando está terminado y todo hecho */}
-            {showSetup && w && <SetupStatusCard plan={w.plan} />}
-          </div>
-        </div>
+        {showSetup && w && <SetupStatusCard plan={w.plan} />}
+        {/* Primera sesión de la prueba: datos de la empresa, primer cliente y primer presupuesto (omitible y retomable) */}
+        {isAdmin && inTrial && w && <TrialFirstSteps facts={w.facts} can={{ clients: canClients && sub.canWrite("crm-contacts"), quotes: canQuotes && sub.canWrite("crm-quotes") }} />}
 
         {/* Plan y configuración, en posición secundaria */}
         {showContracted && (
