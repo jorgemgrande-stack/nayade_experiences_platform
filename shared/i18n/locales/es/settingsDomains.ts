@@ -51,6 +51,13 @@ export default {
   primaryUpdated: "Dominio principal actualizado",
   disconnected: "Dominio desconectado",
   buy: {
+    paidWaiting: "Hemos recibido tu pago. El registro está pendiente de tramitar: no tienes que hacer nada ni volver a pagar.",
+    stepPayment: "Pago",
+    stepRegistration: "Registro",
+    stepWeb: "Tu web",
+    payment: {"received":"Recibido","pending":"Pendiente","none":"Sin cobro","refund":"A devolver","refunded":"Devuelto"},
+    registration: {"done":"Registrado","review":"En revisión","sending":"Enviando","waiting":"Pendiente","none":"No registrado"},
+    web: {"connected":"Conectada","connecting":"Conectando","pending":"Pendiente de conectar"},
     renewalTerms: "La renovación se tramita después de tu pago. Te avisaremos 30 y 15 días antes del vencimiento, con la fecha límite para pagar en «Configuración › Dominio propio» (3 días antes). Pasada esa fecha tendrás que contactar con soporte y no podemos garantizar la renovación. Si no pagas a tiempo, el dominio caducará.",
     pendingRenewal: "Pendiente de renovación",
     contactSupport: "Contactar con soporte",

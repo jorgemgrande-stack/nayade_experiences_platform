@@ -53,6 +53,13 @@ export default {
   primaryUpdated: "Hauptdomain aktualisiert",
   disconnected: "Domain getrennt",
   buy: {
+    paidWaiting: "Deine Zahlung ist eingegangen. Die Registrierung steht noch aus: Du musst nichts tun und nicht erneut bezahlen.",
+    stepPayment: "Zahlung",
+    stepRegistration: "Registrierung",
+    stepWeb: "Deine Website",
+    payment: {"received":"Eingegangen","pending":"Ausstehend","none":"Nichts berechnet","refund":"Wird erstattet","refunded":"Erstattet"},
+    registration: {"done":"Registriert","review":"In Prüfung","sending":"Wird übermittelt","waiting":"Ausstehend","none":"Nicht registriert"},
+    web: {"connected":"Verbunden","connecting":"Wird verbunden","pending":"Noch nicht verbunden"},
     renewalTerms: "Die Verlängerung wird erst nach deiner Zahlung durchgeführt. Wir erinnern dich 30 und 15 Tage vor Ablauf und nennen die Frist, bis zu der du unter „Einstellungen › Eigene Domain“ zahlen kannst (3 Tage vorher). Danach musst du den Support kontaktieren; die Verlängerung können wir dann nicht garantieren. Ohne rechtzeitige Zahlung läuft die Domain aus.",
     pendingRenewal: "Verlängerung ausstehend",
     contactSupport: "Support kontaktieren",

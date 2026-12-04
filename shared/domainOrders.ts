@@ -146,6 +146,8 @@ export interface DomainOrderView {
   renewal: DomainAmount;
   /** Enlace de pago abierto (solo mientras está pendiente). */
   paymentUrl: string | null;
+  /** Cobro confirmado (el alta puede seguir pendiente). */
+  paymentReceived?: boolean;
   createdAt: number;
   registeredAt: number | null;
   expiresAt: number | null;
