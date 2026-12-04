@@ -37,7 +37,14 @@ describe("compra de dominios en el panel", () => {
     expect(out).not.toContain("settingsDomains.");
   });
 
-  it("pedido registrado: titular y estado; conectar solo si no es simulado", () => {
+  it("registro fallido después de pagar: el cliente ve que no se registró y que se le devolverá", () => {
+    m.orders = { enabled: true, simulated: true, orders: [{ id: 2, domain: "rechazo-prueba.es", status: "refund_required", simulated: true, holder: "Ana Prueba", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: null }] };
+    const out = html(React.createElement(DomainOrdersCard));
+    for (const text of ["No registrado: devolución pendiente", "No se ha podido registrar. Te devolveremos el importe."]) expect(out, text).toContain(text);
+    expect(out).not.toContain("a mi web");
+  });
+
+  it("pedido registrado: titular, estado y opción de conectar (desactivada si es simulado)", () => {
     const order = { id: 1, domain: "miempresa.es", status: "registered", simulated: false, holder: "Hotel Ensayo SL", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2 };
     m.orders = { enabled: true, simulated: false, orders: [order] };
     const real = html(React.createElement(DomainOrdersCard));
@@ -45,7 +52,9 @@ describe("compra de dominios en el panel", () => {
     m.orders = { enabled: true, simulated: true, orders: [{ ...order, simulated: true }] };
     const fake = html(React.createElement(DomainOrdersCard));
     expect(fake).toContain("Simulado");
-    expect(fake).not.toContain("a mi web");
+    expect(fake).toMatch(/<button[^>]*disabled=""[^>]*>Conectar www.miempresa.es a mi web/);
+    expect(fake).toContain("En la prueba no se puede conectar");
+    expect(real).not.toMatch(/<button[^>]*disabled=""[^>]*>Conectar/);
     expect(real + fake).not.toContain("settingsDomains.");
   });
 });

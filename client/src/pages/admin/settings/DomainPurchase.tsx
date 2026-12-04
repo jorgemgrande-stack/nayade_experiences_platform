@@ -210,10 +210,11 @@ function OrderRow({ order }: { order: DomainOrderView }) {
         {order.status === "awaiting_payment" && order.simulated && <Button size="sm" disabled={busy} onClick={() => simulate.mutate({ id: order.id })}>{t("settingsDomains.buy.simulatePay")}</Button>}
         {OPEN.has(order.status) && <Button size="sm" variant="outline" disabled={busy} onClick={() => refresh.mutate({ id: order.id })}>{t("settingsDomains.buy.refresh")}</Button>}
         {order.status === "awaiting_payment" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel.mutate({ id: order.id })}>{t("settingsDomains.buy.cancel")}</Button>}
-        {/* Un registro simulado no existe: no se ofrece conectarlo */}
-        {order.status === "registered" && !order.simulated && !connect.isSuccess && <Button size="sm" disabled={busy} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
+        {/* Un registro simulado no existe: la opción se ve, pero no conecta nada */}
+        {order.status === "registered" && !connect.isSuccess && <Button size="sm" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
         {connect.isSuccess && <span className="text-sm text-success">{t("settingsDomains.buy.connected")}</span>}
       </div>
+      {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}
       {error && <p className="text-sm text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}
     </li>
   );
