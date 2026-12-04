@@ -152,8 +152,12 @@ describe.skipIf(!URL_)("Onboarding de Elephant Core (aplicación real, dos empre
   });
 
   it("Inicio: actividad reciente real, filtrada por licencia y por rol", async () => {
+    // La actividad excluye los registros de prueba (correo de dominio reservado: «Cliente Uno»); lo demás sí sale
+    expect((await ess.m("a", "crm.clients.create", { name: "Cliente Real", email: "cliente@ferreteria-vecina.es" }, admA)).status).toBe(200);
     const r = data(await ess.q("a", "coreHome.recentActivity", undefined, agA));
-    expect(r.items.map((i: { kind: string; detail: string }) => [i.kind, i.detail])).toContainEqual(["client", "Cliente Uno"]);
+    const seen = r.items.map((i: { kind: string; detail: string }) => [i.kind, i.detail]);
+    expect(seen).toContainEqual(["client", "Cliente Real"]);
+    expect(seen).not.toContainEqual(["client", "Cliente Uno"]);
     await ess.setCapability("a", "crm-contacts", null);
     try {
       const hidden = data(await ess.q("a", "coreHome.recentActivity", undefined, agA));
