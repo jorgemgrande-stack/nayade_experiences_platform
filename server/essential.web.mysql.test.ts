@@ -238,7 +238,7 @@ describe.skipIf(!URL_)("Essential — Web y CMS (aplicación real, dos empresas 
     expect(sm.text).toContain(`<loc>https://${custom}/</loc>`);
     // Autoservicio desde el panel: solo domains.*, solo la administración, y sin canal con el plano de control no está disponible
     const { appRouter } = await import("./routers");
-    expect(Object.keys((appRouter as any)._def.procedures).filter((p) => /domain/i.test(p)).sort()).toEqual(["domains.add", "domains.buy", "domains.cancelOrder", "domains.check", "domains.disconnect", "domains.orders", "domains.quote", "domains.refreshOrder", "domains.search", "domains.searchStatus", "domains.setPrimary", "domains.simulatePayment", "domains.status"]);
+    expect(Object.keys((appRouter as any)._def.procedures).filter((p) => /domain/i.test(p)).sort()).toEqual(["domains.add", "domains.buy", "domains.cancelOrder", "domains.check", "domains.disconnect", "domains.orders", "domains.payRenewal", "domains.quote", "domains.refreshOrder", "domains.refreshRenewal", "domains.search", "domains.searchStatus", "domains.setPrimary", "domains.simulatePayment", "domains.simulateRenewalPayment", "domains.status"]);
     expect(errCode(await ess.q("a", "domains.status", undefined, agA))).toBe("FORBIDDEN");
     expect((await ess.q("a", "domains.status")).status).toBe(401);
     expect(data(await ess.q("a", "domains.status", undefined, admA))).toMatchObject({ available: false });
@@ -252,6 +252,7 @@ describe.skipIf(!URL_)("Essential — Web y CMS (aplicación real, dos empresas 
     expect(errCode(await ess.q("a", "domains.orders", undefined, agA))).toBe("FORBIDDEN");
     expect(errCode(await ess.m("a", "domains.quote", { domain: "otra.es" }, agA))).toBe("FORBIDDEN");
     expect(errCode(await ess.m("a", "domains.simulatePayment", { id: 1 }, agA))).toBe("FORBIDDEN");
+    expect(errCode(await ess.m("a", "domains.payRenewal", { id: 1, expectedTotalCents: 1 }, agA))).toBe("FORBIDDEN");
     expect(data(await ess.q("a", "domains.orders", undefined, admA))).toMatchObject({ enabled: false, orders: [] });
     expect(errCode(await ess.m("a", "domains.quote", { domain: "otra.es" }, admA))).toBe("PRECONDITION_FAILED");
   });

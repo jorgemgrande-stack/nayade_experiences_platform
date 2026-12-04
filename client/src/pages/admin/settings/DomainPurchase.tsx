@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
-import { registrantProblems, registrantSchema, type DomainOrderStatus, type DomainOrderView, type DomainQuote, type Registrant } from "@shared/domainOrders";
+import { madridDateTime, registrantProblems, registrantSchema, type DomainOrderStatus, type DomainOrderView, type DomainQuote, type Registrant } from "@shared/domainOrders";
 
 const EMPTY = { holderType: "person", firstName: "", lastName: "", organizationName: "", legalForm: "", idNumber: "", contactIdNumber: "", email: "", phone: "+34 ", address: "", city: "", province: "", postalCode: "", country: "ES", spainLink: false };
 type Form = typeof EMPTY;
@@ -112,6 +112,7 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
             submit();
           }}
         >
+          <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.renewalTerms")}</p>
           {q.simulated && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning" role="note">{t("settingsDomains.buy.simulated")}</p>}
           <dl className="grid gap-1 rounded-md bg-muted/50 p-3 text-sm">
             <div className="flex justify-between gap-3"><dt>{t("settingsDomains.buy.firstYear")}</dt><dd>{money(q.firstYear.netCents)}</dd></div>
@@ -184,7 +185,41 @@ const TONE: Record<DomainOrderStatus, string> = {
 
 const OPEN: ReadonlySet<DomainOrderStatus> = new Set<DomainOrderStatus>(["awaiting_payment", "registering", "review"]);
 
-function OrderRow({ order }: { order: DomainOrderView }) {
+/** Caducidad del dominio registrado y, desde 30 días antes, el pago de su renovación. */
+function Renewal({ order, supportEmail }: { order: DomainOrderView; supportEmail: string | null }) {
+  const { t, locale } = useI18n();
+  const money = useMoney();
+  const utils = trpc.useUtils();
+  const done = { onSuccess: () => utils.domains.orders.invalidate() };
+  const pay = trpc.domains.payRenewal.useMutation({ onSuccess: async (r) => { await utils.domains.orders.invalidate(); goToPayment(r.paymentUrl); } });
+  const simulate = trpc.domains.simulateRenewalPayment.useMutation(done);
+  const date = (ms: number) => new Date(ms).toLocaleDateString(locale === "de" ? "de-DE" : "es-ES");
+  const r = order.due;
+  const language = locale === "de" ? "de" : "es";
+  const state = !r ? null : r.late ? "late" : r.contactSupport ? "closed" : r.status;
+  const subject = encodeURIComponent(t("settingsDomains.buy.supportSubject", { domain: order.domain }));
+  const error = pay.error ?? simulate.error;
+  if (order.status !== "registered" || !order.expiresAt) return null;
+  return (
+    <div className="space-y-2 border-t pt-2 text-sm">
+      <p className="text-muted-foreground">{t("settingsDomains.buy.expires", { date: date(order.expiresAt) })}</p>
+      {r?.status === "paid" && <span className="inline-block rounded-full bg-warning/10 px-2.5 py-0.5 text-xs font-medium text-warning">{t("settingsDomains.buy.pendingRenewal")}</span>}
+      {r && state && <p className={cn(state === "lapsed" || state === "closed" || state === "late" ? "text-danger" : "text-warning")}>{t(`settingsDomains.buy.renewalStatus.${state}`, { date: madridDateTime(r.deadline, language) })}</p>}
+      <div className="flex flex-wrap gap-2">
+        {r?.canPay && <Button size="sm" disabled={pay.isPending} onClick={() => pay.mutate({ id: order.id, expectedTotalCents: r.amount.totalCents })}>{t("settingsDomains.buy.payRenewal", { total: money(r.amount.totalCents) })}</Button>}
+        {r?.contactSupport && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={supportEmail ? `mailto:${supportEmail}?subject=${subject}` : "/admin/soporte"}>{t("settingsDomains.buy.contactSupport")}</a>
+          </Button>
+        )}
+        {r?.status === "awaiting_payment" && r.canPay && order.simulated && <Button size="sm" variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate({ id: order.id })}>{t("settingsDomains.buy.simulatePay")}</Button>}
+      </div>
+      {error && <p className="text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}
+    </div>
+  );
+}
+
+function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmail: string | null }) {
   const { t, locale } = useI18n();
   const money = useMoney();
   const utils = trpc.useUtils();
@@ -216,6 +251,7 @@ function OrderRow({ order }: { order: DomainOrderView }) {
       </div>
       {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}
       {error && <p className="text-sm text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}
+      <Renewal order={order} supportEmail={supportEmail} />
     </li>
   );
 }
@@ -227,7 +263,8 @@ export function DomainOrdersCard() {
     // Mientras haya algo en curso se vuelve a mirar (la vuelta del pago llega antes que la confirmación)
     refetchInterval: (q) => (q.state.data?.orders.some((o) => o.status === "registering" || (o.status === "awaiting_payment" && !!o.paymentUrl)) ? 15_000 : false),
   });
-  if (!orders.data?.enabled || !orders.data.orders.length) return null;
+  // Los dominios ya registrados se ven (y se renuevan) aunque las altas estén cerradas
+  if (!orders.data?.orders.length) return null;
   return (
     <Card>
       <CardHeader>
@@ -235,7 +272,7 @@ export function DomainOrdersCard() {
         <CardDescription>{t("settingsDomains.buy.ordersHelp")}</CardDescription>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-3">{orders.data.orders.map((o) => <OrderRow key={o.id} order={o} />)}</ul>
+        <ul className="space-y-3">{orders.data.orders.map((o) => <OrderRow key={o.id} order={o} supportEmail={orders.data.supportEmail ?? null} />)}</ul>
       </CardContent>
     </Card>
   );

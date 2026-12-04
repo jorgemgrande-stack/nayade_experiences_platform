@@ -18,6 +18,8 @@ vi.mock("@/lib/trpc", () => {
       cancelOrder: mutation(),
       simulatePayment: mutation(),
       add: mutation(),
+      payRenewal: mutation(),
+      simulateRenewalPayment: mutation(),
       orders: { useQuery: () => ({ data: m.orders }) },
     },
   },
@@ -33,8 +35,35 @@ describe("compra de dominios en el panel", () => {
   it("precio con IVA y renovación antes de pedir nada; aviso de modo simulado; sin textos sin traducir", () => {
     m.quote = { domain: "miempresa.es", tld: "es", currency: "EUR", firstYear: { netCents: 1900, vatCents: 399, totalCents: 2299 }, renewal: { netCents: 2100, vatCents: 441, totalCents: 2541 }, legalForms: [], simulated: true };
     const out = html(React.createElement(DomainBuy, { domain: "miempresa.es", onClose: () => undefined }));
-    for (const text of ["19,00 €", "3,99 €", "22,99 €", "25,41 €", "NIF / NIE del titular", "Modo de prueba", "Confirmar y pagar"]) expect(out, text).toContain(text);
+    for (const text of ["19,00 €", "3,99 €", "22,99 €", "25,41 €", "NIF / NIE del titular", "Modo de prueba", "Confirmar y pagar", "La renovación se tramita después de tu pago", "Si no pagas a tiempo, el dominio caducará"]) expect(out, text).toContain(text);
     expect(out).not.toContain("settingsDomains.");
+  });
+
+  it("desde 30 días antes: caducidad, plazo y botón de pagar la renovación; pagada, pendiente de renovación", () => {
+    const base = { id: 3, domain: "miempresa.es", status: "registered", simulated: false, holder: "Ana", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: Date.UTC(2027, 11, 4, 12) };
+    const due = { id: 1, contactSupport: false, late: false, status: "upcoming", expiresAt: base.expiresAt, deadline: Date.UTC(2027, 11, 1, 12), amount: { totalCents: 2299 }, paymentUrl: null, canPay: true };
+    m.orders = { enabled: true, simulated: false, orders: [{ ...base, due }] };
+    const out = html(React.createElement(DomainOrdersCard));
+    for (const text of ["Caduca el 4/12/2027", "1 de diciembre de 2027", "hora peninsular", "Pagar renovación 22,99 €"]) expect(out, text).toContain(text);
+    m.orders = { enabled: true, simulated: false, orders: [{ ...base, due: { ...due, status: "paid", canPay: false } }] };
+    const paid = html(React.createElement(DomainOrdersCard));
+    expect(paid).toContain("Pendiente de renovación");
+    expect(paid).not.toContain("Pagar renovación");
+  });
+
+  it("plazo cerrado: soporte en lugar del pago, sin prometer la renovación", () => {
+    const due = { id: 1, status: "awaiting_payment", expiresAt: Date.UTC(2027, 11, 4, 12), deadline: Date.UTC(2027, 11, 1, 22, 59, 59), amount: { totalCents: 2299 }, paymentUrl: null, canPay: false, contactSupport: true, late: false };
+    m.orders = { enabled: true, simulated: true, supportEmail: "soporte@example.test", orders: [{ id: 4, domain: "miempresa.es", status: "registered", simulated: true, holder: "Ana", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: due.expiresAt, due }] };
+    const out = html(React.createElement(DomainOrdersCard));
+    for (const text of ["Contactar con soporte", "mailto:soporte@example.test", "sin garantizarlo"]) expect(out, text).toContain(text);
+    expect(out).not.toContain("Pagar renovación");
+    expect(out).not.toContain("Simular pago");
+  });
+
+  it("con las altas apagadas, el dominio registrado se sigue viendo con su renovación", () => {
+    const due = { id: 1, status: "upcoming", expiresAt: Date.UTC(2027, 11, 4, 12), deadline: Date.UTC(2027, 11, 1, 22, 59, 59), amount: { totalCents: 2299 }, paymentUrl: null, canPay: true, contactSupport: false, late: false };
+    m.orders = { enabled: false, simulated: false, orders: [{ id: 5, domain: "miempresa.es", status: "registered", simulated: false, holder: "Ana", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: due.expiresAt, due }] };
+    expect(html(React.createElement(DomainOrdersCard))).toContain("Pagar renovación 22,99 €");
   });
 
   it("registro fallido después de pagar: el cliente ve que no se registró y que se le devolverá", () => {
@@ -45,7 +74,7 @@ describe("compra de dominios en el panel", () => {
   });
 
   it("pedido registrado: titular, estado y opción de conectar (desactivada si es simulado)", () => {
-    const order = { id: 1, domain: "miempresa.es", status: "registered", simulated: false, holder: "Hotel Ensayo SL", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2 };
+    const order = { id: 1, domain: "miempresa.es", status: "registered", simulated: false, holder: "Hotel Ensayo SL", holderEmail: "ana@example.test", amount: { totalCents: 2299 }, renewal: { totalCents: 2299 }, paymentUrl: null, createdAt: 1, registeredAt: 2, expiresAt: Date.UTC(2027, 11, 4, 12), due: null };
     m.orders = { enabled: true, simulated: false, orders: [order] };
     const real = html(React.createElement(DomainOrdersCard));
     for (const text of ["Registrado", "Hotel Ensayo SL", "Conectar www.miempresa.es a mi web"]) expect(real, text).toContain(text);

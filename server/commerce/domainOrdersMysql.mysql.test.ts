@@ -7,7 +7,7 @@ import path from "node:path";
 import mysql from "mysql2/promise";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, splitStatements } from "../../scripts/db/migrationLib";
-import { MysqlDomainOrderStore } from "./domainOrdersMysql";
+import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "./domainOrdersMysql";
 import type { NewDomainOrder } from "./domainOrders";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -28,7 +28,7 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     const ddl = fs.readFileSync(path.resolve(__dirname, "../../db/crm/0000_crm.sql"), "utf8").replace(/^--.*$/gm, "");
     for (const s of ddl.split(/;\s*(?:\r?\n|$)/).map((x) => x.trim()).filter(Boolean)) await pool.query(s);
     const all = loadMigrations(DIR).migrations;
-    expect(all.map((m) => m.id)).toContain("0054_domain_orders");
+    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(["0054_domain_orders", "0055_domain_renewals"]));
     for (const m of all) for (const s of splitStatements(m.up)) await pool.query(s);
   }, 120_000);
 
@@ -65,5 +65,16 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     expect(await store.list({ statuses: ["awaiting_payment"] })).toHaveLength(1);
     expect(await store.list({ updatedSince: 3500, statuses: ["refund_required"] })).toHaveLength(1);
     expect(await new MysqlDomainOrderStore(pool, "live").list()).toEqual([]);
+
+    // Renovaciones: un registro por vencimiento y cambio optimista; caducidad y autorrenovación en el pedido
+    const renewals = new MysqlDomainRenewalStore(pool, "test");
+    const cycle = { orderId: a.order.id, tenantId: "t1-uno", domain: "a.es", simulated: true, expiresAt: 5_000_000, netCents: 1900, createdAt: 10 };
+    const first = await renewals.open(cycle);
+    expect(await renewals.open(cycle)).toMatchObject({ id: first.id, status: "upcoming", version: 1 });
+    expect(await renewals.update(first.id, 1, { status: "paid", paidAt: 20 }, 20)).toMatchObject({ status: "paid", version: 2 });
+    expect(await renewals.update(first.id, 1, { status: "renewed" }, 30)).toBeNull();
+    expect(await renewals.list({ orderId: a.order.id })).toHaveLength(1);
+    const cur = (await store.get(a.order.id))!;
+    expect(await store.update(cur.id, cur.version, { expiresAt: 9_000_000, autorenewOffAt: 40, autorenewOffBy: "op" }, 40)).toMatchObject({ expiresAt: 9_000_000, autorenewOffBy: "op" });
   });
 });

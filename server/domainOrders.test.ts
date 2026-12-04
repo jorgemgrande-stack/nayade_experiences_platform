@@ -19,6 +19,7 @@ import {
   MemoryDomainOrderStore,
   parseSalePrices,
   PAYMENT_TTL_MS,
+  registrationPayment,
   UNREGISTERED_GRACE_MS,
   type DomainOrder,
   type DomainOrderDeps,
@@ -26,6 +27,7 @@ import {
 } from "./commerce/domainOrders";
 import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "./commerce/domainOrdersApi";
 import { billingPayments, simulatedPayments } from "./commerce/domainPayments";
+import { MemoryDomainRenewalStore } from "./commerce/domainRenewals";
 import { domainPurchaseFromEnv } from "./commerce/domainPurchaseConfig";
 import { simulatedRegistrar } from "./commerce/domainRegistrar";
 import { normalizePhone, registrantProblems, registrantSchema, withVat, type Registrant } from "../shared/domainOrders";
@@ -268,7 +270,7 @@ describe("registrador", () => {
     expect(of({ ...env, CP_DOMAIN_PURCHASE_MODE: "simulated", CP_DOMAIN_SALE_PRICES: "" }).reason).toBe("no_sale_prices");
     expect(of({ ...env, CP_DOMAIN_PURCHASE_MODE: "simulated" }, { store: null }).reason).toBe("migration_0054_missing");
     expect(of({ ...env, CP_DOMAIN_PURCHASE_MODE: "real" }).reason).toBe("stripe_not_live");
-    expect(of({ ...env, CP_DOMAIN_PURCHASE_MODE: "real" }, { stripeMode: "live" }).mode).toBe("real");
+    expect(of({ ...env, CP_DOMAIN_PURCHASE_MODE: "real", CP_DOMAIN_AUTORENEW_CHECKED: "1" }, { stripeMode: "live", renewals: new MemoryDomainRenewalStore() }).mode).toBe("real");
   });
 
   it("la orden de compra solo está en su fichero y solo se construye en modo real", () => {
@@ -280,7 +282,7 @@ describe("registrador", () => {
 });
 
 describe("cobro real (con el circuito de cargos de mentira)", () => {
-  const order = { id: 7, tenantId: "t1-uno", orderKey: "clave-0001", domain: "a.es", netCents: 1900, requestedBy: "user:1", paymentRef: "charge:3" } as DomainOrder;
+  const order = { ...registrationPayment({ id: 7, tenantId: "t1-uno", orderKey: "clave-0001", domain: "a.es", netCents: 1900, requestedBy: "user:1" } as DomainOrder), paymentRef: "charge:3" };
   const company = { name: "Hotel", legalName: "Hotel SL", taxId: "B12345674", address: "Calle 1", postalCode: "28001", city: "Madrid", country: "ES" };
   const make = (o: Partial<Parameters<typeof billingPayments>[0]> = {}) => {
     const seen: unknown[] = [];

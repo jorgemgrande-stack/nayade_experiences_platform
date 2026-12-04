@@ -8,14 +8,14 @@ import { DOMAIN_VAT_BP } from "../../shared/domainOrders";
 import type { ChargeService } from "../invoicing/charges";
 import type { ChargePaymentService } from "../invoicing/chargePayments";
 import { customerOf, type CompanyFiscal } from "../invoicing/rules";
-import { DomainOrderError, type DomainOrder, type OrderPayments } from "./domainOrders";
+import { DomainOrderError, type OrderPayments } from "./domainOrders";
 
 export const SIMULATED_PAID = "sim:paid:";
 
 export function simulatedPayments(): OrderPayments {
   return {
     precheck: async () => undefined,
-    start: async (o) => ({ ref: `sim:${o.id}`, url: null }),
+    start: async (r) => ({ ref: `sim:${r.id}`, url: null }),
     state: async (o) => (o.paymentRef?.startsWith(SIMULATED_PAID) ? "paid" : "pending"),
   };
 }
@@ -57,25 +57,25 @@ export function billingPayments(d: BillingPaymentsDeps): OrderPayments {
 
   return {
     precheck: async (tenantId) => void (await companyId(tenantId)),
-    async start(o: DomainOrder, returnUrl) {
-      const back = await checkReturn(o.tenantId, returnUrl);
-      const actor = `domains:${o.requestedBy}`.slice(0, 120);
+    async start(r, returnUrl) {
+      const back = await checkReturn(r.tenantId, returnUrl);
+      const actor = `domains:${r.requestedBy}`.slice(0, 120);
       const { charge } = await d.charges.create(
         {
-          idempotencyKey: `domain:${o.tenantId}:${o.orderKey}`.slice(0, 120),
-          companyId: await companyId(o.tenantId),
+          idempotencyKey: `domain:${r.tenantId}:${r.key}`.slice(0, 120),
+          companyId: await companyId(r.tenantId),
           kind: "extraordinary",
-          concept: `Registro del dominio ${o.domain} (1 año)`,
-          amountCents: o.netCents,
+          concept: r.concept,
+          amountCents: r.netCents,
           taxRateBp: DOMAIN_VAT_BP,
           dueDate: new Date((d.now ?? Date.now)()).toISOString().slice(0, 10),
           method: "payment_link",
-          billingRef: `domain:${o.id}`,
+          billingRef: r.billingRef,
         },
         actor,
       );
       await d.charges.approve(charge.id, actor);
-      const link = await d.links.paymentLink(charge.id, actor, { successUrl: back, cancelUrl: back, notice: `Registro de ${o.domain} durante 1 año. Importe con IVA incluido. La renovación no se cobra automáticamente.` });
+      const link = await d.links.paymentLink(charge.id, actor, { successUrl: back, cancelUrl: back, notice: r.notice });
       return { ref: `charge:${charge.id}`, url: link.url };
     },
     async state(o) {
