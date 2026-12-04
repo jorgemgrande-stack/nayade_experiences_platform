@@ -10,6 +10,7 @@ import { publicBaseUrl } from "../_core/productIdentity";
 import { brandSetting, companyName, formatLegalAddress } from "../tenantBrand";
 import { invoicePreviewPath } from "../_core/signedLinks";
 import { createLead, createBookingFromReservation, createReavExpedient, attachReavDocument, upsertClientFromReservation, postConfirmOperation, getGHLCredentials } from "../db";
+import { homeQueueFilterIds, homeQueueInput } from "../coreHomeQueuesDb";
 import { confirmReservationAndNotify } from "../reservationEmails";
 import { calcularREAVSimple, validarConfiguracionREAV } from "../reav";
 import { TRPCError } from "@trpc/server";
@@ -1149,12 +1150,15 @@ export const crmRouter = router({
           tagId: z.number().int().positive().optional(),
           /** Solo solicitudes de producto o de plaza desde la web (server/productRequests.ts) */
           webRequestsOnly: z.boolean().optional(),
+          /** Filtro abierto desde una cifra del Inicio: misma definición que la cifra (server/coreHomeQueuesDb.ts) */
+          homeQueue: homeQueueInput.optional(),
           limit: z.number().default(50),
           offset: z.number().default(0),
         })
       )
       .query(async ({ input }) => {
         const conditions = [];
+        if (input.homeQueue) conditions.push(inArray(leads.id, await homeQueueFilterIds(input.homeQueue)));
         if (input.webRequestsOnly) {
           const { WEB_REQUEST_SOURCES } = await import("../../shared/leadWebRequest");
           conditions.push(inArray(leads.source, [...WEB_REQUEST_SOURCES]));
@@ -1956,12 +1960,14 @@ export const crmRouter = router({
           search: z.string().optional(),
           from: z.string().optional(),
           to: z.string().optional(),
+          homeQueue: homeQueueInput.optional(),
           limit: z.number().default(50),
           offset: z.number().default(0),
         })
       )
       .query(async ({ input }) => {
         const conditions = [];
+        if (input.homeQueue) conditions.push(inArray(quotes.id, await homeQueueFilterIds(input.homeQueue)));
         if (input.status) conditions.push(eq(quotes.status, input.status));
          if (input.from) conditions.push(gte(quotes.createdAt, new Date(input.from)));
         if (input.to) conditions.push(lte(quotes.createdAt, new Date(input.to)));
@@ -4801,6 +4807,7 @@ export const crmRouter = router({
           search: z.string().optional(),
           from: z.string().optional(),
           to: z.string().optional(),
+          homeQueue: homeQueueInput.optional(),
           limit: z.number().default(50),
           offset: z.number().default(0),
         })
@@ -4808,7 +4815,9 @@ export const crmRouter = router({
       .query(async ({ input }) => {
         const conditions = [];
 
-        if (input.status) {
+        if (input.homeQueue) {
+          conditions.push(inArray(reservations.id, await homeQueueFilterIds(input.homeQueue)));
+        } else if (input.status) {
           conditions.push(eq(reservations.status, input.status as "draft" | "pending_payment" | "paid" | "failed" | "cancelled"));
         } else {
           // Regla de negocio: solo mostrar reservas reales.
@@ -6257,11 +6266,13 @@ export const crmRouter = router({
         search: z.string().optional(),
         dateFrom: z.string().optional(), // ISO date string YYYY-MM-DD
         dateTo: z.string().optional(),   // ISO date string YYYY-MM-DD
+        homeQueue: homeQueueInput.optional(),
         limit: z.number().default(50),
         offset: z.number().default(0),
       }))
       .query(async ({ input }) => {
         const conditions: SQL[] = [];
+        if (input.homeQueue) conditions.push(inArray(invoices.id, await homeQueueFilterIds(input.homeQueue)));
         if (input.status) conditions.push(eq(invoices.status, input.status));
         if (input.invoiceType) conditions.push(eq(invoices.invoiceType, input.invoiceType));
         if (input.paymentMethod) conditions.push(eq(invoices.paymentMethod, input.paymentMethod));

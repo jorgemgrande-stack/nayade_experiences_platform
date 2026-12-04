@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
+import { useHomeQueue } from "@/components/admin/crm/HomeQueueBanner";
 import { useVocabulary } from "@/lib/vocabulary";
 import { errorToastMessage } from "@/lib/errorMessage";
 import { Button } from "@/components/ui/button";
@@ -53,12 +54,14 @@ export function useQuotesController({ filterStatus, search, tab }: { filterStatu
   const [showDirectQuoteModal, setShowDirectQuoteModal] = useState(false);
   const [quotesPage, setQuotesPage] = useState(0);
   useEffect(() => { setQuotesPage(0); }, [filterStatus, search]);
+  const homeQueue = useHomeQueue("quotes");
   const quotesFilter = useMemo(() => ({
+    homeQueue,
     status: filterStatus !== "all" && tab === "quotes" ? (filterStatus as QuoteStatus) : undefined,
     search: search || undefined,
     limit: PAGE_SIZE,
     offset: quotesPage * PAGE_SIZE,
-  }), [filterStatus, search, tab, quotesPage]);
+  }), [filterStatus, search, tab, quotesPage, homeQueue?.key, homeQueue?.days]);
   const { data: quotesData, isLoading: quotesLoading, error: quotesError, refetch: refetchQuotesList } = trpc.crm.quotes.list.useQuery(quotesFilter, { enabled: tab === "quotes" });
   const bulkDeleteQuotes = trpc.crm.quotes.bulkDelete.useMutation({
     onSuccess: (r) => { toast.success(t("crmDashboard.presupuestoSEliminados", { deleted: r.deleted })); setSelectedQuotes(new Set()); utils.crm.quotes.list.invalidate(); utils.crm.quotes.counters.invalidate(); },
