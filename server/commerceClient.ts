@@ -153,7 +153,7 @@ export interface CommerceClient {
   domainOrderAction?(tenantId: string, id: number, action: "refresh" | "cancel" | "simulate-payment"): Promise<unknown>;
   domainRenewalAction?(tenantId: string, orderId: number, action: "pay" | "refresh" | "simulate-payment", body: Record<string, unknown>): Promise<unknown>;
   addDomain?(tenantId: string, input: { domain: string; requestedBy: string }): Promise<unknown>;
-  domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect", input: { requestedBy: string }): Promise<unknown>;
+  domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect" | "replace-dns", input: { requestedBy: string }): Promise<unknown>;
 }
 
 const DEFAULT_ERROR = "No se pudo completar la operación";

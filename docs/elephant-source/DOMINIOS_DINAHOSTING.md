@@ -140,3 +140,15 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 1. Precio de venta por extensión (`CP_DOMAIN_SALE_PRICES`).
 2. Qué planes pueden comprar (hoy: las empresas de `CP_DOMAIN_PURCHASE_TENANTS`).
 3. Devoluciones automáticas o a mano, y renovaciones.
+
+## «Conectar a mi web» con DNS automático
+
+Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting).
+
+- **Alcance:** solo subdominios (`www`) de un dominio que **esa empresa** registró aquí (pedido real `registered`). La cuenta del registrador es común: nada se decide por estar el dominio en ella.
+- Crea el TXT de titularidad (`_elephant-verify.www`), el CNAME de Railway y su TXT de verificación. No toca MX, SPF ni la raíz.
+- Si `www` ya apunta a otra web, no se sustituye: la empresa debe confirmarlo (se borran solo A, AAAA o CNAME de ese nombre).
+- El dominio **solo figura conectado cuando la comprobación HTTPS responde** (sin cambios respecto al flujo manual).
+- Un registro pedido no se vuelve a pedir en una hora. Si falla, se muestran los datos para ponerlo a mano.
+
+Sin confirmar hasta la primera conexión real: que `Domain_Zone_AddTypeCname` admita un destino externo (la documentación menciona un registro A previo «en este dominio»), la forma exacta del nombre relativo y el borrado de registros preexistentes. Desconectar el dominio no borra los registros.

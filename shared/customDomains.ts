@@ -42,6 +42,8 @@ export interface CustomDomainView {
   https: { ok: boolean; detail: string; checkedAt: string } | null;
   /** Qué falta o qué pasa, en una frase para la empresa. */
   message: string;
+  /** DNS gestionado por Big Elephant: los registros se crean solos. `conflict`: ya hay otra web en ese nombre. */
+  managedDns?: { state: "auto" | "conflict" | "manual"; current: string[] } | null;
   createdAt: string;
   activatedAt: string | null;
   lastCheckedAt: string | null;
