@@ -177,7 +177,8 @@ export async function getPublicExperiences(params: {
   if (!db) return [];
   return db.select().from(experiences)
     .where(params.includeSoldOut ? eq(experiences.isPublished, true) : and(eq(experiences.isActive, true), eq(experiences.isPublished, true)))
-    .orderBy(experiences.sortOrder)
+    // Desempate estable: con el mismo orden, el catálogo (y su paginación) no puede cambiar de una consulta a otra
+    .orderBy(experiences.sortOrder, experiences.id)
     .limit(params.limit ?? 12)
     .offset(params.offset ?? 0);
 }
@@ -197,7 +198,7 @@ export async function getPublicCategories() {
   if (!db) return [];
   return db.select().from(categories)
     .where(eq(categories.isActive, true))
-    .orderBy(categories.sortOrder);
+    .orderBy(categories.sortOrder, categories.id);
 }
 
 export async function getPublicLocations() {

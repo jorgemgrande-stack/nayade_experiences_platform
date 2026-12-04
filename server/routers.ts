@@ -454,7 +454,10 @@ export const appRouter = router({
         // Productos con convocatorias pero ninguna visible: la tarjeta avisa «Fecha pendiente de confirmación»
         const { datePendingProducts } = await import("./editionsDb");
         const pending = await datePendingProducts(out.map((p) => p.id));
-        return (pending.size ? out.map((p) => (pending.has(p.id) ? { ...p, datePending: true } : p)) : out) as typeof rows;
+        // Próxima convocatoria de cada producto para la tarjeta; si no se puede leer, la tarjeta sale sin ella
+        const { shopNextEditions } = await import("./shopCardEditions");
+        const next = await shopNextEditions(out.map((p) => p.id), input.locale).catch(() => new Map());
+        return out.map((p) => ({ ...p, ...(pending.has(p.id) ? { datePending: true } : {}), ...(next.has(p.id) ? { nextEdition: next.get(p.id) } : {}) })) as typeof rows;
       }),
 
     getExperienceBySlug: publicProcedure
