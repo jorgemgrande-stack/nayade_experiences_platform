@@ -22,7 +22,7 @@ export function TestSaleBadge({ locale, className }: { locale: string; className
 
 export function TestSaleNotice({ locale, className }: { locale: string; className?: string }) {
   return (
-    <p role="note" data-testid="aviso-venta-prueba" className={cn("rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950", className)}>
+    <p role="note" data-testid="aviso-venta-prueba" className={cn("rounded-lg border border-[#d7b97e] bg-[#fff5dd] px-3 py-2 text-sm text-[#4c3217]", className)}>
       {TEST_SALE_TEXT[testSaleLang(locale)].notice}
     </p>
   );

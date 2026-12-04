@@ -82,7 +82,7 @@ export default function ProductDetail() {
   const [date, setDate] = useState("");
   const [editionId, setEditionId] = useState<number | undefined>(undefined);
   const isTestSale = useTestSale();
-  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(() => new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("solicitar") === "1");
   const [pickedSupps, setPickedSupps] = useState<string[]>([]);
 
   const { data: product, isLoading } = trpc.public.getExperienceBySlug.useQuery({ slug: slug ?? "", ...localeArg }, { enabled: !!slug, retry: false });
@@ -160,10 +160,12 @@ export default function ProductDetail() {
   const requirements = str(product.requirements);
 
   // Publicado pero no a la venta: se enseña como agotado y no se puede añadir (el pago también lo rechaza)
-  const soldOut = buyable && !isPurchasable(product);
+  const soldOut = !onRequest && !isPurchasable(product);
   // Comprable pero la empresa aún no puede cobrar online (sin pasarela): estado honesto «Pronto disponible online»
   const soonOnline = buyable && !soldOut && purchaseState(product, variants, storefront?.payments) === "coming_soon_online";
-  const datePending = !!(product as { datePending?: boolean } | undefined)?.datePending;
+  const datePending = !!product.datePending;
+  const testSale = isTestSale(product.id);
+  const canRequest = onRequest || (!soldOut && (!hasPrice || soonOnline || datePending || testSale));
   // Misma regla que el servidor (prepareEditionLine): una oferta permanente (`serviceDateMode = 'none'`, p. ej. un bono de
   // sesiones recurrentes con calendario informativo) nunca exige ni acepta convocatoria, aunque tenga fechas abiertas
   const needsEdition = buyable && requiresEditionChoice(product, { hasEditions: editions.length > 0, datePending });
@@ -248,6 +250,7 @@ export default function ProductDetail() {
               )}
               <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground break-words" lang={contentLang}>{product.title}</h1>
               {str(product.shortDescription) && str(product.description) && <p className="text-muted-foreground" lang={contentLang}>{product.shortDescription}</p>}
+              {description && <a href="#descripcion-producto" className="inline-block text-sm font-medium text-foreground underline decoration-primary underline-offset-4">{t.shopReadDescription}</a>}
 
               {hasPrice ? (
                 <div>
@@ -316,7 +319,7 @@ export default function ProductDetail() {
                 </div>
               )}
 
-              {isTestSale(product.id) && <TestSaleNotice locale={site.locale} />}
+              {testSale && <TestSaleNotice locale={site.locale} />}
 
               {datePending && (
                 <p className="inline-flex rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-semibold text-foreground" data-testid="fecha-pendiente">{t.datePending}</p>
@@ -370,7 +373,7 @@ export default function ProductDetail() {
                       <span className="text-lg" data-testid="total">{formatEuros(total)}</span>
                     </div>
                   )}
-                  {datePending ? (
+                  {datePending && !soldOut ? (
                     <Button variant="outline" onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
                       {t.requestInfo}
                     </Button>
@@ -392,23 +395,24 @@ export default function ProductDetail() {
                       <ShoppingCart className="mr-2 w-4 h-4" /> {needsEdition ? t.buySeat : t.addToCart}
                     </Button>
                   )}
-                  {isTestSale(product.id) && !datePending && !soldOut && !soonOnline && (
+                  {testSale && !datePending && !soldOut && !soonOnline && (
                     <Button variant="outline" onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
                       {str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
                     </Button>
                   )}
                 </>
-              ) : onRequest ? (
+              ) : canRequest ? (
                 <>
                   <RecurringSessionDates productId={product.id} variantId={variant?.id ?? null} locale={site.locale} />
                   <Button onClick={() => setRequestOpen(true)} className="w-full h-12 text-base font-semibold" data-testid="solicitar-informacion">
-                    {str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
+                    {onRequest && str(p.requestCtaLabel) ? requestCtaLabel(p) : t.requestInfo}
                   </Button>
                 </>
               ) : (
-                <Button asChild variant="outline" className="w-full h-12">
-                  <Link href={`/presupuesto?exp=${encodeURIComponent(product.slug)}`}>{t.requestQuote}</Link>
-                </Button>
+                <div>
+                  <Button disabled className="w-full h-12 text-base font-semibold" data-testid="agotado">{t.soldOut}</Button>
+                  <p className="mt-2 text-sm text-muted-foreground">{t.soldOutHelp}</p>
+                </div>
               )}
 
               {(phone || email) && (
@@ -431,7 +435,7 @@ export default function ProductDetail() {
         {(description || includes.length > 0 || excludes.length > 0 || requirements) && (
           <div className="mt-10 max-w-3xl space-y-8" lang={contentLang}>
             {description && (
-              <section>
+              <section id="descripcion-producto" className="scroll-mt-32">
                 <h2 className="text-xl font-heading font-semibold text-foreground mb-3" lang={site.locale}>{t.description}</h2>
                 <div className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{description}</div>
               </section>
@@ -462,7 +466,7 @@ export default function ProductDetail() {
         )}
       </div>
 
-      {(onRequest || soonOnline) && <ProductRequestDialog target={{ productId: product.id, productTitle: product.title, variantId: variant?.id, variantName: variant?.name, requestDates: requestDatesOf(product), minPeople: Math.max(variant?.minQty ?? 1, product.minPersons ?? 1), maxPeople: [variant?.maxQty, product.maxPersons].filter((n): n is number => typeof n === "number" && n > 0).sort((a, b) => a - b)[0], supplements: supplements.filter((o) => !o.forVariantIds?.length || (variant != null && o.forVariantIds.includes(variant.id))) }} open={requestOpen} onOpenChange={setRequestOpen} />}
+      {canRequest && <ProductRequestDialog target={{ productId: product.id, productTitle: product.title, variantId: variant?.id, variantName: variant?.name, requestDates: requestDatesOf(product), minPeople: Math.max(variant?.minQty ?? 1, product.minPersons ?? 1), maxPeople: [variant?.maxQty, product.maxPersons].filter((n): n is number => typeof n === "number" && n > 0).sort((a, b) => a - b)[0], supplements: supplements.filter((o) => !o.forVariantIds?.length || (variant != null && o.forVariantIds.includes(variant.id))) }} open={requestOpen} onOpenChange={setRequestOpen} />}
 
       {/* Opiniones reales del producto (sin cifras fijas) */}
       <section className="py-12 bg-muted border-t border-border">
