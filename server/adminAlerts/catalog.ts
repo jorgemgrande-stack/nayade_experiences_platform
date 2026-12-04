@@ -37,6 +37,8 @@ export interface AlertFacts {
   escalated?: string | null;
   /** Direcciones que ya reciben otro aviso del mismo hecho (no se repite). */
   skipRecipients?: string[];
+  /** Prueba de entrega: asunto «[PRUEBA]», sin agrupar ni escalar. */
+  test?: boolean;
 }
 
 export interface AdminAlertSpec {

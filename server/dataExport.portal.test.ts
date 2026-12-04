@@ -113,6 +113,9 @@ describe("avisos «Exportación disponible» y «Exportación fallida»", () => 
     expect(broken.store.rows[0].status).toBe("ready");
   });
 
+  // Pie corporativo: la web y las dos redes de Big Elephant, nada más
+  const isCorporate = (u: string) => u.startsWith("https://www.bigelephant.es") || u === "https://www.instagram.com/bigelephantnet/" || u.startsWith("https://www.facebook.com/profile.php?id=61595651785681&");
+
   it("plantillas: sin el enlace de descarga, solo https, valores escapados y botón al panel", () => {
     const ready = exportReadyContent("Acme <b>", { name: "<script>x</script>", tables: 3, rows: 12000, files: 2, warning: null, expiresAt: NOW, panelUrl: PANEL });
     const failed = exportFailedContent("Acme", { name: null, reason: "La exportación supera el tamaño máximo.", panelUrl: PANEL });
@@ -120,7 +123,7 @@ describe("avisos «Exportación disponible» y «Exportación fallida»", () => 
       expect(m.html).not.toMatch(/\/api\/files\/|sig=|exp=/);
       expect(m.text).not.toMatch(/\/api\/files\/|sig=/);
       // El único enlace de acción es la pantalla del panel; el resto, el pie corporativo (ayuda y legales)
-      for (const h of m.html.matchAll(/href="([^"]+)"/g)) if (!h[1].startsWith("https://www.bigelephant.es")) expect(h[1]).toBe(PANEL);
+      for (const h of m.html.matchAll(/href="([^"]+)"/g)) if (!isCorporate(h[1])) expect(h[1]).toBe(PANEL);
       expect(m.html).toMatch(/<html lang="es">/);
       expect(m.text).toMatch(/No es publicidad/);
       expect(m.html).not.toContain("Elephant Source");
@@ -131,7 +134,7 @@ describe("avisos «Exportación disponible» y «Exportación fallida»", () => 
     expect(ready.text).toMatch(/no incluye el enlace de descarga/);
     expect(failed.subject).toMatch(/No se ha podido generar/);
     // Sin URL del panel o con una no https: sin botón ni enlaces de acción (solo el pie corporativo)
-    const actionLinks = (html: string) => Array.from(html.matchAll(/href="([^"]+)"/g), (m) => m[1]).filter((u) => !u.startsWith("https://www.bigelephant.es"));
+    const actionLinks = (html: string) => Array.from(html.matchAll(/href="([^"]+)"/g), (m) => m[1]).filter((u) => !isCorporate(u));
     expect(actionLinks(exportFailedContent("Acme", { name: null, reason: "x", panelUrl: null }).html)).toEqual([]);
     expect(actionLinks(exportFailedContent("Acme", { name: null, reason: "x", panelUrl: "http://acme.example/x" }).html)).toEqual([]);
   });
