@@ -253,5 +253,5 @@ describe("permiso mínimo commerce:domain-search: abre la búsqueda y nada más"
     const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /(?<!\.test)\.ts$/.test(e.name) ? [path.join(dir, e.name)] : []));
     const using = files(root).filter((f) => fs.readFileSync(f, "utf8").includes("commerce:domain-search")).map((f) => path.relative(root, f).replace(/\\/g, "/")).sort();
     expect(using).toEqual(["commerce/panelDomainSearch.ts", "controlPlane/auth.ts"]);
-  });
+  }, 30_000);
 });

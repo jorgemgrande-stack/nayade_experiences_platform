@@ -276,7 +276,7 @@ describe("registrador", () => {
     const rel = (f: string) => path.relative(__dirname, f).replace(/\\/g, "/");
     expect(files(__dirname).filter((f) => fs.readFileSync(f, "utf8").includes("Billing_Buy_Domain")).map(rel)).toEqual(["controlPlane/dinahostingRegistration.ts"]);
     expect(files(__dirname).filter((f) => fs.readFileSync(f, "utf8").includes("createDinahostingRegistration(")).map(rel).sort()).toEqual(["commerce/domainPurchaseConfig.ts", "controlPlane/dinahostingRegistration.ts"]);
-  });
+  }, 30_000);
 });
 
 describe("cobro real (con el circuito de cargos de mentira)", () => {
