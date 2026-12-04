@@ -34,6 +34,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { type CustomDomainView, type DomainRecordView, type DomainStage } from "@shared/customDomains";
 import DomainSearch from "./DomainSearch";
+import { DomainOrdersCard } from "./DomainPurchase";
 
 const STEPS = ["domain", "ownership", "dns", "certificate", "active"] as const;
 
@@ -320,6 +321,7 @@ export default function CustomDomains() {
 
         {/* Fuera del estado de dominios conectados: la búsqueda tiene su propio permiso y se ve aunque ese falle */}
         <DomainSearch />
+        <DomainOrdersCard />
 
         {overview && (
           <>

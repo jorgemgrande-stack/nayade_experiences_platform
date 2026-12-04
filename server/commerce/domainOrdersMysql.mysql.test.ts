@@ -1,0 +1,69 @@
+/**
+ * Pedidos de dominio contra MySQL real (opt-in, REGISTRY_TEST_DATABASE_URL): migraciones del CRM completas, unicidad
+ * de dominio retenido y de clave de pedido, y cambio optimista.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import mysql from "mysql2/promise";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadMigrations, splitStatements } from "../../scripts/db/migrationLib";
+import { MysqlDomainOrderStore } from "./domainOrdersMysql";
+import type { NewDomainOrder } from "./domainOrders";
+
+const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
+const DB = "es_domain_orders_test";
+const DIR = path.resolve(__dirname, "../../db/crm/migrations");
+
+describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
+  let admin: mysql.Pool;
+  let pool: mysql.Pool;
+
+  beforeAll(async () => {
+    admin = mysql.createPool({ uri: URL_!, connectionLimit: 2 });
+    await admin.query(`DROP DATABASE IF EXISTS ${DB}`);
+    await admin.query(`CREATE DATABASE ${DB} CHARACTER SET utf8mb4`);
+    const u = new URL(URL_!);
+    u.pathname = `/${DB}`;
+    pool = mysql.createPool({ uri: u.toString(), connectionLimit: 4 });
+    const ddl = fs.readFileSync(path.resolve(__dirname, "../../db/crm/0000_crm.sql"), "utf8").replace(/^--.*$/gm, "");
+    for (const s of ddl.split(/;\s*(?:\r?\n|$)/).map((x) => x.trim()).filter(Boolean)) await pool.query(s);
+    const all = loadMigrations(DIR).migrations;
+    expect(all.map((m) => m.id)).toContain("0054_domain_orders");
+    for (const m of all) for (const s of splitStatements(m.up)) await pool.query(s);
+  }, 120_000);
+
+  afterAll(async () => {
+    await pool?.end();
+    await admin?.query(`DROP DATABASE IF EXISTS ${DB}`);
+    await admin?.end();
+  });
+
+  const order = (over: Partial<NewDomainOrder> = {}): NewDomainOrder => ({
+    tenantId: "t1-uno", orderKey: "clave-0001", domain: "a.es", tld: "es", simulated: true, netCents: 1900, renewalNetCents: 1900, providerCostCents: 975, requestedBy: "user:1", createdAt: 1000,
+    registrant: { holderType: "person", firstName: "Ana", lastName: "Prueba", email: "ana@example.test", phone: "+34.600000000", address: "Calle 1", city: "Madrid", province: "Madrid", postalCode: "28001", country: "ES" },
+    ...over,
+  });
+
+  it("una sola compra viva por dominio y por clave; al terminar sin registrar se libera; cambio optimista", async () => {
+    const store = new MysqlDomainOrderStore(pool, "test");
+    const a = await store.insert(order());
+    expect(a.created).toBe(true);
+    expect(a.order).toMatchObject({ status: "awaiting_payment", version: 1, registrant: { firstName: "Ana" } });
+    expect(await store.insert(order())).toMatchObject({ created: false, order: { id: a.order.id } });
+    await expect(store.insert(order({ tenantId: "t2-dos", orderKey: "clave-0002" }))).rejects.toMatchObject({ code: "domain_taken" });
+
+    const paid = await store.update(a.order.id, 1, { paymentRef: "sim:paid:1" }, 2000);
+    expect(paid).toMatchObject({ version: 2, paymentRef: "sim:paid:1" });
+    expect(await store.update(a.order.id, 1, { status: "registering" }, 3000)).toBeNull();
+    // Pasar a «registrando» sigue reteniendo el dominio
+    await store.update(a.order.id, 2, { status: "registering", attemptedAt: 3000 }, 3000);
+    await expect(store.insert(order({ tenantId: "t2-dos", orderKey: "clave-0002" }))).rejects.toMatchObject({ code: "domain_taken" });
+    await store.update(a.order.id, 3, { status: "refund_required", detail: "registrar_rejected" }, 4000);
+    expect((await store.insert(order({ tenantId: "t2-dos", orderKey: "clave-0002" }))).created).toBe(true);
+
+    expect(await store.list({ tenantId: "t1-uno" })).toHaveLength(1);
+    expect(await store.list({ statuses: ["awaiting_payment"] })).toHaveLength(1);
+    expect(await store.list({ updatedSince: 3500, statuses: ["refund_required"] })).toHaveLength(1);
+    expect(await new MysqlDomainOrderStore(pool, "live").list()).toEqual([]);
+  });
+});

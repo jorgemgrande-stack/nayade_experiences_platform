@@ -1,6 +1,6 @@
 /**
- * Buscar un dominio nuevo: solo si está libre (domains.search). Sin tarifas y sin compra. Si no hay registrador
- * configurado, la tarjeta no aparece.
+ * Buscar un dominio nuevo (domains.search) y, si la compra está abierta para la empresa, comprar uno libre. Si no hay
+ * registrador configurado, la tarjeta no aparece.
  */
 import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
@@ -12,12 +12,16 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
+import { DomainBuy } from "./DomainPurchase";
 
 export default function DomainSearch() {
   const { t, locale } = useI18n();
   const status = trpc.domains.searchStatus.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const search = trpc.domains.search.useMutation();
   const [term, setTerm] = useState("");
+  const orders = trpc.domains.orders.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const canBuy = orders.data?.enabled === true;
+  const [buying, setBuying] = useState<string | null>(null);
   if (!status.data?.enabled) return null;
 
   return (
@@ -26,13 +30,14 @@ export default function DomainSearch() {
         <CardTitle className="flex items-center gap-2 text-base">
           <Search className="h-4 w-4" /> {t("settingsDomains.search.title")}
         </CardTitle>
-        <CardDescription>{t("settingsDomains.search.help")}</CardDescription>
+        <CardDescription>{t(canBuy ? "settingsDomains.search.helpBuy" : "settingsDomains.search.help")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <form
           className="flex flex-col gap-2 sm:flex-row"
           onSubmit={(e) => {
             e.preventDefault();
+            setBuying(null);
             if (term.trim()) search.mutate({ term: term.trim() });
           }}
         >
@@ -58,10 +63,16 @@ export default function DomainSearch() {
                 >
                   {t(item.status === "available" ? "settingsDomains.search.available" : item.status === "error" ? "settingsDomains.search.failed" : "settingsDomains.search.unavailable")}
                 </span>
+                {canBuy && item.status === "available" && (
+                  <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setBuying(item.domain)}>
+                    {t("settingsDomains.buy.start")}
+                  </Button>
+                )}
               </div>
             ))}
           </div>
         )}
+        {buying && <DomainBuy key={buying} domain={buying} onClose={() => setBuying(null)} />}
       </CardContent>
     </Card>
   );
