@@ -72,6 +72,8 @@ async function build(enabled: boolean): Promise<Env> {
   const crmStore = new MemoryCrmStore();
   const crm = new CrmService({ store: crmStore });
   const company = await crm.createCompany({ name: "Hotel Ejemplo", legalName: "Hotel Ejemplo, S.L.", taxId: "B12345674", country: "ES", billingEmail: "facturas@hotel.example" }, "t");
+  // Sin contacto activo con correo no se abre el pago de un plan Core
+  await crm.createContact(company.id, { name: "Contacto Prueba", email: "contacto@hotel.example" }, "t");
   const webStore = new MemoryWebStore();
   const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => clock });
   await seedElephantSource(web, webStore);
