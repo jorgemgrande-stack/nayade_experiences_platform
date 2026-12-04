@@ -19,7 +19,7 @@ function answer(s: string): unknown[] {
 // El select de drizzle acaba en un `then` sobre la consulta preparada; se simula con un objeto encadenable
 function chain(): any {
   const q: any = {};
-  for (const m of ["select", "from", "where", "orderBy", "limit", "leftJoin"]) q[m] = () => q;
+  for (const m of ["select", "from", "where", "orderBy", "limit", "leftJoin", "innerJoin"]) q[m] = () => q;
   q.then = (res: (v: unknown[]) => unknown, rej?: (e: unknown) => unknown) => {
     try {
       const built = q.__sql ?? "";
@@ -37,6 +37,7 @@ vi.mock("./db", () => ({
     select: (cols: Record<string, unknown>) => {
       const q = chain();
       q.from = () => q;
+      q.innerJoin = () => q;
       q.where = (w: any) => {
         try {
           q.__sql = dialect.sqlToQuery(w).sql;
@@ -89,7 +90,7 @@ describe("resumen del negocio", () => {
   });
 
   it("un bloque que falla sale «no disponible» y los demás siguen", async () => {
-    state.failOn = /SUBSTRING_INDEX.*is_test|is_test.*SUBSTRING_INDEX/;
+    state.failOn = /LIKE 'web%'/; // solo las lecturas de solicitudes
     state.rows = { "n": [{ n: 2, total: "300" }] };
     const { homeSummary } = await import("./coreHomeSummaryDb");
     const s = await homeSummary(30, NOW);
@@ -98,13 +99,17 @@ describe("resumen del negocio", () => {
     expect(s.awaitingQuotes).toEqual({ status: "ok", data: { count: 2, amount: 300 } });
   });
 
-  it("solicitudes: recibidas en el periodo y sin atender, siempre sin `is_test`", async () => {
+  it("solicitudes: las de formularios web, recibidas en el periodo y sin responder, siempre sin pruebas", async () => {
     state.caps = new Set(["crm-leads"]);
-    state.rows = { "n \\| .*status": [{ n: 3 }], "n \\| ": [{ n: 12 }] };
+    state.rows = { "^id \\| .*opportunityStatus": [{ id: 1 }, { id: 2 }, { id: 3 }], "^id \\| .*createdAt": [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }] };
     const { homeSummary } = await import("./coreHomeSummaryDb");
     const s = await homeSummary(30, NOW);
-    expect(s.requests?.status).toBe("ok");
-    expect(s.requests?.data).toEqual({ received: 12, unattended: 3 });
-    for (const q of state.sqls) expect(q).toMatch(/is_test/);
+    expect(s.requests).toEqual({ status: "ok", data: { received: 4, unattended: 3 } });
+    expect(s.funnel).toBeNull(); // sin presupuestos contratados no hay etapas que seguir
+    for (const q of state.sqls) {
+      expect(q).toMatch(/is_test/);
+      expect(q).toMatch(/LIKE 'web%'/);
+      expect(q).toMatch(/UPPER/); // las pruebas firmadas por la plataforma tampoco cuentan
+    }
   });
 });

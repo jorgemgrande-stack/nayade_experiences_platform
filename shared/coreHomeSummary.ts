@@ -217,6 +217,24 @@ export interface HomeSummary {
   awaitingQuotes: Sourced<{ count: number; amount: number }> | null;
   /** Clientes dados de alta en el periodo. null = sin contactos. */
   newClients: Sourced<{ count: number }> | null;
+  /** Solicitudes recibidas en el periodo y hasta dónde han llegado. null = sin CRM de oportunidades y presupuestos. */
+  funnel: Sourced<{ received: number; quoted: number; accepted: number; paid: number }> | null;
+}
+
+/** Pendiente propio del Inicio; `count: null` = no se pudo leer (se dice, no se esconde). */
+export interface HomePendingItem {
+  key: "requestsUnanswered" | "leadsUnattended" | "quotesWaiting" | "paidOrders";
+  count: number | null;
+}
+
+/** La etiqueta de una convocatoria sin repetir el nombre de su oferta («MORNING IMPULSE · 07.12» → «07.12»). Pura. */
+export function editionLabelWithout(label: string, productTitle: string): string {
+  const t = productTitle.trim().toLowerCase();
+  const l = label.trim();
+  if (!t || !l.toLowerCase().startsWith(t)) return l;
+  const rest = l.slice(t.length).replace(/^\s*[·\-–—:|,]\s*/, "");
+  // Si solo queda la fecha o la hora, ya las dice la fila
+  return /^[\d\s.:/·–-]*$/.test(rest) ? "" : rest;
 }
 
 export interface HomeAgenda {

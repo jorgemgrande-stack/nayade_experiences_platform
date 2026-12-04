@@ -16,6 +16,7 @@ import { MetricCard } from "@/components/admin/PanelVisual";
 import { SalesFamilyShell, SummaryStrip, ToolbarRow, type SummaryStripItem, type ToolbarChip } from "@/components/admin/SalesFamilyShell";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Tab, ConfirmDialog, CHANNEL_META } from "./shared/crmCommon";
+import { HomeQueueBanner } from "@/components/admin/crm/HomeQueueBanner";
 import { BonosManager } from "./tabs/BonosTab";
 import { PagosPendientesTab } from "./tabs/PendingPaymentsTab";
 import { useLeadsController, LeadsTab, LeadsModals } from "./tabs/LeadsTab";
@@ -928,6 +929,7 @@ export default function CRMDashboard() {
         )}
 
         {toolbarNode}
+        {(tab === "leads" || tab === "quotes" || tab === "reservations" || tab === "invoices") && <HomeQueueBanner entity={tab} />}
         <div>
           <LeadsTab ctrl={leads} tab={tab} setBulkConfirm={setBulkConfirm} filterStatus={filterStatus} search={search} setFilterStatus={setFilterStatus} setSearch={setSearch} />
 
