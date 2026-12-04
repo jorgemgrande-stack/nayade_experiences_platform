@@ -157,6 +157,7 @@ export default {
   },
   existing: { title: "¿Ya tienes un dominio?", button: "Conectar mi dominio" },
   services: {
+    comingSoon: "Próximamente",
     simulated: "Modo de prueba: no se cobra ni se contrata nada de verdad.",
     simulatePay: "Simular pago",
     goPay: "Pagar",
@@ -191,6 +192,9 @@ export default {
     },
   },
   mail: {
+    hire: "Contratar correo",
+    priceSame: "{total} al año · IVA incluido",
+    priceDiffer: "{total} el primer año, después {renewal} al año · IVA incluido",
     expires: "El correo caduca el {date}.",
     payRenewal: "Pagar renovación {total}",
     renewalStatus: {
@@ -230,6 +234,8 @@ export default {
     passwordInvalid: "La contraseña no cumple los requisitos.",
   },
   transfer: {
+    hire: "Consultar traslado",
+    priceList: "Precio del traslado · IVA incluido",
     title: "Traer mi dominio",
     help: "Traslada a Big Elephant un dominio que tienes en otro proveedor. Se conservan sus servidores DNS actuales.",
     domain: "Dominio que quieres traer",

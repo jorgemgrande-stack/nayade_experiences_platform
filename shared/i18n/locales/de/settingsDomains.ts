@@ -159,6 +159,7 @@ export default {
   },
   existing: { title: "Hast du schon eine Domain?", button: "Meine Domain verbinden" },
   services: {
+    comingSoon: "Demnächst",
     simulated: "Testmodus: Es wird nichts berechnet und nichts bestellt.",
     simulatePay: "Zahlung simulieren",
     goPay: "Bezahlen",
@@ -193,6 +194,9 @@ export default {
     },
   },
   mail: {
+    hire: "E-Mail buchen",
+    priceSame: "{total} pro Jahr · inkl. MwSt.",
+    priceDiffer: "{total} im ersten Jahr, danach {renewal} pro Jahr · inkl. MwSt.",
     expires: "Das E-Mail-Paket läuft am {date} aus.",
     payRenewal: "Verlängerung {total} bezahlen",
     renewalStatus: {
@@ -232,6 +236,8 @@ export default {
     passwordInvalid: "Das Passwort erfüllt die Anforderungen nicht.",
   },
   transfer: {
+    hire: "Umzug prüfen",
+    priceList: "Preis für den Umzug · inkl. MwSt.",
     title: "Meine Domain umziehen",
     help: "Ziehe eine Domain von einem anderen Anbieter zu Big Elephant um. Die aktuellen DNS-Server bleiben erhalten.",
     domain: "Domain, die du umziehen möchtest",
