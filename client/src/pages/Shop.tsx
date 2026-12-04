@@ -106,7 +106,7 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
             {nextDate && <p className="mt-1.5 text-sm font-medium opacity-95">{nextDate}</p>}
           </div>
         </div>
-        <div className="flex flex-1 flex-col gap-3 px-6 py-4">
+        <div className="flex flex-1 flex-col gap-3 px-6 py-4 2xl:min-h-[9rem] 2xl:py-5" data-zona="texto">
           {item.shortDescription && <p className="line-clamp-2 text-[0.95rem] leading-6 text-muted-foreground" data-zona="descripcion">{item.shortDescription}</p>}
           {facts.length > 0 && (
             <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground" data-zona="datos">
