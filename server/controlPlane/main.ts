@@ -1104,7 +1104,7 @@ async function main() {
   const domainPurchase = domainPurchaseFromEnv(process.env, {
     client: dinahostingFromEnv(process.env),
     store: crmPool && domainTable ? new MysqlDomainOrderStore(crmPool, commercialEnvironment) : null,
-    stripeMode: (process.env.CP_STRIPE_MODE ?? "").trim().toLowerCase() === "live" ? "live" : "test",
+    stripeMode: commercialEnvironment,
   });
   console.log(JSON.stringify({ ctx: "Domains", purchase: domainPurchase.mode, ...(domainPurchase.reason ? { reason: domainPurchase.reason } : {}) }));
 
