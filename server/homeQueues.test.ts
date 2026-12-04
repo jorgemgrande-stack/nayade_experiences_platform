@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { editionLabelWithout } from "../shared/coreHomeSummary";
+import { recentActivityTitleParts } from "../shared/recentActivityTitle";
 import { HOME_QUEUES, HOME_QUEUE_ENTITY, homeQueueFromSearch, homeQueueHref, isWebRequestSource } from "../shared/homeQueues";
 
 vi.mock("./_core/capabilities/access", () => ({ getCapabilityAccess: () => ({ check: async () => ({ allowed: false }) }) }));
@@ -49,5 +50,21 @@ describe("colas del Inicio", () => {
     expect(editionLabelWithout("Retiro · Grupo de invierno", "Retiro")).toBe("Grupo de invierno");
     expect(editionLabelWithout("MORNING IMPULSE", "MORNING IMPULSE")).toBe("");
     expect(editionLabelWithout("Edición de primavera", "Retiro")).toBe("Edición de primavera");
+  });
+});
+
+describe("Inicio según el rol y el idioma", () => {
+  it("sin acceso al catálogo la agenda lleva al calendario, no a la ficha de convocatorias", () => {
+    expect(read("client/src/pages/admin/home/EssentialHome.tsx")).toContain("canOpenEditions={canCatalog}");
+    const card = read("client/src/pages/admin/home/AgendaCard.tsx");
+    expect(card).toContain("href={canOpenEditions ? g.href : a.calendarHref}");
+    expect(card).toContain("canOpenEditions ? a.nextAfter.href : a.calendarHref");
+  });
+
+  it("la actividad reciente se dice en el idioma del panel", () => {
+    expect(recentActivityTitleParts("lead", "Nueva oportunidad")).toEqual({ key: "home.recent.kind.lead", ref: "" });
+    expect(recentActivityTitleParts("invoice", "Factura 2026-0042")).toEqual({ key: "home.recent.kind.invoice", ref: "2026-0042" });
+    expect(recentActivityTitleParts("order", "Pedido de Ana")).toEqual({ key: "home.recent.kind.order", ref: "Ana" });
+    expect(recentActivityTitleParts("order", "Venta de mostrador")).toBeNull();
   });
 });

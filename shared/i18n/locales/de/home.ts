@@ -69,6 +69,7 @@ export default {
     overdue: "({n, plural, one {# überfällig} other {# überfällig}})",
   },
   recent: {
+    kind: { client: "Neuer Kunde", lead: "Neue Verkaufschance", quote: "Angebot {ref}", order: "Bestellung von {ref}", invoice: "Rechnung {ref}", sale: "Kassenverkauf {ref}" },
     title: "Letzte Aktivitäten",
     loadError: "Die Aktivitäten konnten nicht geladen werden",
     loading: "Aktivitäten werden geladen…",

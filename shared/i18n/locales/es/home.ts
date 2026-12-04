@@ -67,6 +67,7 @@ export default {
     overdue: "({n, plural, one {# vencida} other {# vencidas}})",
   },
   recent: {
+    kind: { client: "Nuevo cliente", lead: "Nueva oportunidad", quote: "Presupuesto {ref}", order: "Pedido de {ref}", invoice: "Factura {ref}", sale: "Venta en caja {ref}" },
     title: "Actividad reciente",
     loadError: "No se ha podido cargar la actividad",
     loading: "Cargando actividad…",
