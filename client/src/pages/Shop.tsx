@@ -7,9 +7,9 @@
  *  - `?categoria=<slug>` abre el catálogo filtrado (botones de las páginas de la empresa).
  * Nada de otra empresa ni textos sectoriales.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearch } from "wouter";
-import { Search } from "lucide-react";
+import { ArrowRight, CalendarClock, Clock, ImageIcon, LayoutGrid, MapPin, Search, Tag, Users } from "lucide-react";
 import PublicLayout from "@/components/PublicLayout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,117 @@ import { isPurchasable } from "@shared/shopOrders";
 import { onlinePayable } from "@shared/purchaseState";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { offerModeOf, showsPrice } from "@shared/offerMode";
-import { offerBadgeText, siteUiText } from "@shared/siteUiText";
+import { editionModeText, fillUiText, offerBadgeText, siteUiText, type SiteUiText } from "@shared/siteUiText";
+import { formatEditionDates } from "@shared/editions";
 import { TestSaleBadge, useTestSale } from "@/components/site/TestSale";
 import { shopTitleFromMenu } from "@shared/tenantNav";
 
-type Item = { id: number; slug: string; title: string; categoryId?: number | null; shortDescription?: string | null; image1?: string | null; coverImageUrl?: string | null; basePrice?: string | null; isActive?: boolean | null; isPublished?: boolean | null; offerMode?: string | null; fromPrice?: number | null; hasOptions?: boolean };
+type Item = {
+  id: number;
+  slug: string;
+  title: string;
+  categoryId?: number | null;
+  shortDescription?: string | null;
+  image1?: string | null;
+  coverImageUrl?: string | null;
+  duration?: string | null;
+  datePending?: boolean;
+  nextEdition?: { startsAt: number; endsAt: number | null; timezone: string; datePrecision: string; mode: "online" | "presencial" | "hibrido"; locationNote: string; seatsLeft: number | null } | null;
+  basePrice?: string | null;
+  isActive?: boolean | null;
+  isPublished?: boolean | null;
+  offerMode?: string | null;
+  fromPrice?: number | null;
+  hasOptions?: boolean;
+};
+
+/**
+ * Tarjeta de oferta: foto de proporción fija (1,63:1) con el título encima, descripción a dos líneas, datos que constan
+ * y franja de precio alineada abajo. Nada se inventa: sin dato, no hay icono.
+ */
+function ShopProductCard({ item, href, t, locale, payable, testSale }: {
+  item: Item;
+  href: string;
+  t: SiteUiText;
+  locale: string;
+  payable: boolean;
+  testSale: boolean;
+}) {
+  const img = item.image1 || item.coverImageUrl;
+  const mode = offerModeOf(item);
+  const amount = item.fromPrice ?? Number(item.basePrice);
+  const price = amount > 0 && showsPrice(item) ? formatEuros(amount) : null;
+  const offerBadge = mode === "fixed" ? null : offerBadgeText(t, mode);
+  const soldOut = !offerBadge && !isPurchasable(item);
+  const soonOnline = !offerBadge && !soldOut && !payable;
+  const next = item.nextEdition ?? null;
+  // Encima del título, el formato; debajo, la próxima fecha. Esos dos datos no se repiten en los iconos
+  const format = next ? editionModeText(t, next.mode) : null;
+  const nextDate = next && next.datePrecision === "exact"
+    ? fillUiText(t.shopNextDate, { date: formatEditionDates(next.startsAt, next.endsAt, next.timezone, false, locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "es-ES") })
+    : null;
+  const facts = [
+    item.duration?.trim() && { key: "duration", icon: Clock, text: item.duration.trim() },
+    next?.locationNote?.trim() && next.locationNote.trim().toLowerCase() !== (format ?? "").toLowerCase() && { key: "place", icon: MapPin, text: next.locationNote.trim() },
+    next?.seatsLeft != null && next.seatsLeft > 0 && { key: "seats", icon: Users, text: fillUiText(t.seatsLeft, { n: next.seatsLeft }) },
+    item.datePending && { key: "pending", icon: CalendarClock, text: t.datePending },
+  ].filter(Boolean) as Array<{ key: string; icon: typeof Clock; text: string }>;
+  const overlay = !!img;
+
+  return (
+    <li className="min-w-0" data-testid="tarjeta-oferta" data-producto={item.id}>
+      <Link
+        href={href}
+        className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+      >
+        <div className="relative isolate aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted" data-zona="foto">
+          {img ? (
+            <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" loading="lazy" decoding="async" />
+          ) : (
+            <ImageIcon className="absolute left-1/2 top-1/2 size-16 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/30" aria-hidden="true" />
+          )}
+          <div className="absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4">
+            <span className="flex flex-wrap gap-2">
+              {soldOut && <span className="rounded-full bg-foreground px-3 py-1 text-xs font-semibold text-background">{t.soldOut}</span>}
+              {soonOnline && <span data-testid="insignia-pronto-online" className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">{t.soonOnline}</span>}
+              {offerBadge && <span data-testid="insignia-oferta" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{offerBadge}</span>}
+            </span>
+            {testSale && <TestSaleBadge locale={locale} className="ml-auto bg-card text-card-foreground shadow-md" />}
+          </div>
+          <div className={cn("absolute inset-x-0 bottom-0 break-words px-6 pb-5 pt-16", overlay && "bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white")} data-zona="titulo">
+            {format && <p className="mb-1 text-xs font-semibold uppercase tracking-wider opacity-90">{format}</p>}
+            <h3 className="line-clamp-3 font-heading text-xl font-semibold leading-tight 2xl:text-[1.75rem]">{item.title}</h3>
+            {nextDate && <p className="mt-1.5 text-sm font-medium opacity-95">{nextDate}</p>}
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col gap-3 px-6 py-4 2xl:min-h-[9rem] 2xl:py-5" data-zona="texto">
+          {item.shortDescription && <p className="line-clamp-2 text-[0.95rem] leading-6 text-muted-foreground" data-zona="descripcion">{item.shortDescription}</p>}
+          {facts.length > 0 && (
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground" data-zona="datos">
+              {facts.map((f) => (
+                <li key={f.key} className="inline-flex min-w-0 items-start gap-2"><f.icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{f.text}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className={cn("mt-auto flex min-h-[5.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/60 px-4 py-3 xl:gap-3 xl:px-6", !price && "justify-end")} data-zona="precio">
+          {price && (
+            <p className="flex flex-col">
+              {item.hasOptions && <span className="text-xs font-medium text-muted-foreground">{t.from}</span>}
+              <span className={cn("font-heading text-2xl font-semibold leading-tight tabular-nums xl:text-3xl", soldOut && "text-muted-foreground")}>{price}</span>
+            </p>
+          )}
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-primary-foreground xl:gap-2 xl:px-5">
+            {t.viewDetails}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </span>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+/** Casi todo el ancho útil, con márgenes laterales proporcionales. */
+const WIDE = "mx-auto w-full max-w-[2200px] px-4 sm:px-6 lg:px-[2.7vw]";
 
 /** Productos por página (el máximo que sirve la consulta pública). */
 const PAGE = 50;
@@ -60,6 +166,10 @@ export default function Shop() {
   const loadingMore = pages > 1 && !!queries[pages - 1]?.isLoading;
   const last = queries[pages - 1]?.data as Item[] | undefined;
   const hasMore = !!last && last.length === PAGE;
+  // Todo el catálogo desde la entrada: mientras la última página venga llena, se pide la siguiente
+  useEffect(() => {
+    if (hasMore && !loadingMore) setPages((n) => n + 1);
+  }, [hasMore, loadingMore]);
   const dataKey = queries.map((q) => q.dataUpdatedAt).join(",");
   const items = useMemo(() => {
     const seen = new Set<number>();
@@ -74,26 +184,38 @@ export default function Shop() {
   const choose = (id: number | null) => { setTouched(true); setCategory(id); };
   const q = fold(search.trim());
   const shown = items.filter((i) => (!q || fold(`${i.title} ${i.shortDescription ?? ""}`).includes(q)) && (!active || i.categoryId === active));
+  const shownByCategory = new Map<number | null, Item[]>();
+  const categoryIds = new Set(cats.map((c) => c.id));
+  for (const item of shown) {
+    const id = item.categoryId != null && categoryIds.has(item.categoryId) ? item.categoryId : null;
+    const group = shownByCategory.get(id);
+    if (group) group.push(item);
+    else shownByCategory.set(id, [item]);
+  }
+  const groups = [
+    ...cats.map((c) => ({ id: c.id, label: c.name, items: shownByCategory.get(c.id) ?? [] })),
+    { id: null, label: t.shopOtherProducts, items: shownByCategory.get(null) ?? [] },
+  ].filter((group) => group.items.length > 0);
   const href = (slug: string) => (site.prefix ? `/${site.prefix}${productPath(slug)}` : productPath(slug));
 
   return (
     <PublicLayout>
-      <section className="container pt-10 pb-6">
+      <section className={cn(WIDE, "pt-6 pb-4")}>
         <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground">{title}</h1>
         {items.length > 0 && (
-          <div className="mt-6 space-y-3">
+          <div className="mt-4 space-y-3">
             <div className="relative max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
               <Input aria-label={t.searchShop} placeholder={t.searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
             </div>
             {cats.length > 1 && (
-              <div className="flex flex-wrap gap-2" role="group" aria-label={t.categoriesLabel}>
-                <button type="button" aria-pressed={!active} onClick={() => choose(null)} className={cn("px-3 py-1.5 rounded-full text-sm", !active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}>
-                  {t.allCategories}
+              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>button]:shrink-0" role="group" aria-label={t.categoriesLabel}>
+                <button type="button" aria-pressed={!active} onClick={() => choose(null)} className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", !active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}>
+                  <LayoutGrid className="size-4" aria-hidden="true" />{t.allCategories}
                 </button>
                 {cats.map((c) => (
-                  <button key={c.id} type="button" aria-pressed={active === c.id} onClick={() => choose(c.id)} className={cn("px-3 py-1.5 rounded-full text-sm", active === c.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}>
-                    {c.name}
+                  <button key={c.id} type="button" aria-pressed={active === c.id} onClick={() => choose(c.id)} className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", active === c.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}>
+                    <Tag className="size-4" aria-hidden="true" />{c.name}
                   </button>
                 ))}
               </div>
@@ -102,7 +224,7 @@ export default function Shop() {
         )}
       </section>
 
-      <section className="container pb-16 text-foreground">
+      <section className={cn(WIDE, "pb-16 text-foreground")} data-testid="catalogo" data-total={items.length} data-mostrados={shown.length}>
         {isLoading ? (
           <div className="py-16 flex justify-center" role="status" aria-label={t.loading}>
             <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -116,38 +238,28 @@ export default function Shop() {
           </div>
         ) : (
           <>
-            <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-              {shown.map((p) => {
-                const img = p.image1 || p.coverImageUrl;
-                const mode = offerModeOf(p);
-                const amount = p.fromPrice != null ? p.fromPrice : Number(p.basePrice) > 0 ? Number(p.basePrice) : null;
-                const price = amount != null && amount > 0 ? formatEuros(amount) : null;
-                // E-6: «Por solicitud» / «Bajo petición» / «Próximamente» (nunca «Agotado»)
-                const offerBadge = mode === "fixed" ? null : offerBadgeText(t, mode);
-                const soldOut = !offerBadge && !isPurchasable(p);
-                const soonOnline = !offerBadge && !soldOut && !payable;
+            <div className="space-y-8">
+              {groups.map((group) => {
+                const headingId = `shop-category-${group.id ?? "other"}`;
+                const hasHeading = group.id !== null || groups.length > 1;
                 return (
-                  <Link key={p.id} href={href(p.slug)} className="group block rounded-2xl border border-border/50 overflow-hidden bg-card shadow-sm hover:shadow-md transition-shadow">
-                    <div className="relative">
-                      {img ? <img src={img} alt={p.title} className={cn("w-full h-44 object-cover", soldOut && "opacity-60")} loading="lazy" /> : <div className="w-full h-44 bg-muted" aria-hidden="true" />}
-                      {soldOut && <span className="absolute left-3 top-3 rounded-full bg-foreground/80 px-2.5 py-1 text-xs font-semibold text-background">{t.soldOut}</span>}
-                      {soonOnline && <span data-testid="insignia-pronto-online" className="absolute left-3 top-3 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">{t.soonOnline}</span>}
-                      {offerBadge && <span data-testid="insignia-oferta" className="absolute left-3 top-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">{offerBadge}</span>}
-                      {isTestSale(p.id) && <TestSaleBadge locale={site.locale} className="absolute right-3 top-3" />}
-                    </div>
-                    <div className="p-4 space-y-1">
-                      <h2 className="font-heading font-semibold group-hover:text-primary break-words">{p.title}</h2>
-                      {p.shortDescription && <p className="text-sm text-muted-foreground line-clamp-2">{p.shortDescription}</p>}
-                      {price && (!offerBadge || showsPrice(p)) && <p className={cn("text-sm font-semibold", soldOut && "text-muted-foreground")}>{p.hasOptions ? `${t.from} ${price}` : price}</p>}
-                    </div>
-                  </Link>
+                  <section key={group.id ?? "other"} aria-labelledby={hasHeading ? headingId : undefined}>
+                    {hasHeading && (
+                      <h2 id={headingId} className="mb-5 flex items-center gap-3 border-b border-border pb-3 font-heading text-2xl font-semibold md:text-3xl">
+                        <Tag className="size-5 shrink-0 text-primary" aria-hidden="true" />{group.label}
+                      </h2>
+                    )}
+                    <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:gap-7">
+                      {group.items.map((item) => (
+                        <ShopProductCard key={item.id} item={item} href={href(item.slug)} t={t} locale={site.locale} payable={payable} testSale={isTestSale(item.id)} />
+                      ))}
+                    </ul>
+                  </section>
                 );
               })}
             </div>
-            {hasMore && (
-              <div className="mt-8 flex justify-center">
-                <Button variant="outline" onClick={() => setPages((n) => n + 1)} disabled={loadingMore}>{loadingMore ? t.loadingMore : t.loadMore}</Button>
-              </div>
+            {(hasMore || loadingMore) && (
+              <p className="mt-8 text-center text-sm text-muted-foreground" role="status">{t.loadingMore}</p>
             )}
           </>
         )}
