@@ -21,7 +21,7 @@ const m = vi.hoisted(() => ({
 }));
 const text = (n: unknown): string => (Array.isArray(n) ? n.map(text).join("") : typeof n === "string" || typeof n === "number" ? String(n) : n && typeof n === "object" && "props" in (n as object) ? text((n as { props: { children?: unknown } }).props.children) : "");
 vi.mock("@/lib/trpc", () => ({
-  trpc: { connect: { request: { useMutation: () => ({ mutate: (i: unknown) => void m.calls.push(i), isPending: false, data: m.data }) } } },
+  trpc: { auth: { me: { useQuery: () => ({ data: undefined }) } }, connect: { request: { useMutation: () => ({ mutate: (i: unknown) => void m.calls.push(i), isPending: false, data: m.data }) } } },
 }));
 vi.mock("@/components/ui/button", () => ({
   Button: ({ children, onClick, asChild }: { children?: React.ReactNode; onClick?: () => void; asChild?: boolean }) => {

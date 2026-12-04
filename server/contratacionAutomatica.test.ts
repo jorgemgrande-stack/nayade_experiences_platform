@@ -67,6 +67,8 @@ async function build(enabled: boolean): Promise<Env> {
   const crmStore = new MemoryCrmStore();
   const crm = new CrmService({ store: crmStore });
   const company = await crm.createCompany({ name: "Hotel Ejemplo", legalName: "Hotel Ejemplo, S.L.", taxId: "B12345674", country: "ES", billingEmail: "facturas@hotel.example" }, "t");
+  // Sin contacto activo con correo no se abre el pago de un plan Core (es quien administrará la plataforma)
+  await crm.createContact(company.id, { name: "Indira Prueba", email: "indira@cliente.example" }, "t");
   const webStore = new MemoryWebStore();
   const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => clock });
   await seedElephantSource(web, webStore);
@@ -340,8 +342,8 @@ describe("contratación automática: aceptar → pagar → activar en la fecha p
 
     // Llega el instante pactado: la prueba termina y el primer periodo de pago empieza EXACTAMENTE ahí
     setClock(on, q.trialEnd + 5 * 60_000);
-    const shadow = await call(on, "POST", `/subscriptions/${q.id}/shadow`);
-    expect(shadow.status).toBe(200);
+    // Cobrada en Stripe no admite la simulación manual (409): la prueba la concluye la tarea periódica
+    await on.hook.concludeDue!();
     const after = (await call(on, "GET", `/subscriptions/${q.id}`)).json;
     expect(after.subscription).toMatchObject({ status: "active", trialEnd: null, currentPeriodStart: q.trialEnd });
     expect(after.items.filter((i: any) => i.effectiveTo === null && i.termsId === q.termsId)).toHaveLength(3);
@@ -657,8 +659,8 @@ describe("contratación automática: aceptar → pagar → activar en la fecha p
 
     // (d) Antes del fin de la prueba nada se cobra ni se concluye: ni la simulación ni la sincronización
     setClock(on4, TRIAL_END - 1);
-    const shadow = await call(on4, "POST", `/subscriptions/${id}/shadow`);
-    expect(shadow.status).toBe(200);
+    // Cobrada en Stripe no admite la simulación manual (409): la prueba la concluye la tarea periódica
+    await on4.hook.concludeDue!();
     expect((await call(on4, "GET", `/subscriptions/${id}`)).json.subscription).toMatchObject({ status: "trialing", trialEnd: TRIAL_END });
     expect((await call(on4, "POST", `/subscriptions/${id}/terms/billing/sync`)).status).toBe(200);
     expect(Array.from(on4.gw.invoices.values()).every((i) => i.amountPaid === 0)).toBe(true);
@@ -666,7 +668,7 @@ describe("contratación automática: aceptar → pagar → activar en la fecha p
 
     // (c) En el instante exacto se concluye la prueba: periodo de pago desde TRIAL_END
     setClock(on4, TRIAL_END);
-    await call(on4, "POST", `/subscriptions/${id}/shadow`);
+    await on4.hook.concludeDue!();
     const after = (await call(on4, "GET", `/subscriptions/${id}`)).json;
     expect(after.subscription).toMatchObject({ status: "active", trialEnd: null, currentPeriodStart: TRIAL_END });
     expect(new Date(after.subscription.currentPeriodStart).toISOString()).toBe("2026-11-28T20:53:25.769Z");
@@ -674,7 +676,7 @@ describe("contratación automática: aceptar → pagar → activar en la fecha p
     // El acuerdo histórico queda intacto: mismas condiciones, fechas y aceptación
     expect(await snap()).toBe(before);
     // Idempotente
-    await call(on4, "POST", `/subscriptions/${id}/shadow`);
+    await on4.hook.concludeDue!();
     expect((await call(on4, "GET", `/subscriptions/${id}`)).json.subscription.currentPeriodStart).toBe(TRIAL_END);
     expect(await snap()).toBe(before);
   });
