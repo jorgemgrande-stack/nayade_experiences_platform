@@ -9,7 +9,7 @@
 import { withVat } from "../../shared/domainOrders";
 import type { MailRenewalStatus, MailRenewalView } from "../../shared/domainServices";
 import type { RegistrationOutcome } from "../controlPlane/dinahostingOutcome";
-import { ATTEMPT_TIMEOUT_MS, DomainOrderError, oneYearAfter, type OrderPayments } from "./domainOrders";
+import { ATTEMPT_TIMEOUT_MS, DomainOrderError, oneYearAfter, providerDebit, type OrderPayments } from "./domainOrders";
 import { DAY_MS, deadlineOf, NOTICE_DAYS, validUntil } from "./domainRenewals";
 import type { DomainService, DomainServiceStore, ServicesProvider } from "./domainServices";
 
@@ -231,7 +231,7 @@ export function createMailRenewals(d: MailRenewalDeps) {
       if (!provider) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede renovar. Contacta con soporte.");
       // No se cobra una renovación que hoy no se podría pagar al proveedor
       const cost = await provider.mailPriceCents("renew").catch(() => null);
-      if (cost === null || (await provider.balanceCents().catch(() => 0)) < cost) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede renovar. Hemos avisado al equipo.");
+      if (cost === null || (await provider.balanceCents().catch(() => 0)) < providerDebit(cost)) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede renovar. Hemos avisado al equipo.");
       const payments = d.payments(r.simulated);
       await payments.precheck(tenantId);
       // Siempre la misma clave por vencimiento: repetir no crea otro cargo

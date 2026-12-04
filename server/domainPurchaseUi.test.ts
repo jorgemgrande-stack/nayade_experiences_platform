@@ -18,6 +18,7 @@ vi.mock("@/lib/trpc", () => {
       cancelOrder: mutation(),
       simulatePayment: mutation(),
       add: mutation(),
+      status: { useQuery: () => ({ data: undefined }) },
       payRenewal: mutation(),
       simulateRenewalPayment: mutation(),
       orders: { useQuery: () => ({ data: m.orders }) },

@@ -230,6 +230,10 @@ function Renewal({ order, supportEmail }: { order: DomainOrderView; supportEmail
 }
 
 function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmail: string | null }) {
+  // «Conectado» solo cuando la web responde por HTTPS (lo decide el plano de control)
+  const connections = trpc.domains.status.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const mine = connections.data?.available ? connections.data.overview.domains.filter((x) => x.stage !== "disconnected" && (x.domain === order.domain || x.domain.endsWith(`.${order.domain}`))) : [];
+  const web = mine.some((x) => x.stage === "active") ? "connected" : mine.length ? "connecting" : "pending";
   const { t, locale } = useI18n();
   const money = useMoney();
   const utils = trpc.useUtils();
@@ -249,7 +253,13 @@ function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmai
         <span className="ml-auto text-sm">{money(order.amount.totalCents)}</span>
       </div>
       <p className="break-words text-sm text-muted-foreground">{t("settingsDomains.buy.holderLine", { holder: order.holder, email: order.holderEmail })}</p>
-      <p className="text-sm text-muted-foreground">{t(`settingsDomains.buy.help.${order.status}`)}</p>
+      <p className="text-sm text-muted-foreground">{t(order.status === "awaiting_payment" && order.paymentReceived ? "settingsDomains.buy.paidWaiting" : `settingsDomains.buy.help.${order.status}`)}</p>
+      {/* Pago, registro y web: tres estados que avanzan por separado */}
+      <dl className="grid gap-1 rounded-md bg-muted/50 p-2 text-xs sm:grid-cols-3">
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepPayment")}</dt><dd className="font-medium">{t(`settingsDomains.buy.payment.${order.status === "refunded" ? "refunded" : order.status === "refund_required" ? "refund" : order.paymentReceived ? "received" : order.status === "cancelled" ? "none" : "pending"}`)}</dd></div>
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepRegistration")}</dt><dd className="font-medium">{t(`settingsDomains.buy.registration.${order.status === "registered" ? "done" : order.status === "review" ? "review" : order.status === "registering" ? "sending" : order.status === "awaiting_payment" ? "waiting" : "none"}`)}</dd></div>
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepWeb")}</dt><dd className="font-medium">{t(`settingsDomains.buy.web.${web}`)}</dd></div>
+      </dl>
       <div className="flex flex-wrap gap-2">
         {order.status === "awaiting_payment" && order.paymentUrl && <Button size="sm" onClick={() => goToPayment(order.paymentUrl)}>{t("settingsDomains.buy.goPay")}</Button>}
         {order.status === "awaiting_payment" && order.simulated && <Button size="sm" disabled={busy} onClick={() => simulate.mutate({ id: order.id })}>{t("settingsDomains.buy.simulatePay")}</Button>}

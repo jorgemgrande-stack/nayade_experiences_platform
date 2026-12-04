@@ -123,6 +123,7 @@ import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
 import { domainServicesFromEnv } from "../commerce/domainServicesConfig";
+import { dinahostingReader, MysqlCenterStateStore } from "../domainCenter/io";
 import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "../commerce/domainServicesMysql";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
@@ -1119,6 +1120,17 @@ async function main() {
     renewals: crmPool && servicesTable ? new MysqlMailRenewalStore(crmPool, commercialEnvironment) : null,
     stripeMode: commercialEnvironment,
   });
+  // Centro de dominios del CRM (CRM 0057): solo consultas al registrador. Avisos apagados salvo CP_DOMAIN_CENTER_ALERTS=1
+  const centerTable = crmPool ? await crmPool.query("SELECT 1 FROM domain_center_state LIMIT 0").then(() => true, () => false) : false;
+  const centerClient = dinahostingFromEnv(process.env);
+  const domainCenter = crmPool && centerTable
+    ? {
+        state: new MysqlCenterStateStore(crmPool, commercialEnvironment),
+        provider: centerClient ? dinahostingReader(centerClient, { username: process.env.CP_DINAHOSTING_API_USER!.trim(), password: process.env.CP_DINAHOSTING_API_PASSWORD! }) : null,
+        alerts: process.env.CP_DOMAIN_CENTER_ALERTS?.trim() === "1",
+      }
+    : undefined;
+  console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
   const app = createControlPlaneApp({
@@ -1147,6 +1159,7 @@ async function main() {
     registrar: dinahostingFromEnv(process.env),
     domainPurchase,
     domainServices,
+    domainCenter,
     // Dominios propios en curso y activos: DNS, certificado y HTTPS cada 5 minutos (CP_DOMAIN_CHECKS_SECONDS; 0 = apagado)
     domainChecksEveryMs: (process.env.CP_DOMAIN_CHECKS_SECONDS === undefined ? 300 : Number(process.env.CP_DOMAIN_CHECKS_SECONDS) || 0) * 1000,
     platformDomain,

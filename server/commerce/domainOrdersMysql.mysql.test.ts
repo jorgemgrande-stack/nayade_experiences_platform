@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, splitStatements } from "../../scripts/db/migrationLib";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "./domainOrdersMysql";
 import type { NewDomainOrder } from "./domainOrders";
+import { MysqlCenterStateStore } from "../domainCenter/io";
 import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "./domainServicesMysql";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -29,7 +30,7 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     const ddl = fs.readFileSync(path.resolve(__dirname, "../../db/crm/0000_crm.sql"), "utf8").replace(/^--.*$/gm, "");
     for (const s of ddl.split(/;\s*(?:\r?\n|$)/).map((x) => x.trim()).filter(Boolean)) await pool.query(s);
     const all = loadMigrations(DIR).migrations;
-    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(["0054_domain_orders", "0055_domain_renewals", "0056_domain_services"]));
+    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(["0054_domain_orders", "0055_domain_renewals", "0056_domain_services", "0057_domain_center"]));
     for (const m of all) for (const s of splitStatements(m.up)) await pool.query(s);
   }, 120_000);
 
@@ -69,6 +70,20 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     expect(await renewals.update(first.id, 1, { status: "renewing", attemptedAt: 20, notice30At: 15 }, 20)).toMatchObject({ status: "renewing", attemptedAt: 20, version: 2 });
     expect(await renewals.update(first.id, 1, { status: "renewed" }, 30)).toBeNull();
     expect(await renewals.list({ serviceId: mail.service.id, statuses: ["renewing"] })).toHaveLength(1);
+  });
+
+  it("centro de dominios: ajustes y resoluciones por entorno; la primera resolución se conserva", async () => {
+    const store = new MysqlCenterStateStore(pool, "test");
+    expect(await store.get("balance")).toBeNull();
+    await store.set("balance", { totalCents: 100 }, 1);
+    await store.set("balance", { totalCents: 200 }, 2);
+    await store.set("balance_was_low", false, 3);
+    expect(await store.get("balance")).toEqual({ totalCents: 200 });
+    expect(await store.get("balance_was_low")).toBe(false);
+    await store.resolve("refund_pending:order:1", "ana", "hecho", 10, { key: "refund_pending:order:1", title: "Devolución pendiente" } as never);
+    await store.resolve("refund_pending:order:1", "otro", null, 20, null);
+    expect((await store.resolutions()).get("refund_pending:order:1")).toEqual({ at: 10, by: "ana", note: "hecho", incident: { key: "refund_pending:order:1", title: "Devolución pendiente" } });
+    expect(await new MysqlCenterStateStore(pool, "live").get("balance")).toBeNull();
   });
 
   it("una sola compra viva por dominio y por clave; al terminar sin registrar se libera; cambio optimista", async () => {
