@@ -2,7 +2,7 @@
  * /cp/v1/admin-alerts/* — Comunicaciones › Alertas administrativas del CRM.
  *  - Consultar (catálogo con la configuración efectiva, vista previa, historial de avisos y de ajustes): `ops:read`.
  *  - Cambiar destinatarios, prioridades, activación y frecuencia, y enviar pruebas: `operators:write` (administración).
- * Las pruebas solo van al destinatario de pruebas configurado; toda escritura queda en el historial de ajustes.
+ * Las pruebas solo van al destinatario de pruebas configurado (salvo la de entrega de dominios, que recorre el camino real); toda escritura queda en el historial de ajustes.
  */
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { z } from "zod";
@@ -50,6 +50,10 @@ export function createAdminAlertsRouter(svc: AdminAlertService): Router {
   r.post("/test", requireScope("operators:write"), wrap(async (req, res) => {
     const b = z.object({ to: z.string().trim().email().max(254), ids: z.array(alertId).max(60).optional() }).strict().parse(req.body);
     res.json(await svc.test(b.to, b.ids ?? null, who(req)));
+  }));
+  r.post("/delivery-test", requireScope("operators:write"), wrap(async (req, res) => {
+    const b = z.object({ id: alertId }).strict().parse(req.body);
+    res.json(await svc.deliveryTest(b.id, who(req)));
   }));
   return r;
 }

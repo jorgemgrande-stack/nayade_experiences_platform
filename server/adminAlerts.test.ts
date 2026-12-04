@@ -107,6 +107,20 @@ describe("envío de alertas", () => {
     expect(sent[0].c.subject).toBe("[Importante] Primer cobro realizado · Empresa Demo, S.L.");
     expect(sent[0].c.html).toContain("https://admin.bigelephant.example/#/comercial/contrataciones/42");
   });
+  it("prueba de entrega de dominios: camino real, marcada [PRUEBA] y la repetición sale duplicada", async () => {
+    const { svc, sent } = setup();
+    const r = await svc.deliveryTest("admin.domain_registered", "operator:demo");
+    expect(r.recipients).toEqual([DEFAULT_ADMIN_RECIPIENT]);
+    expect(r.first).toEqual({ status: "sent", recipients: 1 });
+    expect(r.second).toEqual({ status: "duplicate", recipients: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe(DEFAULT_ADMIN_RECIPIENT);
+    expect(sent[0].c.subject.startsWith("[PRUEBA] ")).toBe(true);
+    expect((await svc.deliveryTest("admin.domain_registered", "operator:demo")).first.status).toBe("duplicate");
+    expect(sent).toHaveLength(1);
+    await expect(svc.deliveryTest("admin.first_charge", "operator:demo")).rejects.toThrow();
+  });
+
   it("desactivada: queda en el historial sin correo; las pendientes nunca se envían", async () => {
     const { svc, sent, store } = setup();
     const s = defaultAdminSettings();
