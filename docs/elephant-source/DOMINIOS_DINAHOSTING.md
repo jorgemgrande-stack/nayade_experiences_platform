@@ -45,7 +45,7 @@ La autorrenovación de Dinahosting queda **desactivada** (no se puede condiciona
 
 1. La caducidad se anota como «alta + 1 año» hasta que el operador la confirma con la fecha del registrador.
 2. A 30 y 15 días se avisa al contacto principal de la empresa.
-3. La empresa paga desde «Mi dominio» hasta las **23:59 (Madrid) de 3 días antes** del vencimiento; los dos avisos dicen esa fecha. Pagado → «Pendiente de renovación» (aviso al operador).
+3. La empresa paga en «Configuración › Dominio propio» hasta las **23:59 (Madrid) de 3 días antes** del vencimiento; los dos avisos dicen esa fecha. Pagado → «Pendiente de renovación» (aviso al operador).
 3b. Pasado ese límite y con el dominio vigente, el panel ofrece «Contactar con soporte» en lugar del pago, sin prometer la renovación. Si el operador comprueba que aún está a tiempo, puede reabrir el pago (`POST /domain-renewals/:id/reopen`). Un pago confirmado fuera de plazo queda marcado para comprobarlo.
 4. El operador renueva en Dinahosting y anota la nueva fecha (al menos un año más). Sin pago no se hace nada y el dominio caduca.
 
