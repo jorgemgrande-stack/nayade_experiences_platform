@@ -98,7 +98,7 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
               {soonOnline && <span data-testid="insignia-pronto-online" className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">{t.soonOnline}</span>}
               {offerBadge && <span data-testid="insignia-oferta" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{offerBadge}</span>}
             </span>
-            {testSale && <TestSaleBadge locale={locale} className="ml-auto" />}
+            {testSale && <TestSaleBadge locale={locale} className="ml-auto bg-card text-card-foreground shadow-md" />}
           </div>
           <div className={cn("absolute inset-x-0 bottom-0 break-words px-6 pb-5 pt-16", overlay && "bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white")} data-zona="titulo">
             {format && <p className="mb-1 text-xs font-semibold uppercase tracking-wider opacity-90">{format}</p>}
@@ -116,14 +116,14 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
             </ul>
           )}
         </div>
-        <div className={cn("mt-auto flex min-h-[5.25rem] flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/60 px-6 py-3", !price && "justify-end")} data-zona="precio">
+        <div className={cn("mt-auto flex min-h-[5.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/60 px-4 py-3 xl:gap-3 xl:px-6", !price && "justify-end")} data-zona="precio">
           {price && (
             <p className="flex flex-col">
               {item.hasOptions && <span className="text-xs font-medium text-muted-foreground">{t.from}</span>}
-              <span className={cn("font-heading text-3xl font-semibold leading-tight tabular-nums", soldOut && "text-muted-foreground")}>{price}</span>
+              <span className={cn("font-heading text-2xl font-semibold leading-tight tabular-nums xl:text-3xl", soldOut && "text-muted-foreground")}>{price}</span>
             </p>
           )}
-          <span className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-primary-foreground xl:gap-2 xl:px-5">
             {t.viewDetails}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </span>
         </div>
@@ -200,16 +200,16 @@ export default function Shop() {
 
   return (
     <PublicLayout>
-      <section className={cn(WIDE, "pt-10 pb-6")}>
+      <section className={cn(WIDE, "pt-6 pb-4")}>
         <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground">{title}</h1>
         {items.length > 0 && (
-          <div className="mt-6 space-y-3">
+          <div className="mt-4 space-y-3">
             <div className="relative max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
               <Input aria-label={t.searchShop} placeholder={t.searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
             </div>
             {cats.length > 1 && (
-              <div className="flex flex-wrap gap-2" role="group" aria-label={t.categoriesLabel}>
+              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>button]:shrink-0" role="group" aria-label={t.categoriesLabel}>
                 <button type="button" aria-pressed={!active} onClick={() => choose(null)} className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", !active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}>
                   <LayoutGrid className="size-4" aria-hidden="true" />{t.allCategories}
                 </button>
@@ -238,7 +238,7 @@ export default function Shop() {
           </div>
         ) : (
           <>
-            <div className="space-y-12">
+            <div className="space-y-8">
               {groups.map((group) => {
                 const headingId = `shop-category-${group.id ?? "other"}`;
                 const hasHeading = group.id !== null || groups.length > 1;
