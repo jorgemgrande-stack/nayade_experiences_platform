@@ -1,0 +1,35 @@
+/** «Dominio propio»: las tarifas de la pantalla son las mismas que cobra la compra, y solo con la compra abierta. */
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { createDomainOrders, MemoryDomainOrderStore } from "./commerce/domainOrders";
+import { simulatedPayments } from "./commerce/domainPayments";
+import { withVat } from "../shared/domainOrders";
+
+(globalThis as { React?: unknown }).React = React;
+vi.mock("@/lib/trpc", () => ({ trpc: {} }));
+
+import { DomainPrices } from "../client/src/pages/admin/settings/DomainSearch";
+
+const SALE = { es: { firstCents: 1900, renewCents: 1900 }, com: { firstCents: 2400, renewCents: 2400 }, net: { firstCents: 2200, renewCents: 2200 }, org: { firstCents: 2300, renewCents: 2300 } };
+const service = (tenants: string[], mode: "simulated" | "off" = "simulated") =>
+  createDomainOrders({ mode, tenants: new Set(tenants), prices: SALE, store: new MemoryDomainOrderStore(), registrar: {} as never, payments: simulatedPayments(), tenantExists: async () => true });
+const html = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/\s/g, " ");
+
+describe("tarifas de la pantalla", () => {
+  it("llegan de la configuración de venta, con IVA, solo para quien puede comprar", async () => {
+    const state = await service(["*"]).state("t1-uno");
+    expect(state.prices?.map((p) => [p.tld, p.first.totalCents, p.renewal.totalCents])).toEqual([["es", 2299, 2299], ["com", 2904, 2904], ["net", 2662, 2662], ["org", 2783, 2783]]);
+    expect((await service(["otra"]).state("t1-uno")).prices).toBeUndefined();
+    expect((await service(["*"], "off").state("t1-uno")).prices).toBeUndefined();
+  });
+
+  it("alta y renovación iguales: un precio; distintas: los dos", () => {
+    const same = html(React.createElement(DomainPrices, { prices: [{ tld: "es", first: withVat(1900), renewal: withVat(1900) }] }));
+    for (const text of [".es", "22,99 €", "Primer año y renovación anual · IVA incluido"]) expect(same, text).toContain(text);
+    const differ = html(React.createElement(DomainPrices, { prices: [{ tld: "es", first: withVat(1900), renewal: withVat(2100) }] }));
+    for (const text of ["22,99 €", "25,41 €", "Renovación anual", "por separado"]) expect(differ, text).toContain(text);
+    expect(same + differ).not.toContain("settingsDomains.");
+    expect(html(React.createElement(DomainPrices, { prices: [] }))).toBe("");
+  });
+});

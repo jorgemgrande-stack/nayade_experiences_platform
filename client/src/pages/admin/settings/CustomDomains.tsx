@@ -6,10 +6,10 @@
  * de Railway para ese dominio, nunca inventados) y cuándo queda activo. La dirección de la plataforma sigue siempre
  * disponible como respaldo.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
-import { Check, CheckCircle2, Circle, Copy, ExternalLink, Globe, Loader2, RefreshCw, ShieldCheck, Star, Unplug } from "lucide-react";
+import { Check, CheckCircle2, Circle, Copy, ExternalLink, Globe, Link2, Loader2, RefreshCw, ShieldCheck, Star, Unplug } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { PanelLoading, PanelError, PanelEmpty } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { type CustomDomainView, type DomainRecordView, type DomainStage } from "@shared/customDomains";
-import DomainSearch from "./DomainSearch";
+import DomainSearch, { DomainPrices } from "./DomainSearch";
 import { DomainOrdersCard } from "./DomainPurchase";
 
 const STEPS = ["domain", "ownership", "dns", "certificate", "active"] as const;
@@ -296,6 +296,21 @@ export default function CustomDomains() {
   const disconnected = useMemo(() => (overview?.domains ?? []).filter((d) => d.stage === "disconnected"), [overview]);
   const current = visible.find((d) => d.domain === selected) ?? visible[0] ?? null;
   const busy = check.isPending || primary.isPending || disconnect.isPending;
+  // Solo presentación: buscador y tarifas arriba; la conexión se abre a petición o si ya hay dominios que gestionar
+  const searchStatus = trpc.domains.searchStatus.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const ordersState = trpc.domains.orders.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const prices = (ordersState.data?.enabled && ordersState.data.prices) || [];
+  const hasSearch = searchStatus.data?.enabled === true;
+  const [connectOpen, setConnectOpen] = useState(false);
+  const showConnect = connectOpen || visible.length > 0 || (!searchStatus.isLoading && !hasSearch);
+  const connectRef = useRef<HTMLDivElement>(null);
+  const openConnect = () => {
+    setConnectOpen(true);
+    requestAnimationFrame(() => {
+      connectRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("dominio-nuevo")?.focus({ preventScroll: true });
+    });
+  };
 
   // Mientras la página está abierta y el dominio en curso no está activo, se vuelve a comprobar cada 30 s
   useEffect(() => {
@@ -308,8 +323,15 @@ export default function CustomDomains() {
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl space-y-6">
-        <PanelPageHeader title={t("settingsDomains.title")} description={t("settingsDomains.intro")} />
+      <div className="max-w-6xl space-y-6">
+        <div>
+          <nav aria-label={t("settingsDomains.breadcrumb.label")} className="mb-1 text-sm text-muted-foreground">
+            <Link href="/admin/configuracion" className="hover:text-foreground">{t("settingsDomains.breadcrumb.settings")}</Link>
+            <span aria-hidden="true" className="px-2">/</span>
+            <span aria-current="page" className="font-medium text-foreground">{t("settingsDomains.title")}</span>
+          </nav>
+          <PanelPageHeader title={t("settingsDomains.title")} description={searchStatus.isLoading || hasSearch ? undefined : t("settingsDomains.intro")} />
+        </div>
 
         {status.isLoading && <PanelLoading label={t("settingsDomains.loading")} />}
         {status.error && <PanelError error={status.error} onRetry={() => void status.refetch()} />}
@@ -322,9 +344,22 @@ export default function CustomDomains() {
         {/* Fuera del estado de dominios conectados: la búsqueda tiene su propio permiso y se ve aunque ese falle */}
         <DomainSearch />
         <DomainOrdersCard />
+        <DomainPrices prices={prices} />
 
-        {overview && (
-          <>
+        {overview && hasSearch && (
+          <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:p-5" aria-labelledby="dom-existente">
+            <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+              <Link2 className="h-6 w-6" />
+            </span>
+            <h2 id="dom-existente" className="min-w-0 flex-1 text-lg font-extrabold tracking-tight text-foreground">{t("settingsDomains.existing.title")}</h2>
+            <Button type="button" variant="outline" className="h-11 rounded-xl px-6 font-semibold" aria-expanded={showConnect} aria-controls="dom-conexion" onClick={openConnect}>
+              {t("settingsDomains.existing.button")}
+            </Button>
+          </section>
+        )}
+
+        {overview && showConnect && (
+          <div id="dom-conexion" ref={connectRef} className="scroll-mt-4 space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -422,7 +457,7 @@ export default function CustomDomains() {
                 {t("settingsDomains.disconnectedList", { list: disconnected.map((d) => d.domain).join(", ") })}
               </p>
             )}
-          </>
+          </div>
         )}
       </div>
 

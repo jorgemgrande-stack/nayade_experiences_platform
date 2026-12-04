@@ -1,0 +1,105 @@
+/*
+ * «Dominio propio»: banner y tarifas de Big Elephant, con la estética oscura del escaparate («Amplía tu empresa»). Son
+ * piezas de marca sobre fotografía o degradado, iguales en modo claro y oscuro: por eso llevan colores propios y texto
+ * blanco, con contraste AA.
+ */
+.dom-hero {
+  background: radial-gradient(48rem 24rem at 30% 0%, rgba(99, 102, 241, 0.38), transparent 70%), linear-gradient(105deg, #10143a 0%, #1b1757 45%, #14123a 100%);
+  color: #fff;
+}
+.dom-hero-photo {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  height: 100%;
+  width: 56%;
+  object-fit: cover;
+  object-position: 62% 30%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 42%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 42%);
+}
+.dom-hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.dom-hero-button,
+.dom-buy {
+  background: #4f46e5;
+  color: #fff;
+}
+.dom-hero-button:hover,
+.dom-buy:hover {
+  background: #4338ca;
+}
+/* Vacío no envía nada, pero se ve como botón principal sobre el banner */
+.dom-hero-button:disabled {
+  opacity: 0.92;
+}
+.dom-hero-pill {
+  position: absolute;
+  right: 1.75rem;
+  top: 6.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 0.9rem;
+  background: rgba(30, 27, 75, 0.55);
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+.dom-hero-pill-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 0.65rem;
+  padding: 0.25rem 1.4rem 0.25rem 0.7rem;
+}
+/* Pantallas estrechas: la foto queda de fondo, muy atenuada, y el texto ocupa todo el ancho */
+@media (max-width: 1023px) {
+  .dom-hero-photo {
+    width: 100%;
+    opacity: 0.28;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .dom-hero-shade {
+    background: linear-gradient(to bottom, rgba(16, 20, 58, 0.55), rgba(16, 20, 58, 0.85));
+  }
+  .dom-hero-pill {
+    display: none;
+  }
+}
+
+.dom-price {
+  --tone: 139, 92, 246;
+  border-color: rgba(var(--tone), 0.75);
+  background:
+    radial-gradient(11rem 5.5rem at 100% 0%, rgba(var(--tone), 0.75), transparent 72%),
+    linear-gradient(160deg, rgba(var(--tone), 0.3), rgba(var(--tone), 0.08) 55%, transparent), #0b0f24;
+}
+.dom-price-tld {
+  color: color-mix(in srgb, rgb(var(--tone)) 45%, #fff);
+}
+.dom-price[data-tld="com"] {
+  --tone: 37, 140, 240;
+}
+.dom-price[data-tld="net"] {
+  --tone: 20, 170, 160;
+}
+.dom-price[data-tld="org"] {
+  --tone: 205, 60, 220;
+}
+
+/* El campo del banner es oscuro también en modo claro */
+.dom-hero input {
+  background: rgba(13, 18, 48, 0.85) !important;
+  color: #fff;
+}
+.dom-hero input::placeholder {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
