@@ -45,6 +45,12 @@ vi.mock("./shopOrdersDb", async (importOriginal) => ({
   countPendingDiscountHolds: async () => 0,
 }));
 
+// Venta de prueba (consulta propia a la base de datos): fuera de esta prueba
+vi.mock("./testSaleDb", async (importOriginal) => ({ ...(await importOriginal<any>()), assertNotTestSale: async () => {} }));
+
+// Bonos de sesiones recurrentes (fechas fijadas al abrir el pago): este caso no vende ninguno
+vi.mock("./recurringSessionsDb", async (importOriginal) => ({ ...(await importOriginal<any>()), snapshotRecurringPlans: async () => undefined }));
+
 vi.mock("./redsys", async (importOriginal) => {
   const actual: any = await importOriginal();
   return {
