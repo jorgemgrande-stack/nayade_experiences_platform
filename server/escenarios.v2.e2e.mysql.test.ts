@@ -643,9 +643,12 @@ describe.skipIf(!URL_)("Escenarios v2 de usuario nuevo (aplicación real, dos em
     it("ninguna pantalla de datos de la empresa arrastra vocabulario de otra instalación", async () => {
       const st = JSON.stringify(await status("a", admA));
       expect(st).not.toMatch(FOREIGN);
+      // «Marta Cliente» usa un dominio reservado: es un registro de prueba y no sale en la actividad; un cliente real sí
+      ok(await ess.m("a", "crm.clients.create", { name: "Nora Vecina", email: "nora@asesoria-vecina.es" }, admA), "cliente real");
       const home = JSON.stringify(ok(await ess.q("a", "coreHome.recentActivity", undefined, agA), "actividad reciente"));
       expect(home).not.toMatch(FOREIGN);
-      expect(home).toContain("Marta Cliente");
+      expect(home).toContain("Nora Vecina");
+      expect(home).not.toContain("Marta Cliente");
       note("6 asistente e Inicio de A sin vocabulario ajeno; Inicio muestra su actividad real");
     });
   });
