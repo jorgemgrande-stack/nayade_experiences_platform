@@ -80,9 +80,9 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     await store.set("balance_was_low", false, 3);
     expect(await store.get("balance")).toEqual({ totalCents: 200 });
     expect(await store.get("balance_was_low")).toBe(false);
-    await store.resolve("refund_pending:order:1", "ana", "hecho", 10);
-    await store.resolve("refund_pending:order:1", "otro", null, 20);
-    expect((await store.resolutions()).get("refund_pending:order:1")).toEqual({ at: 10, by: "ana", note: "hecho" });
+    await store.resolve("refund_pending:order:1", "ana", "hecho", 10, { key: "refund_pending:order:1", title: "Devolución pendiente" } as never);
+    await store.resolve("refund_pending:order:1", "otro", null, 20, null);
+    expect((await store.resolutions()).get("refund_pending:order:1")).toEqual({ at: 10, by: "ana", note: "hecho", incident: { key: "refund_pending:order:1", title: "Devolución pendiente" } });
     expect(await new MysqlCenterStateStore(pool, "live").get("balance")).toBeNull();
   });
 

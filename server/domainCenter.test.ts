@@ -97,6 +97,15 @@ describe("visibilidad de una compra existente", () => {
   });
 });
 
+describe("conexiones sin pedido", () => {
+  it("la raíz y su www son una sola fila, la conectada", async () => {
+    const s = await setup();
+    s.connections.push({ domain: "externo.com", status: "pending_verification", createdAt: BOUGHT, activatedAt: null }, { domain: "www.externo.com", status: "active", createdAt: BOUGHT, activatedAt: BOUGHT });
+    expect(await s.center.items()).toMatchObject([{ kind: "connection", domain: "www.externo.com", rootDomain: "externo.com", connection: "connected" }]);
+    expect((await s.center.company(14)).domainCount).toBe(1);
+  });
+});
+
 describe("cola «Requiere atención»", () => {
   it("cobro sin alta, rechazo, autorrenovación sin verificar y renovación pagada; resolver anota quién y cuándo", async () => {
     const s = await setup();
@@ -115,6 +124,11 @@ describe("cola «Requiere atención»", () => {
     await s.center.resolve(key, "otro", null);
     expect((await s.center.attention()).some((i) => i.key === key)).toBe(false);
     expect((await s.center.attention(true)).find((i) => i.key === key)).toMatchObject({ resolvedBy: "operador:ana", note: "devuelto" });
+    // Aunque la causa desaparezca, la resolución sigue constando
+    const row = s.orders.rows.find((o) => o.domain === "rechazado.com")!;
+    await s.orders.update(row.id, row.version, { status: "refunded" }, s.now());
+    expect((await s.center.attention(true)).find((i) => i.key === key)).toMatchObject({ resolvedBy: "operador:ana", domain: "rechazado.com" });
+    expect((await s.center.company(14)).history.some((h) => h.text.startsWith("Incidencia resuelta por operador:ana"))).toBe(true);
     // Pendiente de conectar es seguimiento ordinario, no incidencia
     expect(queue.some((i) => /conect/i.test(i.title))).toBe(false);
   });

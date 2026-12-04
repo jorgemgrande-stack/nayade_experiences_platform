@@ -33,16 +33,24 @@ export interface ProviderSnapshot {
   domains: Array<{ domain: string; expiresAt: number | null; autorenew: boolean | null }>;
 }
 
+/** Quién resolvió una incidencia y cómo era: se conserva aunque su causa desaparezca. */
+export interface Resolution {
+  at: number;
+  by: string;
+  note: string | null;
+  incident: CenterIncident | null;
+}
+
 export interface CenterStateStore {
   get<T>(key: string): Promise<T | null>;
   set(key: string, value: unknown, now: number): Promise<void>;
-  resolutions(): Promise<Map<string, { at: number; by: string; note: string | null }>>;
-  resolve(key: string, by: string, note: string | null, now: number): Promise<void>;
+  resolutions(): Promise<Map<string, Resolution>>;
+  resolve(key: string, by: string, note: string | null, now: number, incident: CenterIncident | null): Promise<void>;
 }
 
 export class MemoryCenterStateStore implements CenterStateStore {
   values = new Map<string, unknown>();
-  done = new Map<string, { at: number; by: string; note: string | null }>();
+  done = new Map<string, Resolution>();
   async get<T>(key: string) {
     return (structuredClone(this.values.get(key)) as T) ?? null;
   }
@@ -52,8 +60,8 @@ export class MemoryCenterStateStore implements CenterStateStore {
   async resolutions() {
     return new Map(this.done);
   }
-  async resolve(key: string, by: string, note: string | null, now: number) {
-    if (!this.done.has(key)) this.done.set(key, { at: now, by, note });
+  async resolve(key: string, by: string, note: string | null, now: number, incident: CenterIncident | null) {
+    if (!this.done.has(key)) this.done.set(key, { at: now, by, note, incident: structuredClone(incident) });
   }
 }
 
@@ -313,13 +321,14 @@ export function createDomainCenter(d: DomainCenterDeps) {
       if (r.status === "refund_required") raise("refund_pending", `mail-renewal:${r.id}`, { item, domain: r.domain, since: r.updatedAt });
     }
 
-    // Conexiones de dominios que no se compraron aquí
+    // Conexiones de dominios que no se compraron aquí: una fila por dominio raíz (la raíz y su www cuentan una vez)
     const roots = new Set(items.map((x) => `${x.tenantId}|${x.rootDomain}`));
     for (const tenantId of await d.tenants()) {
-      for (const c of await connectionsOf(tenantId)) {
-        if (c.status === "removed" || c.status === "disabled") continue;
+      const live = (await connectionsOf(tenantId)).filter((c) => c.status !== "removed" && c.status !== "disabled");
+      for (const c of live.sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))) {
         const root = registrableDomain(c.domain);
         if (roots.has(`${tenantId}|${root}`)) continue;
+        roots.add(`${tenantId}|${root}`);
         const company = await companyOf(tenantId);
         items.push({ key: `connection:${c.domain}`, kind: "connection", domain: c.domain, rootDomain: root, tenantId, companyId: company?.id ?? null, company: company?.name ?? null, orderId: null, serviceId: null, status: c.status, simulated: false, payment: "none", chargeId: null, invoiceId: null, connection: c.status === "active" ? "connected" : "connecting", createdAt: c.createdAt, paidAt: null, completedAt: c.activatedAt, expiresAt: null, expiryVerifiedAt: null, paymentDeadline: null, renewalStatus: null, autorenewVerified: null, economy: null, incidents: [] });
       }
@@ -330,6 +339,9 @@ export function createDomainCenter(d: DomainCenterDeps) {
     for (const x of snapshot?.domains ?? []) if (!known.has(x.domain.toLowerCase())) raise("provider_without_company", `domain:${x.domain}`, { domain: x.domain, since: snapshot!.at });
     if (bal.low) raise("low_balance", `balance:${bal.thresholdCents}`, { since: bal.checkedAt ?? now(), amountCents: bal.totalCents });
 
+    // Las resueltas cuya causa ya no existe siguen constando, tal como estaban
+    const present = new Set(incidents.map((i) => i.key));
+    for (const [key, done] of Array.from(resolved.entries())) if (!present.has(key) && done.incident) incidents.push({ ...done.incident, resolvedAt: done.at, resolvedBy: done.by, note: done.note });
     const order: Record<string, number> = { critical: 0, important: 1 };
     incidents.sort((a, b) => order[a.severity]! - order[b.severity]! || (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity) || a.since - b.since);
     return { items: items.sort((a, b) => b.createdAt - a.createdAt), incidents };
@@ -405,7 +417,7 @@ export function createDomainCenter(d: DomainCenterDeps) {
     async resolve(key: string, by: string, note: string | null) {
       const found = (await build()).incidents.find((i) => i.key === key);
       if (!found) return false;
-      await d.state.resolve(key, by.slice(0, 120), note?.slice(0, 500) ?? null, now());
+      await d.state.resolve(key, by.slice(0, 120), note?.slice(0, 500) ?? null, now(), found);
       return true;
     },
     async setThreshold(cents: number) {

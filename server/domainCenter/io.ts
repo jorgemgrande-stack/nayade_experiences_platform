@@ -1,5 +1,6 @@
 /** Centro de dominios: persistencia (CRM 0057) y lectura del registrador. Solo órdenes de consulta. */
 import type mysql from "mysql2/promise";
+import type { CenterIncident } from "../../shared/domainCenter";
 import type { DinahostingClient } from "../controlPlane/dinahostingClient";
 import type { CenterStateStore, ProviderReader, ProviderSnapshot } from "./service";
 
@@ -22,12 +23,13 @@ export class MysqlCenterStateStore implements CenterStateStore {
     await this.pool.query("INSERT INTO domain_center_state (livemode, state_key, value_json, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_at = VALUES(updated_at)", [this.lm, key, JSON.stringify(value), now]);
   }
   async resolutions() {
-    const [rows] = await this.pool.query<Row[]>("SELECT incident_key, resolved_by, note, resolved_at FROM domain_center_resolutions WHERE livemode = ?", [this.lm]);
-    return new Map(rows.map((r) => [String(r.incident_key), { at: Number(r.resolved_at), by: String(r.resolved_by), note: r.note === null ? null : String(r.note) }]));
+    const [rows] = await this.pool.query<Row[]>("SELECT incident_key, resolved_by, note, resolved_at, incident_json FROM domain_center_resolutions WHERE livemode = ? ORDER BY resolved_at DESC LIMIT 1000", [this.lm]);
+    const parse = (v: unknown) => (v === null || v === undefined ? null : ((typeof v === "string" ? JSON.parse(v) : v) as CenterIncident));
+    return new Map(rows.map((r) => [String(r.incident_key), { at: Number(r.resolved_at), by: String(r.resolved_by), note: r.note === null ? null : String(r.note), incident: parse(r.incident_json) }]));
   }
-  async resolve(key: string, by: string, note: string | null, now: number) {
+  async resolve(key: string, by: string, note: string | null, now: number, incident: CenterIncident | null) {
     // Quien la resolvió primero queda registrado: repetirlo no lo cambia
-    await this.pool.query("INSERT INTO domain_center_resolutions (livemode, incident_key, resolved_by, note, resolved_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE incident_key = incident_key", [this.lm, key.slice(0, 190), by, note, now]);
+    await this.pool.query("INSERT INTO domain_center_resolutions (livemode, incident_key, resolved_by, note, resolved_at, incident_json) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE incident_key = incident_key", [this.lm, key.slice(0, 190), by, note, now, incident ? JSON.stringify(incident) : null]);
   }
 }
 

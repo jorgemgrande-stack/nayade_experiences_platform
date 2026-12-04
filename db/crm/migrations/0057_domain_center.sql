@@ -19,5 +19,6 @@ CREATE TABLE domain_center_resolutions (
   resolved_by VARCHAR(120) NOT NULL,
   note VARCHAR(500) NULL,
   resolved_at BIGINT NOT NULL,
+  incident_json JSON NULL,
   PRIMARY KEY (livemode, incident_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
