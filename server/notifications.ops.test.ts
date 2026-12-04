@@ -85,8 +85,8 @@ describe("aviso de seguridad tras cambiar la contraseña (Core)", () => {
   it("fecha y hora de Madrid, sin enlaces ni tokens, y el nombre escapado", () => {
     const m = passwordChangedEmail("Ana <script>", new Date(NOW));
     expect(m.subject).toMatch(/Tu contraseña se ha cambiado/);
-    // Sin enlaces de acción ni tokens: solo los del pie corporativo (ayuda y textos legales de www.bigelephant.es)
-    const links = Array.from(`${m.html}\n${m.text}`.matchAll(/https?:\/\/[^\s"<)]+/g), (x) => x[0]).filter((u) => !u.startsWith("https://www.bigelephant.es"));
+    // Sin enlaces de acción ni tokens: solo los del pie corporativo (ayuda y legales de www.bigelephant.es y las dos redes de Big Elephant)
+    const links = Array.from(`${m.html}\n${m.text}`.matchAll(/https?:\/\/[^\s"<)]+/g), (x) => x[0]).filter((u) => !u.startsWith("https://www.bigelephant.es") && u !== "https://www.instagram.com/bigelephantnet/" && !u.startsWith("https://www.facebook.com/profile.php?id=61595651785681&"));
     expect(links).toEqual([]);
     expect(`${m.html}\n${m.text}`).not.toMatch(/token/);
     expect(m.html).toContain("Ana &lt;script&gt;");
