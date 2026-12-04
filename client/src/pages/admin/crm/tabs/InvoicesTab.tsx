@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
+import { useHomeQueue } from "@/components/admin/crm/HomeQueueBanner";
 import { useVocabulary } from "@/lib/vocabulary";
 import { errorToastMessage } from "@/lib/errorMessage";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,9 @@ export function useInvoicesController({ tab }: { tab: Tab }) {
   const [paymentMethod, setPaymentMethod] = useState<"transferencia" | "efectivo" | "otro">("transferencia");
   // Reset paginación cuando cambian los filtros de facturas
   useEffect(() => { setInvoicesPage(0); }, [invoiceStatusFilter, invoiceTypeFilter, invoiceSearch, invoiceDateFrom, invoiceDateTo]);
+  const homeQueue = useHomeQueue("invoices");
   const invoiceFilter = useMemo(() => ({
+    homeQueue,
     status: invoiceStatusFilter !== "all" ? invoiceStatusFilter as "generada" | "enviada" | "cobrada" | "anulada" | "abonada" : undefined,
     invoiceType: invoiceTypeFilter !== "all" ? invoiceTypeFilter as "factura" | "abono" : undefined,
     search: invoiceSearch || undefined,
@@ -47,7 +50,7 @@ export function useInvoicesController({ tab }: { tab: Tab }) {
     dateTo: invoiceDateTo || undefined,
     limit: PAGE_SIZE,
     offset: invoicesPage * PAGE_SIZE,
-  }), [invoiceStatusFilter, invoiceTypeFilter, invoiceSearch, invoiceDateFrom, invoiceDateTo, invoicesPage]);
+  }), [invoiceStatusFilter, invoiceTypeFilter, invoiceSearch, invoiceDateFrom, invoiceDateTo, invoicesPage, homeQueue?.key, homeQueue?.days]);
   const { data: invoicesData, isLoading: invoicesLoading, error: invoicesError, refetch: refetchInvoices } = trpc.crm.invoices.listAll.useQuery(
     invoiceFilter,
     { enabled: tab === "invoices" }

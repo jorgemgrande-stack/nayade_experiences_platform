@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
+import { useHomeQueue } from "@/components/admin/crm/HomeQueueBanner";
 import { formatDayEs } from "@shared/formatDay";
 import { validateTicketInvoiceRecipient, type TicketInvoiceRecipient } from "@shared/ticketInvoice";
 import { orderCustomerLabel } from "@shared/cashSaleLabel";
@@ -57,13 +58,15 @@ export function useReservationsController({ filterStatus, search, tab }: { filte
   const [showChangeDateSection, setShowChangeDateSection] = useState(false);
   const [resPage, setResPage] = useState(0);
   useEffect(() => { setResPage(0); }, [filterStatus, resChannelFilter, search]);
+  const homeQueue = useHomeQueue("reservations");
   const resFilter = useMemo(() => ({
+    homeQueue,
     status: filterStatus !== "all" && tab === "reservations" ? filterStatus : undefined,
     channel: resChannelFilter !== "all" ? resChannelFilter : undefined,
     search: search || undefined,
     limit: PAGE_SIZE,
     offset: resPage * PAGE_SIZE,
-  }), [filterStatus, resChannelFilter, search, tab, resPage]);
+  }), [filterStatus, resChannelFilter, search, tab, resPage, homeQueue?.key, homeQueue?.days]);
   const { data: resData, isLoading: resLoading, error: resError, refetch: refetchResList } = trpc.crm.reservations.list.useQuery(resFilter, { enabled: tab === "reservations" });
   const bulkDeleteRes = trpc.crm.reservations.bulkDelete.useMutation({
     onSuccess: (r) => { toast.success(t("crmDashboard.reservasEliminadas", { deleted: r.deleted }) + (r.skipped > 0 ? t("crmDashboard.omitidasPorEstarPagadas", { skipped: r.skipped }) : "")); setSelectedRes(new Set()); utils.crm.reservations.list.invalidate(); },

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
+import { useHomeQueue } from "@/components/admin/crm/HomeQueueBanner";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
 import { errorToastMessage } from "@/lib/errorMessage";
@@ -37,14 +38,16 @@ export function useLeadsController({ filterStatus, search, tab }: { filterStatus
   const [leadsPage, setLeadsPage] = useState(0);
   // Resetear página al cambiar filtros o búsqueda
   useEffect(() => { setLeadsPage(0); }, [filterStatus, search, leadSourceFilter]);
+  const homeQueue = useHomeQueue("leads");
   const leadsFilter = useMemo(() => ({
+    homeQueue,
     opportunityStatus: filterStatus !== "all" && tab === "leads" ? (filterStatus as OpportunityStatus) : undefined,
     search: search || undefined,
     leadSourceId: typeof leadSourceFilter === "number" ? leadSourceFilter : undefined,
     webRequestsOnly: leadSourceFilter === "web" ? true : undefined,
     limit: PAGE_SIZE,
     offset: leadsPage * PAGE_SIZE,
-  }), [filterStatus, search, tab, leadsPage, leadSourceFilter]);
+  }), [filterStatus, search, tab, leadsPage, leadSourceFilter, homeQueue?.key, homeQueue?.days]);
   const { data: leadsData, isLoading: leadsLoading, error: leadsError, refetch: refetchLeadsList } = trpc.crm.leads.list.useQuery(leadsFilter, { enabled: tab === "leads" });
   // ─── Acciones masivas ─────────────────────────────────────────────────────────
   const bulkDeleteLeads = trpc.crm.leads.bulkDelete.useMutation({
