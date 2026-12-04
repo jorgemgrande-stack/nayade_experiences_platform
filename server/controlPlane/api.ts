@@ -42,6 +42,7 @@ import { createPanelDomainsRouter } from "../commerce/panelDomains";
 import { createDomainSearch, createPanelDomainSearchRouter, createRegistrarOperatorRouter } from "../commerce/panelDomainSearch";
 import { createDomainOrders, type OrderPayments, DomainOrderError } from "../commerce/domainOrders";
 import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "../commerce/domainOrdersApi";
+import { createDomainRenewals, type DomainRenewals } from "../commerce/domainRenewals";
 import { billingPayments, simulatedPayments } from "../commerce/domainPayments";
 import type { DomainPurchaseConfig } from "../commerce/domainPurchaseConfig";
 import type { DinahostingClient } from "./dinahostingClient";
@@ -106,7 +107,7 @@ import type { CommunicationsService } from "../communications/service";
 import { createCommunicationsRouter } from "../communications/api";
 import { createCommunicationsPublicRouter } from "../communications/publicApi";
 import { LEAD_REQUEST_LABEL, type LeadRequest } from "../crm/types";
-import { creditNoteNotice, domainConnectedNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
+import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
 import { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { createWebAdminRouter } from "../web/api";
@@ -1083,16 +1084,51 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     if (!domainBilling.payments) throw new DomainOrderError(503, "not_enabled", "La compra de dominios todavía no está disponible.");
     return domainBilling.payments;
   };
+  const domainPayments: OrderPayments =
+    purchase?.mode === "real"
+      ? { precheck: async (t) => billingNow().precheck(t), start: async (p, back) => billingNow().start(p, back), state: async (p) => billingNow().state(p) }
+      : simulatedPayments();
+  // Aviso interno al equipo (solo dominios reales): incidencias del alta y trabajo de renovación
+  const domainTask = async (key: string, tenantId: string, summary: string, label: string) =>
+    void (await adminAlerts?.raise("admin.billing_error", { key, occurredAt: Date.now(), companyId: null, company: tenantId, summary, status: { label, tone: "error" }, reference: key, link: "#/dominios/renovaciones" }));
+  // Las renovaciones no dependen de que las altas estén abiertas: bastan sus tablas
+  const simulated = simulatedPayments();
+  const realRenewalPayments: OrderPayments = { precheck: async (t) => billingNow().precheck(t), start: async (p, back) => billingNow().start(p, back), state: async (p) => billingNow().state(p) };
+  let domainRenewals: DomainRenewals | null = null;
+  if (purchase?.store && purchase.renewals) {
+    domainRenewals = createDomainRenewals({
+      orders: purchase.store,
+      renewals: purchase.renewals,
+      payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+      notify: async (n) => {
+        if (!customerNotices) return false;
+        const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
+        return domainRenewalNotice(customerNotices, { ...n, panelUrl: host ? `https://${host}/admin/configuracion/dominios` : null });
+      },
+      alert: async (kind, r) => {
+        if (r.simulated) return;
+        const text =
+          kind === "renewal_paid"
+            ? `Renovación PAGADA de ${r.domain}: renuévalo a mano en Dinahosting y anota la nueva caducidad en Big Elephant.`
+            : kind === "renewal_lapsed"
+              ? `${r.domain} ha llegado a su vencimiento sin pago de renovación. Comprueba que no se autorrenueva.`
+              : `No se ha podido enviar el aviso de renovación de ${r.domain}: avisa tú a la empresa.`;
+        await domainTask(`domain-renewal:${r.id}:${kind}`, r.tenantId, text, "Revisar");
+      },
+      log: (event, data) => opsLog("error", "Domains", event, data),
+    });
+  }
   const domainOrders = createDomainOrders({
     mode: purchase?.mode ?? "off",
     tenants: purchase?.tenants ?? new Set(),
     prices: purchase?.prices ?? {},
     store: purchase?.store ?? null,
     registrar: purchase?.registrar ?? null,
-    payments:
-      purchase?.mode === "real"
-        ? { precheck: async (t) => billingNow().precheck(t), start: async (o, back) => billingNow().start(o, back), state: async (o) => billingNow().state(o) }
-        : simulatedPayments(),
+    payments: domainPayments,
+    renewalsOf: async (rows, tenantId) => (domainRenewals ? domainRenewals.currentFor(rows, tenantId) : new Map()),
+    onRegistered: async (o) => {
+      if (!o.simulated) await domainTask(`domain-order:${o.id}:registered`, o.tenantId, `${o.domain} registrado: comprueba en Dinahosting que la autorrenovación está desactivada y anota la caducidad en Big Elephant.`, "Comprobar");
+    },
     tenantExists: async (id) => !!(await d.reader.getTenant(id)),
     alert: async (o) => {
       if (o.simulated) return;
@@ -1109,15 +1145,16 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     },
     log: (event, data) => opsLog(event === "domain_register_outcome" ? "info" : "error", "Domains", event, data),
   });
-  router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data)));
-  router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data)));
-  if (purchase && purchase.mode !== "off" && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+  router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
+  router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
+  if (purchase && (purchase.mode !== "off" || domainRenewals) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     let sweeping = false;
     setInterval(() => {
       if (sweeping) return;
       sweeping = true;
       domainOrders
         .sweep()
+        .then(() => domainRenewals?.sweep())
         .catch((e) => opsLog("error", "Domains", "domain_orders_sweep_failed", { error: e instanceof Error ? e.name : "error" }))
         .finally(() => (sweeping = false));
     }, 60_000).unref();
@@ -3394,7 +3431,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }
       // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
       // Cobro de los pedidos de dominio: el cargo puntual de siempre (solo modo real)
-      if (d.domainPurchase?.mode === "real" && charges && chargePaymentsRef.svc) {
+      // También con las altas apagadas: las renovaciones de dominios reales se siguen cobrando
+      if (d.domainPurchase?.store && charges && chargePaymentsRef.svc) {
         const invoiceStore = d.invoicing.store;
         domainBilling.payments = billingPayments({
           charges,

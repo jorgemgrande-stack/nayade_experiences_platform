@@ -122,7 +122,7 @@ import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
-import { MysqlDomainOrderStore } from "../commerce/domainOrdersMysql";
+import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
@@ -1101,7 +1101,9 @@ async function main() {
 
   // Compra de dominios (CRM 0054): apagada salvo CP_DOMAIN_PURCHASE_MODE
   const domainTable = crmPool ? await crmPool.query("SELECT 1 FROM domain_orders LIMIT 0").then(() => true, () => false) : false;
+  const renewalTable = domainTable && crmPool ? await crmPool.query("SELECT 1 FROM domain_renewals LIMIT 0").then(() => true, () => false) : false;
   const domainPurchase = domainPurchaseFromEnv(process.env, {
+    renewals: crmPool && renewalTable ? new MysqlDomainRenewalStore(crmPool, commercialEnvironment) : null,
     client: dinahostingFromEnv(process.env),
     store: crmPool && domainTable ? new MysqlDomainOrderStore(crmPool, commercialEnvironment) : null,
     stripeMode: commercialEnvironment,

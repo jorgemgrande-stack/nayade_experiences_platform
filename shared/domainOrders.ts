@@ -108,6 +108,32 @@ export interface DomainQuote {
   simulated: boolean;
 }
 
+/**
+ * `upcoming`: avisada o por avisar · `awaiting_payment`: pago abierto · `paid`: pendiente de renovación manual ·
+ * `renewed`: renovada · `lapsed`: venció sin pago.
+ */
+export type DomainRenewalStatus = "upcoming" | "awaiting_payment" | "paid" | "renewed" | "lapsed";
+
+export interface DomainRenewalView {
+  id: number;
+  status: DomainRenewalStatus;
+  expiresAt: number;
+  /** Último momento para pagar. */
+  deadline: number;
+  amount: DomainAmount;
+  paymentUrl: string | null;
+  canPay: boolean;
+  /** Plazo cerrado y dominio aún vigente: se ofrece contactar con soporte, sin prometer la renovación. */
+  contactSupport: boolean;
+  /** Pagada después del plazo: hay que comprobar si todavía se puede tramitar. */
+  late: boolean;
+}
+
+/** Fecha y hora exactas en la península, como se le dicen al cliente. */
+export function madridDateTime(ms: number, locale: "es" | "de" = "es"): string {
+  return new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "es-ES", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }).format(new Date(ms));
+}
+
 /** Lo que ve la empresa de un pedido. Sin documento de identidad, tarifas del proveedor ni saldo. */
 export interface DomainOrderView {
   id: number;
@@ -122,10 +148,15 @@ export interface DomainOrderView {
   paymentUrl: string | null;
   createdAt: number;
   registeredAt: number | null;
+  expiresAt: number | null;
+  /** La renovación del vencimiento vigente, desde 30 días antes. */
+  due: DomainRenewalView | null;
 }
 
 export interface DomainOrdersState {
   enabled: boolean;
   simulated: boolean;
   orders: DomainOrderView[];
+  /** Correo de soporte para las renovaciones fuera de plazo (lo añade el Core). */
+  supportEmail?: string | null;
 }

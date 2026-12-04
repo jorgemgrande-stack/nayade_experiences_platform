@@ -10,6 +10,7 @@ import { getAuth, requireScope } from "../controlPlane/auth";
 import { registrantSchema } from "../../shared/domainOrders";
 import { isValidTenantId } from "../_core/tenant";
 import { DomainOrderError, type DomainOrders } from "./domainOrders";
+import type { DomainRenewals } from "./domainRenewals";
 
 export const REGISTER_SCOPE = "commerce:domain-register";
 
@@ -42,7 +43,7 @@ function runner(log: Log) {
   };
 }
 
-export function createDomainOrdersRouter(svc: DomainOrders, log: Log = () => undefined): Router {
+export function createDomainOrdersRouter(svc: DomainOrders, log: Log = () => undefined, renewals: DomainRenewals | null = null): Router {
   const r = express.Router();
   const run = runner(log);
   const guard = (req: Request, res: Response): string | null => {
@@ -87,14 +88,69 @@ export function createDomainOrdersRouter(svc: DomainOrders, log: Log = () => und
       run(res, async () => ({ order: await call(t, id.data) }));
     });
   }
+  // Renovación del vencimiento vigente de un pedido
+  const withRenewals = (req: Request, res: Response, work: (renew: DomainRenewals, tenantId: string, orderId: number) => Promise<unknown>) => {
+    const t = guard(req, res);
+    if (!t) return;
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) return bad(res, "id");
+    run(res, async () => {
+      // Sin mirar si las altas están abiertas: renovar lo ya registrado no depende de eso
+      if (!renewals) throw new DomainOrderError(503, "not_enabled", "La renovación todavía no está disponible.");
+      return { renewal: await work(renewals, t, id.data) };
+    });
+  };
+  r.post("/tenants/:tenantId/domain-orders/:id/renewal/pay", (req, res) =>
+    withRenewals(req, res, async (renew, t, id) => {
+      const b = z.object({ expectedTotalCents: z.number().int().positive(), requestedBy: z.string().trim().min(1).max(80), returnUrl: z.string().url().max(500).nullable() }).strict().safeParse(req.body);
+      if (!b.success) throw new DomainOrderError(400, "invalid_request", "renewal");
+      return renew.pay(t, id, b.data);
+    }),
+  );
+  r.post("/tenants/:tenantId/domain-orders/:id/renewal/refresh", (req, res) => withRenewals(req, res, (renew, t, id) => renew.refresh(t, id)));
+  // Solo vale para dominios simulados (lo comprueba el servicio): en uno real responde «no encontrado»
+  r.post("/tenants/:tenantId/domain-orders/:id/renewal/simulate-payment", (req, res) => withRenewals(req, res, (renew, t, id) => renew.simulatePayment(t, id)));
   return r;
 }
 
 /** Equipo operador: pedidos con motivo y coste, y anotación de la devolución hecha en Stripe. */
-export function createDomainOrdersOperatorRouter(svc: DomainOrders, log: Log = () => undefined): Router {
+export function createDomainOrdersOperatorRouter(svc: DomainOrders, log: Log = () => undefined, renewals: DomainRenewals | null = null): Router {
   const r = express.Router();
   const run = runner(log);
   r.get("/domain-orders", requireScope("margins:read"), (_req, res) => run(res, async () => ({ mode: svc.mode(), orders: await svc.operatorList() })));
+
+  // Renovaciones: el operador renueva a mano en el registrador y anota aquí las fechas
+  const ready = () => {
+    if (!renewals) throw new DomainOrderError(503, "not_enabled", "Las renovaciones no están disponibles (falta la migración 0055).");
+    return renewals;
+  };
+  /** Mediodía UTC del día indicado (el mismo día en Madrid); error si la fecha no existe. */
+  const expiryFrom = (req: Request) => {
+    const b = z.object({ expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict().safeParse(req.body);
+    const t = b.success ? Date.parse(`${b.data.expiresOn}T12:00:00.000Z`) : NaN;
+    if (!b.success || !Number.isFinite(t) || !new Date(t).toISOString().startsWith(b.data.expiresOn)) throw new DomainOrderError(400, "invalid_date", "Indica la fecha de caducidad (AAAA-MM-DD)");
+    return t;
+  };
+  const actorOf = (req: Request) => getAuth(req)?.actor.id ?? "operador";
+  const post = (path: string, work: (req: Request, id: number) => Promise<unknown>) =>
+    r.post(path, requireScope("billing:write"), (req, res) => {
+      const id = z.coerce.number().int().positive().safeParse(req.params.id);
+      if (!id.success) return void res.status(400).json({ error: "invalid_request", message: "id" });
+      run(res, async () => ({ result: await work(req, id.data) }));
+    });
+  r.get("/domain-renewals", requireScope("margins:read"), (_req, res) =>
+    run(res, async () => ({
+      mode: svc.mode(),
+      renewals: await ready().operatorList(),
+      domains: (await svc.operatorList())
+        .filter((o) => o.status === "registered")
+        .map((o) => ({ id: o.id, tenantId: o.tenantId, domain: o.domain, simulated: o.simulated, expiresAt: o.expiresAt, expiryConfirmedAt: o.expiryConfirmedAt, autorenewOffAt: o.autorenewOffAt, autorenewOffBy: o.autorenewOffBy })),
+    })),
+  );
+  post("/domain-renewals/:id/reopen", async (req, id) => ready().reopen(id, actorOf(req)));
+  post("/domain-renewals/:id/renewed", async (req, id) => ready().markRenewed(id, expiryFrom(req), actorOf(req)));
+  post("/domain-orders/:id/expiry", async (req, id) => ({ expiresAt: (await ready().confirmExpiry(id, expiryFrom(req)))?.expiresAt ?? null }));
+  post("/domain-orders/:id/autorenew-off", async (req, id) => ({ autorenewOffAt: (await ready().confirmAutorenewOff(id, actorOf(req)))?.autorenewOffAt ?? null }));
   r.post("/domain-orders/:id/refunded", requireScope("billing:write"), (req, res) => {
     const id = z.coerce.number().int().positive().safeParse(req.params.id);
     const b = z.object({ reference: z.string().trim().min(3).max(120) }).safeParse(req.body);

@@ -342,6 +342,9 @@ const DE: Record<string, string> = {
   "Restringida": "Eingeschränkt",
 
   // Compra de dominios
+  "Todavía no toca renovar este dominio.": "Diese Domain muss noch nicht verlängert werden.",
+  "El plazo para pagar la renovación ha terminado. Contacta con soporte.": "Die Frist für die Verlängerungszahlung ist abgelaufen. Kontaktiere den Support.",
+  "La renovación todavía no está disponible.": "Die Verlängerung ist noch nicht verfügbar.",
   "La compra de dominios todavía no está disponible.": "Der Domainkauf ist noch nicht verfügbar.",
   "Indica un dominio completo, por ejemplo miempresa.es.": "Gib eine vollständige Domain an, zum Beispiel meinunternehmen.es.",
   "El registrador de dominios no responde. Inténtalo de nuevo en unos minutos.": "Der Domain-Registrar antwortet nicht. Versuche es in ein paar Minuten erneut.",
