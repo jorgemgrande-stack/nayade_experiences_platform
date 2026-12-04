@@ -122,6 +122,8 @@ import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
+import { domainServicesFromEnv } from "../commerce/domainServicesConfig";
+import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "../commerce/domainServicesMysql";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
@@ -1109,6 +1111,15 @@ async function main() {
     stripeMode: commercialEnvironment,
   });
   console.log(JSON.stringify({ ctx: "Domains", purchase: domainPurchase.mode, ...(domainPurchase.reason ? { reason: domainPurchase.reason } : {}) }));
+  // Correo profesional y traslados (CRM 0056): apagados salvo su modo y su precio
+  const servicesTable = domainTable && crmPool ? await crmPool.query("SELECT 1 FROM domain_services LIMIT 0").then(() => true, () => false) : false;
+  const domainServices = domainServicesFromEnv(process.env, {
+    client: dinahostingFromEnv(process.env),
+    store: crmPool && servicesTable ? new MysqlDomainServiceStore(crmPool, commercialEnvironment) : null,
+    renewals: crmPool && servicesTable ? new MysqlMailRenewalStore(crmPool, commercialEnvironment) : null,
+    stripeMode: commercialEnvironment,
+  });
+  console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
   const app = createControlPlaneApp({
     trialConclusion,
@@ -1135,6 +1146,7 @@ async function main() {
     domainProvider: domainProviderFromEnv(process.env),
     registrar: dinahostingFromEnv(process.env),
     domainPurchase,
+    domainServices,
     // Dominios propios en curso y activos: DNS, certificado y HTTPS cada 5 minutos (CP_DOMAIN_CHECKS_SECONDS; 0 = apagado)
     domainChecksEveryMs: (process.env.CP_DOMAIN_CHECKS_SECONDS === undefined ? 300 : Number(process.env.CP_DOMAIN_CHECKS_SECONDS) || 0) * 1000,
     platformDomain,

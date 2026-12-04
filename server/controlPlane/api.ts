@@ -45,6 +45,11 @@ import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "../c
 import { createDomainRenewals, type DomainRenewals } from "../commerce/domainRenewals";
 import { billingPayments, simulatedPayments } from "../commerce/domainPayments";
 import type { DomainPurchaseConfig } from "../commerce/domainPurchaseConfig";
+import { createDomainServices } from "../commerce/domainServices";
+import { createDomainServicesOperatorRouter, createDomainServicesRouter } from "../commerce/domainServicesApi";
+import type { DomainServicesConfig } from "../commerce/domainServicesConfig";
+import { createMailRenewals, type MailRenewals } from "../commerce/mailRenewals";
+import { publicDns } from "./dinahostingServices";
 import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
 import { ProvisioningError } from "../_core/provisioning/types";
@@ -107,7 +112,7 @@ import type { CommunicationsService } from "../communications/service";
 import { createCommunicationsRouter } from "../communications/api";
 import { createCommunicationsPublicRouter } from "../communications/publicApi";
 import { LEAD_REQUEST_LABEL, type LeadRequest } from "../crm/types";
-import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
+import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, mailRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
 import { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { createWebAdminRouter } from "../web/api";
@@ -291,6 +296,8 @@ export interface ControlPlaneDeps {
   registrar?: DinahostingClient | null;
   /** Compra de dominios (apagada si no se indica). */
   domainPurchase?: DomainPurchaseConfig;
+  /** Correo profesional y traslados (CRM 0056); cada uno apagado por defecto. */
+  domainServices?: DomainServicesConfig;
   /** Autoservicio de dominios propios (por defecto, con el proveedor, el DNS y la comprobación HTTPS reales). */
   customDomains?: CustomDomainService;
   /** Cada cuánto se comprueban solos los dominios propios en curso y activos (ms; sin valor, no se programan). */
@@ -1151,7 +1158,70 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   });
   router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
   router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
-  if (purchase && (purchase.mode !== "off" || domainRenewals) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+  // Correo profesional y traslados: mismos pedidos, cobro y permiso que la compra
+  const services = d.domainServices?.store ? d.domainServices : null;
+  let mailRenewals: MailRenewals | null = null;
+  if (services?.store && services.renewals) {
+    mailRenewals = createMailRenewals({
+      services: services.store,
+      renewals: services.renewals,
+      payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+      provider: services.renewalProvider,
+      notify: async (n) => {
+        if (!customerNotices) return false;
+        const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
+        return mailRenewalNotice(customerNotices, { ...n, panelUrl: host ? `https://${host}/admin/configuracion/dominios` : null });
+      },
+      alert: async (kind, r) => {
+        if (r.simulated) return;
+        const text: Record<string, string> = {
+          paid_not_renewed: `Renovación del correo de ${r.domain} PAGADA y sin enviar: renuévalo a mano en Dinahosting.`,
+          renewed: `Correo de ${r.domain} renovado: comprueba la nueva caducidad en Dinahosting.`,
+          review: `Renovación del correo de ${r.domain} sin resultado confirmado: compruébalo en Dinahosting y no repitas la orden.`,
+          refund_required: `Renovación del correo de ${r.domain} cobrada y NO realizada: devuelve el importe en Stripe.`,
+          lapsed: `El correo de ${r.domain} ha llegado a su vencimiento sin pago de renovación.`,
+          no_notice: `No se ha podido enviar el aviso de renovación del correo de ${r.domain}: avisa tú a la empresa.`,
+        };
+        await domainTask(`mail-renewal:${r.id}:${kind}`, r.tenantId, text[kind]!, "Revisar");
+      },
+      log: (event, data) => opsLog(event === "mail_renewal_outcome" ? "info" : "error", "Domains", event, data),
+    });
+  }
+  const domainServices = services
+    ? createDomainServices({
+        renewalsOf: async (rows, tenantId) => (mailRenewals ? mailRenewals.currentFor(rows, tenantId) : new Map()),
+        modes: services.modes,
+        tenants: services.tenants,
+        mailPrice: services.mailPrice,
+        transferPrices: services.transferPrices,
+        store: services.store,
+        providers: services.providers,
+        payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+        dns: publicDns,
+        orders: purchase?.store ?? null,
+        verifiedDomains: async (t) => (await d.reader.listDomains(t)).filter((x) => x.kind === "custom" && (x.status === "verified" || x.status === "active")).map((x) => x.domain),
+        tenantExists: async (id) => !!(await d.reader.getTenant(id)),
+        alert: async (s, reason) => {
+          if (s.simulated) return;
+          const what = s.kind === "mail" ? "Correo de" : "Traslado de";
+          const text: Record<string, string> = {
+            refund_required: `${what} ${s.domain}: se cobró y NO se ha prestado. Devuelve el importe en Stripe.`,
+            review: `${what} ${s.domain}: sin resultado confirmado. Revisa la cuenta del registrador y no repitas la orden.`,
+            mail_active: `Correo de ${s.domain} creado. Comprueba en Dinahosting que los registros de la web no han cambiado.`,
+            mail_autorenew_unverified: `Correo de ${s.domain} creado: autorrenovación SIN verificar, compruébala en Dinahosting.`,
+            transfer_active: `Traslado de ${s.domain} terminado. Ya figura en las renovaciones.`,
+            transfer_autorenew_unverified: `Traslado de ${s.domain} terminado: autorrenovación SIN verificar.`,
+          };
+          await domainTask(`domain-service:${s.id}:${reason}`, s.tenantId, text[reason] ?? `${what} ${s.domain}: revisar.`, "Revisar");
+        },
+        log: (event, data) => opsLog(event === "domain_service_outcome" ? "info" : "error", "Domains", event, data),
+      })
+    : null;
+  if (domainServices) {
+    router.use("/commerce", createDomainServicesRouter(domainServices, (event, data) => opsLog("error", "Domains", event, data), mailRenewals));
+    router.use(createDomainServicesOperatorRouter(domainServices, mailRenewals));
+  }
+  if (((purchase && (purchase.mode !== "off" || domainRenewals)) || domainServices) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     let sweeping = false;
     setInterval(() => {
       if (sweeping) return;
@@ -1159,6 +1229,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       domainOrders
         .sweep()
         .then(() => domainRenewals?.sweep())
+        .then(() => domainServices?.sweep())
+        .then(() => mailRenewals?.sweep())
         .catch((e) => opsLog("error", "Domains", "domain_orders_sweep_failed", { error: e instanceof Error ? e.name : "error" }))
         .finally(() => (sweeping = false));
     }, 60_000).unref();
