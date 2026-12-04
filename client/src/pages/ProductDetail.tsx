@@ -155,7 +155,16 @@ export default function ProductDetail() {
   const dated = needsServiceDate(product, shop);
   const includes = list(product.includes);
   const excludes = list(product.excludes);
-  const description = str(product.description) ?? str(product.shortDescription);
+  const shortDescription = str(product.shortDescription);
+  const fullDescription = str(product.description);
+  const description = fullDescription ?? shortDescription;
+  const inlineDescription = shop.inlineProductDescription === true;
+  const descriptionSection = description && (
+    <section id="descripcion-producto" className="scroll-mt-32" lang={contentLang}>
+      <h2 className="text-xl font-heading font-semibold text-foreground mb-3" lang={site.locale}>{t.description}</h2>
+      <div className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{description}</div>
+    </section>
+  );
   const duration = str(product.duration);
   const requirements = str(product.requirements);
 
@@ -249,8 +258,12 @@ export default function ProductDetail() {
                 </span>
               )}
               <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground break-words" lang={contentLang}>{product.title}</h1>
-              {str(product.shortDescription) && str(product.description) && <p className="text-muted-foreground" lang={contentLang}>{product.shortDescription}</p>}
-              {description && <a href="#descripcion-producto" className="inline-block text-sm font-medium text-foreground underline decoration-primary underline-offset-4">{t.shopReadDescription}</a>}
+              {shortDescription && fullDescription && (!inlineDescription || shortDescription.trim() !== fullDescription.trim()) && (
+                <p className="text-muted-foreground" lang={contentLang}>{shortDescription}</p>
+              )}
+              {inlineDescription ? descriptionSection : description && (
+                <a href="#descripcion-producto" className="inline-block text-sm font-medium text-foreground underline decoration-primary underline-offset-4">{t.shopReadDescription}</a>
+              )}
 
               {hasPrice ? (
                 <div>
@@ -432,14 +445,9 @@ export default function ProductDetail() {
         {/* E-4: próximas fechas (convocatorias) de este producto; sin ellas, no se pinta nada */}
         <ProductEditionsSection productId={product.id} />
 
-        {(description || includes.length > 0 || excludes.length > 0 || requirements) && (
+        {((!inlineDescription && description) || includes.length > 0 || excludes.length > 0 || requirements) && (
           <div className="mt-10 max-w-3xl space-y-8" lang={contentLang}>
-            {description && (
-              <section id="descripcion-producto" className="scroll-mt-32">
-                <h2 className="text-xl font-heading font-semibold text-foreground mb-3" lang={site.locale}>{t.description}</h2>
-                <div className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{description}</div>
-              </section>
-            )}
+            {!inlineDescription && descriptionSection}
             {(includes.length > 0 || excludes.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {includes.length > 0 && (
