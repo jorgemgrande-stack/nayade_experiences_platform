@@ -114,6 +114,7 @@ export default {
     refresh: "Status aktualisieren",
     cancel: "Auftrag abbrechen",
     connect: "{domain} mit meiner Website verbinden",
+    connectSimulated: "Im Test ist keine Verbindung möglich: Die Domain wurde nicht wirklich registriert.",
     connected: "Hinzugefügt. Folge unten den Verbindungsschritten.",
   },
   search: {

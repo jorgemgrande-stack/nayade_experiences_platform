@@ -112,6 +112,7 @@ export default {
     refresh: "Actualizar estado",
     cancel: "Cancelar pedido",
     connect: "Conectar {domain} a mi web",
+    connectSimulated: "En la prueba no se puede conectar: el dominio no se ha registrado de verdad.",
     connected: "Añadido. Sigue los pasos de conexión más abajo.",
   },
   search: {
