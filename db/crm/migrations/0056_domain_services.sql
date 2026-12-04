@@ -40,3 +40,31 @@ CREATE TABLE domain_services (
   UNIQUE KEY uq_domain_service_held (livemode, simulated, kind, held_domain),
   KEY ix_domain_service_status (livemode, status, updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Renovación del correo: un registro por vencimiento (avisos a 30 y 15 días, cobro y orden de renovación enviada una vez).
+CREATE TABLE domain_service_renewals (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  livemode TINYINT(1) NOT NULL DEFAULT 0,
+  service_id BIGINT UNSIGNED NOT NULL,
+  tenant_id VARCHAR(64) NOT NULL,
+  domain VARCHAR(253) NOT NULL,
+  simulated TINYINT(1) NOT NULL DEFAULT 0,
+  expires_at BIGINT NOT NULL,
+  net_cents INT NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  notice30_at BIGINT NULL,
+  notice15_at BIGINT NULL,
+  payment_ref VARCHAR(80) NULL,
+  payment_url VARCHAR(2048) NULL,
+  paid_at BIGINT NULL,
+  attempted_at BIGINT NULL,
+  new_expires_at BIGINT NULL,
+  resolved_by VARCHAR(120) NULL,
+  reopened_at BIGINT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_service_renewal_cycle (livemode, service_id, expires_at),
+  KEY ix_service_renewal_status (livemode, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

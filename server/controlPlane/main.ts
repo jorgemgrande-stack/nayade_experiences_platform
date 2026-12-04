@@ -123,7 +123,7 @@ import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
 import { domainServicesFromEnv } from "../commerce/domainServicesConfig";
-import { MysqlDomainServiceStore } from "../commerce/domainServicesMysql";
+import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "../commerce/domainServicesMysql";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
@@ -1116,6 +1116,7 @@ async function main() {
   const domainServices = domainServicesFromEnv(process.env, {
     client: dinahostingFromEnv(process.env),
     store: crmPool && servicesTable ? new MysqlDomainServiceStore(crmPool, commercialEnvironment) : null,
+    renewals: crmPool && servicesTable ? new MysqlMailRenewalStore(crmPool, commercialEnvironment) : null,
     stripeMode: commercialEnvironment,
   });
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));

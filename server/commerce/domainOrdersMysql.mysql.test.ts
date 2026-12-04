@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, splitStatements } from "../../scripts/db/migrationLib";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "./domainOrdersMysql";
 import type { NewDomainOrder } from "./domainOrders";
-import { MysqlDomainServiceStore } from "./domainServicesMysql";
+import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "./domainServicesMysql";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const DB = "es_domain_orders_test";
@@ -62,6 +62,13 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     expect((await store.insert({ ...base, tenantId: "t2-dos", orderKey: "serv-0002" })).created).toBe(true);
     expect(await store.list({ tenantId: "t1-uno" })).toHaveLength(2);
     expect(await new MysqlDomainServiceStore(pool, "live").list()).toEqual([]);
+    const renewals = new MysqlMailRenewalStore(pool, "test");
+    const cycle = { serviceId: mail.service.id, tenantId: "t1-uno", domain: "b.es", simulated: true, expiresAt: 9_000_000, netCents: 4000, createdAt: 10 };
+    const first = await renewals.open(cycle);
+    expect(await renewals.open(cycle)).toMatchObject({ id: first.id, status: "upcoming", version: 1 });
+    expect(await renewals.update(first.id, 1, { status: "renewing", attemptedAt: 20, notice30At: 15 }, 20)).toMatchObject({ status: "renewing", attemptedAt: 20, version: 2 });
+    expect(await renewals.update(first.id, 1, { status: "renewed" }, 30)).toBeNull();
+    expect(await renewals.list({ serviceId: mail.service.id, statuses: ["renewing"] })).toHaveLength(1);
   });
 
   it("una sola compra viva por dominio y por clave; al terminar sin registrar se libera; cambio optimista", async () => {

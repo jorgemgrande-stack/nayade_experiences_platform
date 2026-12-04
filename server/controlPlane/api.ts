@@ -48,6 +48,7 @@ import type { DomainPurchaseConfig } from "../commerce/domainPurchaseConfig";
 import { createDomainServices } from "../commerce/domainServices";
 import { createDomainServicesOperatorRouter, createDomainServicesRouter } from "../commerce/domainServicesApi";
 import type { DomainServicesConfig } from "../commerce/domainServicesConfig";
+import { createMailRenewals, type MailRenewals } from "../commerce/mailRenewals";
 import { publicDns } from "./dinahostingServices";
 import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
@@ -111,7 +112,7 @@ import type { CommunicationsService } from "../communications/service";
 import { createCommunicationsRouter } from "../communications/api";
 import { createCommunicationsPublicRouter } from "../communications/publicApi";
 import { LEAD_REQUEST_LABEL, type LeadRequest } from "../crm/types";
-import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
+import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, mailRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
 import { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { createWebAdminRouter } from "../web/api";
@@ -1159,8 +1160,36 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
   // Correo profesional y traslados: mismos pedidos, cobro y permiso que la compra
   const services = d.domainServices?.store ? d.domainServices : null;
+  let mailRenewals: MailRenewals | null = null;
+  if (services?.store && services.renewals) {
+    mailRenewals = createMailRenewals({
+      services: services.store,
+      renewals: services.renewals,
+      payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+      provider: services.renewalProvider,
+      notify: async (n) => {
+        if (!customerNotices) return false;
+        const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
+        return mailRenewalNotice(customerNotices, { ...n, panelUrl: host ? `https://${host}/admin/configuracion/dominios` : null });
+      },
+      alert: async (kind, r) => {
+        if (r.simulated) return;
+        const text: Record<string, string> = {
+          paid_not_renewed: `Renovación del correo de ${r.domain} PAGADA y sin enviar: renuévalo a mano en Dinahosting.`,
+          renewed: `Correo de ${r.domain} renovado: comprueba la nueva caducidad en Dinahosting.`,
+          review: `Renovación del correo de ${r.domain} sin resultado confirmado: compruébalo en Dinahosting y no repitas la orden.`,
+          refund_required: `Renovación del correo de ${r.domain} cobrada y NO realizada: devuelve el importe en Stripe.`,
+          lapsed: `El correo de ${r.domain} ha llegado a su vencimiento sin pago de renovación.`,
+          no_notice: `No se ha podido enviar el aviso de renovación del correo de ${r.domain}: avisa tú a la empresa.`,
+        };
+        await domainTask(`mail-renewal:${r.id}:${kind}`, r.tenantId, text[kind]!, "Revisar");
+      },
+      log: (event, data) => opsLog(event === "mail_renewal_outcome" ? "info" : "error", "Domains", event, data),
+    });
+  }
   const domainServices = services
     ? createDomainServices({
+        renewalsOf: async (rows, tenantId) => (mailRenewals ? mailRenewals.currentFor(rows, tenantId) : new Map()),
         modes: services.modes,
         tenants: services.tenants,
         mailPrice: services.mailPrice,
@@ -1189,8 +1218,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       })
     : null;
   if (domainServices) {
-    router.use("/commerce", createDomainServicesRouter(domainServices, (event, data) => opsLog("error", "Domains", event, data)));
-    router.use(createDomainServicesOperatorRouter(domainServices));
+    router.use("/commerce", createDomainServicesRouter(domainServices, (event, data) => opsLog("error", "Domains", event, data), mailRenewals));
+    router.use(createDomainServicesOperatorRouter(domainServices, mailRenewals));
   }
   if (((purchase && (purchase.mode !== "off" || domainRenewals)) || domainServices) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     let sweeping = false;
@@ -1201,6 +1230,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         .sweep()
         .then(() => domainRenewals?.sweep())
         .then(() => domainServices?.sweep())
+        .then(() => mailRenewals?.sweep())
         .catch((e) => opsLog("error", "Domains", "domain_orders_sweep_failed", { error: e instanceof Error ? e.name : "error" }))
         .finally(() => (sweeping = false));
     }, 60_000).unref();

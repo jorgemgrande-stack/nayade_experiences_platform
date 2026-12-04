@@ -13,7 +13,7 @@ import { getTenantId, getTenantMode } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
 import type { CustomDomainView, DomainsOverview } from "../../shared/customDomains";
 import type { DomainSearchResult } from "../../shared/domainSearch";
-import type { DomainServicesState, DomainServiceView, Mailbox, MailQuote, TransferQuote } from "../../shared/domainServices";
+import type { DomainServicesState, DomainServiceView, Mailbox, MailQuote, MailRenewalView, TransferQuote } from "../../shared/domainServices";
 import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote, type DomainRenewalView } from "../../shared/domainOrders";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { resolveSupportContact } from "../supportContact";
@@ -86,6 +86,9 @@ export const domainsRouter = router({
   transferQuote: adminProcedure.input(domainInput).mutation(async ({ input }) => (await service<{ quote: TransferQuote }>("POST", "domain-transfer/quote", { domain: input.domain })).quote),
   transferBuy: adminProcedure.input(z.object({ ...purchaseInput, registrant: registrantSchema }).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-transfer/orders", buyBody(input, ctx.user))).order),
   serviceAction: adminProcedure.input(z.object({ id: z.number().int().positive(), action: z.enum(["refresh", "cancel", "simulate-payment"]) }).strict()).mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/${input.action}`, {})).order),
+  mailRenewal: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), action: z.enum(["pay", "refresh", "simulate-payment"]), expectedTotalCents: z.number().int().positive().optional() }).strict())
+    .mutation(async ({ ctx, input }) => (await service<{ renewal: MailRenewalView }>("POST", `domain-services/${input.id}/renewal/${input.action}`, input.action === "pay" ? buyBody({ expectedTotalCents: input.expectedTotalCents }, ctx.user) : {})).renewal),
   transferAuthcode: adminProcedure.input(z.object({ id: z.number().int().positive(), code: z.string().min(4).max(64) }).strict()).mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/authcode`, { code: input.code })).order),
   mailDns: adminProcedure
     .input(z.object({ id: z.number().int().positive(), confirm: z.literal(true), records: z.array(z.object({ host: z.string().max(64), value: z.string().max(253), priority: z.number().int() }).strict()).max(10) }).strict())

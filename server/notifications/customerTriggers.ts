@@ -83,3 +83,7 @@ export function domainConnectedNotice(d: CustomerNoticeDeps, i: { tenantId: stri
 export function domainRenewalNotice(d: CustomerNoticeDeps, i: { tenantId: string; renewalId: number; domain: string; days: number; expiresAt: number; deadline: number; totalCents: number; panelUrl: string | null; simulated: boolean }) {
   return deliver(d, { tenantId: i.tenantId, key: `domain-renewal:${i.renewalId}:${i.expiresAt}:${i.days}`, category: "tenant_domain", content: extraTemplates.domainRenewal(i), what: "tenant.domain_renewal" });
 }
+
+export function mailRenewalNotice(d: CustomerNoticeDeps, i: { tenantId: string; renewalId: number; domain: string; days: number; expiresAt: number; deadline: number; totalCents: number; panelUrl: string | null; simulated: boolean }) {
+  return deliver(d, { tenantId: i.tenantId, key: `mail-renewal:${i.renewalId}:${i.expiresAt}:${i.days}`, category: "tenant_domain", content: extraTemplates.mailRenewal(i), what: "tenant.domain_renewal" });
+}

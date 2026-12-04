@@ -1,6 +1,7 @@
 /** Correo y traslados en la BD del CRM (migración 0056). */
 import type mysql from "mysql2/promise";
 import { DomainOrderError } from "./domainOrders";
+import type { MailRenewal, MailRenewalPatch, MailRenewalStore, NewMailRenewal } from "./mailRenewals";
 import { HOLDS_SERVICE, type DomainService, type DomainServicePatch, type DomainServiceStore, type NewDomainService } from "./domainServices";
 
 type Row = mysql.RowDataPacket & Record<string, unknown>;
@@ -84,6 +85,77 @@ export class MysqlDomainServiceStore implements DomainServiceStore {
     const [r] = await this.pool.query<mysql.ResultSetHeader>(
       `UPDATE domain_services SET ${sets.join(", ")}${sets.length ? ", " : ""}updated_at = ?, version = version + 1 WHERE id = ? AND livemode = ? AND version = ?`,
       [...args, now, id, this.lm, expectedVersion],
+    );
+    return r.affectedRows ? this.get(id) : null;
+  }
+}
+
+const RENEWAL_COLUMN: Record<keyof MailRenewalPatch, string> = { status: "status", notice30At: "notice30_at", notice15At: "notice15_at", paymentRef: "payment_ref", paymentUrl: "payment_url", paidAt: "paid_at", attemptedAt: "attempted_at", newExpiresAt: "new_expires_at", resolvedBy: "resolved_by", reopenedAt: "reopened_at" };
+
+const renewalOf = (r: Row): MailRenewal => ({
+  id: Number(r.id),
+  serviceId: Number(r.service_id),
+  tenantId: String(r.tenant_id),
+  domain: String(r.domain),
+  simulated: Number(r.simulated) === 1,
+  expiresAt: Number(r.expires_at),
+  netCents: Number(r.net_cents),
+  status: String(r.status) as MailRenewal["status"],
+  notice30At: num(r.notice30_at),
+  notice15At: num(r.notice15_at),
+  paymentRef: str(r.payment_ref),
+  paymentUrl: str(r.payment_url),
+  paidAt: num(r.paid_at),
+  attemptedAt: num(r.attempted_at),
+  newExpiresAt: num(r.new_expires_at),
+  resolvedBy: str(r.resolved_by),
+  reopenedAt: num(r.reopened_at),
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at),
+  version: Number(r.version),
+});
+
+export class MysqlMailRenewalStore implements MailRenewalStore {
+  private lm: number;
+  constructor(
+    private pool: mysql.Pool,
+    mode: "test" | "live",
+  ) {
+    this.lm = mode === "live" ? 1 : 0;
+  }
+
+  async open(r: NewMailRenewal) {
+    // La clave única por vencimiento hace que repetirlo no cree otro registro
+    await this.pool.query(
+      `INSERT INTO domain_service_renewals (livemode, service_id, tenant_id, domain, simulated, expires_at, net_cents, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'upcoming', ?, ?) ON DUPLICATE KEY UPDATE id = id`,
+      [this.lm, r.serviceId, r.tenantId, r.domain, r.simulated ? 1 : 0, r.expiresAt, r.netCents, r.createdAt, r.createdAt],
+    );
+    const [rows] = await this.pool.query<Row[]>("SELECT * FROM domain_service_renewals WHERE livemode = ? AND service_id = ? AND expires_at = ?", [this.lm, r.serviceId, r.expiresAt]);
+    return renewalOf(rows[0]!);
+  }
+
+  async get(id: number) {
+    const [rows] = await this.pool.query<Row[]>("SELECT * FROM domain_service_renewals WHERE id = ? AND livemode = ?", [id, this.lm]);
+    return rows[0] ? renewalOf(rows[0]) : null;
+  }
+
+  async list(f: { tenantId?: string; serviceId?: number; statuses?: MailRenewal["status"][] } = {}) {
+    const where = ["livemode = ?"];
+    const args: unknown[] = [this.lm];
+    if (f.tenantId) (where.push("tenant_id = ?"), args.push(f.tenantId));
+    if (f.serviceId) (where.push("service_id = ?"), args.push(f.serviceId));
+    if (f.statuses) (where.push("status IN (?)"), args.push(f.statuses));
+    const [rows] = await this.pool.query<Row[]>(`SELECT * FROM domain_service_renewals WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT 500`, args);
+    return rows.map(renewalOf);
+  }
+
+  async update(id: number, expectedVersion: number, patch: MailRenewalPatch, now: number) {
+    const keys = Object.keys(patch) as Array<keyof MailRenewalPatch>;
+    const sets = keys.map((k) => `${RENEWAL_COLUMN[k]} = ?`);
+    const [r] = await this.pool.query<mysql.ResultSetHeader>(
+      `UPDATE domain_service_renewals SET ${sets.join(", ")}${sets.length ? ", " : ""}updated_at = ?, version = version + 1 WHERE id = ? AND livemode = ? AND version = ?`,
+      [...keys.map((k) => patch[k] ?? null), now, id, this.lm, expectedVersion],
     );
     return r.affectedRows ? this.get(id) : null;
   }

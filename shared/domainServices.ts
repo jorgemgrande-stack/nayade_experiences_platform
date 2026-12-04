@@ -45,7 +45,23 @@ export interface MailDnsPlan {
   next: MxRecord[];
 }
 
+export type MailRenewalStatus = "upcoming" | "awaiting_payment" | "paid" | "renewing" | "review" | "renewed" | "lapsed" | "refund_required";
+
+export interface MailRenewalView {
+  id: number;
+  status: MailRenewalStatus;
+  expiresAt: number;
+  /** Último momento para pagar desde el panel. */
+  deadline: number;
+  amount: DomainAmount;
+  paymentUrl: string | null;
+  canPay: boolean;
+  contactSupport: boolean;
+}
+
 export interface DomainServiceView {
+  /** Renovación del vencimiento vigente (solo correo). */
+  due?: MailRenewalView | null;
   id: number;
   kind: DomainServiceKind;
   domain: string;

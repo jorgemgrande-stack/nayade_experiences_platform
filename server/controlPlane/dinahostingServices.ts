@@ -99,6 +99,7 @@ export function createDinahostingServices({ username, password, client, fetch: r
     balanceCents: async () => (await client.balance()).totalCents,
     isRegistered: async (domain) => !(await client.isAvailable(domain)),
     buyMail: (domain) => spend("Billing_Buy_Hosting", { hosting: domain, period: String(MAIL_PLAN.months), hostingType: String(MAIL_PLAN.hostingType), serverOs: "LINUX" }),
+    renewMail: (domain) => spend("Billing_Renew_Hosting", { hosting: domain, period: String(MAIL_PLAN.months) }),
     async mailExists(domain) {
       const data = await ok("Services_GetHostings", {});
       if (!Array.isArray(data)) return null;
@@ -184,6 +185,7 @@ export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" 
     balanceCents: async () => Number.MAX_SAFE_INTEGER,
     isRegistered: async (domain) => !(await client.isAvailable(domain)),
     buyMail: async (domain) => outcome(domain),
+    renewMail: async (domain) => outcome(domain),
     mailExists: async (domain) => (name(domain).includes("incierto") ? true : null),
     mailboxes: async (domain) => structuredClone(boxes.get(domain) ?? []),
     createMailbox: async (domain, account) => void boxes.set(domain, [...(boxes.get(domain) ?? []), { account }]),

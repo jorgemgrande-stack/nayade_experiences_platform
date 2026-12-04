@@ -107,6 +107,8 @@ export interface ServicesProvider {
   balanceCents(): Promise<number>;
   isRegistered(domain: string): Promise<boolean>;
   buyMail(domain: string): Promise<RegistrationOutcome>;
+  /** Renueva 12 meses. GASTA DINERO: una sola vez. */
+  renewMail(domain: string): Promise<RegistrationOutcome>;
   /** ¿Figura el alojamiento de correo en la cuenta? `null`: no se puede saber. */
   mailExists(domain: string): Promise<boolean | null>;
   mailboxes(domain: string): Promise<Mailbox[]>;
@@ -146,6 +148,8 @@ export interface DomainServicesDeps {
   /** Dominios propios conectados con la titularidad verificada. */
   verifiedDomains: (tenantId: string) => Promise<string[]>;
   tenantExists: (tenantId: string) => Promise<boolean>;
+  /** Vista de la renovación vigente de cada servicio. */
+  renewalsOf?: (services: DomainService[], tenantId: string) => Promise<Map<number, DomainServiceView["due"]>>;
   /** Tarea para el equipo operador. */
   alert?: (s: DomainService, reason: string) => Promise<void>;
   log?: (event: string, data: Record<string, unknown>) => void;
@@ -389,7 +393,9 @@ export function createDomainServices(d: DomainServicesDeps) {
     async state(tenantId: string): Promise<DomainServicesState> {
       const mail = enabledFor("mail", tenantId);
       const transfer = enabledFor("transfer", tenantId);
-      const orders = d.store ? (await d.store.list({ tenantId })).map(view) : [];
+      const rows = d.store ? await d.store.list({ tenantId }) : [];
+      const due = await d.renewalsOf?.(rows, tenantId);
+      const orders = rows.map((s) => ({ ...view(s), due: due?.get(s.id) ?? null }));
       return {
         mail: { enabled: mail, simulated: isSimulated("mail"), price: mail ? { first: withVat(d.mailPrice!.firstCents), renewal: withVat(d.mailPrice!.renewCents) } : null, domains: mail ? await mailDomains(tenantId) : [] },
         transfer: { enabled: transfer, simulated: isSimulated("transfer"), prices: transfer ? TLDS.flatMap((tld) => { const p = d.transferPrices[tld]; return p ? [{ tld, first: withVat(p.firstCents), renewal: withVat(p.renewCents) }] : []; }) : [] },

@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc";
 import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
-import { registrantProblems, registrantSchema, type DomainAmount, type Registrant } from "@shared/domainOrders";
+import { madridDateTime, registrantProblems, registrantSchema, type DomainAmount, type Registrant } from "@shared/domainOrders";
 import { MAIL_PLAN, mailboxPasswordProblem, TRANSFER_NEEDS_CODE, type DomainServicesState, type DomainServiceView, type MxRecord } from "@shared/domainServices";
 import { EMPTY_REGISTRANT, RegistrantFields, registrantOf, type RegistrantForm } from "./DomainPurchase";
 
@@ -235,6 +235,31 @@ function MailManage({ order }: { order: DomainServiceView }) {
   );
 }
 
+/** Caducidad del correo y, desde 30 días antes, el pago de su renovación. */
+export function MailRenewalBlock({ order }: { order: DomainServiceView }) {
+  const { t, locale } = useI18n();
+  const money = useMoney();
+  const utils = trpc.useUtils();
+  const act = trpc.domains.mailRenewal.useMutation({ onSuccess: async (r) => { await utils.domains.services.invalidate(); goToPayment(r.paymentUrl); } });
+  const r = order.due;
+  const language = locale === "de" ? "de" : "es";
+  if (!order.expiresAt) return null;
+  const state = !r ? null : r.contactSupport ? "closed" : r.status;
+  return (
+    <div className="space-y-2 border-t pt-2 text-sm">
+      <p className="text-muted-foreground">{t("settingsDomains.mail.expires", { date: new Date(order.expiresAt).toLocaleDateString(locale === "de" ? "de-DE" : "es-ES") })}</p>
+      {r && state && <p className={state === "renewed" ? "text-success" : "text-warning"}>{t(`settingsDomains.mail.renewalStatus.${state}`, { date: madridDateTime(r.deadline, language) })}</p>}
+      <div className="flex flex-wrap gap-2">
+        {r?.canPay && <Button size="sm" disabled={act.isPending} onClick={() => act.mutate({ id: order.id, action: "pay", expectedTotalCents: r.amount.totalCents })}>{t("settingsDomains.mail.payRenewal", { total: money(r.amount.totalCents) })}</Button>}
+        {r?.contactSupport && <Button size="sm" variant="outline" asChild><a href="/admin/soporte">{t("settingsDomains.buy.contactSupport")}</a></Button>}
+        {r?.status === "awaiting_payment" && r.canPay && order.simulated && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: order.id, action: "simulate-payment" })}>{t("settingsDomains.services.simulatePay")}</Button>}
+        {r && (r.status === "paid" || r.status === "renewing") && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ id: order.id, action: "refresh" })}>{t("settingsDomains.services.refresh")}</Button>}
+      </div>
+      <Failure error={act.error} />
+    </div>
+  );
+}
+
 export function ServiceOrder({ order }: { order: DomainServiceView }) {
   const { t } = useI18n();
   const money = useMoney();
@@ -273,6 +298,7 @@ export function ServiceOrder({ order }: { order: DomainServiceView }) {
         {order.status === "awaiting_payment" && <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => run("cancel")}>{t("settingsDomains.services.cancel")}</Button>}
       </div>
       <Failure error={action.error ?? authcode.error} />
+      {order.kind === "mail" && order.status === "active" && <MailRenewalBlock order={order} />}
       {order.kind === "mail" && order.status === "active" && <MailManage order={order} />}
     </li>
   );

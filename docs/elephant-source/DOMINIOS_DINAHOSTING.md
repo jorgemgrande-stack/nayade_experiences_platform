@@ -177,6 +177,9 @@ Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferen
 - **Traslado:** requisitos, DNS actuales y precio → titular → pago → orden con los servidores DNS leídos en ese momento (si no se leen, no se envía) → código (se envía y no se guarda) → estados del registrador → activo: caducidad real, autorrenovación apagada y alta en `domain_orders`, que ya avisa y cobra la renovación.
 - Rechazo → devolución pendiente (manual). Respuesta dudosa o proceso interrumpido → revisión, solo consultas.
 
+### Renovación del correo
+Avisos a 30 y 15 días con la fecha límite, pago desde el panel hasta las 23:59 (Madrid) de 3 días antes y, confirmado el pago, `Billing_Renew_Hosting` enviado **una sola vez**. Rechazada → devolución pendiente; sin respuesta clara o proceso interrumpido → revisión, que resuelve el operador (`POST /cp/v1/mail-renewals/:id/renewed` o `/not-renewed`). Pasado el plazo, soporte y reapertura del operador. Funciona **aunque las ventas estén apagadas**. La nueva caducidad es la anterior más un año: la API no la devuelve, el operador la comprueba.
+
 ### Sin confirmar hasta la primera operación autorizada
 1. Codificación de `contacts[...]` y `dnss[...]` en el formulario.
 2. Forma de las respuestas de `Hosting_GetMailInfo`, `Domain_Zone_GetTypeMX`, `Hosting_Email_Account_GetAll`, `Services_GetHostings` y `Domain_GetExpirationDate`. Si no se reconocen: sin cambios de DNS y sin dar nada por hecho.
@@ -184,7 +187,6 @@ Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferen
 4. Si `Billing_Transfer_Domain` cambia los DNS pese a enviar los actuales, y cómo se devuelve el saldo de un traslado fallido.
 
 ### Límites
-- **La renovación del correo no está automatizada:** hay caducidad guardada, pero no avisos ni cobro. Hay que resolverlo antes de vender el primer año.
 - No hay borrado de buzones ni cambio de contraseña.
 - SPF, DKIM y DMARC no se tocan.
 - La devolución del dinero es manual en Stripe.
