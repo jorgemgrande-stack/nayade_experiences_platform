@@ -253,6 +253,8 @@ export class InvoicingAutomation {
       // borrador al aprobarlos, antes de presentar el enlace de pago
       const charge = inv.sourceKey.startsWith("charge:");
       if (inv.kind !== "invoice" || inv.paymentStatus === "paid" || (!charge && inv.operationDate <= today)) continue;
+      // Compra de un dominio: se paga en el momento desde el panel; sin proforma por un intento sin terminar
+      if (inv.billingRef?.startsWith("domain:")) continue;
       if (!inv.customer) {
         out.skipped.push({ id: inv.id, reason: "faltan los datos fiscales del cliente" });
         continue;

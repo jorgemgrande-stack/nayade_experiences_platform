@@ -40,6 +40,10 @@ import { manualDomainProvider, type DomainProvider } from "./domainProvider";
 import { CustomDomainService, type Allowance } from "./customDomains";
 import { createPanelDomainsRouter } from "../commerce/panelDomains";
 import { createDomainSearch, createPanelDomainSearchRouter, createRegistrarOperatorRouter } from "../commerce/panelDomainSearch";
+import { createDomainOrders, type OrderPayments, DomainOrderError } from "../commerce/domainOrders";
+import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "../commerce/domainOrdersApi";
+import { billingPayments, simulatedPayments } from "../commerce/domainPayments";
+import type { DomainPurchaseConfig } from "../commerce/domainPurchaseConfig";
 import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
 import { ProvisioningError } from "../_core/provisioning/types";
@@ -284,6 +288,8 @@ export interface ControlPlaneDeps {
   domainProvider?: DomainProvider;
   /** Registrador de dominios (cuenta reseller central). Sin credenciales: sin búsqueda ni saldo. Solo consultas. */
   registrar?: DinahostingClient | null;
+  /** Compra de dominios (apagada si no se indica). */
+  domainPurchase?: DomainPurchaseConfig;
   /** Autoservicio de dominios propios (por defecto, con el proveedor, el DNS y la comprobación HTTPS reales). */
   customDomains?: CustomDomainService;
   /** Cada cuánto se comprueban solos los dominios propios en curso y activos (ms; sin valor, no se programan). */
@@ -1069,6 +1075,53 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   const domainSearch = createDomainSearch({ client: registrar, tenantExists: async (id) => !!(await d.reader.getTenant(id)), log: (event, data) => opsLog("error", "Domains", event, data) });
   router.use("/commerce", createPanelDomainSearchRouter(domainSearch));
   router.use(createRegistrarOperatorRouter(registrar));
+
+  // Compra de dominios. El cobro real lo aporta el bloque de facturación (más abajo); hasta entonces no se puede pagar
+  const purchase = d.domainPurchase;
+  const domainBilling: { payments?: OrderPayments } = {};
+  const billingNow = () => {
+    if (!domainBilling.payments) throw new DomainOrderError(503, "not_enabled", "La compra de dominios todavía no está disponible.");
+    return domainBilling.payments;
+  };
+  const domainOrders = createDomainOrders({
+    mode: purchase?.mode ?? "off",
+    tenants: purchase?.tenants ?? new Set(),
+    prices: purchase?.prices ?? {},
+    store: purchase?.store ?? null,
+    registrar: purchase?.registrar ?? null,
+    payments:
+      purchase?.mode === "real"
+        ? { precheck: async (t) => billingNow().precheck(t), start: async (o, back) => billingNow().start(o, back), state: async (o) => billingNow().state(o) }
+        : simulatedPayments(),
+    tenantExists: async (id) => !!(await d.reader.getTenant(id)),
+    alert: async (o) => {
+      if (o.simulated) return;
+      await adminAlerts?.raise("admin.billing_error", {
+        key: `domain-order:${o.id}:${o.status}`,
+        occurredAt: Date.now(),
+        companyId: null,
+        company: o.tenantId,
+        summary: o.status === "refund_required" ? `El dominio ${o.domain} se cobró y NO quedó registrado: devuelve el importe en Stripe y anótalo.` : `El alta del dominio ${o.domain} no tiene resultado confirmado: revisa la cuenta del registrador. No repitas el alta.`,
+        status: { label: "Revisar", tone: "error" },
+        reference: `pedido de dominio ${o.id}`,
+        link: "#/comercial/facturacion",
+      });
+    },
+    log: (event, data) => opsLog(event === "domain_register_outcome" ? "info" : "error", "Domains", event, data),
+  });
+  router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data)));
+  router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data)));
+  if (purchase && purchase.mode !== "off" && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+    let sweeping = false;
+    setInterval(() => {
+      if (sweeping) return;
+      sweeping = true;
+      domainOrders
+        .sweep()
+        .catch((e) => opsLog("error", "Domains", "domain_orders_sweep_failed", { error: e instanceof Error ? e.name : "error" }))
+        .finally(() => (sweeping = false));
+    }, 60_000).unref();
+  }
   if (d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     const every = Math.max(60_000, d.domainChecksEveryMs);
     let running = false;
@@ -3340,6 +3393,24 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         });
       }
       // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
+      // Cobro de los pedidos de dominio: el cargo puntual de siempre (solo modo real)
+      if (d.domainPurchase?.mode === "real" && charges && chargePaymentsRef.svc) {
+        const invoiceStore = d.invoicing.store;
+        domainBilling.payments = billingPayments({
+          charges,
+          links: chargePaymentsRef.svc,
+          invoiceOfCharge: async (id) => {
+            const charge = await d.invoicing!.charges!.get(id);
+            return charge?.invoiceId ? invoiceStore.get(charge.invoiceId) : null;
+          },
+          companyOfTenant: async (t) => {
+            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })) as Array<{ id: number }>;
+            return c.length === 1 ? c[0].id : null;
+          },
+          company,
+          tenantDomains: async (t) => (await d.reader.listDomains(t)).filter((x) => x.status === "active").map((x) => x.domain),
+        });
+      }
       router.use("/invoicing", createInvoicingRouter(invoicing, issuer, charges, chargePaymentsRef.svc, { mode: (d.invoicing.store as { mode?: "test" | "live" }).mode ?? "test" }));
       // Cobros únicos e infraestructura recurrente de clientes externos (CRM 0041): emiten cargos de esta facturación
       if (charges && d.invoicing.operations) {

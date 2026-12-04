@@ -49,6 +49,8 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   // concesión y deja constancia del operador; no equivale a aceptación contractual). Reintentar la activación, sí.
   "connect.retryActivation",
   "domains.add", "domains.check", "domains.setPrimary", "domains.disconnect",
+  // Comprar un dominio lo hace la empresa, no el soporte en su nombre
+  "domains.buy", "domains.cancelOrder", "domains.simulatePayment",
   "documentNumbers.resetCounter",
   "crm.leads.bulkDelete", "crm.quotes.bulkDelete", "crm.reservations.bulkDelete", "proposals.bulkDelete",
   "crm.invoices.void", "crm.invoices.delete",
