@@ -205,13 +205,13 @@ describe("panel, menú y licencias", () => {
     expect((await nav({ "admin-users": "active" })).entries).toEqual([]);
   });
 
-  it("un hogar con solo Life no ve CRM, tienda, web ni facturación", async () => {
+  it("un hogar con solo Life no ve CRM, tienda, editor web ni facturación; sí «Dominio propio», abierto a todo plan", async () => {
     const ctx: NavContext = { role: "admin", isFlagVisible: () => true, isModuleVisible: () => true, capabilityState: (id) => LIFE_ONLY[id] ?? null };
     const resolved = resolveNav(TASK_NAV, ctx, (await nav(LIFE_ONLY)).entries);
     const labels = resolved.flatMap((s) => s.items.flatMap((i) => [i.label, ...(i.children ?? []).map((c) => c.label)]));
-    expect(resolved.map((s) => s.label)).toEqual([null, "Life Net", "Organización", "Suscripción", null]);
-    expect(labels).toEqual(["Inicio", "Mi día", "Agenda del hogar", "Tareas y recordatorios", "Seguimiento", "Miembros y hogar", "Usuarios y permisos", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
-    for (const banned of ["Clientes", "Pedidos", "Facturas", "Web"]) expect(labels).not.toContain(banned);
+    expect(resolved.map((s) => s.label)).toEqual([null, "Web", "Life Net", "Organización", "Suscripción", null]);
+    expect(labels).toEqual(["Inicio", "Dominio propio", "Mi día", "Agenda del hogar", "Tareas y recordatorios", "Seguimiento", "Miembros y hogar", "Usuarios y permisos", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
+    for (const banned of ["Clientes", "Pedidos", "Facturas", "Páginas", "Blog", "Marca y tema"]) expect(labels).not.toContain(banned);
   });
 
   it("inicio personal: plan life o solo Life Net; una empresa con Essential sigue con el suyo", () => {
