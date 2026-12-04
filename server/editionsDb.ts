@@ -597,9 +597,11 @@ export async function datePendingProducts(ids: number[], now = Date.now()): Prom
   return out;
 }
 
-export async function listPublicEditions(opts: { experienceId?: number; productSlug?: string; categorySlug?: string; limit?: number; now?: number } = {}): Promise<PublicEdition[]> {
+export async function listPublicEditions(opts: { experienceId?: number; experienceIds?: number[]; productSlug?: string; categorySlug?: string; limit?: number; now?: number } = {}): Promise<PublicEdition[]> {
   const now = opts.now ?? Date.now();
-  const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 12)));
+  // Con una lista de productos (tarjetas de la tienda) hacen falta todas las suyas, no las 50 primeras de la empresa
+  const limit = Math.max(1, Math.min(opts.experienceIds ? 2000 : 50, Math.trunc(opts.limit ?? 12)));
+  if (opts.experienceIds && !opts.experienceIds.length) return [];
   const d = await getDb();
   if (!d) return [];
   const where: SQL[] = [
@@ -611,6 +613,7 @@ export async function listPublicEditions(opts: { experienceId?: number; productS
     sql`COALESCE(e.ends_at, e.starts_at + 86400000) >= ${now}`,
   ];
   if (opts.experienceId) where.push(sql`e.experience_id = ${Math.trunc(opts.experienceId)}`);
+  if (opts.experienceIds) where.push(sql`e.experience_id IN (${sql.join(opts.experienceIds.map((n) => sql`${Math.trunc(n)}`), sql`, `)})`);
   if (opts.productSlug) where.push(sql`x.slug = ${opts.productSlug}`);
   if (opts.categorySlug) where.push(sql`x.categoryId = (SELECT id FROM categories WHERE slug = ${opts.categorySlug} LIMIT 1)`);
   let r: Record<string, any>[];
