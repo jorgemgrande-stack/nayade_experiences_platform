@@ -61,8 +61,10 @@ describe("catálogo de comunicaciones", () => {
       const images = Array.from(c.html.matchAll(/<img src="([^"]+)"/g), (m) => m[1]);
       expect(images[0]).toBe(DEFAULT_MAIL_LOGO_URL);
       const ASSET = /^https:\/\/(www\.bigelephant\.es|elephant-source-web-live\.up\.railway\.app)\/brand\/mail\/[a-z-]+\.png$/;
-      for (const src of images.slice(1)) expect(src).toMatch(ASSET);
-      for (const url of body.match(/https:\/\/[^\s"<]+/g) ?? []) if (url !== DEFAULT_MAIL_LOGO_URL && !ASSET.test(url) && !url.startsWith("https://www.bigelephant.es")) expect(url.startsWith("https://acme.elephant.test/")).toBe(true);
+      // Pie corporativo (31/10): logotipo en el pie y las dos redes sociales de Big Elephant, y ninguna otra
+      for (const src of images.slice(1)) if (src !== DEFAULT_MAIL_LOGO_URL) expect(src).toMatch(ASSET);
+      const SOCIAL = ["https://www.instagram.com/bigelephantnet/", "https://www.facebook.com/profile.php?id=61595651785681"];
+      for (const url of body.match(/https:\/\/[^\s"<]+/g) ?? []) if (url !== DEFAULT_MAIL_LOGO_URL && !ASSET.test(url) && !url.startsWith("https://www.bigelephant.es") && !SOCIAL.some((s) => url === s || url.startsWith(`${s}&`))) expect(url.startsWith("https://acme.elephant.test/")).toBe(true);
       expect(body).toContain("No es publicidad");
       // Sin las variables, la plantilla no falla ni muestra «undefined»
       expect(JSON.stringify(t.render({}, { supportEmail: null }))).not.toContain("undefined");
