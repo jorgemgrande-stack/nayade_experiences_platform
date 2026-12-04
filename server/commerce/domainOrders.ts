@@ -368,7 +368,10 @@ export function createDomainOrders(d: DomainOrderDeps) {
       if (!d.store) return { enabled: false, simulated, orders: [] };
       const rows = await d.store.list({ tenantId });
       const renewals = await d.renewalsOf?.(rows, tenantId);
-      return { enabled: enabledFor(tenantId), simulated, orders: rows.map((o) => ({ ...view(o), due: renewals?.get(o.id) ?? null })) };
+      const enabled = enabledFor(tenantId);
+      // Las mismas tarifas que usa la compra (quote y create)
+      const prices = enabled ? (["es", "com", "net", "org"] as const).flatMap((tld) => { const p = d.prices[tld]; return p ? [{ tld, first: withVat(p.firstCents), renewal: withVat(p.renewCents) }] : []; }) : undefined;
+      return { enabled, simulated, ...(prices ? { prices } : {}), orders: rows.map((o) => ({ ...view(o), due: renewals?.get(o.id) ?? null })) };
     },
     async refresh(tenantId: string, id: number) {
       return view(await advance(await mine(tenantId, id)));

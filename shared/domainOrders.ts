@@ -153,7 +153,16 @@ export interface DomainOrderView {
   due: DomainRenewalView | null;
 }
 
+/** Tarifa de venta de una extensión, con IVA desglosado. */
+export interface DomainTldPrice {
+  tld: string;
+  first: DomainAmount;
+  renewal: DomainAmount;
+}
+
 export interface DomainOrdersState {
+  /** Tarifas vigentes (las que se cobran); solo con la compra abierta para la empresa. */
+  prices?: DomainTldPrice[];
   enabled: boolean;
   simulated: boolean;
   orders: DomainOrderView[];
