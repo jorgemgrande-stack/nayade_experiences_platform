@@ -27,7 +27,7 @@ function DateChip({ ms, tz }: { ms: number; tz: string }) {
   );
 }
 
-function Row({ g, days }: { g: AgendaGroup; days: number }) {
+function Row({ g, days, href, linkText }: { g: AgendaGroup; days: number; href: string; linkText: string }) {
   const { t, format: f } = useI18n();
   const n = g.next;
   const start = utcMsToLocal(n.startsAt, n.timezone).slice(11);
@@ -37,7 +37,7 @@ function Row({ g, days }: { g: AgendaGroup; days: number }) {
   const label = editionLabelWithout(n.label, g.productTitle);
   return (
     <li>
-      <Link href={g.href} className="group -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Link href={href} className="group -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <DateChip ms={n.startsAt} tz={n.timezone} />
         <span className="min-w-0 flex-1">
           <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold text-foreground">{g.productTitle}</span>
@@ -55,14 +55,15 @@ function Row({ g, days }: { g: AgendaGroup; days: number }) {
             <span className="mt-1 block text-xs text-muted-foreground">{t("home.agenda.confirmed", { n: n.reserved })}</span>
           ) : null}
           {g.count > 1 && <span className="mt-1 block text-xs text-muted-foreground">{t("home.agenda.more", { n: g.count - 1, days })}</span>}
-          <span className="mt-1 block text-xs font-medium text-primary underline-offset-4 group-hover:underline">{t("home.agenda.allDates")}</span>
+          <span className="mt-1 block text-xs font-medium text-primary underline-offset-4 group-hover:underline">{linkText}</span>
         </span>
       </Link>
     </li>
   );
 }
 
-export function AgendaCard({ enabled }: { enabled: boolean }) {
+/** `canOpenEditions`: la ficha de convocatorias es del catálogo; sin ese acceso, la fila lleva a la agenda. */
+export function AgendaCard({ enabled, canOpenEditions }: { enabled: boolean; canOpenEditions: boolean }) {
   const { t, format: f } = useI18n();
   const q = trpc.coreHome.agenda.useQuery(undefined, { enabled, retry: 1, staleTime: 60_000 });
   if (!enabled || (q.isSuccess && q.data === null)) return null;
@@ -79,7 +80,7 @@ export function AgendaCard({ enabled }: { enabled: boolean }) {
           <div>
             <p>{t("home.agenda.empty", { days: a.days })}</p>
             {a.nextAfter && (
-              <Link href={a.nextAfter.href} className="mt-1 inline-block font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+              <Link href={canOpenEditions ? a.nextAfter.href : a.calendarHref} className="mt-1 inline-block font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                 {t("home.agenda.nextAfter", { product: a.nextAfter.productTitle, date: f.date(new Date(a.nextAfter.startsAt), { day: "numeric", month: "long", timeZone: a.nextAfter.timezone }) })}
               </Link>
             )}
@@ -87,7 +88,7 @@ export function AgendaCard({ enabled }: { enabled: boolean }) {
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-border">{a.groups.slice(0, 6).map((g) => <Row key={g.experienceId} g={g} days={a.days} />)}</ul>
+          <ul className="divide-y divide-border">{a.groups.slice(0, 6).map((g) => <Row key={g.experienceId} g={g} days={a.days} href={canOpenEditions ? g.href : a.calendarHref} linkText={t(canOpenEditions ? "home.agenda.allDates" : "home.agenda.seeAll")} />)}</ul>
           <p className="mt-2 text-xs text-muted-foreground">{t("home.agenda.total", { n: a.total, days: a.days })}</p>
         </>
       )}

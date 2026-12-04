@@ -32,6 +32,7 @@ import { CollectedPanel, FunnelPanel } from "./BusinessSummary";
 import { KpiRow } from "./KpiRow";
 import { ModuleSummaries } from "./ModuleSummaries";
 import { homeQueueHref } from "@shared/homeQueues";
+import { recentActivityTitleParts } from "@shared/recentActivityTitle";
 import { AgendaCard } from "./AgendaCard";
 import { AcademyCard } from "./AcademyCard";
 import { PeriodSelector, usePeriod } from "./HomeBlocks";
@@ -89,6 +90,11 @@ export default function EssentialHome() {
   const own = trpc.coreHome.pending.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
   // Inscripciones por revisar (solo administración, como sus pantallas)
   const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin, retry: 1, staleTime: 30_000 });
+
+  const recentTitle = (kind: keyof typeof RECENT_ICONS, title: string) => {
+    const p = recentActivityTitleParts(kind, title);
+    return p ? t(p.key, { ref: p.ref }) : title;
+  };
 
   const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
   // «Qué tienes contratado»: solo administración; todo sale de la suscripción y de los hechos del asistente ya cargados
@@ -190,7 +196,7 @@ export default function EssentialHome() {
             </div>
           )}
           <div className="order-3 min-w-0 empty:hidden">
-            <AgendaCard enabled={isSales && sub.can("shop-catalog")} />
+            <AgendaCard enabled={isSales && sub.can("shop-catalog")} canOpenEditions={canCatalog} />
           </div>
         </div>
 
@@ -228,7 +234,7 @@ export default function EssentialHome() {
                           <Link href={it.href} className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true"><Icon className="h-4 w-4" /></span>
                             <span className="min-w-0 flex-1">
-                              <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-foreground">{it.title}</span>
+                              <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-foreground">{recentTitle(it.kind, it.title)}</span>
                               {it.detail && <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{it.detail}</span>}
                             </span>
                             <time className="shrink-0 text-xs text-muted-foreground" dateTime={new Date(it.at).toISOString()}>
