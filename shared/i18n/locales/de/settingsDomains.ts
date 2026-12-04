@@ -53,7 +53,7 @@ export default {
   primaryUpdated: "Hauptdomain aktualisiert",
   disconnected: "Domain getrennt",
   buy: {
-    renewalTerms: "Die Verlängerung wird erst nach deiner Zahlung durchgeführt. Wir erinnern dich 30 und 15 Tage vor Ablauf und nennen die Frist, bis zu der du unter «Meine Domain» zahlen kannst (3 Tage vorher). Danach musst du den Support kontaktieren; die Verlängerung können wir dann nicht garantieren. Ohne rechtzeitige Zahlung läuft die Domain aus.",
+    renewalTerms: "Die Verlängerung wird erst nach deiner Zahlung durchgeführt. Wir erinnern dich 30 und 15 Tage vor Ablauf und nennen die Frist, bis zu der du unter „Einstellungen › Eigene Domain“ zahlen kannst (3 Tage vorher). Danach musst du den Support kontaktieren; die Verlängerung können wir dann nicht garantieren. Ohne rechtzeitige Zahlung läuft die Domain aus.",
     pendingRenewal: "Verlängerung ausstehend",
     contactSupport: "Support kontaktieren",
     supportSubject: "Verlängerung von {domain}",

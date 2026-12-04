@@ -51,7 +51,7 @@ export default {
   primaryUpdated: "Dominio principal actualizado",
   disconnected: "Dominio desconectado",
   buy: {
-    renewalTerms: "La renovación se tramita después de tu pago. Te avisaremos 30 y 15 días antes del vencimiento, con la fecha límite para pagar desde «Mi dominio» (3 días antes). Pasada esa fecha tendrás que contactar con soporte y no podemos garantizar la renovación. Si no pagas a tiempo, el dominio caducará.",
+    renewalTerms: "La renovación se tramita después de tu pago. Te avisaremos 30 y 15 días antes del vencimiento, con la fecha límite para pagar en «Configuración › Dominio propio» (3 días antes). Pasada esa fecha tendrás que contactar con soporte y no podemos garantizar la renovación. Si no pagas a tiempo, el dominio caducará.",
     pendingRenewal: "Pendiente de renovación",
     contactSupport: "Contactar con soporte",
     supportSubject: "Renovación de {domain}",
