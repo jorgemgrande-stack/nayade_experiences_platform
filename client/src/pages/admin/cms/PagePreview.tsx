@@ -7,6 +7,7 @@ import PublicLayout from "@/components/PublicLayout";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { trpc } from "@/lib/trpc";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { localeAutonym } from "@/hooks/useSiteLocale";
 
 export default function PagePreview({ slug }: { slug: string }) {
   const tx = useStudioText();
@@ -15,7 +16,7 @@ export default function PagePreview({ slug }: { slug: string }) {
   const q = trpc.cms.pagePreview.useQuery({ slug, ...(locale ? { locale } : {}) }, { retry: false, refetchOnWindowFocus: true });
   return (
     <PublicLayout>
-      <div role="note" className="sticky top-20 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Vista previa: así se verá esta página cuando la publiques. Los enlaces y el formulario no funcionan aquí.")}</div>
+      <div role="note" className="sticky top-20 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Vista previa: así se verá esta página cuando la publiques. Los enlaces y el formulario no funcionan aquí.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>
       {q.isLoading ? (
         <div className="flex min-h-[50vh] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />

@@ -255,6 +255,11 @@ export async function savePageTranslationDraft(repo: I18nRepo, pageId: number, r
   if (isReservedSlug(slug)) throw new I18nError("Esa dirección está reservada por la aplicación. Elige otra.");
   if (await repo.slugTaken(locale, slug, pageId)) throw new I18nError("Otra página ya usa esa dirección en este idioma.");
   const existing = await repo.pageTranslation(pageId, locale);
+  // La dirección de OTRA página principal quedaría tapada en este idioma (y sus enlaces internos llevarían aquí)
+  if (slug !== existing?.slug) {
+    const owner = await repo.principalPageBySlug(slug);
+    if (owner && owner.id !== pageId) throw new I18nError("Esa dirección es la de otra página de tu web. Elige otra.");
+  }
   const blocks = input.blocks === undefined ? existing?.draftBlocks ?? null : normalizeBlocks(input.blocks);
   const row: PageTranslationRow = {
     pageId, locale, slug, title,
@@ -266,7 +271,8 @@ export async function savePageTranslationDraft(repo: I18nRepo, pageId: number, r
     publishedMeta: existing?.publishedMeta ?? null,
     publishedBlocks: existing?.publishedBlocks ?? null,
     status: existing?.status ?? "draft",
-    baseHash: principalBlocks ? contentHash(principalBlocks) : existing?.baseHash ?? null,
+    // La referencia de «Revisar traducción» se fija al crear la versión; guardar no la da por revisada
+    baseHash: existing?.baseHash ?? (principalBlocks ? contentHash(principalBlocks) : null),
     validatedAt: existing?.validatedAt ?? null,
     validatedBy: existing?.validatedBy ?? null,
     updatedAt: new Date(),
@@ -295,6 +301,63 @@ export async function copyFromPrincipal(repo: I18nRepo, pageId: number, rawLocal
     baseHash: contentHash(principalBlocks), validatedAt: null, validatedBy: null, updatedAt: new Date(),
   });
   return { success: true, created: true };
+}
+
+/**
+ * Crea la versión de una página en un idioma: copia de la principal como borrador editable, o en blanco. Repetible: si
+ * la versión ya existe no se toca (nunca duplica ni sobrescribe contenido).
+ */
+export async function createPageVersion(repo: I18nRepo, pageId: number, rawLocale: unknown, mode: "copy" | "blank", principalBlocks: PageBlock[]) {
+  const { locale, page } = await requirePageAndLocale(repo, pageId, rawLocale);
+  if (await repo.pageTranslation(pageId, locale)) return { success: true, created: false };
+  const base = normalizeLocalizedSlug(page.slug) ?? "pagina";
+  const free = async (s: string) => !isReservedSlug(s) && !(await repo.slugTaken(locale, s, pageId)) && ((await repo.principalPageBySlug(s))?.id ?? pageId) === pageId;
+  let slug = base;
+  for (let i = 2; !(await free(slug)); i++) slug = `${base.slice(0, 58)}-${i}`;
+  await repo.savePageTranslation({
+    pageId, locale, slug, title: page.title, metaTitle: null, metaDescription: null, ogImageUrl: null,
+    draftBlocks: mode === "copy" ? normalizeBlocks(JSON.parse(JSON.stringify(principalBlocks))) : [],
+    publishedSlug: null, publishedMeta: null, publishedBlocks: null, status: "draft",
+    baseHash: contentHash(principalBlocks), validatedAt: null, validatedBy: null, updatedAt: new Date(),
+  });
+  return { success: true, created: true };
+}
+
+async function requireTranslation(repo: I18nRepo, pageId: number, rawLocale: unknown) {
+  const { locale, cfg, page } = await requirePageAndLocale(repo, pageId, rawLocale);
+  const row = await repo.pageTranslation(pageId, locale);
+  if (!row) throw new I18nError("Aún no hay versión de esta página en ese idioma.");
+  return { locale, cfg, page, row };
+}
+
+/** Autoguardado del lienzo: solo los bloques del borrador de ese idioma. Título, dirección y publicado no se tocan. */
+export async function saveTranslationBlocks(repo: I18nRepo, pageId: number, rawLocale: unknown, blocks: unknown) {
+  const { row } = await requireTranslation(repo, pageId, rawLocale);
+  const draftBlocks = normalizeBlocks(blocks);
+  await repo.savePageTranslation({ ...row, draftBlocks, updatedAt: new Date() });
+  return { success: true, blocks: draftBlocks };
+}
+
+/** Descarta los cambios sin publicar: el borrador vuelve a ser exactamente lo publicado en ese idioma. */
+export async function discardTranslationDraft(repo: I18nRepo, pageId: number, rawLocale: unknown) {
+  const { row } = await requireTranslation(repo, pageId, rawLocale);
+  if (!row.publishedBlocks) throw new I18nError("Esta versión todavía no se ha publicado: no hay nada a lo que volver.");
+  const meta = row.publishedMeta;
+  await repo.savePageTranslation({
+    ...row,
+    draftBlocks: row.publishedBlocks,
+    slug: row.publishedSlug ?? row.slug,
+    ...(meta ? { title: meta.title, metaTitle: meta.metaTitle, metaDescription: meta.metaDescription, ogImageUrl: meta.ogImageUrl } : {}),
+    updatedAt: new Date(),
+  });
+  return { success: true };
+}
+
+/** «Revisar traducción» resuelta por una persona, aunque el texto sea deliberadamente distinto. No cambia contenido. */
+export async function markTranslationReviewed(repo: I18nRepo, pageId: number, rawLocale: unknown, principalBlocks: PageBlock[]) {
+  const { row } = await requireTranslation(repo, pageId, rawLocale);
+  await repo.savePageTranslation({ ...row, baseHash: contentHash(principalBlocks) });
+  return { success: true };
 }
 
 /**

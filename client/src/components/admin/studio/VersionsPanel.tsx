@@ -12,10 +12,10 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useI18n } from "@/i18n/I18nProvider";
 
 
-export function VersionsPanel({ slug, open, onOpenChange, viewingId, onView, onRestore, restoring }: { slug: string; open: boolean; onOpenChange: (v: boolean) => void; viewingId: number | null; onView: (id: number, label: string) => void; onRestore: (id: number) => void; restoring: boolean }) {
+export function VersionsPanel({ slug, locale, open, onOpenChange, viewingId, onView, onRestore, restoring }: { slug: string; locale?: string; open: boolean; onOpenChange: (v: boolean) => void; viewingId: number | null; onView: (id: number, label: string) => void; onRestore: (id: number) => void; restoring: boolean }) {
   const tx = useStudioText();
   const { format } = useI18n();
-  const versions = trpc.cms.pageVersions.useQuery({ slug }, { enabled: open && !!slug });
+  const versions = trpc.cms.pageVersions.useQuery({ slug, ...(locale ? { locale } : {}) }, { enabled: open && !!slug });
   const list = versions.data ?? [];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

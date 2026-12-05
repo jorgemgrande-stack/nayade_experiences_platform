@@ -3,7 +3,8 @@
  * dirección, textos para buscadores, menú, portada y visibilidad. Se guardan al momento (no forman parte del
  * borrador de los bloques).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
+import type { PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { toast } from "sonner";
 import { Home } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -35,7 +36,7 @@ function Counter({ value, max }: { value: string; max: number }) {
 }
 
 /** `beforeSave`: el editor guarda antes el borrador de los bloques (al cambiar la dirección, el borrador la sigue). */
-export function PageSettings({ page, pages, onSaved, beforeSave }: { page: SitePage; pages: SitePage[]; onSaved: (slug: string) => void; beforeSave?: () => Promise<boolean> }) {
+export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: { page: SitePage; pages: SitePage[]; onSaved: (slug: string) => void; beforeSave?: () => Promise<boolean>; pendingRef?: MutableRefObject<PendingSettings> }) {
   const tx = useStudioText();
   const utils = trpc.useUtils();
   const [title, setTitle] = useState(page.title);
@@ -80,6 +81,18 @@ export function PageSettings({ page, pages, onSaved, beforeSave }: { page: SiteP
     },
     onError: (e) => toast.error(e.message),
   });
+
+  const doSave = async (): Promise<boolean> => {
+    if (beforeSave && !(await beforeSave())) return false;
+    try {
+      await save.mutateAsync({ slug: page.slug, newSlug: slug !== page.slug ? slug : undefined, title: title.trim(), metaTitle: metaTitle.trim() || undefined, metaDescription: metaDescription.trim() || undefined });
+      return true;
+    } catch {
+      return false; // el aviso lo muestra la mutación
+    }
+  };
+  if (pendingRef) pendingRef.current = changed && !slugError && title.trim() ? { save: doSave } : null;
+  useEffect(() => () => { if (pendingRef) pendingRef.current = null; }, [pendingRef]);
 
   return (
     <div className="space-y-5">
@@ -128,10 +141,7 @@ export function PageSettings({ page, pages, onSaved, beforeSave }: { page: SiteP
         <Button
           className="w-full"
           disabled={save.isPending || !title.trim() || !!slugError || !changed}
-          onClick={async () => {
-            if (beforeSave && !(await beforeSave())) return;
-            save.mutate({ slug: page.slug, newSlug: slug !== page.slug ? slug : undefined, title: title.trim(), metaTitle: metaTitle.trim() || undefined, metaDescription: metaDescription.trim() || undefined });
-          }}
+          onClick={() => void doSave()}
         >
           {save.isPending ? tx("Guardando…") : tx("Guardar ajustes de la página")}
         </Button>

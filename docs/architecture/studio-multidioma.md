@@ -199,3 +199,23 @@ Resolvedor de locale/URL (prefijos, principal con y sin prefijo, slug reservado)
 | Prefijo para el principal (`i18n_default_prefix = 1`) | El resolvedor lo soporta; no se expone en la API/UI hasta localizar las rutas de aplicación |
 | Historial de versiones de traducciones, `Accept-Language` (`i18n_negotiate`) | Pendientes (el ajuste se guarda; no actúa) |
 | Contrato con E-3 | `savePageTranslationDraft(repo, pageId, locale, input)` y su envoltorio `savePageTranslationDraftForTenant(pageId, locale, input)` en `server/i18nPublic.ts` |
+
+## 15. Edición por idioma en Web y Elephant Studio (diciembre 2026)
+
+Sin migración: usa las tablas de la fase 1.
+
+- **Idioma del panel ≠ idioma del contenido.** El selector «Idioma del contenido» (Páginas y Studio) se conserva en el
+  navegador y admite `?contenido=<idioma>`. Con un solo idioma no se muestra y nada cambia.
+- **Estados por versión** (`shared/contentVersions.ts`): Sin traducir, Borrador, Publicada, Cambios sin publicar, y la
+  marca «Revisar traducción» (la principal publicada cambió desde que se creó o se dio por revisada; guardar no la borra).
+- **Studio por idioma.** Un editor por idioma (se vuelve a montar al cambiar): guarda con `cms.saveTranslationBlocks`,
+  publica con `cms.publishPageTranslation`, descarta, y tiene historial propio (`page_blocks`, `pageSlug = tv:<página>:<idioma>`).
+- **URL y SEO por idioma.** Al publicar con otra dirección, la anterior redirige (301). Se rechaza la dirección de otra
+  página principal.
+- **Comunes a todos los idiomas** (el editor lo avisa): menú, portada, visibilidad, estilo, cabecera y pie, campos y
+  destino de un formulario que existe en la principal, y precio, inventario y reserva de los productos.
+- **Formularios y newsletter solo de una versión:** se validan contra esa versión publicada.
+- **Selector público:** los idiomas en los que la página no está publicada aparecen atenuados y lo explican al pulsarlos.
+- **Pendiente (siguiente entrega):** Menús, Portada, Carrusel y Blog.
+- Pruebas: `contentVersions.test.ts`, `edicionMultilingue.e2e.mysql.test.ts`. Capturas:
+  `docs/elephant-source/capturas/edicion-multilingue/`.

@@ -2,6 +2,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { readBuyerLocale } from "@/lib/buyerLocaleStore";
 import { siteLocalePrefix } from "@shared/buyerFlowLocale";
+import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
 
 /**
  * Idioma de la web pública de la empresa (E-1). Sin idiomas adicionales validados devuelve `multilingual = false` y
@@ -13,7 +14,9 @@ export function useSiteLocale() {
   const q = trpc.public.getSiteLocales.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
   const data = q.data;
   const multilingual = !!data?.multilingual;
-  const prefix = siteLocalePrefix(location, data, readBuyerLocale());
+  // Lienzo y vista previa del equipo: el idioma de la versión que se está editando, publicada o no
+  const preview = teamPreviewLocale();
+  const prefix = preview && preview !== (data?.defaultLocale ?? "es") ? preview : siteLocalePrefix(location, data, readBuyerLocale());
   const locale = prefix ?? data?.defaultLocale ?? "es";
   return {
     multilingual,
