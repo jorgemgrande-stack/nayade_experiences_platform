@@ -11,7 +11,10 @@ export interface IncludedCard {
   key: string | null;
 }
 
-type CatalogEntry = { key: string; name: string; tagline: string | null; description: string | null };
+type CatalogEntry = { key: string; name: string; tagline: string | null; description: string | null; family?: string };
+
+/** Un paquete figura como propio con tener alguno de sus componentes: solo aparece si el contrato lo nombra. */
+const isBundle = (i: CatalogEntry) => !!i.family?.endsWith("_bundle");
 type PlanEntry = { key: string; name: string; tagline: string | null; description: string | null };
 
 const norm = (s: string) => s.toLowerCase().replace(/^(big )?elephant (core )?/, "").replace(/\s+/g, " ").trim();
@@ -34,6 +37,6 @@ export function includedCards(d: { planName: string | null; included: string[]; 
   };
   d.included.forEach(add);
   if (d.planName) add(d.planName);
-  d.owned.forEach((i) => add(i.name));
+  d.owned.filter((i) => !isBundle(i)).forEach((i) => add(i.name));
   return Array.from(out.values()).sort((a, b) => Number(b.kind === "plan") - Number(a.kind === "plan"));
 }
