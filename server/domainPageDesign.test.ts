@@ -48,7 +48,6 @@ describe("correo profesional y traer mi dominio", () => {
       expect(out).not.toMatch(/{w+}/);
     }
     expect(render("transfer")).toContain("Requisitos");
-    expect(html(React.createElement(ServiceCards, { data: closed }))).not.toMatch(/buzones y|GB/);
   });
 
   it("«Desde» toma el menor del catálogo y, si la renovación difiere, se indica en cada extensión", () => {
@@ -57,10 +56,10 @@ describe("correo profesional y traer mi dominio", () => {
     for (const part of ["Desde 22,99 €", "renueva 25,41 €", "renueva 29,04 €", "figura en cada extensión"]) expect(out, part).toContain(part);
   });
 
-  it("módulo de correo: qué incluye (sin almacenamiento sin confirmar) y resumen junto al pago", () => {
+  it("módulo de correo: qué incluye, con cuentas y almacenamiento, y resumen junto al pago", () => {
     const includes = html(React.createElement(MailIncludes));
-    for (const part of ["Qué incluye", "Direcciones con tu dominio", "hola@tudominio.es", "Acceso por webmail", "Outlook"]) expect(includes, part).toContain(part);
-    expect(includes).not.toMatch(/GB|10 cuentas|settingsDomains\./);
+    for (const part of ["Qué incluye", "Hasta 10 cuentas de correo · 50 GB de almacenamiento total", "Direcciones con tu dominio", "hola@tudominio.es", "Acceso por webmail", "Outlook"]) expect(includes, part).toContain(part);
+    expect(includes).not.toMatch(/settingsDomains\./);
     const summary = html(React.createElement(MailSummary, { domain: "uno.es", first: withVat(4500), renewal: withVat(4500) })).replace(/<!-- -->/g, "");
     for (const part of ["uno.es", "Primer año", "Renovación anual", "54,45 € · IVA incluido"]) expect(summary, part).toContain(part);
   });
@@ -87,8 +86,7 @@ describe("correo profesional y traer mi dominio", () => {
     };
     const out = html(React.createElement(ServiceCards, { data }));
     const text = out.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/ +/g, " ");
-    for (const part of ["Tu correo con tu propio dominio", "Acceso desde navegador y móvil", "36,30 € / año", "IVA incluido · Renovación 36,30 € al año", "Contratar correo", "Traslada a Big Elephant el dominio que ya tienes", "Desde 22,99 €", ".es 22,99 €", "La renovación anual cuesta lo mismo", "Consultar traslado"]) expect(text, part).toContain(part);
-    expect(text).not.toMatch(/GB|10 cuentas/);
+    for (const part of ["Tu correo con tu propio dominio", "Hasta 10 cuentas de correo · 50 GB de almacenamiento total", "Acceso desde navegador y móvil", "36,30 € / año", "IVA incluido · Renovación 36,30 € al año", "Contratar correo", "Traslada a Big Elephant el dominio que ya tienes", "Desde 22,99 €", ".es 22,99 €", "La renovación anual cuesta lo mismo", "Consultar traslado"]) expect(text, part).toContain(part);
     expect(out).not.toContain("Próximamente");
     expect(out).not.toContain("settingsDomains.");
     expect(out).toContain("items-stretch");

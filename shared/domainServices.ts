@@ -18,10 +18,10 @@ export const DOMAIN_SERVICE_STATUSES = [
 export type DomainServiceStatus = (typeof DOMAIN_SERVICE_STATUSES)[number];
 
 /**
- * Plan «Hosting Correo» de Dinahosting (hostingType 10). Cuentas y espacio salen de su web pública (04/12/2026): la
- * API no los confirma sin un plan contratado, así que no se anuncian hasta marcar `…Confirmed`.
+ * Plan «Hosting Correo» de Dinahosting (hostingType 10). Cuentas y espacio salen de su web pública (04/12/2026); la
+ * API no los confirma sin un plan contratado. Se anuncian por decisión de Dirección (05/12/2026).
  */
-export const MAIL_PLAN = { hostingType: 10, months: 12, mailboxes: 10, spaceGb: 50, mailboxesConfirmed: false as boolean, spaceConfirmed: false as boolean } as const;
+export const MAIL_PLAN = { hostingType: 10, months: 12, mailboxes: 10, spaceGb: 50 } as const;
 
 /** Estado del traslado según `Domain_Transfer_GetStatus`. */
 export const TRANSFER_STATES = ["WAIT_INIT", "WAIT_APROB", "WAIT_AUTH", "WAIT_TRANSFER", "KO_AUTH", "FAILED", "BLOCKED", "REJECTED", "CANCELED", "DELETED", "UNKNOWN", "ACTIVE"] as const;

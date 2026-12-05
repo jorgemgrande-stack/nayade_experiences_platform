@@ -72,14 +72,21 @@ export function Accepted({ acceptance }: { acceptance: DomainAcceptance }) {
   );
 }
 
-/** Qué se compra. El almacenamiento solo se anuncia cuando esté confirmado para el plan que se contrata. */
+/** Cuentas y almacenamiento del plan: la misma leyenda en el banner y antes de pagar. */
+function useCapacity() {
+  const { t } = useI18n();
+  return t("settingsDomains.mail.capacity", { count: MAIL_PLAN.mailboxes, gb: MAIL_PLAN.spaceGb });
+}
+
+/** Qué se compra. */
 export function MailIncludes() {
   const { t } = useI18n();
-  const lines = [MAIL_PLAN.mailboxesConfirmed ? "accounts" : "addresses", ...(MAIL_PLAN.spaceConfirmed ? ["space"] : []), "access"];
+  const capacity = useCapacity();
   return (
     <section data-includes="mail" className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm [overflow-wrap:anywhere]">
       <h4 className="font-medium">{t("settingsDomains.mail.includes.title")}</h4>
-      <ul className="list-disc space-y-1 pl-4">{lines.map((key) => <li key={key}>{t(`settingsDomains.mail.includes.${key}`, { count: MAIL_PLAN.mailboxes, gb: MAIL_PLAN.spaceGb })}</li>)}</ul>
+      <p className="font-semibold">{capacity}</p>
+      <ul className="list-disc space-y-1 pl-4">{["addresses", "access"].map((key) => <li key={key}>{t(`settingsDomains.mail.includes.${key}`)}</li>)}</ul>
     </section>
   );
 }
@@ -420,6 +427,7 @@ function TransferPrice({ prices }: { prices: DomainServicesState["transfer"]["pr
 /** Banner de cada servicio, con la estética de las tarifas por extensión. */
 function ServiceBanner({ kind, data, expanded, onHire }: { kind: Kind; data: DomainServicesState; expanded: boolean; onHire: () => void }) {
   const { t } = useI18n();
+  const capacity = useCapacity();
   const open = data[kind].enabled;
   const hasOrders = data.orders.some((o) => o.kind === kind);
   return (
@@ -436,7 +444,12 @@ function ServiceBanner({ kind, data, expanded, onHire }: { kind: Kind; data: Dom
           <p className="text-sm text-white/90">{t(`settingsDomains.${kind}.help`)}</p>
         </div>
       </div>
-      {kind === "mail" && <p className="text-sm font-medium text-white">{t(MAIL_PLAN.mailboxesConfirmed ? "settingsDomains.mail.highlightsAccounts" : "settingsDomains.mail.highlights", { count: MAIL_PLAN.mailboxes })}</p>}
+      {kind === "mail" && (
+        <div className="space-y-0.5 text-sm text-white">
+          <p className="font-semibold">{capacity}</p>
+          <p className="text-white/90">{t("settingsDomains.mail.highlights")}</p>
+        </div>
+      )}
       {open && (kind === "mail" ? data.mail.price && <MailPrice price={data.mail.price} /> : <TransferPrice prices={data.transfer.prices} />)}
       {open && data[kind].simulated && <p className="text-sm text-white" role="note">{t("settingsDomains.services.simulated")}</p>}
       {open && (
