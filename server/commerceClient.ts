@@ -181,7 +181,7 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
   const exchange = async (method: string, path: string, body?: unknown) => {
     const ctrl = new AbortController();
     // Conectar un dominio puede esperar a que el registrador escriba la zona, que tarda bastante más
-    const t = setTimeout(() => ctrl.abort(), method === "POST" && //domains(/|$)/.test(path) ? 180_000 : 20_000);
+    const t = setTimeout(() => ctrl.abort(), method === "POST" && path.includes("/domains") ? 180_000 : 20_000);
     try {
       const r = await fetchImpl(`${base}/cp/v1/commerce${path}`, {
         method,
