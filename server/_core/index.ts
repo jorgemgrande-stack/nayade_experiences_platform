@@ -40,6 +40,7 @@ import settlementExportRouter from "../settlementExportRoutes";
 import newsletterExportRouter from "../newsletter/exportRoutes";
 import { createNewsletterPublicRouter } from "../newsletter/publicRoutes";
 import invoicePreviewRouter from "../invoicePreviewRouter";
+import orderDocumentsRouter from "../orderDocumentsRouter";
 import { kbRouter } from "../kbRoute";
 import ghlWebhookRouter from "../ghlWebhookRouter";
 import ghlInboxRouter, { initGhlTables } from "../routes/ghlInboxRouter";
@@ -276,6 +277,7 @@ async function startServer() {
   app.use(settlementExportRouter);
   // Invoice HTML on-demand preview (no storage required)
   app.use(invoicePreviewRouter);
+  app.use(orderDocumentsRouter);
   app.use(kbRouter);
   // GHL webhook receiver (leads/contactos — existente)
   app.use(ghlWebhookRouter);

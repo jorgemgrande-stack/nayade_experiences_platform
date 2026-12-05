@@ -160,6 +160,11 @@ import type { TrpcContext } from "./_core/context";
 import { runWithTenant, getTenantIdOrDefault } from "./_core/tenant";
 import { discountCodes, discountCodeUses, experiences, experienceVariants, reservations, systemSettings } from "../drizzle/schema";
 import { fingerprintFromLog } from "./shopCheckoutRules";
+// La empresa de estas pruebas vende en alemán y en español: el idioma del checkout se valida contra los publicados
+vi.mock("./operationLocale", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./operationLocale")>()),
+  companyPurchaseLocales: async () => ({ defaultLocale: "es", allowed: ["es", "de"] }),
+}));
 import { consentFromLog, localeFromLog, participantsFromLog, CHECKOUT_SETTINGS } from "../shared/checkoutExtras";
 import { stripeConnectGateway } from "./paymentsConnect/gateway";
 import { createConnectWebhookRouter, CONNECT_WEBHOOK_PATH } from "./paymentsConnect/webhookRoute";

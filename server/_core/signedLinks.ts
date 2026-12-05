@@ -41,6 +41,28 @@ export function verifyInvoiceLink(invoiceNumber: string, signature: unknown): bo
   return secureEqual(signature, signInvoiceLink(invoiceNumber));
 }
 
+/**
+ * Enlace de gestión de un pedido de la tienda (ver y descargar el bono). La firma incluye la empresa: el mismo número
+ * de pedido en otra empresa no abre nada.
+ */
+const orderPurpose = (): string => (isMultiTenant() ? `shop-order:${getTenantId()}` : "shop-order");
+
+export function signOrderLink(merchantOrder: string): string {
+  return sign(orderPurpose(), merchantOrder);
+}
+
+export function verifyOrderLink(merchantOrder: string, signature: unknown): boolean {
+  return secureEqual(signature, signOrderLink(merchantOrder));
+}
+
+export function orderViewPath(merchantOrder: string): string {
+  return `/api/orders/view?o=${encodeURIComponent(merchantOrder)}&sig=${signOrderLink(merchantOrder)}`;
+}
+
+export function orderVoucherPath(merchantOrder: string): string {
+  return `/api/orders/voucher?o=${encodeURIComponent(merchantOrder)}&sig=${signOrderLink(merchantOrder)}`;
+}
+
 /** Ruta relativa a la vista de factura, con firma. */
 export function invoicePreviewPath(invoiceNumber: string): string {
   return `/api/invoices/preview?n=${encodeURIComponent(invoiceNumber)}&sig=${signInvoiceLink(invoiceNumber)}`;

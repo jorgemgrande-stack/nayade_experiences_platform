@@ -125,6 +125,8 @@ describe.skipIf(!URL_)("Circuito de venta online de Quantum: edición, cupón, S
     for (const [key, value] of [["checkout_consent_required", "true"], ["checkout_terms_url", "/agb"], ["checkout_privacy_url", "/datenschutz"], ["checkout_participants_enabled", "true"]]) {
       await ess.sql("a", "INSERT INTO system_settings (`key`, value, label) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [key, value, key]);
     }
+    // Alemán publicado además del español: el idioma del checkout se valida contra los idiomas de la empresa
+    await ess.sql("a", "INSERT INTO site_locales (locale, is_default, status, sort_order) VALUES ('es', 1, 'validated', 0), ('de', 0, 'validated', 1)");
     // Un producto de la empresa B con id propio (no debe existir en A)
     admB = await ess.login("b", "admin");
     await ess.markPaid("b");

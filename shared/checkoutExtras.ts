@@ -128,7 +128,7 @@ export interface OrderConsent {
   policies?: Partial<Record<"terms" | "privacy" | "cancellation", { url: string; version: string; locale: string }>>;
 }
 
-type LogEntry = { ts: number; actor: string; action: string; to: string };
+type LogEntry = { ts: number; actor: string; action: string; to: string; reason?: string };
 
 export function consentLogEntry(c: OrderConsent): LogEntry {
   return { ts: c.acceptedAt, actor: "Comprador", action: CONSENT_LOG_ACTION, to: JSON.stringify(c) };
@@ -155,8 +155,25 @@ export function consentFromLog(log: unknown): OrderConsent | null {
   }
 }
 
-export function localeLogEntry(locale: string, now: number): LogEntry {
-  return { ts: now, actor: "Comprador", action: LOCALE_LOG_ACTION, to: locale };
+/**
+ * De dónde sale el idioma guardado en la operación: el del checkout, el de las condiciones aceptadas (pedidos
+ * anteriores), el principal de la empresa (valor por defecto) o el que eligió una persona del equipo para un envío.
+ */
+export type LocaleSource = "checkout" | "consent" | "default" | "operator";
+const LOCALE_SOURCES: readonly LocaleSource[] = ["checkout", "consent", "default", "operator"];
+
+export function localeLogEntry(locale: string, now: number, source: LocaleSource = "checkout"): LogEntry {
+  return { ts: now, actor: source === "checkout" ? "Comprador" : "Sistema", action: LOCALE_LOG_ACTION, to: locale, reason: source };
+}
+
+/** Origen del idioma guardado, o null si no hay idioma guardado o es anterior a registrar el origen. */
+export function localeSourceFromLog(log: unknown): LocaleSource | null {
+  if (!Array.isArray(log)) return null;
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i] as { action?: string; reason?: string } | null;
+    if (e?.action === LOCALE_LOG_ACTION) return LOCALE_SOURCES.includes(e.reason as LocaleSource) ? (e.reason as LocaleSource) : null;
+  }
+  return null;
 }
 
 /** Idioma en que compró la persona, o null. */

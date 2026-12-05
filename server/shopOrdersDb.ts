@@ -30,10 +30,11 @@ import {
   type OrderStage,
 } from "../shared/shopOrders";
 import { formatEuros } from "../shared/storefront";
-import { cartItemDate } from "../shared/publicSite";
 import { siteUiText } from "../shared/siteUiText";
 import { consentFromLog, participantsFromLog } from "../shared/checkoutExtras";
-import { resolveBuyerLocale } from "./checkoutExtrasDb";
+import { ensureOrderLocale, resolveBuyerLocale } from "./checkoutExtrasDb";
+import { buildVoucherPdf, hasVoucher, lineDate, localizedLineNames, orderViewUrl, orderVoucherUrl } from "./orderDocuments";
+import { companyPurchaseLocales, purchaseTextLocale } from "./operationLocale";
 import { chargedInvoiceAmounts } from "./invoiceCalc";
 import { issuerSnapshotForNewInvoice } from "./issuerSnapshot";
 
@@ -184,25 +185,22 @@ export async function buyerEmailsEnabled(): Promise<boolean> {
   }
 }
 
-/** Fecha de la línea para el correo («lunes, 3 de agosto de 2026»), en el idioma del comprador; null si no tiene. */
-function emailLineDate(bookingDate: string | null | undefined, locale: string): string | null {
-  const bcp = locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "es-ES";
-  return cartItemDate(bookingDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, bcp);
-}
-
 /**
  * Datos opcionales por línea que otra pieza puede aportar sin tocar esta (p. ej. la edición y el punto de encuentro
  * cuando el pedido quede ligado a una convocatoria): si no hay dato, el correo no enseña el campo.
  */
 export type OrderLineEmailExtras = { edition?: string | null; meetingPoint?: string | null };
 
-async function orderEmail(rows: Row[], o: { title: string; badge: string; intro: string; statusLabel?: string; withTotals: boolean; locale?: string; extras?: Map<number, OrderLineEmailExtras> }) {
+async function orderEmail(rows: Row[], o: { title: string; badge: string; intro: string; statusLabel?: string; withTotals: boolean; locale?: string; extras?: Map<number, OrderLineEmailExtras>; manageUrl?: string | null; attachmentNote?: string | null }) {
   const { buildShopOrderEmailHtml } = await import("./emailTemplates");
   const first = rows[0];
   const lineCents = rows.reduce((s, r) => s + (Number(r.amountTotal) || 0), 0);
   const paidCents = rows.reduce((s, r) => s + (Number(r.amountPaid) || 0), 0);
   const discount = paidCents > 0 && paidCents < lineCents ? eur(lineCents - paidCents) : null;
+  const names = await localizedLineNames(rows, o.locale ?? "es");
   return buildShopOrderEmailHtml({
+    manageUrl: o.manageUrl ?? null,
+    attachmentNote: o.attachmentNote ?? null,
     title: o.title,
     badge: o.badge,
     locale: o.locale,
@@ -211,13 +209,42 @@ async function orderEmail(rows: Row[], o: { title: string; badge: string; intro:
     intro: o.intro,
     lines: rows.map((r) => {
       const x = o.extras?.get(r.id);
-      return { name: r.productName, quantity: r.people ?? 1, total: eur(r.amountTotal), date: emailLineDate(r.bookingDate, o.locale ?? "es"), edition: x?.edition ?? null, meetingPoint: x?.meetingPoint ?? null, participants: participantsFromLog(r.changesLog) };
+      return { name: names.get(r.id) ?? r.productName, quantity: r.people ?? 1, total: eur(r.amountTotal), date: lineDate(r.bookingDate, o.locale ?? "es"), edition: x?.edition ?? null, meetingPoint: x?.meetingPoint ?? null, participants: participantsFromLog(r.changesLog) };
     }),
     total: o.withTotals ? eur(paidCents > 0 ? paidCents : lineCents) : null,
     discount: o.withTotals ? discount : null,
     invoiceNumber: first.invoiceNumber ?? null,
     statusLabel: o.statusLabel ?? null,
   });
+}
+
+/**
+ * Correo con el bono (confirmación, reenvío o recordatorio) en un idioma. Si el PDF no se puede generar, el correo sale
+ * igual con el enlace de gestión, desde el que se descarga después.
+ */
+async function voucherEmail(rows: Row[], locale: string, kind: "confirmation" | "reminder") {
+  const { brandName } = await import("./tenantBrand");
+  const ui = siteUiText(locale);
+  const order = rows[0].merchantOrder;
+  let attachments: { name: string; url: string; content: Buffer }[] = [];
+  try {
+    const pdf = await buildVoucherPdf(rows, locale);
+    attachments = [{ name: pdf.name, content: pdf.content, url: orderVoucherUrl(order) }];
+  } catch (e) {
+    console.error("[shopOrders] No se pudo generar el bono:", (e as Error).message);
+  }
+  const reminder = kind === "reminder";
+  const html = await orderEmail(rows, {
+    title: reminder ? ui.emReminderTitle : ui.emConfirmedTitle,
+    badge: ui.emBadgeOrder,
+    intro: reminder ? ui.emReminderIntro : ui.emConfirmedIntro,
+    withTotals: true,
+    locale,
+    manageUrl: orderViewUrl(order),
+    attachmentNote: attachments.length ? ui.emVoucherNote : null,
+  });
+  const subject = `${reminder ? ui.emReminderSubject : ui.emConfirmedSubject} ${order} · ${brandName()}`;
+  return { subject, html, attachments };
 }
 
 /** Confirmación del pedido pagado al comprador (plantilla «Confirmación de Pedido») y copia a la empresa. */
@@ -227,13 +254,10 @@ export async function sendShopOrderConfirmation(merchantOrder: string): Promise<
   const rows = (await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop()))).filter((r) => r.status === "paid");
   const first = rows[0];
   if (!first || first.confirmationEmailSentAt || !first.customerEmail) return { sent: false };
-  const { brandName } = await import("./tenantBrand");
   const { sendManagedEmail, logDirectEmail } = await import("./emailManager");
-  const locale = await resolveBuyerLocale(first.changesLog);
-  const ui = siteUiText(locale);
-  const html = await orderEmail(rows, { title: ui.emConfirmedTitle, badge: ui.emBadgeOrder, intro: ui.emConfirmedIntro, withTotals: true, locale });
-  const subject = `${ui.emConfirmedSubject} ${first.merchantOrder} · ${brandName()}`;
-  const r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail, subject, html, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
+  const { locale } = await ensureOrderLocale(merchantOrder);
+  const { subject, html, attachments } = await voucherEmail(rows, locale, "confirmation");
+  const r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail, subject, html, attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
   // Copia a la empresa (buzón de pedidos): así se entera de la venta aunque el comprador no reciba el correo
   try {
     const { getBusinessEmail } = await import("./config");
@@ -249,6 +273,45 @@ export async function sendShopOrderConfirmation(merchantOrder: string): Promise<
   }
   await db.update(reservations).set({ confirmationEmailSentAt: new Date() }).where(inArray(reservations.id, rows.map((x) => x.id)));
   return { sent: !!r.sent };
+}
+
+export interface ResendResult { sent: boolean; to: string; locale: string; orderLocale: string; attached: boolean }
+
+/**
+ * Reenvío de la confirmación con el bono, o recordatorio, desde el panel. Sale en el idioma del PEDIDO; si la persona
+ * elige otro para este envío, queda registrado y el del pedido no cambia.
+ */
+export async function resendShopOrderEmail(merchantOrder: string, o: { kind: "confirmation" | "reminder"; locale?: string | null }, actor: { id: number; name: string | null }): Promise<ResendResult> {
+  const db = await getDb();
+  if (!db) throw new OrderStageError("No se puede acceder a los pedidos ahora mismo.");
+  const all = await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop())).orderBy(reservations.id);
+  if (!all.length) throw new OrderStageError("No se encuentra el pedido.");
+  if (!hasVoucher(all)) throw new OrderStageError("Solo se puede enviar con el pedido pagado y sin cancelar.");
+  const first = all[0];
+  if (!first.customerEmail) throw new OrderStageError("El pedido no tiene correo del comprador.");
+  const order = await ensureOrderLocale(merchantOrder);
+  let locale = order.locale;
+  if (o.locale) {
+    const chosen = purchaseTextLocale(o.locale);
+    if (!chosen || !(chosen === order.locale || (await companyPurchaseLocales()).allowed.includes(chosen))) throw new OrderStageError("Ese idioma no está publicado en tu empresa.");
+    locale = chosen;
+  }
+  const rows = await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop())).orderBy(reservations.id);
+  const { subject, html, attachments } = await voucherEmail(rows, locale, o.kind);
+  const { sendManagedEmail } = await import("./emailManager");
+  // Repetir el envío (doble clic, reintento) en el mismo minuto no duplica el correo; pasado ese minuto, sale de nuevo
+  const idempotencyKey = `shop-resend:${merchantOrder}:${o.kind}:${locale}:${Math.floor(Date.now() / 60_000)}`;
+  const r = await sendManagedEmail({ idempotencyKey, templateKey: "reservation_confirm", triggerEvent: o.kind === "reminder" ? "shop_order_reminder" : "shop_order_resend", recipientEmail: first.customerEmail, subject, html, attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, sentByUserId: actor.id, forceCustomer: true });
+  await db.insert(crmActivityLog).values({
+    entityType: "reservation",
+    entityId: first.id,
+    action: "email_resent",
+    actorId: actor.id,
+    actorName: actor.name,
+    details: { merchantOrder, kind: o.kind, to: first.customerEmail, subject, locale, orderLocale: order.locale, localeSource: locale === order.locale ? order.source : "operator", sent: !!r.sent },
+    createdAt: new Date(),
+  });
+  return { sent: !!r.sent, to: first.customerEmail, locale, orderLocale: order.locale, attached: attachments.length > 0 };
 }
 
 // ─── Panel ───────────────────────────────────────────────────────────────────
@@ -337,6 +400,10 @@ export async function getOnlineOrder(merchantOrder: string) {
     billing: rows.map((r) => billingFromLog(r.changesLog)).find(Boolean) ?? null,
     comments: buyerCommentsFromNotes(first.notes),
     buyerLocale: await resolveBuyerLocale(first.changesLog),
+    resendLocales: (await companyPurchaseLocales()).allowed,
+    canResend: hasVoucher(rows),
+    manageUrl: orderViewUrl(merchantOrder),
+    voucherUrl: hasVoucher(rows) ? orderVoucherUrl(merchantOrder) : null,
     consent: rows.map((r) => consentFromLog(r.changesLog)).find(Boolean) ?? null,
     lines: rows.map((r) => ({ id: r.id, participants: participantsFromLog(r.changesLog), productName: r.productName, quantity: r.people ?? 1, amountCents: Number(r.amountTotal) || 0, date: /^\d{4}-\d{2}-\d{2}$/.test(r.bookingDate ?? "") ? r.bookingDate : null, stage: stageOfRow(r) })),
     lineCents,
@@ -374,7 +441,7 @@ export async function setOnlineOrderStage(merchantOrder: string, to: OrderStage,
 
   let emailed = false;
   const first = rows[0];
-  const locale = await resolveBuyerLocale(first.changesLog);
+  const { locale } = await ensureOrderLocale(merchantOrder);
   const ui = siteUiText(locale);
   const text = stageEmailText(to, locale);
   if (text && STAGES_NOTIFIED.includes(to) && first.customerEmail) {
@@ -382,7 +449,7 @@ export async function setOnlineOrderStage(merchantOrder: string, to: OrderStage,
       const fresh = await db.select().from(reservations).where(eq(reservations.merchantOrder, merchantOrder));
       const { brandName } = await import("./tenantBrand");
       const { sendManagedEmail } = await import("./emailManager");
-      const html = await orderEmail(fresh, { title: text.title, badge: ui.emBadgeOrder, intro: text.paragraph, statusLabel: orderStageLabelIn(to, ui), withTotals: to !== "cancelled", locale });
+      const html = await orderEmail(fresh, { title: text.title, badge: ui.emBadgeOrder, intro: text.paragraph, statusLabel: orderStageLabelIn(to, ui), withTotals: to !== "cancelled", locale, manageUrl: orderViewUrl(merchantOrder) });
       const r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: `shop_order_${to}`, recipientEmail: first.customerEmail, subject: `${text.subject} · ${first.merchantOrder} · ${brandName()}`, html, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
       emailed = !!r.sent;
     } catch (e) {

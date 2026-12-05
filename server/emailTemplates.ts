@@ -208,9 +208,9 @@ function tenantEmailFooter(): string {
 }
 
 // ─── COMPONENTE: Wrapper HTML completo ───────────────────────────────────────
-function emailWrapper(title: string, bodyRows: string): string {
+function emailWrapper(title: string, bodyRows: string, lang = "es"): string {
   return `<!DOCTYPE html>
-<html lang="es" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html lang="${escAttr(lang)}" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -2962,6 +2962,10 @@ export interface ShopOrderEmailData {
   discount?: string | null;
   invoiceNumber?: string | null;
   statusLabel?: string | null;
+  /** Enlace para ver el pedido y descargar el bono. */
+  manageUrl?: string | null;
+  /** Frase añadida cuando el correo lleva el bono adjunto. */
+  attachmentNote?: string | null;
 }
 
 /** Correo de un pedido de la tienda: líneas, total y número de pedido. Todo el texto se escapa. */
@@ -3007,8 +3011,10 @@ export function buildShopOrderEmailHtml(d: ShopOrderEmailData): string {
           <span style="color:#9ca3af;font-size:12px;">${esc(ui.emQuoteOrder)}</span>
         </td></tr>
       </table>
+      ${d.attachmentNote ? `<p style="color:#4b5563;font-size:14px;line-height:1.6;margin:0 0 14px;font-family:Arial,sans-serif;">${esc(d.attachmentNote)}</p>` : ""}
+      ${d.manageUrl ? `${ctaButton(esc(ui.emManageCta), escAttr(d.manageUrl))}<p style="color:#6b7280;font-size:12px;line-height:1.6;margin:0 0 14px;font-family:Arial,sans-serif;">${esc(ui.emButtonFallback)}<br/><a href="${escAttr(d.manageUrl)}" style="color:${BRAND_ORANGE()};word-break:break-all;">${esc(d.manageUrl)}</a></p>` : ""}
       ${getContactEmail() ? `<p style="color:#9ca3af;font-size:13px;line-height:1.6;margin:0 0 24px;font-family:Arial,sans-serif;">${esc(ui.emQuestions)} <a href="mailto:${escAttr(getContactEmail())}" style="color:${BRAND_ORANGE()};text-decoration:none;font-weight:600;">${esc(getContactEmail())}</a>.</p>` : ""}
     </td></tr>
     ${emailFooter()}`;
-  return emailWrapper(`${d.title} · ${d.orderNumber}`, body);
+  return emailWrapper(`${d.title} · ${d.orderNumber}`, body, ui === siteUiText("de") ? "de" : ui === siteUiText("en") ? "en" : "es");
 }

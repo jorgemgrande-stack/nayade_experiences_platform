@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowRight, ExternalLink, Loader2, Mail, Package, Phone, Plus, Receipt, ShoppingBag, User } from "lucide-react";
 import { toast } from "sonner";
+import { localeAutonym } from "@/hooks/useSiteLocale";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -150,7 +151,16 @@ export function OnlineOrderDetail({ merchantOrder }: { merchantOrder: string }) 
     },
     onError: (e) => toastError(e),
   });
+  const [sendLocale, setSendLocale] = useState("");
+  const resend = trpc.reservations.resendOnlineOrderEmail.useMutation({
+    onSuccess: (r) => {
+      if (r.sent) toast.success(t("shopOrders.detail.resendDone", { to: r.to, lang: localeAutonym(r.locale) }));
+      else toast.error(t("shopOrders.detail.resendFailed"));
+    },
+    onError: (e) => toastError(e),
+  });
   const o = q.data;
+  const send = (kind: "confirmation" | "reminder") => o && resend.mutate({ merchantOrder: o.merchantOrder, kind, ...(sendLocale ? { locale: sendLocale } : {}) });
 
   return (
     <AdminLayout>
@@ -208,6 +218,28 @@ export function OnlineOrderDetail({ merchantOrder }: { merchantOrder: string }) 
                 </p>
               )}
             </section>
+
+            {o.canResend && o.voucherUrl && (
+              <section className="rounded-xl border border-border p-4 text-sm" aria-labelledby="docs-comprador">
+                <h2 id="docs-comprador" className="mb-1 font-semibold text-foreground">{t("shopOrders.detail.docsTitle")}</h2>
+                <p className="mb-3 text-xs text-muted-foreground">{t("shopOrders.detail.docsHint", { lang: localeAutonym(o.buyerLocale) })}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {o.resendLocales.length > 1 && (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {t("shopOrders.detail.sendLanguage")}
+                      <select className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={sendLocale} onChange={(e) => setSendLocale(e.target.value)}>
+                        <option value="">{t("shopOrders.detail.orderLanguage", { lang: localeAutonym(o.buyerLocale) })}</option>
+                        {o.resendLocales.filter((l) => l !== o.buyerLocale).map((l) => <option key={l} value={l}>{localeAutonym(l)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <Button size="sm" disabled={resend.isPending || !o.customerEmail} onClick={() => send("confirmation")}>{t("shopOrders.detail.resend")}</Button>
+                  <Button size="sm" variant="outline" disabled={resend.isPending || !o.customerEmail} onClick={() => send("reminder")}>{t("shopOrders.detail.remind")}</Button>
+                  <Button asChild size="sm" variant="outline"><a href={o.voucherUrl} target="_blank" rel="noreferrer">{t("shopOrders.detail.downloadVoucher")}</a></Button>
+                  <Button asChild size="sm" variant="ghost"><a href={o.manageUrl} target="_blank" rel="noreferrer">{t("shopOrders.detail.buyerPage")}</a></Button>
+                </div>
+              </section>
+            )}
 
             <div className="grid gap-5 lg:grid-cols-3">
               <section className="rounded-xl border border-border p-4 lg:col-span-2">
