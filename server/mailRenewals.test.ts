@@ -20,7 +20,7 @@ async function setup(over: Partial<ServicesProvider> = {}, o: { provider?: boole
   const sent: string[] = [];
   const notices: number[] = [];
   const alerts: string[] = [];
-  const base = simulatedServices({ isAvailable: async () => false, price: async () => 0, legalForms: async () => [] });
+  const base = simulatedServices({ isAvailable: async () => false, price: async () => 0, legalForms: async () => [], accountDomains: async () => [] });
   const provider: ServicesProvider = { ...base, renewMail: async () => "success", ...over };
   const tracked: ServicesProvider = { ...provider, renewMail: async (d) => (sent.push(d), provider.renewMail(d)) };
   const store = new MemoryMailRenewalStore();

@@ -10,7 +10,7 @@ import { withVat } from "../shared/domainOrders";
 vi.mock("@/lib/trpc", () => ({ trpc: {} }));
 
 import { DomainPrices } from "../client/src/pages/admin/settings/DomainSearch";
-import { ServiceCards } from "../client/src/pages/admin/settings/DomainServices";
+import { Conditions, ServiceCards } from "../client/src/pages/admin/settings/DomainServices";
 
 const SALE = { es: { firstCents: 1900, renewCents: 1900 }, com: { firstCents: 2400, renewCents: 2400 }, net: { firstCents: 2200, renewCents: 2200 }, org: { firstCents: 2300, renewCents: 2300 } };
 const service = (tenants: string[], mode: "simulated" | "off" = "simulated") =>
@@ -37,6 +37,18 @@ describe("tarifas de la pantalla", () => {
 
 describe("correo profesional y traer mi dominio", () => {
   const closed = { mail: { enabled: false, simulated: false, price: null, domains: [] }, transfer: { enabled: false, simulated: false, prices: [] }, orders: [] };
+
+  it("condiciones junto al pago: precio con IVA, renovación, activación, requisitos, fallo y textos generales", () => {
+    const render = (kind: "mail" | "transfer") => html(React.createElement(Conditions, { kind, first: withVat(4500), renewal: withVat(4500) })).replace(/<!-- -->/g, "");
+    for (const kind of ["mail", "transfer"] as const) {
+      const out = render(kind);
+      for (const text of ["54,45 € con IVA incluido", "45,00 € más 9,45 € de IVA", "54,45 € al año", "Activación", "Si algo falla después del pago", "https://www.bigelephant.es/terminos-y-condiciones", "https://www.bigelephant.es/cancelaciones-y-desistimiento"]) expect(out, text).toContain(text);
+      expect(out).not.toContain("settingsDomains.");
+      expect(out).not.toMatch(/{w+}/);
+    }
+    expect(render("transfer")).toContain("Requisitos");
+    expect(html(React.createElement(ServiceCards, { data: closed }))).not.toMatch(/buzones y|GB/);
+  });
 
   it("sin la venta abierta: las dos tarjetas con «Próximamente», sin precio ni botón", () => {
     const out = html(React.createElement(ServiceCards, { data: closed }));

@@ -15,7 +15,7 @@ import { mailboxPasswordProblem, type MxRecord } from "../shared/domainServices"
 import type { Registrant } from "../shared/domainOrders";
 
 const PERSON: Registrant = { holderType: "person", firstName: "Ana", lastName: "Prueba", idNumber: "12345678Z", email: "ana@example.test", phone: "+34.600000000", address: "Calle 1", city: "Madrid", province: "Madrid", postalCode: "28001", country: "ES" };
-const client = { isAvailable: async (d: string) => d.startsWith("libre"), price: async () => 1400, legalForms: async () => [] };
+const client = { isAvailable: async (d: string) => d.startsWith("libre"), price: async () => 1400, legalForms: async () => [], accountDomains: async () => ["propio-externo.es"] };
 
 function setup(over: Partial<ServicesProvider> = {}, o: { modes?: DomainServicesDeps["modes"]; mx?: MxRecord[]; ns?: string[] } = {}) {
   let now = Date.UTC(2026, 11, 5, 10);
@@ -231,6 +231,18 @@ describe("traer mi dominio", () => {
     await s.svc.sweep();
     expect(s.store.rows[0]!.status).toBe("cancelled");
     expect(s.sent).toEqual([]);
+  });
+});
+
+describe("dominios que ya están en la cuenta", () => {
+  it("se bloquean antes del pago aunque no se compraran en Elephant; sin poder saberlo tampoco se ofrecen", async () => {
+    const s = setup();
+    expect(await code(s.svc.transferQuote("t1", "propio-externo.es"))).toBe("already_ours");
+    expect(await code(s.transfer("propio-externo.es"))).toBe("already_ours");
+    expect(s.store.rows).toEqual([]);
+    const down = setup({ inAccount: async () => { throw new Error("caído"); } });
+    expect(await code(down.transfer("otraempresa.es"))).toBe("provider_unavailable");
+    expect(down.store.rows).toEqual([]);
   });
 });
 
