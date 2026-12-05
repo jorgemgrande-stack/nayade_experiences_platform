@@ -255,9 +255,23 @@ export async function sendShopOrderConfirmation(merchantOrder: string): Promise<
   const first = rows[0];
   if (!first || first.confirmationEmailSentAt || !first.customerEmail) return { sent: false };
   const { sendManagedEmail, logDirectEmail } = await import("./emailManager");
-  const { locale } = await ensureOrderLocale(merchantOrder);
-  const { subject, html, attachments } = await voucherEmail(rows, locale, "confirmation");
-  const r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail, subject, html, attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
+  // Se reserva el envío ANTES de generar el bono (tarda segundos): un reintento del pago que llegue entretanto no manda
+  // otro correo. Si falla, se libera para que pueda reintentarse.
+  const ids = rows.map((x) => x.id);
+  const claim = await db.update(reservations).set({ confirmationEmailSentAt: new Date() }).where(and(inArray(reservations.id, ids), isNull(reservations.confirmationEmailSentAt)));
+  if ((claim as unknown as Array<{ affectedRows?: number }> | undefined)?.[0]?.affectedRows === 0) return { sent: false };
+  let subject: string;
+  let html: string;
+  let r: Awaited<ReturnType<typeof sendManagedEmail>>;
+  try {
+    const { locale } = await ensureOrderLocale(merchantOrder);
+    const mail = await voucherEmail(rows, locale, "confirmation");
+    ({ subject, html } = mail);
+    r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail, subject, html, attachments: mail.attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
+  } catch (e) {
+    await db.update(reservations).set({ confirmationEmailSentAt: null }).where(inArray(reservations.id, ids));
+    throw e;
+  }
   // Copia a la empresa (buzón de pedidos): así se entera de la venta aunque el comprador no reciba el correo
   try {
     const { getBusinessEmail } = await import("./config");
@@ -271,7 +285,6 @@ export async function sendShopOrderConfirmation(merchantOrder: string): Promise<
   } catch {
     /* sin buzón de la empresa: solo el del comprador */
   }
-  await db.update(reservations).set({ confirmationEmailSentAt: new Date() }).where(inArray(reservations.id, rows.map((x) => x.id)));
   return { sent: !!r.sent };
 }
 
