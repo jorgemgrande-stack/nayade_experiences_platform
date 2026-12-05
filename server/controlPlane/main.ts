@@ -122,6 +122,9 @@ import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
+import { domainServicesFromEnv } from "../commerce/domainServicesConfig";
+import { dinahostingReader, MysqlCenterStateStore } from "../domainCenter/io";
+import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "../commerce/domainServicesMysql";
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
@@ -1110,6 +1113,26 @@ async function main() {
     stripeMode: commercialEnvironment,
   });
   console.log(JSON.stringify({ ctx: "Domains", purchase: domainPurchase.mode, ...(domainPurchase.reason ? { reason: domainPurchase.reason } : {}) }));
+  // Correo profesional y traslados (CRM 0056): apagados salvo su modo y su precio
+  const servicesTable = domainTable && crmPool ? await crmPool.query("SELECT 1 FROM domain_services LIMIT 0").then(() => true, () => false) : false;
+  const domainServices = domainServicesFromEnv(process.env, {
+    client: dinahostingFromEnv(process.env),
+    store: crmPool && servicesTable ? new MysqlDomainServiceStore(crmPool, commercialEnvironment) : null,
+    renewals: crmPool && servicesTable ? new MysqlMailRenewalStore(crmPool, commercialEnvironment) : null,
+    stripeMode: commercialEnvironment,
+  });
+  // Centro de dominios del CRM (CRM 0057): solo consultas al registrador. Avisos apagados salvo CP_DOMAIN_CENTER_ALERTS=1
+  const centerTable = crmPool ? await crmPool.query("SELECT 1 FROM domain_center_state LIMIT 0").then(() => true, () => false) : false;
+  const centerClient = dinahostingFromEnv(process.env);
+  const domainCenter = crmPool && centerTable
+    ? {
+        state: new MysqlCenterStateStore(crmPool, commercialEnvironment),
+        provider: centerClient ? dinahostingReader(centerClient, { username: process.env.CP_DINAHOSTING_API_USER!.trim(), password: process.env.CP_DINAHOSTING_API_PASSWORD! }) : null,
+        alerts: process.env.CP_DOMAIN_CENTER_ALERTS?.trim() === "1",
+      }
+    : undefined;
+  console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
+  console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
   const app = createControlPlaneApp({
     trialConclusion,
@@ -1136,6 +1159,8 @@ async function main() {
     domainProvider: domainProviderFromEnv(process.env),
     registrar: dinahostingFromEnv(process.env),
     domainPurchase,
+    domainServices,
+    domainCenter,
     ...(process.env.CP_DOMAIN_AUTO_DNS?.trim() === "1" && process.env.CP_DINAHOSTING_API_USER?.trim() && process.env.CP_DINAHOSTING_API_PASSWORD
       ? { managedDnsFor: (ownedZones: (tenantId: string) => Promise<string[]>) => createDinahostingDns({ username: process.env.CP_DINAHOSTING_API_USER!.trim(), password: process.env.CP_DINAHOSTING_API_PASSWORD!, ownedZones, allowedHost: autoDnsHosts(process.env.CP_DOMAIN_AUTO_DNS_HOSTS), log: (event, data) => console.log(JSON.stringify({ ctx: "Domains", event, ...data })) }) }
       : {}),

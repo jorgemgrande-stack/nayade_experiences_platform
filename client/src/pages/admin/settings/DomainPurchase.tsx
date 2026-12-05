@@ -19,7 +19,7 @@ const EMPTY = { holderType: "person", firstName: "", lastName: "", organizationN
 type Form = typeof EMPTY;
 type TextField = Exclude<keyof Form, "spainLink" | "holderType" | "legalForm">;
 
-function registrantOf(f: Form): Record<string, unknown> {
+export function registrantOf(f: Form): Record<string, unknown> {
   const company = f.holderType === "company";
   const optional = (v: string) => (v.trim() ? v.trim() : undefined);
   return {
@@ -51,6 +51,62 @@ const goToPayment = (url: string | null) => {
   if (url?.startsWith("https://checkout.stripe.com/")) window.location.assign(url);
 };
 
+export const EMPTY_REGISTRANT = EMPTY;
+export type RegistrantForm = Form;
+
+/** Datos del titular y de la persona de contacto: los comparten la compra y el traslado. */
+export function RegistrantFields({ form, set, problems, tld, legalForms }: { form: Form; set: (k: keyof Form, v: string | boolean) => void; problems: string[]; tld: string; legalForms: Array<{ id: number; name: string }> }) {
+  const { t } = useI18n();
+  const company = form.holderType === "company";
+  const field = (k: TextField, extra: { type?: string; autoComplete?: string; wide?: boolean } = {}) => (
+    <div className={cn("space-y-1.5", extra.wide && "sm:col-span-2")}>
+      <Label htmlFor={`titular-${k}`} className="text-sm font-medium">{t(`settingsDomains.buy.field.${k}`)}</Label>
+      <Input id={`titular-${k}`} type={extra.type ?? "text"} autoComplete={extra.autoComplete ?? "off"} value={form[k]} aria-invalid={problems.includes(k)} onChange={(e) => set(k, e.target.value)} />
+    </div>
+  );
+  return (
+    <fieldset className="space-y-3">
+      <legend className="text-sm font-medium">{t("settingsDomains.buy.holder")}</legend>
+      <div className="flex flex-wrap gap-4 text-sm">
+        {(["person", "company"] as const).map((type) => (
+          <label key={type} className="flex items-center gap-2">
+            <input type="radio" name="titular-tipo" checked={form.holderType === type} onChange={() => set("holderType", type)} />
+            {t(`settingsDomains.buy.${type}`)}
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {company && field("organizationName", { autoComplete: "organization", wide: true })}
+        {company && (
+          <div className="space-y-1.5">
+            <Label htmlFor="titular-forma" className="text-sm font-medium">{t("settingsDomains.buy.field.legalForm")}</Label>
+            <select id="titular-forma" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.legalForm} aria-invalid={problems.includes("legalForm")} onChange={(e) => set("legalForm", e.target.value)}>
+              <option value="">{t("settingsDomains.buy.choose")}</option>
+              {legalForms.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </div>
+        )}
+        {field("idNumber")}
+        {field("firstName", { autoComplete: "given-name" })}
+        {field("lastName", { autoComplete: "family-name" })}
+        {company && field("contactIdNumber")}
+        {field("email", { type: "email", autoComplete: "email" })}
+        {field("phone", { type: "tel", autoComplete: "tel" })}
+        {field("address", { autoComplete: "street-address", wide: true })}
+        {field("postalCode", { autoComplete: "postal-code" })}
+        {field("city", { autoComplete: "address-level2" })}
+        {field("province", { autoComplete: "address-level1" })}
+        {field("country", { autoComplete: "country" })}
+      </div>
+      {tld === "es" && form.country.trim().toUpperCase() !== "ES" && (
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox checked={form.spainLink} onCheckedChange={(v) => set("spainLink", v === true)} /> {t("settingsDomains.buy.spainLink")}
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
 export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => void }) {
   const { t, locale } = useI18n();
   const money = useMoney();
@@ -76,7 +132,6 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
   }, [domain]);
 
   const q: DomainQuote | undefined = quote.data;
-  const company = form.holderType === "company";
   const set = (k: keyof Form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = () => {
@@ -87,13 +142,6 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
     if (bad.length || !parsed.success || !accepted) return;
     buy.mutate({ orderKey: orderKey.current, domain: q.domain, expectedTotalCents: q.firstYear.totalCents, registrant: parsed.data as Registrant, acceptTerms: true });
   };
-
-  const field = (k: TextField, extra: { type?: string; autoComplete?: string; wide?: boolean } = {}) => (
-    <div className={cn("space-y-1.5", extra.wide && "sm:col-span-2")}>
-      <Label htmlFor={`titular-${k}`} className="text-sm font-medium">{t(`settingsDomains.buy.field.${k}`)}</Label>
-      <Input id={`titular-${k}`} type={extra.type ?? "text"} autoComplete={extra.autoComplete ?? "off"} value={form[k]} aria-invalid={problems.includes(k)} onChange={(e) => set(k, e.target.value)} />
-    </div>
-  );
 
   return (
     <div className="space-y-4 rounded-md border p-4">
@@ -120,45 +168,7 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
             <div className="flex justify-between gap-3 border-t pt-1 font-semibold"><dt>{t("settingsDomains.buy.total")}</dt><dd>{money(q.firstYear.totalCents)}</dd></div>
             <div className="flex justify-between gap-3 text-muted-foreground"><dt>{t("settingsDomains.buy.renewal")}</dt><dd>{t("settingsDomains.buy.renewalValue", { net: money(q.renewal.netCents), total: money(q.renewal.totalCents) })}</dd></div>
           </dl>
-          <fieldset className="space-y-3">
-            <legend className="text-sm font-medium">{t("settingsDomains.buy.holder")}</legend>
-            <div className="flex flex-wrap gap-4 text-sm">
-              {(["person", "company"] as const).map((type) => (
-                <label key={type} className="flex items-center gap-2">
-                  <input type="radio" name="titular-tipo" checked={form.holderType === type} onChange={() => set("holderType", type)} />
-                  {t(`settingsDomains.buy.${type}`)}
-                </label>
-              ))}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {company && field("organizationName", { autoComplete: "organization", wide: true })}
-              {company && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="titular-forma" className="text-sm font-medium">{t("settingsDomains.buy.field.legalForm")}</Label>
-                  <select id="titular-forma" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.legalForm} aria-invalid={problems.includes("legalForm")} onChange={(e) => set("legalForm", e.target.value)}>
-                    <option value="">{t("settingsDomains.buy.choose")}</option>
-                    {q.legalForms.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                </div>
-              )}
-              {field("idNumber")}
-              {field("firstName", { autoComplete: "given-name" })}
-              {field("lastName", { autoComplete: "family-name" })}
-              {company && field("contactIdNumber")}
-              {field("email", { type: "email", autoComplete: "email" })}
-              {field("phone", { type: "tel", autoComplete: "tel" })}
-              {field("address", { autoComplete: "street-address", wide: true })}
-              {field("postalCode", { autoComplete: "postal-code" })}
-              {field("city", { autoComplete: "address-level2" })}
-              {field("province", { autoComplete: "address-level1" })}
-              {field("country", { autoComplete: "country" })}
-            </div>
-            {q.tld === "es" && form.country.trim().toUpperCase() !== "ES" && (
-              <label className="flex items-start gap-2 text-sm">
-                <Checkbox checked={form.spainLink} onCheckedChange={(v) => set("spainLink", v === true)} /> {t("settingsDomains.buy.spainLink")}
-              </label>
-            )}
-          </fieldset>
+          <RegistrantFields form={form} set={set} problems={problems} tld={q.tld} legalForms={q.legalForms} />
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} /> {t("settingsDomains.buy.accept", { domain: q.domain, total: money(q.firstYear.totalCents) })}
           </label>
@@ -220,6 +230,10 @@ function Renewal({ order, supportEmail }: { order: DomainOrderView; supportEmail
 }
 
 function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmail: string | null }) {
+  // «Conectado» solo cuando la web responde por HTTPS (lo decide el plano de control)
+  const connections = trpc.domains.status.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const mine = connections.data?.available ? connections.data.overview.domains.filter((x) => x.stage !== "disconnected" && (x.domain === order.domain || x.domain.endsWith(`.${order.domain}`))) : [];
+  const web = mine.some((x) => x.stage === "active") ? "connected" : mine.length ? "connecting" : "pending";
   const { t, locale } = useI18n();
   const money = useMoney();
   const utils = trpc.useUtils();
@@ -239,14 +253,20 @@ function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmai
         <span className="ml-auto text-sm">{money(order.amount.totalCents)}</span>
       </div>
       <p className="break-words text-sm text-muted-foreground">{t("settingsDomains.buy.holderLine", { holder: order.holder, email: order.holderEmail })}</p>
-      <p className="text-sm text-muted-foreground">{t(`settingsDomains.buy.help.${order.status}`)}</p>
+      <p className="text-sm text-muted-foreground">{t(order.status === "awaiting_payment" && order.paymentReceived ? "settingsDomains.buy.paidWaiting" : `settingsDomains.buy.help.${order.status}`)}</p>
+      {/* Pago, registro y web: tres estados que avanzan por separado */}
+      <dl className="grid gap-1 rounded-md bg-muted/50 p-2 text-xs sm:grid-cols-3">
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepPayment")}</dt><dd className="font-medium">{t(`settingsDomains.buy.payment.${order.status === "refunded" ? "refunded" : order.status === "refund_required" ? "refund" : order.paymentReceived ? "received" : order.status === "cancelled" ? "none" : "pending"}`)}</dd></div>
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepRegistration")}</dt><dd className="font-medium">{t(`settingsDomains.buy.registration.${order.status === "registered" ? "done" : order.status === "review" ? "review" : order.status === "registering" ? "sending" : order.status === "awaiting_payment" ? "waiting" : "none"}`)}</dd></div>
+        <div><dt className="text-muted-foreground">{t("settingsDomains.buy.stepWeb")}</dt><dd className="font-medium">{t(`settingsDomains.buy.web.${web}`)}</dd></div>
+      </dl>
       <div className="flex flex-wrap gap-2">
         {order.status === "awaiting_payment" && order.paymentUrl && <Button size="sm" onClick={() => goToPayment(order.paymentUrl)}>{t("settingsDomains.buy.goPay")}</Button>}
         {order.status === "awaiting_payment" && order.simulated && <Button size="sm" disabled={busy} onClick={() => simulate.mutate({ id: order.id })}>{t("settingsDomains.buy.simulatePay")}</Button>}
         {OPEN.has(order.status) && <Button size="sm" variant="outline" disabled={busy} onClick={() => refresh.mutate({ id: order.id })}>{t("settingsDomains.buy.refresh")}</Button>}
         {order.status === "awaiting_payment" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel.mutate({ id: order.id })}>{t("settingsDomains.buy.cancel")}</Button>}
         {/* Un registro simulado no existe: la opción se ve, pero no conecta nada */}
-        {order.status === "registered" && !connect.isSuccess && <Button size="sm" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
+        {order.status === "registered" && !connect.isSuccess && <Button size="sm" className="h-auto min-w-0 max-w-full shrink whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
         {connect.isSuccess && <span className="text-sm text-success">{t("settingsDomains.buy.connected")}</span>}
       </div>
       {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}

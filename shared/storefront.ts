@@ -24,6 +24,8 @@ export interface Storefront {
   payments?: { redsys: boolean; stripe: boolean };
   /** Productos en venta de prueba: se rotulan y no se pueden pagar. */
   testSaleProductIds?: number[];
+  /** Coloca la descripción completa junto al resumen del producto. */
+  inlineProductDescription?: boolean;
 }
 
 export interface StorefrontInput {

@@ -35,6 +35,7 @@ import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { type CustomDomainView, type DomainRecordView, type DomainStage } from "@shared/customDomains";
 import DomainSearch, { DomainPrices } from "./DomainSearch";
 import { DomainOrdersCard } from "./DomainPurchase";
+import DomainServices from "./DomainServices";
 
 const STEPS = ["domain", "ownership", "dns", "certificate", "active"] as const;
 
@@ -367,6 +368,7 @@ export default function CustomDomains() {
         <DomainSearch />
         <DomainOrdersCard />
         <DomainPrices prices={prices} />
+        <DomainServices />
 
         {overview && hasSearch && (
           <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:p-5" aria-labelledby="dom-existente">

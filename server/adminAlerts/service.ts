@@ -214,7 +214,7 @@ export class AdminAlertService {
       if (spec.locked) severity = "critical";
       // Escalado por repetición (antes de registrar este hecho): 3 en 24 h en la misma empresa sube un nivel
       let escalated: string | null = f.escalated ?? null;
-      if (!escalated && severity !== "critical") {
+      if (!f.test && !escalated && severity !== "critical") {
         const n = await this.d.store.countSince(alertId, f.tenantId ?? null, now - ESCALATE_WINDOW_MS);
         if (n + 1 >= ESCALATE_AFTER) {
           severity = severity === "info" ? "important" : "critical";
@@ -222,7 +222,7 @@ export class AdminAlertService {
         }
       }
       // Frecuencia: ¿hubo ya un correo de esta alerta dentro de la ventana? (antes de registrar este hecho)
-      const inWindow = severity !== "critical" && rule.frequencyMinutes > 0 && !escalated ? !!(await this.d.store.lastSent(alertId, null, now - rule.frequencyMinutes * 60_000)) : false;
+      const inWindow = !f.test && severity !== "critical" && rule.frequencyMinutes > 0 && !escalated ? !!(await this.d.store.lastSent(alertId, null, now - rule.frequencyMinutes * 60_000)) : false;
       const id = await this.d.store.insert({ alertId, eventKey: f.key, severity, status: "sent", tenantId: f.tenantId ?? null, companyId: f.companyId ?? null, company: f.company ?? null, summary: f.summary, link: this.link(f), occurredAt: f.occurredAt, createdAt: now });
       if (id === null) return { status: "duplicate", recipients: 0 };
       const finish = async (status: LogStatus, n = 0) => {
@@ -235,7 +235,7 @@ export class AdminAlertService {
       if (inWindow) return finish("grouped");
       const to = this.recipientsOf(s, alertId, f.skipRecipients);
       if (!to.length) return finish("no_recipients");
-      const content = adminAlertEmail({ alert: spec, severity, intervention: f.intervention ?? spec.intervention, summary: f.summary, company: f.company ?? null, tenantId: f.tenantId ?? null, occurredAt: f.occurredAt, status: f.status, amount: f.amount ?? null, reference: f.reference ?? null, details: f.details ?? [], crmUrl: this.link(f), environment: this.d.environment ?? null, escalated, grouped: 0 });
+      const content = adminAlertEmail({ alert: spec, severity, intervention: f.intervention ?? spec.intervention, summary: f.summary, company: f.company ?? null, tenantId: f.tenantId ?? null, occurredAt: f.occurredAt, status: f.status, amount: f.amount ?? null, reference: f.reference ?? null, details: f.details ?? [], crmUrl: this.link(f), environment: this.d.environment ?? null, escalated, grouped: 0, test: f.test });
       let queued = 0;
       for (const addr of to) {
         try {
@@ -311,6 +311,24 @@ export class AdminAlertService {
     }
     opsLog("info", "AdminAlerts", "test_sent", { run, count: results.length, by: by.slice(0, 100) });
     return { results };
+  }
+
+  /**
+   * Prueba de ENTREGA y DEDUPLICACIÓN de un aviso de dominios por el mismo camino que uno real: llega a los
+   * destinatarios configurados marcado «[PRUEBA]» y el mismo hecho se avisa dos veces seguidas (la segunda debe salir
+   * «duplicate»). Una clave por alerta y día: repetir la prueba ese día no envía nada más.
+   */
+  async deliveryTest(alertId: string, by: string): Promise<{ key: string; recipients: string[]; first: RaiseOutcome; second: RaiseOutcome }> {
+    const spec = alertById(alertId);
+    if (!spec || !alertId.startsWith("admin.domain_")) throw new CrmError("invalid_input", "La prueba de entrega solo admite avisos de dominios");
+    const s = await this.current();
+    const now = this.now();
+    const key = `delivery-test:${new Date(now).toISOString().slice(0, 10)}`;
+    const facts: AlertFacts = { key, occurredAt: now, summary: `[PRUEBA] ${spec.sample.summary}`, status: spec.sample.status, details: spec.sample.details, link: "#/dominios", intervention: false, test: true };
+    const first = await this.raise(alertId, facts);
+    const second = await this.raise(alertId, facts);
+    opsLog("info", "AdminAlerts", "delivery_test", { alertId, first: first.status, second: second.status, by: by.slice(0, 100) });
+    return { key, recipients: this.recipientsOf(s, alertId), first, second };
   }
 
   async log(q: AlertLogQuery) {

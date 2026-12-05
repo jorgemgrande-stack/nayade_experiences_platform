@@ -153,6 +153,9 @@ export const registrationPayment = (o: DomainOrder): PaymentRequest => ({
   requestedBy: o.requestedBy,
 });
 
+/** Lo que el registrador descuenta del saldo: su tarifa más IVA. */
+export const providerDebit = (netCents: number) => withVat(netCents).totalCents;
+
 /** Un año de calendario después. */
 export function oneYearAfter(ms: number): number {
   const date = new Date(ms);
@@ -235,7 +238,8 @@ export function createDomainOrders(d: DomainOrderDeps) {
     holderEmail: o.registrant.email,
     amount: withVat(o.netCents),
     renewal: withVat(o.renewalNetCents),
-    paymentUrl: o.status === "awaiting_payment" ? o.paymentUrl : null,
+    paymentUrl: o.status === "awaiting_payment" && o.detail !== "insufficient_balance" ? o.paymentUrl : null,
+    paymentReceived: o.status === "awaiting_payment" ? o.detail === "insufficient_balance" : o.status !== "cancelled",
     createdAt: o.createdAt,
     registeredAt: o.registeredAt,
     expiresAt: o.expiresAt,
@@ -280,7 +284,7 @@ export function createDomainOrders(d: DomainOrderDeps) {
       if (withVat(p.sale.firstCents).totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
       await payments.precheck(tenantId);
       // No se cobra un alta que hoy no se podría pagar al registrador
-      if ((await registrar.balanceCents().catch(() => 0)) < p.providerCostCents) {
+      if ((await registrar.balanceCents().catch(() => 0)) < providerDebit(p.providerCostCents)) {
         d.log?.("domain_registrar_balance_low", { tld: p.tld });
         throw new DomainOrderError(503, "registrar_unavailable", "Ahora mismo no se puede registrar este dominio. Hemos avisado al equipo.");
       }
@@ -320,6 +324,8 @@ export function createDomainOrders(d: DomainOrderDeps) {
       return o; // sigue pendiente; se reintenta la comprobación, no hay nada enviado
     }
     if (!free) return settle(o, { status: "refund_required", detail: "unavailable_after_payment" });
+    // Pagado pero sin saldo: no se envía ni se devuelve. Se tramitará al recargar, sin volver a cobrar
+    if ((await registrar.balanceCents().catch(() => 0)) < providerDebit(o.providerCostCents)) return o.detail === "insufficient_balance" ? o : settle(o, { detail: "insufficient_balance" });
     // El cambio de estado es el cerrojo: solo quien lo consigue envía el alta
     const locked = await d.store!.update(o.id, o.version, { status: "registering", attemptedAt: now() }, now());
     if (!locked) return (await d.store!.get(o.id))!;

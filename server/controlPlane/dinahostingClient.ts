@@ -21,6 +21,7 @@ export const READ_COMMANDS = [
   "Payment_Credit_GetDetailed",
   "Domain_Status_Get",
   "User_Data_GetValidLegalForms",
+  "Services_GetDomains",
 ] as const;
 export type ReadCommand = (typeof READ_COMMANDS)[number];
 
@@ -107,6 +108,17 @@ export function createDinahostingClient({ username, password, fetch: request = f
 
     async price(tld: string, action: "create" | "renew"): Promise<number> {
       return cents(await read("Billing_Price_Domain", { tld, period: "1", action, currency: "EUR" }), "una tarifa");
+    },
+
+    /** Dominios de la cuenta reseller (hayan entrado o no por Elephant). Una lista que no se entiende es un error. */
+    async accountDomains(): Promise<string[]> {
+      const data = await read("Services_GetDomains");
+      if (!Array.isArray(data)) throw new DinahostingError("invalid_response", "Dinahosting devolvió una lista de dominios no válida.");
+      return data.map((x) => {
+        const domain = String((x as { domain?: unknown } | null)?.domain ?? "").trim().toLowerCase().replace(/\.$/, "");
+        if (!domain.includes(".")) throw new DinahostingError("invalid_response", "Dinahosting devolvió un dominio no reconocido.");
+        return domain;
+      });
     },
 
     /** Formas jurídicas que admite el registrador para un titular que no es persona física. */

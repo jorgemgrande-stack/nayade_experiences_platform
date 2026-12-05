@@ -43,10 +43,10 @@ function setup(o: { now?: () => number; env?: string[] } = {}) {
 const facts = (key: string, extra: Partial<AlertFacts> = {}): AlertFacts => ({ key, occurredAt: T0, tenantId: "empresa-demo", companyId: 42, company: "Empresa Demo, S.L.", summary: "Hecho de prueba.", status: { label: "Estado", tone: "info" }, link: "#/comercial/contrataciones/42", ...extra });
 
 describe("catálogo de alertas administrativas", () => {
-  it("44 alertas (42 del catálogo aprobado, la de vencimientos fiscales y la de traza de altas) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
-    expect(ADMIN_ALERTS).toHaveLength(44);
-    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual(Array.from({ length: 44 }, (_, i) => i + 1));
-    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(44);
+  it("48 alertas (42 del catálogo aprobado, vencimientos fiscales, traza de altas y cuatro de dominios) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
+    expect(ADMIN_ALERTS).toHaveLength(48);
+    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual([...Array.from({ length: 43 }, (_, i) => i + 1), 45, 46, 47, 48, 44]);
+    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(48);
     for (const a of ADMIN_ALERTS) {
       expect(a.locked, a.id).toBe(a.severity === "critical");
       if (a.state === "pendiente") expect(a.pending?.length, a.id).toBeGreaterThan(40);
@@ -107,6 +107,20 @@ describe("envío de alertas", () => {
     expect(sent[0].c.subject).toBe("[Importante] Primer cobro realizado · Empresa Demo, S.L.");
     expect(sent[0].c.html).toContain("https://admin.bigelephant.example/#/comercial/contrataciones/42");
   });
+  it("prueba de entrega de dominios: camino real, marcada [PRUEBA] y la repetición sale duplicada", async () => {
+    const { svc, sent } = setup();
+    const r = await svc.deliveryTest("admin.domain_registered", "operator:demo");
+    expect(r.recipients).toEqual([DEFAULT_ADMIN_RECIPIENT]);
+    expect(r.first).toEqual({ status: "sent", recipients: 1 });
+    expect(r.second).toEqual({ status: "duplicate", recipients: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe(DEFAULT_ADMIN_RECIPIENT);
+    expect(sent[0].c.subject.startsWith("[PRUEBA] ")).toBe(true);
+    expect((await svc.deliveryTest("admin.domain_registered", "operator:demo")).first.status).toBe("duplicate");
+    expect(sent).toHaveLength(1);
+    await expect(svc.deliveryTest("admin.first_charge", "operator:demo")).rejects.toThrow();
+  });
+
   it("desactivada: queda en el historial sin correo; las pendientes nunca se envían", async () => {
     const { svc, sent, store } = setup();
     const s = defaultAdminSettings();
@@ -155,7 +169,7 @@ describe("envío de alertas", () => {
     const { svc, sent, store } = setup();
     await expect(svc.test(DEFAULT_ADMIN_RECIPIENT, null, "operator:1")).rejects.toThrow(/destinatario de pruebas/);
     const r = await svc.test(DEFAULT_TEST_RECIPIENT, null, "operator:1");
-    expect(r.results).toHaveLength(44);
+    expect(r.results).toHaveLength(48);
     expect(new Set(sent.map((s) => s.to))).toEqual(new Set([DEFAULT_TEST_RECIPIENT]));
     expect(sent.every((s) => s.c.subject.startsWith("[PRUEBA]"))).toBe(true);
     expect(await store.list({})).toHaveLength(0);

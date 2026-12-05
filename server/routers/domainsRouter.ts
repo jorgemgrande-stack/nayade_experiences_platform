@@ -13,6 +13,7 @@ import { getTenantId, getTenantMode } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
 import type { CustomDomainView, DomainsOverview } from "../../shared/customDomains";
 import type { DomainSearchResult } from "../../shared/domainSearch";
+import type { DomainServicesState, DomainServiceView, Mailbox, MailQuote, MailRenewalView, TransferQuote } from "../../shared/domainServices";
 import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote, type DomainRenewalView } from "../../shared/domainOrders";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { resolveSupportContact } from "../supportContact";
@@ -56,10 +57,45 @@ async function orders<T>(fn: (c: OrderClient, tenantId: string) => Promise<unkno
 }
 
 const orderId = z.object({ id: z.number().int().positive() }).strict();
+
+/** Correo y traslados: la empresa sale de la sesión; todo lo decide el plano de control. */
+async function service<T>(method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<T> {
+  const c = client();
+  if (!c?.domainService) throw new TRPCError({ code: "PRECONDITION_FAILED", message: UNAVAILABLE });
+  try {
+    return (await c.domainService(getTenantId(), method, path, body)) as T;
+  } catch (e) {
+    if (e instanceof CommerceError) throw new TRPCError({ code: TRPC_CODE[e.status] ?? "INTERNAL_SERVER_ERROR", message: e.message });
+    throw e;
+  }
+}
+const purchaseInput = { orderKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), domain: z.string().trim().min(3).max(253), expectedTotalCents: z.number().int().positive(), acceptTerms: z.literal(true) };
+const buyBody = <T extends object>(input: T, user: { id: number | string }) => ({ ...input, requestedBy: who(user), returnUrl: `${getTrustedBaseUrl()}/admin/configuracion/dominios` });
 const orderAction = (action: "refresh" | "cancel" | "simulate-payment") =>
   adminProcedure.input(orderId).mutation(({ input }) => orders<DomainOrderView>((c, t) => c.domainOrderAction(t, input.id, action)));
 
 export const domainsRouter = router({
+  /** Correo profesional y traslados. Cualquier fallo (permiso, versión anterior) cuenta como «no disponible». */
+  services: adminProcedure.query(async (): Promise<DomainServicesState | null> => {
+    const c = client();
+    if (!c?.domainService) return null;
+    return (await c.domainService(getTenantId(), "GET", "domain-services").catch(() => null)) as DomainServicesState | null;
+  }),
+  mailQuote: adminProcedure.input(domainInput).mutation(async ({ input }) => (await service<{ quote: MailQuote }>("POST", "domain-mail/quote", { domain: input.domain })).quote),
+  mailBuy: adminProcedure.input(z.object(purchaseInput).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-mail/orders", buyBody(input, ctx.user))).order),
+  transferQuote: adminProcedure.input(domainInput).mutation(async ({ input }) => (await service<{ quote: TransferQuote }>("POST", "domain-transfer/quote", { domain: input.domain })).quote),
+  transferBuy: adminProcedure.input(z.object({ ...purchaseInput, registrant: registrantSchema }).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-transfer/orders", buyBody(input, ctx.user))).order),
+  serviceAction: adminProcedure.input(z.object({ id: z.number().int().positive(), action: z.enum(["refresh", "cancel", "simulate-payment"]) }).strict()).mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/${input.action}`, {})).order),
+  mailRenewal: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), action: z.enum(["pay", "refresh", "simulate-payment"]), expectedTotalCents: z.number().int().positive().optional() }).strict())
+    .mutation(async ({ ctx, input }) => (await service<{ renewal: MailRenewalView }>("POST", `domain-services/${input.id}/renewal/${input.action}`, input.action === "pay" ? buyBody({ expectedTotalCents: input.expectedTotalCents }, ctx.user) : {})).renewal),
+  transferAuthcode: adminProcedure.input(z.object({ id: z.number().int().positive(), code: z.string().min(4).max(64) }).strict()).mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/authcode`, { code: input.code })).order),
+  mailDns: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), confirm: z.literal(true), records: z.array(z.object({ host: z.string().max(64), value: z.string().max(253), priority: z.number().int() }).strict()).max(10) }).strict())
+    .mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/dns`, { confirm: true, records: input.records })).order),
+  mailboxes: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).query(({ input }) => service<{ mailboxes: Mailbox[]; limit: number }>("GET", `domain-services/${input.id}/mailboxes`)),
+  createMailbox: adminProcedure.input(z.object({ id: z.number().int().positive(), account: z.string().min(1).max(40), password: z.string().min(8).max(35) }).strict()).mutation(({ input }) => service<Mailbox>("POST", `domain-services/${input.id}/mailboxes`, { account: input.account, password: input.password })),
+
   /** Estado completo (dominios, respaldo, principal y lo que permite el plan). `available:false` si no aplica aquí. */
   status: adminProcedure.query(async (): Promise<{ available: true; overview: DomainsOverview } | { available: false; reason: string }> => {
     if (!client()) return { available: false, reason: UNAVAILABLE };

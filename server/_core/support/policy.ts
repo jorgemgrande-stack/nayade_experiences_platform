@@ -51,6 +51,7 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   "domains.add", "domains.check", "domains.replaceDns", "domains.setPrimary", "domains.disconnect",
   // Comprar un dominio lo hace la empresa, no el soporte en su nombre
   "domains.buy", "domains.cancelOrder", "domains.simulatePayment", "domains.payRenewal", "domains.simulateRenewalPayment",
+  "domains.mailBuy", "domains.mailRenewal", "domains.transferBuy", "domains.serviceAction", "domains.transferAuthcode", "domains.mailDns", "domains.createMailbox",
   "documentNumbers.resetCounter",
   "crm.leads.bulkDelete", "crm.quotes.bulkDelete", "crm.reservations.bulkDelete", "proposals.bulkDelete",
   "crm.invoices.void", "crm.invoices.delete",

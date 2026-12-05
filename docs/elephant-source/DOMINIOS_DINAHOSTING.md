@@ -141,6 +141,70 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 2. Qué planes pueden comprar (hoy: las empresas de `CP_DOMAIN_PURCHASE_TENANTS`).
 3. Devoluciones automáticas o a mano, y renovaciones.
 
+## Correo profesional y traer mi dominio
+
+Ambos **apagados** por defecto; desde el 05/12 están a la venta en production. Mismo cobro (cargo puntual), mismo permiso (`commerce:domain-register`) y misma pantalla («Configuración › Dominio propio»).
+
+### Costes consultados en la cuenta reseller (04/12/2026, solo lectura)
+Importes que devuelve la API; se asume sin IVA, como en dominios (sin factura que lo confirme).
+
+| Concepto | Alta / traslado | Renovación anual |
+|---|---|---|
+| Correo (`Billing_Price_Hosting`, `hostingType=10`, 12 meses) | 15,00 € (la web lo anuncia como promoción) | 30,00 € |
+| Traslado .es | 4,70 € | 14,00 € |
+| Traslado .com | 10,89 € | 17,49 € |
+| Traslado .net | 12,14 € | 15,99 € |
+| Traslado .org | 11,10 € | 16,49 € |
+
+Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferencia ilimitada. No consta por API; confirmar con el primer alta.
+
+**Buzón gratuito con el dominio:** la web dice que el dominio incluye «una cuenta de correo», sin publicar capacidad ni si se gestiona por API. **No se ofrece en el panel** hasta confirmarlo con Dinahosting.
+
+**Requisitos de traslado** (`Billing_Transfer_GetRequirements`): las cuatro extensiones exigen datos del titular. Código de autorización del proveedor actual; `.es` se aprueba además en Red.es, el resto por correo al titular.
+
+### Configuración (controlplane)
+| Variable | Contenido |
+|---|---|
+| `CP_DOMAIN_MAIL_MODE` / `CP_DOMAIN_TRANSFER_MODE` | `simulated` o `real`; sin ella, apagado |
+| `CP_DOMAIN_SERVICES_TENANTS` | Empresas o `*` |
+| `CP_DOMAIN_MAIL_PRICE` | `{"first":N,"renew":N}` céntimos sin IVA; por debajo de 1500/3000 no se vende |
+| `CP_DOMAIN_TRANSFER_PRICES` | `{"es":{"first":N,"renew":N},…}` |
+
+`real` exige además Stripe en live, `CP_DOMAIN_AUTORENEW_CHECKED=1` y la migración `0056_domain_services`.
+
+### Recorridos
+- **Correo:** precio y MX actuales → pago → alta (una vez) → autorrenovación apagada → propuesta de MX → confirmación → buzones. Solo se cambian registros MX, primero añadiendo y después borrando; fuera de la zona de Dinahosting se muestran para ponerlos a mano.
+- **Traslado:** requisitos, DNS actuales y precio → titular → pago → orden con los servidores DNS leídos en ese momento (si no se leen, no se envía) → código (se envía y no se guarda) → estados del registrador → activo: caducidad real, autorrenovación apagada y alta en `domain_orders`, que ya avisa y cobra la renovación.
+- Rechazo → devolución pendiente (manual). Respuesta dudosa o proceso interrumpido → revisión, solo consultas.
+
+- **Dominios ya nuestros:** un traslado de un dominio que figura en la cuenta (`Services_GetDomains`), comprado o no en Elephant, se rechaza antes del pago (`already_ours`). Si la lista no responde o no se entiende, no se ofrece el traslado.
+- **Condiciones:** se muestran junto a la casilla de aceptación (`Conditions` en `DomainServices.tsx`) y enlazan las generales publicadas. Si cambia el recorrido, la renovación o el trato de un fallo, hay que actualizarlas.
+- La capacidad del plan de correo no se anuncia hasta que Dinahosting la confirme.
+
+### Renovación del correo
+Avisos a 30 y 15 días con la fecha límite, pago desde el panel hasta las 23:59 (Madrid) de 3 días antes y, confirmado el pago, `Billing_Renew_Hosting` enviado **una sola vez**. Rechazada → devolución pendiente; sin respuesta clara o proceso interrumpido → revisión, que resuelve el operador (`POST /cp/v1/mail-renewals/:id/renewed` o `/not-renewed`). Pasado el plazo, soporte y reapertura del operador. Funciona **aunque las ventas estén apagadas**. La nueva caducidad es la anterior más un año: la API no la devuelve, el operador la comprueba.
+
+### Sin confirmar hasta la primera operación autorizada
+1. Codificación de `contacts[...]` y `dnss[...]` en el formulario.
+2. Forma de las respuestas de `Hosting_GetMailInfo`, `Domain_Zone_GetTypeMX`, `Hosting_Email_Account_GetAll`, `Services_GetHostings` y `Domain_GetExpirationDate`. Si no se reconocen: sin cambios de DNS y sin dar nada por hecho.
+3. Si `Billing_Buy_Hosting` modifica por sí solo la zona DNS de un dominio de la cuenta. Tras cada alta real se avisa al operador para comprobar los registros de la web.
+4. Si `Billing_Transfer_Domain` cambia los DNS pese a enviar los actuales, y cómo se devuelve el saldo de un traslado fallido.
+
+### Límites
+- No hay borrado de buzones ni cambio de contraseña.
+- SPF, DKIM y DMARC no se tocan.
+- La devolución del dinero es manual en Stripe.
+
+## Centro de dominios del CRM
+
+API del plano de control `/cp/v1/domain-center/*` (`margins:read`; acciones también `billing:write`), migración `0057_domain_center`. Las vistas se calculan desde los pedidos y servicios originales (`domain_orders`, `domain_renewals`, `domain_services`, facturación y registro de dominios conectados); solo se guardan el umbral, la última foto del registrador, la marca de inicio de avisos y quién resolvió cada incidencia.
+
+- **Conciliación:** al arrancar y cada 6 horas, solo consultas (saldo, `Services_GetDomains`, `Billing_Autorenew_GetAll`). Si el proveedor no responde se conserva el último dato y se anota el fallo. La caducidad real se escribe en el pedido cuando coincide (±2 días) con la estimada; si difiere más, va a la cola.
+- **Cobro:** el estado del pago sale de la factura del cargo (la que marca el webhook firmado de Stripe); no se consulta Stripe aparte.
+- **Saldo:** el registrador descuenta su tarifa **más IVA** (primera alta real: 11,99 → 14,51). Se comprueba antes de abrir el pago; pagado sin saldo, el pedido espera y se tramita al recargar, sin volver a cobrar.
+- **Avisos** (`admin.domain_registered|attention|balance_low|expiring`, destinatarios de Administración configurables en el CRM): apagados salvo `CP_DOMAIN_CENTER_ALERTS=1`; solo lo ocurrido desde que se encienden. Al encenderlos sustituyen a los avisos sueltos de dominios.
+- **Margen** mostrado: venta sin IVA − coste del registrador sin IVA, antes de comisiones.
+
 ## «Conectar a mi web» con DNS automático
 
 Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting) y los nombres autorizados en `CP_DOMAIN_AUTO_DNS_HOSTS` (separados por comas, o `*`; vacío, ninguno).

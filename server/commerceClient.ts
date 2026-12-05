@@ -152,6 +152,8 @@ export interface CommerceClient {
   domainOrderCreate?(tenantId: string, input: Record<string, unknown>): Promise<unknown>;
   domainOrderAction?(tenantId: string, id: number, action: "refresh" | "cancel" | "simulate-payment"): Promise<unknown>;
   domainRenewalAction?(tenantId: string, orderId: number, action: "pay" | "refresh" | "simulate-payment", body: Record<string, unknown>): Promise<unknown>;
+  /** Correo profesional y traslados: ruta bajo la empresa. */
+  domainService?(tenantId: string, method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<unknown>;
   addDomain?(tenantId: string, input: { domain: string; requestedBy: string }): Promise<unknown>;
   domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect" | "replace-dns", input: { requestedBy: string }): Promise<unknown>;
 }
@@ -260,6 +262,7 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     domainQuote: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-quote`, input)) as { quote: unknown }).quote,
     domainOrderCreate: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domain-orders`, input)) as { order: unknown }).order,
     domainOrderAction: async (tenantId, id, action) => ((await call("POST", `${seg(tenantId)}/domain-orders/${id}/${action}`, {})) as { order: unknown }).order,
+    domainService: async (tenantId, method, path, body) => await call(method, `${seg(tenantId)}/${path}`, body),
     domainRenewalAction: async (tenantId, orderId, action, body) => ((await call("POST", `${seg(tenantId)}/domain-orders/${orderId}/renewal/${action}`, body)) as { renewal: unknown }).renewal,
     addDomain: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/domains`, input)) as { domain: unknown }).domain,
     domainAction: async (tenantId, domain, action, input) => await call("POST", `${seg(tenantId)}/domains/${encodeURIComponent(domain)}/${action}`, input),

@@ -45,6 +45,14 @@ import { createDomainOrdersOperatorRouter, createDomainOrdersRouter } from "../c
 import { createDomainRenewals, type DomainRenewals } from "../commerce/domainRenewals";
 import { billingPayments, simulatedPayments } from "../commerce/domainPayments";
 import type { DomainPurchaseConfig } from "../commerce/domainPurchaseConfig";
+import { createDomainServices } from "../commerce/domainServices";
+import { createDomainServicesOperatorRouter, createDomainServicesRouter } from "../commerce/domainServicesApi";
+import type { DomainServicesConfig } from "../commerce/domainServicesConfig";
+import { createMailRenewals, type MailRenewals } from "../commerce/mailRenewals";
+import { createDomainCenterRouter } from "../domainCenter/api";
+import { createCenterNotices } from "../domainCenter/notices";
+import { createDomainCenter, type CenterStateStore, type PaymentFacts, type ProviderReader } from "../domainCenter/service";
+import { publicDns } from "./dinahostingServices";
 import type { ManagedDns } from "./managedDns";
 import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
@@ -108,7 +116,7 @@ import type { CommunicationsService } from "../communications/service";
 import { createCommunicationsRouter } from "../communications/api";
 import { createCommunicationsPublicRouter } from "../communications/publicApi";
 import { LEAD_REQUEST_LABEL, type LeadRequest } from "../crm/types";
-import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
+import { creditNoteNotice, domainConnectedNotice, domainRenewalNotice, mailRenewalNotice, domainPendingNotice, purchasePendingNotice, type CustomerNoticeDeps } from "../notifications/customerTriggers";
 import { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { createWebAdminRouter } from "../web/api";
@@ -292,6 +300,10 @@ export interface ControlPlaneDeps {
   registrar?: DinahostingClient | null;
   /** Compra de dominios (apagada si no se indica). */
   domainPurchase?: DomainPurchaseConfig;
+  /** Centro de dominios del CRM (CRM 0057). `alerts`: avisos a Administración encendidos. */
+  domainCenter?: { state: CenterStateStore; provider: ProviderReader | null; alerts: boolean };
+  /** Correo profesional y traslados (CRM 0056); cada uno apagado por defecto. */
+  domainServices?: DomainServicesConfig;
   /** Construye el DNS gestionado con las zonas de cada empresa; sin él, los registros se ponen a mano. */
   managedDnsFor?: (ownedZones: (tenantId: string) => Promise<string[]>) => ManagedDns;
   /** Autoservicio de dominios propios (por defecto, con el proveedor, el DNS y la comprobación HTTPS reales). */
@@ -1085,6 +1097,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   // Compra de dominios. El cobro real lo aporta el bloque de facturación (más abajo); hasta entonces no se puede pagar
   const purchase = d.domainPurchase;
   const domainBilling: { payments?: OrderPayments } = {};
+  const domainPaymentFacts: { read?: (ref: string | null) => Promise<PaymentFacts | null> } = {};
   const billingNow = () => {
     if (!domainBilling.payments) throw new DomainOrderError(503, "not_enabled", "La compra de dominios todavía no está disponible.");
     return domainBilling.payments;
@@ -1094,8 +1107,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       ? { precheck: async (t) => billingNow().precheck(t), start: async (p, back) => billingNow().start(p, back), state: async (p) => billingNow().state(p) }
       : simulatedPayments();
   // Aviso interno al equipo (solo dominios reales): incidencias del alta y trabajo de renovación
+  // Con los avisos del centro de dominios encendidos, estos avisos sueltos salen por él (sin duplicar)
   const domainTask = async (key: string, tenantId: string, summary: string, label: string) =>
-    void (await adminAlerts?.raise("admin.billing_error", { key, occurredAt: Date.now(), companyId: null, company: tenantId, summary, status: { label, tone: "error" }, reference: key, link: "#/dominios/renovaciones" }));
+    d.domainCenter?.alerts ? undefined : void (await adminAlerts?.raise("admin.billing_error", { key, occurredAt: Date.now(), companyId: null, company: tenantId, summary, status: { label, tone: "error" }, reference: key, link: "#/dominios/renovaciones" }));
   // Las renovaciones no dependen de que las altas estén abiertas: bastan sus tablas
   const simulated = simulatedPayments();
   const realRenewalPayments: OrderPayments = { precheck: async (t) => billingNow().precheck(t), start: async (p, back) => billingNow().start(p, back), state: async (p) => billingNow().state(p) };
@@ -1156,7 +1170,100 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   });
   router.use("/commerce", createDomainOrdersRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
   router.use(createDomainOrdersOperatorRouter(domainOrders, (event, data) => opsLog("error", "Domains", event, data), domainRenewals));
-  if (purchase && (purchase.mode !== "off" || domainRenewals) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+  // Correo profesional y traslados: mismos pedidos, cobro y permiso que la compra
+  const services = d.domainServices?.store ? d.domainServices : null;
+  let mailRenewals: MailRenewals | null = null;
+  if (services?.store && services.renewals) {
+    mailRenewals = createMailRenewals({
+      services: services.store,
+      renewals: services.renewals,
+      payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+      provider: services.renewalProvider,
+      notify: async (n) => {
+        if (!customerNotices) return false;
+        const host = (await d.reader.listDomains(n.tenantId)).find((x) => x.status === "active")?.domain;
+        return mailRenewalNotice(customerNotices, { ...n, panelUrl: host ? `https://${host}/admin/configuracion/dominios` : null });
+      },
+      alert: async (kind, r) => {
+        if (r.simulated) return;
+        const text: Record<string, string> = {
+          paid_not_renewed: `Renovación del correo de ${r.domain} PAGADA y sin enviar: renuévalo a mano en Dinahosting.`,
+          renewed: `Correo de ${r.domain} renovado: comprueba la nueva caducidad en Dinahosting.`,
+          review: `Renovación del correo de ${r.domain} sin resultado confirmado: compruébalo en Dinahosting y no repitas la orden.`,
+          refund_required: `Renovación del correo de ${r.domain} cobrada y NO realizada: devuelve el importe en Stripe.`,
+          lapsed: `El correo de ${r.domain} ha llegado a su vencimiento sin pago de renovación.`,
+          no_notice: `No se ha podido enviar el aviso de renovación del correo de ${r.domain}: avisa tú a la empresa.`,
+        };
+        await domainTask(`mail-renewal:${r.id}:${kind}`, r.tenantId, text[kind]!, "Revisar");
+      },
+      log: (event, data) => opsLog(event === "mail_renewal_outcome" ? "info" : "error", "Domains", event, data),
+    });
+  }
+  const domainServices = services
+    ? createDomainServices({
+        renewalsOf: async (rows, tenantId) => (mailRenewals ? mailRenewals.currentFor(rows, tenantId) : new Map()),
+        modes: services.modes,
+        tenants: services.tenants,
+        mailPrice: services.mailPrice,
+        transferPrices: services.transferPrices,
+        store: services.store,
+        providers: services.providers,
+        payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
+        dns: publicDns,
+        orders: purchase?.store ?? null,
+        verifiedDomains: async (t) => (await d.reader.listDomains(t)).filter((x) => x.kind === "custom" && (x.status === "verified" || x.status === "active")).map((x) => x.domain),
+        tenantExists: async (id) => !!(await d.reader.getTenant(id)),
+        alert: async (s, reason) => {
+          if (s.simulated) return;
+          const what = s.kind === "mail" ? "Correo de" : "Traslado de";
+          const text: Record<string, string> = {
+            refund_required: `${what} ${s.domain}: se cobró y NO se ha prestado. Devuelve el importe en Stripe.`,
+            review: `${what} ${s.domain}: sin resultado confirmado. Revisa la cuenta del registrador y no repitas la orden.`,
+            mail_active: `Correo de ${s.domain} creado. Comprueba en Dinahosting que los registros de la web no han cambiado.`,
+            mail_autorenew_unverified: `Correo de ${s.domain} creado: autorrenovación SIN verificar, compruébala en Dinahosting.`,
+            transfer_active: `Traslado de ${s.domain} terminado. Ya figura en las renovaciones.`,
+            transfer_autorenew_unverified: `Traslado de ${s.domain} terminado: autorrenovación SIN verificar.`,
+          };
+          await domainTask(`domain-service:${s.id}:${reason}`, s.tenantId, text[reason] ?? `${what} ${s.domain}: revisar.`, "Revisar");
+        },
+        log: (event, data) => opsLog(event === "domain_service_outcome" ? "info" : "error", "Domains", event, data),
+      })
+    : null;
+  if (domainServices) {
+    router.use("/commerce", createDomainServicesRouter(domainServices, (event, data) => opsLog("error", "Domains", event, data), mailRenewals));
+    router.use(createDomainServicesOperatorRouter(domainServices, mailRenewals));
+  }
+  const center = d.domainCenter
+    ? createDomainCenter({
+        orders: purchase?.store ?? null,
+        renewals: purchase?.renewals ?? null,
+        services: d.domainServices?.store ?? null,
+        mailRenewals: d.domainServices?.renewals ?? null,
+        state: d.domainCenter.state,
+        provider: d.domainCenter.provider,
+        payment: async (ref) => (await domainPaymentFacts.read?.(ref)) ?? null,
+        company: async (t) => {
+          const c = d.crm ? ((await d.crm.store.list("companies", { tenantId: t }, { limit: 1 })) as unknown as Array<{ id: number; name: string }>)[0] : undefined;
+          return c ? { id: c.id, name: c.name } : null;
+        },
+        tenants: async () => (await d.reader.listTenants()).filter((x) => x.status !== "deleted" && x.status !== "deleting").map((x) => x.id),
+        connections: async (t) => (await d.reader.listDomains(t)).filter((x) => x.kind === "custom").map((x) => ({ domain: x.domain, status: x.status, createdAt: x.createdAt.getTime(), activatedAt: x.activatedAt ? x.activatedAt.getTime() : null })),
+        log: (event, data) => opsLog("error", "Domains", event, data),
+      })
+    : null;
+  if (center && d.domainCenter) {
+    router.use(createDomainCenterRouter(center, (event, data) => opsLog("error", "Domains", event, data)));
+    if (d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
+      const notices = d.domainCenter.alerts && adminAlerts ? createCenterNotices({ center, state: d.domainCenter.state, raise: (id, facts) => adminAlerts.raise(id, facts) }) : null;
+      const guard = (work: () => Promise<unknown>, event: string) => () => void work().catch((e) => opsLog("error", "Domains", event, { error: e instanceof Error ? e.name : "error" }));
+      // Conciliación con el registrador (solo lectura): al arrancar y cada 6 horas
+      const refresh = guard(() => center.refreshProvider(), "domain_center_refresh_failed");
+      setTimeout(refresh, 60_000).unref();
+      setInterval(refresh, 6 * 3_600_000).unref();
+      if (notices) setInterval(guard(() => notices.run(), "domain_center_notices_failed"), 5 * 60_000).unref();
+    }
+  }
+  if (((purchase && (purchase.mode !== "off" || domainRenewals)) || domainServices) && d.domainChecksEveryMs && d.domainChecksEveryMs > 0) {
     let sweeping = false;
     setInterval(() => {
       if (sweeping) return;
@@ -1164,6 +1271,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       domainOrders
         .sweep()
         .then(() => domainRenewals?.sweep())
+        .then(() => domainServices?.sweep())
+        .then(() => mailRenewals?.sweep())
         .catch((e) => opsLog("error", "Domains", "domain_orders_sweep_failed", { error: e instanceof Error ? e.name : "error" }))
         .finally(() => (sweeping = false));
     }, 60_000).unref();
@@ -3441,6 +3550,18 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       // Documentos con la marca de prueba cuando esta facturación trabaja en modo «test» (el mismo invoicingMode de /revenue/companies)
       // Cobro de los pedidos de dominio: el cargo puntual de siempre (solo modo real)
       // También con las altas apagadas: las renovaciones de dominios reales se siguen cobrando
+      if (charges) {
+        const chargeStore = d.invoicing.charges!;
+        const invoices = d.invoicing.store;
+        // Cobro de un pedido para el centro de dominios: el cargo y su factura (pagada tras el webhook firmado)
+        domainPaymentFacts.read = async (ref) => {
+          const m = /^charge:([0-9]+)$/.exec(ref ?? "");
+          if (!m) return null;
+          const charge = await chargeStore.get(Number(m[1]));
+          const invoice = charge?.invoiceId ? await invoices.get(charge.invoiceId) : null;
+          return { chargeId: charge?.id ?? null, invoiceId: invoice?.id ?? null, paid: invoice?.paymentStatus === "paid", paidAt: (invoice as { paidAt?: number | null } | null)?.paidAt ?? null, totalCents: invoice?.totalCents ?? null };
+        };
+      }
       if (d.domainPurchase?.store && charges && chargePaymentsRef.svc) {
         const invoiceStore = d.invoicing.store;
         domainBilling.payments = billingPayments({
