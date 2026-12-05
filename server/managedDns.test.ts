@@ -9,7 +9,7 @@ import { TenantRegistryService, type Actor } from "./_core/tenantRegistry/servic
 import { keyringFromEnv } from "./_core/tenantRegistry/crypto";
 import { CustomDomainService, CustomDomainError } from "./controlPlane/customDomains";
 import type { DomainProvider, ProviderDomainStatus } from "./controlPlane/domainProvider";
-import { AUTHORITATIVE, createDinahostingDns, type PublicRecords } from "./controlPlane/managedDns";
+import { AUTHORITATIVE, autoDnsHosts, createDinahostingDns, type PublicRecords } from "./controlPlane/managedDns";
 import { domainCheckValue } from "./_core/tenantRegistry/domainCheck";
 
 const TARGET = "abc123.up.railway.app";
@@ -34,6 +34,7 @@ function zone(initial: { a?: Record<string, string[]>; cname?: Record<string, st
       if (p.command === "Domain_Zone_AddTypeCname") cname.set(fqdn, [p.destinationHostname!]);
       if (p.command === "Domain_Zone_DeleteTypeCname") cname.delete(fqdn);
       if (p.command === "Domain_Zone_DeleteTypeA") a.delete(fqdn);
+      if (p.command === "Domain_Zone_AddTypeA") a.set(fqdn, [p.ip!]);
     }
     return { status: 200, json: async () => ({ responseCode: code }) };
   }) as unknown as typeof globalThis.fetch;
@@ -167,6 +168,26 @@ describe("zona gestionada", () => {
     expect(commands(s.z).filter((c) => c.startsWith("Domain_Zone_DeleteTypeTXT"))).toEqual([]);
     await s.managedDns.apply("miempresa.es", { type: "TXT", fqdn: "_elephant-verify.www.miempresa.es", value: "v2" });
     expect(commands(s.z)).toContain("Domain_Zone_DeleteTypeTXT:_elephant-verify.www");
+  });
+});
+
+describe("límites del piloto", () => {
+  it("solo los nombres autorizados; sin lista, ninguno", async () => {
+    expect(autoDnsHosts(undefined)("www.miempresa.es")).toBe(false);
+    expect(autoDnsHosts("*")("www.miempresa.es")).toBe(true);
+    const z = zone();
+    const dns = createDinahostingDns({ username: "u", password: "p", ownedZones: async () => ["miempresa.es"], allowedHost: autoDnsHosts(" WWW.miempresa.es "), records: z.records, fetch: z.fetch });
+    expect(await dns.zoneFor("alfa", "www.miempresa.es")).toBe("miempresa.es");
+    expect(await dns.zoneFor("alfa", "tienda.miempresa.es")).toBeNull();
+  });
+
+  it("si el CNAME no entra, se devuelve el A que había", async () => {
+    const z = zone({ a: { "www.miempresa.es": ["203.0.113.7"] } });
+    z.codes.set("Domain_Zone_AddTypeCname", 2400);
+    const dns = createDinahostingDns({ username: "u", password: "p", ownedZones: async () => [], records: z.records, fetch: z.fetch });
+    expect(await dns.replace("miempresa.es", { type: "CNAME", fqdn: "www.miempresa.es", value: TARGET })).toEqual({ result: "failed" });
+    expect(commands(z)).toEqual(["Domain_Zone_DeleteTypeA:www", "Domain_Zone_AddTypeCname:www", "Domain_Zone_AddTypeA:www"]);
+    expect(z.a.get("www.miempresa.es")).toEqual(["203.0.113.7"]);
   });
 });
 

@@ -122,7 +122,7 @@ import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
-import { createDinahostingDns } from "./managedDns";
+import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
@@ -1137,7 +1137,7 @@ async function main() {
     registrar: dinahostingFromEnv(process.env),
     domainPurchase,
     ...(process.env.CP_DOMAIN_AUTO_DNS?.trim() === "1" && process.env.CP_DINAHOSTING_API_USER?.trim() && process.env.CP_DINAHOSTING_API_PASSWORD
-      ? { managedDnsFor: (ownedZones: (tenantId: string) => Promise<string[]>) => createDinahostingDns({ username: process.env.CP_DINAHOSTING_API_USER!.trim(), password: process.env.CP_DINAHOSTING_API_PASSWORD!, ownedZones, log: (event, data) => console.log(JSON.stringify({ ctx: "Domains", event, ...data })) }) }
+      ? { managedDnsFor: (ownedZones: (tenantId: string) => Promise<string[]>) => createDinahostingDns({ username: process.env.CP_DINAHOSTING_API_USER!.trim(), password: process.env.CP_DINAHOSTING_API_PASSWORD!, ownedZones, allowedHost: autoDnsHosts(process.env.CP_DOMAIN_AUTO_DNS_HOSTS), log: (event, data) => console.log(JSON.stringify({ ctx: "Domains", event, ...data })) }) }
       : {}),
     // Dominios propios en curso y activos: DNS, certificado y HTTPS cada 5 minutos (CP_DOMAIN_CHECKS_SECONDS; 0 = apagado)
     domainChecksEveryMs: (process.env.CP_DOMAIN_CHECKS_SECONDS === undefined ? 300 : Number(process.env.CP_DOMAIN_CHECKS_SECONDS) || 0) * 1000,

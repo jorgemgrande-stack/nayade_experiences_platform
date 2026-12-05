@@ -9,6 +9,8 @@
  *  - Solo subdominios (p. ej. `www`): nunca la raíz de la zona, y nunca registros MX. El correo no se toca.
  *  - Si en ese nombre ya hay una web (A, AAAA o CNAME a otro sitio) no se sustituye sin confirmación expresa.
  *  - Añadir lo que ya está no se repite. Lo que no se entiende se deja para hacerlo a mano.
+ *  - Solo en los nombres que la configuración autorice (`CP_DOMAIN_AUTO_DNS_HOSTS`).
+ *  - Si al sustituir una web no se puede poner el registro nuevo, se restauran los registros anteriores.
  *  - Quien decide que el dominio queda conectado sigue siendo la comprobación HTTPS; aquí no se activa nada.
  */
 import dns from "node:dns/promises";
@@ -65,17 +67,25 @@ const OWN_LABELS = /^_(elephant-verify|railway-verify|acme-challenge)(\.|$)/;
 const ENDPOINT = "https://dinahosting.com/special/api.php";
 const EXISTS = new Set([2302]);
 
+/** `CP_DOMAIN_AUTO_DNS_HOSTS`: nombres separados por comas, o `*`. Vacío: ninguno. */
+export function autoDnsHosts(raw: string | undefined): (host: string) => boolean {
+  const list = new Set((raw ?? "").split(",").map(clean).filter(Boolean));
+  return (host) => list.has("*") || list.has(clean(host));
+}
+
 export interface DinahostingDnsDeps {
   username: string;
   password: string;
   /** Dominios registrados aquí por esa empresa (zonas que puede gestionar). */
   ownedZones: (tenantId: string) => Promise<string[]>;
+  /** Nombres en los que se puede actuar; sin él, cualquiera de una zona propia. */
+  allowedHost?: (host: string) => boolean;
   records?: PublicRecords;
   fetch?: typeof fetch;
   log?: (event: string, data: Record<string, unknown>) => void;
 }
 
-export function createDinahostingDns({ username, password, ownedZones, records = systemRecords, fetch: request = fetch, log }: DinahostingDnsDeps): ManagedDns {
+export function createDinahostingDns({ username, password, ownedZones, allowedHost = () => true, records = systemRecords, fetch: request = fetch, log }: DinahostingDnsDeps): ManagedDns {
   if (!username.trim() || username.includes(":") || !password) throw new Error("Credenciales de Dinahosting incompletas o no válidas");
   const authorization = `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 
@@ -135,7 +145,7 @@ export function createDinahostingDns({ username, password, ownedZones, records =
   return {
     async zoneFor(tenantId, host) {
       const name = clean(host);
-      if (isApexDomain(name)) return null;
+      if (isApexDomain(name) || !allowedHost(name)) return null;
       const zone = registrableDomain(name);
       if (!(await ownedZones(tenantId)).map(clean).includes(zone)) return null;
       const servers = await records.ns(zone).catch(() => [] as string[]);
@@ -144,13 +154,26 @@ export function createDinahostingDns({ username, password, ownedZones, records =
     apply,
     async replace(zone, record) {
       if (record.type !== "CNAME") return apply(zone, record);
+      // Lo que había en ese nombre, para devolverlo si el registro nuevo no entra
+      const removed: Array<{ command: string; params: Record<string, string> }> = [];
+      const restore = async () => {
+        for (const r of removed.splice(0)) {
+          const code = await send(r.command, r.params).catch(() => 0);
+          log?.(ok(code) || EXISTS.has(code) ? "domain_dns_restored" : "domain_dns_restore_failed", { zone, command: r.command, code });
+        }
+      };
       try {
         const host = hostIn(zone, record.fqdn);
+        const at = { domain: zone, hostname: host };
         // Solo los registros web de ese nombre: nunca MX ni TXT
-        if ((await records.cname(record.fqdn)).length) await send("Domain_Zone_DeleteTypeCname", { domain: zone, hostname: host });
-        else {
-          for (const ip of await records.a(record.fqdn)) await send("Domain_Zone_DeleteTypeA", { domain: zone, hostname: host, ip });
-          for (const ip of await records.aaaa(record.fqdn)) await send("Domain_Zone_DeleteTypeAAAA", { domain: zone, hostname: host, ip });
+        const cnames = (await records.cname(record.fqdn)).map(clean);
+        if (cnames.length) {
+          if (ok(await send("Domain_Zone_DeleteTypeCname", at))) removed.push({ command: "Domain_Zone_AddTypeCname", params: { ...at, destinationHostname: cnames[0]! } });
+        } else {
+          const a = await records.a(record.fqdn);
+          const aaaa = await records.aaaa(record.fqdn);
+          for (const ip of a) if (ok(await send("Domain_Zone_DeleteTypeA", { ...at, ip }))) removed.push({ command: "Domain_Zone_AddTypeA", params: { ...at, ip } });
+          for (const ip of aaaa) if (ok(await send("Domain_Zone_DeleteTypeAAAA", { ...at, ip }))) removed.push({ command: "Domain_Zone_AddTypeAAAA", params: { ...at, ip } });
         }
         let code = await add(zone, host, record);
         if (EXISTS.has(code)) {
@@ -160,9 +183,12 @@ export function createDinahostingDns({ username, password, ownedZones, records =
         }
         if (ok(code)) return { result: "created" };
         log?.("domain_dns_replace_failed", { zone, code });
+        await restore();
         return { result: "failed" };
       } catch (e) {
         log?.("domain_dns_replace_failed", { zone, error: e instanceof Error ? e.name : "error" });
+        // Sin respuesta no se sabe si el nuevo entró: devolver el anterior falla sin efecto si el nombre ya tiene CNAME
+        await restore();
         return { result: "failed" };
       }
     },

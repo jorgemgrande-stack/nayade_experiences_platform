@@ -287,6 +287,8 @@ export class CustomDomainService {
   }
 
   private async publish(zone: string, domain: string, record: WantedRecord): Promise<ApplyResult | null> {
+    // Nunca fuera del nombre que se está conectando
+    if (record.fqdn !== domain && !record.fqdn.endsWith(`.${domain}`)) return null;
     const memo = this.memoOf(domain);
     const key = `${record.type}|${record.fqdn}|${record.value}`;
     memo.asked ??= new Map();
@@ -324,6 +326,9 @@ export class CustomDomainService {
     const out = await this.d.managedDns!.replace(zone, memo.conflict.record);
     this.d.log?.("domain_dns_replaced", { tenantId, domain: dom.domain, result: out.result });
     if (out.result !== "created" && out.result !== "present") throw new CustomDomainError(503, "dns_failed", "No se ha podido cambiar el DNS. Revisa los registros e inténtalo más tarde.");
+    // El DNS público tarda en reflejarlo: no volver a mirarlo como conflicto todavía
+    const { record } = memo.conflict;
+    (memo.asked ??= new Map()).set(`${record.type}|${record.fqdn}|${record.value}`, this.now());
     memo.conflict = null;
     return this.advance(tenantId, dom, this.actorFor(tenantId, who));
   }

@@ -143,7 +143,9 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 
 ## «Conectar a mi web» con DNS automático
 
-Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting).
+Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting) y los nombres autorizados en `CP_DOMAIN_AUTO_DNS_HOSTS` (separados por comas, o `*`; vacío, ninguno).
+
+- Si al sustituir una web no entra el registro nuevo, se restauran los anteriores. Un fallo posterior (certificado o HTTPS) no deshace nada solo: lo revierte un operador.
 
 - **Alcance:** solo subdominios (`www`) de un dominio que **esa empresa** registró aquí (pedido real `registered`). La cuenta del registrador es común: nada se decide por estar el dominio en ella.
 - La zona debe ser **autoritativa** en Dinahosting (todos sus servidores de nombres suyos); si no, instrucciones manuales. El permiso de escritura se comprueba al escribir: si falla, manual.
