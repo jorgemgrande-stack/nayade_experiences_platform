@@ -158,6 +158,27 @@ function Stepper({ current, done }: { current: number; done: boolean }) {
   );
 }
 
+/** Zona gestionada: se crean los registros solos; con otra web en ese nombre, se pide confirmación. */
+export function ManagedDnsNotice({ d }: { d: CustomDomainView }) {
+  const { t, locale } = useI18n();
+  const utils = trpc.useUtils();
+  const [confirmed, setConfirmed] = useState(false);
+  const replace = trpc.domains.replaceDns.useMutation({ onSuccess: () => utils.domains.status.invalidate() });
+  const m = d.managedDns;
+  if (!m) return null;
+  if (m.state !== "conflict") return <p className="rounded-md bg-muted p-3 text-sm" role="note">{t(m.state === "auto" ? "settingsDomains.managed.auto" : "settingsDomains.managed.manual")}</p>;
+  return (
+    <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+      <p>{t("settingsDomains.managed.conflict", { domain: d.domain, current: m.current.join(", ") || "—" })}</p>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> {t("settingsDomains.managed.confirm", { domain: d.domain })}
+      </label>
+      <Button size="sm" disabled={!confirmed || replace.isPending} onClick={() => replace.mutate({ domain: d.domain })}>{t("settingsDomains.managed.replace")}</Button>
+      {replace.error && <p className="text-danger" role="alert">{localizeIntegrationText(replace.error.message, locale)}</p>}
+    </div>
+  );
+}
+
 function DomainWizard({ d, busy, onCheck, onPrimary, onDisconnect }: { d: CustomDomainView; busy: boolean; onCheck: () => void; onPrimary: () => void; onDisconnect: () => void }) {
   const { t, format, locale } = useI18n();
   const step = stepOf(d.stage);
@@ -180,6 +201,7 @@ function DomainWizard({ d, busy, onCheck, onPrimary, onDisconnect }: { d: Custom
         <p className={cn("text-sm", d.stage === "error" ? "text-danger" : "text-muted-foreground")} role="status">
           {localizeIntegrationText(d.message, locale)}
         </p>
+        <ManagedDnsNotice d={d} />
 
         {d.stage === "pending_verification" && (
           <div className="space-y-2">

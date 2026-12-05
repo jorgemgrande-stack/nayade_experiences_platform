@@ -52,7 +52,7 @@ export function createPanelDomainsRouter(svc: CustomDomainService, log: (event: 
     if (!b.success) return void res.status(400).json({ error: "invalid_request", message: "domain" });
     void run(res, svc.add(t, b.data.domain, b.data.requestedBy).then((domain) => ({ domain })), 201);
   });
-  for (const action of ["check", "primary", "disconnect"] as const) {
+  for (const action of ["check", "primary", "disconnect", "replace-dns"] as const) {
     r.post(`/tenants/:tenantId/domains/:domain/${action}`, requireCore, (req, res) => {
       const t = parse(req, res);
       if (!t) return;
@@ -61,6 +61,7 @@ export function createPanelDomainsRouter(svc: CustomDomainService, log: (event: 
       if (!d.success || !b.success) return void res.status(400).json({ error: "invalid_request", message: "domain" });
       const by = b.data.requestedBy;
       if (action === "check") void run(res, svc.check(t, d.data, by).then((domain) => ({ domain })));
+      else if (action === "replace-dns") void run(res, svc.replaceDns(t, d.data, by).then((domain) => ({ domain })));
       else if (action === "primary") void run(res, svc.setPrimary(t, d.data, by).then((overview) => ({ overview })));
       else void run(res, svc.disconnect(t, d.data, by).then((overview) => ({ overview })));
     });

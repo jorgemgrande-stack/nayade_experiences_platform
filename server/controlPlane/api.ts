@@ -53,6 +53,7 @@ import { createDomainCenterRouter } from "../domainCenter/api";
 import { createCenterNotices } from "../domainCenter/notices";
 import { createDomainCenter, type CenterStateStore, type PaymentFacts, type ProviderReader } from "../domainCenter/service";
 import { publicDns } from "./dinahostingServices";
+import type { ManagedDns } from "./managedDns";
 import type { DinahostingClient } from "./dinahostingClient";
 import type { ProvisioningService } from "../_core/provisioning/service";
 import { ProvisioningError } from "../_core/provisioning/types";
@@ -303,6 +304,8 @@ export interface ControlPlaneDeps {
   domainCenter?: { state: CenterStateStore; provider: ProviderReader | null; alerts: boolean };
   /** Correo profesional y traslados (CRM 0056); cada uno apagado por defecto. */
   domainServices?: DomainServicesConfig;
+  /** Construye el DNS gestionado con las zonas de cada empresa; sin él, los registros se ponen a mano. */
+  managedDnsFor?: (ownedZones: (tenantId: string) => Promise<string[]>) => ManagedDns;
   /** Autoservicio de dominios propios (por defecto, con el proveedor, el DNS y la comprobación HTTPS reales). */
   customDomains?: CustomDomainService;
   /** Cada cuánto se comprueban solos los dominios propios en curso y activos (ms; sin valor, no se programan). */
@@ -1079,6 +1082,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       provider: domainProvider,
       allowance: customDomainAllowance,
       platformDomains: d.platformDomain ? [d.platformDomain] : [],
+      // DNS automático (apagado salvo CP_DOMAIN_AUTO_DNS=1): solo zonas que esa empresa registró aquí
+      managedDns: d.managedDnsFor?.(async (tenantId) => (d.domainPurchase?.store ? (await d.domainPurchase.store.list({ tenantId, statuses: ["registered"] })).filter((o) => !o.simulated).map((o) => o.domain) : [])) ?? null,
       onActivated: customerNotices ? (tenantId, domain) => void domainConnectedNotice(customerNotices, { tenantId, domain }) : undefined,
       log: (event, data) => opsLog("info", "Domains", event, data),
     });

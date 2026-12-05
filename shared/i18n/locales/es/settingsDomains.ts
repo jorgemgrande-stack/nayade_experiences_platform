@@ -301,6 +301,7 @@ export default {
   title: "Dominio propio",
   intro: "Conecta el dominio de tu empresa (por ejemplo, www.tuempresa.es) para que tu web se sirva en él con HTTPS. Tu dirección de la plataforma sigue funcionando siempre.",
   loading: "Cargando…",
+  managed: {"auto":"Este dominio lo gestionamos nosotros: estamos creando los registros por ti. No tienes que tocar nada; tu correo no se modifica.","manual":"No hemos podido crear algún registro. Ponlo a mano con los datos de abajo.","conflict":"En {domain} ya hay otra web ({current}). Para conectar la tuya hay que sustituirla; el correo no se modifica.","confirm":"Quiero que {domain} deje de mostrar la web actual y muestre la mía.","replace":"Sustituir y conectar"},
   addresses: "Tus direcciones",
   addressesHelp: "El dominio principal es el que se usa en los enlaces, los correos y el mapa del sitio.",
   platformAddress: "Dirección de la plataforma · siempre disponible",

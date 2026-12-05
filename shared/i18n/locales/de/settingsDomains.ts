@@ -303,6 +303,7 @@ export default {
   title: "Eigene Domain",
   intro: "Verbinde die Domain deines Unternehmens (zum Beispiel www.deinunternehmen.de), damit deine Website per HTTPS darüber ausgeliefert wird. Die Adresse der Plattform funktioniert weiterhin immer.",
   loading: "Wird geladen…",
+  managed: {"auto":"Diese Domain verwalten wir: Wir legen die Einträge für dich an. Du musst nichts tun; deine E-Mail bleibt unverändert.","manual":"Ein Eintrag konnte nicht angelegt werden. Trage ihn mit den Angaben unten selbst ein.","conflict":"Unter {domain} gibt es bereits eine andere Website ({current}). Um deine zu verbinden, muss sie ersetzt werden; die E-Mail bleibt unverändert.","confirm":"{domain} soll nicht mehr die bisherige, sondern meine Website zeigen.","replace":"Ersetzen und verbinden"},
   addresses: "Deine Adressen",
   addressesHelp: "Die Hauptdomain wird in Links, E-Mails und der Sitemap verwendet.",
   platformAddress: "Adresse der Plattform · immer verfügbar",

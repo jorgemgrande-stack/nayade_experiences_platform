@@ -48,7 +48,7 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   // cargos ni credenciales. Con modificación se registra como solicitud asistida (el plano de control comprueba la
   // concesión y deja constancia del operador; no equivale a aceptación contractual). Reintentar la activación, sí.
   "connect.retryActivation",
-  "domains.add", "domains.check", "domains.setPrimary", "domains.disconnect",
+  "domains.add", "domains.check", "domains.replaceDns", "domains.setPrimary", "domains.disconnect",
   // Comprar un dominio lo hace la empresa, no el soporte en su nombre
   "domains.buy", "domains.cancelOrder", "domains.simulatePayment", "domains.payRenewal", "domains.simulateRenewalPayment",
   "domains.mailBuy", "domains.mailRenewal", "domains.transferBuy", "domains.serviceAction", "domains.transferAuthcode", "domains.mailDns", "domains.createMailbox",

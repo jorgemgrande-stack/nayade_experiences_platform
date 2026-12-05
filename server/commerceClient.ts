@@ -155,7 +155,7 @@ export interface CommerceClient {
   /** Correo profesional y traslados: ruta bajo la empresa. */
   domainService?(tenantId: string, method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<unknown>;
   addDomain?(tenantId: string, input: { domain: string; requestedBy: string }): Promise<unknown>;
-  domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect", input: { requestedBy: string }): Promise<unknown>;
+  domainAction?(tenantId: string, domain: string, action: "check" | "primary" | "disconnect" | "replace-dns", input: { requestedBy: string }): Promise<unknown>;
 }
 
 const DEFAULT_ERROR = "No se pudo completar la operación";

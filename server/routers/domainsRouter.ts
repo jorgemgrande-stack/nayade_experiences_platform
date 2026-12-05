@@ -154,6 +154,8 @@ export const domainsRouter = router({
   simulatePayment: orderAction("simulate-payment"),
   add: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => (await reach((c, t) => c.addDomain(t, { domain: input.domain, requestedBy: who(ctx.user) }))) as CustomDomainView),
   check: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "check", { requestedBy: who(ctx.user) }))) as { domain: CustomDomainView }).domain),
+  /** Solo con la zona gestionada y tras confirmar: sustituye la web que hubiera en ese nombre. */
+  replaceDns: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "replace-dns", { requestedBy: who(ctx.user) }))) as { domain: CustomDomainView }).domain),
   setPrimary: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "primary", { requestedBy: who(ctx.user) }))) as { overview: DomainsOverview }).overview),
   disconnect: adminProcedure.input(domainInput).mutation(async ({ ctx, input }) => ((await reach((c, t) => c.domainAction(t, input.domain, "disconnect", { requestedBy: who(ctx.user) }))) as { overview: DomainsOverview }).overview),
 });

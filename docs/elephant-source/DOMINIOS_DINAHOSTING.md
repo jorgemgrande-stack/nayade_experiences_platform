@@ -204,3 +204,18 @@ API del plano de control `/cp/v1/domain-center/*` (`margins:read`; acciones tamb
 - **Saldo:** el registrador descuenta su tarifa **más IVA** (primera alta real: 11,99 → 14,51). Se comprueba antes de abrir el pago; pagado sin saldo, el pedido espera y se tramita al recargar, sin volver a cobrar.
 - **Avisos** (`admin.domain_registered|attention|balance_low|expiring`, destinatarios de Administración configurables en el CRM): apagados salvo `CP_DOMAIN_CENTER_ALERTS=1`; solo lo ocurrido desde que se encienden. Al encenderlos sustituyen a los avisos sueltos de dominios.
 - **Margen** mostrado: venta sin IVA − coste del registrador sin IVA, antes de comisiones.
+
+## «Conectar a mi web» con DNS automático
+
+Apagado salvo `CP_DOMAIN_AUTO_DNS=1` (controlplane, con las credenciales de Dinahosting) y los nombres autorizados en `CP_DOMAIN_AUTO_DNS_HOSTS` (separados por comas, o `*`; vacío, ninguno).
+
+- Si al sustituir una web no entra el registro nuevo, se restauran los anteriores. Un fallo posterior (certificado o HTTPS) no deshace nada solo: lo revierte un operador.
+
+- **Alcance:** solo subdominios (`www`) de un dominio que **esa empresa** registró aquí (pedido real `registered`). La cuenta del registrador es común: nada se decide por estar el dominio en ella.
+- La zona debe ser **autoritativa** en Dinahosting (todos sus servidores de nombres suyos); si no, instrucciones manuales. El permiso de escritura se comprueba al escribir: si falla, manual.
+- Crea el TXT de titularidad (`_elephant-verify.www`), el CNAME de Railway y su TXT de verificación. No toca MX, SPF ni la raíz.
+- Si `www` ya apunta a otra web, no se sustituye: la empresa debe confirmarlo (se borran solo A, AAAA o CNAME de ese nombre).
+- El dominio **solo figura conectado cuando la comprobación HTTPS responde** (sin cambios respecto al flujo manual).
+- Un registro pedido no se vuelve a pedir en una hora. Si falla, se muestran los datos para ponerlo a mano.
+
+Sin confirmar hasta la primera conexión real: que `Domain_Zone_AddTypeCname` admita un destino externo (la documentación menciona un registro A previo «en este dominio»), la forma exacta del nombre relativo y el borrado de registros preexistentes. Desconectar el dominio no borra los registros.

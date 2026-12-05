@@ -22,6 +22,7 @@ import type { Actor, TenantRegistryService } from "../_core/tenantRegistry/servi
 import type { TenantRegistryReader } from "../_core/tenantRegistry/store";
 import { isApexDomain, registrableDomain, relativeName, type CustomDomainView, type DomainRecordView, type DomainsOverview, type DomainStage } from "../../shared/customDomains";
 import type { DomainProvider, ProviderDomainStatus } from "./domainProvider";
+import type { ApplyResult, ManagedDns, WantedRecord } from "./managedDns";
 
 export class CustomDomainError extends Error {
   constructor(
@@ -74,6 +75,8 @@ export interface CustomDomainDeps {
   platformDomains?: readonly string[];
   dns?: DnsLookup;
   probe?: DomainProbe;
+  /** DNS automático para zonas de nuestra cuenta; sin él, los registros se ponen a mano. */
+  managedDns?: ManagedDns | null;
   /** Aviso a la empresa cuando el dominio queda activo (idempotente en quien lo envía). */
   onActivated?: (tenantId: string, domain: string) => void;
   now?: () => number;
@@ -94,7 +97,15 @@ interface Memo {
   txt?: boolean;
   dnsOk?: boolean;
   lastCheckedAt?: number;
+  /** Zona gestionada (solo si es de esta empresa), lo ya pedido y lo que no se ha podido poner solo. */
+  zone?: string | null;
+  asked?: Map<string, number>;
+  conflict?: { record: WantedRecord; current: string[] } | null;
+  dnsFailed?: boolean;
 }
+
+/** Un registro pedido no se vuelve a pedir hasta pasado este plazo (la propagación tarda). */
+const DNS_RETRY_MS = 60 * 60_000;
 
 export class CustomDomainService {
   private memo = new Map<string, Memo>();
@@ -151,6 +162,8 @@ export class CustomDomainService {
     try {
       const dom = await this.d.registry.addDomain(tenantId, domain, "custom", this.actorFor(tenantId, who));
       this.d.log?.("domain_added", { tenantId, domain });
+      // Con la zona gestionada se empieza ya: se crea el TXT sin esperar a la siguiente comprobación
+      if (await this.zoneOf(tenantId, dom.domain)) return this.advance(tenantId, dom, this.actorFor(tenantId, who)).catch(() => this.view(tenantId, dom, { refresh: false }));
       return this.view(tenantId, dom, { refresh: false });
     } catch (e) {
       if (e instanceof RegistryError && e.code === "conflict") throw new CustomDomainError(409, "domain_taken", "Este dominio ya está conectado a otra cuenta de Big Elephant. Si es tuyo, escríbenos desde Soporte y lo revisamos.");
@@ -186,13 +199,17 @@ export class CustomDomainService {
     const memo = this.memoOf(dom.domain);
     memo.lastCheckedAt = this.now();
     let cur = dom;
+    const zone = cur.status === "pending_verification" || cur.status === "verified" ? await this.zoneOf(tenantId, cur.domain) : null;
     if (cur.status === "pending_verification" && cur.verificationToken) {
+      if (zone) await this.publish(zone, cur.domain, { type: "TXT", fqdn: `${VERIFY_LABEL}.${cur.domain}`, value: expectedTxtValue(cur.verificationToken) });
       const txt = await verifyDomainTxt({ domain: cur.domain, token: cur.verificationToken }, this.dns);
       memo.txt = txt;
       cur = await this.d.registry.recordDomainVerification(cur.domain, { ok: txt, pending: txt ? [] : ["txt"] }, actor);
     }
     if (cur.status === "verified" || cur.status === "active") {
       const prov = await this.providerStatus(cur.domain, { ensure: true });
+      // Solo mientras se está conectando: el DNS de un dominio ya activo no se toca
+      if (zone && cur.status === "verified") await this.publishProvider(zone, cur.domain, prov);
       const dnsOk = await this.dnsReady(prov);
       memo.dnsOk = dnsOk;
       const certOk = prov.certificate === "issued" || (this.d.provider.name === "manual" && prov.certificate === "unknown");
@@ -259,6 +276,61 @@ export class CustomDomainService {
     await this.d.provider.remove?.(dom.domain).catch((e: Error) => this.d.log?.("domain_provider_remove_failed", { tenantId, domain: dom.domain, error: e.name }));
     this.d.log?.("domain_disconnected", { tenantId, domain: dom.domain });
     return this.overview(tenantId);
+  }
+
+  // ── DNS gestionado ─────────────────────────────────────────────────────────
+
+  private async zoneOf(tenantId: string, domain: string): Promise<string | null> {
+    const zone = this.d.managedDns ? await this.d.managedDns.zoneFor(tenantId, domain).catch(() => null) : null;
+    this.memoOf(domain).zone = zone;
+    return zone;
+  }
+
+  private async publish(zone: string, domain: string, record: WantedRecord): Promise<ApplyResult | null> {
+    // Nunca fuera del nombre que se está conectando
+    if (record.fqdn !== domain && !record.fqdn.endsWith(`.${domain}`)) return null;
+    const memo = this.memoOf(domain);
+    const key = `${record.type}|${record.fqdn}|${record.value}`;
+    memo.asked ??= new Map();
+    if (this.now() - (memo.asked.get(key) ?? -Infinity) < DNS_RETRY_MS) return null;
+    const out = await this.d.managedDns!.apply(zone, record).catch((): ApplyResult => ({ result: "failed" }));
+    // Un conflicto no se recuerda como pedido: se vuelve a mirar en la siguiente comprobación
+    if (out.result === "conflict") memo.conflict = { record, current: out.current };
+    else memo.asked.set(key, this.now());
+    if (out.result === "failed") memo.dnsFailed = true;
+    if (out.result === "created") this.d.log?.("domain_dns_created", { domain, type: record.type });
+    return out;
+  }
+
+  /** Registros que pide el proveedor para ese dominio: los de tráfico y el de verificación del certificado. */
+  private async publishProvider(zone: string, domain: string, prov: ProviderDomainStatus): Promise<void> {
+    const memo = this.memoOf(domain);
+    memo.conflict = null;
+    memo.dnsFailed = false;
+    const wanted: WantedRecord[] = (prov.records ?? [])
+      .filter((r) => r.purpose === "traffic" && !r.propagated && (r.type === "CNAME" || r.type === "TXT") && r.fqdn)
+      .map((r) => ({ type: r.type as WantedRecord["type"], fqdn: r.fqdn, value: r.value }));
+    if (prov.ownership) {
+      const fqdn = prov.ownership.host.endsWith(zone) ? prov.ownership.host : `${prov.ownership.host}.${zone}`;
+      wanted.push({ type: "TXT", fqdn, value: prov.ownership.value });
+    }
+    for (const record of wanted) await this.publish(zone, domain, record);
+  }
+
+  /** La empresa confirma que se sustituya la web que hay en ese nombre. Solo A, AAAA y CNAME de ese nombre. */
+  async replaceDns(tenantId: string, rawDomain: string, who?: string): Promise<CustomDomainView> {
+    const dom = await this.own(tenantId, rawDomain);
+    const zone = await this.zoneOf(tenantId, dom.domain);
+    const memo = this.memoOf(dom.domain);
+    if (!zone || dom.status !== "verified" || !memo.conflict) throw new CustomDomainError(409, "no_conflict", "No hay ningún registro que sustituir en este momento");
+    const out = await this.d.managedDns!.replace(zone, memo.conflict.record);
+    this.d.log?.("domain_dns_replaced", { tenantId, domain: dom.domain, result: out.result });
+    if (out.result !== "created" && out.result !== "present") throw new CustomDomainError(503, "dns_failed", "No se ha podido cambiar el DNS. Revisa los registros e inténtalo más tarde.");
+    // El DNS público tarda en reflejarlo: no volver a mirarlo como conflicto todavía
+    const { record } = memo.conflict;
+    (memo.asked ??= new Map()).set(`${record.type}|${record.fqdn}|${record.value}`, this.now());
+    memo.conflict = null;
+    return this.advance(tenantId, dom, this.actorFor(tenantId, who));
   }
 
   // ── Internos ───────────────────────────────────────────────────────────────
@@ -370,8 +442,13 @@ export class CustomDomainService {
         message = https && !https.ok ? `Certificado emitido. Última comprobación HTTPS: ${https.detail}. Volvemos a comprobarlo automáticamente.` : "Certificado emitido. Comprobando que tu web responde por HTTPS…";
       }
     }
+    let managedDns: CustomDomainView["managedDns"] = null;
+    if (memo.zone && (stage === "pending_verification" || stage === "pending_dns" || stage === "pending_certificate" || stage === "checking")) {
+      managedDns = { state: memo.conflict ? "conflict" : memo.dnsFailed ? "manual" : "auto", current: memo.conflict?.current ?? [] };
+    }
     return {
       domain: dom.domain,
+      managedDns,
       stage,
       primary: dom.isPrimary,
       apex,
