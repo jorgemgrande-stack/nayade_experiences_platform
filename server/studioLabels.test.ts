@@ -13,6 +13,7 @@ const SCOPES = [
   "client/src/components/admin/studio",
   "client/src/components/admin/pageBuilder",
   "client/src/pages/admin/cms",
+  "client/src/components/admin/content",
 ];
 
 function files(dir: string): string[] {

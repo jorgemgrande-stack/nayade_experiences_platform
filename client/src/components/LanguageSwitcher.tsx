@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useLocation } from "wouter";
+import { siteUiText } from "@shared/siteUiText";
 import { trpc } from "@/lib/trpc";
 import { localeAutonym, useSiteLocale } from "@/hooks/useSiteLocale";
 
@@ -29,11 +31,15 @@ export default function LanguageSwitcher({ className = "", inherit = false, shor
   const [location] = useLocation();
   const q = trpc.public.getPageAlternates.useQuery({ path: location }, { enabled: multilingual, staleTime: 60_000, retry: false });
   const alternates = q.data?.alternates ?? [];
-  if (!multilingual || alternates.length < 2) return null;
+  // Idiomas de la web en los que ESTA página aún no está publicada: se nombran y se explica, sin enlace
+  const unavailable = (q.data as { unavailable?: string[] } | undefined)?.unavailable ?? [];
+  const [missing, setMissing] = useState<{ at: string; locale: string } | null>(null);
+  const notice = missing?.at === location ? missing.locale : null;
+  if (!multilingual || alternates.length + unavailable.length < 2) return null;
   // Ficha de producto: la opción elegida (`?opcion=`) se conserva al cambiar de idioma
   const keep = switcherQuery(location, typeof window === "undefined" ? "" : window.location.search);
   return (
-    <nav aria-label="Idioma / Language" className={className}>
+    <nav aria-label="Idioma / Language" className={`relative ${className}`}>
       <ul className={`flex items-center font-display ${short ? "gap-0 text-xs [&>li+li]:flex [&>li+li]:items-center [&>li+li]:before:content-['/'] [&>li+li]:before:opacity-50" : "gap-1 text-sm"}`}>
         {alternates.map((a) => {
           const current = a.hreflang === locale;
@@ -52,7 +58,26 @@ export default function LanguageSwitcher({ className = "", inherit = false, shor
             </li>
           );
         })}
+        {unavailable.map((l) => (
+          <li key={l}>
+            <button
+              type="button"
+              lang={l}
+              aria-label={`${localeAutonym(l)}: ${siteUiText(l).pageNotInLanguage}`}
+              title={siteUiText(l).pageNotInLanguage}
+              onClick={() => setMissing(notice === l ? null : { at: location, locale: l })}
+              className={`${short ? "inline-flex h-11 min-w-8 items-center justify-center px-1" : "px-2 py-1"} rounded-md opacity-50 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2`}
+            >
+              {short ? l.slice(0, 2).toUpperCase() : localeAutonym(l)}
+            </button>
+          </li>
+        ))}
       </ul>
+      {notice && (
+        <p role="status" lang={notice} className="absolute right-0 top-full z-50 mt-1 w-64 max-w-[80vw] rounded-md border border-border bg-background p-3 text-left text-xs font-normal normal-case text-foreground shadow-md [text-shadow:none]">
+          {siteUiText(notice).pageNotInLanguage}
+        </p>
+      )}
     </nav>
   );
 }

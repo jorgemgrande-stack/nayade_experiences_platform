@@ -14,6 +14,7 @@ import { TenantBrand, useTenantTheme } from "@/components/TenantTheme";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -189,9 +190,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const site18n = useSiteLocale();
   // Vista previa del equipo de una traducción (`/admin/cms/paginas/vista-previa/<página>?locale=de`): menú de ese idioma,
   // también en borrador. La web pública no usa este camino.
-  const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/")
-    ? new URLSearchParams(window.location.search).get("locale")
-    : null;
+  const previewLocale = teamPreviewLocale();
   const { data: publicMenu } = trpc.public.getMenuItems.useQuery(
     { zone: "header", ...(site18n.prefix ? { locale: site18n.prefix } : {}) },
     { staleTime: 5 * 60 * 1000, enabled: !previewLocale } // 5 min cache

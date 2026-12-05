@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
-import { CornerDownRight, Copy, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Sparkles, Trash2 } from "lucide-react";
+import { Check, CornerDownRight, Copy, Eye, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -27,6 +27,13 @@ import type { SitePage } from "@/components/admin/studio/PageSettings";
 import { cn } from "@/lib/utils";
 import { PAGE_TEMPLATES, SEO_LIMITS, pageSlugProblem, slugFromTitle, type PageTemplateKey } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useContentLocale } from "@/hooks/useContentLocale";
+import { localeAutonym } from "@/hooks/useSiteLocale";
+import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
+import { TranslationSettings } from "@/components/admin/content/TranslationSettings";
+import { VERSION_STATE_LABEL, principalState, type VersionState } from "@shared/contentVersions";
+
+const STATE_TONE = { missing: "neutral", draft: "neutral", published: "success", changes: "warning" } as const;
 
 function readParam(name: string): string | null {
   if (typeof window === "undefined") return null;
@@ -41,6 +48,25 @@ export default function PagesManager() {
   const pages = (list.data ?? []) as SitePage[];
   const [creating, setCreating] = useState(() => readParam("nueva") === "1");
   const [toDelete, setToDelete] = useState<SitePage | null>(null);
+  const [settingsFor, setSettingsFor] = useState<SitePage | null>(null);
+  const content = useContentLocale();
+  const overview = trpc.cms.pagesOverview.useQuery(undefined, { enabled: content.multilingual, refetchOnMount: "always" });
+  const refreshVersions = () => Promise.all([utils.cms.pagesOverview.invalidate(), utils.cms.translationStudio.invalidate()]);
+  const createVersion = trpc.cms.createPageVersion.useMutation({
+    onSuccess: (_r, v) => {
+      toast.success(tx("Versión creada como borrador: no se ve en tu web hasta que la publiques."));
+      void refreshVersions();
+      edit(v.slug);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const reviewed = trpc.cms.markTranslationReviewed.useMutation({
+    onSuccess: () => {
+      toast.success(tx("Revisión resuelta"));
+      void refreshVersions();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const edit = (slug: string) => navigate(`/admin/studio/${slug}`);
 
@@ -54,6 +80,7 @@ export default function PagesManager() {
     onSuccess: (r) => {
       toast.success(tx("Copia creada: «{title}». Está sin publicar.", { title: r.title }));
       void utils.cms.sitePages.invalidate();
+      void utils.cms.pagesOverview.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -91,10 +118,19 @@ export default function PagesManager() {
           </>}
         />
 
-        {list.isLoading ? (
+        {content.multilingual && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-3">
+            <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="flex-wrap" />
+            <p className="text-xs text-muted-foreground">{tx("Estás gestionando la web en {language}. El idioma del panel se elige en la cabecera.", { language: localeAutonym(content.locale) })}</p>
+          </div>
+        )}
+
+        {list.isLoading || !content.ready || (content.multilingual && overview.isLoading) ? (
           <PanelLoading label={tx("Cargando páginas…")} />
         ) : list.isError ? (
           <PanelError error={list.error} onRetry={() => void list.refetch()} />
+        ) : content.multilingual && overview.isError ? (
+          <PanelError error={overview.error} onRetry={() => void overview.refetch()} />
         ) : !pages.length ? (
           <PanelEmpty icon={<FileText className="h-6 w-6" />} title={tx("Todavía no tienes páginas")} description={tx("Crea la portada de tu web y las páginas que necesites: servicios, quiénes somos, contacto…")}>
             <Button onClick={() => setCreating(true)}>
@@ -102,52 +138,109 @@ export default function PagesManager() {
           </PanelEmpty>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
-            {pages.map((p) => (
-              <li key={p.slug} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    {p.isHome ? <Home className="h-4 w-4 text-primary" aria-hidden /> : p.isLegal ? <Scale className="h-4 w-4 text-muted-foreground" aria-hidden /> : <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />}
-                    <button type="button" className="overflow-hidden text-ellipsis whitespace-nowrap text-left font-medium hover:underline" onClick={() => edit(p.slug)}>
-                      {p.title}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="mr-1">{p.isHome ? tx("Portada") : `/${p.slug}`}</span>
-                    <StatusBadge tone={p.isPublished ? "success" : "neutral"}>{p.isPublished ? tx("Publicada") : tx("Borrador")}</StatusBadge>
-                    {p.hasDraft && p.isPublished && <StatusBadge tone="warning">{tx("Cambios sin publicar")}</StatusBadge>}
-                    {p.isLegal && <StatusBadge tone="neutral">{tx("Texto legal")}</StatusBadge>}
-                    {(p.inHeader || p.inFooter) && <StatusBadge tone="info">{p.inHeader ? tx("En el menú") : tx("En el pie")}</StatusBadge>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button size="sm" variant="outline" onClick={() => edit(p.slug)}>
-                    <Pencil className="mr-1.5 h-4 w-4" />{" "}{tx("Editar")}</Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={tx("Más opciones de {title}", { title: p.title })}>
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {p.isPublished && (
-                        <DropdownMenuItem onSelect={() => window.open(p.isHome ? "/" : `/${p.slug}`, "_blank", "noopener")}>
-                          <Globe className="mr-2 h-4 w-4" />{" "}{tx("Ver en la web")}</DropdownMenuItem>
+            {pages.map((p) => {
+              const versions = overview.data?.pages.find((x) => x.slug === p.slug)?.versions ?? [];
+              const lang = content.translation;
+              const v = versions.find((x) => x.locale === content.locale);
+              const state: VersionState = v?.state ?? principalState(p);
+              const missing = !!lang && state === "missing";
+              const title = v?.title ?? p.title;
+              const publicPath = content.multilingual ? v?.publicPath ?? null : p.isPublished ? (p.isHome ? "/" : `/${p.slug}`) : null;
+              const path = v?.path ?? (p.isHome ? "/" : `/${p.slug}`);
+              const language = localeAutonym(content.locale);
+              return (
+                <li key={p.slug} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {p.isHome ? <Home className="h-4 w-4 shrink-0 text-primary" aria-hidden /> : p.isLegal ? <Scale className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> : <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+                      {missing ? (
+                        <span className="overflow-hidden text-ellipsis whitespace-nowrap font-medium text-muted-foreground">{p.title}</span>
+                      ) : (
+                        <button type="button" lang={content.multilingual ? content.locale : undefined} className="overflow-hidden text-ellipsis whitespace-nowrap text-left font-medium hover:underline" onClick={() => edit(p.slug)}>{title}</button>
                       )}
-                      <DropdownMenuItem onSelect={() => duplicate.mutate({ slug: p.slug })}>
-                        <Copy className="mr-2 h-4 w-4" />{" "}{tx("Duplicar")}</DropdownMenuItem>
-                      {!p.isHome && p.isPublished && (
-                        <DropdownMenuItem onSelect={() => home.mutate({ slug: p.slug })}>
-                          <Home className="mr-2 h-4 w-4" />{" "}{tx("Usar como portada")}</DropdownMenuItem>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      {!missing && (
+                        <span className="mr-1 break-all">
+                          {p.isHome ? `${tx("Portada")} · ${path}` : path}
+                          {!publicPath && ` (${tx("aún no visible")})`}
+                        </span>
                       )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={p.isHome} onSelect={() => setToDelete(p)}>
-                        <Trash2 className="mr-2 h-4 w-4" /> {p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </li>
-            ))}
+                      <StatusBadge tone={STATE_TONE[state]}>{tx(VERSION_STATE_LABEL[state])}</StatusBadge>
+                      {v?.review && <StatusBadge tone="warning">{tx("Revisar traducción")}</StatusBadge>}
+                      {p.isLegal && <StatusBadge tone="neutral">{tx("Texto legal")}</StatusBadge>}
+                      {(p.inHeader || p.inFooter) && <StatusBadge tone="info">{p.inHeader ? tx("En el menú") : tx("En el pie")}</StatusBadge>}
+                    </div>
+                    {content.multilingual && (
+                      <ul className="flex flex-wrap gap-1.5 text-xs" aria-label={tx("Versiones de {title}", { title })}>
+                        {versions.map((x) => (
+                          <li key={x.locale}>
+                            <button
+                              type="button"
+                              aria-pressed={x.locale === content.locale}
+                              onClick={() => content.setLocale(x.locale)}
+                              className={cn("rounded-full border px-2 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", x.locale === content.locale ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}
+                            >
+                              {localeAutonym(x.locale)}: {tx(VERSION_STATE_LABEL[x.state])}{x.review ? ` · ${tx("Revisar")}` : ""}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {missing ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" disabled={createVersion.isPending}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Crear versión en {language}", { language })}</Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => createVersion.mutate({ slug: p.slug, locale: lang!, mode: "copy" })}><Copy className="mr-2 h-4 w-4" aria-hidden="true" />{tx("A partir de la versión principal")}</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => createVersion.mutate({ slug: p.slug, locale: lang!, mode: "blank" })}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />{tx("En blanco")}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => edit(p.slug)}>
+                          <Pencil className="mr-1.5 h-4 w-4" />{" "}{tx("Editar")}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => window.open(`/admin/cms/paginas/vista-previa/${p.slug}${lang ? `?locale=${lang}` : ""}`, "_blank", "noopener")}>
+                          <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Vista previa")}</Button>
+                        {publicPath && (
+                          <Button size="sm" variant="ghost" onClick={() => window.open(publicPath, "_blank", "noopener")}>
+                            <Globe className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Ver publicada")}</Button>
+                        )}
+                      </>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={tx("Más opciones de {title}", { title })}>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {lang && !missing && (
+                          <DropdownMenuItem onSelect={() => setSettingsFor(p)}><Search className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Dirección y buscadores en {language}", { language })}</DropdownMenuItem>
+                        )}
+                        {v?.review && lang && (
+                          <DropdownMenuItem onSelect={() => reviewed.mutate({ slug: p.slug, locale: lang })}><Check className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Marcar como revisada")}</DropdownMenuItem>
+                        )}
+                        {content.multilingual && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{tx("Afectan a todos los idiomas")}</DropdownMenuLabel>}
+                        <DropdownMenuItem onSelect={() => duplicate.mutate({ slug: p.slug })}>
+                          <Copy className="mr-2 h-4 w-4" />{" "}{tx("Duplicar")}</DropdownMenuItem>
+                        {!p.isHome && p.isPublished && (
+                          <DropdownMenuItem onSelect={() => home.mutate({ slug: p.slug })}>
+                            <Home className="mr-2 h-4 w-4" />{" "}{tx("Usar como portada")}</DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={p.isHome} onSelect={() => setToDelete(p)}>
+                          <Trash2 className="mr-2 h-4 w-4" /> {p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -159,10 +252,14 @@ export default function PagesManager() {
         onCreated={(slug) => {
           setCreating(false);
           void utils.cms.sitePages.invalidate();
+          void utils.cms.pagesOverview.invalidate();
+          // Las páginas nuevas se crean en la versión principal
+          content.setLocale(content.defaultLocale);
           edit(slug);
         }}
       />
-      <DeletePageDialog page={toDelete} onClose={() => setToDelete(null)} />
+      <DeletePageDialog page={toDelete} multilingual={content.multilingual} onClose={() => setToDelete(null)} />
+      {content.translation && <TranslationSettingsDialog page={settingsFor} locale={content.translation} onClose={() => setSettingsFor(null)} />}
     </AdminLayout>
   );
 }
@@ -279,13 +376,36 @@ function CreatePageDialog({ open, pages, onClose, onCreated }: { open: boolean; 
   );
 }
 
-function DeletePageDialog({ page, onClose }: { page: SitePage | null; onClose: () => void }) {
+function TranslationSettingsDialog({ page, locale, onClose }: { page: SitePage | null; locale: string; onClose: () => void }) {
+  const tx = useStudioText();
+  const q = trpc.cms.translationStudio.useQuery({ slug: page?.slug ?? "", locale }, { enabled: !!page, refetchOnMount: "always" });
+  return (
+    <Dialog open={!!page} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{tx("Dirección y buscadores en {language}", { language: localeAutonym(locale) })}</DialogTitle>
+          <DialogDescription>{tx("Solo cambia esta versión. Se guarda como borrador hasta que la publiques.")}</DialogDescription>
+        </DialogHeader>
+        {page && q.data?.version ? (
+          <TranslationSettings pageSlug={page.slug} locale={locale} value={q.data.version} isHome={q.data.isHome} onSaved={onClose} />
+        ) : q.error ? (
+          <PanelError error={q.error} onRetry={() => void q.refetch()} />
+        ) : (
+          <PanelLoading label={tx("Cargando…")} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeletePageDialog({ page, multilingual, onClose }: { page: SitePage | null; multilingual: boolean; onClose: () => void }) {
   const tx = useStudioText();
   const utils = trpc.useUtils();
   const del = trpc.cms.deleteSitePage.useMutation({
     onSuccess: () => {
       toast.success(tx("Página eliminada"));
       void utils.cms.sitePages.invalidate();
+      void utils.cms.pagesOverview.invalidate();
       onClose();
     },
     onError: (e) => toast.error(e.message),
@@ -298,6 +418,7 @@ function DeletePageDialog({ page, onClose }: { page: SitePage | null; onClose: (
           <AlertDialogDescription asChild>
             <div className="space-y-2">
               <p>{tx("Se borrará la página con todo su contenido y su enlace en el menú. No se puede deshacer.")}</p>
+              {multilingual && <p>{tx("Se retira en todos los idiomas, no solo en el que estás viendo.")}</p>}
               {page?.isLegal && (
                 <p className="rounded-md border px-3 py-2 border-warning/40 bg-warning/10 text-warning">{tx("Es un texto legal. Tu web debe informar a sus visitantes y el pie de página lo enlaza: si lo eliminas, ese enlace dejará de funcionar. Si solo quieres cambiarlo, edítalo en lugar de eliminarlo.")}</p>
               )}

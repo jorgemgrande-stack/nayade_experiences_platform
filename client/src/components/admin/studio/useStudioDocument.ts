@@ -2,7 +2,7 @@
  * Elephant Studio: el documento que se edita (los bloques de una página) con deshacer y rehacer (history.ts), y su
  * autoguardado como BORRADOR. Nada de lo que se edita llega a la web hasta que la persona pulsa «Publicar».
  */
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
@@ -12,10 +12,29 @@ const AUTOSAVE_MS = 1500;
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
-export function useStudioDocument(slug: string | null) {
+/**
+ * `locale`: idioma adicional que se edita, o null para la versión principal. Es fijo durante toda la vida del editor
+ * (al cambiar de idioma se monta otro), de modo que un guardado nunca puede acabar en otra versión.
+ */
+export function useStudioDocument(slug: string | null, locale: string | null = null, paused = false) {
   const utils = trpc.useUtils();
-  const editor = trpc.cms.pageEditor.useQuery({ slug: slug ?? "" }, { enabled: !!slug, refetchOnWindowFocus: false });
+  const principalEditor = trpc.cms.pageEditor.useQuery({ slug: slug ?? "" }, { enabled: !!slug && !locale, refetchOnWindowFocus: false, refetchOnMount: "always" });
+  const translation = trpc.cms.translationStudio.useQuery({ slug: slug ?? "", locale: locale ?? "" }, { enabled: !!slug && !!locale, refetchOnWindowFocus: false, refetchOnMount: "always", retry: false });
+  const version = translation.data?.version;
+  const translationData = useMemo(() => {
+    if (!translation.data) return undefined;
+    if (!version) return null;
+    const source: "draft" | "published" = version.state === "published" ? "published" : "draft";
+    return { blocks: version.blocks, source: source as "draft" | "published" | "converted" | "empty", draftSavedAt: version.savedAt, hasDraft: version.state === "changes" || (version.state === "draft") };
+  }, [translation.data, version]);
+  const editor = locale
+    ? { data: translationData, isFetching: translation.isFetching, error: translation.error, refetch: translation.refetch }
+    : {
+        data: principalEditor.data && { ...principalEditor.data, hasDraft: principalEditor.data.source === "draft" },
+        isFetching: principalEditor.isFetching, error: principalEditor.error, refetch: principalEditor.refetch,
+      };
   const saveDraft = trpc.cms.savePageDraft.useMutation();
+  const saveTranslation = trpc.cms.saveTranslationBlocks.useMutation();
   const [state, dispatch] = useReducer(docReducer, initial);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -37,7 +56,7 @@ export function useStudioDocument(slug: string | null) {
     dispatch({ type: "load", blocks: editor.data.blocks as PageBlock[] });
     setStatus("idle");
     setError(null);
-    setHasDraft(editor.data.source === "draft");
+    setHasDraft(editor.data.hasDraft);
     setSavedAt(editor.data.draftSavedAt ? new Date(editor.data.draftSavedAt) : null);
   }, [slug, editor.data, editor.isFetching]);
 
@@ -45,8 +64,8 @@ export function useStudioDocument(slug: string | null) {
 
   // La función de guardar es estable: el autoguardado solo se programa al cambiar el documento (si un guardado falla,
   // no se reintenta en bucle; se reintenta con el siguiente cambio o con «Guardar»)
-  const mutateRef = useRef(saveDraft.mutateAsync);
-  mutateRef.current = saveDraft.mutateAsync;
+  const mutateRef = useRef<(v: { slug: string; blocks: PageBlock[] }) => Promise<unknown>>(saveDraft.mutateAsync);
+  mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ ...v, locale }) : saveDraft.mutateAsync;
 
   const save = useCallback(async (): Promise<boolean> => {
     const s = stateRef.current;
@@ -62,6 +81,7 @@ export function useStudioDocument(slug: string | null) {
       setError(null);
       setStatus(stateRef.current.revision === s.revision ? "saved" : "pending");
       void utils.cms.sitePages.invalidate();
+      void utils.cms.pagesOverview.invalidate();
       return true;
     } catch (e) {
       setStatus("error");
@@ -72,11 +92,18 @@ export function useStudioDocument(slug: string | null) {
 
   // Autoguardado del borrador poco después del último cambio
   useEffect(() => {
-    if (state.revision === savedRevision.current || loadedFor.current !== slug) return;
+    // En pausa mientras se pregunta qué hacer con los cambios pendientes
+    if (paused || state.revision === savedRevision.current || loadedFor.current !== slug) return;
     setStatus((st) => (st === "saving" ? st : "pending"));
     const t = setTimeout(() => void save(), AUTOSAVE_MS);
     return () => clearTimeout(t);
-  }, [state.revision, slug, save]);
+  }, [state.revision, slug, save, paused]);
+
+  /** Descarta lo que aún no se ha guardado: a partir de aquí este editor no escribe nada más. */
+  const abandon = useCallback(() => {
+    loadedFor.current = null;
+    savedRevision.current = stateRef.current.revision;
+  }, []);
 
   const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatch({ type: "change", blocks, coalesceKey }), []);
   /**
@@ -100,8 +127,10 @@ export function useStudioDocument(slug: string | null) {
   /** Vuelve a cargar la página desde el servidor (al descartar el borrador). */
   const reload = useCallback(async () => {
     loadedFor.current = null;
-    await utils.cms.pageEditor.invalidate({ slug: slugRef.current ?? "" });
-  }, [utils]);
+    const target = slugRef.current ?? "";
+    if (locale) await utils.cms.translationStudio.invalidate({ slug: target, locale });
+    else await utils.cms.pageEditor.invalidate({ slug: target });
+  }, [utils, locale]);
 
   return {
     editor,
@@ -121,5 +150,8 @@ export function useStudioDocument(slug: string | null) {
     save,
     markSaved,
     reload,
+    abandon,
+    /** Datos de la versión de idioma (null en la principal o mientras cargan). */
+    translation: locale ? translation.data ?? null : null,
   };
 }
