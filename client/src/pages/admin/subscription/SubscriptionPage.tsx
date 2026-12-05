@@ -32,6 +32,7 @@ import { PlanRequestList } from "./PlanRequests";
 import { GrowSection, OwnedModules } from "./GrowSection";
 import { UsageSection } from "./UsagePage";
 import { SubscriptionHero } from "./SubscriptionHero";
+import { IncludedCards, ModuleAndExtensionCards } from "./PlanCards";
 import { BillingCenterView, useBillingCenter } from "./BillingCenter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -248,13 +249,22 @@ export default function SubscriptionPage() {
     }
   };
 
+  // Fichas: lo incluido, los módulos del plan y las extensiones (para todas las empresas con licencias)
+  const cardsBlock = data && licensed ? (
+    <>
+      <IncludedCards planName={bc?.contracted?.planName ?? data.plan?.name ?? null} included={bc?.included ?? []} plans={plans} trial={trial} />
+      <ModuleAndExtensionCards />
+    </>
+  ) : null;
+
   return (
     <AdminLayout>
       <div className={cn("cx-stage cx-market -m-4 min-h-full p-4 sm:-m-6 sm:p-6", managed && "bc-tenant")}>
         <div className="mx-auto max-w-7xl space-y-10">
           {!managed && !centerPending && <SubscriptionHero model={header} planKey={data?.plan?.key ?? null} onAction={onHeader} busy={portal.open.isPending ? "portal" : null} />}
           {centerPending && <PanelLoading label={t("subscription.center.loading")} />}
-          {managed && bc && <BillingCenterView center={bc} onPortal={() => portal.open.mutate()} portalBusy={portal.open.isPending} />}
+          {managed && bc && <BillingCenterView center={bc} onPortal={() => portal.open.mutate()} portalBusy={portal.open.isPending} afterPlan={cardsBlock} />}
+          {!managed && !centerPending && cardsBlock}
 
           {sub.isLoading && <PanelLoading label={t("subscription.page.loading")} />}
           {sub.isError && <PanelError error={sub.error} onRetry={() => sub.refetch()} title={t("subscription.page.loadError")} />}

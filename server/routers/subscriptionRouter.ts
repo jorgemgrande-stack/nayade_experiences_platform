@@ -16,6 +16,7 @@ import { countPanelUsers, PANEL_ROLES } from "../subscriptionDb";
 import { resolveSupportContact } from "../supportContact";
 import { getTenantId } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
+import { SUBSCRIPTION_EXTRAS, type ExtraRequestView } from "../../shared/subscriptionExtras";
 import { isCompanyOwnerUser } from "../_core/companyOwner";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { panelModules, type PanelCatalogItemView } from "../panelModules";
@@ -346,6 +347,35 @@ export const subscriptionRouter = router({
         "Solo la administración de la empresa puede solicitar un plan",
       );
     }),
+  /** Extras sin precio de catálogo (idioma adicional, servicio de traducción): solicitud comercial, sin cargos. */
+  extraRequest: protectedProcedure
+    .input(z.object({ extra: z.enum(SUBSCRIPTION_EXTRAS), message: z.string().trim().max(2000).optional() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
+      if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
+      const name = ((typeof ctx.user.name === "string" && ctx.user.name.trim()) || email).slice(0, 160);
+      const day = new Date().toISOString().slice(0, 10);
+      return commerce(
+        String(ctx.user.role),
+        async (c, t) => {
+          if (!c.extraRequest) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Las solicitudes no están disponibles todavía: escríbenos y te contactamos." });
+          const idempotencyKey = "ex-" + crypto.createHash("sha256").update([t, ctx.user.id, input.extra, input.message ?? "", day].join("|")).digest("hex").slice(0, 40);
+          return c.extraRequest(t, { extra: input.extra, ...(input.message ? { message: input.message } : {}), requester: { name, email, userId: String(ctx.user.id).slice(0, 64) }, idempotencyKey }) as Promise<{ outcome: "created" | "duplicate" | "replayed"; request: ExtraRequestView }>;
+        },
+        "Solo la administración de la empresa puede pedir extras",
+      );
+    }),
+  /** Extras ya pedidos por la empresa; lista vacía si no hay canal o no es administración. */
+  extraRequests: protectedProcedure.query(async ({ ctx }): Promise<ExtraRequestView[]> => {
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return [];
+    const client = commerceClientFromEnv();
+    if (!client?.extraRequests) return [];
+    try {
+      return (await client.extraRequests(getTenantId())) as ExtraRequestView[];
+    } catch {
+      return [];
+    }
+  }),
   /**
    * Solicitud de GESTIÓN de la suscripción (baja o cambio de plan) cuando no se completa en línea (contrato personalizado,
    * gestión manual, cambio ya programado o interruptor apagado). La baja la pide SOLO la persona propietaria; el cambio de

@@ -7,7 +7,7 @@ import { seedElephantSource } from "./catalog/seed";
 import { WebAdminService, type SiteDocument } from "./web/service";
 import { MemoryWebStore } from "./web/store";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
-import { listPlanRequests, PLAN_REQUEST_ORIGIN, PLAN_REQUEST_SOURCE, receivePlanRequest, type PlanRequestBody } from "./commerce/planRequests";
+import { listExtraRequests, listPlanRequests, PLAN_REQUEST_ORIGIN, PLAN_REQUEST_SOURCE, receiveExtraRequest, receivePlanRequest, type PlanRequestBody } from "./commerce/planRequests";
 import { CrmService } from "./crm/service";
 import { MemoryCrmStore } from "./crm/store";
 import { WebRequestService } from "./crm/webRequests";
@@ -123,5 +123,22 @@ describe("solicitudes de plan desde Suscripción", () => {
     expect(t.created[0].idempotencyKey.length).toBeLessThanOrEqual(36);
     expect((await receivePlanRequest(t.d, "t9-sin-ficha", body({ plan: "business" }))).outcome).toBe("replayed");
     expect(await t.store.list("opportunities", {}, {})).toHaveLength(0);
+  });
+});
+
+describe("extras desde Suscripción: idioma adicional y servicio de traducción", () => {
+  const extra = (over: Record<string, unknown> = {}) => ({ extra: "extra-language" as const, requester: { name: "Laura Demo", email: "laura@demo.example" }, idempotencyKey: "ex-clave-0001", ...over });
+
+  it("son solicitudes distintas, sin duplicar la abierta, y cada empresa ve solo las suyas", async () => {
+    const t = await setup();
+    const a = await receiveExtraRequest(t.d, "t9-demo", extra({ message: "Francés" }));
+    expect(a).toMatchObject({ outcome: "created", request: { extra: "extra-language", status: "received" } });
+    expect((await receiveExtraRequest(t.d, "t9-demo", extra({ idempotencyKey: "ex-clave-0002" }))).outcome).toBe("duplicate");
+    expect((await receiveExtraRequest(t.d, "t9-demo", extra({ extra: "translation-service", idempotencyKey: "ex-clave-0003" }))).outcome).toBe("created");
+    expect((await listExtraRequests(t.d, "t9-demo")).map((r) => r.extra).sort()).toEqual(["extra-language", "translation-service"]);
+    expect(await listExtraRequests(t.d, "t9-otra")).toEqual([]);
+    // No se mezclan con las solicitudes de plan, ni crean contratos o pedidos
+    expect(await listPlanRequests(t.d, "t9-demo")).toEqual([]);
+    expect(await t.store.list("contracts", {}, {})).toHaveLength(0);
   });
 });

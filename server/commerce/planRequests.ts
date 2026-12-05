@@ -22,6 +22,7 @@ import { getAuth } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
 import { quoteCatalogFromSite } from "../catalog/snapshot";
 import { isPersonalPlan } from "../../shared/personalPlans";
+import { SUBSCRIPTION_EXTRAS, SUBSCRIPTION_EXTRA_NAMES, type ExtraRequestView, type SubscriptionExtra } from "../../shared/subscriptionExtras";
 import type { SiteDocument } from "../web/service";
 import type { WebRequestService } from "../crm/webRequests";
 import type { CrmService } from "../crm/service";
@@ -166,6 +167,67 @@ export async function listPlanRequests(d: Pick<Deps, "site" | "store">, tenantId
   return opps.slice(0, 20).map((o) => ({ reference: opportunityReference(o.id), plan: o.planId ?? "", planName: (o.planId && plans.get(o.planId)) || o.planId || "", status: statusOfStage(o.stage), createdAt: o.createdAt, updatedAt: o.updatedAt }));
 }
 
+// ─── Extras sin precio de catálogo (idioma adicional, servicio de traducción) ────────────────────────────────
+
+export const EXTRA_REQUEST_ORIGIN = "Extensiones — Elephant Core";
+
+export const extraRequestBody = z
+  .object({
+    extra: z.enum(SUBSCRIPTION_EXTRAS),
+    message: z.string().trim().max(2000).optional(),
+    requester: planRequestBody.shape.requester,
+    idempotencyKey: planRequestBody.shape.idempotencyKey,
+  })
+  .strict();
+export type ExtraRequestBody = z.infer<typeof extraRequestBody>;
+
+const extraTitle = (e: SubscriptionExtra) => `${EXTRA_REQUEST_ORIGIN}: ${SUBSCRIPTION_EXTRA_NAMES[e]}`;
+const extraOfTitle = (title: string) => SUBSCRIPTION_EXTRAS.find((e) => title === extraTitle(e)) ?? null;
+
+/** Una oportunidad abierta por empresa y extra (se anota la repetición). No toca precios, Stripe ni la suscripción. */
+export async function receiveExtraRequest(d: Omit<Deps, "site">, tenantId: string, b: ExtraRequestBody): Promise<{ outcome: "created" | "duplicate" | "replayed"; request: ExtraRequestView }> {
+  const now = (d.now ?? Date.now)();
+  const name = SUBSCRIPTION_EXTRA_NAMES[b.extra];
+  const company = await companyOf(d.store, tenantId);
+  const detail = [
+    `Solicitud de «${name}» desde ${EXTRA_REQUEST_ORIGIN}.`,
+    `Empresa: ${company?.name ?? tenantId} (plataforma ${tenantId}).`,
+    `Solicitado por: ${b.requester.name} <${b.requester.email}>${b.requester.userId ? ` (usuario ${b.requester.userId})` : ""}.`,
+    `Fecha: ${new Date(now).toISOString().slice(0, 16).replace("T", " ")} UTC.`,
+    b.message ? `Mensaje: ${b.message}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  if (company) {
+    return serialized(`extra:${tenantId}`, async () => {
+      const open = (await d.store.list("opportunities", { companyId: company.id }, { desc: true, limit: 500 })).find((o) => extraOfTitle(o.title) === b.extra && OPEN.has(o.stage));
+      if (open) {
+        await d.crm.log("opportunity", open.id, "note", `Solicitud repetida; no se ha duplicado.\n${detail}`, AUTHOR);
+        return { outcome: "duplicate" as const, request: { reference: opportunityReference(open.id), extra: b.extra, status: statusOfStage(open.stage), createdAt: open.createdAt } };
+      }
+      const o = await d.crm.createOpportunity({ companyId: company.id, title: extraTitle(b.extra), nextAction: `Contactar con ${b.requester.name} (${b.requester.email}) por «${name}»`, nextActionAt: now }, AUTHOR);
+      await d.crm.log("opportunity", o.id, "note", detail, AUTHOR);
+      return { outcome: "created" as const, request: { reference: opportunityReference(o.id), extra: b.extra, status: statusOfStage(o.stage), createdAt: o.createdAt } };
+    });
+  }
+  const { outcome, request } = await d.requests.receive(
+    { type: "configuration", name: b.requester.name, email: b.requester.email, company: tenantId, message: detail, configuration: { plan: null, extensions: [], industries: [], interests: [] }, sourcePage: PLAN_REQUEST_SOURCE, marketingConsent: false, privacyVersion: "panel-cliente" },
+    { idempotencyKey: panelIdempotencyKey(tenantId, `extra-${b.idempotencyKey}`), ipHash: null },
+  );
+  return { outcome, request: { reference: request.reference, extra: b.extra, status: requestStatus(request.status), createdAt: request.createdAt } };
+}
+
+/** Solicitudes de extras de ESTA empresa. */
+export async function listExtraRequests(d: Pick<Deps, "store">, tenantId: string): Promise<ExtraRequestView[]> {
+  const company = await companyOf(d.store, tenantId);
+  if (!company) return [];
+  const opps = await d.store.list("opportunities", { companyId: company.id }, { desc: true, limit: 500 });
+  return opps.flatMap((o) => {
+    const extra = extraOfTitle(o.title);
+    return extra ? [{ reference: opportunityReference(o.id), extra, status: statusOfStage(o.stage), createdAt: o.createdAt }] : [];
+  }).slice(0, 20);
+}
+
 function requireCore(req: Request, res: Response, next: NextFunction) {
   const scopes = getAuth(req)?.scopes;
   if (!scopes || !(scopes.has("commerce:support") || scopes.has("commerce:purchase"))) return void res.status(403).json({ error: "forbidden", scope: "commerce:support" });
@@ -196,6 +258,23 @@ export function createPlanRequestsRouter(d: { site: () => Promise<SiteDocument>;
     if (!t.success) return void res.status(400).json({ error: "invalid_request", message: "tenantId" });
     d.site()
       .then((site) => listPlanRequests({ site, store: d.store }, t.data))
+      .then((requests) => void res.json({ requests }))
+      .catch((e) => fail(res, e));
+  });
+  r.post("/tenants/:tenantId/extra-requests", requireCore, (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const t = tenant.safeParse(req.params.tenantId);
+    const b = extraRequestBody.safeParse(req.body);
+    if (!t.success || !b.success) return void res.status(400).json({ error: "invalid_request" });
+    receiveExtraRequest({ crm: d.crm, store: d.store, requests: d.requests }, t.data, b.data)
+      .then((x) => void res.status(x.outcome === "created" ? 201 : 200).json(x))
+      .catch((e) => fail(res, e));
+  });
+  r.get("/tenants/:tenantId/extra-requests", requireCore, (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const t = tenant.safeParse(req.params.tenantId);
+    if (!t.success) return void res.status(400).json({ error: "invalid_request", message: "tenantId" });
+    listExtraRequests({ store: d.store }, t.data)
       .then((requests) => void res.json({ requests }))
       .catch((e) => fail(res, e));
   });

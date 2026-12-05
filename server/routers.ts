@@ -1259,6 +1259,10 @@ export const appRouter = router({
       return i18nCall((repo) => purchaseReadiness(repo, input.locale, data));
     }),
 
+    /** Módulo «Idiomas de la web» (incluido en el plan): estado y límites. Activarlo no cambia ni publica nada. */
+    i18nModule: adminProcedure.query(async () => (await import("./languageModuleDb")).getLanguageModule()),
+    i18nModuleActivate: adminProcedure.mutation(async () => (await import("./languageModuleDb")).activateLanguageModule()),
+
     i18nAddLocale: adminProcedure.input(z.object({ locale: z.string().max(35) })).mutation(async ({ input, ctx }) => {
       const { addLocale } = await import("./i18nService");
       const maxLocales = await (await import("./languagePlan")).languageLimit();

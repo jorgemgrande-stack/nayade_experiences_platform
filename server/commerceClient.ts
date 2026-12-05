@@ -122,6 +122,9 @@ export interface CommerceClient {
   /** Solicitud comercial de un plan que no se completa en línea (oportunidad del CRM) y las de la empresa. Opcionales en los dobles. */
   planRequest?(tenantId: string, input: PlanRequestInput): Promise<unknown>;
   planRequests?(tenantId: string): Promise<unknown>;
+  /** Extras sin precio de catálogo (idioma adicional, servicio de traducción). Opcionales en los dobles. */
+  extraRequest?(tenantId: string, input: { extra: string; message?: string; requester: { name: string; email: string; userId?: string }; idempotencyKey: string }): Promise<unknown>;
+  extraRequests?(tenantId: string): Promise<unknown>;
   /** Solicitudes de gestión (baja o cambio de plan) con acuse y estado. Opcionales en los dobles. */
   managementRequest?(tenantId: string, input: ManagementRequestInput): Promise<unknown>;
   managementRequests?(tenantId: string): Promise<unknown>;
@@ -245,6 +248,8 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     cancel: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/cancellation`, input)) as { cancellation: unknown }).cancellation,
     undoCancel: async (tenantId, input) => ((await call("POST", `${seg(tenantId)}/cancellation/undo`, input)) as { cancellation: unknown }).cancellation,
     planRequest: async (tenantId, input) => await call("POST", `${seg(tenantId)}/plan-requests`, input),
+    extraRequest: async (tenantId, input) => await call("POST", `${seg(tenantId)}/extra-requests`, input),
+    extraRequests: async (tenantId) => ((await call("GET", `${seg(tenantId)}/extra-requests`)) as { requests: unknown }).requests,
     managementRequest: async (tenantId, input) => await call("POST", `${seg(tenantId)}/management-requests`, input),
     managementRequests: async (tenantId) => (await call("GET", `${seg(tenantId)}/management-requests`)) as { requests: unknown; enabled?: boolean },
     planRequests: async (tenantId) => ((await call("GET", `${seg(tenantId)}/plan-requests`)) as { requests: unknown }).requests,
