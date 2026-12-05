@@ -21,6 +21,7 @@ describe("selector de idioma sobre la portada", () => {
   it("hereda el color de la cabecera y marca el idioma actual con subrayado (legible sobre foto)", () => {
     expect(sw).toMatch(/inherit = false/);
     expect(sw).toContain("underline");
-    expect(nav).toContain("<LanguageSwitcher inherit />");
+    // Sobre la portada hereda el color (en la cabecera editorial, además, en formato corto desde #1164)
+    expect(nav).toMatch(/<LanguageSwitcher inherit[ /]/);
   });
 });
