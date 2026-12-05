@@ -70,6 +70,9 @@ async function service<T>(method: "GET" | "POST", path: string, body?: Record<st
   }
 }
 const purchaseInput = { orderKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), domain: z.string().trim().min(3).max(253), expectedTotalCents: z.number().int().positive(), acceptTerms: z.literal(true) };
+const termsLocale = z.enum(["es", "de"]);
+/** Correo y traslados guardan qué condiciones se aceptaron. */
+const serviceInput = { ...purchaseInput, termsVersion: z.string().min(1).max(64), locale: termsLocale };
 const buyBody = <T extends object>(input: T, user: { id: number | string }) => ({ ...input, requestedBy: who(user), returnUrl: `${getTrustedBaseUrl()}/admin/configuracion/dominios` });
 const orderAction = (action: "refresh" | "cancel" | "simulate-payment") =>
   adminProcedure.input(orderId).mutation(({ input }) => orders<DomainOrderView>((c, t) => c.domainOrderAction(t, input.id, action)));
@@ -81,10 +84,10 @@ export const domainsRouter = router({
     if (!c?.domainService) return null;
     return (await c.domainService(getTenantId(), "GET", "domain-services").catch(() => null)) as DomainServicesState | null;
   }),
-  mailQuote: adminProcedure.input(domainInput).mutation(async ({ input }) => (await service<{ quote: MailQuote }>("POST", "domain-mail/quote", { domain: input.domain })).quote),
-  mailBuy: adminProcedure.input(z.object(purchaseInput).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-mail/orders", buyBody(input, ctx.user))).order),
-  transferQuote: adminProcedure.input(domainInput).mutation(async ({ input }) => (await service<{ quote: TransferQuote }>("POST", "domain-transfer/quote", { domain: input.domain })).quote),
-  transferBuy: adminProcedure.input(z.object({ ...purchaseInput, registrant: registrantSchema }).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-transfer/orders", buyBody(input, ctx.user))).order),
+  mailQuote: adminProcedure.input(domainInput.extend({ locale: termsLocale })).mutation(async ({ input }) => (await service<{ quote: MailQuote }>("POST", "domain-mail/quote", { domain: input.domain, locale: input.locale })).quote),
+  mailBuy: adminProcedure.input(z.object(serviceInput).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-mail/orders", buyBody(input, ctx.user))).order),
+  transferQuote: adminProcedure.input(domainInput.extend({ locale: termsLocale })).mutation(async ({ input }) => (await service<{ quote: TransferQuote }>("POST", "domain-transfer/quote", { domain: input.domain, locale: input.locale })).quote),
+  transferBuy: adminProcedure.input(z.object({ ...serviceInput, registrant: registrantSchema }).strict()).mutation(async ({ ctx, input }) => (await service<{ order: DomainServiceView }>("POST", "domain-transfer/orders", buyBody(input, ctx.user))).order),
   serviceAction: adminProcedure.input(z.object({ id: z.number().int().positive(), action: z.enum(["refresh", "cancel", "simulate-payment"]) }).strict()).mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/${input.action}`, {})).order),
   mailRenewal: adminProcedure
     .input(z.object({ id: z.number().int().positive(), action: z.enum(["pay", "refresh", "simulate-payment"]), expectedTotalCents: z.number().int().positive().optional() }).strict())

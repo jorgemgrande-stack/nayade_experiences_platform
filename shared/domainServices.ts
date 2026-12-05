@@ -17,8 +17,11 @@ export const DOMAIN_SERVICE_STATUSES = [
 ] as const;
 export type DomainServiceStatus = (typeof DOMAIN_SERVICE_STATUSES)[number];
 
-/** Plan «Hosting Correo» de Dinahosting (hostingType 10), comprobado en su web pública el 04/12/2026. */
-export const MAIL_PLAN = { hostingType: 10, months: 12, mailboxes: 10, spaceGb: 50 } as const;
+/**
+ * Plan «Hosting Correo» de Dinahosting (hostingType 10). Cuentas y espacio salen de su web pública (04/12/2026): la
+ * API no los confirma sin un plan contratado, así que no se anuncian hasta marcar `…Confirmed`.
+ */
+export const MAIL_PLAN = { hostingType: 10, months: 12, mailboxes: 10, spaceGb: 50, mailboxesConfirmed: false as boolean, spaceConfirmed: false as boolean } as const;
 
 /** Estado del traslado según `Domain_Transfer_GetStatus`. */
 export const TRANSFER_STATES = ["WAIT_INIT", "WAIT_APROB", "WAIT_AUTH", "WAIT_TRANSFER", "KO_AUTH", "FAILED", "BLOCKED", "REJECTED", "CANCELED", "DELETED", "UNKNOWN", "ACTIVE"] as const;
@@ -59,7 +62,27 @@ export interface MailRenewalView {
   contactSupport: boolean;
 }
 
+export type TermsLocale = "es" | "de";
+
+/** Condiciones tal como se muestran junto a la casilla. La versión identifica exactamente este contenido. */
+export interface DomainTerms {
+  version: string;
+  locale: TermsLocale;
+  title: string;
+  lines: string[];
+  general: string;
+  links: Array<{ label: string; url: string }>;
+  /** Texto de la casilla de aceptación. */
+  accept: string;
+}
+
+/** Lo que se aceptó, guardado con el pedido: no cambia aunque después se editen los textos. */
+export interface DomainAcceptance extends DomainTerms {
+  acceptedAt: number;
+}
+
 export interface DomainServiceView {
+  acceptance?: DomainAcceptance | null;
   /** Renovación del vencimiento vigente (solo correo). */
   due?: MailRenewalView | null;
   id: number;
@@ -83,6 +106,7 @@ export interface DomainServicesState {
 }
 
 export interface MailQuote {
+  terms: DomainTerms;
   domain: string;
   first: DomainAmount;
   renewal: DomainAmount;
@@ -94,6 +118,7 @@ export interface MailQuote {
 }
 
 export interface TransferQuote {
+  terms: DomainTerms;
   domain: string;
   tld: string;
   first: DomainAmount;

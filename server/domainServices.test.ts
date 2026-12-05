@@ -6,13 +6,14 @@ import express from "express";
 import { describe, expect, it } from "vitest";
 import { authenticate, type Scope } from "./controlPlane/auth";
 import { createDomainServicesRouter } from "./commerce/domainServicesApi";
+import { domainTerms } from "./commerce/domainTerms";
 import { createDomainServices, MemoryDomainServiceStore, apexOf, type DomainServicesDeps, type ServicesProvider } from "./commerce/domainServices";
 import { domainServicesFromEnv } from "./commerce/domainServicesConfig";
 import { DomainOrderError, MemoryDomainOrderStore } from "./commerce/domainOrders";
 import { simulatedPayments } from "./commerce/domainPayments";
 import { createDinahostingServices, parseMx, simulatedServices } from "./controlPlane/dinahostingServices";
 import { mailboxPasswordProblem, type MxRecord } from "../shared/domainServices";
-import type { Registrant } from "../shared/domainOrders";
+import { withVat, type Registrant } from "../shared/domainOrders";
 
 const PERSON: Registrant = { holderType: "person", firstName: "Ana", lastName: "Prueba", idNumber: "12345678Z", email: "ana@example.test", phone: "+34.600000000", address: "Calle 1", city: "Madrid", province: "Madrid", postalCode: "28001", country: "ES" };
 const client = { isAvailable: async (d: string) => d.startsWith("libre"), price: async () => 1400, legalForms: async () => [], accountDomains: async () => ["propio-externo.es"] };
@@ -48,8 +49,9 @@ function setup(over: Partial<ServicesProvider> = {}, o: { modes?: DomainServices
     now: () => now,
   };
   const svc = createDomainServices(deps);
-  const mail = (domain: string, orderKey = "clave-correo") => svc.createMail("t1", { orderKey, domain, expectedTotalCents: 4840, requestedBy: "user:1", returnUrl: null });
-  const transfer = (domain: string, orderKey = "clave-trasl") => svc.createTransfer("t1", { orderKey, domain, expectedTotalCents: domain.endsWith(".es") ? 2299 : 2904, registrant: PERSON, requestedBy: "user:1", returnUrl: null });
+  const accept = (kind: "mail" | "transfer", net: number) => ({ locale: "es" as const, termsVersion: domainTerms(kind, "es", withVat(net), withVat(net)).version });
+  const mail = (domain: string, orderKey = "clave-correo") => svc.createMail("t1", { orderKey, domain, expectedTotalCents: 4840, ...accept("mail", 4000), requestedBy: "user:1", returnUrl: null });
+  const transfer = (domain: string, orderKey = "clave-trasl") => svc.createTransfer("t1", { orderKey, domain, expectedTotalCents: domain.endsWith(".es") ? 2299 : 2904, ...accept("transfer", domain.endsWith(".es") ? 1900 : 2400), registrant: PERSON, requestedBy: "user:1", returnUrl: null });
   return { svc, store, orders, sent, alerts, mail, transfer, nameservers, deps, later: (ms: number) => (now += ms) };
 }
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof DomainOrderError ? e.code : String(e)));
@@ -69,6 +71,28 @@ describe("apagado por defecto", () => {
     expect(await code(s.mail("miempresa.es"))).toBe("not_enabled");
     expect(await code(s.transfer("otra.es"))).toBe("not_enabled");
     expect(await s.svc.state("t1")).toMatchObject({ mail: { enabled: false, price: null }, transfer: { enabled: false, prices: [] }, orders: [] });
+  });
+});
+
+describe("aceptación de las condiciones", () => {
+  it("se guarda la versión mostrada, su texto y el momento; con otra versión no hay pedido ni cobro", async () => {
+    const s = setup();
+    const q = await s.svc.mailQuote("t1", "miempresa.es");
+    expect(q.terms.version).toMatch(/^mail-[0-9a-f]{16}$/);
+    expect(q.terms.lines.join(" ")).toContain("48,40");
+    const base = { domain: "miempresa.es", expectedTotalCents: 4840, locale: "es" as const, requestedBy: "user:1", returnUrl: null };
+    expect(await code(s.svc.createMail("t1", { ...base, orderKey: "clave-vieja", termsVersion: "mail-0000000000000000" }))).toBe("terms_changed");
+    expect(await s.store.list()).toEqual([]);
+    const order = await s.svc.createMail("t1", { ...base, orderKey: "clave-buena", termsVersion: q.terms.version });
+    expect(order.acceptance).toEqual({ ...q.terms, acceptedAt: Date.UTC(2026, 11, 5, 10) });
+    expect((await s.store.get(order.id))!.acceptance).toEqual(order.acceptance);
+    // Repetir el envío más tarde conserva la aceptación original
+    s.later(60_000);
+    expect((await s.svc.createMail("t1", { ...base, orderKey: "clave-buena", termsVersion: q.terms.version })).acceptance).toEqual(order.acceptance);
+    // En alemán, otra versión y otro texto
+    const german = await s.svc.mailQuote("t1", "miempresa.es", "de");
+    expect(german.terms.version).not.toBe(q.terms.version);
+    expect(german.terms.locale).toBe("de");
   });
 });
 

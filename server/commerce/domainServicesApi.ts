@@ -13,7 +13,7 @@ import type { DomainServices } from "./domainServices";
 import type { MailRenewals } from "./mailRenewals";
 
 const tenant = z.string().refine(isValidTenantId);
-const base = { orderKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), domain: z.string().trim().min(3).max(253), expectedTotalCents: z.number().int().positive(), acceptTerms: z.literal(true), requestedBy: z.string().trim().min(1).max(80), returnUrl: z.string().url().max(500).nullable() };
+const base = { orderKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), domain: z.string().trim().min(3).max(253), expectedTotalCents: z.number().int().positive(), acceptTerms: z.literal(true), termsVersion: z.string().min(1).max(64), locale: z.enum(["es", "de"]), requestedBy: z.string().trim().min(1).max(80), returnUrl: z.string().url().max(500).nullable() };
 const mailOrder = z.object(base).strict();
 const transferOrder = z.object({ ...base, registrant: registrantSchema }).strict();
 const mx = z.array(z.object({ host: z.string().max(64), value: z.string().max(253), priority: z.number().int() }).strict()).max(10);
@@ -49,9 +49,16 @@ export function createDomainServicesRouter(svc: DomainServices, log: Log = () =>
   };
 
   handle("get", "/domain-services", async (_req, t) => svc.state(t));
-  handle("post", "/domain-mail/quote", async (req, t) => ({ quote: await svc.mailQuote(t, body(z.object({ domain: z.string().min(3).max(253) }).strict(), req, "domain").domain) }));
+  const quoteBody = (max: number, req: Request) => body(z.object({ domain: z.string().min(3).max(max), locale: z.enum(["es", "de"]).default("es") }).strict(), req, "domain");
+  handle("post", "/domain-mail/quote", async (req, t) => {
+    const b = quoteBody(253, req);
+    return { quote: await svc.mailQuote(t, b.domain, b.locale) };
+  });
   handle("post", "/domain-mail/orders", async (req, t) => ({ order: await svc.createMail(t, body(mailOrder, req, "Revisa el pedido.")) }));
-  handle("post", "/domain-transfer/quote", async (req, t) => ({ quote: await svc.transferQuote(t, body(z.object({ domain: z.string().min(3).max(260) }).strict(), req, "domain").domain) }));
+  handle("post", "/domain-transfer/quote", async (req, t) => {
+    const b = quoteBody(260, req);
+    return { quote: await svc.transferQuote(t, b.domain, b.locale) };
+  });
   handle("post", "/domain-transfer/orders", async (req, t) => ({ order: await svc.createTransfer(t, body(transferOrder, req, "Revisa los datos del titular.")) }));
   handle("post", "/domain-services/:id/refresh", async (_req, t, id) => ({ order: await svc.refresh(t, id) }));
   handle("post", "/domain-services/:id/cancel", async (_req, t, id) => ({ order: await svc.cancel(t, id) }));
