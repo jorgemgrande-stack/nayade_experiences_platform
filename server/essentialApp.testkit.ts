@@ -85,7 +85,10 @@ export const errCode = (r: Res) => r.json?.error?.json?.data?.code;
  * `webDist`: carpeta con un index.html; monta además la web pública (servidor estático con su 404 y metadatos).
  * `vapiWebhook`: monta además el webhook de Vapi (server/vapiWebhookRouter.ts), como el arranque real.
  */
-export async function startEssentialApp(url: string, label: string, opts: { webDist?: string; vapiWebhook?: boolean } = {}): Promise<EssentialApp> {
+export async function startEssentialApp(url: string, label: string, opts: { webDist?: string; vapiWebhook?: boolean; realVoucherPdf?: boolean } = {}): Promise<EssentialApp> {
+  // El bono de los pedidos no arranca un navegador real en las pruebas (en CI falla o tarda y retrasa el correo)
+  const { setVoucherRendererForTests } = await import("./orderDocuments");
+  setVoucherRendererForTests(opts.realVoucherPdf ? null : async () => Buffer.from("%PDF-prueba", "utf8"));
   const run = crypto.randomBytes(3).toString("hex");
   const ids: Record<Co, string> = { a: `${label}-a-${run}`, b: `${label}-b-${run}` };
   const regDb = `ess_reg_${label.replace(/[^a-z0-9]/g, "")}_${run}`;

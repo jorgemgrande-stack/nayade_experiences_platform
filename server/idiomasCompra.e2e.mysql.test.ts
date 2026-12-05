@@ -9,27 +9,16 @@
  *  - Cada comprador recibe solo la marca, los textos, los archivos y los enlaces de su empresa.
  *  - Idioma sin textos de compra o no publicado, pedidos anteriores sin dato y reintentos.
  */
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import fs from "fs";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { setVoucherRendererForTests } from "./orderDocuments";
 import Stripe from "stripe";
 import mysql from "mysql2/promise";
 import { startEssentialApp, data, type EssentialApp } from "./essentialApp.testkit";
 import { setConnectGatewayFactoryForTests } from "./paymentsConnect/runtime";
 import { FakeConnectGateway } from "./paymentsConnect/testing";
 
-// Se guarda el HTML de cada PDF para comprobar su contenido; sin Chromium (como en CI) el PDF es simulado
-const pdfs = vi.hoisted(() => [] as string[]);
-vi.mock("./pdfGenerator", async (importOriginal) => {
-  const m = await importOriginal<typeof import("./pdfGenerator")>();
-  const paths = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium-browser", "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"];
-  return {
-    ...m,
-    htmlToPdf: async (html: string) => {
-      pdfs.push(html);
-      return process.env.TEST_PDF_STUB !== "1" && paths.some((p) => fs.existsSync(p)) ? m.htmlToPdf(html) : Buffer.from("%PDF-prueba", "utf8");
-    },
-  };
-});
+// Se guarda el HTML de cada bono para comprobar su contenido (el navegador real se simula)
+const pdfs: string[] = [];
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const SECRET = "whsec_" + "f".repeat(32);
@@ -89,6 +78,10 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     process.env.CONNECT_STRIPE_WEBHOOK_SECRET = SECRET;
     setConnectGatewayFactoryForTests(() => gateways[current]);
     ess = await startEssentialApp(URL_!, "idiomas");
+    setVoucherRendererForTests(async (html) => {
+      pdfs.push(html);
+      return Buffer.from("%PDF-prueba", "utf8");
+    });
     reg = mysql.createPool({ uri: process.env.REGISTRY_DATABASE_URL!, connectionLimit: 3 });
     const now = Date.now();
     for (const co of ["a", "b"] as const) {
@@ -169,6 +162,26 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     const { sendShopOrderConfirmation } = await import("./shopOrdersDb");
     await withTenantDb(ess.ids.a, () => Promise.all([1, 2, 3].map(() => sendShopOrderConfirmation(mo))));
     expect(pdfs.filter((h) => h.includes(mo)).length).toBe(before + 1);
+  }, 60_000);
+
+  it("si el bono no se puede generar, la confirmación sale igual en el idioma de la compra, con el enlace", async () => {
+    setVoucherRendererForTests(async () => {
+      throw new Error("Failed to launch the browser process");
+    });
+    try {
+      const { mo, email } = await buy("a", "de");
+      await pay("a", mo);
+      const [mail] = await waitFor(() => mailsFor(mo, email), (x) => x.length > 0);
+      expect(mail.subject).toContain("Bestellung bestätigt");
+      expect(mail.attachment).toBeUndefined();
+      expect(mail.htmlContent).toContain("/api/orders/view");
+      expect(mail.htmlContent).not.toContain("als PDF im Anhang");
+    } finally {
+      setVoucherRendererForTests(async (html) => {
+        pdfs.push(html);
+        return Buffer.from("%PDF-prueba", "utf8");
+      });
+    }
   }, 60_000);
 
   it("compra en español en A: confirmación, bono y página en español con el nombre traducido", async () => {
