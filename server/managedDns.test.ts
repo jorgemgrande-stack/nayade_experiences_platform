@@ -191,6 +191,41 @@ describe("límites del piloto", () => {
   });
 });
 
+describe("registrador lento: la orden puede ejecutarse sin respuesta", () => {
+  /** Ejecuta la orden indicada y después corta como si se agotara la espera. */
+  const slow = (z: ReturnType<typeof zone>, command: string, zoneRecords: unknown[] = []) =>
+    (async (u: string, init: { body: URLSearchParams }) => {
+      if (init.body.get("command") === "Domain_Zone_GetAll") return { status: 200, json: async () => ({ responseCode: 1000, data: zoneRecords }) };
+      const out = await z.fetch(u as never, init as never);
+      if (init.body.get("command") === command) throw Object.assign(new Error("timeout"), { name: "TimeoutError" });
+      return out;
+    }) as unknown as typeof globalThis.fetch;
+  const dnsWith = (z: ReturnType<typeof zone>, fetch: typeof globalThis.fetch) => createDinahostingDns({ username: "u", password: "p", ownedZones: async () => [], records: z.records, fetch });
+  const record = { type: "CNAME" as const, fqdn: "www.miempresa.es", value: TARGET };
+
+  it("alta sin respuesta pero presente en la zona: creada", async () => {
+    const z = zone();
+    const txt = { type: "TXT" as const, fqdn: "_elephant-verify.www.miempresa.es", value: "v" };
+    expect(await dnsWith(z, slow(z, "Domain_Zone_AddTypeTXT", [{ type: "TXT", hostname: "_elephant-verify.www", text: "v" }])).apply("miempresa.es", txt)).toEqual({ result: "created" });
+  });
+
+  it("borrado del A sin respuesta: se sigue; si el CNAME no entra, se devuelve el A", async () => {
+    const z = zone({ a: { "www.miempresa.es": ["203.0.113.7"] } });
+    z.codes.set("Domain_Zone_AddTypeCname", 2400);
+    expect(await dnsWith(z, slow(z, "Domain_Zone_DeleteTypeA")).replace("miempresa.es", record)).toEqual({ result: "failed" });
+    expect(z.a.get("www.miempresa.es")).toEqual(["203.0.113.7"]);
+  });
+
+  it("CNAME sin respuesta: si está en la zona no se restaura nada; si no, vuelve el A", async () => {
+    const there = zone({ a: { "www.miempresa.es": ["203.0.113.7"] } });
+    expect(await dnsWith(there, slow(there, "Domain_Zone_AddTypeCname", [{ type: "CNAME", hostname: "www", destinationHostname: `${TARGET}.` }])).replace("miempresa.es", record)).toEqual({ result: "created" });
+    expect(commands(there)).not.toContain("Domain_Zone_AddTypeA:www");
+    const gone = zone({ a: { "www.miempresa.es": ["203.0.113.7"] } });
+    expect(await dnsWith(gone, slow(gone, "Domain_Zone_AddTypeCname")).replace("miempresa.es", record)).toEqual({ result: "failed" });
+    expect(gone.a.get("www.miempresa.es")).toEqual(["203.0.113.7"]);
+  });
+});
+
 describe("servidores de nombres propios", () => {
   it("solo los de Dinahosting: un nombre que solo se les parece no vale", () => {
     for (const ns of ["ns.gestiondecuenta.com", "ns4.gestiondecuenta.com.", "dns.dinahosting.com"]) expect(AUTHORITATIVE.test(ns), ns).toBe(true);
