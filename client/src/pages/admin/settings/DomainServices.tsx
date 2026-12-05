@@ -315,14 +315,20 @@ function ServicePrice({ kind, data }: { kind: Kind; data: DomainServicesState })
   if (kind === "mail") {
     const p = data.mail.price;
     if (!p) return null;
-    const same = p.first.totalCents === p.renewal.totalCents;
-    return <p className="text-lg font-bold tabular-nums">{t(same ? "settingsDomains.mail.priceSame" : "settingsDomains.mail.priceDiffer", { total: money(p.first.totalCents), renewal: money(p.renewal.totalCents) })}</p>;
+    return <p className="text-lg font-bold tabular-nums">{t("settingsDomains.mail.priceDiffer", { total: money(p.first.totalCents), renewal: money(p.renewal.totalCents) })}</p>;
   }
   if (!data.transfer.prices.length) return null;
   return (
     <div className="space-y-1">
       <p className="text-sm text-muted-foreground">{t("settingsDomains.transfer.priceList")}</p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-lg font-bold tabular-nums">{data.transfer.prices.map((p) => <li key={p.tld} className="whitespace-nowrap">.{p.tld} {money(p.first.totalCents)}</li>)}</ul>
+      <ul className="space-y-1 tabular-nums">
+        {data.transfer.prices.map((p) => (
+          <li key={p.tld} className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-lg font-bold">.{p.tld} {money(p.first.totalCents)}</span>
+            <span className="text-sm text-muted-foreground">{t("settingsDomains.transfer.priceRenewal", { renewal: money(p.renewal.totalCents) })}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -354,8 +360,9 @@ export function ServiceCards({ data }: { data: DomainServicesState }) {
       </Card>
     );
   };
-  // Con pedidos que gestionar, a todo el ancho
-  return <div className={data.orders.length ? "space-y-4" : "grid items-start gap-4 md:grid-cols-2"}>{(["mail", "transfer"] as const).map(card)}</div>;
+  // Cerradas, a la misma altura; al desplegar un formulario cada una toma la suya. Con pedidos, a todo el ancho
+  const expanded = Object.values(opened).some(Boolean);
+  return <div className={data.orders.length ? "space-y-4" : `grid gap-4 md:grid-cols-2 ${expanded ? "items-start" : "items-stretch"}`}>{(["mail", "transfer"] as const).map(card)}</div>;
 }
 
 export default function DomainServices() {
