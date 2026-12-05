@@ -65,8 +65,18 @@ describe("migración 0078", () => {
     expect(read("server/ofertaConvocatoriasMigracion.mysql.test.ts")).toContain("enrollment_quote_services");
   });
 
-  it("sin borrados físicos en el código nuevo y Drizzle no declara las tablas", () => {
-    for (const f of ["server/enrollmentCommerceDb.ts", "server/editionsDb.ts", "shared/enrollmentCommerce.ts"]) expect(read(f)).not.toMatch(/DELETE\s+FROM/i);
+  it("sin borrados físicos salvo el de una convocatoria VACÍA, y Drizzle no declara las tablas", () => {
+    for (const f of ["server/enrollmentCommerceDb.ts", "shared/enrollmentCommerce.ts"]) expect(read(f)).not.toMatch(/DELETE\s+FROM/i);
+    // Única excepción (orden de Dirección, 05/12): `deleteEmptyEdition`, tras comprobar que no hay inscripciones ni solicitudes
+    const src = read("server/editionsDb.ts");
+    const a = src.indexOf("export async function deleteEmptyEdition");
+    const body = src.slice(a, src.indexOf("return { deleted: true };", a));
+    expect(src.replace(body, "")).not.toMatch(/DELETE\s+FROM/i);
+    expect(body.match(/DELETE\s+FROM\s+\w+/gi)).toEqual(["DELETE FROM edition_sessions", "DELETE FROM product_editions"]);
+    for (const guarda of ["FROM edition_enrollments", "FROM leads", 'new EditionError("CONFLICT"']) {
+      expect(body.indexOf(guarda)).toBeGreaterThan(-1);
+      expect(body.indexOf(guarda)).toBeLessThan(body.indexOf("DELETE FROM"));
+    }
     expect(read("drizzle/schema.ts")).not.toMatch(/enrollment_services|variant_included_services/);
   });
 });
