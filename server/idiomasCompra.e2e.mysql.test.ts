@@ -172,6 +172,18 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     }
   }, 120_000);
 
+  it("reintentos simultáneos de la confirmación mientras se genera el bono: un solo correo", async () => {
+    const { mo, email } = await buy("a", "de");
+    await pay("a", mo);
+    await waitFor(() => mailsFor(mo, email), (x) => x.length > 0);
+    await ess.sql("a", "UPDATE reservations SET confirmation_email_sent_at = NULL WHERE merchant_order = ?", [mo]);
+    const before = pdfs.filter((h) => h.includes(mo)).length;
+    const { withTenantDb } = await import("./_core/dbRegistry");
+    const { sendShopOrderConfirmation } = await import("./shopOrdersDb");
+    await withTenantDb(ess.ids.a, () => Promise.all([1, 2, 3].map(() => sendShopOrderConfirmation(mo))));
+    expect(pdfs.filter((h) => h.includes(mo)).length).toBe(before + 1);
+  }, 60_000);
+
   it("compra en español en A: confirmación, bono y página en español con el nombre traducido", async () => {
     const { mo, email } = await buy("a", "es");
     await pay("a", mo);

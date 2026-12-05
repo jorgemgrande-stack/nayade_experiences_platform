@@ -233,7 +233,10 @@ function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmai
   // «Conectado» solo cuando la web responde por HTTPS (lo decide el plano de control)
   const connections = trpc.domains.status.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const mine = connections.data?.available ? connections.data.overview.domains.filter((x) => x.stage !== "disconnected" && (x.domain === order.domain || x.domain.endsWith(`.${order.domain}`))) : [];
-  const web = mine.some((x) => x.stage === "active") ? "connected" : mine.length ? "connecting" : "pending";
+  // Activo = el plano de control ya la ha visto responder por HTTPS. Se prefiere www
+  const live = mine.filter((x) => x.stage === "active");
+  const site = (live.find((x) => x.domain === `www.${order.domain}`) ?? live[0])?.domain ?? null;
+  const web = site ? "connected" : mine.length ? "connecting" : "pending";
   const { t, locale } = useI18n();
   const money = useMoney();
   const utils = trpc.useUtils();
@@ -266,8 +269,13 @@ function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmai
         {OPEN.has(order.status) && <Button size="sm" variant="outline" disabled={busy} onClick={() => refresh.mutate({ id: order.id })}>{t("settingsDomains.buy.refresh")}</Button>}
         {order.status === "awaiting_payment" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel.mutate({ id: order.id })}>{t("settingsDomains.buy.cancel")}</Button>}
         {/* Un registro simulado no existe: la opción se ve, pero no conecta nada */}
-        {order.status === "registered" && !connect.isSuccess && <Button size="sm" className="h-auto min-w-0 max-w-full shrink whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
-        {connect.isSuccess && <span className="text-sm text-success">{t("settingsDomains.buy.connected")}</span>}
+        {order.status === "registered" && site && !order.simulated && (
+          <Button size="sm" asChild>
+            <a href={`https://${site}`} target="_blank" rel="noopener noreferrer">{t("settingsDomains.buy.openWeb")}</a>
+          </Button>
+        )}
+        {order.status === "registered" && !site && !connections.isLoading && !connect.isSuccess && <Button size="sm" className="h-auto min-w-0 max-w-full shrink whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
+        {!site && connect.isSuccess && <span className="text-sm text-success">{t("settingsDomains.buy.connected")}</span>}
       </div>
       {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}
       {error && <p className="text-sm text-danger" role="alert">{localizeIntegrationText(error.message, locale)}</p>}

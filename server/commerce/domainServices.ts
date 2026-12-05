@@ -18,7 +18,9 @@ import {
   MAILBOX_ACCOUNT,
   mailboxPasswordProblem,
   TRANSFER_NEEDS_CODE,
+  type DomainAcceptance,
   type DomainServiceKind,
+  type TermsLocale,
   type DomainServicesState,
   type DomainServiceStatus,
   type DomainServiceView,
@@ -29,6 +31,7 @@ import {
   type TransferQuote,
   type TransferState,
 } from "../../shared/domainServices";
+import { domainTerms } from "./domainTerms";
 import type { RegistrationOutcome } from "../controlPlane/dinahostingOutcome";
 import { ATTEMPT_TIMEOUT_MS, DomainOrderError, PAYMENT_TTL_MS, oneYearAfter, providerDebit, type DomainOrderStore, type OrderPayments, type SalePrices } from "./domainOrders";
 
@@ -56,12 +59,14 @@ export interface DomainService {
   expiresAt: number | null;
   autorenewOffAt: number | null;
   requestedBy: string;
+  /** Condiciones aceptadas antes de pagar. `null` solo en pedidos anteriores a registrarlas. */
+  acceptance: DomainAcceptance | null;
   createdAt: number;
   updatedAt: number;
   version: number;
 }
 
-export type NewDomainService = Pick<DomainService, "tenantId" | "orderKey" | "kind" | "domain" | "tld" | "simulated" | "registrant" | "netCents" | "renewalNetCents" | "providerCostCents" | "nameservers" | "requestedBy" | "createdAt">;
+export type NewDomainService = Pick<DomainService, "tenantId" | "orderKey" | "kind" | "domain" | "tld" | "simulated" | "registrant" | "netCents" | "renewalNetCents" | "providerCostCents" | "nameservers" | "requestedBy" | "acceptance" | "createdAt">;
 export type DomainServicePatch = Partial<Pick<DomainService, "status" | "paymentRef" | "paymentUrl" | "attemptedAt" | "detail" | "transferState" | "dns" | "expiresAt" | "autorenewOffAt">>;
 
 export const HOLDS_SERVICE: ReadonlySet<DomainServiceStatus> = new Set<DomainServiceStatus>(["awaiting_payment", "submitting", "in_progress", "review", "active"]);
@@ -198,6 +203,7 @@ export function createDomainServices(d: DomainServicesDeps) {
     expiresAt: s.expiresAt,
     transferState: s.transferState,
     dns: s.dns,
+    acceptance: s.acceptance,
   });
 
   /** Dominios de la empresa sobre los que se puede contratar correo: comprados aquí o conectados y verificados. */
@@ -207,7 +213,14 @@ export function createDomainServices(d: DomainServicesDeps) {
     return Array.from(new Set([...bought, ...connected])).sort();
   }
 
-  async function mailQuote(tenantId: string, domain: string): Promise<MailQuote> {
+  /** La versión que se envía tiene que ser la que se genera ahora: así se guarda exactamente lo que se vio. */
+  function accepted(kind: DomainServiceKind, q: { first: MailQuote["first"]; renewal: MailQuote["renewal"] }, i: { termsVersion: string; locale: TermsLocale }): DomainAcceptance {
+    const terms = domainTerms(kind, i.locale, q.first, q.renewal);
+    if (terms.version !== i.termsVersion) throw new DomainOrderError(409, "terms_changed", "Las condiciones han cambiado. Vuelve a consultarlas antes de confirmar.");
+    return { ...terms, acceptedAt: now() };
+  }
+
+  async function mailQuote(tenantId: string, domain: string, locale: TermsLocale = "es"): Promise<MailQuote> {
     const { provider } = await ready("mail", tenantId);
     if (!(await mailDomains(tenantId)).includes(domain)) throw new DomainOrderError(403, "domain_not_verified", "Solo se puede contratar correo para un dominio comprado aquí o conectado y verificado.");
     const [create, renew] = await Promise.all([provider.mailPriceCents("create"), provider.mailPriceCents("renew")]).catch(() => {
@@ -221,10 +234,12 @@ export function createDomainServices(d: DomainServicesDeps) {
     const currentMx = await d.dns.mx(domain).catch(() => {
       throw new DomainOrderError(503, "dns_unreadable", "No se han podido leer los DNS actuales del dominio.");
     });
-    return { domain, first: withVat(sale.firstCents), renewal: withVat(sale.renewCents), mailboxes: MAIL_PLAN.mailboxes, spaceGb: MAIL_PLAN.spaceGb, currentMx, simulated: isSimulated("mail") };
+    const first = withVat(sale.firstCents);
+    const renewal = withVat(sale.renewCents);
+    return { domain, first, renewal, terms: domainTerms("mail", locale, first, renewal), mailboxes: MAIL_PLAN.mailboxes, spaceGb: MAIL_PLAN.spaceGb, currentMx, simulated: isSimulated("mail") };
   }
 
-  async function transferQuote(tenantId: string, input: string): Promise<TransferQuote> {
+  async function transferQuote(tenantId: string, input: string, locale: TermsLocale = "es"): Promise<TransferQuote> {
     const { provider } = await ready("transfer", tenantId);
     const wanted = parseSearchTerm(input);
     if ("error" in wanted || wanted.length !== 1) throw new DomainOrderError(400, "invalid_domain", "Indica un dominio completo, por ejemplo miempresa.es.");
@@ -245,7 +260,9 @@ export function createDomainServices(d: DomainServicesDeps) {
     // Sin los servidores actuales no se puede garantizar que se conserven
     if (nameservers.length < 2) throw new DomainOrderError(503, "dns_unreadable", "No se han podido leer los servidores DNS actuales del dominio.");
     const legalForms = await provider.legalForms().catch(() => [] as LegalForm[]);
-    return { domain, tld, first: withVat(sale.firstCents), renewal: withVat(sale.renewCents), nameservers, approval: tld === "es" ? "redes" : "email", legalForms, simulated: isSimulated("transfer") };
+    const first = withVat(sale.firstCents);
+    const renewal = withVat(sale.renewCents);
+    return { domain, tld, first, renewal, terms: domainTerms("transfer", locale, first, renewal), nameservers, approval: tld === "es" ? "redes" : "email", legalForms, simulated: isSimulated("transfer") };
   }
 
   const payment = (s: DomainService) => ({
@@ -265,20 +282,21 @@ export function createDomainServices(d: DomainServicesDeps) {
     return view((await d.store!.update(s.id, s.version, { paymentRef: pay.ref, paymentUrl: pay.url }, now())) ?? (await d.store!.get(s.id))!);
   }
 
-  async function createMail(tenantId: string, i: { orderKey: string; domain: string; expectedTotalCents: number; requestedBy: string; returnUrl: string | null }) {
+  async function createMail(tenantId: string, i: { orderKey: string; domain: string; expectedTotalCents: number; termsVersion: string; locale: TermsLocale; requestedBy: string; returnUrl: string | null }) {
     const { store, provider } = await ready("mail", tenantId);
     const prior = (await store.list({ tenantId })).find((x) => x.orderKey === i.orderKey);
     if (prior) return checkout("mail", prior, i.returnUrl);
     const q = await mailQuote(tenantId, i.domain);
     if (q.first.totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
+    const acceptance = accepted("mail", q, i);
     await d.payments(q.simulated).precheck(tenantId);
     const cost = await provider.mailPriceCents("create");
     if ((await provider.balanceCents().catch(() => 0)) < providerDebit(cost)) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede contratar. Hemos avisado al equipo.");
-    const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "mail", domain: i.domain, tld: i.domain.split(".").slice(1).join("."), simulated: q.simulated, registrant: null, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: [], requestedBy: i.requestedBy, createdAt: now() });
+    const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "mail", domain: i.domain, tld: i.domain.split(".").slice(1).join("."), simulated: q.simulated, registrant: null, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: [], requestedBy: i.requestedBy, acceptance, createdAt: now() });
     return checkout("mail", service, i.returnUrl);
   }
 
-  async function createTransfer(tenantId: string, i: { orderKey: string; domain: string; expectedTotalCents: number; registrant: Registrant; requestedBy: string; returnUrl: string | null }) {
+  async function createTransfer(tenantId: string, i: { orderKey: string; domain: string; expectedTotalCents: number; termsVersion: string; locale: TermsLocale; registrant: Registrant; requestedBy: string; returnUrl: string | null }) {
     const { store, provider } = await ready("transfer", tenantId);
     const prior = (await store.list({ tenantId })).find((x) => x.orderKey === i.orderKey);
     if (prior) return checkout("transfer", prior, i.returnUrl);
@@ -286,10 +304,11 @@ export function createDomainServices(d: DomainServicesDeps) {
     const bad = registrantProblems(i.registrant, q.tld as SearchTld);
     if (bad.length) throw new DomainOrderError(400, "invalid_registrant", "Revisa los datos del titular.", bad);
     if (q.first.totalCents !== i.expectedTotalCents) throw new DomainOrderError(409, "price_changed", "El precio ha cambiado. Vuelve a consultarlo antes de confirmar.");
+    const acceptance = accepted("transfer", q, i);
     await d.payments(q.simulated).precheck(tenantId);
     const cost = await provider.transferPriceCents(q.tld as SearchTld, "transfer");
     if ((await provider.balanceCents().catch(() => 0)) < providerDebit(cost)) throw new DomainOrderError(503, "provider_unavailable", "Ahora mismo no se puede trasladar. Hemos avisado al equipo.");
-    const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "transfer", domain: q.domain, tld: q.tld, simulated: q.simulated, registrant: i.registrant, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: q.nameservers, requestedBy: i.requestedBy, createdAt: now() });
+    const { service } = await store.insert({ tenantId, orderKey: i.orderKey, kind: "transfer", domain: q.domain, tld: q.tld, simulated: q.simulated, registrant: i.registrant, netCents: q.first.netCents, renewalNetCents: q.renewal.netCents, providerCostCents: cost, nameservers: q.nameservers, requestedBy: i.requestedBy, acceptance, createdAt: now() });
     return checkout("transfer", service, i.returnUrl);
   }
 

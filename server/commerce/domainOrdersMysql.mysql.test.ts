@@ -30,7 +30,7 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     const ddl = fs.readFileSync(path.resolve(__dirname, "../../db/crm/0000_crm.sql"), "utf8").replace(/^--.*$/gm, "");
     for (const s of ddl.split(/;\s*(?:\r?\n|$)/).map((x) => x.trim()).filter(Boolean)) await pool.query(s);
     const all = loadMigrations(DIR).migrations;
-    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(["0054_domain_orders", "0055_domain_renewals", "0056_domain_services", "0057_domain_center"]));
+    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(["0054_domain_orders", "0055_domain_renewals", "0056_domain_services", "0057_domain_center", "0058_domain_service_terms"]));
     for (const m of all) for (const s of splitStatements(m.up)) await pool.query(s);
   }, 120_000);
 
@@ -48,10 +48,13 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
 
   it("correo y traslados: uno vivo por dominio y tipo, clave única, DNS guardados y cambio optimista", async () => {
     const store = new MysqlDomainServiceStore(pool, "test");
-    const base = { tenantId: "t1-uno", orderKey: "serv-0001", kind: "transfer" as const, domain: "b.es", tld: "es", simulated: true, registrant: order().registrant, netCents: 1900, renewalNetCents: 1900, providerCostCents: 470, nameservers: ["ns1.example", "ns2.example"], requestedBy: "user:1", createdAt: 1000 };
+    const base = { tenantId: "t1-uno", orderKey: "serv-0001", kind: "transfer" as const, domain: "b.es", tld: "es", simulated: true, registrant: order().registrant, netCents: 1900, renewalNetCents: 1900, providerCostCents: 470, nameservers: ["ns1.example", "ns2.example"], requestedBy: "user:1", acceptance: null, createdAt: 1000 };
     const a = await store.insert(base);
     expect(a.service).toMatchObject({ status: "awaiting_payment", version: 1, nameservers: ["ns1.example", "ns2.example"], registrant: { firstName: "Ana" }, dns: null });
     expect(await store.insert(base)).toMatchObject({ created: false, service: { id: a.service.id } });
+    const acceptance = { version: "mail-0123456789abcdef", locale: "es" as const, title: "Condiciones", lines: ["Precio: 54,45 €"], general: "Generales", links: [{ label: "Términos", url: "https://www.bigelephant.es/terminos-y-condiciones" }], accept: "Acepto", acceptedAt: 1234 };
+    const signed = await store.insert({ ...base, orderKey: "serv-firma", kind: "mail", domain: "firmado.es", acceptance });
+    expect((await store.get(signed.service.id))!.acceptance).toEqual(acceptance);
     await expect(store.insert({ ...base, tenantId: "t2-dos", orderKey: "serv-0002" })).rejects.toMatchObject({ code: "domain_taken" });
     // Otro tipo sobre el mismo dominio sí se puede
     const mail = await store.insert({ ...base, orderKey: "serv-0003", kind: "mail", registrant: null, nameservers: [] });
@@ -61,7 +64,7 @@ describe.skipIf(!URL_)("pedidos de dominio (MySQL)", () => {
     expect(await store.update(mail.service.id, 1, { status: "review" }, 3000)).toBeNull();
     await store.update(a.service.id, 1, { status: "refund_required", transferState: "REJECTED" }, 3000);
     expect((await store.insert({ ...base, tenantId: "t2-dos", orderKey: "serv-0002" })).created).toBe(true);
-    expect(await store.list({ tenantId: "t1-uno" })).toHaveLength(2);
+    expect(await store.list({ tenantId: "t1-uno" })).toHaveLength(3);
     expect(await new MysqlDomainServiceStore(pool, "live").list()).toEqual([]);
     const renewals = new MysqlMailRenewalStore(pool, "test");
     const cycle = { serviceId: mail.service.id, tenantId: "t1-uno", domain: "b.es", simulated: true, expiresAt: 9_000_000, netCents: 4000, createdAt: 10 };

@@ -10,7 +10,8 @@ import { withVat } from "../shared/domainOrders";
 vi.mock("@/lib/trpc", () => ({ trpc: {} }));
 
 import { DomainPrices } from "../client/src/pages/admin/settings/DomainSearch";
-import { Conditions, ServiceCards } from "../client/src/pages/admin/settings/DomainServices";
+import { domainTerms } from "./commerce/domainTerms";
+import { Accepted, Conditions, MailIncludes, MailSummary, ServiceCards } from "../client/src/pages/admin/settings/DomainServices";
 
 const SALE = { es: { firstCents: 1900, renewCents: 1900 }, com: { firstCents: 2400, renewCents: 2400 }, net: { firstCents: 2200, renewCents: 2200 }, org: { firstCents: 2300, renewCents: 2300 } };
 const service = (tenants: string[], mode: "simulated" | "off" = "simulated") =>
@@ -39,7 +40,7 @@ describe("correo profesional y traer mi dominio", () => {
   const closed = { mail: { enabled: false, simulated: false, price: null, domains: [] }, transfer: { enabled: false, simulated: false, prices: [] }, orders: [] };
 
   it("condiciones junto al pago: precio con IVA, renovación, activación, requisitos, fallo y textos generales", () => {
-    const render = (kind: "mail" | "transfer") => html(React.createElement(Conditions, { kind, first: withVat(4500), renewal: withVat(4500) })).replace(/<!-- -->/g, "");
+    const render = (kind: "mail" | "transfer") => html(React.createElement(Conditions, { terms: domainTerms(kind, "es", withVat(4500), withVat(4500)) })).replace(/<!-- -->/g, "");
     for (const kind of ["mail", "transfer"] as const) {
       const out = render(kind);
       for (const text of ["54,45 € con IVA incluido", "45,00 € más 9,45 € de IVA", "54,45 € al año", "Activación", "Si algo falla después del pago", "https://www.bigelephant.es/terminos-y-condiciones", "https://www.bigelephant.es/cancelaciones-y-desistimiento"]) expect(out, text).toContain(text);
@@ -48,6 +49,26 @@ describe("correo profesional y traer mi dominio", () => {
     }
     expect(render("transfer")).toContain("Requisitos");
     expect(html(React.createElement(ServiceCards, { data: closed }))).not.toMatch(/buzones y|GB/);
+  });
+
+  it("«Desde» toma el menor del catálogo y, si la renovación difiere, se indica en cada extensión", () => {
+    const prices = [{ tld: "com", first: withVat(2400), renewal: withVat(2400) }, { tld: "es", first: withVat(1900), renewal: withVat(2100) }];
+    const out = html(React.createElement(ServiceCards, { data: { ...closed, transfer: { enabled: true, simulated: false, prices } } })).replace(/<!-- -->/g, "");
+    for (const part of ["Desde 22,99 €", "renueva 25,41 €", "renueva 29,04 €", "figura en cada extensión"]) expect(out, part).toContain(part);
+  });
+
+  it("módulo de correo: qué incluye (sin almacenamiento sin confirmar) y resumen junto al pago", () => {
+    const includes = html(React.createElement(MailIncludes));
+    for (const part of ["Qué incluye", "Direcciones con tu dominio", "hola@tudominio.es", "Acceso por webmail", "Outlook"]) expect(includes, part).toContain(part);
+    expect(includes).not.toMatch(/GB|10 cuentas|settingsDomains\./);
+    const summary = html(React.createElement(MailSummary, { domain: "uno.es", first: withVat(4500), renewal: withVat(4500) })).replace(/<!-- -->/g, "");
+    for (const part of ["uno.es", "Primer año", "Renovación anual", "54,45 € · IVA incluido"]) expect(summary, part).toContain(part);
+  });
+
+  it("lo aceptado se muestra con su fecha, versión y texto guardado, no con los textos actuales", () => {
+    const stored = { ...domainTerms("mail", "es", withVat(4500), withVat(4500)), lines: ["Texto aceptado en su día"], acceptedAt: Date.UTC(2026, 11, 5, 10) };
+    const out = html(React.createElement(Accepted, { acceptance: stored })).replace(/<!-- -->/g, "");
+    for (const part of ["Condiciones aceptadas el", stored.version, "Texto aceptado en su día", "54,45 €"]) expect(out, part).toContain(part);
   });
 
   it("sin la venta abierta: las dos tarjetas con «Próximamente», sin precio ni botón", () => {
@@ -65,7 +86,9 @@ describe("correo profesional y traer mi dominio", () => {
       orders: [],
     };
     const out = html(React.createElement(ServiceCards, { data }));
-    for (const text of ["36,30 € el primer año, después 36,30 € al año · IVA incluido", "Contratar correo", ".es 22,99 €", "renovación 22,99 € al año", "Consultar traslado"]) expect(out.replace(/<!-- -->/g, ""), text).toContain(text);
+    const text = out.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/ +/g, " ");
+    for (const part of ["Tu correo con tu propio dominio", "Acceso desde navegador y móvil", "36,30 € / año", "IVA incluido · Renovación 36,30 € al año", "Contratar correo", "Traslada a Big Elephant el dominio que ya tienes", "Desde 22,99 €", ".es 22,99 €", "La renovación anual cuesta lo mismo", "Consultar traslado"]) expect(text, part).toContain(part);
+    expect(text).not.toMatch(/GB|10 cuentas/);
     expect(out).not.toContain("Próximamente");
     expect(out).not.toContain("settingsDomains.");
     expect(out).toContain("items-stretch");
