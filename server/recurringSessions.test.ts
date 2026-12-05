@@ -132,7 +132,7 @@ describe("IVA provisional del 21 % sobre el PVP de Morning Impulse (49 € con I
 
 // ─── Bono según el calendario publicado (MORNING IMPULSE: 4 lunes con sesión, pausa 23/12–07/01) ────────────────────────
 
-import { planSessions, sessionsFromCalendar, type CalendarDate } from "../shared/recurringSessions";
+import { planSessions, startOptions, weeklyBlock, sessionsFromCalendar, type CalendarDate } from "../shared/recurringSessions";
 import { localToUtcMs } from "../shared/editions";
 
 /** Calendario de lunes 07:30 Europe/Madrid del 07/12/2026 al 20/12/2027 sin los lunes de la pausa (28/12/2026, 04/01/2027, 27/12/2027). */
@@ -269,5 +269,51 @@ describe("groupRecurringUpcoming · una tarjeta por producto con bono", () => {
     expect(fillUiText(de.recurringBonoLine, { n: "4", price: "49,00 €" })).toBe("Paket mit 4 Sitzungen · 49,00 € gesamt, inkl. MwSt.");
     expect(es.recurringSeeDates).toBe("Ver próximas fechas");
     expect(de.recurringSeeDates).toBe("Nächste Termine ansehen");
+  });
+});
+
+describe("elegir la primera sesión · cuatro semanas seguidas (calendario lunes 07/12/2026 – 31/05/2027, 08:00 Madrid)", () => {
+  const SCHED = { weekday: 1, startTime: "08:00", timezone: "Europe/Madrid", durationMinutes: 30, sessionsCount: 4, leadMinutes: 60 };
+  const mondays: string[] = [];
+  for (let t = Date.UTC(2026, 11, 7); t <= Date.UTC(2027, 4, 31); t += 7 * 86_400_000) mondays.push(new Date(t).toISOString().slice(0, 10));
+  const at = (d: string) => localToUtcMs(`${d}T08:00`, "Europe/Madrid") as number;
+  const calendar = (over: Record<string, { open?: boolean; seatsLeft?: number | null } | "ausente"> = {}) =>
+    mondays.filter((d) => over[d] !== "ausente").map((d) => ({ startsAt: at(d), endsAt: at(d) + 30 * 60_000, open: true, seatsLeft: null as number | null, ...(over[d] as object | undefined) }));
+  const NOW = Date.parse("2026-12-01T10:00:00Z");
+  const days = (slots: { startsOn: string }[] | null) => slots?.map((s) => s.startsOn) ?? null;
+
+  it("son 26 lunes, con las 08:00 locales antes y después del cambio de hora", () => {
+    expect(mondays).toHaveLength(26);
+    expect(new Date(at("2027-03-22")).toISOString()).toContain("T07:00");
+    expect(new Date(at("2027-03-29")).toISOString()).toContain("T06:00");
+  });
+  it("inicio en diciembre que cruza a enero: 14, 21, 28 y 4", () => {
+    expect(days(weeklyBlock(at("2026-12-14"), SCHED, calendar()))).toEqual(["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]);
+  });
+  it("el último inicio posible es el 10/05; el 17, 24 y 31 de mayo no empiezan bono", () => {
+    const starts = startOptions(NOW, SCHED, calendar()).map((o) => o.slots[0].startsOn);
+    expect(starts[0]).toBe("2026-12-07");
+    expect(starts.at(-1)).toBe("2027-05-10");
+    expect(days(weeklyBlock(at("2027-05-10"), SCHED, calendar()))).toEqual(["2027-05-10", "2027-05-17", "2027-05-24", "2027-05-31"]);
+    for (const d of ["2027-05-17", "2027-05-24", "2027-05-31"]) expect(weeklyBlock(at(d), SCHED, calendar())).toBeNull();
+  });
+  it("una sesión completa, cancelada o ausente deshabilita los inicios que la incluyen; nunca salta a una quinta semana", () => {
+    for (const over of [{ "2027-01-18": { open: false } }, { "2027-01-18": { seatsLeft: 0 } }, { "2027-01-18": "ausente" as const }]) {
+      const starts = startOptions(NOW, SCHED, calendar(over)).map((o) => o.slots[0].startsOn);
+      for (const d of ["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"]) expect(starts).not.toContain(d);
+      expect(starts).toContain("2026-12-21");
+      expect(starts).toContain("2027-01-25");
+    }
+  });
+  it("las plazas se piden para todos los participantes", () => {
+    const cal = calendar({ "2027-02-08": { seatsLeft: 2 } });
+    expect(weeklyBlock(at("2027-02-01"), SCHED, cal, 2)).not.toBeNull();
+    expect(weeklyBlock(at("2027-02-01"), SCHED, cal, 3)).toBeNull();
+  });
+  it("solo vale el día y la hora de la oferta, y con la antelación mínima", () => {
+    expect(weeklyBlock(at("2026-12-14") + 86_400_000, SCHED, calendar())).toBeNull();
+    const first = (now: number) => startOptions(now, SCHED, calendar())[0].slots[0].startsOn;
+    expect(first(at("2026-12-07") - 59 * 60_000)).toBe("2026-12-14");
+    expect(first(at("2026-12-07") - 61 * 60_000)).toBe("2026-12-07");
   });
 });

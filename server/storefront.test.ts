@@ -234,7 +234,8 @@ describe("ficha a la venta: cuándo exige elegir convocatoria (misma regla que e
   it("la ficha usa la regla compartida: sin convocatoria exigida enseña «Tus 4 fechas» y «Añadir al carrito», no el selector", () => {
     const src = read("client/src/pages/ProductDetail.tsx");
     expect(src).toContain("const needsEdition = buyable && requiresEditionChoice(product, { hasEditions: editions.length > 0, datePending });");
-    expect(src).toContain("{!needsEdition && !datePending && <RecurringSessionDates");
+    expect(src).toContain("{!needsEdition && !datePending && (chooseStart && recurring.data");
+    expect(src).toContain("<RecurringStartBox");
     expect(src).toContain("{needsEdition ? t.buySeat : t.addToCart}");
     expect(src).not.toContain("buyable && (editions.length > 0 || datePending)");
   });

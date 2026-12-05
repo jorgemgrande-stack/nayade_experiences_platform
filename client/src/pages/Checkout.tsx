@@ -174,6 +174,7 @@ export default function Checkout() {
           variantId: i.variantId,
           supplementIds: i.supplements?.length ? supplementIdsFor(i.supplements, i.people) : undefined,
           editionId: i.editionId,
+          recurringStart: i.recurringStart,
           extras: i.extras,
           legoPackLineIds: i.legoPackLineIds,
           legoPackLinePeople: i.legoPackLinePeople,
@@ -361,7 +362,7 @@ export default function Checkout() {
                                 {formatDate(item.bookingDate, locale)}
                               </span>
                             )}
-                            {!formatDate(item.bookingDate, locale) && <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" onLoaded={rememberRecurringSeen} />}
+                            {!formatDate(item.bookingDate, locale) && <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" start={item.recurringStart ?? null} people={item.people} productSlug={item.productSlug} onLoaded={rememberRecurringSeen} />}
                             <span className="flex items-center gap-1">
                               <QtyIcon className="w-3 h-3 text-primary" aria-hidden="true" />
                               {item.quantityKind === "participants" ? quantityText(t, item.people, "participants") : text.quantity(item.people)}

@@ -331,8 +331,20 @@ describe.skipIf(!URL_)("Convocatorias: fechas, plazas e inscripciones (aplicaci�
     expect((data(await pubEd("a", { experienceId: prod.a })) as any[]).map((e) => e.id)).not.toContain(ed);
     expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM edition_enrollments WHERE edition_id = ?", [ed]))[0].n).toBe(2);
     expect(errCode(await setStatus(b, "confirmada"))).toBe("BAD_REQUEST");
-    // Una convocatoria nunca se borra: no existe ningún procedimiento para ello
+    // Una convocatoria con historial nunca se borra («delete» solo admite las vacías, ver abajo)
     expect(errCode(await ess.m("a", "products.editions.remove", { id: ed }, admA))).toBe("NOT_FOUND");
+  });
+
+  it("eliminar definitivamente: solo una convocatoria vacía; con inscripciones (aunque canceladas) se conserva", async () => {
+    const vacia = await mkEdition({ label: "Vacía" });
+    const conHistorial = await mkEdition({ label: "Con historial" });
+    await rpi("a", { experienceId: prod.a, editionId: conHistorial, name: "Persona Historial", email: "historial@ejemplo.example", consent: true });
+    expect(errCode(await ess.m("a", "products.editions.delete", { id: conHistorial }, admA))).toBe("CONFLICT");
+    expect(data(await ess.m("a", "products.editions.delete", { id: vacia }, admA))).toEqual({ deleted: true });
+    expect(errCode(await ess.m("a", "products.editions.delete", { id: vacia }, admA))).toBe("NOT_FOUND");
+    const ids = (data(await ess.q("a", "products.editions.list", { experienceId: prod.a }, admA)) as Array<{ id: number }>).map((e) => e.id);
+    expect(ids).toContain(conHistorial);
+    expect(ids).not.toContain(vacia);
   });
 
   it("próximas convocatorias de toda la tienda para el panel (sin terminadas ni canceladas)", async () => {

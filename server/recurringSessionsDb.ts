@@ -17,9 +17,11 @@ import { buildNoticeHtml } from "./emailTemplates";
 import { companyName } from "./tenantBrand";
 import { resolveBuyerLocale } from "./checkoutExtrasDb";
 import {
-  buildRecurringNotice, buildZoomAccessNotice, isSafeZoomUrl, planForCheckout, planSessions, RECURRING_LIMITS, validateSchedule,
-  type CalendarDate, type RecurringNotice, type RecurringSchedule, type SessionSlot,
+  buildRecurringNotice, buildZoomAccessNotice, CHECKOUT_PLAN_TTL_MS, isSafeZoomUrl, planForCheckout, planFromLog, planSessions, RECURRING_LIMITS, startOptions, validateSchedule, weeklyBlock,
+  type CalendarDate, type CalendarSession, type RecurringNotice, type RecurringPlanLogEntry, type RecurringSchedule, type SessionSlot,
 } from "../shared/recurringSessions";
+
+export { planFromLog, type RecurringPlanLogEntry };
 
 type Row = Record<string, unknown>;
 const n = (v: unknown) => (v == null ? null : Number(v));
@@ -291,6 +293,129 @@ export async function calendarFor(productId: number, now = Date.now()): Promise<
   }
 }
 
+// ─── El cliente elige su primera sesión ──────────────────────────────────────────────────────────
+
+export interface ProductCalendar {
+  /** El producto tiene calendario publicado: se elige la primera sesión y solo valen sesiones publicadas */
+  managed: boolean;
+  /** Sesiones futuras (todas menos borradores), con sus plazas libres */
+  sessions: CalendarSession[];
+}
+
+/** Plazas ya comprometidas por bonos en cada sesión: derechos vigentes y pagos abiertos (menos los del pedido indicado). */
+async function bondSeats(productId: number, now: number, excludeOrder?: string): Promise<Map<number, number>> {
+  const taken = new Map<number, number>();
+  const add = (slots: SessionSlot[], seats: number) => {
+    for (const x of slots) taken.set(Number(x.startsAt), (taken.get(Number(x.startsAt)) ?? 0) + seats);
+  };
+  const granted = (await exec(sql`SELECT en.sessions_json, en.seats, en.merchant_order FROM recurring_session_entitlements en JOIN recurring_session_offers o ON o.id = en.offer_id
+    WHERE o.product_id = ${productId} AND en.status = 'active' AND en.last_session_at >= ${now}`)).rows;
+  for (const r of granted) if (!excludeOrder || r.merchant_order !== excludeOrder) add(parseSlots(r.sessions_json), Math.max(1, Number(r.seats) || 1));
+  const pending = (await exec(sql`SELECT merchant_order, people, changes_log FROM reservations WHERE product_id = ${productId} AND status = 'pending_payment' ORDER BY id DESC LIMIT 500`)).rows;
+  for (const r of pending) {
+    if (excludeOrder && r.merchant_order === excludeOrder) continue;
+    const plan = planFromLog(r.changes_log);
+    // Solo retiene mientras su sesión de pago puede seguir abierta
+    if (plan?.chosen && Number(plan.ts) > now - CHECKOUT_PLAN_TTL_MS) add(plan.slots, Math.max(1, Number(r.people) || 1));
+  }
+  return taken;
+}
+
+export async function productCalendar(productId: number, now = Date.now(), excludeOrder?: string): Promise<ProductCalendar> {
+  let rows: Row[];
+  try {
+    const any = await exec(sql`SELECT 1 AS x FROM product_editions WHERE experience_id = ${productId} AND status <> 'draft' LIMIT 1`);
+    if (!any.rows.length) return { managed: false, sessions: [] };
+    rows = (await exec(sql`SELECT * FROM product_editions
+      WHERE experience_id = ${productId} AND status <> 'draft' AND starts_at > ${now} ORDER BY starts_at ASC LIMIT 200`)).rows;
+  } catch (e) {
+    if (missing(e)) return { managed: false, sessions: [] };
+    throw e;
+  }
+  const taken = rows.some((r) => r.capacity != null) ? await bondSeats(productId, now, excludeOrder) : new Map<number, number>();
+  return {
+    managed: true,
+    sessions: rows.map((r) => ({
+      startsAt: Number(r.starts_at),
+      endsAt: n(r.ends_at),
+      open: r.status === "open",
+      seatsLeft: r.capacity == null ? null : Math.max(0, Number(r.capacity) - Number(r.reserved ?? 0) - (taken.get(Number(r.starts_at)) ?? 0)),
+    })),
+  };
+}
+
+export class RecurringStartRequired extends Error {
+  constructor(public readonly productId: number) {
+    super("Falta elegir el día de la primera sesión.");
+  }
+}
+export class RecurringStartUnavailable extends Error {
+  constructor(public readonly productId: number) {
+    super("Alguna de las sesiones elegidas ya no está disponible.");
+  }
+}
+
+const hasSql = async () => typeof ((await getDb()) as { execute?: unknown } | null)?.execute === "function";
+
+export interface ChosenLine {
+  productId: number;
+  variantId?: number | null;
+  people: number;
+  /** Inicio (ms) de la primera sesión elegida */
+  start?: number | null;
+}
+
+/**
+ * Comprueba en servidor las líneas de un pedido con oferta ACTIVA y calendario publicado: cada una necesita su primera sesión,
+ * las semanas seguidas tienen que existir, estar abiertas y tener plaza (contando las demás líneas del mismo pedido).
+ * Devuelve las sesiones de cada línea (null = la línea no es de un bono con calendario). Lanza si algo no cumple.
+ */
+export async function planChosenLines(lines: ChosenLine[], now = Date.now(), excludeOrder?: string): Promise<Array<{ offer: Offer; slots: SessionSlot[] } | null>> {
+  // Sin conexión SQL (dobles de prueba que solo simulan el catálogo) no hay bonos
+  if (!(await hasSql())) return lines.map(() => null);
+  const calendars = new Map<number, ProductCalendar>();
+  const out: Array<{ offer: Offer; slots: SessionSlot[] } | null> = [];
+  for (const l of lines) {
+    let offer: Offer | null;
+    try {
+      offer = await offerFor(l.productId, l.variantId ?? null);
+    } catch (e) {
+      if (!missing(e)) throw e;
+      offer = null;
+    }
+    if (!offer) {
+      out.push(null);
+      continue;
+    }
+    let cal = calendars.get(l.productId);
+    if (!cal) calendars.set(l.productId, (cal = await productCalendar(l.productId, now, excludeOrder)));
+    if (!cal.managed) {
+      out.push(null);
+      continue;
+    }
+    if (!l.start) throw new RecurringStartRequired(l.productId);
+    const people = Math.max(1, l.people);
+    const slots = l.start - offer.leadMinutes * 60_000 >= now ? weeklyBlock(l.start, schedOf(offer), cal.sessions, people) : null;
+    if (!slots) throw new RecurringStartUnavailable(l.productId);
+    // Las plazas de esta línea dejan de estar libres para las siguientes del mismo pedido
+    for (const c of cal.sessions) if (c.seatsLeft != null && slots.some((x) => x.startsAt === c.startsAt)) c.seatsLeft -= people;
+    out.push({ offer, slots });
+  }
+  return out;
+}
+
+/** ¿Este producto se compra eligiendo la primera sesión? (las vías de compra sin selector lo rechazan) */
+export async function requiresStartChoice(productId: number, variantId: number | null, now = Date.now()): Promise<boolean> {
+  if (!(await hasSql())) return false;
+  try {
+    if (!(await offerFor(productId, variantId))) return false;
+  } catch (e) {
+    if (missing(e)) return false;
+    throw e;
+  }
+  return (await productCalendar(productId, now)).managed;
+}
+
 /**
  * Oferta del producto/variante para ENSEÑAR (activa o no: la ficha «por solicitud» también muestra sus fechas); la concesión sigue
  * exigiendo oferta activa. Mismo filtro de publicación que la ficha pública (`public.getExperienceBySlug`: `isPublished`): un
@@ -310,25 +435,45 @@ export async function listOffersPublic(): Promise<Array<{ productId: number; var
   return offers.map((o) => ({ productId: o.productId, variantId: o.variantId, weekday: o.weekday, startTime: o.startTime, durationMinutes: o.durationMinutes, sessionsCount: o.sessionsCount, timezone: o.timezone, active: o.active }));
 }
 
-/**
- * Fechas que recibiría quien comprase ahora (oferta del producto/variante, activa o no): lo que enseñan la ficha, el carrito y
- * el checkout. Con el margen del checkout: válidas al menos hasta que caduque la sesión de pago.
- */
-export async function previewSessions(productId: number, variantId: number | null, now = Date.now()): Promise<{ offerId: number; timezone: string; durationMinutes: number; sessionsCount: number; slots: SessionSlot[]; validUntil: number } | null> {
-  const offer = await guarded(() => offerForDisplay(productId, variantId)).catch((e) => (e instanceof RecurringNotInstalled ? null : Promise.reject(e)));
-  if (!offer) return null;
-  const plan = planForCheckout(now, schedOf(offer), await calendarFor(productId, now));
-  return { offerId: offer.id, timezone: offer.timezone, durationMinutes: offer.durationMinutes, sessionsCount: offer.sessionsCount, slots: plan.slots, validUntil: plan.validUntil };
+export interface SessionsPreview {
+  offerId: number;
+  timezone: string;
+  durationMinutes: number;
+  sessionsCount: number;
+  slots: SessionSlot[];
+  validUntil: number;
+  /** Se elige la primera sesión: `slots` son las de `start` (vacío si no hay elección o ya no vale) */
+  chooseStart: boolean;
+  /** Inicios elegibles ahora para ese número de participantes */
+  starts: number[];
+  /** Sesiones publicadas futuras (sin cifras de ocupación) */
+  upcoming: Array<{ startsAt: number; endsAt: number | null; open: boolean; full: boolean }>;
 }
 
-/** Entrada del registro de cambios de una línea con las fechas fijadas al abrir el pago. */
-export interface RecurringPlanLogEntry {
-  ts: number;
-  actor: "sistema";
-  action: "recurring_plan";
-  offerId: number;
-  validUntil: number;
-  slots: SessionSlot[];
+/**
+ * Fechas que recibiría quien comprase ahora (oferta del producto/variante, activa o no): lo que enseñan la ficha, el carrito y
+ * el checkout. Con calendario publicado, las de la primera sesión elegida; sin él, la regla semanal con el margen del checkout.
+ */
+export async function previewSessions(productId: number, variantId: number | null, now = Date.now(), opts: { start?: number | null; people?: number } = {}): Promise<SessionsPreview | null> {
+  const offer = await guarded(() => offerForDisplay(productId, variantId)).catch((e) => (e instanceof RecurringNotInstalled ? null : Promise.reject(e)));
+  if (!offer) return null;
+  const base = { offerId: offer.id, timezone: offer.timezone, durationMinutes: offer.durationMinutes, sessionsCount: offer.sessionsCount };
+  const cal = await productCalendar(productId, now);
+  if (!cal.managed) {
+    const plan = planForCheckout(now, schedOf(offer), []);
+    return { ...base, slots: plan.slots, validUntil: plan.validUntil, chooseStart: false, starts: [], upcoming: [] };
+  }
+  const people = Math.max(1, opts.people ?? 1);
+  const options = startOptions(now, schedOf(offer), cal.sessions, people, CHECKOUT_PLAN_TTL_MS);
+  const picked = options.find((o) => o.startsAt === opts.start) ?? null;
+  return {
+    ...base,
+    slots: picked?.slots ?? [],
+    validUntil: picked ? picked.startsAt - offer.leadMinutes * 60_000 : 0,
+    chooseStart: true,
+    starts: options.map((o) => o.startsAt),
+    upcoming: cal.sessions.map((c) => ({ startsAt: c.startsAt, endsAt: c.endsAt ?? null, open: c.open, full: c.seatsLeft != null && c.seatsLeft < people })),
+  };
 }
 
 export class RecurringPlanChanged extends Error {
@@ -337,54 +482,54 @@ export class RecurringPlanChanged extends Error {
   }
 }
 
-/** Última entrada «recurring_plan» del registro de una línea (la más reciente manda: cada apertura del pago la renueva). */
-export function planFromLog(raw: unknown): RecurringPlanLogEntry | null {
-  let log: unknown = raw;
-  if (typeof log === "string") {
-    try {
-      log = JSON.parse(log);
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(log)) return null;
-  for (let i = log.length - 1; i >= 0; i--) {
-    const e = log[i] as Partial<RecurringPlanLogEntry> | null;
-    if (e && e.action === "recurring_plan" && Array.isArray(e.slots) && e.slots.length && Number.isFinite(Number(e.validUntil))) return e as RecurringPlanLogEntry;
-  }
-  return null;
-}
-
 /**
- * Al abrir el pago de un pedido de tienda: fija en cada línea con oferta activa las fechas que verá quien paga (mismo cálculo
- * que la vista pública) y, si el cliente envía las que vio (`seen`: inicio de la primera sesión por producto/variante) y ya no
- * coinciden, rechaza con `RecurringPlanChanged` para que el checkout enseñe la nueva selección y pida confirmarla. Sin oferta
- * o sin tablas no hace nada. Las entradas van en `reservations.changes_log` (sin migración).
+ * Al abrir el pago de un pedido de tienda: fija en cada línea con oferta activa las fechas que verá quien paga. Con calendario
+ * publicado son las de la primera sesión elegida (`chosen`, revalidadas aquí sin contar el propio pedido); sin él, las calculadas,
+ * y si el cliente envía las que vio (`seen`) y ya no coinciden, rechaza con `RecurringPlanChanged`. Sin oferta o sin tablas no
+ * hace nada. Las entradas van en `reservations.changes_log` (sin migración).
  */
-export async function snapshotRecurringPlans(merchantOrder: string, seen: Array<{ productId: number; variantId?: number | null; firstStartsAt: number }> = [], now = Date.now()): Promise<number> {
+export async function snapshotRecurringPlans(merchantOrder: string, seen: Array<{ productId: number; variantId?: number | null; firstStartsAt: number }> = [], now = Date.now(), chosen: ChosenLine[] = []): Promise<number> {
   let rows: Row[];
   try {
-    rows = (await exec(sql`SELECT id, product_id, variant_id, changes_log FROM reservations WHERE merchant_order = ${merchantOrder}`)).rows;
+    rows = (await exec(sql`SELECT id, product_id, variant_id, people, changes_log FROM reservations WHERE merchant_order = ${merchantOrder} ORDER BY id`)).rows;
   } catch (e) {
     if (missing(e)) return 0;
     throw e;
   }
+  // Cada línea guardada se empareja con la del carrito: mismo producto, opción y personas (y, si repite pago, la fecha anterior)
+  const free = chosen.filter((c) => !!c.start);
+  const startFor = (l: Row): number | null => {
+    const same = (c: ChosenLine) => c.productId === Number(l.product_id) && (c.variantId ?? null) === n(l.variant_id) && c.people === Math.max(1, Number(l.people) || 1);
+    const before = planFromLog(l.changes_log)?.slots[0]?.startsAt;
+    let i = free.findIndex((c) => same(c) && c.start === before);
+    if (i < 0) i = free.findIndex(same);
+    if (i < 0) i = free.findIndex((c) => c.productId === Number(l.product_id));
+    return i < 0 ? null : (free.splice(i, 1)[0].start ?? null);
+  };
+  const lines = rows.map((l) => ({ productId: Number(l.product_id), variantId: n(l.variant_id), people: Math.max(1, Number(l.people) || 1), start: startFor(l) }));
+  const planned = await planChosenLines(lines, now, merchantOrder);
   let fixed = 0;
-  for (const l of rows) {
-    const productId = Number(l.product_id);
-    const variantId = n(l.variant_id);
-    let offer: Offer | null;
-    try {
-      offer = await offerFor(productId, variantId);
-    } catch (e) {
-      if (missing(e)) return fixed;
-      throw e;
+  for (let i = 0; i < rows.length; i++) {
+    const l = rows[i];
+    const { productId, variantId } = lines[i];
+    let entry: RecurringPlanLogEntry;
+    const p = planned[i];
+    if (p) {
+      entry = { ts: now, actor: "sistema", action: "recurring_plan", offerId: p.offer.id, validUntil: p.slots[0].startsAt - p.offer.leadMinutes * 60_000, slots: p.slots, chosen: true, timezone: p.offer.timezone };
+    } else {
+      let offer: Offer | null;
+      try {
+        offer = await offerFor(productId, variantId);
+      } catch (e) {
+        if (missing(e)) return fixed;
+        throw e;
+      }
+      if (!offer) continue;
+      const plan = planForCheckout(now, schedOf(offer), await calendarFor(productId, now));
+      const s = seen.find((x) => x.productId === productId && (x.variantId ?? null) === (variantId ?? null));
+      if (s && Number(s.firstStartsAt) !== plan.slots[0].startsAt) throw new RecurringPlanChanged(productId);
+      entry = { ts: now, actor: "sistema", action: "recurring_plan", offerId: offer.id, validUntil: plan.validUntil, slots: plan.slots, timezone: offer.timezone };
     }
-    if (!offer) continue;
-    const plan = planForCheckout(now, schedOf(offer), await calendarFor(productId, now));
-    const s = seen.find((x) => x.productId === productId && (x.variantId ?? null) === (variantId ?? null));
-    if (s && Number(s.firstStartsAt) !== plan.slots[0].startsAt) throw new RecurringPlanChanged(productId);
-    const entry: RecurringPlanLogEntry = { ts: now, actor: "sistema", action: "recurring_plan", offerId: offer.id, validUntil: plan.validUntil, slots: plan.slots };
     let log: unknown[] = [];
     try {
       const raw = l.changes_log;
@@ -429,7 +574,13 @@ export async function grantRecurringFromOrder(merchantOrder: string, now = Date.
       // Las fechas fijadas al abrir el pago mandan (son las que vio quien pagó) mientras su primera sesión no haya empezado;
       // sin ellas (pedido antiguo) o ya empezada, se calculan ahora
       const fixedPlan = planFromLog(l.changes_log);
-      const slots = fixedPlan && fixedPlan.slots[0].startsAt > now ? fixedPlan.slots : planSessions(now, schedOf(offer), await calendarFor(offer.productId, now));
+      // Elegidas por quien compra: son las contratadas, sin recalcular
+      let slots = fixedPlan && (fixedPlan.chosen || fixedPlan.slots[0].startsAt > now) ? fixedPlan.slots : null;
+      if (!slots) {
+        const cal = await productCalendar(offer.productId, now);
+        const first = cal.managed ? startOptions(now, schedOf(offer), cal.sessions, Math.max(1, Number(l.people) || 1))[0] : undefined;
+        slots = first?.slots ?? planSessions(now, schedOf(offer), await calendarFor(offer.productId, now));
+      }
       const ins = await exec(sql`INSERT IGNORE INTO recurring_session_entitlements (offer_id, reservation_id, merchant_order, customer_name, customer_email, locale, seats, timezone, duration_minutes, sessions_json, first_session_at, last_session_at, granted_at, updated_at)
         VALUES (${offer.id}, ${Number(l.id)}, ${merchantOrder}, ${String(l.customer_name ?? "").slice(0, 200)}, ${email.slice(0, 254)}, ${locale.slice(0, 8)}, ${Math.max(1, Number(l.people) || 1)}, ${offer.timezone}, ${offer.durationMinutes},
           ${JSON.stringify(slots)}, ${slots[0].startsAt}, ${slots[slots.length - 1].startsAt}, ${now}, ${now})`);

@@ -2662,6 +2662,8 @@ export const appRouter = router({
         if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Producto no encontrado" });
         // E-6: «bajo petición» y «próximamente» no se compran online, llegue la petición como llegue
         if (offerModeOf(product) !== "fixed") throw new TRPCError({ code: "BAD_REQUEST", message: notForSaleMessage(product.title, offerModeOf(product)) });
+        // Bono en el que se elige la primera sesión: esta vía no tiene selector
+        await (await import("./recurringCheckout")).assertNoStartChoiceNeeded(input.productId, input.variantId ?? null);
         // Inactivo o sin publicar: tampoco se vende por esta vía (igual que en el carrito)
         if (product.isActive === false || product.isPublished === false) throw new TRPCError({ code: "BAD_REQUEST", message: `«${product.title}» ya no está disponible.` });
         if (!product.basePrice) throw new TRPCError({ code: "BAD_REQUEST", message: "Este producto no tiene precio fijo" });
@@ -2849,6 +2851,8 @@ export const appRouter = router({
           supplementIds: z.array(z.number().int().positive()).max(5).optional(),
           /** Convocatoria elegida (obligatoria si el producto tiene fechas abiertas; la valida el servidor) */
           editionId: z.number().int().positive().optional(),
+          /** Bono de sesiones con calendario: inicio (ms) de la primera sesión elegida; las demás son las semanas siguientes */
+          recurringStart: z.number().int().positive().optional(),
           extras: noClientPricedExtras,
           // Lego Packs configurables: líneas opcionales realmente elegidas por el cliente
           legoPackLineIds: z.array(z.number().int().positive()).optional(),
@@ -3088,6 +3092,8 @@ export const appRouter = router({
               throw new TRPCError({ code: "BAD_REQUEST", message: "El código de descuento se está usando en otro pago en curso. Inténtalo de nuevo en unos minutos. No se ha realizado ningún cobro." });
             }
           }
+          // Bonos con calendario: la primera sesión elegida y las semanas siguientes tienen que estar disponibles ANTES de crear nada
+          await (await import("./recurringCheckout")).assertChosenSessions(input.items, input.locale);
           // 1c. Inventario (Business): sin existencias con la política «bloquear», no se inicia el pago
           const cartStock = await import("./inventoryDb");
           await cartStock.assertStockAvailable(itemsWithPrices.filter((it) => !it.stockExcluded).map((it, i) => ({ key: String(i + 1), productId: it.productId, variantId: it.stockVariantId ?? null, quantity: cartStock.orderLineQuantity({ pricing_type: it.pricingType, units_booked: it.unitsBooked, people: it.people }), name: it.productName })), null);
@@ -3171,13 +3177,7 @@ export const appRouter = router({
         // Bonos de sesiones recurrentes: se fijan ahora las fechas que verá quien paga (válidas más allá de la caducidad de la
         // sesión de pago); si las que vio el cliente ya no coinciden, el checkout debe enseñar la nueva selección y confirmarla
         {
-          const rec = await import("./recurringSessionsDb");
-          try {
-            await rec.snapshotRecurringPlans(merchantOrder, input.recurringSeen ?? []);
-          } catch (e) {
-            if (e instanceof rec.RecurringPlanChanged) throw new TRPCError({ code: "BAD_REQUEST", message: (await import("../shared/siteUiText")).siteUiText(input.locale).coRecurringChanged });
-            if (!(e instanceof rec.RecurringNotInstalled)) throw e;
-          }
+          await (await import("./recurringCheckout")).fixSessionsOfOrder({ merchantOrder, items: input.items, seen: input.recurringSeen ?? [], locale: input.locale, isNewOrder: !existingOrder });
         }
         if (input.provider === "stripe") {
           const s = await stripeCheckoutForShopOrder({ merchantOrder, amountCents: finalAmountCents, description: description.slice(0, 125), email: input.customerEmail });

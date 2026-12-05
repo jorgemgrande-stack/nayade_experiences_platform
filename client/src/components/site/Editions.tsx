@@ -71,30 +71,38 @@ function RecurringGroupCard({ e, offer, t, locale, detailHref, preview, classNam
 }
 
 /**
- * Calendario consultable de las sesiones publicadas de un producto con bono: lista de fechas sin botones (no se
- * seleccionan ni se compran sueltas; las del bono se asignan al comprar).
+ * «Próximas sesiones» de un producto con bono: todas las publicadas, por meses, solo para consulta (no se compran sueltas;
+ * el bono se elige en el bloque de compra).
  */
 function RecurringCalendar({ items, offer, t, locale }: { items: PublicEditionItem[]; offer: PublicRecurringOffer; t: SiteUiText; locale: string }) {
-  const [all, setAll] = useState(false);
-  const open = items.filter((e) => e.state === "open").sort((a, b) => a.startsAt - b.startsAt);
-  const shown = all ? open : open.slice(0, 8);
   const intl = locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "es-ES";
+  const months = new Map<string, PublicEditionItem[]>();
+  for (const e of items.filter((x) => x.state !== "closed").sort((a, b) => a.startsAt - b.startsAt)) {
+    const key = new Intl.DateTimeFormat(intl, { timeZone: e.timezone, month: "long", year: "numeric" }).format(new Date(e.startsAt));
+    months.set(key, [...(months.get(key) ?? []), e]);
+  }
+  const time = (ms: number, timeZone: string) => new Intl.DateTimeFormat(intl, { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
   return (
     <div className="rounded-2xl border border-border/50 bg-card p-6 text-card-foreground shadow-sm" data-testid="calendario-bono">
       <p className="text-sm text-muted-foreground">{fillUiText(t.recurringCalendarHelp, { n: String(offer.sessionsCount) })}</p>
-      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-        {shown.map((e) => (
-          <li key={e.id} className="flex items-start gap-2 text-sm">
-            <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="first-letter:uppercase">{formatEditionDates(e.startsAt, null, e.timezone, true, intl)}{e.endsAt ? `–${new Intl.DateTimeFormat(intl, { timeZone: e.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(e.endsAt))}` : ""}</span>
-          </li>
+      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from(months.entries()).map(([month, list]) => (
+          <div key={month}>
+            <h3 className="text-sm font-semibold first-letter:uppercase">{month}</h3>
+            <ul className="mt-2 space-y-1">
+              {list.map((e) => (
+                <li key={e.id} className="flex items-start gap-2 text-sm" data-testid="sesion-publicada">
+                  <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="first-letter:uppercase">
+                    {new Intl.DateTimeFormat(intl, { timeZone: e.timezone, weekday: "short", day: "numeric", month: "short" }).format(new Date(e.startsAt))}, {time(e.startsAt, e.timezone)}{e.endsAt ? `–${time(e.endsAt, e.timezone)}` : ""}
+                    {e.state !== "open" && <span className="ml-1 text-muted-foreground">· {t.recurringSessionFull}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
-      {!all && open.length > shown.length && (
-        <button type="button" className="mt-4 text-sm text-primary underline-offset-4 hover:underline" onClick={() => setAll(true)}>
-          {fillUiText(t.recurringMoreDates, { n: String(open.length - shown.length) })}
-        </button>
-      )}
+      </div>
     </div>
   );
 }

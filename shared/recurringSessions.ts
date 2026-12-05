@@ -163,6 +163,92 @@ export function planForCheckout(nowMs: number, sched: RecurringSchedule, calenda
   return { slots, validUntil: slots[0].startsAt - lead };
 }
 
+// ─── El cliente elige su primera sesión (calendario publicado) ──────────────────────────────────
+
+/** Sesión del calendario publicado: abierta o no, y plazas libres (`null` = sin límite). */
+export interface CalendarSession extends CalendarDate {
+  open: boolean;
+  seatsLeft: number | null;
+}
+
+export interface StartOption {
+  startsAt: number;
+  slots: SessionSlot[];
+}
+
+/**
+ * Las `sessionsCount` sesiones SEGUIDAS (una por semana, misma hora local) que empiezan en `startMs`. Todas tienen que estar en el
+ * calendario, abiertas y con plaza para `people`; si falta, está cerrada, cancelada o completa alguna, no hay bono: `null`.
+ * Nunca se salta a una semana posterior.
+ */
+export function weeklyBlock(startMs: number, sched: RecurringSchedule, calendar: readonly CalendarSession[], people = 1): SessionSlot[] | null {
+  if (validateSchedule(sched).length || !Number.isFinite(startMs)) return null;
+  const local = utcMsToLocal(startMs, sched.timezone);
+  let date = local.slice(0, 10);
+  if (local.slice(11, 16) !== sched.startTime || isoWeekdayOf(date) !== sched.weekday) return null;
+  const byStart = new Map<number, CalendarSession>();
+  // Dos convocatorias a la misma hora (p. ej. una cancelada y otra abierta): vale la abierta
+  for (const c of calendar) if (!byStart.get(Number(c.startsAt))?.open) byStart.set(Number(c.startsAt), c);
+  const out: SessionSlot[] = [];
+  for (let i = 0; i < sched.sessionsCount; i++) {
+    const startsAt = localToUtcMs(`${date}T${sched.startTime}`, sched.timezone) as number;
+    const c = byStart.get(startsAt);
+    if (!c || !c.open || (c.seatsLeft != null && c.seatsLeft < people)) return null;
+    const endsAt = c.endsAt != null && Number(c.endsAt) > startsAt ? Number(c.endsAt) : startsAt + sched.durationMinutes * 60_000;
+    out.push({ n: i + 1, startsOn: date, startTime: sched.startTime, startsAt, endsAt });
+    date = addDays(date, 7);
+  }
+  return out;
+}
+
+/** Inicios que se pueden elegir ahora para `people` participantes: futuros, con la antelación de la oferta y bloque completo. */
+export function startOptions(nowMs: number, sched: RecurringSchedule, calendar: readonly CalendarSession[], people = 1, ttlMs = 0): StartOption[] {
+  const min = nowMs + sched.leadMinutes * 60_000 + ttlMs;
+  const seen = new Set<number>();
+  const out: StartOption[] = [];
+  for (const c of [...calendar].sort((a, b) => a.startsAt - b.startsAt)) {
+    const startsAt = Number(c.startsAt);
+    if (startsAt < min || seen.has(startsAt)) continue;
+    seen.add(startsAt);
+    const slots = weeklyBlock(startsAt, sched, calendar, people);
+    if (slots) out.push({ startsAt, slots });
+  }
+  return out;
+}
+
+// ─── Fechas fijadas en una línea de pedido ──────────────────────────────────────────────────────
+
+/** Entrada del registro de cambios de una línea con las fechas fijadas al abrir el pago. */
+export interface RecurringPlanLogEntry {
+  ts: number;
+  actor: "sistema";
+  action: "recurring_plan";
+  offerId: number;
+  validUntil: number;
+  slots: SessionSlot[];
+  /** Quien compra eligió su primera sesión: estas fechas son las contratadas y no se recalculan */
+  chosen?: boolean;
+  timezone?: string;
+}
+
+/** Última entrada «recurring_plan» del registro de una línea (la más reciente manda: cada apertura del pago la renueva). */
+export function planFromLog(raw: unknown): RecurringPlanLogEntry | null {
+  let log: unknown = raw;
+  if (typeof log === "string") {
+    try {
+      log = JSON.parse(log);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(log)) return null;
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i] as Partial<RecurringPlanLogEntry> | null;
+    if (e && e.action === "recurring_plan" && Array.isArray(e.slots) && e.slots.length && Number.isFinite(Number(e.validUntil))) return e as RecurringPlanLogEntry;
+  }
+  return null;
+}
+
 // ─── Aviso de compra (de/es/en/fr) ───────────────────────────────────────────────────────────────
 
 export type RecurringLang = "de" | "es" | "en" | "fr";
@@ -284,4 +370,12 @@ export function isSafeZoomUrl(u: unknown): u is string {
   } catch {
     return false;
   }
+}
+
+/** Las fechas elegidas de una línea de pedido, una por elemento y en el idioma pedido (correo, bono y pedido). Sin elección: []. */
+export function chosenSessionLines(changesLog: unknown, lang: unknown): string[] {
+  const p = planFromLog(changesLog);
+  if (!p?.chosen || !p.timezone) return [];
+  const l = recurringLang(lang);
+  return p.slots.map((s) => formatSlot(s, p.timezone as string, l));
 }

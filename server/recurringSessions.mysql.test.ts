@@ -192,50 +192,67 @@ describe.skipIf(!URL_)("sesiones recurrentes (MySQL real, correo simulado)", () 
     expect((await db.listEntitlements()).find((x) => x.reservationId === 10)).toBeUndefined();
   });
 
-  it("con calendario publicado (convocatorias abiertas): el derecho y el aviso llevan las fechas del calendario, saltando la pausa", async () => {
-    await admin.query("CREATE TABLE product_editions (id INT AUTO_INCREMENT PRIMARY KEY, experience_id INT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'draft', starts_at BIGINT NOT NULL, ends_at BIGINT NULL)");
-    // Lunes 07:30 Europe/Madrid: 30/11, 07/12, 14/12, 21/12 y (pausa 23/12–07/01) 11/01, 18/01; una cerrada y una en borrador que no cuentan
+  it("con calendario publicado se elige la primera sesión: cuatro semanas seguidas, plazas compartidas, y lo elegido es lo concedido", async () => {
+    await admin.query("CREATE TABLE product_editions (id INT AUTO_INCREMENT PRIMARY KEY, experience_id INT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'draft', starts_at BIGINT NOT NULL, ends_at BIGINT NULL, capacity INT NULL, reserved INT NOT NULL DEFAULT 0)");
+    // Lunes 07:30 Europe/Madrid seguidos del 30/11 al 25/01; el 18/01 con 3 plazas
     const monday = (d: string) => Date.parse(`${d}T06:30:00Z`); // CET = UTC+1
-    for (const [d, st] of [["2026-11-30", "open"], ["2026-12-07", "open"], ["2026-12-14", "open"], ["2026-12-21", "open"], ["2026-12-28", "draft"], ["2027-01-04", "closed"], ["2027-01-11", "open"], ["2027-01-18", "open"]]) {
-      await admin.query("INSERT INTO product_editions (experience_id, status, starts_at, ends_at) VALUES (24, ?, ?, ?)", [st, monday(d), monday(d) + 30 * 60_000]);
-    }
+    const days = ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"];
+    for (const d of days) await admin.query("INSERT INTO product_editions (experience_id, status, starts_at, ends_at, capacity) VALUES (24, 'open', ?, ?, ?)", [monday(d), monday(d) + 30 * 60_000, d === "2027-01-18" ? 3 : null]);
+    const at = utc("2026-12-01T10:00:00Z");
+    // Sin elegir: se enseñan los inicios posibles y las próximas sesiones, ninguna fecha asignada
+    const none = (await db.previewSessions(24, 12, at))!;
+    expect(none).toMatchObject({ chooseStart: true, slots: [] });
+    expect(none.starts[0]).toBe(monday("2026-12-07"));
+    expect(none.starts.at(-1)).toBe(monday("2027-01-04"));
+    expect(none.upcoming).toHaveLength(8);
+    const picked = (await db.previewSessions(24, 12, at, { start: monday("2026-12-14"), people: 2 }))!;
+    expect(picked.slots.map((x) => x.startsOn)).toEqual(["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]);
+
+    // El pedido sin inicio, o con un inicio imposible, no pasa
+    const car = (people: number, start: number | null) => [{ productId: 24, variantId: 12, people, start }];
+    await expect(db.planChosenLines(car(1, null), at)).rejects.toBeInstanceOf(db.RecurringStartRequired);
+    await expect(db.planChosenLines(car(1, monday("2027-01-11")), at)).rejects.toBeInstanceOf(db.RecurringStartUnavailable);
+    await expect(db.planChosenLines(car(3, monday("2027-01-04")), at)).resolves.toBeTruthy();
+    await expect(db.planChosenLines(car(4, monday("2027-01-04")), at)).rejects.toBeInstanceOf(db.RecurringStartUnavailable); // el 18/01 solo tiene 3
+    // Dos líneas del mismo carrito comparten el cupo de las sesiones que coinciden
+    await expect(db.planChosenLines([...car(2, monday("2026-12-28")), ...car(2, monday("2027-01-04"))], at)).rejects.toBeInstanceOf(db.RecurringStartUnavailable);
+    expect(await db.requiresStartChoice(24, 12, at)).toBe(true);
+
+    // Pago abierto: retiene sus plazas en la sesión compartida (18/01: 3 plazas)
+    await line({ id: 20, order: "ORD-A", status: "pending_payment", people: 2, email: "a@sintetico.invalid" });
+    expect(await db.snapshotRecurringPlans("ORD-A", [], at, car(2, monday("2026-12-28")))).toBe(1);
+    // Otro comprador con un inicio distinto que comparte el 18/01: solo queda 1 plaza
+    await expect(db.planChosenLines(car(2, monday("2027-01-04")), at)).rejects.toBeInstanceOf(db.RecurringStartUnavailable);
+    await expect(db.planChosenLines(car(1, monday("2027-01-04")), at)).resolves.toBeTruthy();
+    expect((await db.previewSessions(24, 12, at, { people: 2 }))!.starts).toContain(monday("2026-12-28") - 7 * 86_400_000);
+    await line({ id: 21, order: "ORD-B", status: "pending_payment", people: 1, email: "b@sintetico.invalid" });
+    await db.snapshotRecurringPlans("ORD-B", [], at, car(1, monday("2026-12-28")));
+    // Repetir el pago del mismo pedido no se estorba a sí mismo
+    await expect(db.snapshotRecurringPlans("ORD-B", [], at, car(1, monday("2026-12-28")))).resolves.toBe(1);
+    expect((await db.previewSessions(24, 12, at, { start: monday("2026-12-28") }))!.slots).toEqual([]); // completa
+    expect((await db.previewSessions(24, 12, at))!.starts).not.toContain(monday("2026-12-28"));
+    // Pasado el plazo de pago, esas plazas vuelven a estar libres
+    expect((await db.previewSessions(24, 12, at + 32 * 60_000))!.starts).toContain(monday("2026-12-28"));
+
+    // Pagado: el derecho, el aviso y las plazas son exactamente las elegidas, aunque el pago llegue tarde
     sent.length = 0;
-    await line({ id: 20, order: "ORD-CAL", email: "cal@sintetico.invalid" });
-    const r = await db.grantRecurringFromOrder("ORD-CAL", utc("2026-12-16T10:00:00Z")); // compra el 16/12: 21/12 y después de la pausa
-    expect(r).toMatchObject({ status: "granted", created: 1, notified: 1 });
+    await admin.query("UPDATE reservations SET status = 'paid' WHERE merchant_order = 'ORD-A'");
+    expect(await db.grantRecurringFromOrder("ORD-A", monday("2026-12-28") + 60_000)).toMatchObject({ status: "granted", created: 1, notified: 1 });
     const e = (await db.listEntitlements()).find((x) => x.reservationId === 20)!;
-    expect(e.sessions.map((x) => x.startsOn)).toEqual(["2026-12-21", "2027-01-11", "2027-01-18", "2027-01-25"]); // la 4ª: regla semanal tras la última publicada
-    expect(sent[0].html).toContain("21 de diciembre de 2026");
-    expect(sent[0].html).toContain("11 de enero de 2027");
-    expect(sent[0].html).not.toContain("28 de diciembre");
-    // Vista previa pública: mismo cálculo que la concesión
-    const prev = await db.previewSessions(24, 12, utc("2026-12-16T10:00:00Z"));
-    expect(prev?.slots.map((x) => x.startsOn)).toEqual(e.sessions.map((x) => x.startsOn));
-    // Margen del checkout (caso de Dirección): se abre el pago 70 min antes de la sesión del 21/12 y se paga pasado el límite de
-    // 60 min → las fechas fijadas al abrir son las concedidas (idénticas a las vistas); el cálculo «en vivo» ya no se usa
-    const lunes2112 = monday("2026-12-21");
-    await line({ id: 21, order: "ORD-MARGEN", email: "margen@sintetico.invalid" });
-    const fijadas = await db.snapshotRecurringPlans("ORD-MARGEN", [], lunes2112 - 70 * 60_000);
-    expect(fijadas).toBe(1);
-    const prevAlAbrir = await db.previewSessions(24, 12, lunes2112 - 70 * 60_000);
-    const r2 = await db.grantRecurringFromOrder("ORD-MARGEN", lunes2112 - 50 * 60_000); // paga 50 min antes (pasado el límite)
-    expect(r2).toMatchObject({ status: "granted", created: 1 });
-    const e2 = (await db.listEntitlements()).find((x) => x.reservationId === 21)!;
-    expect(e2.sessions.map((x) => x.startsOn)).toEqual(prevAlAbrir!.slots.map((x) => x.startsOn));
-    expect(e2.sessions.map((x) => x.startsOn)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
-    // Si el cliente envía la primera fecha que vio y ya no coincide (la selección caducó), el pago se rechaza y hay que confirmar la nueva
-    await line({ id: 22, order: "ORD-VISTO", email: "visto@sintetico.invalid" });
-    await expect(db.snapshotRecurringPlans("ORD-VISTO", [{ productId: 24, variantId: 12, firstStartsAt: monday("2026-12-07") }], utc("2026-12-16T10:00:00Z"))).rejects.toBeInstanceOf(db.RecurringPlanChanged);
-    expect(await db.snapshotRecurringPlans("ORD-VISTO", [{ productId: 24, variantId: 12, firstStartsAt: monday("2026-12-21") }], utc("2026-12-16T10:00:00Z"))).toBe(1);
-    // Una selección fijada cuya primera sesión ya empezó no se concede tal cual: se recalcula al pagar
-    await line({ id: 23, order: "ORD-TARDE", email: "tarde@sintetico.invalid" });
-    await db.snapshotRecurringPlans("ORD-TARDE", [], utc("2026-12-16T10:00:00Z")); // fijado: 21/12, 11/01, 18/01, 25/01
-    await db.grantRecurringFromOrder("ORD-TARDE", monday("2026-12-21") + 60 * 60_000); // el pago llega cuando la del 21/12 ya empezó
-    const e3 = (await db.listEntitlements()).find((x) => x.reservationId === 23)!;
-    expect(e3.sessions.map((x) => x.startsOn)[0]).toBe("2027-01-11");
+    expect(e.sessions.map((x) => x.startsOn)).toEqual(["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"]);
+    expect(sent[0].html).toContain("28 de diciembre de 2026");
+    expect(sent[0].html).toContain("18 de enero de 2027");
+    expect((await db.productCalendar(24, at + 32 * 60_000)).sessions.find((x) => x.startsAt === monday("2027-01-18"))!.seatsLeft).toBe(1);
+
+    // Una sesión cancelada deshabilita los inicios que la incluyen, sin saltar a una quinta semana
+    await admin.query("UPDATE product_editions SET status = 'cancelled' WHERE starts_at = ?", [monday("2026-12-21")]);
+    const after = (await db.previewSessions(24, 12, at))!;
+    expect(after.starts).not.toContain(monday("2026-12-07"));
+    expect(after.starts).not.toContain(monday("2026-12-21"));
+    expect(after.upcoming.find((x) => x.startsAt === monday("2026-12-21"))!.open).toBe(false);
     await admin.query("DROP TABLE product_editions");
-    expect(await db.previewSessions(24, 12, NOW)).not.toBeNull(); // sin la tabla: regla semanal, no lanza
-  });
+    expect(await db.previewSessions(24, 12, NOW)).toMatchObject({ chooseStart: false }); // sin la tabla: regla semanal, no lanza
+  }, 60_000);
 
   it("lecturas públicas (sin sesión): un producto publicado «por solicitud» enseña sus fechas; uno sin publicar no devuelve nada", async () => {
     // (a) publicado (isPublished=1), con oferta inactiva o activa, modo de venta indiferente: fechas y oferta visibles
