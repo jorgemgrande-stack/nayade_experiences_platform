@@ -1,4 +1,4 @@
-/** Correo y traslados en la BD del CRM (migración 0056). */
+/** Correo y traslados en la BD del CRM (migraciones 0056 y 0058). */
 import type mysql from "mysql2/promise";
 import { DomainOrderError } from "./domainOrders";
 import type { MailRenewal, MailRenewalPatch, MailRenewalStore, NewMailRenewal } from "./mailRenewals";
@@ -33,6 +33,7 @@ const rowOf = (r: Row): DomainService => ({
   expiresAt: num(r.expires_at),
   autorenewOffAt: num(r.autorenew_off_at),
   requestedBy: String(r.requested_by),
+  acceptance: json(r.terms_json),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
   version: Number(r.version),
@@ -50,9 +51,9 @@ export class MysqlDomainServiceStore implements DomainServiceStore {
   async insert(s: NewDomainService) {
     try {
       const [r] = await this.pool.query<mysql.ResultSetHeader>(
-        `INSERT INTO domain_services (livemode, tenant_id, order_key, kind, domain, tld, status, simulated, held_domain, registrant_json, net_cents, renewal_net_cents, provider_cost_cents, nameservers_json, requested_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [this.lm, s.tenantId, s.orderKey, s.kind, s.domain, s.tld, s.simulated ? 1 : 0, s.domain, s.registrant ? JSON.stringify(s.registrant) : null, s.netCents, s.renewalNetCents, s.providerCostCents, JSON.stringify(s.nameservers), s.requestedBy, s.createdAt, s.createdAt],
+        `INSERT INTO domain_services (livemode, tenant_id, order_key, kind, domain, tld, status, simulated, held_domain, registrant_json, net_cents, renewal_net_cents, provider_cost_cents, nameservers_json, requested_by, terms_version, terms_accepted_at, terms_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [this.lm, s.tenantId, s.orderKey, s.kind, s.domain, s.tld, s.simulated ? 1 : 0, s.domain, s.registrant ? JSON.stringify(s.registrant) : null, s.netCents, s.renewalNetCents, s.providerCostCents, JSON.stringify(s.nameservers), s.requestedBy, s.acceptance?.version ?? null, s.acceptance?.acceptedAt ?? null, s.acceptance ? JSON.stringify(s.acceptance) : null, s.createdAt, s.createdAt],
       );
       return { service: (await this.get(r.insertId))!, created: true };
     } catch (e) {

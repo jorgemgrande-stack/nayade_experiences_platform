@@ -156,7 +156,9 @@ Importes que devuelve la API; se asume sin IVA, como en dominios (sin factura qu
 | Traslado .net | 12,14 € | 15,99 € |
 | Traslado .org | 11,10 € | 16,49 € |
 
-Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferencia ilimitada. No consta por API; confirmar con el primer alta.
+Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferencia ilimitada. No consta por API (05/12: la ayuda de la API no describe el plan y la cuenta no tiene alojamientos que consultar); confirmar con el primer alta. Hasta entonces no se anuncian: `MAIL_PLAN.mailboxesConfirmed` y `spaceConfirmed` en `shared/domainServices.ts`.
+
+**Aceptación de condiciones** (migración CRM `0058_domain_service_terms`): las compone el servidor (`server/commerce/domainTerms.ts`) y cada pedido de correo o traslado guarda versión, texto completo y fecha antes de iniciar el pago. Con una versión distinta de la vigente no se crea el pedido (`terms_changed`). Se recuperan en el propio pedido del panel y en la lista de operador (`acceptance`). Las condiciones generales se guardan por su enlace, no su texto.
 
 **Buzón gratuito con el dominio:** la web dice que el dominio incluye «una cuenta de correo», sin publicar capacidad ni si se gestiona por API. **No se ofrece en el panel** hasta confirmarlo con Dinahosting.
 

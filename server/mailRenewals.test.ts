@@ -15,7 +15,7 @@ const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof Do
 async function setup(over: Partial<ServicesProvider> = {}, o: { provider?: boolean; simulated?: boolean } = {}) {
   let now = Date.UTC(2027, 0, 1);
   const services = new MemoryDomainServiceStore();
-  const { service } = await services.insert({ tenantId: "t1", orderKey: "clave-correo", kind: "mail", domain: "miempresa.es", tld: "es", simulated: o.simulated ?? true, registrant: null, netCents: 4000, renewalNetCents: 4000, providerCostCents: 1500, nameservers: [], requestedBy: "user:1", createdAt: now });
+  const { service } = await services.insert({ tenantId: "t1", orderKey: "clave-correo", kind: "mail", domain: "miempresa.es", tld: "es", simulated: o.simulated ?? true, registrant: null, netCents: 4000, renewalNetCents: 4000, providerCostCents: 1500, nameservers: [], requestedBy: "user:1", acceptance: null, createdAt: now });
   await services.update(service.id, 1, { status: "active", expiresAt: EXPIRES }, now);
   const sent: string[] = [];
   const notices: number[] = [];

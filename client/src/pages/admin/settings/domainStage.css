@@ -103,3 +103,29 @@
 .dom-hero input::placeholder {
   color: rgba(255, 255, 255, 0.72) !important;
 }
+
+/* Banners de «Correo profesional» y «Traer mi dominio»: como las tarifas, con degradado de dos tonos */
+.dom-service {
+  --tone: 59, 130, 246;
+  --tone-b: 139, 92, 246;
+  color: #fff;
+  border-color: rgba(var(--tone-b), 0.75);
+  background:
+    radial-gradient(16rem 9rem at 100% 0%, rgba(var(--tone-b), 0.7), transparent 72%),
+    linear-gradient(135deg, rgba(var(--tone), 0.42), rgba(var(--tone-b), 0.24) 60%, rgba(var(--tone-b), 0.08)), #0b0f24;
+}
+.dom-service[data-service="transfer"] {
+  --tone: 20, 184, 180;
+  --tone-b: 37, 120, 240;
+}
+.dom-service-icon {
+  background: linear-gradient(135deg, rgba(var(--tone), 0.55), rgba(var(--tone-b), 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.dom-service-arrow {
+  background: #0b0f24;
+}
+.dom-service-cell {
+  background: rgba(8, 10, 24, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
