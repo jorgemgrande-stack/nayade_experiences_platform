@@ -169,8 +169,27 @@ export function voucherFileName(merchantOrder: string, locale: string): string {
   return `${siteUiText(locale).vchFileName}-${merchantOrder.replace(/[^A-Za-z0-9_-]/g, "")}.pdf`;
 }
 
-export async function buildVoucherPdf(rows: Row[], locale: string): Promise<{ name: string; content: Buffer }> {
-  const { htmlToPdf } = await import("./pdfGenerator");
-  const content = await htmlToPdf(await buildOrderDocumentHtml(rows, { kind: "voucher", locale }));
-  return { name: voucherFileName(rows[0].merchantOrder, locale), content };
+/** Cuánto espera un correo a su bono antes de salir sin él (lleva el enlace para descargarlo). */
+export const VOUCHER_TIMEOUT_MS = 20_000;
+
+type VoucherRenderer = (html: string) => Promise<Buffer>;
+let rendererForTests: VoucherRenderer | null = null;
+/** Pruebas: sustituye el navegador que genera el PDF (no debe arrancarse uno real para probar un pedido). */
+export function setVoucherRendererForTests(r: VoucherRenderer | null): void {
+  rendererForTests = r;
+}
+
+export async function buildVoucherPdf(rows: Row[], locale: string, timeoutMs = VOUCHER_TIMEOUT_MS): Promise<{ name: string; content: Buffer }> {
+  const html = await buildOrderDocumentHtml(rows, { kind: "voucher", locale });
+  const render = rendererForTests ?? (await import("./pdfGenerator")).htmlToPdf;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("El bono tarda demasiado en generarse")), timeoutMs);
+  });
+  try {
+    const content = await Promise.race([render(html), late]);
+    return { name: voucherFileName(rows[0].merchantOrder, locale), content };
+  } finally {
+    clearTimeout(timer);
+  }
 }
