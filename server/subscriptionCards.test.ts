@@ -23,6 +23,10 @@ describe("fichas de «Incluido en tu cuota»", () => {
     expect(includedCards({ ...d, included: ["Paquete Communications"] }).map((c) => c.name)).toContain("Paquete Communications");
   });
 
+  it("sin catálogo de planes, el plan de la empresa sigue siendo la ficha del plan", () => {
+    expect(includedCards({ planName: "Essential", included: [], plans: [], catalog: [], owned: [] })).toEqual([{ kind: "plan", name: "Essential", text: null, key: null }]);
+  });
+
   it("sin contrato: el plan de las licencias y lo contratado en el marketplace; un solo plan, el del contrato", () => {
     expect(includedCards({ planName: "Essential", included: [], plans, catalog, owned: [catalog[0]] }).map((c) => c.name)).toEqual(["Essential", "Elephant WhatsApp AI"]);
     expect(includedCards({ planName: "Essential", included: ["Business"], plans, catalog, owned: [] }).map((c) => c.name)).toEqual(["Business"]);

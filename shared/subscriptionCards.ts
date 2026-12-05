@@ -26,10 +26,11 @@ export function includedCards(d: { planName: string | null; included: string[]; 
     const id = norm(name);
     if (!id || out.has(id)) return;
     const p = plan(name);
-    if (p) {
+    // El plan de la empresa sigue siendo «el plan» aunque no se pueda leer el catálogo de planes
+    if (p || (d.planName && norm(d.planName) === id)) {
       // Un solo plan: si el contrato nombra otro distinto del de la licencia, manda el del contrato (llega primero)
       if (Array.from(out.values()).some((c) => c.kind === "plan")) return;
-      out.set(id, { kind: "plan", name, text: p.tagline ?? p.description, key: null });
+      out.set(id, { kind: "plan", name, text: p?.tagline ?? p?.description ?? null, key: null });
       return;
     }
     const item = d.catalog.find((i) => norm(i.name) === id);
