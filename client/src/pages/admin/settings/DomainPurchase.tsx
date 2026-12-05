@@ -266,7 +266,7 @@ function OrderRow({ order, supportEmail }: { order: DomainOrderView; supportEmai
         {OPEN.has(order.status) && <Button size="sm" variant="outline" disabled={busy} onClick={() => refresh.mutate({ id: order.id })}>{t("settingsDomains.buy.refresh")}</Button>}
         {order.status === "awaiting_payment" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel.mutate({ id: order.id })}>{t("settingsDomains.buy.cancel")}</Button>}
         {/* Un registro simulado no existe: la opción se ve, pero no conecta nada */}
-        {order.status === "registered" && !connect.isSuccess && <Button size="sm" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
+        {order.status === "registered" && !connect.isSuccess && <Button size="sm" className="h-auto min-w-0 max-w-full shrink whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]" disabled={busy || order.simulated} onClick={() => connect.mutate({ domain: `www.${order.domain}` })}>{t("settingsDomains.buy.connect", { domain: `www.${order.domain}` })}</Button>}
         {connect.isSuccess && <span className="text-sm text-success">{t("settingsDomains.buy.connected")}</span>}
       </div>
       {order.status === "registered" && order.simulated && <p className="text-sm text-muted-foreground">{t("settingsDomains.buy.connectSimulated")}</p>}

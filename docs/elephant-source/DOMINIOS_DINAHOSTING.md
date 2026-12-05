@@ -143,7 +143,7 @@ La persona de contacto que rellena el comprador se usa como administrativo, téc
 
 ## Correo profesional y traer mi dominio
 
-Ambos **apagados** por defecto y sin precio de venta decidido. Mismo cobro (cargo puntual), mismo permiso (`commerce:domain-register`) y misma pantalla («Configuración › Dominio propio»).
+Ambos **apagados** por defecto; desde el 05/12 están a la venta en production. Mismo cobro (cargo puntual), mismo permiso (`commerce:domain-register`) y misma pantalla («Configuración › Dominio propio»).
 
 ### Costes consultados en la cuenta reseller (04/12/2026, solo lectura)
 Importes que devuelve la API; se asume sin IVA, como en dominios (sin factura que lo confirme).
@@ -176,6 +176,10 @@ Plan «Hosting Correo» (web pública, 04/12): **10 cuentas, 50 GB**, transferen
 - **Correo:** precio y MX actuales → pago → alta (una vez) → autorrenovación apagada → propuesta de MX → confirmación → buzones. Solo se cambian registros MX, primero añadiendo y después borrando; fuera de la zona de Dinahosting se muestran para ponerlos a mano.
 - **Traslado:** requisitos, DNS actuales y precio → titular → pago → orden con los servidores DNS leídos en ese momento (si no se leen, no se envía) → código (se envía y no se guarda) → estados del registrador → activo: caducidad real, autorrenovación apagada y alta en `domain_orders`, que ya avisa y cobra la renovación.
 - Rechazo → devolución pendiente (manual). Respuesta dudosa o proceso interrumpido → revisión, solo consultas.
+
+- **Dominios ya nuestros:** un traslado de un dominio que figura en la cuenta (`Services_GetDomains`), comprado o no en Elephant, se rechaza antes del pago (`already_ours`). Si la lista no responde o no se entiende, no se ofrece el traslado.
+- **Condiciones:** se muestran junto a la casilla de aceptación (`Conditions` en `DomainServices.tsx`) y enlazan las generales publicadas. Si cambia el recorrido, la renovación o el trato de un fallo, hay que actualizarlas.
+- La capacidad del plan de correo no se anuncia hasta que Dinahosting la confirme.
 
 ### Renovación del correo
 Avisos a 30 y 15 días con la fecha límite, pago desde el panel hasta las 23:59 (Madrid) de 3 días antes y, confirmado el pago, `Billing_Renew_Hosting` enviado **una sola vez**. Rechazada → devolución pendiente; sin respuesta clara o proceso interrumpido → revisión, que resuelve el operador (`POST /cp/v1/mail-renewals/:id/renewed` o `/not-renewed`). Pasado el plazo, soporte y reapertura del operador. Funciona **aunque las ventas estén apagadas**. La nueva caducidad es la anterior más un año: la API no la devuelve, el operador la comprueba.

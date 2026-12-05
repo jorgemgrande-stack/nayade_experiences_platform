@@ -3,7 +3,7 @@
  * cada orden los decide el plano de control. Las dos tarjetas se ven siempre: sin la venta abierta, «Próximamente»
  * (sin precio ni botón); abierta, el precio final con IVA y el botón de contratación.
  */
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,12 +46,31 @@ export function Breakdown({ label, first, renewal }: { label: string; first: Dom
   );
 }
 
-function Confirm({ total, onPay, pending, error }: { total: number; onPay: () => void; pending: boolean; error: { message: string } | null }) {
+const LEGAL_URL = "https://www.bigelephant.es";
+
+/** Condiciones de este servicio, visibles junto a la casilla de aceptación. Complementan las generales publicadas. */
+export function Conditions({ kind, first, renewal }: { kind: Kind; first: DomainAmount; renewal: DomainAmount }) {
+  const { t } = useI18n();
+  const money = useMoney();
+  const values = { total: money(first.totalCents), net: money(first.netCents), vat: money(first.vatCents), renewal: money(renewal.totalCents) };
+  const lines = kind === "mail" ? ["price", "renewal", "mailActivation", "mailRenewalLate", "mailFailure"] : ["price", "renewal", "transferActivation", "transferRequirements", "transferRenewalLate", "transferFailure"];
+  const link = (path: string, label: string) => <a className="underline underline-offset-2" href={`${LEGAL_URL}/${path}`} target="_blank" rel="noreferrer">{label}</a>;
+  return (
+    <section data-conditions={kind} className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs [overflow-wrap:anywhere]">
+      <h4 className="text-sm font-medium">{t("settingsDomains.services.conditions.title")}</h4>
+      <ul className="list-disc space-y-1 pl-4">{lines.map((key) => <li key={key}>{t(`settingsDomains.services.conditions.${key}`, values)}</li>)}</ul>
+      <p>{t("settingsDomains.services.conditions.general")} {link("terminos-y-condiciones", t("settingsDomains.services.conditions.terms"))} · {link("cancelaciones-y-desistimiento", t("settingsDomains.services.conditions.withdrawal"))}</p>
+    </section>
+  );
+}
+
+function Confirm({ conditions, total, onPay, pending, error }: { conditions: ReactNode; total: number; onPay: () => void; pending: boolean; error: { message: string } | null }) {
   const { t } = useI18n();
   const money = useMoney();
   const [accepted, setAccepted] = useState(false);
   return (
     <div className="space-y-3">
+      {conditions}
       <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} /> {t("settingsDomains.services.accept", { total: money(total) })}
       </label>
@@ -105,7 +124,7 @@ function MailOffer({ state }: { state: DomainServicesState["mail"] }) {
           )}
           <p className="text-sm text-muted-foreground">{t("settingsDomains.mail.webUntouched")}</p>
           <Breakdown label={t("settingsDomains.services.first")} first={q.first} renewal={q.renewal} />
-          <Confirm total={q.first.totalCents} pending={buy.isPending} error={buy.error} onPay={() => buy.mutate({ orderKey: key.current, domain: q.domain, expectedTotalCents: q.first.totalCents, acceptTerms: true })} />
+          <Confirm conditions={<Conditions kind="mail" first={q.first} renewal={q.renewal} />} total={q.first.totalCents} pending={buy.isPending} error={buy.error} onPay={() => buy.mutate({ orderKey: key.current, domain: q.domain, expectedTotalCents: q.first.totalCents, acceptTerms: true })} />
         </div>
       )}
     </div>
@@ -160,7 +179,7 @@ function TransferOffer() {
             <div className="space-y-3">
               <RegistrantFields form={form} set={(k, v) => setForm((f) => ({ ...f, [k]: v }))} problems={problems} tld={q.tld} legalForms={q.legalForms} />
               {problems.length > 0 && <p className="text-sm text-danger" role="alert">{t("settingsDomains.buy.review", { fields: Array.from(new Set(problems)).map((p) => t(`settingsDomains.buy.field.${p}`)).join(", ") })}</p>}
-              <Confirm total={q.first.totalCents} pending={buy.isPending} error={buy.error} onPay={pay} />
+              <Confirm conditions={<Conditions kind="transfer" first={q.first} renewal={q.renewal} />} total={q.first.totalCents} pending={buy.isPending} error={buy.error} onPay={pay} />
             </div>
           )}
         </div>
@@ -346,7 +365,7 @@ export function ServiceCards({ data }: { data: DomainServicesState }) {
             <CardTitle className="text-base">{t(`settingsDomains.${kind}.title`)}</CardTitle>
             {!open && !orders.length && <Badge variant="secondary">{t("settingsDomains.services.comingSoon")}</Badge>}
           </div>
-          <CardDescription>{t(`settingsDomains.${kind}.help`, { mailboxes: MAIL_PLAN.mailboxes, space: MAIL_PLAN.spaceGb })}</CardDescription>
+          <CardDescription>{t(`settingsDomains.${kind}.help`)}</CardDescription>
         </CardHeader>
         {(open || orders.length > 0) && (
           <CardContent className="space-y-3">

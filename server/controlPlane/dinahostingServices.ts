@@ -98,6 +98,7 @@ export function createDinahostingServices({ username, password, client, fetch: r
     transferPriceCents: async (tld: SearchTld, action) => cents(await ok("Billing_Price_Domain", { tld, period: "1", action, currency: "EUR" })),
     balanceCents: async () => (await client.balance()).totalCents,
     isRegistered: async (domain) => !(await client.isAvailable(domain)),
+    inAccount: async (domain) => (await client.accountDomains()).includes(domain),
     buyMail: (domain) => spend("Billing_Buy_Hosting", { hosting: domain, period: String(MAIL_PLAN.months), hostingType: String(MAIL_PLAN.hostingType), serverOs: "LINUX" }),
     renewMail: (domain) => spend("Billing_Renew_Hosting", { hosting: domain, period: String(MAIL_PLAN.months) }),
     async mailExists(domain) {
@@ -168,7 +169,7 @@ export function createDinahostingServices({ username, password, client, fetch: r
  * Simulado: consulta precios y registro REALES (solo lectura) y nunca envía nada que gaste o modifique. El nombre del
  * dominio decide el camino: «rechazo», «incierto», «pendiente», «autorizacion» (pide código) y «fallo» (traslado).
  */
-export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" | "price" | "legalForms">, options: { mailCents?: { create: number; renew: number } } = {}): ServicesProvider {
+export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" | "price" | "legalForms" | "accountDomains">, options: { mailCents?: { create: number; renew: number } } = {}): ServicesProvider {
   const boxes = new Map<string, Mailbox[]>();
   const coded = new Set<string>();
   const looked = new Map<string, number>();
@@ -184,6 +185,7 @@ export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" 
     },
     balanceCents: async () => Number.MAX_SAFE_INTEGER,
     isRegistered: async (domain) => !(await client.isAvailable(domain)),
+    inAccount: async (domain) => (await client.accountDomains()).includes(domain),
     buyMail: async (domain) => outcome(domain),
     renewMail: async (domain) => outcome(domain),
     mailExists: async (domain) => (name(domain).includes("incierto") ? true : null),

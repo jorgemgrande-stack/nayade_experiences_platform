@@ -106,6 +106,8 @@ export interface ServicesProvider {
   transferPriceCents(tld: SearchTld, action: "transfer" | "renew"): Promise<number>;
   balanceCents(): Promise<number>;
   isRegistered(domain: string): Promise<boolean>;
+  /** ¿Está ya en nuestra cuenta del registrador? Lanza si no se puede saber. */
+  inAccount(domain: string): Promise<boolean>;
   buyMail(domain: string): Promise<RegistrationOutcome>;
   /** Renueva 12 meses. GASTA DINERO: una sola vez. */
   renewMail(domain: string): Promise<RegistrationOutcome>;
@@ -229,7 +231,8 @@ export function createDomainServices(d: DomainServicesDeps) {
     const { domain, tld } = wanted[0]!;
     const sale = d.transferPrices[tld];
     if (!sale) throw new DomainOrderError(409, "tld_not_for_sale", `Todavía no se trasladan dominios .${tld}.`);
-    const [registered, transfer, renew] = await Promise.all([provider.isRegistered(domain), provider.transferPriceCents(tld, "transfer"), provider.transferPriceCents(tld, "renew")]).catch(() => {
+    // Sin saber si ya está en la cuenta no se ofrece el traslado: se acabaría cobrando algo que no se puede hacer
+    const [registered, transfer, renew, ours] = await Promise.all([provider.isRegistered(domain), provider.transferPriceCents(tld, "transfer"), provider.transferPriceCents(tld, "renew"), provider.inAccount(domain)]).catch(() => {
       throw unavailable();
     });
     if (!registered) throw new DomainOrderError(409, "not_registered", "Ese dominio no está registrado: puedes registrarlo desde el buscador.");
@@ -237,7 +240,7 @@ export function createDomainServices(d: DomainServicesDeps) {
       log("transfer_price_below_cost", { tld });
       throw new DomainOrderError(409, "tld_not_for_sale", `Todavía no se trasladan dominios .${tld}.`);
     }
-    if (d.orders && (await d.orders.list({ statuses: ["registered"] })).some((o) => o.domain === domain && o.simulated === isSimulated("transfer"))) throw new DomainOrderError(409, "already_ours", "Ese dominio ya se gestiona en Big Elephant.");
+    if (ours || (d.orders && (await d.orders.list({ statuses: ["registered"] })).some((o) => o.domain === domain && o.simulated === isSimulated("transfer")))) throw new DomainOrderError(409, "already_ours", "Ese dominio ya se gestiona en Big Elephant.");
     const nameservers = await d.dns.nameservers(domain).catch(() => [] as string[]);
     // Sin los servidores actuales no se puede garantizar que se conserven
     if (nameservers.length < 2) throw new DomainOrderError(503, "dns_unreadable", "No se han podido leer los servidores DNS actuales del dominio.");
