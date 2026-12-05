@@ -11,7 +11,10 @@ export interface IncludedCard {
   key: string | null;
 }
 
-type CatalogEntry = { key: string; name: string; tagline: string | null; description: string | null };
+type CatalogEntry = { key: string; name: string; tagline: string | null; description: string | null; family?: string };
+
+/** Un paquete figura como propio con tener alguno de sus componentes: solo aparece si el contrato lo nombra. */
+const isBundle = (i: CatalogEntry) => !!i.family?.endsWith("_bundle");
 type PlanEntry = { key: string; name: string; tagline: string | null; description: string | null };
 
 const norm = (s: string) => s.toLowerCase().replace(/^(big )?elephant (core )?/, "").replace(/\s+/g, " ").trim();
@@ -23,10 +26,11 @@ export function includedCards(d: { planName: string | null; included: string[]; 
     const id = norm(name);
     if (!id || out.has(id)) return;
     const p = plan(name);
-    if (p) {
+    // El plan de la empresa sigue siendo «el plan» aunque no se pueda leer el catálogo de planes
+    if (p || (d.planName && norm(d.planName) === id)) {
       // Un solo plan: si el contrato nombra otro distinto del de la licencia, manda el del contrato (llega primero)
       if (Array.from(out.values()).some((c) => c.kind === "plan")) return;
-      out.set(id, { kind: "plan", name, text: p.tagline ?? p.description, key: null });
+      out.set(id, { kind: "plan", name, text: p?.tagline ?? p?.description ?? null, key: null });
       return;
     }
     const item = d.catalog.find((i) => norm(i.name) === id);
@@ -34,6 +38,6 @@ export function includedCards(d: { planName: string | null; included: string[]; 
   };
   d.included.forEach(add);
   if (d.planName) add(d.planName);
-  d.owned.forEach((i) => add(i.name));
+  d.owned.filter((i) => !isBundle(i)).forEach((i) => add(i.name));
   return Array.from(out.values()).sort((a, b) => Number(b.kind === "plan") - Number(a.kind === "plan"));
 }

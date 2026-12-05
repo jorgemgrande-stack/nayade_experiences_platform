@@ -16,6 +16,17 @@ describe("fichas de «Incluido en tu cuota»", () => {
     expect(cards[0].text).toBe("Frase de Business");
   });
 
+  it("un paquete no contratado no aparece por tener uno de sus componentes; si el contrato lo nombra, sí", () => {
+    const bundle = { ...item("bundle-communications", "Paquete Communications"), family: "connect_bundle" };
+    const d = { planName: "Business", included: ["Business", "Elephant WhatsApp AI"], plans, catalog: [...catalog, bundle], owned: [bundle, catalog[0]] };
+    expect(includedCards(d).map((c) => c.name)).toEqual(["Business", "Elephant WhatsApp AI"]);
+    expect(includedCards({ ...d, included: ["Paquete Communications"] }).map((c) => c.name)).toContain("Paquete Communications");
+  });
+
+  it("sin catálogo de planes, el plan de la empresa sigue siendo la ficha del plan", () => {
+    expect(includedCards({ planName: "Essential", included: [], plans: [], catalog: [], owned: [] })).toEqual([{ kind: "plan", name: "Essential", text: null, key: null }]);
+  });
+
   it("sin contrato: el plan de las licencias y lo contratado en el marketplace; un solo plan, el del contrato", () => {
     expect(includedCards({ planName: "Essential", included: [], plans, catalog, owned: [catalog[0]] }).map((c) => c.name)).toEqual(["Essential", "Elephant WhatsApp AI"]);
     expect(includedCards({ planName: "Essential", included: ["Business"], plans, catalog, owned: [] }).map((c) => c.name)).toEqual(["Business"]);
