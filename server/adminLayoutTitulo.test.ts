@@ -67,7 +67,8 @@ describe("AdminLayout: un único h1 por página, de forma determinista", () => {
   it("Studio tiene un único h1 (solo lectores de pantalla) en su cabecera", () => {
     const studio = read("pages/admin/studio/StudioPage.tsx");
     expect([...studio.matchAll(/<h1[\s>]/g)].length).toBe(1);
-    expect(studio).toMatch(/<h1 className="sr-only">\{page\?\.title \?\? tx\("Página"\)\}<\/h1>/);
+    // Con varios idiomas, el título dice además qué versión está abierta («Portada · Español»)
+    expect(studio).toContain('<h1 className="sr-only">{langName ? `${pageTitle} · ${langName}` : pageTitle}</h1>');
   });
 
   it("el h1 de los shells sigue en el DOM y accesible a 390 px (sr-only, no display:none)", () => {

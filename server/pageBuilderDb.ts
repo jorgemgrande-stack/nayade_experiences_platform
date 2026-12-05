@@ -246,6 +246,20 @@ export async function publishPage(slug: string, raw?: unknown, author?: string |
   return { success: true };
 }
 
+/** Bloque que no existe en la principal, buscado en las versiones de idioma PUBLICADAS de la misma página. */
+async function translationOnlyBlock(pageId: number, blockId: string): Promise<{ block: PageBlock; locale: string } | null> {
+  try {
+    const { sqlI18nRepo } = await import("./i18nSqlRepo");
+    for (const t of await sqlI18nRepo().listPageTranslations({ pageId, onlyValidated: true })) {
+      const block = t.publishedBlocks ? findBlock(t.publishedBlocks, blockId)?.block : undefined;
+      if (block) return { block, locale: t.locale };
+    }
+  } catch {
+    /* sin multidioma en esta empresa */
+  }
+  return null;
+}
+
 /** Formulario a medida de una página PUBLICADA (para validar sus envíos), o null. */
 export async function getPublishedFormBlock(slug: string, blockId: string) {
   // Multidioma (E-1): en una página traducida el cliente manda su dirección localizada (o el código del idioma en la
@@ -259,7 +273,12 @@ export async function getPublishedFormBlock(slug: string, blockId: string) {
   // El formulario puede estar dentro de una sección con columnas
   const published = await getPublishedBlocks(target);
   const block = published ? findBlock(published, blockId)?.block : undefined;
-  if (block?.type !== "form") return null;
+  if (!block) {
+    // Formulario que solo existe en una versión de idioma publicada de ESTA página: su definición es la de esa versión
+    const own = await translationOnlyBlock(page.id, blockId);
+    return own?.block.type === "form" ? { slug: target, data: own.block.data, localized: null } : null;
+  }
+  if (block.type !== "form") return null;
   // Formulario traducido: sus opciones (por posición) permiten entender lo que la persona eligió en su idioma
   let localized: typeof block.data | null = null;
   if (principal) {
@@ -291,7 +310,11 @@ export async function getPublishedNewsletterBlock(slug: string, blockId: string)
   if (!page?.isPublished) return null;
   const published = await getPublishedBlocks(target);
   const block = published ? findBlock(published, blockId)?.block : undefined;
-  if (block?.type !== "newsletter") return null;
+  if (!block) {
+    const own = await translationOnlyBlock(page.id, blockId);
+    return own?.block.type === "newsletter" ? { slug: target, data: own.block.data, localized: null, localizedLocale: own.locale } : null;
+  }
+  if (block.type !== "newsletter") return null;
   let localized: typeof block.data | null = null;
   /** Idioma de la traducción validada que se sirvió (base de la clasificación del suscriptor por idioma). */
   let localizedLocale: string | null = null;

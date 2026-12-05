@@ -24,6 +24,7 @@ export const SITE_UI_TEXT = {
     // Ficha de producto de la tienda
     home: "Inicio",
     shop: "Tienda",
+    pageNotInLanguage: "Esta página aún no está disponible en español.",
     breadcrumb: "Ruta de navegación",
     from: "Desde",
     vatIncluded: "IVA incluido",
@@ -491,6 +492,7 @@ export const SITE_UI_TEXT = {
     consentAfter: " gelesen und akzeptiere sie.",
     home: "Startseite",
     shop: "Shop",
+    pageNotInLanguage: "Diese Seite ist noch nicht auf Deutsch verfügbar.",
     breadcrumb: "Navigationspfad",
     from: "ab",
     vatIncluded: "inkl. MwSt.",
@@ -951,6 +953,7 @@ export const SITE_UI_TEXT = {
     consentAfter: ".",
     home: "Home",
     shop: "Shop",
+    pageNotInLanguage: "This page is not available in English yet.",
     breadcrumb: "Breadcrumb",
     from: "From",
     vatIncluded: "VAT included",

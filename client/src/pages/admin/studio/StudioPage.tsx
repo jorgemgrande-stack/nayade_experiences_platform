@@ -58,6 +58,10 @@ import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useContentLocale } from "@/hooks/useContentLocale";
+import { localeAutonym } from "@/hooks/useSiteLocale";
+import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
+import { TranslationSettings, type PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { useI18n } from "@/i18n/I18nProvider";
 
 const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: typeof Monitor }> = [
@@ -84,21 +88,48 @@ export default function StudioPage({ slug }: { slug?: string }) {
   const [location] = useLocation();
   if (loading) return <PanelSpinner />;
   if (!isAuthenticated) return <AuthRequired returnTo={location} />;
-  return <Studio routeSlug={slug ?? null} />;
+  return <StudioForLanguage routeSlug={slug ?? null} />;
 }
 
-function Studio({ routeSlug }: { routeSlug: string | null }) {
+function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
+  const content = useContentLocale();
+  if (!content.ready) return <PanelSpinner />;
+  // Un editor distinto por idioma: ningún guardado, historial ni selección pasa de una versión a otra
+  return <Studio key={content.locale} routeSlug={routeSlug} content={content} />;
+}
+
+function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
   const tx = useStudioText();
+  /** Idioma adicional que se edita (null: versión principal). */
+  const lang = content.translation;
+  const langName = content.multilingual ? localeAutonym(content.locale) : "";
+  const [switchTo, setSwitchTo] = useState<string | null>(null);
+  const settingsPending = useRef<PendingSettings>(null);
   const { format } = useI18n();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const pagesQ = trpc.cms.sitePages.useQuery(undefined, { refetchOnWindowFocus: false });
   const pages = (pagesQ.data ?? []) as SitePage[];
+  const overview = trpc.cms.pagesOverview.useQuery(undefined, { enabled: content.multilingual, refetchOnWindowFocus: false });
   const homeSlug = pages.find((p) => p.isHome)?.slug ?? null;
   const slug = routeSlug ?? homeSlug;
   const page = pages.find((p) => p.slug === slug);
   // La página se carga por su dirección (una recién creada puede no estar aún en la lista de páginas en caché)
-  const doc = useStudioDocument(slug);
+  const doc = useStudioDocument(slug, lang, switchTo !== null);
+  const tr = doc.translation;
+  const version = tr?.version ?? null;
+  /** Falta la versión de esta página en el idioma elegido. */
+  const missingVersion = !!lang && !!tr && !tr.version;
+  /** Título editorial y estado de cada página en el idioma del contenido (listas y enlaces del editor). */
+  const localized = useMemo(() => {
+    if (!lang) return pages;
+    const byslug = new Map((overview.data?.pages ?? []).map((p) => [p.slug, p.versions.find((v) => v.locale === lang)]));
+    return pages.map((p) => {
+      const v = byslug.get(p.slug);
+      return { ...p, title: v?.title ?? p.title, isPublished: v?.state === "published" || v?.state === "changes", hasDraft: v?.state === "changes" };
+    });
+  }, [pages, overview.data, lang]);
+  const pageTitle = (lang ? version?.title ?? localized.find((p) => p.slug === slug)?.title : page?.title) ?? tx("Página");
   const tokens = trpc.cms.studioTokens.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const subscription = usePanelSubscription();
   const subReady = subscription.mode !== "loading";
@@ -163,9 +194,31 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const publish = trpc.cms.publishPage.useMutation();
+  const publishTr = trpc.cms.publishPageTranslation.useMutation();
   const restore = trpc.cms.restorePageVersion.useMutation();
   const discard = trpc.cms.discardPageDraft.useMutation();
-  const versionPreview = trpc.cms.pageVersionPreview.useQuery({ slug: slug ?? "", id: viewing?.id ?? 1 }, { enabled: !!viewing && !!slug });
+  const discardTr = trpc.cms.discardPageTranslation.useMutation();
+  const reviewed = trpc.cms.markTranslationReviewed.useMutation({
+    onSuccess: () => {
+      toast.success(tx("Revisión resuelta"));
+      void utils.cms.translationStudio.invalidate();
+      void utils.cms.pagesOverview.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const createVersion = trpc.cms.createPageVersion.useMutation({
+    onSuccess: async () => {
+      toast.success(tx("Versión creada como borrador: no se ve en tu web hasta que la publiques."));
+      // El lienzo se monta ahora: empieza a contar de nuevo antes de darlo por atascado
+      setCanvasStuck(false);
+      setCanvasReady(false);
+      setCanvasKey((k) => k + 1);
+      await Promise.all([doc.reload(), utils.cms.pagesOverview.invalidate()]);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const localeInput = lang ? { locale: lang } : {};
+  const versionPreview = trpc.cms.pageVersionPreview.useQuery({ slug: slug ?? "", id: viewing?.id ?? 1, ...localeInput }, { enabled: !!viewing && !!slug });
 
   const setPro = (v: boolean) => {
     setProState(v);
@@ -190,13 +243,14 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   }, [blocks, selectedId]);
 
   const targets: LinkTarget[] = useMemo(() => {
-    const list = pages.map((p) => ({ label: p.isHome ? tx("{title} (portada)", { title: p.title }) : p.title, url: p.isHome ? "/" : `/${p.slug}` }));
+    // Los enlaces internos se guardan con la dirección principal: la web los lleva a la versión del idioma
+    const list = localized.map((p) => ({ label: p.isHome ? tx("{title} (portada)", { title: p.title }) : p.title, url: p.isHome ? "/" : `/${p.slug}` }));
     if (!pages.some((p) => p.slug === "contacto")) list.push({ label: tx("Formulario de contacto"), url: "/contacto" });
     if (modules.some((m) => m.type === "products")) list.push({ label: tx("Tienda"), url: "/tienda" });
     // Las ventanas emergentes de esta página, para abrirlas desde cualquier botón, tarjeta o enlace eligiéndolas por su nombre
     for (const m of pageModals(blocks)) list.push({ label: tx("Abrir la ventana «{title}»", { title: m.title.trim() || m.slug }), url: modalHref(m.slug) });
     return list;
-  }, [pages, modules, blocks]);
+  }, [localized, pages, modules, blocks]);
 
   // ── Operaciones sobre el documento ──
   // Modo concentrado (los dos paneles ocultos): seleccionar no vuelve a abrir el inspector; se recupera con «Opciones»
@@ -286,7 +340,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
     const key = templateKey;
     setTemplateKey(null);
     if (!key || viewing || !doc.loaded) return;
-    const added = templateBlocks(key, page?.title ?? "");
+    const added = templateBlocks(key, pageTitle);
     if (mode === "append" ? tooMany(countBlocks(added)) : countBlocks(added) > PAGE_LIMITS.blocks) return;
     doc.change(mode === "append" ? [...blocks, ...added] : added);
     select(added[0]?.id ?? null);
@@ -453,7 +507,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
         break;
       case "navigate": {
         const href = m.href.split(/[?#]/)[0];
-        const target = href === "/" ? homeSlug : pages.find((p) => `/${p.slug}` === href)?.slug;
+        const bare = lang && (href === `/${lang}` || href.startsWith(`/${lang}/`)) ? href.slice(lang.length + 1) || "/" : href;
+        const target = bare === "/" ? homeSlug : pages.find((p) => `/${p.slug}` === bare)?.slug;
         if (target) void openPage(target);
         else if (href) toast.info(tx("Ese enlace lleva a una parte de tu web que no se edita en Elephant Studio."));
         break;
@@ -509,11 +564,11 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
       selectedId: viewing ? null : selectedId,
       device,
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
-      pageTitle: page?.title ?? "",
+      pageTitle,
       readOnly: !!viewing,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, page?.title, viewing]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -532,15 +587,22 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   // ── Publicación e historial ──
   const doPublish = async () => {
     if (!slug) return;
+    if (settingsPending.current) {
+      setConfirmPublish(false);
+      return void toast.error(tx("Guarda antes los ajustes de la página que has cambiado."));
+    }
     try {
-      await publish.mutateAsync({ slug, blocks });
+      if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
+      else await publish.mutateAsync({ slug, blocks });
       doc.markSaved(false);
       setConfirmPublish(false);
       markGuide("publish");
-      const url = page?.isHome ? "/" : `/${slug}`;
-      toast.success(tx("Publicado. Ya se ve en tu web."), { action: { label: tx("Ver"), onClick: () => window.open(url, "_blank", "noopener") } });
+      let url: string | null = page?.isHome ? "/" : `/${slug}`;
+      if (lang) url = (await utils.cms.translationStudio.fetch({ slug, locale: lang }, { staleTime: 0 })).version?.publicPath ?? null;
+      if (url) toast.success(tx("Publicado. Ya se ve en tu web."), { action: { label: tx("Ver"), onClick: () => window.open(url!, "_blank", "noopener") } });
+      else toast.success(tx("Publicado. Se verá cuando publiques el idioma en Web › Idiomas."));
       // El editor no se recarga (ya tiene lo publicado): solo se actualiza el origen de lo que muestra
-      await Promise.all([utils.cms.sitePages.invalidate(), utils.cms.pageVersions.invalidate({ slug }), utils.cms.pageEditor.invalidate({ slug })]);
+      await Promise.all([utils.cms.sitePages.invalidate(), utils.cms.pagesOverview.invalidate(), utils.cms.pageVersions.invalidate(), lang ? utils.cms.translationStudio.invalidate({ slug, locale: lang }) : utils.cms.pageEditor.invalidate({ slug })]);
     } catch (e) {
       toast.error((e as Error).message || tx("No se ha podido publicar la página"));
     }
@@ -549,7 +611,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
   const doRestore = async (id: number) => {
     if (!slug) return;
     try {
-      const r = await restore.mutateAsync({ slug, id });
+      const r = await restore.mutateAsync({ slug, id, ...localeInput });
       doc.change(r.blocks as PageBlock[]);
       doc.markSaved(true);
       setViewing(null);
@@ -565,24 +627,53 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
 
   const doDiscard = async () => {
     if (!slug) return;
-    await discard.mutateAsync({ slug });
+    try {
+      if (lang) await discardTr.mutateAsync({ slug, locale: lang });
+      else await discard.mutateAsync({ slug });
+    } catch (e) {
+      return void toast.error((e as Error).message);
+    }
     setConfirmDiscard(false);
     setSelectedId(null);
     await doc.reload();
     void utils.cms.sitePages.invalidate();
+    void utils.cms.pagesOverview.invalidate();
     toast.success(tx("Cambios descartados: vuelves a ver lo que está publicado."));
   };
 
   const openPreview = async () => {
     if (!slug) return;
     if (!(await doc.save())) return toast.error(tx("Guarda el borrador antes de abrir la vista previa."));
-    window.open(`/admin/cms/paginas/vista-previa/${slug}`, "_blank", "noopener");
+    window.open(`/admin/cms/paginas/vista-previa/${slug}${lang ? `?locale=${lang}` : ""}`, "_blank", "noopener");
   };
+
+  /** Cambiar de idioma: con cambios sin guardar, la persona decide; nunca se guardan en otra versión. */
+  const requestLanguage = (next: string) => {
+    if (next === content.locale) return;
+    if (doc.dirty || settingsPending.current) setSwitchTo(next);
+    else content.setLocale(next);
+  };
+  const saveAndSwitch = async () => {
+    const next = switchTo;
+    if (!next) return;
+    if (doc.dirty && !(await doc.save())) return void toast.error(tx("No se ha podido guardar: sigues en la misma versión."));
+    if (settingsPending.current && !(await settingsPending.current.save())) return;
+    content.setLocale(next);
+  };
+  const discardAndSwitch = () => {
+    if (!switchTo) return;
+    doc.abandon();
+    content.setLocale(switchTo);
+  };
+  const publicUrl = lang ? version?.publicPath ?? null : page?.isPublished ? (page.isHome ? "/" : `/${page.slug}`) : null;
+  const canDiscard = lang ? !!version?.hasPublished && doc.hasDraft : !!page?.isPublished && doc.hasDraft;
 
   // ── Estado de la página ──
   const source = doc.editor.data?.source;
-  const pendingPublish = !!page && (doc.dirty || doc.hasDraft || !page.isPublished || source === "converted");
-  const status = !page
+  const isPublished = lang ? !!version?.hasPublished && version.state !== "draft" : !!page?.isPublished;
+  const editable = !!page && !missingVersion;
+  const pendingPublish = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
+  const status = !editable
     ? null
     : doc.status === "saving"
       ? { label: tx("Guardando…"), tone: "muted" as const, icon: Loader2 }
@@ -591,8 +682,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
         : doc.dirty
           ? { label: tx("Cambios sin guardar"), tone: "muted" as const, icon: null }
           : doc.hasDraft
-            ? { label: page.isPublished ? tx("Borrador · sin publicar") : tx("Borrador guardado"), tone: "draft" as const, icon: null }
-            : page.isPublished
+            ? { label: isPublished ? tx("Cambios sin publicar") : tx("Borrador guardado"), tone: "draft" as const, icon: null }
+            : isPublished
               ? { label: tx("Publicada"), tone: "ok" as const, icon: Check }
               : { label: tx("Sin publicar"), tone: "muted" as const, icon: null };
 
@@ -655,7 +746,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
       {/* ── Barra superior ── */}
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
         {/* El editor no tiene título visible propio (el nombre de la página va en el selector): un único h1 solo para lectores de pantalla */}
-        <h1 className="sr-only">{page?.title ?? tx("Página")}</h1>
+        <h1 className="sr-only">{langName ? `${pageTitle} · ${langName}` : pageTitle}</h1>
         <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" asChild title={tx("Volver a las páginas")}>
           <Link href="/admin/cms/paginas" aria-label={tx("Volver a las páginas")}>
             <ArrowLeft className="h-4 w-4" />
@@ -672,13 +763,13 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-9 min-w-0 max-w-[112px] gap-1.5 px-2 sm:max-w-[150px] sm:px-2.5 lg:max-w-[220px]">
-              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{page?.title ?? tx("Página")}</span>
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{langName ? `${pageTitle} · ${langName}` : pageTitle}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-[70vh] w-64 overflow-y-auto">
             <DropdownMenuLabel>{tx("Páginas de tu web")}</DropdownMenuLabel>
-            {pages.map((p) => (
+            {localized.map((p) => (
               <DropdownMenuItem key={p.slug} onSelect={() => void openPage(p.slug)} className="gap-2">
                 <span className={cn("h-2 w-2 shrink-0 rounded-full", !p.isPublished ? "bg-muted-foreground/40" : p.hasDraft ? "bg-warning" : "bg-success")} aria-hidden />
                 <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{p.title}</span>
@@ -692,6 +783,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ContentLanguageSelect compact languages={content.languages} value={content.locale} onChange={requestLanguage} />
         {status && (
           <span
             className={cn(
@@ -808,8 +900,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               <Eye className="mr-2 h-4 w-4" />{" "}{tx("Vista previa del borrador")}</DropdownMenuItem>
             <DropdownMenuItem className="lg:hidden" onSelect={() => setVersionsOpen(true)}>
               <History className="mr-2 h-4 w-4" />{" "}{tx("Historial de versiones")}</DropdownMenuItem>
-            {page?.isPublished && (
-              <DropdownMenuItem onSelect={() => window.open(page.isHome ? "/" : `/${page.slug}`, "_blank", "noopener")}>
+            {publicUrl && (
+              <DropdownMenuItem onSelect={() => window.open(publicUrl, "_blank", "noopener")}>
                 <ExternalLink className="mr-2 h-4 w-4" />{" "}{tx("Ver la página publicada")}</DropdownMenuItem>
             )}
             <DropdownMenuItem className="2xl:hidden" onSelect={() => setPro(!pro)}>
@@ -825,7 +917,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               <LifeBuoy className="mr-2 h-4 w-4" />{" "}{tx("Ayuda: primeros pasos")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setShortcuts(true)}>
               <Keyboard className="mr-2 h-4 w-4" />{" "}{tx("Atajos de teclado")}</DropdownMenuItem>
-            {page?.isPublished && doc.hasDraft && (
+            {canDiscard && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirmDiscard(true)}>{tx("Descartar los cambios sin publicar")}</DropdownMenuItem>
@@ -834,10 +926,10 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="mx-0.5 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-        <Button variant="ghost" size="sm" className="hidden h-9 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!page || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
+        <Button variant="ghost" size="sm" className="hidden h-9 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!editable || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
           <Save className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Guardar")}</span>
         </Button>
-        <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={openPreview} disabled={!page} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
+        <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={openPreview} disabled={!editable} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
           <Eye className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Vista previa")}</span>
         </Button>
         <Button
@@ -845,7 +937,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
           className="h-9 text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!page || !!viewing || !pendingPublish || publish.isPending}
+          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending}
           title={viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
           aria-label={tx("Publicar")}
         >
@@ -879,7 +971,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               onMove={(id, index) => moveTo(id, { parent: null, col: 0, index })}
               onDuplicate={duplicate}
               onDelete={remove}
-              pages={pages}
+              pages={localized}
               currentSlug={slug ?? ""}
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
@@ -918,7 +1010,26 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               </span>
             </div>
           )}
-          {notFound ? (
+          {version?.review && !viewing && (
+            <div role="note" className="absolute inset-x-3 bottom-3 z-20 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-warning/50 bg-background px-3 py-2 text-xs shadow-md">
+              <span><strong>{tx("Revisar traducción")}.</strong>{" "}{tx("La versión principal ha cambiado desde que se creó o se revisó esta.")}</span>
+              <Button size="sm" variant="outline" className="h-7" disabled={reviewed.isPending} onClick={() => slug && lang && reviewed.mutate({ slug, locale: lang })}>{tx("Marcar como revisada")}</Button>
+            </div>
+          )}
+          {doc.editor.error && lang && !tr ? (
+            <div className="flex h-full items-center justify-center p-4">
+              <PanelError className="max-w-sm" error={doc.editor.error} title={tx("No se ha podido cargar la página")} onRetry={() => void doc.editor.refetch()} />
+            </div>
+          ) : missingVersion ? (
+            <div className="flex h-full items-center justify-center p-4">
+              <PanelEmpty className="max-w-md" title={tx("Esta página aún no tiene versión en {language}", { language: langName })} description={tx("Créala como borrador. No cambia la versión principal ni se ve en tu web hasta que la publiques.")}>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button disabled={createVersion.isPending} onClick={() => slug && lang && createVersion.mutate({ slug, locale: lang, mode: "copy" })}>{tx("Crear versión en {language} a partir de la principal", { language: langName })}</Button>
+                  <Button variant="outline" disabled={createVersion.isPending} onClick={() => slug && lang && createVersion.mutate({ slug, locale: lang, mode: "blank" })}>{tx("Empezar en blanco")}</Button>
+                </div>
+              </PanelEmpty>
+            </div>
+          ) : notFound ? (
             <div className="flex h-full items-center justify-center p-4">
               <PanelEmpty className="max-w-sm" title={tx("No se ha encontrado la página")}>
                 <Button variant="outline" asChild>
@@ -935,8 +1046,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                 <iframe
                   key={canvasKey}
                   ref={iframeRef}
-                  src={STUDIO_CANVAS_PATH}
-                  title={tx("Lienzo de {title}", { title: page?.title ?? tx("la página") })}
+                  src={lang ? `${STUDIO_CANVAS_PATH}?locale=${lang}` : STUDIO_CANVAS_PATH}
+                  title={tx("Lienzo de {title}", { title: pageTitle })}
                   className="absolute left-0 top-0 border-0 bg-white"
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
@@ -986,7 +1097,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                   <ModuleIcon className="h-4 w-4 shrink-0" style={{ color: ACCENT }} />
                   <nav className="flex min-w-0 items-center gap-1 text-sm" aria-label={tx("Dónde estás")}>
                     <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground hover:underline" onClick={() => setSelectedId(null)}>
-                      {page?.title ?? tx("Página")}
+                      {pageTitle}
                     </button>
                     <span className="text-muted-foreground">›</span>
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{tx(blockLabel(selected.type))}</span>
@@ -1030,6 +1141,13 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
               {viewing ? (
                 <p className="text-sm text-muted-foreground">{tx("Mientras ves una versión anterior no se puede editar.")}</p>
               ) : selected ? (
+                <>
+                {lang && selected.type === "form" && tr?.sharedFormIds.includes(selected.id) && (
+                  <p role="note" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">{tx("Los campos, sus reglas y el destino de este formulario son comunes a todos los idiomas: se cambian en la versión principal. Aquí solo cambian los textos.")}</p>
+                )}
+                {selected.type === "products" && content.multilingual && (
+                  <p role="note" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("Precio, inventario y reserva pertenecen al producto y son los mismos en todos los idiomas.")}</p>
+                )}
                 <BlockInspector
                   key={selected.id}
                   block={selected}
@@ -1043,7 +1161,8 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
-              ) : page ? (
+                </>
+              ) : page && !missingVersion ? (
                 <div className="space-y-5">
                   <div className="space-y-3 rounded-xl border border-dashed border-border p-4">
                     <p className="text-sm font-medium">{tx("No hay nada seleccionado")}</p>
@@ -1068,14 +1187,26 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
                       >{tx("Páginas y ajustes")}</Button>
                     </div>
                   </div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Ajustes de esta página")}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{langName ? tx("Ajustes de esta página en {language}", { language: langName }) : tx("Ajustes de esta página")}</p>
                   {missingTokens.length > 0 && (
                     <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-foreground">{tx("Esta página usa datos de tu empresa que aún no has rellenado (")}{missingTokens.join(", ").toLowerCase()}{tx("). Si falta alguno, esa línea no se muestra en tu web hasta que lo completes en")}{" "}
                       <Link href="/admin/configuracion/sitio"className="font-medium underline underline-offset-2">{tx("Datos de la empresa")}</Link>
                       .
                     </p>
                   )}
-                  <PageSettings page={page} pages={pages} beforeSave={doc.save} onSaved={(s) => (s !== slug ? navigate(`/admin/studio/${s}`) : void utils.cms.sitePages.invalidate())} />
+                  {lang && version && slug ? (
+                    <>
+                      <TranslationSettings pageSlug={slug} locale={lang} value={version} isHome={!!tr?.isHome} pendingRef={settingsPending} />
+                      <p role="note" className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("El menú, la portada, la visibilidad de la página y el estilo de la web son comunes a todos los idiomas: se cambian en la versión principal.")}</p>
+                      {tr && !tr.languagePublic && <p role="note" className="rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs text-foreground">{tx("{language} está en preparación: lo que publiques aquí no se verá hasta publicar el idioma en Web › Idiomas.", { language: langName })}</p>}
+                      {tr && !tr.principalPublished && <p role="note" className="rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs text-foreground">{tx("La página principal no está publicada: ninguna de sus versiones se ve en la web.")}</p>}
+                    </>
+                  ) : (
+                    <>
+                      {content.multilingual && <p role="note" className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("El menú, la portada y la visibilidad de la página afectan a todos los idiomas.")}</p>}
+                      <PageSettings page={page} pages={pages} pendingRef={settingsPending} beforeSave={doc.save} onSaved={(s) => (s !== slug ? navigate(`/admin/studio/${s}`) : void utils.cms.sitePages.invalidate())} />
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -1086,6 +1217,7 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
       {slug && (
         <VersionsPanel
           slug={slug}
+          locale={lang ?? undefined}
           open={versionsOpen}
           onOpenChange={setVersionsOpen}
           viewingId={viewing?.id ?? null}
@@ -1127,8 +1259,11 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
       <AlertDialog open={confirmPublish} onOpenChange={setConfirmPublish}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{tx("¿Publicar «{title}»?", { title: page?.title })}</AlertDialogTitle>
-            <AlertDialogDescription>{tx("Los cambios se verán en tu web en cuanto publiques. Guardamos esta publicación en el historial para que puedas volver a cualquier versión anterior.")}</AlertDialogDescription>
+            <AlertDialogTitle>{tx("¿Publicar «{title}»?", { title: langName ? `${pageTitle} · ${langName}` : pageTitle })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tx("Los cambios se verán en tu web en cuanto publiques. Guardamos esta publicación en el historial para que puedas volver a cualquier versión anterior.")}
+              {content.multilingual ? ` ${tx("Solo se publica la versión en {language}; las demás no cambian.", { language: langName })}` : ""}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
@@ -1175,6 +1310,20 @@ function Studio({ routeSlug }: { routeSlug: string | null }) {
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => void doDiscard()}>{tx("Descartar cambios")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={switchTo !== null} onOpenChange={(v) => !v && setSwitchTo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tx("Tienes cambios sin guardar en {language}", { language: langName })}</AlertDialogTitle>
+            <AlertDialogDescription>{tx("Decide qué hacer con ellos antes de cambiar de idioma. Se guardan o se descartan solo en la versión en {language}.", { language: langName })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
+            <Button variant="outline" onClick={discardAndSwitch}>{tx("Descartar y cambiar")}</Button>
+            <Button onClick={() => void saveAndSwitch()}>{tx("Guardar y cambiar")}</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -694,7 +694,17 @@ export const appRouter = router({
         }
         const [{ resolveRequest }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
         const r = await resolveRequest(sqlI18nRepo(), input.path, "");
-        if (r.kind === "page") return { htmlLang: r.seo.htmlLang, alternates: r.seo.alternates.filter((a) => a.hreflang !== "x-default") };
+        if (r.kind === "page") {
+          const alternates = r.seo.alternates.filter((a) => a.hreflang !== "x-default");
+          if (r.decision.kind === "fallback") return { htmlLang: r.seo.htmlLang, alternates };
+          const { getI18nConfig } = await import("./i18nService");
+          const { publicLocales } = await import("../shared/i18n");
+          const all = publicLocales(await getI18nConfig(sqlI18nRepo()));
+          // Sin otra versión publicada no hay alternativas hreflang, pero el selector sí debe nombrar el idioma que falta
+          const shown = alternates.length ? alternates : [{ hreflang: r.locale, href: input.path }];
+          const unavailable = all.filter((l) => !shown.some((a) => a.hreflang === l));
+          return { htmlLang: r.seo.htmlLang, alternates: unavailable.length ? shown : alternates, unavailable };
+        }
         // Ficha de producto: la misma ficha en cada idioma público (también los aún sin traducir, que lo avisan)
         if (r.kind === "product") return { htmlLang: r.seo.htmlLang, alternates: r.switcher };
         // Catálogo: el mismo catálogo en cada idioma público
@@ -1371,7 +1381,60 @@ export const appRouter = router({
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        return input.validated ? validatePageTranslation(repo, page.id, input.locale, ctx.user?.name ?? ctx.user?.email ?? null) : unpublishPageTranslation(repo, page.id, input.locale);
+        if (!input.validated) return unpublishPageTranslation(repo, page.id, input.locale);
+        // Misma vía que Studio: historial y redirección de la dirección anterior
+        const { publishTranslation } = await import("./pageVersionsDb");
+        return publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null });
+      });
+    }),
+
+    // ── Versiones por idioma en Web › Páginas y Elephant Studio (server/pageVersionsDb.ts) ──
+    pagesOverview: adminProcedure.query(async () => {
+      const { ensureStarterPages } = await import("./starterSiteDb");
+      await ensureStarterPages();
+      const { pagesOverview } = await import("./pageVersionsDb");
+      return pagesOverview();
+    }),
+
+    translationStudio: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).query(async ({ input }) => {
+      const { translationStudio } = await import("./pageVersionsDb");
+      return i18nCall(() => translationStudio(input.slug, input.locale));
+    }),
+
+    createPageVersion: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), mode: z.enum(["copy", "blank"]).default("copy") })).mutation(async ({ input }) => {
+      const { createPageVersion } = await import("./i18nService");
+      return i18nCall(async (repo) => {
+        const page = await repo.principalPageBySlug(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
+        return createPageVersion(repo, page.id, input.locale, input.mode, await principalBlocksFor(input.slug));
+      });
+    }),
+
+    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200) })).mutation(async ({ input }) => {
+      const { saveTranslationBlocks } = await import("./i18nService");
+      return i18nCall(async (repo) => {
+        const page = await repo.principalPageBySlug(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
+        return saveTranslationBlocks(repo, page.id, input.locale, input.blocks);
+      });
+    }),
+
+    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200).optional() })).mutation(async ({ input, ctx }) => {
+      const { publishTranslation } = await import("./pageVersionsDb");
+      return i18nCall(() => publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null }, input.blocks));
+    }),
+
+    discardPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).mutation(async ({ input }) => {
+      const { discardTranslation } = await import("./pageVersionsDb");
+      return i18nCall(() => discardTranslation(input.slug, input.locale));
+    }),
+
+    markTranslationReviewed: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).mutation(async ({ input }) => {
+      const { markTranslationReviewed } = await import("./i18nService");
+      return i18nCall(async (repo) => {
+        const page = await repo.principalPageBySlug(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
+        return markTranslationReviewed(repo, page.id, input.locale, await principalBlocksFor(input.slug));
       });
     }),
 
@@ -1444,24 +1507,32 @@ export const appRouter = router({
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
     pageVersions: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
-        const { listPageVersions } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => listPageVersions(input.slug));
+        const { versionList } = await import("./pageVersionsDb");
+        return pageBuilderCall(() => i18nCall(() => versionList(input.slug, input.locale)));
       }),
 
     pageVersionPreview: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         const { getPageVersionPreview } = await import("./pageBuilderDb");
         const { readSiteTokenData } = await import("./starterSiteDb");
         const tokens = await readSiteTokenData();
+        if (input.locale) {
+          const { translationVersionPreview } = await import("./pageVersionsDb");
+          return i18nCall(() => translationVersionPreview(input.slug, input.locale!, input.id, tokens));
+        }
         return pageBuilderCall(() => getPageVersionPreview(input.slug, input.id, tokens));
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
       .mutation(async ({ input }) => {
+        if (input.locale) {
+          const { restoreTranslationVersion } = await import("./pageVersionsDb");
+          return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
+        }
         const { restorePageVersion } = await import("./pageBuilderDb");
         return pageBuilderCall(() => restorePageVersion(input.slug, input.id));
       }),
