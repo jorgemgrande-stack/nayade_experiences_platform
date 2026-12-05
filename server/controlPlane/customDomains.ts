@@ -293,10 +293,11 @@ export class CustomDomainService {
     const key = `${record.type}|${record.fqdn}|${record.value}`;
     memo.asked ??= new Map();
     if (this.now() - (memo.asked.get(key) ?? -Infinity) < DNS_RETRY_MS) return null;
+    // Anotado antes de llamar: mientras el registrador responde, otra comprobación no lo repite
+    memo.asked.set(key, this.now());
     const out = await this.d.managedDns!.apply(zone, record).catch((): ApplyResult => ({ result: "failed" }));
     // Un conflicto no se recuerda como pedido: se vuelve a mirar en la siguiente comprobación
-    if (out.result === "conflict") memo.conflict = { record, current: out.current };
-    else memo.asked.set(key, this.now());
+    if (out.result === "conflict") (memo.asked.delete(key), (memo.conflict = { record, current: out.current }));
     if (out.result === "failed") memo.dnsFailed = true;
     if (out.result === "created") this.d.log?.("domain_dns_created", { domain, type: record.type });
     return out;

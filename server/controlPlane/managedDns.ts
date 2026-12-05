@@ -89,15 +89,38 @@ export function createDinahostingDns({ username, password, ownedZones, allowedHo
   if (!username.trim() || username.includes(":") || !password) throw new Error("Credenciales de Dinahosting incompletas o no válidas");
   const authorization = `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 
+  // Las escrituras en la zona pueden tardar bastante más que las consultas (primera real: más de 15 s)
+  const post = (command: string, params: Record<string, string>) => request(ENDPOINT, { method: "POST", headers: { authorization }, body: new URLSearchParams({ ...params, command, responseType: "Json" }), redirect: "error", signal: AbortSignal.timeout(90_000) });
+  /** Código del registrador; 0 si no hay respuesta clara: la orden puede haberse ejecutado. */
   async function send(command: string, params: Record<string, string>): Promise<number> {
-    const response = await request(ENDPOINT, { method: "POST", headers: { authorization }, body: new URLSearchParams({ ...params, command, responseType: "Json" }), redirect: "error", signal: AbortSignal.timeout(15_000) });
-    const json = (await response.json().catch(() => null)) as { responseCode?: unknown; errors?: unknown } | null;
-    const first = Array.isArray(json?.errors) ? (json.errors[0] as { code?: unknown } | undefined) : undefined;
-    const code = Number(json?.responseCode);
-    if (response.status !== 200 || !Number.isInteger(code)) return 0;
-    return (code === 1000 || code === 1001) && Number(first?.code) > 0 ? Number(first?.code) : code;
+    try {
+      const response = await post(command, params);
+      const json = (await response.json().catch(() => null)) as { responseCode?: unknown; errors?: unknown } | null;
+      const first = Array.isArray(json?.errors) ? (json.errors[0] as { code?: unknown } | undefined) : undefined;
+      const code = Number(json?.responseCode);
+      if (response.status !== 200 || !Number.isInteger(code)) return 0;
+      return (code === 1000 || code === 1001) && Number(first?.code) > 0 ? Number(first?.code) : code;
+    } catch (e) {
+      log?.("domain_dns_no_answer", { command, error: e instanceof Error ? e.name : "error" });
+      return 0;
+    }
   }
   const ok = (code: number) => code === 1000 || code === 1001;
+
+  /** ¿Está ya el registro en la zona del registrador? `false` si no está o no se puede leer. */
+  async function inZone(zone: string, host: string, record: WantedRecord): Promise<boolean> {
+    try {
+      const json = (await (await post("Domain_Zone_GetAll", { domain: zone })).json()) as { data?: unknown };
+      return (Array.isArray(json.data) ? (json.data as Array<Record<string, unknown>>) : []).some((r) => {
+        if (r?.type !== record.type || r.hostname !== host) return false;
+        if (record.type === "TXT") return r.text === record.value;
+        const target = r.destinationHostname ?? r.destination ?? r.value;
+        return typeof target !== "string" || clean(target) === clean(record.value);
+      });
+    } catch {
+      return false;
+    }
+  }
 
   /** Nombre relativo dentro de la zona; nunca la raíz. */
   function hostIn(zone: string, fqdn: string): string {
@@ -132,7 +155,7 @@ export function createDinahostingDns({ username, password, ownedZones, allowedHo
         await send("Domain_Zone_DeleteTypeTXT", { domain: zone, hostname: host });
         code = await add(zone, host, record);
       }
-      if (ok(code)) return { result: "created" };
+      if (ok(code) || (code === 0 && (await inZone(zone, host, record)))) return { result: "created" };
       log?.("domain_dns_add_failed", { zone, type: record.type, code });
       // «Ya existe» sin verse todavía en el DNS público: no se pisa
       return EXISTS.has(code) && record.type === "CNAME" ? { result: "conflict", current: [] } : { result: "failed" };
@@ -158,7 +181,7 @@ export function createDinahostingDns({ username, password, ownedZones, allowedHo
       const removed: Array<{ command: string; params: Record<string, string> }> = [];
       const restore = async () => {
         for (const r of removed.splice(0)) {
-          const code = await send(r.command, r.params).catch(() => 0);
+          const code = await send(r.command, r.params);
           log?.(ok(code) || EXISTS.has(code) ? "domain_dns_restored" : "domain_dns_restore_failed", { zone, command: r.command, code });
         }
       };
@@ -166,14 +189,19 @@ export function createDinahostingDns({ username, password, ownedZones, allowedHo
         const host = hostIn(zone, record.fqdn);
         const at = { domain: zone, hostname: host };
         // Solo los registros web de ese nombre: nunca MX ni TXT
+        // Borrado confirmado o sin respuesta (puede haberse hecho): queda anotado para devolverlo
+        const drop = async (command: string, params: Record<string, string>, back: { command: string; params: Record<string, string> }) => {
+          const code = await send(command, params);
+          if (ok(code) || code === 0) removed.push(back);
+        };
         const cnames = (await records.cname(record.fqdn)).map(clean);
         if (cnames.length) {
-          if (ok(await send("Domain_Zone_DeleteTypeCname", at))) removed.push({ command: "Domain_Zone_AddTypeCname", params: { ...at, destinationHostname: cnames[0]! } });
+          await drop("Domain_Zone_DeleteTypeCname", at, { command: "Domain_Zone_AddTypeCname", params: { ...at, destinationHostname: cnames[0]! } });
         } else {
           const a = await records.a(record.fqdn);
           const aaaa = await records.aaaa(record.fqdn);
-          for (const ip of a) if (ok(await send("Domain_Zone_DeleteTypeA", { ...at, ip }))) removed.push({ command: "Domain_Zone_AddTypeA", params: { ...at, ip } });
-          for (const ip of aaaa) if (ok(await send("Domain_Zone_DeleteTypeAAAA", { ...at, ip }))) removed.push({ command: "Domain_Zone_AddTypeAAAA", params: { ...at, ip } });
+          for (const ip of a) await drop("Domain_Zone_DeleteTypeA", { ...at, ip }, { command: "Domain_Zone_AddTypeA", params: { ...at, ip } });
+          for (const ip of aaaa) await drop("Domain_Zone_DeleteTypeAAAA", { ...at, ip }, { command: "Domain_Zone_AddTypeAAAA", params: { ...at, ip } });
         }
         let code = await add(zone, host, record);
         if (EXISTS.has(code)) {
@@ -181,13 +209,12 @@ export function createDinahostingDns({ username, password, ownedZones, allowedHo
           await send("Domain_Zone_DeleteTypeCname", { domain: zone, hostname: host });
           code = await add(zone, host, record);
         }
-        if (ok(code)) return { result: "created" };
+        if (ok(code) || (code === 0 && (await inZone(zone, host, record)))) return { result: "created" };
         log?.("domain_dns_replace_failed", { zone, code });
         await restore();
         return { result: "failed" };
       } catch (e) {
         log?.("domain_dns_replace_failed", { zone, error: e instanceof Error ? e.name : "error" });
-        // Sin respuesta no se sabe si el nuevo entró: devolver el anterior falla sin efecto si el nombre ya tiene CNAME
         await restore();
         return { result: "failed" };
       }
