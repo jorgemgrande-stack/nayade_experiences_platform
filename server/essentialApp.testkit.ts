@@ -191,6 +191,7 @@ export async function startEssentialApp(url: string, label: string, opts: { webD
   const { createAuthGuardMiddleware } = await import("./authGuard");
   const { sitemapRouter } = await import("./sitemapRouter");
   const invoicePreviewRouter = (await import("./invoicePreviewRouter")).default;
+  const orderDocumentsRouter = (await import("./orderDocumentsRouter")).default;
   const redsysRouter = (await import("./redsysRoutes")).default;
   const uploadRouter = (await import("./uploadRoutes")).default;
   const fileRouter = (await import("./fileRoutes")).default;
@@ -217,6 +218,7 @@ export async function startEssentialApp(url: string, label: string, opts: { webD
   app.use(fileRouter);
   app.use(learningRouter);
   app.use(invoicePreviewRouter);
+  app.use(orderDocumentsRouter);
   app.use(whatsappWebhook.createWhatsappWebhookRouter({ perIpMinute: 100_000 }));
   if (opts.vapiWebhook) app.use((await import("./vapiWebhookRouter")).default);
   app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext: createLocalContext, onError: () => undefined }));

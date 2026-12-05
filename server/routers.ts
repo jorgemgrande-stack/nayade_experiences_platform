@@ -3053,8 +3053,12 @@ export const appRouter = router({
         const shopOrdersDb = await import("./shopOrdersDb");
         let merchantOrder: string;
         const existingOrder = await shopOrdersDb.findPendingOrderByFingerprint(input.customerEmail, fingerprint);
+        // Idioma de la operación: validado contra los idiomas publicados de la empresa (ver server/operationLocale.ts)
+        const { pickCheckoutLocale, companyPurchaseLocales } = await import("./operationLocale");
+        const operationLocale = pickCheckoutLocale(input.locale, await companyPurchaseLocales());
         if (existingOrder) {
           merchantOrder = existingOrder;
+          if (input.locale) await checkoutExtras.updateCheckoutLocale(merchantOrder, operationLocale).catch((e) => console.error("[Checkout] No se pudo actualizar el idioma del pedido:", (e as Error).message));
         } else {
           // Pedido nuevo: ahora sí se comprueban las plazas de cada convocatoria (el pedido reutilizado ya las retiene)
           for (const it of itemsWithPrices) {
@@ -3128,7 +3132,8 @@ export const appRouter = router({
           // Idioma de quien compra, aceptación de condiciones (fecha, huella del texto, IP) y participantes
           try {
             await checkoutExtras.recordCheckoutExtras(merchantOrder, {
-              locale: input.locale ? checkoutExtras.uiLocaleOf(input.locale) : null,
+              locale: operationLocale.locale,
+              localeSource: operationLocale.source,
               consent: checkoutCfg.consentRequired && input.consentAccepted ? checkoutExtras.buildConsent(checkoutCfg, input.locale, cartClientIp ?? null, Date.now(), policies) : null,
               participantsByLine: checkoutCfg.participantsEnabled ? input.items.map((i) => i.participants) : [],
               quantities: input.items.map((i) => i.people),

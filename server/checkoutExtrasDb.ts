@@ -5,7 +5,7 @@
  *  - `assertConsentAccepted`: el servidor exige la casilla ANTES de crear el pedido solo si la empresa lo ha configurado.
  *  - `recordCheckoutExtras`: guarda aceptación (fecha, huella del texto, IP), idioma y participantes en el historial de
  *    cada línea del pedido (sin columnas nuevas).
- *  - `resolveBuyerLocale`: idioma de los correos: el de quien compró; si no consta, el principal de la empresa.
+ *  - `resolveBuyerLocale` / `ensureOrderLocale`: idioma de los documentos del pedido (ver server/operationLocale.ts).
  */
 import { createHash } from "crypto";
 import { eq, inArray } from "drizzle-orm";
@@ -25,9 +25,11 @@ import {
   normalizeBuyerLocale,
   participantsLogEntry,
   type CheckoutConfig,
+  type LocaleSource,
   type OrderConsent,
 } from "../shared/checkoutExtras";
 import { withShownPolicies, type PolicyKind, type ShownPolicy } from "../shared/checkoutPolicies";
+import { companyPurchaseLocales, historicOperationLocale, type OperationLocale } from "./operationLocale";
 
 export async function getCheckoutConfig(): Promise<CheckoutConfig> {
   try {
@@ -67,6 +69,7 @@ export function buildConsent(cfg: CheckoutConfig, locale: unknown, ip: string | 
 
 export interface CheckoutExtrasInput {
   locale: string | null;
+  localeSource?: LocaleSource;
   consent: OrderConsent | null;
   /** Nombres por línea del carrito, en el orden en que se crearon las líneas del pedido. */
   participantsByLine: Array<string[] | undefined>;
@@ -82,7 +85,7 @@ export async function recordCheckoutExtras(merchantOrder: string, x: CheckoutExt
   const now = Date.now();
   for (let i = 0; i < rows.length; i++) {
     const extra: Array<ReturnType<typeof localeLogEntry>> = [];
-    if (x.locale) extra.push(localeLogEntry(x.locale, now));
+    if (x.locale) extra.push(localeLogEntry(x.locale, now, x.localeSource));
     if (x.consent) extra.push(consentLogEntry(x.consent));
     const names = cleanParticipants(x.participantsByLine[i], x.quantities[i] ?? 0);
     if (names.length) extra.push(participantsLogEntry(names, now));
@@ -92,16 +95,41 @@ export async function recordCheckoutExtras(merchantOrder: string, x: CheckoutExt
   }
 }
 
-/** Idioma de los correos de un pedido: el guardado al comprar; si no, el principal de la empresa; si no, español. */
+/** Idioma de los documentos de un pedido: el guardado al comprar; si no, ver `historicOperationLocale`. */
 export async function resolveBuyerLocale(changesLog: unknown): Promise<string> {
-  const stored = localeFromLog(changesLog);
-  if (stored) return uiLocaleOf(stored);
-  try {
-    const { isMultiTenant } = await import("./_core/tenant");
-    if (!isMultiTenant()) return "es";
-    const [{ getI18nConfig }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
-    return uiLocaleOf((await getI18nConfig(sqlI18nRepo())).defaultLocale);
-  } catch {
-    return "es";
+  return historicOperationLocale(changesLog, await companyPurchaseLocales()).locale;
+}
+
+/**
+ * Idioma de un pedido, dejándolo escrito en sus líneas si no constaba (pedidos anteriores): así consta que se aplicó
+ * un valor recuperado o por defecto y no cambia aunque la empresa cambie después su idioma principal. Si el pedido ya
+ * lo tiene, no escribe nada (se puede repetir).
+ */
+export async function ensureOrderLocale(merchantOrder: string): Promise<OperationLocale> {
+  const company = await companyPurchaseLocales();
+  const db = await getDb();
+  if (!db) return { locale: company.defaultLocale, source: "default" };
+  const rows = (await db.select({ id: reservations.id, changesLog: reservations.changesLog }).from(reservations).where(eq(reservations.merchantOrder, merchantOrder))).sort((a, b) => a.id - b.id);
+  const stored = rows.find((r) => localeFromLog(r.changesLog));
+  const op = historicOperationLocale((stored ?? rows[0])?.changesLog, company);
+  const now = Date.now();
+  for (const r of rows) {
+    if (localeFromLog(r.changesLog)) continue;
+    const log = Array.isArray(r.changesLog) ? r.changesLog : [];
+    await db.update(reservations).set({ changesLog: [...log, localeLogEntry(op.locale, now, op.source)] }).where(eq(reservations.id, r.id));
+  }
+  return op;
+}
+
+/** Un pedido pendiente que se reutiliza (mismo carrito) toma el idioma del intento actual. */
+export async function updateCheckoutLocale(merchantOrder: string, op: OperationLocale): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select({ id: reservations.id, changesLog: reservations.changesLog }).from(reservations).where(eq(reservations.merchantOrder, merchantOrder));
+  const now = Date.now();
+  for (const r of rows) {
+    if (localeFromLog(r.changesLog) === op.locale) continue;
+    const log = Array.isArray(r.changesLog) ? r.changesLog : [];
+    await db.update(reservations).set({ changesLog: [...log, localeLogEntry(op.locale, now, op.source)] }).where(eq(reservations.id, r.id));
   }
 }

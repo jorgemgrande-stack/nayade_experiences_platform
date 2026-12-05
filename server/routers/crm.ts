@@ -5310,10 +5310,21 @@ export const crmRouter = router({
 
     // --- Reenviar email de confirmación al cliente --------------------------
     resendConfirmation: staff
-      .input(z.object({ id: z.number() }))
+      .input(z.object({ id: z.number(), locale: z.string().max(35).optional() }))
       .mutation(async ({ input, ctx }) => {
         const [res] = await db.select().from(reservations).where(eq(reservations.id, input.id));
         if (!res) throw new TRPCError({ code: "NOT_FOUND", message: "Reserva no encontrada" });
+        // Pedido de la tienda: misma plantilla y bono que al comprar, en el idioma del pedido
+        const { isGenericShopOrder, resendShopOrderEmail, OrderStageError } = await import("../shopOrdersDb");
+        if (await isGenericShopOrder([res])) {
+          try {
+            const r = await resendShopOrderEmail(res.merchantOrder, { kind: "confirmation", locale: input.locale }, { id: ctx.user.id, name: ctx.user.name ?? null });
+            return { ok: true, sentTo: r.to };
+          } catch (e) {
+            if (e instanceof OrderStageError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+            throw e;
+          }
+        }
         const isTransfer = res.paymentMethod === "transferencia";
         const base = publicBaseUrl();
         const reservationUrl = (res as any).publicToken ? `${base}/presupuesto/${(res as any).publicToken}` : undefined;
@@ -6056,6 +6067,12 @@ export const crmRouter = router({
       .mutation(async ({ input }) => {
         const [res] = await db.select().from(reservations).where(eq(reservations.id, input.id));
         if (!res) throw new TRPCError({ code: "NOT_FOUND" });
+        // Pedido de la tienda: el PDF es el bono del comprador, en el idioma de su compra (enlace firmado, sin copias guardadas)
+        const shop = await import("../shopOrdersDb");
+        if (await shop.isGenericShopOrder([res])) {
+          const docs = await import("../orderDocuments");
+          if (docs.hasVoucher(await docs.shopOrderRows(res.merchantOrder))) return { url: docs.orderVoucherUrl(res.merchantOrder) };
+        }
         const amountEur = (res.amountPaid ?? res.amountTotal) / 100;
         const channelLabels: Record<string, string> = {
           ONLINE_DIRECTO: "Online Directo", ONLINE_ASISTIDO: "Online Asistido",

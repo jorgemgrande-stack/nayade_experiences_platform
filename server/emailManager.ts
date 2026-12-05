@@ -62,6 +62,10 @@ export interface ManagedEmailOptions {
   forceCustomer?: boolean;
   /** CC adicional aparte del adminCopyEmail de config */
   extraCc?: string;
+  /** Adjuntos del correo al destinatario (p. ej. el bono del pedido). */
+  attachments?: { name: string; url: string; content?: Buffer }[];
+  /** Clave de idempotencia del envío al destinatario; sin ella, la del servicio de correo (mismo contenido). */
+  idempotencyKey?: string;
 }
 
 export interface ManagedEmailResult {
@@ -146,6 +150,8 @@ export async function sendManagedEmail(opts: ManagedEmailOptions): Promise<Manag
         html,
         cc: ccList.length > 0 ? ccList.join(",") : undefined,
         category: categoryForTemplate(templateKey),
+        ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
+        ...(opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {}),
       });
       sent = ok;
       provider = process.env.BREVO_API_KEY ? "brevo" : "smtp";
