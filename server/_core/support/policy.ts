@@ -41,7 +41,7 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   "cms.updateSiteSettings", "config.updateSystemSetting", "config.updateFeatureFlag",
   // Operaciones críticas no necesarias para el soporte
   "subscription.purchase", "subscription.reduce", "subscription.withdraw", "subscription.billingPortal", "subscription.conversionStart",
-  "subscription.cancel", "subscription.undoCancel", "subscription.changePlan", "subscription.planRequest",
+  "subscription.cancel", "subscription.undoCancel", "subscription.changePlan", "subscription.planRequest", "subscription.extraRequest",
   // Gestión asistida de baja y cambio de plan: la pide la propia persona propietaria, no el soporte en su nombre
   "subscription.manageRequest",
   // `connect.request` NO está aquí (17/11/2026): solicitar información o contratación es una solicitud comercial sin

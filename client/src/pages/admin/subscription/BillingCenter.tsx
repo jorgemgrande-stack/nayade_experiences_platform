@@ -176,7 +176,7 @@ const TONE_ICON: Record<Tone, string> = {
   brand: "bc-chip",
 };
 
-export function BillingCenterView({ center, onPortal, portalBusy, children }: { center: TenantBillingCenter; onPortal: () => void; portalBusy: boolean; children?: ReactNode }) {
+export function BillingCenterView({ center, onPortal, portalBusy, children, afterPlan }: { center: TenantBillingCenter; onPortal: () => void; portalBusy: boolean; children?: ReactNode; afterPlan?: ReactNode }) {
   const { t, format: f } = useI18n();
   const links = useInvoiceLinks();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -309,19 +309,10 @@ export function BillingCenterView({ center, onPortal, portalBusy, children }: { 
           <p className="text-sm text-muted-foreground">{t("subscription.center.plan.noFee")}</p>
         )}
         {trialDiffers && <p className="text-sm text-muted-foreground">{t("subscription.center.plan.trialDiffers", { trial: center.trial?.planName ?? "", contracted: planName ?? "" })}</p>}
-        {center.included.length > 0 && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <p className="text-xs font-medium text-muted-foreground">{t("subscription.center.plan.included")}</p>
-            <ul className="flex flex-wrap gap-2">
-              {center.included.map((x) => (
-                <li key={x} className="rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-medium text-foreground">
-                  {x}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Panel>
+
+      {/* Fichas de lo incluido, módulos y extensiones (PlanCards) */}
+      {afterPlan}
 
       {/* 2 bis. Gestionar suscripción: único punto de baja y cambio de plan (la cabecera enlaza aquí; #sub-cancel apunta a la baja) */}
       <Panel id="gestionar" title={t("subscription.manage.title")} icon={<Settings2 />}>

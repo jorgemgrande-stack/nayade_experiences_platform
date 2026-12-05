@@ -167,3 +167,22 @@
 .bc-card,
 .bc-card-forecast,
 .bc-stat { border-radius: 1.25rem; }
+
+/* Fichas comerciales (incluido, módulos y extensiones): degradado de dos tonos como en «Dominio propio», texto blanco AA
+   en modo claro y oscuro */
+.sub-card {
+  --tone: 59, 130, 246;
+  --tone-b: 139, 92, 246;
+  color: #fff;
+  border-color: rgba(var(--tone-b), 0.75);
+  background:
+    radial-gradient(16rem 9rem at 100% 0%, rgba(var(--tone-b), 0.6), transparent 72%),
+    linear-gradient(135deg, rgba(var(--tone), 0.42), rgba(var(--tone-b), 0.22) 60%, rgba(var(--tone-b), 0.08)), #0b0f24;
+}
+.sub-card[data-tone="plan"] { --tone: 99, 102, 241; --tone-b: 168, 85, 247; }
+.sub-card[data-tone="service"] { --tone: 20, 170, 160; --tone-b: 37, 120, 240; }
+.sub-card[data-tone="module"] { --tone: 37, 140, 240; --tone-b: 20, 184, 180; }
+.sub-card[data-tone="language"] { --tone: 139, 92, 246; --tone-b: 205, 60, 220; }
+.sub-card[data-tone="translation"] { --tone: 217, 119, 6; --tone-b: 205, 60, 120; }
+.sub-card-button { background: #fff; color: #14123a; }
+.sub-card-button:hover { background: #e8e9ff; color: #14123a; }

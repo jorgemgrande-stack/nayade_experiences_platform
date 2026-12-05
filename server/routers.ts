@@ -1249,14 +1249,30 @@ export const appRouter = router({
       return listDefaultLocaleChanges();
     }),
 
+    /** Idiomas incluidos en el plan (el principal cuenta); null = sin límite aplicado. */
+    i18nPlan: adminProcedure.query(async () => ({ maxLocales: await (await import("./languagePlan")).languageLimit() })),
+
+    /** Qué falta traducir en el recorrido de compra de un idioma (server/purchaseReadiness.ts). Solo lectura. */
+    i18nPurchaseReadiness: adminProcedure.input(z.object({ locale: z.string().max(35) })).query(async ({ input }) => {
+      const { purchaseReadiness, loadReadinessData } = await import("./purchaseReadiness");
+      const data = await loadReadinessData();
+      return i18nCall((repo) => purchaseReadiness(repo, input.locale, data));
+    }),
+
+    /** Módulo «Idiomas de la web» (incluido en el plan): estado y límites. Activarlo no cambia ni publica nada. */
+    i18nModule: adminProcedure.query(async () => (await import("./languageModuleDb")).getLanguageModule()),
+    i18nModuleActivate: adminProcedure.mutation(async () => (await import("./languageModuleDb")).activateLanguageModule()),
+
     i18nAddLocale: adminProcedure.input(z.object({ locale: z.string().max(35) })).mutation(async ({ input, ctx }) => {
       const { addLocale } = await import("./i18nService");
-      return i18nCall((repo) => addLocale(repo, input.locale, ctx.user?.name ?? ctx.user?.email ?? null));
+      const maxLocales = await (await import("./languagePlan")).languageLimit();
+      return i18nCall((repo) => addLocale(repo, input.locale, ctx.user?.name ?? ctx.user?.email ?? null, { maxLocales }));
     }),
 
     i18nSetLocaleValidated: adminProcedure.input(z.object({ locale: z.string().max(35), validated: z.boolean() })).mutation(async ({ input, ctx }) => {
       const { validateLocale, unvalidateLocale } = await import("./i18nService");
-      return i18nCall((repo) => (input.validated ? validateLocale(repo, input.locale, ctx.user?.name ?? ctx.user?.email ?? null) : unvalidateLocale(repo, input.locale)));
+      const maxLocales = input.validated ? await (await import("./languagePlan")).languageLimit() : null;
+      return i18nCall((repo) => (input.validated ? validateLocale(repo, input.locale, ctx.user?.name ?? ctx.user?.email ?? null, { maxLocales }) : unvalidateLocale(repo, input.locale)));
     }),
 
     i18nRemoveLocale: adminProcedure.input(z.object({ locale: z.string().max(35) })).mutation(async ({ input }) => {

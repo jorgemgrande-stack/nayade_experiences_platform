@@ -133,13 +133,17 @@ export async function getI18nConfig(repo: I18nRepo): Promise<I18nConfig> {
   return buildConfig(rows, settings);
 }
 
+const planLimitMessage = (max: number): string => `Tu plan incluye ${max} idiomas en total, con el principal. Quita uno o amplía el plan.`;
+
 /** Da de alta un idioma (en borrador: no es público hasta que una persona lo valide). */
-export async function addLocale(repo: I18nRepo, raw: unknown, by: string | null) {
+export async function addLocale(repo: I18nRepo, raw: unknown, by: string | null, plan: { maxLocales?: number | null } = {}) {
   const locale = normalizeLocale(raw);
   if (!locale) throw new I18nError("El código de idioma no es válido. Usa, por ejemplo, de, en, fr o pt-br.");
   const rows = await repo.listLocales();
   if (rows.some((r) => r.locale === locale)) throw new I18nError("Ese idioma ya está dado de alta.");
   if (rows.length >= MAX_LOCALES) throw new I18nError(`Puedes tener hasta ${MAX_LOCALES} idiomas.`);
+  // Límite del plan: cuenta el principal (con la tabla vacía, el principal implícito)
+  if (plan.maxLocales && Math.max(rows.length, 1) + 1 > plan.maxLocales) throw new I18nError(planLimitMessage(plan.maxLocales));
   // Una página propia con ese slug (p. ej. «en») quedaría tapada por el prefijo de idioma
   if (await repo.principalPageBySlug(locale)) throw new I18nError(`Ya existe una página con la dirección «${locale}». Cámbiale la dirección antes de activar ese idioma.`);
   if (!rows.length) await repo.insertLocale({ locale: DEFAULT_LOCALE, isDefault: true, status: "validated", sortOrder: 0, validatedBy: by });
@@ -157,8 +161,11 @@ async function requireExtraLocale(repo: I18nRepo, raw: unknown) {
 }
 
 /** Validación humana de un idioma: a partir de aquí es público (solo sus páginas ya validadas). */
-export async function validateLocale(repo: I18nRepo, raw: unknown, by: string | null) {
-  const { locale } = await requireExtraLocale(repo, raw);
+export async function validateLocale(repo: I18nRepo, raw: unknown, by: string | null, plan: { maxLocales?: number | null } = {}) {
+  const { locale, cfg } = await requireExtraLocale(repo, raw);
+  // Un idioma ya publicado se puede volver a validar; publicar uno más respeta el límite del plan
+  const published = cfg.locales.filter((l) => l.isDefault || l.status === "validated").map((l) => l.locale);
+  if (plan.maxLocales && !published.includes(locale) && published.length + 1 > plan.maxLocales) throw new I18nError(planLimitMessage(plan.maxLocales));
   await repo.setLocaleStatus(locale, "validated", by);
   return { success: true };
 }

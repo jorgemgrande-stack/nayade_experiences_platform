@@ -54,6 +54,9 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
   const storedLocale = async (co: Co, mo: string) => (await entries(co, mo)).filter((e) => e.action === "idioma_comprador").at(-1);
   const mailsFor = (mo: string, to: string) => ess.mails.filter((m: any) => m.subject.includes(mo) && m.to.some((t: any) => t.email === to));
 
+  const moduleBefore: Record<string, any> = {};
+  let moduleAfterActivate: any = null;
+
   async function buy(co: Co, locale: string | undefined): Promise<{ mo: string; email: string }> {
     current = co;
     const email = `comprador${++n}@comprador.example`;
@@ -99,6 +102,11 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     }
     // A: principal alemán con español publicado (como Quantum). B: principal español y alemán activado desde Studio
     await ess.sql("a", "INSERT INTO site_locales (locale, is_default, status, sort_order) VALUES ('de', 1, 'validated', 0), ('es', 0, 'validated', 1)");
+    // Módulo «Idiomas de la web»: A lo tiene activo por su configuración; B lo ve sin activar, lo activa y lo configura
+    moduleBefore.a = data(await ess.q("a", "cms.i18nModule", undefined, adm.a));
+    moduleBefore.b = data(await ess.q("b", "cms.i18nModule", undefined, adm.b));
+    expect((await ess.m("b", "cms.i18nModuleActivate", undefined, adm.b)).status).toBe(200);
+    moduleAfterActivate = data(await ess.q("b", "cms.i18nModule", undefined, adm.b));
     expect((await ess.m("b", "cms.i18nAddLocale", { locale: "de" }, adm.b)).status).toBe(200);
     expect((await ess.m("b", "cms.i18nSetLocaleValidated", { locale: "de", validated: true }, adm.b)).status).toBe(200);
     for (const [co, locale, title] of [["a", "es", "Curso de respiración A"], ["b", "de", "Atemkurs B"]] as const) {
@@ -112,6 +120,33 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     await reg?.end();
     await ess?.close();
   });
+
+  it("módulo de idiomas: activo donde ya había idiomas, «Activar» en la otra empresa, con los límites de su plan", async () => {
+    expect(moduleBefore.a).toMatchObject({ active: true, defaultLocale: "de", published: 2, maxLocales: 2, remaining: 0, limitSource: "plan" });
+    expect(moduleBefore.b).toMatchObject({ active: false, published: 1, maxLocales: 2, remaining: 1 });
+    expect(moduleAfterActivate).toMatchObject({ active: true, defaultLocale: "es", published: 1 });
+    // Activar no cambia nada de la web: A conserva su principal y sus idiomas
+    await ess.m("a", "cms.i18nModuleActivate", undefined, adm.a);
+    const cfg = data(await ess.q("a", "cms.i18nConfig", undefined, adm.a));
+    expect(cfg.defaultLocale).toBe("de");
+    expect(cfg.locales.map((l: any) => `${l.locale}:${l.status}`)).toEqual(["de:validated", "es:validated"]);
+    // Extensión o contrato: Big Elephant fija el total de una empresa
+    await ess.grantQuotaException("a", "web.languages", 5);
+    expect(data(await ess.q("a", "cms.i18nModule", undefined, adm.a))).toMatchObject({ maxLocales: 5, limitSource: "contract", remaining: 3 });
+  }, 60_000);
+
+  it("límite del plan en el servidor: Essential dos idiomas; con web multiidioma, tres", async () => {
+    const add = () => ess.m("b", "cms.i18nAddLocale", { locale: "en" }, adm.b);
+    expect(data(await ess.q("b", "cms.i18nPlan", undefined, adm.b))).toEqual({ maxLocales: 2 });
+    const over = await add();
+    expect(over.status, over.text).toBe(400);
+    expect(over.text).toContain("2 idiomas");
+    await ess.setCapability("b", "web-multilang", "active");
+    expect((await add()).status).toBe(200);
+    const ready = data(await ess.q("b", "cms.i18nPurchaseReadiness", { locale: "en" }, adm.b));
+    expect(ready).toMatchObject({ ready: false, items: [{ area: "products" }] });
+    expect((await ess.m("b", "cms.i18nRemoveLocale", { locale: "en" }, adm.b)).status).toBe(200);
+  }, 60_000);
 
   it("compra en alemán en A y en B: cada comprador recibe confirmación, bono y enlaces de SU empresa", async () => {
     for (const co of ["a", "b"] as const) {

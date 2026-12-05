@@ -36,6 +36,9 @@ export default function Idiomas() {
   const remove = trpc.cms.i18nRemoveLocale.useMutation(opts);
   const settings = trpc.cms.i18nSettings.useMutation(opts);
   const extra = (cfg.data?.locales ?? []).filter((l) => !l.isDefault);
+  const plan = trpc.cms.i18nPlan.useQuery(undefined, { retry: false });
+  const maxLocales = plan.data?.maxLocales ?? null;
+  const full = !!maxLocales && extra.length + 1 >= maxLocales;
 
   return (
     <AdminLayout>
@@ -59,8 +62,11 @@ export default function Idiomas() {
               <Label htmlFor="nuevo-idioma">{tx("Código del idioma (de, en, fr, pt-br…)")}</Label>
               <Input id="nuevo-idioma" value={code} onChange={(e) => setCode(e.target.value)} maxLength={35} className="w-48" />
             </div>
-            <Button type="submit" disabled={add.isPending || !code.trim()}>{tx("Añadir idioma")}</Button>
+            <Button type="submit" disabled={add.isPending || !code.trim() || full}>{tx("Añadir idioma")}</Button>
           </form>
+          {maxLocales && (
+            <p className="text-sm text-muted-foreground">{tx("Tu plan incluye {max} idiomas en total, con el principal. En uso: {used}.", { max: maxLocales, used: extra.length + 1 })}</p>
+          )}
           {extra.length === 0 ? (
             <p className="text-sm text-muted-foreground">{tx("Tu web está solo en el idioma principal.")}</p>
           ) : (
@@ -93,6 +99,16 @@ export default function Idiomas() {
         </section>
 
         {extra.length > 0 && (
+          <section aria-labelledby="compra-h" className="space-y-3">
+            <h2 id="compra-h" className="text-lg font-semibold">{tx("Recorrido de compra")}</h2>
+            <p className="text-sm text-muted-foreground">{tx("Revisa lo que falta antes de vender en un idioma: fichas, opciones, condiciones y textos de compra (checkout, confirmación, bono y recordatorios).")}</p>
+            <ul className="divide-y rounded-md border">
+              {extra.map((l) => <PurchaseRow key={l.locale} locale={l.locale} />)}
+            </ul>
+          </section>
+        )}
+
+        {extra.length > 0 && (
           <section aria-labelledby="paginas-h" className="space-y-3">
             <h2 id="paginas-h" className="text-lg font-semibold">{tx("Traducción de páginas")}</h2>
             <div className="overflow-x-auto rounded-md border">
@@ -109,6 +125,27 @@ export default function Idiomas() {
         )}
       </div>
     </AdminLayout>
+  );
+}
+
+function PurchaseRow({ locale }: { locale: string }) {
+  const tx = useStudioText();
+  const q = trpc.cms.i18nPurchaseReadiness.useQuery({ locale }, { retry: false });
+  const areas = { texts: tx("Textos de compra de la plataforma (no disponibles en este idioma)"), products: tx("Fichas de producto sin traducir"), options: tx("Opciones sin traducir"), policies: tx("Condiciones sin traducir") };
+  return (
+    <li className="space-y-1 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{localeAutonym(locale)}</span>
+        {q.data && <Badge variant={q.data.ready ? "default" : "secondary"}>{q.data.ready ? tx("Compra completa") : tx("Faltan traducciones")}</Badge>}
+        {q.isError && <span className="text-muted-foreground">{tx("No se ha podido comprobar.")}</span>}
+      </div>
+      {q.data?.items.map((i) => (
+        <p key={i.area} className="break-words text-muted-foreground">
+          <span className="font-medium text-foreground">{areas[i.area]}</span>
+          {i.area !== "texts" && <>: {i.missing.slice(0, 8).join(", ")}{i.missing.length > 8 ? ` (+${i.missing.length - 8})` : ""}</>}
+        </p>
+      ))}
+    </li>
   );
 }
 
