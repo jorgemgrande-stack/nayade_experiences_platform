@@ -120,6 +120,19 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
     await ess?.close();
   });
 
+  it("límite del plan en el servidor: Essential dos idiomas; con web multiidioma, tres", async () => {
+    const add = () => ess.m("b", "cms.i18nAddLocale", { locale: "en" }, adm.b);
+    expect(data(await ess.q("b", "cms.i18nPlan", undefined, adm.b))).toEqual({ maxLocales: 2 });
+    const over = await add();
+    expect(over.status, over.text).toBe(400);
+    expect(over.text).toContain("2 idiomas");
+    await ess.setCapability("b", "web-multilang", "active");
+    expect((await add()).status).toBe(200);
+    const ready = data(await ess.q("b", "cms.i18nPurchaseReadiness", { locale: "en" }, adm.b));
+    expect(ready).toMatchObject({ ready: false, items: [{ area: "products" }] });
+    expect((await ess.m("b", "cms.i18nRemoveLocale", { locale: "en" }, adm.b)).status).toBe(200);
+  }, 60_000);
+
   it("compra en alemán en A y en B: cada comprador recibe confirmación, bono y enlaces de SU empresa", async () => {
     for (const co of ["a", "b"] as const) {
       const other = co === "a" ? "b" : "a";
