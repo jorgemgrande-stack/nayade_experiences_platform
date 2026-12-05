@@ -160,6 +160,8 @@ import type { TrpcContext } from "./_core/context";
 import { runWithTenant, getTenantIdOrDefault } from "./_core/tenant";
 import { discountCodes, discountCodeUses, experiences, experienceVariants, reservations, systemSettings } from "../drizzle/schema";
 import { fingerprintFromLog } from "./shopCheckoutRules";
+// Sin Chromium real: el arranque en frío para generar el bono supera el margen de estas pruebas (el PDF se comprueba en idiomasCompra)
+vi.mock("./pdfGenerator", () => ({ htmlToPdf: async () => Buffer.from("%PDF-prueba", "utf8"), closePdfBrowser: async () => {} }));
 // La empresa de estas pruebas vende en alemán y en español: el idioma del checkout se valida contra los publicados
 vi.mock("./operationLocale", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./operationLocale")>()),
