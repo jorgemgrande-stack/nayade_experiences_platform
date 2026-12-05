@@ -9,7 +9,7 @@ import { TenantRegistryService, type Actor } from "./_core/tenantRegistry/servic
 import { keyringFromEnv } from "./_core/tenantRegistry/crypto";
 import { CustomDomainService, CustomDomainError } from "./controlPlane/customDomains";
 import type { DomainProvider, ProviderDomainStatus } from "./controlPlane/domainProvider";
-import { createDinahostingDns, type PublicRecords } from "./controlPlane/managedDns";
+import { AUTHORITATIVE, createDinahostingDns, type PublicRecords } from "./controlPlane/managedDns";
 import { domainCheckValue } from "./_core/tenantRegistry/domainCheck";
 
 const TARGET = "abc123.up.railway.app";
@@ -167,5 +167,12 @@ describe("zona gestionada", () => {
     expect(commands(s.z).filter((c) => c.startsWith("Domain_Zone_DeleteTypeTXT"))).toEqual([]);
     await s.managedDns.apply("miempresa.es", { type: "TXT", fqdn: "_elephant-verify.www.miempresa.es", value: "v2" });
     expect(commands(s.z)).toContain("Domain_Zone_DeleteTypeTXT:_elephant-verify.www");
+  });
+});
+
+describe("servidores de nombres propios", () => {
+  it("solo los de Dinahosting: un nombre que solo se les parece no vale", () => {
+    for (const ns of ["ns.gestiondecuenta.com", "ns4.gestiondecuenta.com.", "dns.dinahosting.com"]) expect(AUTHORITATIVE.test(ns), ns).toBe(true);
+    for (const ns of ["ns.malgestiondecuenta.com", "ns.gestiondecuentaXcom", "ns.dinahosting.com.otro.net"]) expect(AUTHORITATIVE.test(ns), ns).toBe(false);
   });
 });

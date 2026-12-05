@@ -49,7 +49,7 @@ const empty = async <T>(p: Promise<T[]>): Promise<T[]> => {
   }
 };
 /** Servidores de nombres de Dinahosting (los de sus cuentas, confirmados con la primera alta real). */
-const AUTHORITATIVE = /(^|.)(gestiondecuenta.com|dinahosting.com).?$/i;
+export const AUTHORITATIVE = /(^|\.)(gestiondecuenta\.com|dinahosting\.com)\.?$/i;
 
 export const systemRecords: PublicRecords = {
   ns: (z) => empty(dns.resolveNs(z)),
