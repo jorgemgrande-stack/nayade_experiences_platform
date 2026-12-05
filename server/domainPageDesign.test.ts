@@ -53,8 +53,9 @@ describe("correo profesional y traer mi dominio", () => {
       orders: [],
     };
     const out = html(React.createElement(ServiceCards, { data }));
-    for (const text of ["36,30 € al año · IVA incluido", "Contratar correo", ".es 22,99 €", "Consultar traslado"]) expect(out.replace(/<!-- -->/g, ""), text).toContain(text);
+    for (const text of ["36,30 € el primer año, después 36,30 € al año · IVA incluido", "Contratar correo", ".es 22,99 €", "renovación 22,99 € al año", "Consultar traslado"]) expect(out.replace(/<!-- -->/g, ""), text).toContain(text);
     expect(out).not.toContain("Próximamente");
     expect(out).not.toContain("settingsDomains.");
+    expect(out).toContain("items-stretch");
   });
 });

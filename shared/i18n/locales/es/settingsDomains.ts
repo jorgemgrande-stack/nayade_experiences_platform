@@ -193,7 +193,6 @@ export default {
   },
   mail: {
     hire: "Contratar correo",
-    priceSame: "{total} al año · IVA incluido",
     priceDiffer: "{total} el primer año, después {renewal} al año · IVA incluido",
     expires: "El correo caduca el {date}.",
     payRenewal: "Pagar renovación {total}",
@@ -236,6 +235,7 @@ export default {
   transfer: {
     hire: "Consultar traslado",
     priceList: "Precio del traslado · IVA incluido",
+    priceRenewal: "renovación {renewal} al año",
     title: "Traer mi dominio",
     help: "Traslada a Big Elephant un dominio que tienes en otro proveedor. Se conservan sus servidores DNS actuales.",
     domain: "Dominio que quieres traer",

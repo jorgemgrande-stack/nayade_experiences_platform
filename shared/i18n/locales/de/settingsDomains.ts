@@ -195,7 +195,6 @@ export default {
   },
   mail: {
     hire: "E-Mail buchen",
-    priceSame: "{total} pro Jahr · inkl. MwSt.",
     priceDiffer: "{total} im ersten Jahr, danach {renewal} pro Jahr · inkl. MwSt.",
     expires: "Das E-Mail-Paket läuft am {date} aus.",
     payRenewal: "Verlängerung {total} bezahlen",
@@ -238,6 +237,7 @@ export default {
   transfer: {
     hire: "Umzug prüfen",
     priceList: "Preis für den Umzug · inkl. MwSt.",
+    priceRenewal: "Verlängerung {renewal} pro Jahr",
     title: "Meine Domain umziehen",
     help: "Ziehe eine Domain von einem anderen Anbieter zu Big Elephant um. Die aktuellen DNS-Server bleiben erhalten.",
     domain: "Domain, die du umziehen möchtest",
