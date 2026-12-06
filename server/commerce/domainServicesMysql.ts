@@ -3,6 +3,8 @@ import type mysql from "mysql2/promise";
 import { DomainOrderError } from "./domainOrders";
 import type { MailRenewal, MailRenewalPatch, MailRenewalStore, NewMailRenewal } from "./mailRenewals";
 import { HOLDS_SERVICE, type DomainService, type DomainServicePatch, type DomainServiceStore, type NewDomainService } from "./domainServices";
+import type { MailEvent } from "../../shared/mailAdmin";
+import type { MailAuditStore, NewMailEvent } from "./mailAdmin";
 
 type Row = mysql.RowDataPacket & Record<string, unknown>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -159,5 +161,33 @@ export class MysqlMailRenewalStore implements MailRenewalStore {
       [...keys.map((k) => patch[k] ?? null), now, id, this.lm, expectedVersion],
     );
     return r.affectedRows ? this.get(id) : null;
+  }
+}
+
+/** Historial de la gestión del correo (CRM 0059). */
+export class MysqlMailAudit implements MailAuditStore {
+  private lm: number;
+  constructor(
+    private pool: mysql.Pool,
+    mode: "test" | "live" | null,
+  ) {
+    this.lm = mode === "live" ? 1 : 0;
+  }
+  async start(e: NewMailEvent) {
+    const [r] = await this.pool.query<mysql.ResultSetHeader>(
+      "INSERT INTO domain_mail_events (livemode, tenant_id, service_id, actor, op, scope, target, result, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'review', ?)",
+      [this.lm, e.tenantId, e.serviceId, e.actor.slice(0, 80), e.op, e.scope, e.target, e.at],
+    );
+    return r.insertId;
+  }
+  async finish(id: number, result: MailEvent["result"], providerCode: number | null) {
+    await this.pool.query("UPDATE domain_mail_events SET result = ?, provider_code = ? WHERE id = ? AND livemode = ?", [result, providerCode, id, this.lm]);
+  }
+  async list(tenantId: string, serviceId: number): Promise<MailEvent[]> {
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+      "SELECT id, actor, op, scope, target, result, provider_code, created_at FROM domain_mail_events WHERE livemode = ? AND tenant_id = ? AND service_id = ? ORDER BY id DESC LIMIT 100",
+      [this.lm, tenantId, serviceId],
+    );
+    return rows.map((r) => ({ id: Number(r.id), at: Number(r.created_at), actor: String(r.actor), op: String(r.op), scope: r.scope as MailEvent["scope"], target: (r.target as string) ?? null, result: r.result as MailEvent["result"], providerCode: r.provider_code === null ? null : Number(r.provider_code) }));
   }
 }

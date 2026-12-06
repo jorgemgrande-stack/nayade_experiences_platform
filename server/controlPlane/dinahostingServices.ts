@@ -15,6 +15,25 @@ import { createDinahostingAutorenew } from "./dinahostingAutorenew";
 import { classifyRegistration, type RegistrationOutcome } from "./dinahostingOutcome";
 import { DinahostingError, type DinahostingClient } from "./dinahostingClient";
 import { registrationParams } from "./dinahostingRegistration";
+import { MAIL_OPS } from "../../shared/mailAdmin";
+import type { MailParam } from "../commerce/mailAdmin";
+import { simulatedMail } from "./dinahostingMailSim";
+
+/** Comandos de correo que se pueden enviar: los del catálogo y sus lecturas. Ninguno compra nada. */
+const MAIL_COMMANDS: ReadonlySet<string> = new Set([
+  ...Object.values(MAIL_OPS).map((o) => o.command),
+  ...["Email_Account_GetAll", "Email_Account_Get", "Email_Account_GetCopyTo", "Email_UsedSpace_Get", "Email_Redirection_GetAll", "Email_Autoresponse_Get", "Email_Filter_GetAll", "Email_Filter_GetGeolocalization", "Email_Antispam_GetConfig", "Email_Antispam_GetScore", "Email_Antispam_GetWhitelist", "Email_Antispam_GetBlacklist", "Email_Antivirus_GetConfig", "Email_Dkim_IsActive", "Email_Dkim_Get", "TlsMail_Get", "GetMailInfo", "Import_ListAll", "GetDaysWithBackups", "Backup_GetEmailAccounts", "Backup_GetStatus"].map((c) => `Hosting_${c}`),
+]);
+
+/** Formulario de la API: listas como `clave[0]`, `clave[1]`… (codificación por confirmar con el primer servicio real). */
+export function mailForm(params: Record<string, MailParam>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) v.forEach((x, i) => (out[`${k}[${i}]`] = x));
+    else out[k] = String(v);
+  }
+  return out;
+}
 
 const ENDPOINT = "https://dinahosting.com/special/api.php";
 
@@ -117,6 +136,10 @@ export function createDinahostingServices({ username, password, client, fetch: r
       });
     },
     createMailbox: async (domain, account, secret) => void (await ok("Hosting_Email_Account_Create", { hosting: domain, account, password: secret })),
+    async mailCall(command, params) {
+      if (!MAIL_COMMANDS.has(command)) throw new DinahostingError("rejected", "Comando no permitido.");
+      return send(command, mailForm(params));
+    },
     async mailServers(domain) {
       const info = (await ok("Hosting_GetMailInfo", { hosting: domain })) as Record<string, unknown> | null;
       const server = hostName(info?.mailserver ?? info?.server ?? info?.hostname);
@@ -170,7 +193,7 @@ export function createDinahostingServices({ username, password, client, fetch: r
  * dominio decide el camino: «rechazo», «incierto», «pendiente», «autorizacion» (pide código) y «fallo» (traslado).
  */
 export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" | "price" | "legalForms" | "accountDomains">, options: { mailCents?: { create: number; renew: number } } = {}): ServicesProvider {
-  const boxes = new Map<string, Mailbox[]>();
+  const mailSim = simulatedMail();
   const coded = new Set<string>();
   const looked = new Map<string, number>();
   const name = (domain: string) => domain.split(".")[0] ?? "";
@@ -189,8 +212,9 @@ export function simulatedServices(client: Pick<DinahostingClient, "isAvailable" 
     buyMail: async (domain) => outcome(domain),
     renewMail: async (domain) => outcome(domain),
     mailExists: async (domain) => (name(domain).includes("incierto") ? true : null),
-    mailboxes: async (domain) => structuredClone(boxes.get(domain) ?? []),
-    createMailbox: async (domain, account) => void boxes.set(domain, [...(boxes.get(domain) ?? []), { account }]),
+    mailboxes: async (domain) => Array.from(mailSim.domains.get(domain)?.boxes.keys() ?? [], (account) => ({ account })),
+    createMailbox: async (domain, account) => void (await mailSim.call("Hosting_Email_Account_Create", { hosting: domain, account })),
+    mailCall: mailSim.call,
     mailServers: async (domain) => [{ host: "@", value: `mail.${domain}`, priority: 10 }],
     zoneMx: async (domain) => (name(domain).includes("externo") ? null : [{ host: "@", value: "mx.otro-proveedor.example", priority: 10 }]),
     replaceMx: async () => undefined,

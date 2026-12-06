@@ -12,11 +12,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
-import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
+import { serviceSecretProps } from "@/lib/credentialFields";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { madridDateTime, registrantProblems, registrantSchema, type DomainAmount, type Registrant } from "@shared/domainOrders";
-import { MAIL_PLAN, mailboxPasswordProblem, TRANSFER_NEEDS_CODE, type DomainAcceptance, type DomainTerms, type DomainServicesState, type DomainServiceView, type MxRecord } from "@shared/domainServices";
+import { MAIL_PLAN, TRANSFER_NEEDS_CODE, type DomainAcceptance, type DomainTerms, type DomainServicesState, type DomainServiceView, type MxRecord } from "@shared/domainServices";
+import { MailAdmin } from "./MailAdmin";
 import { EMPTY_REGISTRANT, RegistrantFields, registrantOf, type RegistrantForm } from "./DomainPurchase";
 import "./domainStage.css";
 
@@ -248,12 +249,7 @@ function MailManage({ order }: { order: DomainServiceView }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
   const [confirmed, setConfirmed] = useState(false);
-  const [account, setAccount] = useState("");
-  const [password, setPassword] = useState("");
-  const [weak, setWeak] = useState(false);
-  const boxes = trpc.domains.mailboxes.useQuery({ id: order.id }, { retry: false, refetchOnWindowFocus: false });
   const dns = trpc.domains.mailDns.useMutation({ onSuccess: () => utils.domains.services.invalidate() });
-  const create = trpc.domains.createMailbox.useMutation({ onSuccess: async () => { setAccount(""); setPassword(""); await utils.domains.mailboxes.invalidate(); } });
   const plan = order.dns;
   return (
     <div className="space-y-3 border-t pt-3 text-sm">
@@ -280,32 +276,8 @@ function MailManage({ order }: { order: DomainServiceView }) {
           <Failure error={dns.error} />
         </div>
       )}
-      <p className="font-medium">{t("settingsDomains.mail.boxes", { used: boxes.data?.mailboxes.length ?? "–", limit: boxes.data?.limit ?? MAIL_PLAN.mailboxes })}</p>
-      <Failure error={boxes.error} />
-      <ul className="font-mono text-xs">{(boxes.data?.mailboxes ?? []).map((m) => <li key={m.account} className="break-all">{m.account}@{order.domain}</li>)}</ul>
-      <form
-        className="flex flex-col gap-2 sm:flex-row sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const bad = mailboxPasswordProblem(password, account.trim().toLowerCase()) !== null;
-          setWeak(bad);
-          if (!bad && account.trim()) create.mutate({ id: order.id, account: account.trim(), password });
-        }}
-      >
-        <div className="space-y-1.5 sm:flex-1">
-          <Label htmlFor={`buzon-${order.id}`}>{t("settingsDomains.mail.account")}</Label>
-          <Input {...serviceFieldProps(`buzon-${order.id}`)} value={account} onChange={(e) => setAccount(e.target.value)} spellCheck={false} />
-        </div>
-        <div className="space-y-1.5 sm:flex-1">
-          <Label htmlFor={`clave-${order.id}`}>{t("settingsDomains.mail.password")}</Label>
-          <Input type="password" {...serviceSecretProps(`clave-${order.id}`)} value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        <Button type="submit" disabled={create.isPending || !account.trim() || !password}>{t("settingsDomains.mail.create")}</Button>
-      </form>
-      <p className="text-xs text-muted-foreground">{t("settingsDomains.mail.passwordHelp")}</p>
-      {weak && <p className="text-danger" role="alert">{t("settingsDomains.mail.passwordInvalid")}</p>}
-      {create.isSuccess && <p className="text-success">{t("settingsDomains.mail.created")}</p>}
-      <Failure error={create.error} />
+      {/* Buzones y ajustes: solo con el servicio Activo (esta vista solo se pinta entonces) */}
+      <MailAdmin order={order} />
     </div>
   );
 }
