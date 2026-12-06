@@ -506,9 +506,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         if (!viewing && doc.loaded) setAddAt({ index: m.index, parent: m.parent ?? null, col: m.col ?? 0 });
         break;
       case "navigate": {
-        const href = m.href.split(/[?#]/)[0];
+        const href = (m.href.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
+        // Dirección de la versión localizada: la URL pública (o el borrador) de cada idioma identifica su página principal
+        const norm = (v: string | null | undefined) => (v ? v.replace(/\/+$/, "") || "/" : null);
+        const byVersion = (overview.data?.pages ?? []).find((p) => p.versions.some((v) => norm(v.publicPath) === href || norm(v.path) === href));
         const bare = lang && (href === `/${lang}` || href.startsWith(`/${lang}/`)) ? href.slice(lang.length + 1) || "/" : href;
-        const target = bare === "/" ? homeSlug : pages.find((p) => `/${p.slug}` === bare)?.slug;
+        const target = byVersion?.slug ?? (bare === "/" ? homeSlug : pages.find((p) => `/${p.slug}` === bare)?.slug);
         if (target) void openPage(target);
         else if (href) toast.info(tx("Ese enlace lleva a una parte de tu web que no se edita en Elephant Studio."));
         break;
