@@ -8,13 +8,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, MapPin, MoreVertical, Copy, PowerOff, Power, ChevronUp, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Trash2, MapPin, MoreVertical, Copy, PowerOff, Power, ChevronUp, ChevronDown, Languages } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
 import { CatalogNav } from "@/components/admin/CatalogNav";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useCatalogLanguage } from "@/hooks/useCatalogLanguage";
+import { CatalogLanguageBar } from "@/components/admin/content/CatalogLanguageBar";
+import { localeAutonym } from "@/hooks/useSiteLocale";
+import { TranslationStateBadge } from "./ProductTranslationsPanel";
+import { SimpleTranslationsPanel } from "./SimpleTranslationsPanel";
 
 interface LocationForm {
   name: string;
@@ -34,6 +39,9 @@ export default function LocationsManager() {
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState<LocationForm>(emptyForm);
   const [localOrder, setLocalOrder] = useState<number[]>([]);
+  // Idioma del contenido: el elegido en Páginas y Studio; los nombres y estados salen en ese idioma
+  const cl = useCatalogLanguage("location");
+  const [trFor, setTrFor] = useState<{ id: number; title: string } | null>(null);
 
   const utils = trpc.useUtils();
   const { data: locations, isLoading, isError, error, refetch } = trpc.products.getLocations.useQuery();
@@ -115,6 +123,7 @@ export default function LocationsManager() {
         }
       />
       <CatalogNav active="locations" />
+      <CatalogLanguageBar cl={cl} className="mb-4" />
 
       {isLoading ? (
         <div role="status" className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-muted animate-pulse rounded-xl" />)}</div>
@@ -132,7 +141,8 @@ export default function LocationsManager() {
         </PanelEmpty>
       ) : (
         <div className="space-y-3">
-          {sortedLocations.map((loc, idx) => (
+          {cl.pendingOnly && sortedLocations.every((l) => !cl.isPending(l.id)) && <p className="text-sm text-muted-foreground">{t("catalogLanguage.noneForFilter", { language: localeAutonym(cl.locale ?? "") })}</p>}
+          {sortedLocations.map((loc, idx) => (cl.pendingOnly && !cl.isPending(loc.id) ? null : (
             <div key={loc.id} className="bg-card border border-border rounded-xl p-4 sm:p-5 flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-3">
               <div className="flex flex-col items-center gap-0.5 shrink-0">
                 <button onClick={() => moveLoc(idx, "up")} disabled={idx === 0 || reorderMut.isPending} className="p-0.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsLocations.up")}>
@@ -148,13 +158,19 @@ export default function LocationsManager() {
               </div>
               <div className="flex-1 min-w-0 basis-40">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <p className="font-semibold text-foreground break-words min-w-0">{loc.name}</p>
+                  <p className="font-semibold text-foreground break-words min-w-0" lang={cl.locale && cl.stateOf(loc.id) !== "untranslated" ? cl.locale : undefined}>{cl.nameOf(loc.id, loc.name)}</p>
+                  {cl.locale && <TranslationStateBadge state={cl.stateOf(loc.id) ?? "untranslated"} />}
                   <StatusBadge tone={loc.isActive ? "success" : "neutral"}>{loc.isActive ? t("productsLocations.active") : t("productsLocations.inactive")}</StatusBadge>
                 </div>
                 {loc.address && <p className="text-sm text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{loc.address}</p>}
                 {loc.description && <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{loc.description}</p>}
               </div>
               <div className="flex gap-2 shrink-0 ml-auto">
+                {cl.locale && (
+                  <Button size="sm" variant="outline" onClick={() => setTrFor({ id: loc.id, title: loc.name })}>
+                    <Languages className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {t("catalogLanguage.openIn", { language: localeAutonym(cl.locale) })}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => openEdit(loc)}>
                   <Pencil className="w-3.5 h-3.5 mr-1" /> {t("productsLocations.edit")}
                 </Button>
@@ -170,6 +186,11 @@ export default function LocationsManager() {
                         ? <><PowerOff className="w-3.5 h-3.5 mr-2" /> {t("productsLocations.deactivate")}</>
                         : <><Power className="w-3.5 h-3.5 mr-2" /> {t("productsLocations.activate")}</>}
                     </DropdownMenuItem>
+                    {cl.available && (
+                      <DropdownMenuItem onClick={() => setTrFor({ id: loc.id, title: loc.name })}>
+                        <Languages className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> {t("catalogLanguage.location.menu")}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={() => cloneMut.mutate({ id: loc.id })}>
                       <Copy className="w-3.5 h-3.5 mr-2" /> {t("productsLocations.clone")}
                     </DropdownMenuItem>
@@ -184,11 +205,13 @@ export default function LocationsManager() {
                 </DropdownMenu>
               </div>
             </div>
-          ))}
+          )))}
         </div>
       )}
 
       </div>
+
+      <SimpleTranslationsPanel kind="location" id={trFor?.id ?? null} title={trFor?.title ?? ""} open={!!trFor} onOpenChange={(o) => !o && setTrFor(null)} initialLocale={cl.locale} onChanged={cl.refresh} />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">

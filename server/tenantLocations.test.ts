@@ -35,7 +35,7 @@ describe("página genérica de ubicaciones", () => {
     expect(src).not.toMatch(/n[aá]yade|skicenter|segovia|san rafael|cloudfront|maps\/embed\?pb=/i);
     expect(src).not.toMatch(/mailto:[a-z]/i);
     expect(src).toContain("trpc.public.getLocations");
-    expect(src).toContain('getTenantPage.useQuery({ slug: "ubicaciones" }');
+    expect(src).toContain('getTenantPage.useQuery({ slug: "ubicaciones"');
   });
 
   it("la web de cada empresa usa la versión genérica; la instalación original conserva la suya", () => {

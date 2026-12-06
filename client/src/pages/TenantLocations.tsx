@@ -9,6 +9,7 @@ import { trpc } from "@/lib/trpc";
 import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { usePublicContact } from "@/hooks/usePublicPhone";
+import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { mapEmbedUrl, mapLinkUrl } from "@shared/locationMap";
 
 type Location = {
@@ -56,8 +57,10 @@ function LocationCard({ loc, detail }: { loc: Location; detail: boolean }) {
 
 export default function TenantLocations() {
   const params = useParams<{ slug?: string }>();
-  const locations = trpc.public.getLocations.useQuery(undefined, { retry: false });
-  const intro = trpc.public.getTenantPage.useQuery({ slug: "ubicaciones" }, { retry: false });
+  // Idioma de la URL: lugares con su nombre y descripción validados en ese idioma (sin traducción, el principal)
+  const site = useSiteLocale();
+  const locations = trpc.public.getLocations.useQuery(site.prefix ? { locale: site.prefix } : undefined, { retry: false });
+  const intro = trpc.public.getTenantPage.useQuery({ slug: "ubicaciones", ...(site.prefix ? { locale: site.prefix } : {}) }, { retry: false });
   const contact = usePublicContact();
 
   if (locations.isLoading || intro.isLoading) {

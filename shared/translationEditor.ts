@@ -44,12 +44,29 @@ export const TRANSLATION_FIELD_SETS = {
     { key: "scheduleNote", label: "Horario", max: 600, long: true },
     { key: "locationNote", label: "Lugar", max: 300 },
   ],
+  /** Lugar de servicio: nombre y descripción públicos (dirección, mapa e imagen son compartidos). */
+  location: [
+    { key: "name", label: "Nombre del lugar", max: 256 },
+    { key: "description", label: "Descripción del lugar", max: 4000, long: true },
+  ],
+  /** Pack: textos públicos de la ficha (precio, líneas, disponibilidad y reglas son compartidos). */
+  pack: [
+    { key: "title", label: "Nombre del pack", max: 256 },
+    { key: "subtitle", label: "Subtítulo", max: 512 },
+    { key: "shortDescription", label: "Descripción corta", max: 2000, long: true },
+    { key: "description", label: "Descripción", max: 20000, long: true },
+    { key: "badge", label: "Etiqueta", max: 64 },
+    { key: "priceLabel", label: "Texto del precio", max: 128 },
+    { key: "targetAudience", label: "Para quién es", max: 256 },
+    { key: "metaTitle", label: "Título para buscadores", max: 256, seo: true },
+    { key: "metaDescription", label: "Descripción para buscadores", max: 1000, long: true, seo: true },
+  ],
 } as const satisfies Record<string, readonly TranslationFieldDef[]>;
 
 export type TranslatableEntity = keyof typeof TRANSLATION_FIELD_SETS;
 
 /** Tipos con dirección propia por idioma (el servidor solo la admite en productos). */
-export const ENTITY_HAS_SLUG: Record<TranslatableEntity, boolean> = { product: true, variant: false, edition: false, category: false, setting: false, menu_item: false };
+export const ENTITY_HAS_SLUG: Record<TranslatableEntity, boolean> = { product: true, variant: false, edition: false, category: false, setting: false, menu_item: false, location: false, pack: false };
 
 export type TranslationState = "untranslated" | "draft" | "validated";
 export const TRANSLATION_STATE_LABELS: Record<TranslationState, string> = {

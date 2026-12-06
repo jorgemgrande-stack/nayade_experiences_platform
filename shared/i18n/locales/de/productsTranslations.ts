@@ -21,6 +21,8 @@ export default {
     setting: { value: "Text der Fußzeile" },
     menu_item: { label: "Text" },
     edition: { label: "Name des Termins", scheduleNote: "Zeiten", locationNote: "Ort" },
+    location: { name: "Name des Ortes", description: "Beschreibung des Ortes" },
+    pack: { title: "Name des Packs", subtitle: "Untertitel", shortDescription: "Kurzbeschreibung", description: "Beschreibung", badge: "Label", priceLabel: "Preistext", targetAudience: "Für wen", metaTitle: "Titel für Suchmaschinen", metaDescription: "Beschreibung für Suchmaschinen" },
   },
   errors: {
     maxChars: "Maximal {max} Zeichen erlaubt.",

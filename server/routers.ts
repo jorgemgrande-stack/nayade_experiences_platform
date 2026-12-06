@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import { CONTENT_ENTITY_TYPES } from "./i18nService";
 import { clearSessionCookies } from "./_core/sessionCookie";
 import { readStoredFile } from "./storage";
 import { storageReconciler } from "./_core/files/reconcile";
@@ -630,8 +631,11 @@ export const appRouter = router({
       return { siteKey: cfg?.siteKey ?? null };
     }),
 
-    getLocations: publicProcedure.query(async () => {
-      return getPublicLocations();
+    getLocations: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
+      const rows = await getPublicLocations();
+      if (!input?.locale) return rows;
+      const [{ localizeLocations }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+      return localizeLocations(sqlI18nRepo(), rows, input.locale);
     }),
 
     getSlideshowItems: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
@@ -1309,6 +1313,21 @@ export const appRouter = router({
       return i18nCall((repo) => getProductTranslationEditor(repo, input.experienceId));
     }),
 
+    /**
+     * Estado de traducción del catálogo en UN idioma (productos, categorías, lugares y packs): nombre en ese idioma y si
+     * cada ficha está sin traducir, en borrador o publicada. Alimenta los listados y el filtro de pendientes.
+     */
+    catalogTranslationOverview: adminProcedure.input(z.object({ kind: z.enum(["product", "category", "location", "pack"]), locale: z.string().max(35) }).strict()).query(async ({ input }) => {
+      const { getCatalogTranslationOverview } = await import("./catalogTranslationsDb");
+      return i18nCall((repo) => getCatalogTranslationOverview(repo, input.kind, input.locale));
+    }),
+
+    /** «Idiomas» de un lugar de servicio o de un pack: textos principales y traducción de cada idioma adicional. */
+    simpleTranslationEditor: adminProcedure.input(z.object({ kind: z.enum(["location", "pack"]), id: z.number().int().positive() }).strict()).query(async ({ input }) => {
+      const { getSimpleTranslationEditor } = await import("./catalogTranslationsDb");
+      return i18nCall((repo) => getSimpleTranslationEditor(repo, input.kind, input.id));
+    }),
+
     /** Texto y enlaces del pie en cada idioma adicional (editor «Idiomas» del pie). */
     footerTranslationEditor: adminProcedure.query(async () => {
       const { getFooterTranslationEditor } = await import("./footerTranslationsDb");
@@ -1447,19 +1466,19 @@ export const appRouter = router({
     }),
 
     /** Traducciones de menús, ajustes globales, formularios o productos de un idioma. */
-    contentTranslations: adminProcedure.input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), locale: z.string().max(35) })).query(async ({ input }) => {
+    contentTranslations: adminProcedure.input(z.object({ entityType: z.enum(CONTENT_ENTITY_TYPES), locale: z.string().max(35) })).query(async ({ input }) => {
       return i18nCall((repo) => repo.listContentTranslations(input.entityType, input.locale, false));
     }),
 
     saveContentTranslation: adminProcedure
-      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), entityKey: z.string().max(190), locale: z.string().max(35), fields: z.record(z.string(), z.string().max(200000)), slug: z.string().max(64).nullable().optional() }).strict())
+      .input(z.object({ entityType: z.enum(CONTENT_ENTITY_TYPES), entityKey: z.string().max(190), locale: z.string().max(35), fields: z.record(z.string(), z.string().max(200000)), slug: z.string().max(64).nullable().optional() }).strict())
       .mutation(async ({ input }) => {
         const { saveContentTranslationDraft } = await import("./i18nService");
         return i18nCall((repo) => saveContentTranslationDraft(repo, input));
       }),
 
     validateContentTranslation: adminProcedure
-      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), entityKey: z.string().max(190), locale: z.string().max(35) }).strict())
+      .input(z.object({ entityType: z.enum(CONTENT_ENTITY_TYPES), entityKey: z.string().max(190), locale: z.string().max(35) }).strict())
       .mutation(async ({ input, ctx }) => {
         const { validateContentTranslation } = await import("./i18nService");
         return i18nCall((repo) => validateContentTranslation(repo, input.entityType, input.entityKey, input.locale, ctx.user?.name ?? ctx.user?.email ?? null));

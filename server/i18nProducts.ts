@@ -178,3 +178,34 @@ export async function localizeEditions<T extends EditionLikeRow>(repo: I18nRepo,
     };
   });
 }
+
+/** Lugares de servicio con nombre y descripción traducidos y validados. Dirección, mapa e imagen no cambian. */
+export async function localizeLocations<T extends { id: number; name: string; description?: string | null }>(repo: I18nRepo, rows: T[], rawLocale: string | null | undefined): Promise<T[]> {
+  if (!rows.length) return rows;
+  const locale = await publicExtraLocale(repo, rawLocale);
+  if (!locale) return rows;
+  const tr = byKey(await repo.listContentTranslations("location", locale, true));
+  return rows.map((l) => {
+    const f = tr.get(String(l.id))?.fields;
+    if (!f) return l;
+    return { ...l, ...(f.name ? { name: f.name } : {}), ...("description" in l && f.description ? { description: f.description } : {}) };
+  });
+}
+
+const PACK_TEXT_FIELDS = ["title", "subtitle", "shortDescription", "description", "badge", "priceLabel", "targetAudience", "metaTitle", "metaDescription"] as const;
+
+/** Packs con sus textos públicos traducidos y validados (los campos que la traducción no trae quedan como en el principal). */
+export async function localizePacks<T extends { id: number }>(repo: I18nRepo, rows: T[], rawLocale: string | null | undefined): Promise<T[]> {
+  if (!rows.length) return rows;
+  const locale = await publicExtraLocale(repo, rawLocale);
+  if (!locale) return rows;
+  const tr = byKey(await repo.listContentTranslations("pack", locale, true));
+  if (!tr.size) return rows;
+  return rows.map((p) => {
+    const f = tr.get(String(p.id))?.fields;
+    if (!f) return p;
+    const out: Record<string, unknown> = { ...(p as Record<string, unknown>) };
+    for (const k of PACK_TEXT_FIELDS) if (f[k] && k in out) out[k] = f[k];
+    return out as T;
+  });
+}

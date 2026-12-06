@@ -25,3 +25,20 @@ salen de los ajustes de cada empresa.
 ## Pendiente
 Factura (sigue en español), recordatorios automáticos, anulaciones, presupuestos, recorridos sectoriales (hotel, spa,
 restaurante, cupones, reserva directa), idioma de la página de pago de Stripe y producto de extensión de idiomas.
+
+## Catálogo por idioma del contenido
+Productos, categorías, lugares de servicio y packs se trabajan por idioma como Páginas y Studio: el selector «Idioma del
+contenido» (`useContentLocale`, el mismo en todo el panel y recordado entre pantallas) cambia el listado de Productos,
+Categorías, Lugares y Packs. Con un idioma adicional elegido, cada ficha muestra su nombre en ese idioma y si está **sin
+traducir, en borrador o publicada** (`cms.catalogTranslationOverview`), hay un filtro **Pendientes** (incluye, en
+productos, opciones y convocatorias sin publicar) y el botón «Abrir en <idioma>» abre la ficha de traducción
+directamente en él.
+
+- Cada entidad conserva su registro comercial. Solo se traducen textos públicos (`CONTENT_FIELDS` en
+  `server/i18nService.ts`, espejo en `shared/translationEditor.ts`). Precios, plazas, fechas, inventario, reglas de compra,
+  dirección, mapa e imágenes son compartidos y el servidor rechaza traducirlos.
+- Tipos nuevos en `content_translations` (sin migración, `entity_type` es texto): `location` (`locations.id`: nombre y
+  descripción) y `pack` (`lego_packs.id`: título, subtítulo, descripciones, etiqueta, texto de precio, público y SEO).
+- Público: `public.getLocations({ locale })` y `legoPacks.listPublic / listPublicByCategory / getBySlug({ locale })`
+  superponen solo lo validado; sin traducción, el principal.
+- Editor de lugares y packs: `cms.simpleTranslationEditor`; guardar, validar y retirar usan los procedimientos genéricos.

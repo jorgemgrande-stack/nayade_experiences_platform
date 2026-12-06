@@ -33,7 +33,10 @@ import { EditionsPanel, UpcomingEditionsView } from "./EditionsPanel";
 import { SaleReadinessPanel } from "./SaleReadinessPanel";
 import { TestSaleToggle } from "./TestSaleToggle";
 import { EconomyPager } from "../accounting/shared/EconomyParts";
-import { ProductTranslationsPanel } from "./ProductTranslationsPanel";
+import { ProductTranslationsPanel, TranslationStateBadge } from "./ProductTranslationsPanel";
+import { useCatalogLanguage } from "@/hooks/useCatalogLanguage";
+import { CatalogLanguageBar } from "@/components/admin/content/CatalogLanguageBar";
+import { localeAutonym } from "@/hooks/useSiteLocale";
 import { isMultilingual } from "@shared/i18n";
 import { TONE_BADGE, TONE_SURFACE } from "@/lib/panelTones";
 import { newProductDefaults, presentialSaleAllowed } from "@shared/catalogDefaults";
@@ -202,6 +205,9 @@ export default function ExperiencesManager() {
   const [translationsFor, setTranslationsFor] = useState<{ id: number; title: string } | null>(null);
   const i18nCfg = trpc.cms.i18nConfig.useQuery(undefined, { retry: false, staleTime: 60_000, refetchOnWindowFocus: false });
   const multilingual = !!i18nCfg.data && isMultilingual(i18nCfg.data);
+  // Idioma del contenido: el elegido en Páginas y Studio. Con un idioma adicional, el listado muestra los nombres y el
+  // estado de cada ficha en ese idioma, filtra pendientes y abre la ficha de traducción directamente en él.
+  const cl = useCatalogLanguage("product");
 
   const { data: experiences, refetch, isLoading: listLoading, isError: listIsError, error: listError } = trpc.products.getAll.useQuery();
 
@@ -456,10 +462,11 @@ export default function ExperiencesManager() {
     inactive: sortedExperiences.filter((e) => !e.isActive).length,
   };
   const filtered = sortedExperiences.filter((e) =>
-    (!search || e.title.toLowerCase().includes(search.toLowerCase())) &&
+    (!search || e.title.toLowerCase().includes(search.toLowerCase()) || (cl.locale && cl.nameOf(e.id, e.title).toLowerCase().includes(search.toLowerCase()))) &&
+    (!cl.pendingOnly || cl.isPending(e.id)) &&
     (statusFilter === "all" || (statusFilter === "published" ? isPublishedOf(e) : statusFilter === "unpublished" ? !isPublishedOf(e) : !e.isActive))
   );
-  const filtersActive = !!search.trim() || statusFilter !== "all";
+  const filtersActive = !!search.trim() || statusFilter !== "all" || cl.pendingOnly;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const pageItems = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
@@ -489,12 +496,25 @@ export default function ExperiencesManager() {
       : <StatusBadge tone="info">{t(`productsCatalog.offerMode.${offerModeOf(exp)}.label`)}</StatusBadge>;
   const statusBadges = (exp: (typeof sortedExperiences)[number]) => (
     <>
+      {cl.locale && <TranslationStateBadge state={cl.stateOf(exp.id) ?? "untranslated"} />}
+      {cl.locale && cl.pendingChildrenOf(exp.id) > 0 && <StatusBadge tone="warning">{t("catalogLanguage.childrenPending", { n: cl.pendingChildrenOf(exp.id) })}</StatusBadge>}
       <StatusBadge tone={exp.isActive ? "success" : "neutral"}>
         {voc.licensed ? (exp.isActive ? t("productsCatalog.list.onSale") : t("productsCatalog.list.soldOut")) : exp.isActive ? t("productsCatalog.list.active") : t("productsCatalog.list.inactive")}
       </StatusBadge>
       <StatusBadge tone={isPublishedOf(exp) ? "info" : "warning"} icon={isPublishedOf(exp) ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}>
         {isPublishedOf(exp) ? t("productsCatalog.list.published") : t("productsCatalog.list.notPublished")}
       </StatusBadge>
+    </>
+  );
+  /** Con un idioma adicional elegido, la ficha de traducción se abre directamente en ese idioma. */
+  const rowActions = (exp: (typeof sortedExperiences)[number]) => (
+    <>
+      {cl.locale && (
+        <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setTranslationsFor({ id: exp.id, title: exp.title })}>
+          <Languages className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> {t("catalogLanguage.openIn", { language: localeAutonym(cl.locale) })}
+        </Button>
+      )}
+      {rowMenu(exp)}
     </>
   );
   const rowMenu = (exp: (typeof sortedExperiences)[number]) => (
@@ -561,6 +581,7 @@ export default function ExperiencesManager() {
 
       {view === "productos" && (
         <>
+          <CatalogLanguageBar cl={cl} className="mb-4" />
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="relative w-full sm:w-72">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -612,7 +633,7 @@ export default function ExperiencesManager() {
               ) : undefined}
             >
               {filtersActive ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => { setSearch(""); setStatusFilter("all"); }}>{t("productsCatalog.list.clearSearch")}</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => { setSearch(""); setStatusFilter("all"); cl.setPendingOnly(false); }}>{t("productsCatalog.list.clearSearch")}</Button>
               ) : (
                 <Button type="button" size="sm" onClick={openCreate}>
                   <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
@@ -635,10 +656,10 @@ export default function ExperiencesManager() {
                   <div className="flex flex-1 flex-col gap-2 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="break-words font-semibold leading-snug text-foreground">{exp.title}</p>
+                        <p className="break-words font-semibold leading-snug text-foreground" lang={cl.locale && cl.stateOf(exp.id) !== "untranslated" ? cl.locale : undefined}>{cl.nameOf(exp.id, exp.title)}</p>
                         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{categoryNameOf(exp)}</p>
                       </div>
-                      {rowMenu(exp)}
+                      {rowActions(exp)}
                     </div>
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="text-base">{priceOf(exp)}</div>
@@ -697,7 +718,7 @@ export default function ExperiencesManager() {
                             <div className="flex items-center gap-3">
                               <ProductThumb src={thumbOf(exp)} alt={exp.title} noImageLabel={t("productsCatalog.list.noImage")} className="w-16" />
                               <div className="min-w-0">
-                                <p className="break-words text-sm font-semibold text-foreground">{exp.title}</p>
+                                <p className="break-words text-sm font-semibold text-foreground" lang={cl.locale && cl.stateOf(exp.id) !== "untranslated" ? cl.locale : undefined}>{cl.nameOf(exp.id, exp.title)}</p>
                                 <p className="overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{categoryNameOf(exp)}</p>
                               </div>
                               {exp.isFeatured && (
@@ -716,7 +737,7 @@ export default function ExperiencesManager() {
                             </td>
                           )}
                           <td className="px-4 py-2"><div className="flex flex-wrap items-center gap-1">{statusBadges(exp)}</div></td>
-                          <td className="sticky right-0 bg-card px-4 py-2"><div className="flex items-center justify-end gap-1">{rowMenu(exp)}</div></td>
+                          <td className="sticky right-0 bg-card px-4 py-2"><div className="flex items-center justify-end gap-1">{rowActions(exp)}</div></td>
                         </tr>
                       );
                     })}
@@ -733,7 +754,7 @@ export default function ExperiencesManager() {
       </div>
 
       <EditionsPanel experienceId={editionsFor?.id ?? null} title={editionsFor?.title ?? ""} open={!!editionsFor} onOpenChange={(o) => !o && setEditionsFor(null)} />
-      <ProductTranslationsPanel experienceId={translationsFor?.id ?? null} title={translationsFor?.title ?? ""} open={!!translationsFor} onOpenChange={(o) => !o && setTranslationsFor(null)} />
+      <ProductTranslationsPanel experienceId={translationsFor?.id ?? null} title={translationsFor?.title ?? ""} open={!!translationsFor} onOpenChange={(o) => !o && setTranslationsFor(null)} initialLocale={cl.locale} onChanged={cl.refresh} />
 
       {/* Modal */}
       <Dialog open={showModal} onOpenChange={(open) => {
@@ -1133,9 +1154,12 @@ export default function ExperiencesManager() {
 {editingId && multilingual && (
 <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
 <span className="text-muted-foreground">{tn("translationsHint")}</span>
+<span className="flex flex-wrap items-center gap-2">
+{cl.locale && <><span className="text-xs text-muted-foreground">{t("catalogLanguage.fichaState", { language: localeAutonym(cl.locale) })}</span><TranslationStateBadge state={cl.stateOf(editingId) ?? "untranslated"} /></>}
 <Button type="button" size="sm" variant="outline" onClick={() => setTranslationsFor({ id: editingId, title: form.title })}>
-<Languages className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> {t("productsCatalog.list.languages")}
+<Languages className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> {cl.locale ? t("catalogLanguage.openIn", { language: localeAutonym(cl.locale) }) : t("productsCatalog.list.languages")}
 </Button>
+</span>
 </div>
 )}
               {/* Incluye */}

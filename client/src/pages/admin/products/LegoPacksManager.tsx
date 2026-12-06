@@ -7,7 +7,7 @@ import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useState, useMemo, useRef, useEffect } from "react";
 import {
   Plus, Search, Pencil, Trash2, Eye, EyeOff, Layers,
-  X, Save, CheckSquare, Square, Image as ImageIcon, ListChecks, MoreVertical,
+  X, Save, CheckSquare, Square, Image as ImageIcon, ListChecks, MoreVertical, Languages,
 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,11 @@ import { useImageUploadLimit } from "@/hooks/useImageUploadLimit";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useCatalogLanguage } from "@/hooks/useCatalogLanguage";
+import { CatalogLanguageBar } from "@/components/admin/content/CatalogLanguageBar";
+import { localeAutonym } from "@/hooks/useSiteLocale";
+import { TranslationStateBadge } from "./ProductTranslationsPanel";
+import { SimpleTranslationsPanel } from "./SimpleTranslationsPanel";
 
 // ─── Image Upload Zone ─────────────────────────────────────────────────────────
 function ImageUploadZone({ label, value, onChange, index }: {
@@ -151,6 +156,9 @@ const emptyLineForm: LineForm = {
 export default function LegoPacksManager() {
   const { t, format: f } = useI18n();
   const imageMax = useImageUploadLimit();
+  // Idioma del contenido: el elegido en Páginas y Studio; los nombres y estados salen en ese idioma
+  const cl = useCatalogLanguage("pack");
+  const [trFor, setTrFor] = useState<{ id: number; title: string } | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"todos" | "dia" | "escolar" | "empresa" | "estancia">("todos");
   const [showForm, setShowForm] = useState(false);
@@ -237,6 +245,8 @@ export default function LegoPacksManager() {
       return matchSearch && matchCategory;
     });
   }, [packs, search, categoryFilter]);
+  // Con un idioma adicional elegido y «Pendientes», solo las fichas por traducir o publicar en ese idioma
+  const visible = filtered.filter((p) => !cl.pendingOnly || cl.isPending(p.id));
 
   // Catalog options for line builder
   const catalogOptions = useMemo(() => {
@@ -380,6 +390,7 @@ export default function LegoPacksManager() {
         }
       />
       <CatalogNav active="packs" />
+      <CatalogLanguageBar cl={cl} className="mb-4" />
       <details className="mb-4 rounded-xl border border-border bg-card px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium text-foreground">{t("productsPacks.page.help")}</summary>
         <p className="mt-2 max-w-3xl text-muted-foreground">{t("productsPacks.page.helpText")}</p>
@@ -412,20 +423,21 @@ export default function LegoPacksManager() {
           </div>
         ) : packsError ? (
           <PanelError error={packsErr} onRetry={() => refetch()} title={t("productsPacks.loadError")} />
-        ) : filtered.length === 0 ? (
-          <PanelEmpty icon={<Layers />} title={t("productsPacks.empty.title")} description={t("productsPacks.empty.text")}>
+        ) : visible.length === 0 ? (
+          <PanelEmpty icon={<Layers />} title={cl.pendingOnly ? t("catalogLanguage.noneForFilter", { language: localeAutonym(cl.locale ?? "") }) : t("productsPacks.empty.title")} description={cl.pendingOnly ? undefined : t("productsPacks.empty.text")}>
             <Button onClick={openCreate}>
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" /> {t("productsPacks.new")}
             </Button>
           </PanelEmpty>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {filtered.map((p) => (
+            {visible.map((p) => (
               <div key={p.id} className="rounded-xl border bg-card p-4 flex flex-col gap-3 hover:border-accent/50 transition-all">
                 <ProductThumb src={p.coverImageUrl} alt={p.title} noImageLabel={t("productsPacks.noImage")} className="w-full" />
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-sm truncate">{p.title}</div>
+                    <div className="font-semibold text-sm truncate" lang={cl.locale && cl.stateOf(p.id) !== "untranslated" ? cl.locale : undefined}>{cl.nameOf(p.id, p.title)}</div>
+                    {cl.locale && <div className="mt-1"><TranslationStateBadge state={cl.stateOf(p.id) ?? "untranslated"} /></div>}
                     <div className="text-xs text-muted-foreground truncate">{p.slug}</div>
                   </div>
                   <StatusBadge tone={p.isPublished ? "info" : "warning"} className="shrink-0" icon={p.isPublished ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}>
@@ -452,6 +464,11 @@ export default function LegoPacksManager() {
                   )}
                 </div>
                 <div className="flex gap-1 mt-auto">
+                  {cl.locale && (
+                    <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" onClick={() => setTrFor({ id: p.id, title: p.title })}>
+                      <Languages className="w-3 h-3 mr-1" aria-hidden="true" /> {t("catalogLanguage.openIn", { language: localeAutonym(cl.locale) })}
+                    </Button>
+                  )}
                   <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" onClick={() => openEdit(p, "general")}>
                     <Pencil className="w-3 h-3 mr-1" /> {t("productsPacks.edit")}
                   </Button>
@@ -469,6 +486,11 @@ export default function LegoPacksManager() {
                         {p.isPublished ? <EyeOff className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5 mr-2" aria-hidden="true" />}
                         {p.isPublished ? t("productsPacks.hide") : t("productsPacks.publish")}
                       </DropdownMenuItem>
+                      {cl.available && (
+                        <DropdownMenuItem onClick={() => setTrFor({ id: p.id, title: p.title })}>
+                          <Languages className="w-3.5 h-3.5 mr-2" aria-hidden="true" /> {t("catalogLanguage.pack.menu")}
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         className="text-destructive focus:text-destructive"
@@ -1077,6 +1099,7 @@ export default function LegoPacksManager() {
           </div>
         </DialogContent>
       </Dialog>
+      <SimpleTranslationsPanel kind="pack" id={trFor?.id ?? null} title={trFor?.title ?? ""} open={!!trFor} onOpenChange={(o) => !o && setTrFor(null)} initialLocale={cl.locale} onChanged={cl.refresh} />
     </AdminLayout>
   );
 }

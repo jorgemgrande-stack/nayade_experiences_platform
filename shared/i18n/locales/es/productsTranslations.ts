@@ -19,6 +19,8 @@ export default {
     setting: { value: "Texto del pie" },
     menu_item: { label: "Texto" },
     edition: { label: "Nombre de la convocatoria", scheduleNote: "Horario", locationNote: "Lugar" },
+    location: { name: "Nombre del lugar", description: "Descripción del lugar" },
+    pack: { title: "Nombre del pack", subtitle: "Subtítulo", shortDescription: "Descripción corta", description: "Descripción", badge: "Etiqueta", priceLabel: "Texto del precio", targetAudience: "Para quién es", metaTitle: "Título para buscadores", metaDescription: "Descripción para buscadores" },
   },
   errors: {
     maxChars: "Admite hasta {max} caracteres.",
