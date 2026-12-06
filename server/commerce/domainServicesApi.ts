@@ -77,7 +77,7 @@ export function createDomainServicesRouter(svc: DomainServices, log: Log = () =>
   handle("get", "/domain-services/:id/mailboxes", async (_req, t, id) => svc.mailboxes(t, id));
   // Gestión del correo: lecturas y operaciones del catálogo. El comando y el hosting los pone el servidor
   handle("post", "/domain-services/:id/mail/view", async (req, t, id) => {
-    const b = body(z.object({ view: z.enum(MAIL_VIEWS), account: z.string().max(40).optional(), date: z.string().regex(/^d{4}-d{2}-d{2} d{2}:d{2}:d{2}$/).optional() }).strict(), req, "view");
+    const b = body(z.object({ view: z.enum(MAIL_VIEWS), account: z.string().max(40).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/).optional() }).strict(), req, "view");
     return svc.mailView(t, id, b.view, { account: b.account, date: b.date });
   });
   handle("post", "/domain-services/:id/mail/action", async (req, t, id) => {
