@@ -1313,6 +1313,12 @@ export const appRouter = router({
       return i18nCall((repo) => getProductTranslationEditor(repo, input.experienceId));
     }),
 
+    /** Vista previa de la ficha en un idioma con los borradores (la tienda sigue sirviendo solo lo publicado). */
+    productPreview: adminProcedure.input(z.object({ experienceId: z.number().int().positive(), locale: z.string().max(35) }).strict()).query(async ({ input }) => {
+      const { getProductPreview } = await import("./productTranslationsDb");
+      return i18nCall((repo) => getProductPreview(repo, input.experienceId, input.locale));
+    }),
+
     /**
      * Estado de traducción del catálogo en UN idioma (productos, categorías, lugares y packs): nombre en ese idioma y si
      * cada ficha está sin traducir, en borrador o publicada. Alimenta los listados y el filtro de pendientes.

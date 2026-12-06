@@ -3,7 +3,7 @@ import type es from "../es/catalogLanguage";
 
 export default {
   filter: { all: "Alle", pending: "Ausstehend", label: "Status der Übersetzung" },
-  summary: "{validated} veröffentlicht · {draft} im Entwurf · {untranslated} nicht übersetzt",
+  summary: "{validated} veröffentlicht · {changes} mit unveröffentlichten Änderungen · {draft} im Entwurf · {untranslated} nicht übersetzt",
   summaryChildren: "{n} mit unveröffentlichten Optionen oder Terminen",
   openIn: "In {language} öffnen",
   textsIn: "Texte auf {language}",

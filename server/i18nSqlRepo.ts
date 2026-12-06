@@ -13,7 +13,7 @@ import { createTenantCache } from "./i18nCache";
 import type { PageBlock } from "../shared/pageBlocks";
 import { readStoredBlocks } from "./_core/pageBlocks";
 import type { LocaleEntry, TranslationStatus } from "../shared/i18n";
-import type { ContentEntityType, ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalPost, PrincipalProduct, PublishedMeta } from "./i18nService";
+import { servedContent, type ContentEntityType, ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalPost, PrincipalProduct, PublishedMeta } from "./i18nService";
 
 type Row = Record<string, unknown>;
 
@@ -78,6 +78,7 @@ function contentRow(r: Row): ContentTranslationRow {
     entityType: String(r.entity_type) as ContentEntityType, entityKey: String(r.entity_key), locale: String(r.locale),
     fields: parseJson<Record<string, string>>(r.fields) ?? {}, slug: (r.slug as string) ?? null,
     status: status(r.status), validatedAt: date(r.validated_at), validatedBy: (r.validated_by as string) ?? null,
+    publishedFields: parseJson<Record<string, string>>(r.published_fields) ?? null, publishedSlug: (r.published_slug as string) ?? null,
   };
 }
 
@@ -183,16 +184,17 @@ export function sqlI18nRepo(): I18nRepo {
     },
     async listContentTranslations(type, locale, onlyValidated) {
       const r = await rows(sql`SELECT * FROM content_translations WHERE entity_type = ${type} AND locale = ${locale} ${onlyValidated ? sql`AND status = 'validated'` : sql``}`);
-      return r.map(contentRow);
+      // Lo que sirve la web: la copia publicada de cada traducción validada
+      return onlyValidated ? r.map((x) => servedContent(contentRow(x))) : r.map(contentRow);
     },
     async contentSlugTaken(type, locale, slug, exceptKey) {
-      const r = await rows(sql`SELECT id FROM content_translations WHERE entity_type = ${type} AND locale = ${locale} AND slug = ${slug} AND entity_key <> ${exceptKey} LIMIT 1`);
+      const r = await rows(sql`SELECT id FROM content_translations WHERE entity_type = ${type} AND locale = ${locale} AND (slug = ${slug} OR published_slug = ${slug}) AND entity_key <> ${exceptKey} LIMIT 1`);
       return r.length > 0;
     },
     async saveContentTranslation(t) {
-      await run(sql`INSERT INTO content_translations (entity_type, entity_key, locale, fields, slug, status, validated_at, validated_by)
-        VALUES (${t.entityType}, ${t.entityKey}, ${t.locale}, ${JSON.stringify(t.fields)}, ${t.slug}, ${t.status}, ${t.validatedAt}, ${t.validatedBy})
-        ON DUPLICATE KEY UPDATE fields = VALUES(fields), slug = VALUES(slug), status = VALUES(status), validated_at = VALUES(validated_at), validated_by = VALUES(validated_by)`);
+      await run(sql`INSERT INTO content_translations (entity_type, entity_key, locale, fields, slug, status, validated_at, validated_by, published_fields, published_slug)
+        VALUES (${t.entityType}, ${t.entityKey}, ${t.locale}, ${JSON.stringify(t.fields)}, ${t.slug}, ${t.status}, ${t.validatedAt}, ${t.validatedBy}, ${t.publishedFields ? JSON.stringify(t.publishedFields) : null}, ${t.publishedSlug ?? null})
+        ON DUPLICATE KEY UPDATE fields = VALUES(fields), slug = VALUES(slug), status = VALUES(status), validated_at = VALUES(validated_at), validated_by = VALUES(validated_by), published_fields = VALUES(published_fields), published_slug = VALUES(published_slug)`);
     },
 
     // Fichas de producto: «publicado» es lo mismo que exige la ficha pública (`getExperienceBySlug`)

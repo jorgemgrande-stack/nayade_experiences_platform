@@ -63,7 +63,7 @@ describe("catalogTranslationOverview", () => {
       [2, "Mentoring", "Mentoría", "draft", true],
       [3, "Talleres", "Talleres", "untranslated", true],
     ]);
-    expect(r.counts).toEqual({ total: 3, untranslated: 1, draft: 1, validated: 1, pending: 2 });
+    expect(r.counts).toEqual({ total: 3, untranslated: 1, draft: 1, validated: 1, changes: 0, pending: 2 });
   });
 
   it("un idioma que no existe en la empresa no devuelve nada", async () => {

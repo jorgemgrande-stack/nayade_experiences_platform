@@ -2,7 +2,7 @@ import type { Mirror } from "../../core";
 import type es from "../es/productsTranslations";
 
 export default {
-  state: { untranslated: "Nicht übersetzt", draft: "Entwurf", validated: "Freigegeben" },
+  state: { untranslated: "Nicht übersetzt", draft: "Entwurf", validated: "Freigegeben", changes: "Unveröffentlichte Änderungen" },
   fields: {
     product: {
       title: "Name",
@@ -29,7 +29,35 @@ export default {
     writeFirst: "Gib die Übersetzung für „{label}“ ein.",
     slugRule: "Nur Kleinbuchstaben ohne Akzente, Zahlen und Bindestriche (maximal 64).",
   },
+  guard: {
+    title: "Es gibt ungespeicherte Änderungen",
+    body: "Du hast Texte bearbeitet, die noch nicht gespeichert sind. Du kannst sie als Entwurf speichern, verwerfen oder weiterbearbeiten. Nichts wird veröffentlicht, bevor du freigibst.",
+    save: "Entwurf speichern",
+    discard: "Änderungen verwerfen",
+    keep: "Weiterbearbeiten",
+  },
+  preview: {
+    show: "Vorschau anzeigen",
+    hide: "Vorschau ausblenden",
+    hint: "Zeigt die Seite mit deinen Entwürfen; Shop und Warenkorb bleiben bei der veröffentlichten Fassung.",
+    label: "Vorschau der Produktseite",
+    banner: "Vorschau auf {language} · inklusive Entwürfe · nur für dich sichtbar",
+    from: "Ab {price} (der Betrag ist in allen Sprachen derselbe)",
+    options: "Optionen und Extras",
+    extra: "Extra",
+    editions: "Termine",
+    fallbacks: "{n} noch nicht übersetzte(r) Text(e) erscheinen in der Hauptsprache.",
+    error: "Die Vorschau konnte nicht erstellt werden.",
+  },
+  shared: {
+    option: "Option des Programms.",
+    extra: "Optionales Extra.",
+    amount: "In allen Sprachen gleich: Betrag {amount} ({type}).",
+    qty: "Mengen {min}–{max}",
+    type: { fixed: "Festbetrag", percentage: "Prozent", per_person: "pro Person" },
+  },
   form: {
+    changesNote: "Shop und Warenkorb zeigen weiter die veröffentlichte Fassung, bis du diesen Entwurf veröffentlichst.",
     savedDraft: "Entwurf gespeichert",
     validated: "Übersetzung freigegeben: Sie ist jetzt in dieser Sprache auf der Website sichtbar",
     unvalidated: "Übersetzung von der Website genommen (bleibt als Entwurf erhalten)",
@@ -49,7 +77,7 @@ export default {
     saveDraft: "Entwurf speichern",
     validate: "Freigeben und veröffentlichen",
     withdraw: "Von der Website nehmen",
-    footnote: "Speichere vor dem Freigeben: Veröffentlicht wird der zuletzt gespeicherte Entwurf. Wenn du eine freigegebene Übersetzung bearbeitest, wird sie wieder zum Entwurf, bis du sie erneut freigibst. Preis, Varianten und Verfügbarkeit werden nicht übersetzt: Sie stammen immer aus dem Produkt.",
+    footnote: "Speichere vor dem Freigeben: Veröffentlicht wird der zuletzt gespeicherte Entwurf. Wenn du eine bereits veröffentlichte Übersetzung bearbeitest, entsteht ein Entwurf mit «Unveröffentlichte Änderungen»: die Website zeigt weiter die veröffentlichte Fassung, bis du sie erneut freigibst. Preis, Varianten und Verfügbarkeit werden nicht übersetzt: Sie stammen immer aus dem Produkt.",
   },
   product: {
     title: "Sprachen · {title}",

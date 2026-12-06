@@ -68,11 +68,12 @@ export type TranslatableEntity = keyof typeof TRANSLATION_FIELD_SETS;
 /** Tipos con dirección propia por idioma (el servidor solo la admite en productos). */
 export const ENTITY_HAS_SLUG: Record<TranslatableEntity, boolean> = { product: true, variant: false, edition: false, category: false, setting: false, menu_item: false, location: false, pack: false };
 
-export type TranslationState = "untranslated" | "draft" | "validated";
+export type TranslationState = "untranslated" | "draft" | "validated" | "changes";
 export const TRANSLATION_STATE_LABELS: Record<TranslationState, string> = {
   untranslated: "Sin traducir",
   draft: "Borrador",
   validated: "Validada",
+  changes: "Cambios sin publicar",
 };
 
 /** Lo que guarda el servidor de una traducción (forma de `ContentTranslationRow`). */
@@ -82,6 +83,9 @@ export interface StoredTranslation {
   status: TranslationStatus;
   validatedAt?: Date | string | null;
   validatedBy?: string | null;
+  /** Copia publicada (0101): si difiere del borrador, la traducción tiene cambios sin publicar. */
+  publishedFields?: Record<string, string> | null;
+  publishedSlug?: string | null;
 }
 
 export interface TranslationDraft {
@@ -91,7 +95,16 @@ export interface TranslationDraft {
 
 export function translationState(row: StoredTranslation | null | undefined): TranslationState {
   if (!row || !Object.values(row.fields ?? {}).some((v) => (v ?? "").trim() !== "")) return "untranslated";
-  return row.status === "validated" ? "validated" : "draft";
+  if (row.status !== "validated") return "draft";
+  return hasUnpublishedChanges(row) ? "changes" : "validated";
+}
+
+const clean = (f: Record<string, string> | null | undefined) => Object.fromEntries(Object.entries(f ?? {}).filter(([, v]) => (v ?? "").trim() !== "").sort(([a], [b]) => a.localeCompare(b)));
+
+/** Traducción publicada con un borrador posterior distinto (la web sigue sirviendo la copia publicada). */
+export function hasUnpublishedChanges(row: StoredTranslation | null | undefined): boolean {
+  if (!row || row.status !== "validated" || !row.publishedFields) return false;
+  return JSON.stringify(clean(row.fields)) !== JSON.stringify(clean(row.publishedFields)) || (row.slug ?? "") !== (row.publishedSlug ?? "");
 }
 
 export function draftFromRow(defs: readonly TranslationFieldDef[], row: StoredTranslation | null | undefined): TranslationDraft {
@@ -146,5 +159,6 @@ export function draftErrors(defs: readonly TranslationFieldDef[], draft: Transla
 
 /** Se puede validar (publicar) lo guardado si hay textos y no quedan cambios sin guardar. */
 export function canValidate(row: StoredTranslation | null | undefined, dirty: boolean): boolean {
-  return translationState(row) === "draft" && !dirty;
+  const st = translationState(row);
+  return (st === "draft" || st === "changes") && !dirty;
 }
