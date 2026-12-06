@@ -412,9 +412,11 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "categorySlug", label: "Qué productos", kind: "category" },
-    { key: "limit", label: "Cuántos", kind: "select", options: [{ value: "4", label: "4" }, { value: "8", label: "8" }, { value: "12", label: "12" }] },
+    { key: "limit", label: "Cuántos", kind: "select", options: [{ value: "4", label: "4" }, { value: "8", label: "8" }, { value: "12", label: "12" }, { value: "all", label: "Todos" }] },
     { key: "buttonLabel", label: "Botón a la tienda (opcional)", kind: "text", max: 80, inline: true },
-    { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
+    { key: "layout", label: "Presentación", kind: "select", options: [...LAYOUT_GRID_CAROUSEL, { value: "offer", label: "Tarjetas de la tienda" }] },
+    { key: "cardLabel", label: "Botón de cada tarjeta (opcional)", kind: "text", max: 40 },
+    { key: "requestLabel", label: "Botón de las que se piden (opcional)", kind: "text", max: 40 },
   ], { capability: "shop-catalog", note: "Muestra los productos publicados en tu tienda, con su foto y su precio reales. Cuando cambias un producto en el catálogo, la web lo refleja sola." }),
   mod("upcoming_dates", "comercio", "calendar", "fechas convocatorias ediciones calendario plazas inscripcion cursos formacion retiros talleres proximas", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },

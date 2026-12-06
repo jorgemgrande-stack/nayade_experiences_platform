@@ -29,6 +29,7 @@ import { formatEditionDates } from "@shared/editions";
 import { TestSaleBadge, useTestSale } from "@/components/site/TestSale";
 import { shopTitleFromMenu } from "@shared/tenantNav";
 
+export type ShopCardItem = Item;
 type Item = {
   id: number;
   slug: string;
@@ -57,13 +58,18 @@ type Item = {
  * Tarjeta de oferta: foto de proporción fija (1,63:1) con el título encima, resumen comercial, datos que constan
  * y franja de precio alineada abajo. Nada se inventa: sin dato, no hay icono.
  */
-function ShopProductCard({ item, href, t, locale, payable, testSale }: {
+export function ShopProductCard({ item, href, t, locale, payable, testSale, actionLabel, requestLabel, featured }: {
   item: Item;
   href: string;
   t: SiteUiText;
   locale: string;
   payable: boolean;
   testSale: boolean;
+  /** Texto propio de la página que enseña la tarjeta (p. ej. «Ver retiro»); sin él, el de la tienda */
+  actionLabel?: string;
+  requestLabel?: string;
+  /** Único producto de un bloque: ficha ancha con la foto al lado */
+  featured?: boolean;
 }) {
   const img = item.image1 || item.coverImageUrl;
   const mode = offerModeOf(item);
@@ -73,8 +79,8 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
   const soldOut = !offerBadge && !isPurchasable(item);
   const soonOnline = !!price && mode === "fixed" && !soldOut && !payable;
   const requestsInfo = mode !== "fixed" || (!soldOut && (!price || soonOnline || item.datePending));
-  const request = mode !== "fixed" && item.requestCtaLabel?.trim() ? requestCtaLabel(item) : t.requestInfo;
-  const action = requestsInfo ? request : t.viewDetails;
+  const request = requestLabel?.trim() || (mode !== "fixed" && item.requestCtaLabel?.trim() ? requestCtaLabel(item) : t.requestInfo);
+  const action = requestsInfo ? request : actionLabel?.trim() || t.viewDetails;
   const actionHref = requestsInfo ? `${href}?solicitar=1` : href;
   const priceStatus = offerBadge ?? (soldOut ? t.soldOut : t.shopPriceOnRequest);
   const { kicker, body } = productCardExcerpt(item.shortDescription, item.description);
@@ -101,9 +107,9 @@ function ShopProductCard({ item, href, t, locale, payable, testSale }: {
   const overlay = !!img;
 
   return (
-    <li className="min-w-0" data-testid="tarjeta-oferta" data-producto={item.id}>
-      <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg">
-        <Link href={href} className="group relative isolate block aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring" data-zona="foto">
+    <li className={cn("min-w-0", featured && "col-span-full")} data-testid="tarjeta-oferta" data-producto={item.id}>
+      <article className={cn("h-full overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg", featured ? "flex flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[1fr_auto]" : "flex flex-col")}>
+        <Link href={href} className={cn("group relative isolate block aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring", featured && "lg:row-span-2 lg:aspect-auto lg:h-full lg:min-h-[24rem]")} data-zona="foto">
           {img ? (
             <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" loading="lazy" decoding="async" />
           ) : (
