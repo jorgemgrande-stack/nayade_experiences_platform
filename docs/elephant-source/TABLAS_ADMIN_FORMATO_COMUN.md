@@ -1,0 +1,139 @@
+# Tablas del administrador: formato común
+
+Patrón único para las tablas del panel de las empresas (solo `html[data-admin-panel]`). Usa variables de cada empresa
+(`--primary`, `--muted`, `--border`), así que respeta su tema en claro y oscuro (en Quantum, el dorado de marca).
+
+## Piezas
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Bloque «TABLAS DEL PANEL» | `client/src/index.css` | Cabecera tintada, separadores finos, hover, fila seleccionada, foco de teclado y cifras tabulares en **todas** las tablas del panel, también las de `<table>` directo |
+| `PanelDataList` | `components/admin/PanelUi.tsx` | Tabla en escritorio y tarjetas en móvil (`mobile: body / footer / amount`) |
+| `PanelCellMain` | idem | Dato principal en negrita; secundario debajo en tono suave; cortado con «…» y `title` |
+| `PanelRowActions` | idem | Acción habitual visible, rápidas con icono (nombre accesible) y el resto en «⋯» |
+| `StatusBadge` + `lib/panelTones.ts` | idem | Verde publicado/completado, ámbar pendiente o cambios sin publicar, rojo error; texto + icono |
+| `CrmTable` | `pages/admin/crm/shared/ui/CrmUi.tsx` | Oportunidades, Presupuestos y listados del CRM; hereda cabecera y hover comunes |
+
+## Estado de la migración (07/12/2026)
+
+**Tanda 1 (hecha):** patrón en CSS y `PanelUi`; Web › Páginas migrada; Oportunidades, Presupuestos y Pedidos revisados.
+El bloque de tablas que ya existía en `index.css` («Tablas: cabecera sobria…») se unificó con las variables del patrón
+(`--table-head-bg/fg`, `--table-row-hover`, `--table-row-selected`), para que no haya dos criterios.
+
+### A. Patrón completo (estilo + dato principal/secundario + acciones organizadas)
+
+Comprobado en captura (escritorio y móvil, claro y oscuro):
+
+- Web › Páginas (`PagesManager.tsx`): `PanelDataList` + `PanelCellMain` + `PanelRowActions`.
+- Oportunidades (`crm/tabs/LeadsTab.tsx`) y Presupuestos (`crm/tabs/QuotesTab.tsx`): `CrmTable` con `actions` («Ver ficha» visible + «⋯»).
+- Pedidos del CRM (listado «Todos los pedidos», `crm?tab=reservations`): principal/secundario, importes a la derecha, «Ver» + «⋯».
+
+### B. Componente común, jerarquía y acciones sin revisar pantalla a pantalla
+
+Usan `PanelDataList` (heredan estilo; falta confirmar columna principal/secundaria y acciones en «⋯»):
+
+- client/src/pages/admin/commercial/CommercialFollowupDashboard.tsx
+- client/src/pages/admin/commercial/EmailAuditTab.tsx
+- client/src/pages/admin/commercial/PendingJobsTab.tsx
+- client/src/pages/admin/commercial/ResponsiveList.tsx
+- client/src/pages/admin/commercial/WhatsAppGHLInboxParts.tsx
+- client/src/pages/admin/crm/ProposalsManager.tsx
+- client/src/pages/admin/gestoria/GestoriaExpedientes.tsx
+- client/src/pages/admin/learning/LearningAdmin.tsx
+- client/src/pages/admin/learning/QuoteParticipants.tsx
+- client/src/pages/admin/marketing/CuponesManager.tsx
+- client/src/pages/admin/marketing/PlatformsManager.tsx
+- client/src/pages/admin/marketing/SeoControlParts.tsx
+- client/src/pages/admin/operations/BookingsList.tsx
+- client/src/pages/admin/settings/SitesManager.tsx
+- client/src/pages/admin/shop/OnlineOrders.tsx
+- client/src/pages/admin/suppliers/SettlementsManager.tsx
+- client/src/pages/DiscountCodesManager.tsx
+
+### C. Solo estilo común (`<table>` directo: cabecera, separadores, hover, selección y foco por CSS)
+
+Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las siguientes tandas:
+
+- client/src/components/admin/UsersManager.tsx
+- client/src/components/admin/crm/ClientImportDialog.tsx
+- client/src/components/ui/table.tsx
+- client/src/pages/ProposalView.tsx
+- client/src/pages/QuoteAcceptance.tsx
+- client/src/pages/admin/Automatizaciones.tsx
+- client/src/pages/admin/accounting/shared/EconomyUi.tsx
+- client/src/pages/admin/cms/Idiomas.tsx
+- client/src/pages/admin/cms/MultimediaManager.tsx
+- client/src/pages/admin/cms/Redirecciones.tsx
+- client/src/pages/admin/communities/CommunityDetail.tsx
+- client/src/pages/admin/contratos/ContractDetail.tsx
+- client/src/pages/admin/crm/CRMDashboard.tsx
+- client/src/pages/admin/crm/CancellationsManager.tsx
+- client/src/pages/admin/crm/ClientsManager.tsx
+- client/src/pages/admin/crm/CreditNoteDialog.tsx
+- client/src/pages/admin/crm/modals/QuoteDetailModal.tsx
+- client/src/pages/admin/crm/shared/ui/bCrmUi.tsx
+- client/src/pages/admin/crm/tabs/BonosTab.tsx
+- client/src/pages/admin/gestoria/GestoriaParts.tsx
+- client/src/pages/admin/home/BusinessSummary.tsx
+- client/src/pages/admin/hotel/FolioDialog.tsx
+- client/src/pages/admin/hotel/HotelGuests.tsx
+- client/src/pages/admin/hotel/HotelPlanning.tsx
+- client/src/pages/admin/hotel/HotelReports.tsx
+- client/src/pages/admin/hotel/HotelReservations.tsx
+- client/src/pages/admin/hr/BatchDetail.tsx
+- client/src/pages/admin/hr/BonusManager.tsx
+- client/src/pages/admin/hr/EmployeeDetail.tsx
+- client/src/pages/admin/hr/EmployeesList.tsx
+- client/src/pages/admin/hr/HRFiscalLedger.tsx
+- client/src/pages/admin/hr/LeaveManager.tsx
+- client/src/pages/admin/hr/PayrollBatchesManager.tsx
+- client/src/pages/admin/hr/PayslipsManager.tsx
+- client/src/pages/admin/hr/TimeClockManager.tsx
+- client/src/pages/admin/loyalty/Loyalty.tsx
+- client/src/pages/admin/loyalty/LoyaltyCommunities.tsx
+- client/src/pages/admin/loyalty/LoyaltyRewards.tsx
+- client/src/pages/admin/marketing/AdsManager.tsx
+- client/src/pages/admin/marketing/GeoControl.tsx
+- client/src/pages/admin/multicanal/Multicanal.tsx
+- client/src/pages/admin/netReports/ReportParts.tsx
+- client/src/pages/admin/partners/PartnerBillingManager.tsx
+- client/src/pages/admin/partners/PartnersManager.tsx
+- client/src/pages/admin/products/ExperiencesManager.tsx
+- client/src/pages/admin/products/Inventory.tsx
+- client/src/pages/admin/products/LegoPacksManager.tsx
+- client/src/pages/admin/settings/ConfigPanel.tsx
+- client/src/pages/admin/subscription/ConversionSection.tsx
+- client/src/pages/admin/subscription/CustomTermsSection.tsx
+- client/src/pages/admin/subscription/PlanComparison.tsx
+- client/src/pages/admin/subscription/SubscriptionPage.tsx
+- client/src/pages/admin/tpv/TpvBusiness.tsx
+- client/src/pages/admin/tpv/TpvDailySummary.tsx
+- client/src/pages/admin/tpv/TpvReports.tsx
+- client/src/pages/admin/tpv/advanced/AdvAudit.tsx
+- client/src/pages/admin/tpv/advanced/AdvReports.tsx
+- client/src/pages/admin/tpv/advanced/AdvSessionPanel.tsx
+- client/src/pages/admin/tpv/shared/TpvUi.tsx
+- client/src/pages/admin/travel/TravelFiles.tsx
+- client/src/pages/admin/travel/TravelMargins.tsx
+- client/src/pages/admin/travel/TravelOperations.tsx
+- client/src/pages/admin/travel/TravelSuppliers.tsx
+- client/src/pages/employee/MyDocuments.tsx
+- client/src/pages/employee/MyLeaves.tsx
+- client/src/pages/employee/MyPayslips.tsx
+- client/src/pages/employee/MyTimeClock.tsx
+- client/src/pages/gestoria/GestoriaPortal.tsx
+- client/src/pages/supplier/SupplierDashboard.tsx
+
+### D. `components/ui/table` (solo estilo común)
+
+- client/src/pages/DiscountCodesManager.tsx
+- client/src/pages/admin/DocumentNumbersAdmin.tsx
+- client/src/pages/admin/newsletter/Suscriptores.tsx
+- client/src/pages/admin/recurring/SesionesRecurrentes.tsx
+
+## Comprobaciones de la tanda 1
+
+- Contraste del texto de cabecera: 9,9:1 (claro) y 9,3:1 (oscuro); antes 4,4:1 en claro.
+- Foco de teclado: contorno de 2 px con el color de marca en fila y en cada control de la tabla.
+- Páginas: «Vista previa» abre `?locale=<idioma seleccionado>`; «Ver publicada» solo existe si esa versión está publicada.
+- Pendiente: «Editar» abre `/admin/studio/<página>` sin parámetro de idioma (comportamiento anterior, sin cambios).

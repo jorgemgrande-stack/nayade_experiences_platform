@@ -21,7 +21,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
+import { PanelCellMain, PanelDataList, PanelPageHeader, PanelRowActions, StatusBadge, type PanelColumn } from "@/components/admin/PanelUi";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import CmsSectionNav from "./CmsSectionNav";
 import type { SitePage } from "@/components/admin/studio/PageSettings";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,8 @@ export default function PagesManager() {
   const [creating, setCreating] = useState(() => readParam("nueva") === "1");
   const [toDelete, setToDelete] = useState<SitePage | null>(null);
   const [settingsFor, setSettingsFor] = useState<SitePage | null>(null);
+  const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState<"all" | VersionState>("all");
   const content = useContentLocale();
   const overview = trpc.cms.pagesOverview.useQuery(undefined, { enabled: content.multilingual, refetchOnMount: "always" });
   const refreshVersions = () => Promise.all([utils.cms.pagesOverview.invalidate(), utils.cms.translationStudio.invalidate()]);
@@ -92,9 +96,28 @@ export default function PagesManager() {
     onError: (e) => toast.error(e.message),
   });
 
+  const needle = query.trim().toLowerCase();
+  const rows: PageRow[] = pages
+    .map((p) => {
+      const versions = overview.data?.pages.find((x) => x.slug === p.slug)?.versions ?? [];
+      const v = versions.find((x) => x.locale === content.locale);
+      const state: VersionState = v?.state ?? principalState(p);
+      return {
+        p,
+        versions,
+        v,
+        state,
+        missing: !!content.translation && state === "missing",
+        title: v?.title ?? p.title,
+        publicPath: content.multilingual ? v?.publicPath ?? null : p.isPublished ? (p.isHome ? "/" : `/${p.slug}`) : null,
+        path: v?.path ?? (p.isHome ? "/" : `/${p.slug}`),
+      };
+    })
+    .filter((r) => (stateFilter === "all" || r.state === stateFilter) && (!needle || `${r.title} ${r.p.title} ${r.path}`.toLowerCase().includes(needle)));
+
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl p-4 md:p-6">
+      <div className="mx-auto max-w-6xl p-4 md:p-6">
         <CmsSectionNav />
         <PanelPageHeader
           icon={<FileText />}
@@ -118,11 +141,29 @@ export default function PagesManager() {
           </>}
         />
 
-        {content.multilingual && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-3">
-            <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="flex-wrap" />
-            <p className="text-xs text-muted-foreground">{tx("Estás gestionando la web en {language}. El idioma del panel se elige en la cabecera.", { language: localeAutonym(content.locale) })}</p>
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5" role="search">
+          <div className="relative min-w-[12rem] flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar por título o dirección")} aria-label={tx("Buscar páginas")} className="h-9 pl-8" />
           </div>
+          <Select value={stateFilter} onValueChange={(v) => setStateFilter(v as typeof stateFilter)}>
+            <SelectTrigger className="h-9 w-[11.5rem]" aria-label={tx("Filtrar por estado")}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{tx("Todos los estados")}</SelectItem>
+              <SelectItem value="published">{tx(VERSION_STATE_LABEL.published)}</SelectItem>
+              <SelectItem value="changes">{tx(VERSION_STATE_LABEL.changes)}</SelectItem>
+              <SelectItem value="draft">{tx(VERSION_STATE_LABEL.draft)}</SelectItem>
+              {content.translation && <SelectItem value="missing">{tx(VERSION_STATE_LABEL.missing)}</SelectItem>}
+            </SelectContent>
+          </Select>
+          {content.multilingual && (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="flex-wrap" />
+            </div>
+          )}
+        </div>
+        {content.multilingual && (
+          <p className="mb-3 text-xs text-muted-foreground">{tx("Estás gestionando la web en {language}. El idioma del panel se elige en la cabecera.", { language: localeAutonym(content.locale) })}</p>
         )}
 
         {list.isLoading || !content.ready || (content.multilingual && overview.isLoading) ? (
@@ -137,111 +178,22 @@ export default function PagesManager() {
               <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Crear la primera página")}</Button>
           </PanelEmpty>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
-            {pages.map((p) => {
-              const versions = overview.data?.pages.find((x) => x.slug === p.slug)?.versions ?? [];
-              const lang = content.translation;
-              const v = versions.find((x) => x.locale === content.locale);
-              const state: VersionState = v?.state ?? principalState(p);
-              const missing = !!lang && state === "missing";
-              const title = v?.title ?? p.title;
-              const publicPath = content.multilingual ? v?.publicPath ?? null : p.isPublished ? (p.isHome ? "/" : `/${p.slug}`) : null;
-              const path = v?.path ?? (p.isHome ? "/" : `/${p.slug}`);
-              const language = localeAutonym(content.locale);
-              return (
-                <li key={p.slug} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {p.isHome ? <Home className="h-4 w-4 shrink-0 text-primary" aria-hidden /> : p.isLegal ? <Scale className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> : <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-                      {missing ? (
-                        <span className="overflow-hidden text-ellipsis whitespace-nowrap font-medium text-muted-foreground">{p.title}</span>
-                      ) : (
-                        <button type="button" lang={content.multilingual ? content.locale : undefined} className="overflow-hidden text-ellipsis whitespace-nowrap text-left font-medium hover:underline" onClick={() => edit(p.slug)}>{title}</button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      {!missing && (
-                        <span className="mr-1 break-all">
-                          {p.isHome ? `${tx("Portada")} · ${path}` : path}
-                          {!publicPath && ` (${tx("aún no visible")})`}
-                        </span>
-                      )}
-                      <StatusBadge tone={STATE_TONE[state]}>{tx(VERSION_STATE_LABEL[state])}</StatusBadge>
-                      {v?.review && <StatusBadge tone="warning">{tx("Revisar traducción")}</StatusBadge>}
-                      {p.isLegal && <StatusBadge tone="neutral">{tx("Texto legal")}</StatusBadge>}
-                      {(p.inHeader || p.inFooter) && <StatusBadge tone="info">{p.inHeader ? tx("En el menú") : tx("En el pie")}</StatusBadge>}
-                    </div>
-                    {content.multilingual && (
-                      <ul className="flex flex-wrap gap-1.5 text-xs" aria-label={tx("Versiones de {title}", { title })}>
-                        {versions.map((x) => (
-                          <li key={x.locale}>
-                            <button
-                              type="button"
-                              aria-pressed={x.locale === content.locale}
-                              onClick={() => content.setLocale(x.locale)}
-                              className={cn("rounded-full border px-2 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", x.locale === content.locale ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted")}
-                            >
-                              {localeAutonym(x.locale)}: {tx(VERSION_STATE_LABEL[x.state])}{x.review ? ` · ${tx("Revisar")}` : ""}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {missing ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button size="sm" disabled={createVersion.isPending}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Crear versión en {language}", { language })}</Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => createVersion.mutate({ slug: p.slug, locale: lang!, mode: "copy" })}><Copy className="mr-2 h-4 w-4" aria-hidden="true" />{tx("A partir de la versión principal")}</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => createVersion.mutate({ slug: p.slug, locale: lang!, mode: "blank" })}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />{tx("En blanco")}</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <>
-                        <Button size="sm" variant="outline" onClick={() => edit(p.slug)}>
-                          <Pencil className="mr-1.5 h-4 w-4" />{" "}{tx("Editar")}</Button>
-                        <Button size="sm" variant="ghost" onClick={() => window.open(`/admin/cms/paginas/vista-previa/${p.slug}${lang ? `?locale=${lang}` : ""}`, "_blank", "noopener")}>
-                          <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Vista previa")}</Button>
-                        {publicPath && (
-                          <Button size="sm" variant="ghost" onClick={() => window.open(publicPath, "_blank", "noopener")}>
-                            <Globe className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Ver publicada")}</Button>
-                        )}
-                      </>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={tx("Más opciones de {title}", { title })}>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {lang && !missing && (
-                          <DropdownMenuItem onSelect={() => setSettingsFor(p)}><Search className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Dirección y buscadores en {language}", { language })}</DropdownMenuItem>
-                        )}
-                        {v?.review && lang && (
-                          <DropdownMenuItem onSelect={() => reviewed.mutate({ slug: p.slug, locale: lang })}><Check className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Marcar como revisada")}</DropdownMenuItem>
-                        )}
-                        {content.multilingual && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{tx("Afectan a todos los idiomas")}</DropdownMenuLabel>}
-                        <DropdownMenuItem onSelect={() => duplicate.mutate({ slug: p.slug })}>
-                          <Copy className="mr-2 h-4 w-4" />{" "}{tx("Duplicar")}</DropdownMenuItem>
-                        {!p.isHome && p.isPublished && (
-                          <DropdownMenuItem onSelect={() => home.mutate({ slug: p.slug })}>
-                            <Home className="mr-2 h-4 w-4" />{" "}{tx("Usar como portada")}</DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={p.isHome} onSelect={() => setToDelete(p)}>
-                          <Trash2 className="mr-2 h-4 w-4" /> {p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar")}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <PagesTable
+            rows={rows}
+            tx={tx}
+            multilingual={content.multilingual}
+            locale={content.locale}
+            translation={content.translation}
+            onLocale={content.setLocale}
+            edit={edit}
+            createPending={createVersion.isPending}
+            onCreateVersion={(slug, locale, mode) => createVersion.mutate({ slug, locale, mode })}
+            onSettings={setSettingsFor}
+            onReviewed={(slug, locale) => reviewed.mutate({ slug, locale })}
+            onDuplicate={(slug) => duplicate.mutate({ slug })}
+            onHome={(slug) => home.mutate({ slug })}
+            onDelete={setToDelete}
+          />
         )}
       </div>
 
@@ -262,6 +214,161 @@ export default function PagesManager() {
       {content.translation && <TranslationSettingsDialog page={settingsFor} locale={content.translation} onClose={() => setSettingsFor(null)} />}
     </AdminLayout>
   );
+}
+
+interface PageRow {
+  p: SitePage;
+  versions: { locale: string; state: VersionState; review: boolean; title: string | null; path: string | null; publicPath: string | null }[];
+  v: PageRow["versions"][number] | undefined;
+  state: VersionState;
+  missing: boolean;
+  title: string;
+  publicPath: string | null;
+  path: string;
+}
+
+/** Tabla de páginas con el formato común del panel: Página · Estado · Idiomas · Ubicación · Acciones. */
+function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onHome, onDelete }: {
+  rows: PageRow[];
+  tx: ReturnType<typeof useStudioText>;
+  multilingual: boolean;
+  locale: string;
+  translation: string | null | undefined;
+  onLocale: (l: string) => void;
+  edit: (slug: string) => void;
+  createPending: boolean;
+  onCreateVersion: (slug: string, locale: string, mode: "copy" | "blank") => void;
+  onSettings: (p: SitePage) => void;
+  onReviewed: (slug: string, locale: string) => void;
+  onDuplicate: (slug: string) => void;
+  onHome: (slug: string) => void;
+  onDelete: (p: SitePage) => void;
+}) {
+  const language = localeAutonym(locale);
+  const columns: PanelColumn<PageRow>[] = [
+    {
+      key: "page",
+      header: tx("Página"),
+      headerClassName: "w-full",
+      className: "w-full max-w-0 align-middle",
+      cell: (r) => (
+        <PanelCellMain
+          icon={r.p.isHome ? <Home className="text-primary" /> : r.p.isLegal ? <Scale /> : <FileText />}
+          title={r.missing ? r.p.title : r.title}
+          lang={multilingual ? locale : undefined}
+          muted={r.missing}
+          onOpen={() => edit(r.p.slug)}
+          subtitle={r.missing ? undefined : <>{r.path}{!r.publicPath && ` (${tx("aún no visible")})`}</>}
+        />
+      ),
+    },
+    {
+      key: "state",
+      header: tx("Estado"),
+      mobile: "body",
+      className: "whitespace-nowrap align-middle",
+      cell: (r) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge tone={STATE_TONE[r.state]} icon={r.state === "published" ? <Check aria-hidden="true" /> : undefined}>{tx(VERSION_STATE_LABEL[r.state])}</StatusBadge>
+          {r.v?.review && <StatusBadge tone="warning">{tx("Revisar traducción")}</StatusBadge>}
+          {r.p.isLegal && <StatusBadge tone="neutral">{tx("Texto legal")}</StatusBadge>}
+        </div>
+      ),
+    },
+    {
+      key: "languages",
+      header: tx("Idiomas"),
+      mobile: "body",
+      className: "whitespace-nowrap align-middle",
+      cell: (r) => {
+        if (!multilingual) return <span className="text-muted-foreground">—</span>;
+        const done = r.versions.filter((x) => x.state === "published" || x.state === "changes").length;
+        return (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label={tx("Versiones de {title}", { title: r.title })} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Globe className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                <span className="font-medium tabular-nums">{done}/{r.versions.length}</span>
+                <span className="hidden text-muted-foreground xl:inline">{r.versions.map((x) => x.locale.toUpperCase()).join(" · ")}</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-72 p-2">
+              <ul className="space-y-1 text-sm">
+                {r.versions.map((x) => (
+                  <li key={x.locale}>
+                    <button type="button" aria-pressed={x.locale === locale} onClick={() => onLocale(x.locale)} className={cn("flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", x.locale === locale && "bg-primary/10")}>
+                      <span className="font-medium">{localeAutonym(x.locale)}</span>
+                      <span className="flex items-center gap-1">
+                        <StatusBadge tone={STATE_TONE[x.state]}>{tx(VERSION_STATE_LABEL[x.state])}</StatusBadge>
+                        {x.review && <StatusBadge tone="warning">{tx("Revisar")}</StatusBadge>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </PopoverContent>
+          </Popover>
+        );
+      },
+    },
+    {
+      key: "where",
+      header: tx("Ubicación"),
+      mobile: "body",
+      className: "whitespace-nowrap align-middle",
+      cell: (r) => {
+        const where = [r.p.isHome && tx("Portada"), r.p.inHeader && tx("En el menú"), r.p.inFooter && tx("En el pie")].filter(Boolean) as string[];
+        return where.length ? <span className="text-sm">{where.join(" · ")}</span> : <span className="text-muted-foreground">{tx("Sin enlace en la web")}</span>;
+      },
+    },
+    {
+      key: "actions",
+      header: tx("Acciones"),
+      align: "right",
+      mobile: "footer",
+      headerClassName: "w-px whitespace-nowrap",
+      className: "whitespace-nowrap align-middle",
+      cell: (r) => {
+        const { p } = r;
+        const name = r.title;
+        if (r.missing) {
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" disabled={createPending}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Crear versión en {language}", { language })}</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => onCreateVersion(p.slug, translation!, "copy")}><Copy className="mr-2 h-4 w-4" aria-hidden="true" />{tx("A partir de la versión principal")}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCreateVersion(p.slug, translation!, "blank")}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />{tx("En blanco")}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        }
+        return (
+          <PanelRowActions
+            name={name}
+            moreLabel={tx("Más opciones")}
+            primary={{ label: tx("Editar"), icon: <Pencil className="h-4 w-4" aria-hidden="true" />, onSelect: () => edit(p.slug) }}
+            quick={[
+              { label: tx("Vista previa"), icon: <Eye className="h-4 w-4" aria-hidden="true" />, onSelect: () => window.open(`/admin/cms/paginas/vista-previa/${p.slug}${translation ? `?locale=${translation}` : ""}`, "_blank", "noopener") },
+              ...(r.publicPath ? [{ label: tx("Ver publicada"), icon: <Globe className="h-4 w-4" aria-hidden="true" />, onSelect: () => window.open(r.publicPath!, "_blank", "noopener") }] : []),
+            ]}
+            menu={[
+              ...(translation ? [{ label: tx("Dirección y buscadores en {language}", { language }), icon: <Search />, onSelect: () => onSettings(p) }] : []),
+              ...(r.v?.review && translation ? [{ label: tx("Marcar como revisada"), icon: <Check />, onSelect: () => onReviewed(p.slug, translation) }] : []),
+              { label: tx("Duplicar"), icon: <Copy />, onSelect: () => onDuplicate(p.slug) },
+              ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, onSelect: () => onHome(p.slug) }] : []),
+              { label: p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar"), icon: <Trash2 />, destructive: true, disabled: p.isHome, separated: true, onSelect: () => onDelete(p) },
+            ]}
+          />
+        );
+      },
+    },
+  ];
+  if (!rows.length) return <PanelEmpty icon={<Search className="h-6 w-6" />} title={tx("Ninguna página coincide")} description={tx("Prueba con otra búsqueda o cambia el filtro de estado.")} />;
+  return <PanelDataList rows={rows} columns={columns} rowKey={(r) => r.p.slug} caption={tx("Páginas de tu web")} tableFrom="lg" />;
 }
 
 function CreatePageDialog({ open, pages, onClose, onCreated }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void }) {
