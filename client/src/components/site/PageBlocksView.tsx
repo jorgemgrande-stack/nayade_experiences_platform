@@ -37,6 +37,10 @@ import { SmartLink } from "@/components/site/SmartLink";
 import { cardGridClasses } from "@shared/cardGrid";
 import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
+import { useStorefront } from "@/components/StorefrontRoute";
+import { useTestSale } from "@/components/site/TestSale";
+import { onlinePayable } from "@shared/purchaseState";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
@@ -1325,30 +1329,39 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-  const products = trpc.public.getExperiences.useQuery({ limit: 50, offset: 0, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) }, { staleTime: 60_000 });
-  const categories = trpc.public.getCategories.useQuery(undefined, { staleTime: 300_000, enabled: !!d.categorySlug });
-  const limit = Number(d.limit) || 4;
+  const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
+  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
+  // Una categoría completa: si el catálogo no cabe en una página, se pide también la siguiente
+  const rest = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 50 }, { staleTime: 60_000, enabled: d.limit === "all" && (products.data as unknown[] | undefined)?.length === 50 });
+  const categories = trpc.public.getCategories.useQuery(site.prefix ? { locale: site.prefix } : undefined, { staleTime: 300_000, enabled: !!d.categorySlug });
+  const { storefront } = useStorefront();
+  const isTestSale = useTestSale();
+  const offerCards = d.layout === "offer";
+  const limit = d.limit === "all" ? Number.POSITIVE_INFINITY : Number(d.limit) || 4;
   // Botón «ver todo»: el catálogo del mismo idioma, filtrado por la categoría del bloque si la tiene
   const shopHref = `${site.prefix ? `/${site.prefix}` : ""}/tienda${d.categorySlug ? `?categoria=${encodeURIComponent(d.categorySlug)}` : ""}`;
   const items = useMemo(() => {
-    const list = (products.data ?? []) as ShopItem[];
+    const list = [...((products.data ?? []) as ShopItem[]), ...((rest.data ?? []) as ShopItem[])];
     if (!d.categorySlug) return list.slice(0, limit);
     const cat = (categories.data as Array<{ id: number; slug: string }> | undefined)?.find((c) => c.slug === d.categorySlug);
     return cat ? list.filter((p) => p.categoryId === cat.id).slice(0, limit) : [];
-  }, [products.data, categories.data, d.categorySlug, limit]);
+  }, [products.data, rest.data, categories.data, d.categorySlug, limit]);
   const showButton = !!d.buttonLabel || (!!ed && ed.selectedId === b.id);
+  // Sin título escrito, las tarjetas de tienda llevan el nombre de su categoría en el idioma de la página
+  const categoryName = d.categorySlug ? (categories.data as Array<{ slug: string; name: string }> | undefined)?.find((c) => c.slug === d.categorySlug)?.name : undefined;
+  const title = d.title || (offerCards && !ed ? categoryName ?? "" : "");
   if (!products.isLoading && !items.length && !ed) return null;
   return (
-    <section className="container py-10 md:py-14">
-      {(d.title || d.intro || ed) && (
+    <section className="container py-10 md:py-14" data-testid="bloque-productos" data-categoria={d.categorySlug || undefined}>
+      {(title || d.intro || ed) && (
         <div className="mb-8 max-w-2xl">
-          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+          <Txt k="title" value={title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
       {products.isLoading ? (
         (() => {
-          const n = Math.min(limit, 4);
+          const n = Math.min(limit, offerCards ? 3 : 4);
           const g = cardGridClasses(n, 4);
           return (
             <div className={g.wrap} aria-hidden>
@@ -1363,6 +1376,12 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
           <ShoppingBag className="h-7 w-7" aria-hidden />
           Aquí aparecerán tus productos publicados en la tienda. Ahora mismo no hay ninguno {d.categorySlug ? "en esta categoría" : "publicado"}.
         </div>
+      ) : offerCards ? (
+        <ul className={cn("grid grid-cols-1 gap-6", items.length > 1 && "sm:grid-cols-2", items.length > 2 && "lg:grid-cols-3")}>
+          {items.map((p) => (
+            <ShopProductCard key={p.id} item={p as unknown as ShopCardItem} href={site.prefix ? `/${site.prefix}${productPath(p.slug)}` : productPath(p.slug)} t={ui} locale={site.locale} payable={onlinePayable(storefront?.payments)} testSale={isTestSale(p.id)} actionLabel={d.cardLabel} requestLabel={d.requestLabel} featured={items.length === 1} />
+          ))}
+        </ul>
       ) : (
         (() => {
           const grid = cardGridClasses(items.length, 4);

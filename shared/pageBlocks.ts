@@ -71,7 +71,13 @@ export interface BlockDataMap {
   /** Vídeo de YouTube o Vimeo */
   video: { title: string; url: string; caption: string };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
-  products: { title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12"; buttonLabel: string; layout: "grid" | "carousel" };
+  products: {
+    title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
+    /** «offer»: las mismas tarjetas que el catálogo de la tienda (con un solo producto, ficha destacada) */
+    layout: "grid" | "carousel" | "offer";
+    /** Solo con «offer»: texto del botón de las tarjetas que se venden y de las que se piden (vacío: el de la tienda) */
+    cardLabel: string; requestLabel: string;
+  };
   /** Últimas entradas publicadas del blog de la empresa (las del CMS; la web se actualiza sola al publicar) */
   blog_posts: { title: string; intro: string; limit: "3" | "6" | "9"; showExcerpt: OnOff; buttonLabel: string; layout: "grid" | "carousel" };
   /** Presentación a pantalla ancha con varias diapositivas (portada) */
@@ -524,7 +530,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     cta: { title: "¿Hablamos?", text: "Cuéntanos qué necesitas y te respondemos lo antes posible.", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto", secondaryLabel: "", secondaryUrl: "" },
     video: { title: "", url: "", caption: "" },
-    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid" },
+    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
       slides: [newSlide("Tu titular principal", "Explica en una frase qué ofreces y a quién"), newSlide("Segunda diapositiva", "Destaca un servicio, una promoción o una novedad")],
