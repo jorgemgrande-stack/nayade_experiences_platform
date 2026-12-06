@@ -448,7 +448,7 @@ export async function untranslatedForPage(repo: I18nRepo, pageId: number, rawLoc
  * Claves: `menu_item` = id del elemento, `setting` = clave del ajuste, `product` = `experiences.id`,
  * `variant` = `experience_variants.id`, `edition` = `product_editions.id` (convocatoria).
  */
-export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"] as const;
+export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog", "location", "pack"] as const;
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
 
 /**
@@ -471,6 +471,10 @@ export const CONTENT_FIELDS: Record<ContentEntityType, Record<string, number>> =
   slide: { imageUrl: 1000, badge: 128, title: 256, subtitle: 2000, description: 4000, ctaText: 128, ctaUrl: 512, reserveUrl: 512, sortOrder: 6 },
   /** Entrada del blog (`blog_posts.id`): texto y SEO en este idioma, con dirección propia. El contenido es HTML y se sanea al servirlo. */
   blog: { title: 200, excerpt: 500, content: 200000, featuredImageAlt: 200, category: 80, metaTitle: 200, metaDescription: 320 },
+  /** Lugar de servicio (`locations.id`): nombre y descripción públicos. Dirección, mapa e imagen son compartidos. */
+  location: { name: 256, description: 4000 },
+  /** Pack (`lego_packs.id`): textos públicos de la ficha. Precio, líneas, disponibilidad y reglas son compartidos. */
+  pack: { title: 256, subtitle: 512, shortDescription: 2000, description: 20000, badge: 64, priceLabel: 128, targetAudience: 256, metaTitle: 256, metaDescription: 1000 },
 };
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{1,190}$/;
@@ -487,7 +491,7 @@ export async function saveContentTranslationDraft(
   if (!allowed) throw new I18nError("Tipo de contenido no válido.");
   if (!KEY_RE.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   // Producto, opción y convocatoria se identifican por su id (nunca por el slug, que puede cambiar)
-  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category" || input.entityType === "slide" || input.entityType === "blog") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
+  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category" || input.entityType === "slide" || input.entityType === "blog" || input.entityType === "location" || input.entityType === "pack") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   if (input.entityType === "setting" && !(input.entityKey in TRANSLATABLE_SETTINGS)) throw new I18nError("Ese ajuste no se puede traducir.");
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.fields ?? {})) {

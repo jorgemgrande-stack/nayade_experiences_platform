@@ -13,17 +13,18 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { TRANSLATION_FIELD_SETS, translationState } from "@shared/translationEditor";
 import { ContentTranslationForm, TranslationStateBadge } from "./ProductTranslationsPanel";
 
-export function CategoryTranslationsPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CategoryTranslationsPanel({ open, onOpenChange, initialLocale, focusId }: { open: boolean; onOpenChange: (o: boolean) => void; /** Idioma con el que se abre (el elegido en el listado). */ initialLocale?: string | null; /** Categoría que se abre desplegada. */ focusId?: number | null }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
   const q = trpc.cms.categoryTranslationEditor.useQuery(undefined, { enabled: open });
   const data = q.data;
-  const [locale, setLocale] = useState<string | null>(null);
+  const [locale, setLocale] = useState<string | null>(initialLocale ?? null);
+  useEffect(() => { if (open && initialLocale) setLocale(initialLocale); }, [open, initialLocale]);
   useEffect(() => {
     if (!data?.locales.length) return;
     if (!locale || !data.locales.some((l) => l.locale === locale)) setLocale(data.locales[0].locale);
   }, [data, locale]);
-  const refresh = () => { void utils.cms.categoryTranslationEditor.invalidate(); };
+  const refresh = () => { void utils.cms.categoryTranslationEditor.invalidate(); void utils.cms.catalogTranslationOverview.invalidate(); };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -71,7 +72,7 @@ export function CategoryTranslationsPanel({ open, onOpenChange }: { open: boolea
                   </p>
                 )}
                 {data.categories.map((c) => (
-                  <details key={c.id} className="rounded-md border border-border p-3" open={data.categories.length === 1}>
+                  <details key={c.id} className="rounded-md border border-border p-3" open={data.categories.length === 1 || c.id === focusId}>
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                       {c.principal.name || `#${c.id}`}
                       {!c.isActive && <span className="text-xs text-muted-foreground">{t("productsTranslations.category.inactive")}</span>}

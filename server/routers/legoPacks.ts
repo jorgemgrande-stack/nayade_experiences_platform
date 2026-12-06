@@ -18,6 +18,13 @@ import {
 } from "../../drizzle/schema";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 
+/** Textos públicos del pack en el idioma pedido (traducciones validadas); sin idioma adicional, tal cual. */
+async function localizePackRows<T extends { id: number }>(rows: T[], locale: string | undefined): Promise<T[]> {
+  if (!locale || !rows.length) return rows;
+  const [{ localizePacks }, { sqlI18nRepo }] = await Promise.all([import("../i18nProducts"), import("../i18nSqlRepo")]);
+  return localizePacks(sqlI18nRepo(), rows, locale);
+}
+
 const _pool = legacyPool();
 const db = legacyDb();
 
@@ -266,17 +273,19 @@ export const legoPacksRouter = router({
 
   // -- Public list (for frontend/TPV) ----------------------------------------
   listPublic: publicProcedure
-    .query(async () => {
-      return db
+    .input(z.object({ locale: z.string().max(35).optional() }).optional())
+    .query(async ({ input }) => {
+      const rows = await db
         .select()
         .from(legoPacks)
         .where(and(eq(legoPacks.isPublished, true), eq(legoPacks.isActive, true)))
         .orderBy(asc(legoPacks.sortOrder));
+      return localizePackRows(rows, input?.locale);
     }),
 
   // -- Public list by category -----------------------------------------------
   listPublicByCategory: publicProcedure
-    .input(z.object({ category: z.enum(["dia", "escolar", "empresa", "estancia"]) }))
+    .input(z.object({ category: z.enum(["dia", "escolar", "empresa", "estancia"]), locale: z.string().max(35).optional() }))
     .query(async ({ input }) => {
       const packsList = await db
         .select()
@@ -302,7 +311,7 @@ export const legoPacksRouter = router({
         })
       );
 
-      return withPricing;
+      return localizePackRows(withPricing, input.locale);
     }),
 
   // -- Get single Lego Pack with lines ---------------------------------------
@@ -321,13 +330,14 @@ export const legoPacksRouter = router({
 
   // -- Get by slug (public) ---------------------------------------------------
   getBySlug: publicProcedure
-    .input(z.object({ slug: z.string() }))
+    .input(z.object({ slug: z.string(), locale: z.string().max(35).optional() }))
     .query(async ({ input }) => {
-      const [pack] = await db
+      const [rawPack] = await db
         .select()
         .from(legoPacks)
         .where(and(eq(legoPacks.slug, input.slug), eq(legoPacks.isPublished, true)));
-      if (!pack) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!rawPack) throw new TRPCError({ code: "NOT_FOUND" });
+      const [pack] = await localizePackRows([rawPack], input.locale);
       const lines = await db
         .select()
         .from(legoPackLines)

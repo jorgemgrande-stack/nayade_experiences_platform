@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Tag, ImageIcon, X, MoreVertical, Copy, PowerOff, Power, ChevronUp, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Trash2, Tag, ImageIcon, X, MoreVertical, Copy, PowerOff, Power, ChevronUp, ChevronDown, Languages } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { PanelEmpty, PanelError } from "@/components/admin/PanelStates";
@@ -18,6 +18,10 @@ import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useVocabulary } from "@/lib/vocabulary";
 import { CategoryTranslationsPanel } from "./CategoryTranslationsPanel";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useCatalogLanguage } from "@/hooks/useCatalogLanguage";
+import { CatalogLanguageBar } from "@/components/admin/content/CatalogLanguageBar";
+import { localeAutonym } from "@/hooks/useSiteLocale";
+import { TranslationStateBadge } from "./ProductTranslationsPanel";
 
 /** Imagen de la categoría; sin imagen, icono de marca (nunca se inventa una fotografía). */
 function CategoryThumb({ src, name }: { src: string | null; name: string }) {
@@ -94,6 +98,9 @@ export default function CategoriesManager() {
   const voc = useVocabulary();
   const [open, setOpen] = useState(false);
   const [translationsOpen, setTranslationsOpen] = useState(false);
+  const [focusId, setFocusId] = useState<number | null>(null);
+  // Idioma del contenido: el elegido en Páginas y Studio; los nombres y estados salen en ese idioma
+  const cl = useCatalogLanguage("category");
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState<CategoryForm>(emptyForm);
   const [localOrder, setLocalOrder] = useState<number[]>([]);
@@ -179,6 +186,7 @@ export default function CategoriesManager() {
         </>}
       />
       <CatalogNav active="categories" />
+      <CatalogLanguageBar cl={cl} className="mb-4" />
 
       {isLoading ? (
         <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -198,14 +206,15 @@ export default function CategoriesManager() {
         </PanelEmpty>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {sortedCategories.map((cat, idx) => (
+          {sortedCategories.map((cat, idx) => (cl.pendingOnly && !cl.isPending(cat.id) ? null : (
             <div key={cat.id} className="bg-card border border-border rounded-xl p-5 flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <CategoryThumb src={((cat as Record<string, unknown>).image1 as string | undefined) || cat.imageUrl || null} name={cat.name} />
 
                   <div>
-                    <p className="font-semibold text-foreground">{cat.name}</p>
+                    <p className="font-semibold text-foreground" lang={cl.locale && cl.stateOf(cat.id) !== "untranslated" ? cl.locale : undefined}>{cl.nameOf(cat.id, cat.name)}</p>
+                    {cl.locale && <TranslationStateBadge state={cl.stateOf(cat.id) ?? "untranslated"} />}
                     <p className="text-xs text-muted-foreground">/{cat.slug}</p>
                   </div>
                 </div>
@@ -223,6 +232,11 @@ export default function CategoriesManager() {
               </div>
               {cat.description && <p className="text-sm text-muted-foreground line-clamp-2">{cat.description}</p>}
               <div className="flex gap-2 mt-auto pt-2 border-t border-border">
+                {cl.locale && (
+                  <Button size="sm" variant="outline" className="flex-1" onClick={() => { setFocusId(cat.id); setTranslationsOpen(true); }}>
+                    <Languages className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {t("catalogLanguage.openIn", { language: localeAutonym(cl.locale) })}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(cat)}>
                   <Pencil className="w-3.5 h-3.5 mr-1" /> {t("productsCategories.edit")}
                 </Button>
@@ -252,7 +266,7 @@ export default function CategoriesManager() {
                 </DropdownMenu>
               </div>
             </div>
-          ))}
+          )))}
         </div>
       )}
 
@@ -296,7 +310,7 @@ export default function CategoriesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <CategoryTranslationsPanel open={translationsOpen} onOpenChange={setTranslationsOpen} />
+      <CategoryTranslationsPanel open={translationsOpen} onOpenChange={(o) => { setTranslationsOpen(o); if (!o) { setFocusId(null); cl.refresh(); } }} initialLocale={cl.locale} focusId={focusId} />
     </AdminLayout>
   );
 }

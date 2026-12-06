@@ -1,0 +1,28 @@
+/** Idioma del contenido en el catálogo (listados y fichas de productos, categorías, lugares y packs). Interfaz del panel. */
+export default {
+  filter: { all: "Todas", pending: "Pendientes", label: "Estado de la traducción" },
+  summary: "{validated} publicadas · {draft} en borrador · {untranslated} sin traducir",
+  summaryChildren: "{n} con opciones o convocatorias sin publicar",
+  openIn: "Abrir en {language}",
+  textsIn: "Textos en {language}",
+  originalName: "Nombre original: {name}",
+  childrenPending: "{n} opciones o convocatorias sin publicar",
+  notPublicLanguage: "{language} aún no es público: lo que publiques aquí se verá cuando actives ese idioma.",
+  noneForFilter: "No hay fichas pendientes en {language}.",
+  sharedNote: "Precios, plazas, fechas, inventario y reglas de compra son compartidos por todos los idiomas.",
+  loadError: "No se pudo leer el estado de las traducciones: {error}",
+  fichaState: "Versión en {language}",
+  panel: {
+    title: "Idiomas · {title}",
+    description: "Traduce los textos públicos de esta ficha en cada idioma de la web. Guardar deja un borrador; «Validar y publicar» lo muestra en la web en ese idioma.",
+    loading: "Cargando…",
+    loadError: "No se pudo cargar: {error}",
+    gone: "Esta ficha ya no existe.",
+    singleBefore: "Tu web tiene un solo idioma. Añade otro en ",
+    singleAfter: " para traducir esta ficha.",
+    languageTab: "Idioma",
+    notPublished: "{language} aún no es un idioma público de la web: lo que publiques aquí se verá cuando lo actives.",
+  },
+  location: { menu: "Idiomas" },
+  pack: { menu: "Idiomas" },
+};

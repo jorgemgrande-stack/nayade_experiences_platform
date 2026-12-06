@@ -171,12 +171,14 @@ export function ContentTranslationForm({
 }
 
 /** Ventana «Idiomas» de un producto. Solo tiene sentido con idiomas adicionales dados de alta en Web › Idiomas. */
-export function ProductTranslationsPanel({ experienceId, title, open, onOpenChange }: { experienceId: number | null; title: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ProductTranslationsPanel({ experienceId, title, open, onOpenChange, initialLocale, onChanged }: { experienceId: number | null; title: string; open: boolean; onOpenChange: (o: boolean) => void; /** Idioma con el que se abre la ficha (el elegido en el listado). */ initialLocale?: string | null; /** Se llama tras guardar, validar o retirar (para refrescar el estado del listado). */ onChanged?: () => void }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
   const q = trpc.cms.productTranslationEditor.useQuery({ experienceId: experienceId ?? 0 }, { enabled: open && !!experienceId });
   const data = q.data;
-  const [locale, setLocale] = useState<string | null>(null);
+  const [locale, setLocale] = useState<string | null>(initialLocale ?? null);
+  // Se abre en el idioma elegido en el listado
+  useEffect(() => { if (open && initialLocale) setLocale(initialLocale); }, [open, initialLocale]);
   useEffect(() => {
     if (!data?.locales.length) return;
     if (!locale || !data.locales.some((l) => l.locale === locale)) setLocale(data.locales[0].locale);
@@ -187,7 +189,7 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
     if (!p) return {};
     return { title: p.title, shortDescription: p.shortDescription, description: p.description, metaTitle: p.metaTitle, metaDescription: p.metaDescription, duration: p.duration, requirements: p.requirements, includes: p.includes, excludes: p.excludes, requestCtaLabel: p.requestCtaLabel };
   }, [data]);
-  const refresh = () => { void utils.cms.productTranslationEditor.invalidate({ experienceId: experienceId ?? 0 }); };
+  const refresh = () => { void utils.cms.productTranslationEditor.invalidate({ experienceId: experienceId ?? 0 }); void utils.cms.catalogTranslationOverview.invalidate(); onChanged?.(); };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
