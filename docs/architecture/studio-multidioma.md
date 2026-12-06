@@ -228,5 +228,29 @@ Sin migración: usa las tablas de la fase 1.
   diapositivas. Lo no adaptado se ve como en la principal.
 - **Destacados de la portada:** salen con el nombre localizado y enlazan a la ficha de su idioma.
 - Como en la principal, los cambios de menú y carrusel se aplican al guardar (no tienen borrador aparte).
-- **Pendiente:** Blog por idioma (necesita rutas, SEO y sitemap propios) y los módulos de portada de la instalación
-  clásica.
+- **Pendiente:** los módulos de portada de la instalación clásica.
+
+## 17. Blog por idioma (diciembre 2026)
+
+Sin migración: las traducciones de una entrada viven en `content_translations` (`entity_type = 'blog'`, clave = `blog_posts.id`),
+con la misma regla que la ficha de producto (una identidad, una representación por idioma).
+
+- **Campos traducibles:** título, extracto, contenido (HTML, saneado al servirlo), texto alternativo de la imagen, categoría,
+  título y descripción SEO. La imagen, el autor y la fecha son los de la entrada principal. **Dirección propia por idioma**
+  (hasta 64 caracteres, sin chocar con otra entrada ni con la dirección principal de otra).
+- **Publicación:** borrador → «Publicar en {idioma}» → «Retirar». Editar una traducción publicada la devuelve a borrador.
+  Solo se sirve una traducción validada de un idioma validado y con título.
+- **Rutas:** `/<idioma>/blog` y `/<idioma>/blog/<slug>`. La dirección del principal en la URL de otro idioma redirige (301)
+  a la traducida; la dirección traducida sin prefijo redirige a su idioma.
+- **Regla distinta a la de las fichas de producto:** una entrada **sin traducción validada no existe** en ese idioma (404), no
+  se sirve a medias en otra lengua. El listado de un idioma solo muestra entradas traducidas y solo existe si hay alguna.
+- **Textos sin mezclar:** en un idioma adicional solo salen los campos traducidos (extracto, categoría y SEO no traducidos
+  quedan vacíos); si falta el contenido, se usa el del principal.
+- **SEO:** `hreflang` y selector de idioma solo entre las versiones que existen; canónica propia, `<html lang>` del idioma,
+  título y descripción traducidos; sitemap con el listado y cada entrada con sus alternativas.
+- **API:** `blog.publicList({ page, category, locale? })` y `blog.publicGet({ slug, locale? })` (devuelve `contentLocale`);
+  administración con `cms.contentTranslations / saveContentTranslation / validateContentTranslation / unvalidateContentTranslation`
+  (`entityType: "blog"`).
+- **Limitación conocida:** un enlace `/blog` escrito a mano dentro de una página traducida no se prefija solo; se corrige con
+  la traducción del menú o del enlace.
+- Pruebas: `server/blogMultidioma.test.ts` (servicio, resolución, SEO, sitemap) y `server/blogPorIdiomaCliente.test.ts`.

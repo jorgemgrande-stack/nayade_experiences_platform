@@ -13,7 +13,7 @@ import { createTenantCache } from "./i18nCache";
 import type { PageBlock } from "../shared/pageBlocks";
 import { readStoredBlocks } from "./_core/pageBlocks";
 import type { LocaleEntry, TranslationStatus } from "../shared/i18n";
-import type { ContentEntityType, ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalProduct, PublishedMeta } from "./i18nService";
+import type { ContentEntityType, ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalPost, PrincipalProduct, PublishedMeta } from "./i18nService";
 
 type Row = Record<string, unknown>;
 
@@ -82,6 +82,8 @@ function contentRow(r: Row): ContentTranslationRow {
 }
 
 const principal = (r: Row): PrincipalPage => ({ id: Number(r.id), slug: String(r.slug), title: String(r.title), isPublished: !!r.isPublished });
+/** Entrada del blog: «publicada» es lo mismo que exige la web (estado publicado con fecha alcanzada). */
+const post = (r: Row): PrincipalPost => ({ id: Number(r.id), slug: String(r.slug), isPublished: String(r.status) === "published" && r.published_at != null && Number(r.published_at) <= Date.now(), updatedAt: date(r.updated_at) });
 const product = (r: Row): PrincipalProduct => ({ id: Number(r.id), slug: String(r.slug), isPublished: !!Number(r.isPublished), updatedAt: date(r.updatedAt) });
 
 export function sqlI18nRepo(): I18nRepo {
@@ -201,6 +203,22 @@ export function sqlI18nRepo(): I18nRepo {
     async productById(id) {
       const r = await rows(sql`SELECT id, slug, isPublished, updatedAt FROM experiences WHERE id = ${id} LIMIT 1`);
       return r[0] ? product(r[0]) : null;
+    },
+    async blogBySlug(slug) {
+      try {
+        const r = await rows(sql`SELECT id, slug, status, published_at, updated_at FROM blog_posts WHERE slug = ${slug} LIMIT 1`);
+        return r[0] ? post(r[0]) : null;
+      } catch {
+        return null; // blog sin instalar
+      }
+    },
+    async blogById(id) {
+      try {
+        const r = await rows(sql`SELECT id, slug, status, published_at, updated_at FROM blog_posts WHERE id = ${id} LIMIT 1`);
+        return r[0] ? post(r[0]) : null;
+      } catch {
+        return null;
+      }
     },
     async shopMenuItem() {
       const r = await rows(sql`SELECT id, label FROM menu_items WHERE isActive = 1 AND menuZone = 'header' AND (url = '/tienda' OR url LIKE '/tienda?%') ORDER BY sortOrder ASC, id ASC LIMIT 1`);

@@ -12,7 +12,7 @@ import { GA4Loader } from "./components/GA4Loader";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { SiteDocumentLang } from "./components/SiteDocumentLang";
-import { HomeGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
+import { HomeGate, LocaleBlogGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
 // ── PUBLIC PAGES (carga inmediata — visibles sin autenticación) ──────────────
@@ -676,6 +676,9 @@ function Router() {
       <Route path="/:locale/tienda">{(p) => <LocaleProductGate locale={p.locale} Product={Shop} />}</Route>
       {/* Multidioma: ficha de producto de un idioma adicional (/de/tienda/kurs); con el idioma no validado, «no encontrada» */}
       <Route path="/:locale/tienda/:slug">{(p) => <LocaleProductGate locale={p.locale} Product={ProductDetail} />}</Route>
+      {/* Multidioma: blog de un idioma adicional (/de/blog y /de/blog/mi-entrada) */}
+      <Route path="/:locale/blog">{(p) => <LocaleBlogGate locale={p.locale} Page={Blog} />}</Route>
+      <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} />}</Route>
       {/* Multidioma (E-1): /de/ueber-uns. Va tras todas las rutas conocidas: solo lo que antes era «no encontrada» */}
       <Route path="/:locale/:slug">{(p) => <LocaleSlugGate locale={p.locale} slug={p.slug} />}</Route>
       <Route component={NotFound} />

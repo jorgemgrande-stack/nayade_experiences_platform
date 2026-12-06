@@ -190,7 +190,7 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       const i18n = multi ? await resolveLocalizedRequest(pathname, req.headers.host, req.originalUrl) : null;
       if (i18n?.kind === "redirect") return res.redirect(i18n.status, i18n.to);
       // Ficha con prefijo de idioma: las mismas reglas que su /tienda/<slug> (sección contratada, tienda de pyme…); si no, 404
-      const route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : await resolvePublicRoute(pathname, deps);
+      const route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : (i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed ? await resolvePublicRoute(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, deps) : await resolvePublicRoute(pathname, deps);
       // Redirecciones permanentes de la empresa (panel → Redirecciones): SOLO cuando la ruta no existe (404), así nunca tapan una
       // página, un producto ni las pantallas de acceso o de pago. Solo GET/HEAD. Nunca rompen la web: ante cualquier fallo, sigue el 404.
       if (route.status === 404 && (req.method === "GET" || req.method === "HEAD")) {
@@ -258,8 +258,18 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
           /* SEO genérico de la empresa */
         }
       }
+      // Blog en un idioma adicional: la misma entrada con sus textos traducidos (nunca mezclados con los del principal)
+      if ((i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed) {
+        try {
+          const { blogMetaForRequest } = await import("../blogSeo");
+          const b = await blogMetaForRequest(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, brandName, { locale: i18n.locale, meta: i18n.kind === "blogPost" ? i18n.meta : null });
+          if (b) seo.meta = { ...b, image: b.image ?? m.image };
+        } catch {
+          /* SEO genérico de la empresa */
+        }
+      }
       let html = injectSeoMeta(_htmlCache, seo);
-      if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog") html = applyLocaleSeo(html, i18n.seo);
+      if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog" || i18n?.kind === "blog" || i18n?.kind === "blogPost") html = applyLocaleSeo(html, i18n.seo);
       // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
       else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);
       if (isMultiTenant()) html = tenantSiteHtml(html, escapeHtml(brandName));

@@ -291,6 +291,6 @@ describe("revisión de #863", () => {
     expect(read("server/_core/vite.ts")).toContain('i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps)');
   });
   it("una dirección traducida no puede ser la dirección principal de otro producto", () => {
-    expect(read("server/i18nService.ts")).toContain('throw new I18nError("Otro producto ya usa esa dirección.")');
+    expect(read("server/i18nService.ts")).toContain('throw new I18nError(`${what} ya usa esa dirección.`)');
   });
 });

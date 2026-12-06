@@ -512,6 +512,15 @@ export function LocaleSlugGate({ locale, slug }: { locale: string; slug: string 
  * "/:locale/tienda/:slug": ficha de producto en un idioma adicional (una sola identidad de producto; el slug puede ser el
  * traducido). Solo en la tienda de una pyme y con ese idioma validado; si no, «no encontrada» como siempre.
  */
+export function LocaleBlogGate({ locale, Page }: { locale: string; Page: ComponentType }) {
+  const { isLoading } = useTenantTheme();
+  const site = useSiteLocale();
+  if (isLoading || site.isLoading) return <Spinner />;
+  // «/:locale/blog[/:slug]»: web multidioma e idioma adicional público; el servidor decide si el blog está contratado
+  if (site.multilingual && locale !== site.defaultLocale && site.locales.includes(locale)) return <Page />;
+  return <NotFound />;
+}
+
 export function LocaleProductGate({ locale, Product }: { locale: string; Product: ComponentType }) {
   const { theme, isLoading } = useTenantTheme();
   const site = useSiteLocale();

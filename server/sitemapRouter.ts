@@ -102,7 +102,7 @@ function urlEntry(base: string, loc: string, lastmod?: string, changefreq = "mon
 }
 
 /** Plan multidioma del sitemap; ante cualquier fallo, sin multidioma (nunca rompe el sitemap). */
-async function sitemapI18nPlan(base: string, products: Array<{ id: number; slug: string; updatedAt: Date | null }> = [], opts: { catalog?: boolean } = {}) {
+async function sitemapI18nPlan(base: string, products: Array<{ id: number; slug: string; updatedAt: Date | null }> = [], opts: { catalog?: boolean; posts?: Array<{ id: number; slug: string; updatedAt: Date | null }> } = {}) {
   try {
     const [{ sqlI18nRepo }, { i18nSitemapPlan }] = await Promise.all([import("./i18nSqlRepo"), import("./sitemapI18n")]);
     return await i18nSitemapPlan(sqlI18nRepo(), base, products.map((p) => ({ ...p, isPublished: true })), opts);
@@ -195,7 +195,7 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
 
     // Multidioma (E-1): solo con traducciones validadas; si no, `null` y el sitemap es el de siempre
     // Las fichas de producto localizadas solo existen en la tienda de una pyme (`/<idioma>/tienda/<slug>`)
-    const i18nPlan = multi ? await sitemapI18nPlan(BASE_URL, catalogKind === "generic" ? expRows : [], { catalog: catalogKind === "generic" && expRows.length > 0 }) : null;
+    const i18nPlan = multi ? await sitemapI18nPlan(BASE_URL, catalogKind === "generic" ? expRows : [], { catalog: catalogKind === "generic" && expRows.length > 0, posts: blogRows ?? [] }) : null;
     const entries: string[] = [];
     const seen = new Set<string>();
     const add = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => {

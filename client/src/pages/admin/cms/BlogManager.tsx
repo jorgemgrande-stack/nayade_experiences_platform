@@ -32,6 +32,9 @@ import {
 import { toastError } from "@/lib/errorMessage";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useContentLocale } from "@/hooks/useContentLocale";
+import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
+import { BlogTranslations } from "@/components/admin/content/BlogTranslations";
 
 const EMPTY: BlogDraft = {
   title: "", slug: "", excerpt: "", content: "", featuredImageUrl: "", featuredImageAlt: "",
@@ -288,6 +291,7 @@ export default function BlogManager() {
   const [toDelete, setToDelete] = useState<{ id: number; title: string } | null>(null);
   const { canWrite } = usePanelSubscription();
   const writable = canWrite("cms-blog");
+  const content = useContentLocale();
   const utils = trpc.useUtils();
   const list = trpc.blog.list.useQuery(undefined, { retry: false });
   const remove = trpc.blog.remove.useMutation({
@@ -320,7 +324,7 @@ export default function BlogManager() {
             <Button variant="outline" asChild>
               <a href="/blog" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} className="mr-1.5" aria-hidden="true" />{tx("Ver el blog")}</a>
             </Button>
-            <Button onClick={() => setEditing(null)} disabled={!writable}><Plus size={14} className="mr-1.5" aria-hidden="true" />{tx("Nueva entrada")}</Button>
+            <Button onClick={() => setEditing(null)} disabled={!writable || !!content.translation}><Plus size={14} className="mr-1.5" aria-hidden="true" />{tx("Nueva entrada")}</Button>
           </>}
         />
 
@@ -328,7 +332,11 @@ export default function BlogManager() {
           <p role="status" className={`mb-4 rounded-md border px-3 py-2 text-sm text-foreground ${TONE_SURFACE.warning}`}>{tx("Solo lectura: tu plan permite consultar el blog, pero no modificarlo.")}</p>
         )}
 
-        {list.isLoading ? (
+        <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="mb-4 flex-wrap" />
+
+        {content.translation ? (
+          <BlogTranslations key={content.translation} locale={content.translation} canWrite={writable} />
+        ) : list.isLoading ? (
           <PanelLoading label={tx("Cargando entradas…")} />
         ) : list.error ? (
           <PanelError title={tx("No se han podido cargar las entradas")} error={list.error} onRetry={() => void list.refetch()} />
