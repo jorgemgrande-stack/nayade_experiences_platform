@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { describe, expect, it } from "vitest";
 import { authenticate, type Scope } from "./controlPlane/auth";
+import { memoryMailAudit } from "./commerce/mailAdmin";
 import { createDomainServicesRouter } from "./commerce/domainServicesApi";
 import { domainTerms } from "./commerce/domainTerms";
 import { createDomainServices, MemoryDomainServiceStore, apexOf, type DomainServicesDeps, type ServicesProvider } from "./commerce/domainServices";
@@ -341,5 +342,63 @@ describe("por HTTP", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("gestión del correo por HTTP", () => {
+  it("lecturas y operaciones llegan con sus datos; solo con el permiso y sin devolver contraseñas", async () => {
+    const s = setup();
+    const a = await s.mail("miempresa.es");
+    await s.svc.simulatePayment("t1", a.id);
+    const token = (id: string, scopes: Scope[]) => ({ id, sha256: crypto.createHash("sha256").update(id).digest("hex"), scopes });
+    const BUYER = "token-sintetico-comprador", SEARCH = "token-sintetico-buscador";
+    const app = express();
+    app.use(express.json());
+    app.use(authenticate([token(BUYER, ["commerce:domain-register"]), token(SEARCH, ["commerce:domain-search"])]));
+    app.use("/commerce", createDomainServicesRouter(createDomainServices({ ...s.deps, mailAudit: memoryMailAudit() })));
+    const server = http.createServer(app).listen(0);
+    const call = async (who: string, tenant: string, what: "view" | "action", body: unknown) => {
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/commerce/tenants/${tenant}/domain-services/${a.id}/mail/${what}`, { method: "POST", headers: { authorization: `Bearer ${who}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: r.status, text: await r.text() };
+    };
+    try {
+      const create = { op: "box.create", params: { account: "info", password: "Clave_Segura9" }, requestedBy: "user:1" };
+      expect((await call(SEARCH, "t1", "action", create)).status).toBe(403);
+      // La empresa «t1» del resto de pruebas es un identificador corto: aquí se usa tal cual lo valida la API
+      expect((await call(BUYER, "otra-empresa", "action", create)).status).toBe(404);
+      const made = await call(BUYER, "t1", "action", create);
+      expect([made.status, made.text]).toEqual([200, '{"result":"applied"}']);
+      const day = await call(BUYER, "t1", "view", { view: "backups", date: "2026-12-05 03:00:00" });
+      expect(day.status).toBe(200);
+      expect(JSON.parse(day.text).accounts).toEqual({ ok: true, value: ["info"] });
+      expect((await call(BUYER, "t1", "view", { view: "backups", date: "ayer" })).status).toBe(400);
+      const bad = await call(BUYER, "t1", "action", { ...create, params: { account: "info", password: "Clave_Segura9", hosting: "otro.es" } });
+      expect(bad.status).toBe(400);
+      expect(bad.text).not.toContain("Clave_Segura9");
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("gestión del correo contratado", () => {
+  it("solo con el servicio activo y de la propia empresa; sin historial no se cambia nada", async () => {
+    const s = setup();
+    const a = await s.mail("miempresa.es");
+    const create = { op: "box.create", params: { account: "info", password: "Clave_Segura9" }, actor: "user:1" };
+    // Pedido sin pagar: todavía no hay gestión
+    expect(await code(s.svc.mailView("t1", a.id, "boxes"))).toBe("invalid_state");
+    expect(await code(s.svc.mailAction("t1", a.id, create))).toBe("invalid_state");
+    await s.svc.simulatePayment("t1", a.id);
+    expect(await code(s.svc.mailView("otra", a.id, "boxes"))).toBe("not_found");
+    expect(await code(s.svc.mailAction("otra", a.id, create))).toBe("not_found");
+    // Sin la tabla del historial se puede mirar, pero no cambiar
+    expect(await code(s.svc.mailAction("t1", a.id, create))).toBe("not_enabled");
+    expect(await s.svc.mailView("t1", a.id, "boxes")).toMatchObject({ boxes: [], limit: 10 });
+
+    const audited = createDomainServices({ ...s.deps, mailAudit: memoryMailAudit() });
+    expect(await audited.mailAction("t1", a.id, create)).toEqual({ result: "applied" });
+    expect(await audited.mailView("t1", a.id, "boxes")).toMatchObject({ boxes: [{ account: "info", disabled: false }] });
+    expect(await audited.mailView("t1", a.id, "history")).toMatchObject({ events: [{ op: "box.create", target: "info@miempresa.es", result: "applied" }] });
   });
 });

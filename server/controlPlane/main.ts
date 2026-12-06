@@ -124,7 +124,7 @@ import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
 import { domainServicesFromEnv } from "../commerce/domainServicesConfig";
 import { dinahostingReader, MysqlCenterStateStore } from "../domainCenter/io";
-import { MysqlDomainServiceStore, MysqlMailRenewalStore } from "../commerce/domainServicesMysql";
+import { MysqlDomainServiceStore, MysqlMailRenewalStore, MysqlMailAudit } from "../commerce/domainServicesMysql";
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
@@ -1119,6 +1119,8 @@ async function main() {
     client: dinahostingFromEnv(process.env),
     store: crmPool && servicesTable ? new MysqlDomainServiceStore(crmPool, commercialEnvironment) : null,
     renewals: crmPool && servicesTable ? new MysqlMailRenewalStore(crmPool, commercialEnvironment) : null,
+    // Historial de la gestión del correo (CRM 0059): sin él no se hacen cambios en los buzones
+    mailAudit: crmPool && (await crmPool.query("SELECT 1 FROM domain_mail_events LIMIT 0").then(() => true, () => false)) ? new MysqlMailAudit(crmPool, commercialEnvironment) : null,
     stripeMode: commercialEnvironment,
   });
   // Centro de dominios del CRM (CRM 0057): solo consultas al registrador. Avisos apagados salvo CP_DOMAIN_CENTER_ALERTS=1

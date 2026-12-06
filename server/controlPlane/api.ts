@@ -1207,6 +1207,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         mailPrice: services.mailPrice,
         transferPrices: services.transferPrices,
         store: services.store,
+        mailAudit: services.mailAudit ?? undefined,
         providers: services.providers,
         payments: (isSimulated) => (isSimulated ? simulated : realRenewalPayments),
         dns: publicDns,
