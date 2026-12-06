@@ -408,8 +408,11 @@ export const appRouter = router({
 
   // ─── PUBLIC ROUTES ────────────────────────────────────────────────────────
   public: router({
-    getFeaturedExperiences: publicProcedure.query(async () => {
-      return getFeaturedExperiences();
+    getFeaturedExperiences: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
+      const rows = await getFeaturedExperiences();
+      if (!input?.locale) return rows;
+      const [{ localizeProducts }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+      return localizeProducts(sqlI18nRepo(), rows, input.locale);
     }),
 
     getExperiences: publicProcedure
@@ -631,8 +634,11 @@ export const appRouter = router({
       return getPublicLocations();
     }),
 
-    getSlideshowItems: publicProcedure.query(async () => {
-      return getSlideshowItems();
+    getSlideshowItems: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
+      const items = await getSlideshowItems();
+      if (!input?.locale) return items;
+      const [{ localizeSlides }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
+      return localizeSlides(sqlI18nRepo(), items, input.locale);
     }),
 
     getMenuItems: publicProcedure
@@ -709,6 +715,8 @@ export const appRouter = router({
         if (r.kind === "product") return { htmlLang: r.seo.htmlLang, alternates: r.switcher };
         // Catálogo: el mismo catálogo en cada idioma público
         if (r.kind === "catalog") return { htmlLang: r.seo.htmlLang, alternates: r.switcher };
+        // Blog: el listado y la entrada, en los idiomas en que existen
+        if (r.kind === "blog" || r.kind === "blogPost") return { htmlLang: r.seo.htmlLang, alternates: r.switcher };
         return { htmlLang: "es", alternates: [] };
       }),
 
@@ -1439,19 +1447,19 @@ export const appRouter = router({
     }),
 
     /** Traducciones de menús, ajustes globales, formularios o productos de un idioma. */
-    contentTranslations: adminProcedure.input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category"]), locale: z.string().max(35) })).query(async ({ input }) => {
+    contentTranslations: adminProcedure.input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), locale: z.string().max(35) })).query(async ({ input }) => {
       return i18nCall((repo) => repo.listContentTranslations(input.entityType, input.locale, false));
     }),
 
     saveContentTranslation: adminProcedure
-      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category"]), entityKey: z.string().max(190), locale: z.string().max(35), fields: z.record(z.string(), z.string().max(20000)), slug: z.string().max(64).nullable().optional() }).strict())
+      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), entityKey: z.string().max(190), locale: z.string().max(35), fields: z.record(z.string(), z.string().max(200000)), slug: z.string().max(64).nullable().optional() }).strict())
       .mutation(async ({ input }) => {
         const { saveContentTranslationDraft } = await import("./i18nService");
         return i18nCall((repo) => saveContentTranslationDraft(repo, input));
       }),
 
     validateContentTranslation: adminProcedure
-      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category"]), entityKey: z.string().max(190), locale: z.string().max(35) }).strict())
+      .input(z.object({ entityType: z.enum(["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"]), entityKey: z.string().max(190), locale: z.string().max(35) }).strict())
       .mutation(async ({ input, ctx }) => {
         const { validateContentTranslation } = await import("./i18nService");
         return i18nCall((repo) => validateContentTranslation(repo, input.entityType, input.entityKey, input.locale, ctx.user?.name ?? ctx.user?.email ?? null));

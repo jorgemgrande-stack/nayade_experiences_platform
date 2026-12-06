@@ -223,6 +223,31 @@ export function productRest(slug: string): string {
   return `/tienda/${encodeURIComponent(slug)}`;
 }
 
+// ─── Blog (`/blog` y `/blog/<slug>`) ────────────────────────────────────────────
+
+const BLOG_ENTRY_LINK = /^\/blog\/([^/?#]+)\/?([?#].*)?$/;
+
+/** Ruta (sin prefijo de idioma) de una entrada del blog. */
+export function blogRest(slug: string): string {
+  return `/blog/${encodeURIComponent(slug)}`;
+}
+
+/** Slug de la entrada de una ruta sin prefijo (`/blog/<slug>`, con o sin `?…`/`#…`), o null si no es una entrada. */
+export function blogSlugOfPath(path: string): string | null {
+  const m = BLOG_ENTRY_LINK.exec(path);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
+}
+
+/** Ruta del listado del blog (`/blog`, con o sin `?…`/`#…`). */
+export function isBlogListPath(path: string): boolean {
+  return /^\/blog\/?([?#].*)?$/.test(path);
+}
+
 /** Slug del producto de una ruta sin prefijo (`/tienda/<slug>`, con o sin `?…`/`#…`), o null si no es una ficha. */
 export function productSlugOfPath(path: string): string | null {
   const m = PRODUCT_LINK.exec(path);

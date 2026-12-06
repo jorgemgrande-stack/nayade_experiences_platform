@@ -86,7 +86,10 @@ describe("publicación continua", () => {
     expect(crm).toContain("functional(env, ext.checks)");
     expect(body).not.toMatch(/variableUpsert|variableDelete|serviceCreate|serviceInstanceUpdate|customDomainCreate|serviceDomainCreate/);
     expect(body).toContain("await rollbackAll();");
-    expect(body.match(/process\.exit\(1\)/g)?.length).toBe(2);
+    // Tres salidas con error: despliegue sustituido (no revierte: lo sustituyó otro posterior), despliegue fallido y comprobación funcional fallida (estas dos revierten)
+    expect(body.match(/process\.exit\(1\)/g)?.length).toBe(3);
+    expect(body.match(/await rollbackAll\(\);/g)?.length).toBe(2);
+    expect(body).toContain('d?.status === "SUPERSEDED"');
     expect(src).toContain("deploymentRollback(id:$id)");
   });
 
@@ -105,8 +108,9 @@ describe("publicación continua", () => {
     // El CI ya no sube el código de live (lo despliega Railway con «Wait for CI»); a mano llama a la publicación
     expect(ci).not.toContain("deploy-elephant-source.yml");
     const manual = ci.slice(ci.indexOf("  publicar:"));
-    expect(manual).toContain("needs: [quality, core-suites, secrets]");
-    expect(manual).toContain("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/elephant-source'");
+    // Con la validación previa por commit (despliegue rápido) también es requisito; los trabajos omitidos según el modo no la bloquean, los fallidos o cancelados sí
+    expect(manual).toContain("needs: [quality, core-suites, validacion, secrets]");
+    expect(manual).toContain("!failure() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/elephant-source'");
     expect(manual).toContain("uses: ./.github/workflows/publicacion.yml");
     // Disparo: solo con los tres servicios bien en Railway, con el último commit de la rama y sin repetir lo ya superado
     const trigger = pub.slice(pub.indexOf("  disparar:"), pub.indexOf("  live:"));
