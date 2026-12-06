@@ -6,6 +6,7 @@ import express, { type Request, type Response, type Router } from "express";
 import { z } from "zod";
 import { getAuth, requireScope } from "../controlPlane/auth";
 import { registrantSchema } from "../../shared/domainOrders";
+import { MAIL_VIEWS } from "../../shared/mailAdmin";
 import { isValidTenantId } from "../_core/tenant";
 import { DomainOrderError } from "./domainOrders";
 import { REGISTER_SCOPE } from "./domainOrdersApi";
@@ -74,6 +75,15 @@ export function createDomainServicesRouter(svc: DomainServices, log: Log = () =>
   handle("post", "/domain-services/:id/renewal/refresh", async (_req, t, id) => ({ renewal: await renew().refresh(t, id) }));
   handle("post", "/domain-services/:id/renewal/simulate-payment", async (_req, t, id) => ({ renewal: await renew().simulatePayment(t, id) }));
   handle("get", "/domain-services/:id/mailboxes", async (_req, t, id) => svc.mailboxes(t, id));
+  // Gestión del correo: lecturas y operaciones del catálogo. El comando y el hosting los pone el servidor
+  handle("post", "/domain-services/:id/mail/view", async (req, t, id) => {
+    const b = body(z.object({ view: z.enum(MAIL_VIEWS), account: z.string().max(40).optional(), date: z.string().regex(/^d{4}-d{2}-d{2} d{2}:d{2}:d{2}$/).optional() }).strict(), req, "view");
+    return svc.mailView(t, id, b.view, { account: b.account, date: b.date });
+  });
+  handle("post", "/domain-services/:id/mail/action", async (req, t, id) => {
+    const b = body(z.object({ op: z.string().min(1).max(40), params: z.record(z.string(), z.unknown()), confirm: z.string().max(320).optional(), requestedBy: z.string().trim().min(1).max(80) }).strict(), req, "Revisa los datos de la operación.");
+    return svc.mailAction(t, id, { op: b.op, params: b.params, confirm: b.confirm, actor: b.requestedBy });
+  });
   handle("post", "/domain-services/:id/mailboxes", async (req, t, id) => {
     const b = body(z.object({ account: z.string().min(1).max(40), password: z.string().min(8).max(35) }).strict(), req, "Revisa el buzón.");
     return svc.createMailbox(t, id, b.account, b.password);

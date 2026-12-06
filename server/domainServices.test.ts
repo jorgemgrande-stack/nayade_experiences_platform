@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { describe, expect, it } from "vitest";
 import { authenticate, type Scope } from "./controlPlane/auth";
+import { memoryMailAudit } from "./commerce/mailAdmin";
 import { createDomainServicesRouter } from "./commerce/domainServicesApi";
 import { domainTerms } from "./commerce/domainTerms";
 import { createDomainServices, MemoryDomainServiceStore, apexOf, type DomainServicesDeps, type ServicesProvider } from "./commerce/domainServices";
@@ -341,5 +342,27 @@ describe("por HTTP", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("gestión del correo contratado", () => {
+  it("solo con el servicio activo y de la propia empresa; sin historial no se cambia nada", async () => {
+    const s = setup();
+    const a = await s.mail("miempresa.es");
+    const create = { op: "box.create", params: { account: "info", password: "Clave_Segura9" }, actor: "user:1" };
+    // Pedido sin pagar: todavía no hay gestión
+    expect(await code(s.svc.mailView("t1", a.id, "boxes"))).toBe("invalid_state");
+    expect(await code(s.svc.mailAction("t1", a.id, create))).toBe("invalid_state");
+    await s.svc.simulatePayment("t1", a.id);
+    expect(await code(s.svc.mailView("otra", a.id, "boxes"))).toBe("not_found");
+    expect(await code(s.svc.mailAction("otra", a.id, create))).toBe("not_found");
+    // Sin la tabla del historial se puede mirar, pero no cambiar
+    expect(await code(s.svc.mailAction("t1", a.id, create))).toBe("not_enabled");
+    expect(await s.svc.mailView("t1", a.id, "boxes")).toMatchObject({ boxes: [], limit: 10 });
+
+    const audited = createDomainServices({ ...s.deps, mailAudit: memoryMailAudit() });
+    expect(await audited.mailAction("t1", a.id, create)).toEqual({ result: "applied" });
+    expect(await audited.mailView("t1", a.id, "boxes")).toMatchObject({ boxes: [{ account: "info", disabled: false }] });
+    expect(await audited.mailView("t1", a.id, "history")).toMatchObject({ events: [{ op: "box.create", target: "info@miempresa.es", result: "applied" }] });
   });
 });

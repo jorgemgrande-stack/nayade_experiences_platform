@@ -14,6 +14,7 @@ import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../co
 import type { CustomDomainView, DomainsOverview } from "../../shared/customDomains";
 import type { DomainSearchResult } from "../../shared/domainSearch";
 import type { DomainServicesState, DomainServiceView, Mailbox, MailQuote, MailRenewalView, TransferQuote } from "../../shared/domainServices";
+import { MAIL_VIEWS, type MailResult } from "../../shared/mailAdmin";
 import { registrantSchema, type DomainOrdersState, type DomainOrderView, type DomainQuote, type DomainRenewalView } from "../../shared/domainOrders";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { resolveSupportContact } from "../supportContact";
@@ -98,6 +99,14 @@ export const domainsRouter = router({
     .mutation(async ({ input }) => (await service<{ order: DomainServiceView }>("POST", `domain-services/${input.id}/dns`, { confirm: true, records: input.records })).order),
   mailboxes: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).query(({ input }) => service<{ mailboxes: Mailbox[]; limit: number }>("GET", `domain-services/${input.id}/mailboxes`)),
   createMailbox: adminProcedure.input(z.object({ id: z.number().int().positive(), account: z.string().min(1).max(40), password: z.string().min(8).max(35) }).strict()).mutation(({ input }) => service<Mailbox>("POST", `domain-services/${input.id}/mailboxes`, { account: input.account, password: input.password })),
+
+  /** Gestión del correo contratado: la autorización por servicio y buzón la hace el plano de control. */
+  mailView: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), view: z.enum(MAIL_VIEWS), account: z.string().max(40).optional(), date: z.string().max(19).optional() }).strict())
+    .query(({ input: { id, ...body } }) => service<unknown>("POST", `domain-services/${id}/mail/view`, body)),
+  mailAction: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), op: z.string().min(1).max(40), params: z.record(z.string(), z.unknown()), confirm: z.string().max(320).optional() }).strict())
+    .mutation(({ ctx, input: { id, ...body } }) => service<{ result: MailResult }>("POST", `domain-services/${id}/mail/action`, { ...body, requestedBy: who(ctx.user) })),
 
   /** Estado completo (dominios, respaldo, principal y lo que permite el plan). `available:false` si no aplica aquí. */
   status: adminProcedure.query(async (): Promise<{ available: true; overview: DomainsOverview } | { available: false; reason: string }> => {
