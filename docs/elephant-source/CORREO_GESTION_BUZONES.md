@@ -92,7 +92,9 @@ Renombrar un buzón y cambiar su cuota individual. El panel explica cómo cambia
 ## Para activarlo en production
 1. Aplicar la migración CRM 0059 (aditiva) con la vía protegida.
 2. Publicar plano de control y Core.
-3. Con el primer correo real (contratación aparte, con autorización de importe), validar cada operación sobre un buzón de pruebas, empezando por las lecturas.
+3. No se exige una compra de prueba previa (decisión de Dirección, 06/12/2026): se da por válido con las pruebas actuales (servidor simulado).
+4. Con el primer pedido real de correo: comprobar el alta y el estado del servicio.
+5. Las acciones de buzón (alta, cambio de contraseña, borrado…) se validan solo cuando el cliente las use o con su permiso, empezando por las lecturas.
 
 ## Pruebas y capturas
 `server/mailAdmin.test.ts`, `server/domainServices.test.ts`. Capturas (pantalla real, servidor simulado): `docs/elephant-source/capturas/correo-buzones/`.
