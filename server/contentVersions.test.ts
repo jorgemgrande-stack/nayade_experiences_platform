@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { memoryI18nRepo } from "./i18nMemoryRepo";
 import {
-  addLocale, createPageVersion, discardTranslationDraft, markTranslationReviewed, savePageTranslationDraft, saveTranslationBlocks, validatePageTranslation,
+  addLocale, createPageVersion, discardTranslationDraft, localizeSlides, saveContentTranslationDraft, validateContentTranslation, validateLocale, markTranslationReviewed, savePageTranslationDraft, saveTranslationBlocks, validatePageTranslation,
 } from "./i18nService";
 import { needsReview, principalState, translationState } from "../shared/contentVersions";
 import { contentHash } from "../shared/i18n";
@@ -72,5 +72,34 @@ describe("versiones de idioma de una página", () => {
     expect(principalState({ isPublished: false, hasDraft: true })).toBe("draft");
     expect(principalState({ isPublished: true, hasDraft: false })).toBe("published");
     expect(principalState({ isPublished: true, hasDraft: true })).toBe("changes");
+  });
+});
+
+describe("carrusel y menús por idioma", () => {
+  const slides = [{ id: 1, sortOrder: 0, title: "Eins", ctaUrl: "/kontakt" }, { id: 2, sortOrder: 1, title: "Zwei", ctaUrl: "/kontakt" }];
+  const ready = async () => {
+    const repo = await setup();
+    await validateLocale(repo, "de", "t");
+    return repo;
+  };
+
+  it("lo adaptado se aplica en su idioma (textos y orden); lo demás y la principal no cambian", async () => {
+    const repo = await ready();
+    await saveContentTranslationDraft(repo, { entityType: "slide", entityKey: "2", locale: "de", fields: { title: "Dos", sortOrder: "0" } });
+    expect(await localizeSlides(repo, slides, "de")).toEqual(slides);
+    await validateContentTranslation(repo, "slide", "2", "de", "t");
+    await saveContentTranslationDraft(repo, { entityType: "slide", entityKey: "1", locale: "de", fields: { sortOrder: "5" } });
+    await validateContentTranslation(repo, "slide", "1", "de", "t");
+    expect((await localizeSlides(repo, slides, "de")).map((s) => [s.id, s.title])).toEqual([[2, "Dos"], [1, "Eins"]]);
+    expect(await localizeSlides(repo, slides, undefined)).toEqual(slides);
+    expect(await localizeSlides(repo, slides, "fr")).toEqual(slides);
+  });
+
+  it("rechaza enlaces e imágenes no seguros y órdenes que no son números", async () => {
+    const repo = await ready();
+    for (const fields of [{ ctaUrl: "javascript:alert(1)" }, { reserveUrl: "//otro.example" }, { imageUrl: "data:text/html,x" }, { sortOrder: "uno" }]) {
+      await expect(saveContentTranslationDraft(repo, { entityType: "slide", entityKey: "1", locale: "de", fields: fields as Record<string, string> })).rejects.toThrow();
+    }
+    await expect(saveContentTranslationDraft(repo, { entityType: "slide", entityKey: "abc", locale: "de", fields: { title: "x" } })).rejects.toThrow(/Identificador/);
   });
 });

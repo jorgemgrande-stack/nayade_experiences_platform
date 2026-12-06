@@ -135,6 +135,25 @@ describe.skipIf(!URL_)("Edición multilingüe de la web (aplicación real)", () 
     expect(await ess.sql("a", "SELECT email FROM leads WHERE email = 'ana@visitante.example'")).toHaveLength(1);
   });
 
+  it("carrusel y menús por idioma: se aplican solo en su idioma, con permisos", async () => {
+    expect((await m("cms.createSlideshowItem", { imageUrl: "/images/uno.jpg", title: "Eins", ctaText: "Mehr", ctaUrl: "/kontakt" })).status).toBe(200);
+    const slide = data(await q("cms.getSlideshowItems"))[0];
+    const input = { entityType: "slide", entityKey: String(slide.id), locale: "es", fields: { title: "Uno", ctaText: "Más" } };
+    expect(errCode(await m("cms.saveContentTranslation", input, agA))).toBe("FORBIDDEN");
+    expect((await m("cms.saveContentTranslation", input)).status).toBe(200);
+    expect((await m("cms.validateContentTranslation", { entityType: "slide", entityKey: String(slide.id), locale: "es" })).status).toBe(200);
+    expect(data(await ess.q("a", "public.getSlideshowItems", { locale: "es" }))[0]).toMatchObject({ id: slide.id, title: "Uno", ctaText: "Más", imageUrl: "/images/uno.jpg" });
+    expect(data(await ess.q("a", "public.getSlideshowItems"))[0]).toMatchObject({ title: "Eins", ctaText: "Mehr" });
+    expect(data(await ess.q("b", "public.getSlideshowItems", { locale: "es" }))).toEqual([]);
+
+    expect((await m("cms.createMenuItem", { label: "Kontakt", url: "/kontakt", menuZone: "header", sortOrder: 1 })).status).toBe(200);
+    const item = data(await q("cms.getMenuItems", { zone: "header" })).find((x: any) => x.url === "/kontakt");
+    await m("cms.saveContentTranslation", { entityType: "menu_item", entityKey: String(item.id), locale: "es", fields: { label: "Contacto" } });
+    await m("cms.validateContentTranslation", { entityType: "menu_item", entityKey: String(item.id), locale: "es" });
+    expect(data(await ess.q("a", "public.getMenuItems", { zone: "header", locale: "es" }))).toContainEqual(expect.objectContaining({ label: "Contacto", url: "/es/contacto-es" }));
+    expect(data(await ess.q("a", "public.getMenuItems", { zone: "header" }))).toContainEqual(expect.objectContaining({ label: "Kontakt", url: "/kontakt" }));
+  });
+
   it("empresa monolingüe: nada cambia, no se pueden crear versiones y no ve las de otra empresa", async () => {
     const o = data(await q("cms.pagesOverview", undefined, admB, "b"));
     expect(o.languages).toHaveLength(1);

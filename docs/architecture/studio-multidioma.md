@@ -219,3 +219,14 @@ Sin migración: usa las tablas de la fase 1.
 - **Pendiente (siguiente entrega):** Menús, Portada, Carrusel y Blog.
 - Pruebas: `contentVersions.test.ts`, `edicionMultilingue.e2e.mysql.test.ts`. Capturas:
   `docs/elephant-source/capturas/edicion-multilingue/`.
+
+## 16. Menús, carrusel y destacados por idioma (diciembre 2026)
+
+- **Menús:** con el idioma de contenido en uno adicional, se escriben las etiquetas (y el enlace de lo que no es una
+  página propia) y se ve si el destino está publicado, en borrador o falta. Estructura y orden: los de la principal.
+- **Carrusel:** `content_translations` tipo `slide`: imagen, textos, botones y orden por idioma sobre las mismas
+  diapositivas. Lo no adaptado se ve como en la principal.
+- **Destacados de la portada:** salen con el nombre localizado y enlazan a la ficha de su idioma.
+- Como en la principal, los cambios de menú y carrusel se aplican al guardar (no tienen borrador aparte).
+- **Pendiente:** Blog por idioma (necesita rutas, SEO y sitemap propios) y los módulos de portada de la instalación
+  clásica.
