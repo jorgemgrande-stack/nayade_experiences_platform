@@ -6,7 +6,10 @@
  */
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { MoreHorizontal } from "lucide-react";
 import { TONE_BADGE, type Tone } from "@/lib/panelTones";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type { Tone } from "@/lib/panelTones";
 
@@ -65,6 +68,8 @@ export interface PanelColumn<T> {
    */
   mobile?: "amount" | "body" | "footer";
   className?: string;
+  /** Clases solo de la cabecera (p. ej. «w-px whitespace-nowrap» en la columna de acciones). */
+  headerClassName?: string;
 }
 
 /**
@@ -94,13 +99,13 @@ export function PanelDataList<T>({
   const bodyCols = rest.filter((c) => !c.hideOnMobile && c !== amountCol && c.mobile !== "footer");
   const footerCols = rest.filter((c) => !c.hideOnMobile && c.mobile === "footer");
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
+    <div className={cn("overflow-x-auto rounded-xl border border-border bg-card", className)}>
       <table className={cn("hidden w-full text-sm", tableFrom === "lg" ? "lg:table" : "md:table")}>
         <caption className="sr-only">{caption}</caption>
-        <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+        <thead className="text-left text-xs">
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-medium", c.align === "right" && "text-right")}>
+              <th key={c.key} scope="col" className={cn("px-4 py-2.5 font-medium", c.align === "right" && "text-right", c.headerClassName)}>
                 {c.header}
               </th>
             ))}
@@ -160,6 +165,80 @@ export function PanelDataList<T>({
           )
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Celda principal de una fila: el dato que identifica la fila (más destacado) y, debajo, el secundario en un tono más
+ * suave. Los textos largos se cortan con puntos suspensivos y llevan el texto completo en `title`.
+ */
+export function PanelCellMain({ icon, title, subtitle, lang, onOpen, muted }: { icon?: ReactNode; title: string; subtitle?: ReactNode; lang?: string; onOpen?: () => void; muted?: boolean }) {
+  const label = "block min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-semibold";
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      {icon && <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>}
+      <div className="min-w-0">
+        {onOpen && !muted ? (
+          <button type="button" lang={lang} title={title} onClick={onOpen} className={cn(label, "rounded-sm text-left text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>{title}</button>
+        ) : (
+          <span lang={lang} title={title} className={cn(label, muted ? "text-muted-foreground" : "text-foreground")}>{title}</span>
+        )}
+        {subtitle && <div className="mt-0.5 break-all text-xs text-muted-foreground">{subtitle}</div>}
+      </div>
+    </div>
+  );
+}
+
+export interface PanelRowAction {
+  label: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+  destructive?: boolean;
+  disabled?: boolean;
+  /** Línea separadora encima (para agrupar las acciones destructivas). */
+  separated?: boolean;
+}
+
+/**
+ * Acciones de una fila, alineadas a la derecha en la última columna: la más habitual visible con su texto, las sueltas
+ * (`quick`, solo icono con nombre accesible) y las de uso ocasional agrupadas en «⋯». `name` identifica la fila para
+ * lectores de pantalla («Más opciones de …»).
+ */
+export function PanelRowActions({ primary, quick = [], menu = [], name, moreLabel }: { primary?: PanelRowAction; quick?: PanelRowAction[]; menu?: PanelRowAction[]; name: string; moreLabel: string }) {
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {primary && (
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" onClick={primary.onSelect} disabled={primary.disabled}>
+          {primary.icon}
+          {primary.label}
+        </Button>
+      )}
+      {quick.map((a) => (
+        <Button key={a.label} type="button" size="icon" variant="ghost" className="h-8 w-8" title={a.label} aria-label={`${a.label}: ${name}`} onClick={a.onSelect} disabled={a.disabled}>
+          {a.icon}
+        </Button>
+      ))}
+      {menu.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label={`${moreLabel}: ${name}`}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {menu.map((a) => (
+              <div key={a.label}>
+                {a.separated && <DropdownMenuSeparator />}
+                <DropdownMenuItem className={a.destructive ? "text-destructive focus:text-destructive" : undefined} disabled={a.disabled} onSelect={a.onSelect}>
+                  {a.icon && <span className="mr-2 [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{a.icon}</span>}
+                  {a.label}
+                </DropdownMenuItem>
+              </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

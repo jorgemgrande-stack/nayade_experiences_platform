@@ -857,14 +857,14 @@ html[data-admin-panel] [data-slot="alert-dialog-overlay"] {
 html[data-admin-panel] [data-slot="dialog-title"] { letter-spacing: -0.01em; font-weight: 650; }
 
 /* Tablas: cabecera sobria en mayúsculas pequeñas, filas con aire y resalte al pasar. */
-html[data-admin-panel] main table thead tr { background-color: color-mix(in oklab, var(--muted) 55%, transparent); }
+html[data-admin-panel] main table thead tr { background-color: transparent; } /* el tinte va en <thead> (bloque «TABLAS DEL PANEL») */
 html[data-admin-panel] main table thead th,
 html[data-admin-panel] [data-slot="table-head"] {
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted-foreground);
+  color: var(--table-head-fg);
   /* Se parte en dos líneas en vez de pisar la columna vecina cuando la tabla es estrecha */
   white-space: normal;
   overflow-wrap: normal;
@@ -872,7 +872,7 @@ html[data-admin-panel] [data-slot="table-head"] {
   line-height: 1.25;
 }
 html[data-admin-panel] main table tbody tr { transition: background-color 120ms ease; }
-html[data-admin-panel] main table tbody tr:hover { background-color: color-mix(in oklab, var(--primary) 5%, transparent); }
+html[data-admin-panel] main table tbody tr:hover { background-color: var(--table-row-hover); }
 html[data-admin-panel] main table tbody td { border-color: var(--ep-hairline); }
 html[data-admin-panel] [data-slot="table-container"] {
   border: 1px solid var(--ep-hairline);
@@ -940,4 +940,46 @@ html[data-admin-panel] [class*="scrollbar-width:none"] { scrollbar-width: none; 
 [data-sales-shell], [data-sales-surface], [data-economy-shell] {
   --muted-foreground: color-mix(in oklab, var(--foreground) 70%, var(--background));
   --border: color-mix(in oklab, var(--foreground) 19%, var(--background));
+}
+
+/* ─── TABLAS DEL PANEL: formato común ─────────────────────────────────────────────────────────────────────────
+   Una sola regla para todas las tablas del administrador (las de `ui/table`, `CrmTable`, `PanelDataList` y las que
+   aún usan <table> directo): cabecera tintada con el color de la marca, separadores finos, cambio de fondo al pasar
+   el cursor, fila seleccionada y foco de teclado visibles. Todo sale de variables de cada empresa (--primary,
+   --muted, --border), así que respeta su tema en claro y oscuro. Las clases de cada pantalla (alineación, anchos,
+   cifras) se conservan; aquí solo se unifica el color y el contraste. */
+html[data-admin-panel] {
+  --table-head-bg: color-mix(in oklab, var(--primary) 7%, var(--muted));
+  --table-head-fg: color-mix(in oklab, var(--foreground) 82%, var(--background));
+  --table-row-hover: color-mix(in oklab, var(--primary) 6%, transparent);
+  --table-row-selected: color-mix(in oklab, var(--primary) 12%, transparent);
+  --table-line: color-mix(in oklab, var(--border) 85%, transparent);
+}
+html[data-admin-panel] table > thead { background: var(--table-head-bg); color: var(--table-head-fg); box-shadow: 0 1px 0 0 var(--border); }
+html[data-admin-panel] table > thead th { font-weight: 600; letter-spacing: 0.01em; color: var(--table-head-fg); }
+html[data-admin-panel] table > tbody > tr { border-color: var(--table-line); }
+html[data-admin-panel] table > tbody > tr + tr { border-top: 1px solid var(--table-line); }
+html[data-admin-panel] table > tbody > tr:hover { background: var(--table-row-hover); }
+/* Fila seleccionada (casilla marcada, aria-selected o data-state) */
+html[data-admin-panel] table > tbody > tr[aria-selected="true"],
+html[data-admin-panel] table > tbody > tr[data-state="selected"],
+html[data-admin-panel] table > tbody > tr:has(> td input[type="checkbox"]:checked),
+html[data-admin-panel] table > tbody > tr:has(> td [role="checkbox"][aria-checked="true"]) {
+  background: var(--table-row-selected);
+  box-shadow: inset 3px 0 0 0 var(--primary);
+}
+/* Foco de teclado dentro de la fila: borde de marca y fondo, sin depender del color del botón enfocado */
+html[data-admin-panel] table > tbody > tr:focus-visible,
+html[data-admin-panel] table > tbody > tr:focus-within:has(:focus-visible) {
+  background: var(--table-row-hover);
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+/* Cifras: alineadas y comparables */
+html[data-admin-panel] table td.tabular-nums, html[data-admin-panel] table th.text-right { font-variant-numeric: tabular-nums; }
+/* Controles dentro de la tabla: foco de teclado bien visible con el color de la marca (el anillo por defecto es muy tenue) */
+html[data-admin-panel] table :is(button, a, input, select, [role="button"], [role="checkbox"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: none;
 }
