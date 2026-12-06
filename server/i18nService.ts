@@ -461,6 +461,9 @@ export async function untranslatedForPage(repo: I18nRepo, pageId: number, rawLoc
  * Claves: `menu_item` = id del elemento, `setting` = clave del ajuste, `product` = `experiences.id`,
  * `variant` = `experience_variants.id`, `edition` = `product_editions.id` (convocatoria).
  */
+/** Tipos con copia publicada aparte (catálogo): editar una traducción publicada deja «cambios sin publicar». */
+export const CATALOG_PUBLISHED_COPY: ReadonlySet<string> = new Set(["product", "variant", "edition", "category", "location", "pack"]);
+
 export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog", "location", "pack"] as const;
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
 
@@ -535,7 +538,8 @@ export async function saveContentTranslationDraft(
   // Editar una traducción ya publicada deja un borrador posterior («cambios sin publicar»): la web sigue sirviendo la
   // copia publicada hasta que se vuelva a publicar. Una que no estaba publicada sigue siendo un borrador.
   const prev = await repo.contentTranslation(input.entityType, input.entityKey, locale);
-  const live = prev && prev.status === "validated" ? prev : null;
+  // Solo el catálogo (el resto de contenidos conserva su comportamiento: editar lo publicado lo devuelve a borrador)
+  const live = prev && prev.status === "validated" && CATALOG_PUBLISHED_COPY.has(input.entityType) ? prev : null;
   await repo.saveContentTranslation({
     entityType: input.entityType, entityKey: input.entityKey, locale, fields, slug,
     status: live ? "validated" : "draft", validatedAt: live?.validatedAt ?? null, validatedBy: live?.validatedBy ?? null,

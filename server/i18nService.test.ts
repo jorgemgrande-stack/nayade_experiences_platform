@@ -295,28 +295,36 @@ describe("contenido genérico", () => {
     await saveContentTranslationDraft(repo, { entityType: "product", entityKey: "7", locale: "de", fields: { title: "Kajak", shortDescription: "" }, slug: "kajak" });
     await rejects(saveContentTranslationDraft(repo, { entityType: "product", entityKey: "8", locale: "de", fields: { title: "Kajak 2" }, slug: "kajak" }));
   });
-  it("editar una traducción publicada deja «cambios sin publicar»: la web sigue sirviendo lo publicado", async () => {
+  it("fuera del catálogo, editar una traducción validada la devuelve a borrador", async () => {
     const repo = newRepo();
     await addLocale(repo, "de", null);
     await saveContentTranslationDraft(repo, { entityType: "setting", entityKey: "site_footer_text", locale: "de", fields: { value: "Hallo" } });
     await validateContentTranslation(repo, "setting", "site_footer_text", "de", "ana");
-    expect((await repo.contentTranslation("setting", "site_footer_text", "de"))?.status).toBe("validated");
     await saveContentTranslationDraft(repo, { entityType: "setting", entityKey: "site_footer_text", locale: "de", fields: { value: "Hallo!" } });
-    const row = await repo.contentTranslation("setting", "site_footer_text", "de");
+    expect((await repo.contentTranslation("setting", "site_footer_text", "de"))?.status).toBe("draft");
+  });
+  it("en el catálogo, editar una traducción publicada deja «cambios sin publicar»: la web sigue sirviendo lo publicado", async () => {
+    const repo = newRepo();
+    await addLocale(repo, "de", null);
+    await saveContentTranslationDraft(repo, { entityType: "category", entityKey: "3", locale: "de", fields: { name: "Hallo" } });
+    await validateContentTranslation(repo, "category", "3", "de", "ana");
+    expect((await repo.contentTranslation("category", "3", "de"))?.status).toBe("validated");
+    await saveContentTranslationDraft(repo, { entityType: "category", entityKey: "3", locale: "de", fields: { name: "Hallo!" } });
+    const row = await repo.contentTranslation("category", "3", "de");
     expect(row?.status).toBe("validated");
-    expect(row?.fields.value).toBe("Hallo!");
-    expect(row?.publishedFields?.value).toBe("Hallo");
+    expect(row?.fields.name).toBe("Hallo!");
+    expect(row?.publishedFields?.name).toBe("Hallo");
     expect(translationState(row)).toBe("changes");
     // lo que sirve la web es la copia publicada, no el borrador
-    expect((await repo.listContentTranslations("setting", "de", true))[0].fields.value).toBe("Hallo");
+    expect((await repo.listContentTranslations("category", "de", true))[0].fields.name).toBe("Hallo");
     // al publicar de nuevo, la web pasa a la nueva
-    await validateContentTranslation(repo, "setting", "site_footer_text", "de", "ana");
-    expect((await repo.listContentTranslations("setting", "de", true))[0].fields.value).toBe("Hallo!");
-    expect(translationState(await repo.contentTranslation("setting", "site_footer_text", "de"))).toBe("validated");
+    await validateContentTranslation(repo, "category", "3", "de", "ana");
+    expect((await repo.listContentTranslations("category", "de", true))[0].fields.name).toBe("Hallo!");
+    expect(translationState(await repo.contentTranslation("category", "3", "de"))).toBe("validated");
     // retirar de la web: vuelve a borrador y deja de servirse
-    await unvalidateContentTranslation(repo, "setting", "site_footer_text", "de");
-    expect(await repo.listContentTranslations("setting", "de", true)).toHaveLength(0);
-    expect(translationState(await repo.contentTranslation("setting", "site_footer_text", "de"))).toBe("draft");
+    await unvalidateContentTranslation(repo, "category", "3", "de");
+    expect(await repo.listContentTranslations("category", "de", true)).toHaveLength(0);
+    expect(translationState(await repo.contentTranslation("category", "3", "de"))).toBe("draft");
   });
 });
 
