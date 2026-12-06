@@ -14,7 +14,7 @@ export const TONE_BADGE: Record<Tone, string> = {
   danger: "bg-danger/10 text-danger border-danger/40",
   info: "bg-info/10 text-info border-info/40",
   neutral: "bg-muted text-muted-foreground border-border",
-  brand: "bg-primary/10 text-primary border-primary/40",
+  brand: "bg-primary/10 text-brand-strong border-primary/40",
 };
 
 /** Texto o icono sobre el fondo de la página o de una tarjeta. */
