@@ -6,11 +6,12 @@
  * `ContentTranslationForm` no sabe de productos: recibe la lista de campos (shared/translationEditor.ts), así que otros
  * contenidos (p. ej. los nombres de las modalidades) pueden usar el mismo formulario cuando el servidor los admita.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,6 +43,7 @@ const STATE_TONE: Record<TranslationState, string> = {
   untranslated: TONE_BADGE.neutral,
   draft: TONE_BADGE.warning,
   validated: TONE_BADGE.success,
+  changes: TONE_BADGE.info,
 };
 
 export function TranslationStateBadge({ state }: { state: TranslationState }) {
@@ -51,7 +53,7 @@ export function TranslationStateBadge({ state }: { state: TranslationState }) {
 
 /** Formulario de la traducción de un contenido en un idioma, con el original al lado. */
 export function ContentTranslationForm({
-  entityType, entityKey, locale, defaultLocale, defs, principal, principalSlug, row, onChanged,
+  entityType, entityKey, locale, defaultLocale, defs, principal, principalSlug, row, onChanged, onGuard,
 }: {
   entityType: TranslatableEntity;
   entityKey: string;
@@ -62,6 +64,8 @@ export function ContentTranslationForm({
   principalSlug?: string;
   row: StoredTranslation | null;
   onChanged: () => void;
+  /** El panel se entera de si hay cambios sin guardar y de cómo guardarlos (para avisar al cambiar de idioma o cerrar). */
+  onGuard?: (g: { dirty: boolean; save: () => Promise<boolean> } | null) => void;
 }) {
   const { t, locale: uiLocale } = useI18n();
   const withSlug = ENTITY_HAS_SLUG[entityType];
@@ -93,6 +97,25 @@ export function ContentTranslationForm({
     if (d) return t("productsTranslations.errors.writeFirst", { label: uiLocale === "es" ? labelOf(d).toLowerCase() : labelOf(d) });
     return raw;
   };
+
+  const saveAsync = async (): Promise<boolean> => {
+    setTried(true);
+    if (Object.keys(errors).length) return false;
+    const p = draftPayload(defs, draft, withSlug);
+    try {
+      await save.mutateAsync({ entityType, entityKey, locale, fields: p.fields, ...(withSlug ? { slug: p.slug } : {}) });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const saveRef = useRef(saveAsync);
+  saveRef.current = saveAsync;
+  useEffect(() => {
+    onGuard?.({ dirty, save: () => saveRef.current() });
+    return () => onGuard?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
 
   const doSave = () => {
     setTried(true);
@@ -134,6 +157,7 @@ export function ContentTranslationForm({
         <TranslationStateBadge state={state} />
         {state === "validated" && row?.validatedBy && <span className="text-xs text-muted-foreground">{t("productsTranslations.form.validatedBy", { name: row.validatedBy })}</span>}
         {dirty && <span className="text-xs text-warning">{t("productsTranslations.form.unsaved")}</span>}
+        {state === "changes" && <span className="text-xs text-muted-foreground">{t("productsTranslations.form.changesNote")}</span>}
         {pending.size > 0 && <span className="text-xs text-muted-foreground">{pending.size === 1 ? t("productsTranslations.form.pendingOne") : t("productsTranslations.form.pendingMany", { n: pending.size })}</span>}
       </div>
       {defs.filter((d) => !d.seo).map(field)}
@@ -189,10 +213,31 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
     if (!p) return {};
     return { title: p.title, shortDescription: p.shortDescription, description: p.description, metaTitle: p.metaTitle, metaDescription: p.metaDescription, duration: p.duration, requirements: p.requirements, includes: p.includes, excludes: p.excludes, requestCtaLabel: p.requestCtaLabel };
   }, [data]);
-  const refresh = () => { void utils.cms.productTranslationEditor.invalidate({ experienceId: experienceId ?? 0 }); void utils.cms.catalogTranslationOverview.invalidate(); onChanged?.(); };
+  const refresh = () => { void utils.cms.productTranslationEditor.invalidate({ experienceId: experienceId ?? 0 }); void utils.cms.catalogTranslationOverview.invalidate(); void utils.cms.productPreview.invalidate(); onChanged?.(); };
+
+  // Cambios sin guardar: al cambiar de idioma o cerrar se ofrece guardar el borrador, descartar o seguir editando
+  const guards = useRef(new Map<string, { dirty: boolean; save: () => Promise<boolean> }>());
+  const guardFor = (key: string) => (g: { dirty: boolean; save: () => Promise<boolean> } | null) => { if (g) guards.current.set(key, g); else guards.current.delete(key); };
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const [savingGuard, setSavingGuard] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const hasDirty = () => Array.from(guards.current.values()).some((g) => g.dirty);
+  const guarded = (action: () => void) => { if (hasDirty()) setPendingAction(() => action); else action(); };
+  const saveAllAndContinue = async () => {
+    setSavingGuard(true);
+    let ok = true;
+    for (const g of Array.from(guards.current.values()).filter((x) => x.dirty)) ok = (await g.save()) && ok;
+    setSavingGuard(false);
+    if (!ok) { setPendingAction(null); return; } // los errores quedan a la vista en el formulario
+    const go = pendingAction;
+    setPendingAction(null);
+    go?.();
+  };
+  const discardAndContinue = () => { guards.current.clear(); const go = pendingAction; setPendingAction(null); go?.(); };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : guarded(() => onOpenChange(false)))}>
       <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display">{t("productsTranslations.product.title", { title })}</DialogTitle>
@@ -222,7 +267,7 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setLocale(l.locale)}
+                    onClick={() => { if (l.locale !== locale) guarded(() => setLocale(l.locale)); }}
                     className={cn("flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm", active ? "border-primary bg-primary/10 font-medium" : "hover:bg-muted")}
                   >
                     {localeAutonym(l.locale)}
@@ -249,7 +294,15 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
                   principalSlug={data.principal.slug}
                   row={data.translations[locale] ?? null}
                   onChanged={refresh}
+                  onGuard={guardFor(`product-${locale}`)}
                 />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" aria-expanded={showPreview} onClick={() => setShowPreview((v) => !v)}>
+                    {showPreview ? t("productsTranslations.preview.hide") : t("productsTranslations.preview.show")}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">{t("productsTranslations.preview.hint")}</span>
+                </div>
+                {showPreview && experienceId && <ProductPreviewCard experienceId={experienceId} locale={locale} />}
                 {/* Opciones y convocatorias del producto: sus nombres y notas en el mismo idioma */}
                 {[
                   { type: "variant" as const, title: t("productsTranslations.product.options"), items: data.variants, label: (i: { principal: Record<string, string> }) => i.principal.name },
@@ -264,6 +317,13 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
                             {g.label(it) || `#${it.id}`} <TranslationStateBadge state={translationState(it.translations[locale] ?? null)} />
                           </summary>
                           <div className="mt-3">
+                            {"shared" in it && it.shared && (
+                              <p className="mb-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                                {it.shared.extra ? t("productsTranslations.shared.extra") : t("productsTranslations.shared.option")}{" "}
+                                {t("productsTranslations.shared.amount", { amount: it.shared.priceModifier, type: t(`productsTranslations.shared.type.${it.shared.priceType}`) })}
+                                {it.shared.minQty != null || it.shared.maxQty != null ? ` · ${t("productsTranslations.shared.qty", { min: it.shared.minQty ?? "—", max: it.shared.maxQty ?? "—" })}` : ""}
+                              </p>
+                            )}
                             <ContentTranslationForm
                               key={`${g.type}-${it.id}-${locale}`}
                               entityType={g.type}
@@ -275,6 +335,7 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
 
                               row={it.translations[locale] ?? null}
                               onChanged={refresh}
+                              onGuard={guardFor(`${g.type}-${it.id}-${locale}`)}
                             />
                           </div>
                         </details>
@@ -288,5 +349,61 @@ export function ProductTranslationsPanel({ experienceId, title, open, onOpenChan
         )}
       </DialogContent>
     </Dialog>
+    <AlertDialog open={pendingAction !== null} onOpenChange={(o) => { if (!o && !savingGuard) setPendingAction(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("productsTranslations.guard.title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("productsTranslations.guard.body")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={savingGuard}>{t("productsTranslations.guard.keep")}</AlertDialogCancel>
+          <Button type="button" variant="outline" disabled={savingGuard} onClick={discardAndContinue}>{t("productsTranslations.guard.discard")}</Button>
+          <AlertDialogAction disabled={savingGuard} onClick={(e) => { e.preventDefault(); void saveAllAndContinue(); }}>{t("productsTranslations.guard.save")}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
+  );
+}
+
+/** Vista previa de la ficha en un idioma con los borradores: lo que vería la persona cliente si se publicara hoy. */
+function ProductPreviewCard({ experienceId, locale }: { experienceId: number; locale: string }) {
+  const { t } = useI18n();
+  const q = trpc.cms.productPreview.useQuery({ experienceId, locale });
+  const p = q.data;
+  if (q.isLoading) return <p className="text-sm text-muted-foreground">{t("productsTranslations.product.loading")}</p>;
+  if (q.isError || !p) return <p role="alert" className="text-sm text-destructive">{t("productsTranslations.preview.error")}</p>;
+  return (
+    <section aria-label={t("productsTranslations.preview.label")} lang={locale} className="space-y-3 rounded-lg border-2 border-dashed border-info/50 bg-card p-4">
+      <p className="text-xs font-medium text-info" lang={undefined}>{t("productsTranslations.preview.banner", { language: localeAutonym(locale) })}</p>
+      <h3 className="font-display text-xl font-semibold">{p.title}</h3>
+      {p.shortDescription && <p className="text-sm text-muted-foreground">{p.shortDescription}</p>}
+      <p className="text-sm font-semibold">{t("productsTranslations.preview.from", { price: p.basePrice })}</p>
+      {p.description && <p className="whitespace-pre-wrap text-sm">{p.description}</p>}
+      {p.includes.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-sm">{p.includes.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+      {p.options.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold">{t("productsTranslations.preview.options")}</h4>
+          <ul className="space-y-2">
+            {p.options.map((o) => (
+              <li key={o.id} className="rounded-md border border-border p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">{o.name}{o.extra ? <Badge variant="outline" className="ml-2 text-xs">{t("productsTranslations.preview.extra")}</Badge> : null}</span>
+                  <span className="text-muted-foreground">{o.priceModifier} · {t(`productsTranslations.shared.type.${o.priceType}`)}</span>
+                </div>
+                {o.description && <p className="mt-1 text-muted-foreground">{o.description}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {p.editions.length > 0 && (
+        <div className="space-y-1">
+          <h4 className="text-sm font-semibold">{t("productsTranslations.preview.editions")}</h4>
+          <ul className="space-y-1 text-sm">{p.editions.map((e) => <li key={e.id}>{e.label}{e.scheduleNote ? ` · ${e.scheduleNote}` : ""}{e.locationNote ? ` · ${e.locationNote}` : ""}</li>)}</ul>
+        </div>
+      )}
+      {p.fallbacks > 0 && <p className="text-xs text-warning">{t("productsTranslations.preview.fallbacks", { n: p.fallbacks })}</p>}
+    </section>
   );
 }

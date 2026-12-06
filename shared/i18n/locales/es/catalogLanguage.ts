@@ -1,7 +1,7 @@
 /** Idioma del contenido en el catálogo (listados y fichas de productos, categorías, lugares y packs). Interfaz del panel. */
 export default {
   filter: { all: "Todas", pending: "Pendientes", label: "Estado de la traducción" },
-  summary: "{validated} publicadas · {draft} en borrador · {untranslated} sin traducir",
+  summary: "{validated} publicadas · {changes} con cambios sin publicar · {draft} en borrador · {untranslated} sin traducir",
   summaryChildren: "{n} con opciones o convocatorias sin publicar",
   openIn: "Abrir en {language}",
   textsIn: "Textos en {language}",

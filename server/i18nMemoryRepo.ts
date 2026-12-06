@@ -1,6 +1,6 @@
 /** Repositorio en memoria del multidioma, solo para pruebas (cada instancia = la base de datos de una empresa). */
 import type { LocaleEntry } from "../shared/i18n";
-import type { ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalPost, PrincipalProduct } from "./i18nService";
+import { servedContent, type ContentTranslationRow, type I18nRepo, type I18nSettings, type PageTranslationRow, type PrincipalPage, type PrincipalPost, type PrincipalProduct } from "./i18nService";
 
 export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; settings?: I18nSettings; products?: PrincipalProduct[]; posts?: PrincipalPost[] } = {}) {
   const locales: LocaleEntry[] = [];
@@ -29,8 +29,8 @@ export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; s
     async slugTaken(locale, slug, except) { return pt.some((t) => t.locale === locale && t.pageId !== except && (t.slug === slug || t.publishedSlug === slug)); },
     async savePageTranslation(row) { const i = pt.findIndex((t) => t.pageId === row.pageId && t.locale === row.locale); if (i >= 0) pt[i] = row; else pt.push(row); },
     async contentTranslation(type, key, locale) { return ct.find((t) => t.entityType === type && t.entityKey === key && t.locale === locale) ?? null; },
-    async listContentTranslations(type, locale, only) { return ct.filter((t) => t.entityType === type && t.locale === locale && (!only || t.status === "validated")); },
-    async contentSlugTaken(type, locale, slug, except) { return ct.some((t) => t.entityType === type && t.locale === locale && t.slug === slug && t.entityKey !== except); },
+    async listContentTranslations(type, locale, only) { const r = ct.filter((t) => t.entityType === type && t.locale === locale && (!only || t.status === "validated")); return only ? r.map((t) => servedContent(t)) : r; },
+    async contentSlugTaken(type, locale, slug, except) { return ct.some((t) => t.entityType === type && t.locale === locale && (t.slug === slug || t.publishedSlug === slug) && t.entityKey !== except); },
     async saveContentTranslation(row) { const i = ct.findIndex((t) => t.entityType === row.entityType && t.entityKey === row.entityKey && t.locale === row.locale); if (i >= 0) ct[i] = row; else ct.push(row); },
   };
   // Fichas de producto solo si la prueba las siembra (sin ellas, el repositorio es el de siempre)

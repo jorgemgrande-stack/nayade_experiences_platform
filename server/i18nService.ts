@@ -66,6 +66,19 @@ export interface ContentTranslationRow {
   status: TranslationStatus;
   validatedAt: Date | null;
   validatedBy: string | null;
+  /**
+   * Copia PUBLICADA (0101): lo que se sirve cuando `status` es validated. Sin ella (null/ausente) se sirve `fields`.
+   * Si difiere de `fields`/`slug`, la traducción tiene cambios sin publicar.
+   */
+  publishedFields?: Record<string, string> | null;
+  publishedSlug?: string | null;
+}
+
+/** Lo que ve la web de una traducción: la copia publicada si la hay; una traducción no validada no se sirve (null). */
+export function servedContent<T extends ContentTranslationRow | null | undefined>(t: T): T {
+  if (!t || t.status !== "validated") return t;
+  if (!t.publishedFields) return t;
+  return { ...t, fields: t.publishedFields, slug: t.publishedSlug ?? null };
 }
 
 export interface PrincipalPage {
@@ -448,6 +461,9 @@ export async function untranslatedForPage(repo: I18nRepo, pageId: number, rawLoc
  * Claves: `menu_item` = id del elemento, `setting` = clave del ajuste, `product` = `experiences.id`,
  * `variant` = `experience_variants.id`, `edition` = `product_editions.id` (convocatoria).
  */
+/** Tipos con copia publicada aparte (catálogo): editar una traducción publicada deja «cambios sin publicar». */
+export const CATALOG_PUBLISHED_COPY: ReadonlySet<string> = new Set(["product", "variant", "edition", "category", "location", "pack"]);
+
 export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog", "location", "pack"] as const;
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
 
@@ -519,10 +535,16 @@ export async function saveContentTranslationDraft(
     const owner = input.entityType === "blog" ? (repo.blogBySlug ? await repo.blogBySlug(slug) : null) : repo.productBySlug ? await repo.productBySlug(slug) : null;
     if (owner && String(owner.id) !== String(input.entityKey)) throw new I18nError(`${what} ya usa esa dirección.`);
   }
-  // Editar una traducción validada la devuelve a borrador: aquí no hay copia publicada aparte, así que no se sirve a medias
+  // Editar una traducción ya publicada deja un borrador posterior («cambios sin publicar»): la web sigue sirviendo la
+  // copia publicada hasta que se vuelva a publicar. Una que no estaba publicada sigue siendo un borrador.
+  const prev = await repo.contentTranslation(input.entityType, input.entityKey, locale);
+  // Solo el catálogo (el resto de contenidos conserva su comportamiento: editar lo publicado lo devuelve a borrador)
+  const live = prev && prev.status === "validated" && CATALOG_PUBLISHED_COPY.has(input.entityType) ? prev : null;
   await repo.saveContentTranslation({
     entityType: input.entityType, entityKey: input.entityKey, locale, fields, slug,
-    status: "draft", validatedAt: null, validatedBy: null,
+    status: live ? "validated" : "draft", validatedAt: live?.validatedAt ?? null, validatedBy: live?.validatedBy ?? null,
+    publishedFields: live ? live.publishedFields ?? live.fields : null,
+    publishedSlug: live ? (live.publishedFields ? live.publishedSlug ?? null : live.slug) : null,
   });
   return { success: true };
 }
@@ -531,7 +553,7 @@ export async function validateContentTranslation(repo: I18nRepo, entityType: Con
   const { locale } = await requireExtraLocale(repo, rawLocale);
   const row = await repo.contentTranslation(entityType, entityKey, locale);
   if (!row || !Object.keys(row.fields).length) throw new I18nError("Aún no hay traducción para validar.");
-  await repo.saveContentTranslation({ ...row, status: "validated", validatedAt: new Date(), validatedBy: by });
+  await repo.saveContentTranslation({ ...row, status: "validated", validatedAt: new Date(), validatedBy: by, publishedFields: row.fields, publishedSlug: row.slug });
   return { success: true };
 }
 
@@ -540,7 +562,7 @@ export async function unvalidateContentTranslation(repo: I18nRepo, entityType: C
   const { locale } = await requireExtraLocale(repo, rawLocale);
   const row = await repo.contentTranslation(entityType, entityKey, locale);
   if (!row) throw new I18nError("No hay traducción que retirar.");
-  await repo.saveContentTranslation({ ...row, status: "draft", validatedAt: null, validatedBy: null });
+  await repo.saveContentTranslation({ ...row, status: "draft", validatedAt: null, validatedBy: null, publishedFields: null, publishedSlug: null });
   return { success: true };
 }
 
@@ -588,7 +610,8 @@ export async function productSlugsInLocale(repo: I18nRepo, locale: string, prima
     const p = await repo.productBySlug(s);
     if (!p?.isPublished) continue;
     const t = await repo.contentTranslation("product", String(p.id), locale);
-    out.set(s, (t?.status === "validated" && t.slug) || p.slug);
+    const served = servedContent(t);
+    out.set(s, (served?.status === "validated" && served.slug) || p.slug);
   }
   return out;
 }
@@ -774,7 +797,7 @@ export async function productVersions(repo: I18nRepo, cfg: I18nConfig, product: 
   for (const l of publicLocales(cfg)) {
     let slug = product.slug;
     if (l !== cfg.defaultLocale) {
-      const t = await repo.contentTranslation("product", String(product.id), l);
+      const t = servedContent(await repo.contentTranslation("product", String(product.id), l));
       if (hasFields(t)) {
         byLocale.set(l, t);
         slug = t.slug || product.slug;
@@ -880,7 +903,7 @@ export async function blogVersions(repo: I18nRepo, cfg: I18nConfig, post: Princi
   for (const l of publicLocales(cfg)) {
     let slug = post.slug;
     if (l !== cfg.defaultLocale) {
-      const t = await repo.contentTranslation("blog", String(post.id), l);
+      const t = servedContent(await repo.contentTranslation("blog", String(post.id), l));
       if (!hasBlogText(t)) continue;
       byLocale.set(l, t);
       slug = t.slug || post.slug;

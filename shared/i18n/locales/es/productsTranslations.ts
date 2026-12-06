@@ -1,6 +1,6 @@
 /** Paneles «Idiomas» de productos y categorías (interfaz; el contenido traducido es dato y no se toca). */
 export default {
-  state: { untranslated: "Sin traducir", draft: "Borrador", validated: "Validada" },
+  state: { untranslated: "Sin traducir", draft: "Borrador", validated: "Validada", changes: "Cambios sin publicar" },
   fields: {
     product: {
       title: "Nombre",
@@ -27,7 +27,35 @@ export default {
     writeFirst: "Escribe el {label} traducido.",
     slugRule: "Solo minúsculas sin acentos, números y guiones (máximo 64).",
   },
+  guard: {
+    title: "Hay cambios sin guardar",
+    body: "Has editado textos que todavía no están guardados. Puedes guardarlos como borrador, descartarlos o seguir editando. Nada se publica hasta que valides.",
+    save: "Guardar borrador",
+    discard: "Descartar cambios",
+    keep: "Seguir editando",
+  },
+  preview: {
+    show: "Ver vista previa",
+    hide: "Ocultar vista previa",
+    hint: "Muestra la ficha con tus borradores; la tienda y el carrito siguen con lo publicado.",
+    label: "Vista previa de la ficha",
+    banner: "Vista previa en {language} · borradores incluidos · solo la ves tú",
+    from: "Desde {price} (el importe es el mismo en todos los idiomas)",
+    options: "Opciones y extras",
+    extra: "Extra",
+    editions: "Convocatorias",
+    fallbacks: "{n} texto(s) aún sin traducir se muestran en el idioma principal.",
+    error: "No se ha podido generar la vista previa.",
+  },
+  shared: {
+    option: "Opción del programa.",
+    extra: "Extra opcional.",
+    amount: "Compartido en todos los idiomas: importe {amount} ({type}).",
+    qty: "cantidades {min}–{max}",
+    type: { fixed: "importe fijo", percentage: "porcentaje", per_person: "por persona" },
+  },
   form: {
+    changesNote: "La tienda y el carrito siguen mostrando la versión publicada hasta que publiques este borrador.",
     savedDraft: "Borrador guardado",
     validated: "Traducción validada: ya se ve en la web en este idioma",
     unvalidated: "Traducción retirada de la web (queda como borrador)",
@@ -47,7 +75,7 @@ export default {
     saveDraft: "Guardar borrador",
     validate: "Validar y publicar",
     withdraw: "Retirar de la web",
-    footnote: "Guarda antes de validar: se publica el último borrador guardado. Editar una traducción validada la devuelve a borrador hasta que la vuelvas a validar. El precio, las modalidades y la disponibilidad no se traducen: salen siempre del producto.",
+    footnote: "Guarda antes de validar: se publica el último borrador guardado. Editar una traducción ya publicada deja un borrador con «Cambios sin publicar»: la web sigue mostrando la versión publicada hasta que la vuelvas a validar. El precio, las modalidades y la disponibilidad no se traducen: salen siempre del producto.",
   },
   product: {
     title: "Idiomas · {title}",

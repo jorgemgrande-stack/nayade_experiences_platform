@@ -31,7 +31,7 @@ export function CatalogLanguageBar({ cl, className }: { cl: CatalogLanguage; cla
       </div>
       {cl.locale && c && (
         <p className="mt-2 text-xs text-muted-foreground" role="status">
-          {t("catalogLanguage.summary", { validated: c.validated, draft: c.draft, untranslated: c.untranslated })}
+          {t("catalogLanguage.summary", { validated: c.validated, changes: c.changes, draft: c.draft, untranslated: c.untranslated })}
           {cl.overview && cl.overview.localeStatus !== "validated" ? ` · ${t("catalogLanguage.notPublicLanguage", { language })}` : ""}
         </p>
       )}
