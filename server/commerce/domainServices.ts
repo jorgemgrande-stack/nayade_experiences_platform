@@ -12,6 +12,7 @@
  */
 import { withVat, holderName, registrantProblems, type DomainPurchaseMode, type LegalForm, type Registrant } from "../../shared/domainOrders";
 import { parseSearchTerm, type SearchTld } from "../../shared/domainSearch";
+import { createMailAdmin, type MailAuditStore, type MailCall } from "./mailAdmin";
 import {
   AUTHCODE,
   MAIL_PLAN,
@@ -120,6 +121,8 @@ export interface ServicesProvider {
   mailExists(domain: string): Promise<boolean | null>;
   mailboxes(domain: string): Promise<Mailbox[]>;
   createMailbox(domain: string, account: string, password: string): Promise<void>;
+  /** Gestión del correo contratado (server/commerce/mailAdmin.ts). Lanza solo si no hay respuesta válida. */
+  mailCall: MailCall;
   /** Servidores de correo asignados; `null` si no se pueden leer. */
   mailServers(domain: string): Promise<MxRecord[] | null>;
   /** MX de la zona cuando la gestiona Dinahosting; `null` si no la gestiona o no se entiende. */
@@ -155,6 +158,8 @@ export interface DomainServicesDeps {
   /** Dominios propios conectados con la titularidad verificada. */
   verifiedDomains: (tenantId: string) => Promise<string[]>;
   tenantExists: (tenantId: string) => Promise<boolean>;
+  /** Historial de la gestión del correo. Sin él no se hacen cambios. */
+  mailAudit?: MailAuditStore;
   /** Vista de la renovación vigente de cada servicio. */
   renewalsOf?: (services: DomainService[], tenantId: string) => Promise<Map<number, DomainServiceView["due"]>>;
   /** Tarea para el equipo operador. */
@@ -409,7 +414,19 @@ export function createDomainServices(d: DomainServicesDeps) {
     return { s, provider };
   }
 
+  const mailAdmin = createMailAdmin({
+    resolve: async (tenantId, id) => {
+      const { s, provider } = await activeMail(tenantId, id);
+      return { domain: s.domain, call: (command, params) => provider.mailCall(command, params), dnsManaged: async () => (await provider.zoneMx(s.domain)) !== null };
+    },
+    audit: d.mailAudit ?? { start: async () => { throw new DomainOrderError(503, "not_enabled", "La gestión del correo aún no está disponible."); }, finish: async () => undefined, list: async () => [] },
+    log,
+    now,
+  });
+
   return {
+    mailView: mailAdmin.view,
+    mailAction: mailAdmin.act,
     mailQuote,
     transferQuote,
     createMail,

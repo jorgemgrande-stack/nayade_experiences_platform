@@ -11,6 +11,7 @@ import type { DinahostingClient } from "../controlPlane/dinahostingClient";
 import { createDinahostingServices, simulatedServices } from "../controlPlane/dinahostingServices";
 import { parseSalePrices, type SalePrices } from "./domainOrders";
 import type { DomainServiceStore, ServicesProvider } from "./domainServices";
+import type { MailAuditStore } from "./mailAdmin";
 import type { MailRenewalStore } from "./mailRenewals";
 
 export interface DomainServicesConfig {
@@ -22,6 +23,7 @@ export interface DomainServicesConfig {
   store: DomainServiceStore | null;
   /** Renovaciones del correo: no dependen de que las ventas estén abiertas. */
   renewals: MailRenewalStore | null;
+  mailAudit: MailAuditStore | null;
   renewalProvider: (simulated: boolean) => ServicesProvider | null;
   /** Por qué está apagado cada uno, para el registro de arranque. */
   reasons: { mail: string | null; transfer: string | null };
@@ -39,7 +41,7 @@ function parseMailPrice(raw: string | undefined) {
 
 export function domainServicesFromEnv(
   env: Record<string, string | undefined>,
-  d: { client: DinahostingClient | null; store: DomainServiceStore | null; renewals?: MailRenewalStore | null; stripeMode: "test" | "live" | null },
+  d: { client: DinahostingClient | null; store: DomainServiceStore | null; renewals?: MailRenewalStore | null; mailAudit?: MailAuditStore | null; stripeMode: "test" | "live" | null },
 ): DomainServicesConfig {
   const tenants = new Set((env.CP_DOMAIN_SERVICES_TENANTS ?? "").split(",").map((x) => x.trim()).filter(Boolean));
   const mailPrice = parseMailPrice(env.CP_DOMAIN_MAIL_PRICE);
@@ -70,5 +72,5 @@ export function domainServicesFromEnv(
 
   const mail = one(env.CP_DOMAIN_MAIL_MODE, !!mailPrice);
   const transfer = one(env.CP_DOMAIN_TRANSFER_MODE, Object.keys(transferPrices).length > 0);
-  return { modes: { mail: mail.mode, transfer: transfer.mode }, tenants, mailPrice, transferPrices, providers: { mail: mail.provider, transfer: transfer.provider }, store: d.store, renewals: d.renewals ?? null, renewalProvider: (simulated) => (simulated ? simulatedRenewals : real), reasons: { mail: mail.reason, transfer: transfer.reason } };
+  return { modes: { mail: mail.mode, transfer: transfer.mode }, tenants, mailPrice, transferPrices, providers: { mail: mail.provider, transfer: transfer.provider }, store: d.store, mailAudit: d.mailAudit ?? null, renewals: d.renewals ?? null, renewalProvider: (simulated) => (simulated ? simulatedRenewals : real), reasons: { mail: mail.reason, transfer: transfer.reason } };
 }
