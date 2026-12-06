@@ -152,7 +152,7 @@ describe("aviso de cookies: solo las categorías que existen", () => {
   it("el aviso solo pinta las categorías que existen", () => {
     const src = read("client/src/components/CookieBanner.tsx");
     for (const k of ["analytics", "marketing", "preferences"]) expect(src).toContain(`{cats.${k} && <div`);
-    expect(src).toContain("{cookieBody(cats)}");
+    expect(src).toContain("{cookieBodyFor(cats, locale)}");
   });
 });
 
@@ -162,10 +162,10 @@ describe("contraste AA en Facturas, formulario de producto y web pública", () =
     const invoices = crm.slice(crm.indexOf('t("crmInvoices.docsEnPeriodo")'), crm.indexOf('t("crmInvoices.visualizarFactura")'));
     expect(invoices.length).toBeGreaterThan(1000);
     expect(invoices).not.toMatch(/text-(?:violet|emerald|orange|sky)-\d{3}(?:\/\d+)?/);
-    expect(crm).toContain('<div className="text-xs text-info mb-1">{t("crmInvoices.totalAbonos")}</div>');
-    expect(crm).toContain('<div className="text-xs text-success mb-1">{t("crmInvoices.netoReal")}</div>');
+    expect(crm).toMatch(/<BStat label=\{t\("crmInvoices\.totalAbonos"\)\}[^\n]*tone="info"/);
+    expect(crm).toMatch(/<BStat label=\{t\("crmInvoices\.netoReal"\)\}[^\n]*tone="success"/);
     // Número de factura en una sola línea
-    expect(crm).toContain('<span className="text-sm font-mono font-bold text-foreground whitespace-nowrap">{inv.invoiceNumber}</span>');
+    expect(crm).toContain('<span className="whitespace-nowrap font-mono text-sm font-semibold text-foreground">{inv.invoiceNumber}</span>');
   });
   it("formulario de producto: las etiquetas del descuento se leen en oscuro (texto principal)", () => {
     const src = read("client/src/pages/admin/products/ExperiencesManager.tsx");
