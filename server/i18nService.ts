@@ -437,7 +437,7 @@ export async function untranslatedForPage(repo: I18nRepo, pageId: number, rawLoc
  * Claves: `menu_item` = id del elemento, `setting` = clave del ajuste, `product` = `experiences.id`,
  * `variant` = `experience_variants.id`, `edition` = `product_editions.id` (convocatoria).
  */
-export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category"] as const;
+export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide"] as const;
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
 
 /**
@@ -456,6 +456,8 @@ export const CONTENT_FIELDS: Record<ContentEntityType, Record<string, number>> =
   edition: { label: 160, scheduleNote: 600, locationNote: 300 },
   /** Categoría de la tienda (`categories.id`): su nombre en el catálogo público */
   category: { name: 128 },
+  /** Diapositiva del carrusel (`slideshow_items.id`): textos, imagen, botones y su puesto en este idioma */
+  slide: { imageUrl: 1000, badge: 128, title: 256, subtitle: 2000, description: 4000, ctaText: 128, ctaUrl: 512, reserveUrl: 512, sortOrder: 6 },
 };
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{1,190}$/;
@@ -472,7 +474,7 @@ export async function saveContentTranslationDraft(
   if (!allowed) throw new I18nError("Tipo de contenido no válido.");
   if (!KEY_RE.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   // Producto, opción y convocatoria se identifican por su id (nunca por el slug, que puede cambiar)
-  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
+  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category" || input.entityType === "slide") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   if (input.entityType === "setting" && !(input.entityKey in TRANSLATABLE_SETTINGS)) throw new I18nError("Ese ajuste no se puede traducir.");
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.fields ?? {})) {
@@ -484,6 +486,11 @@ export async function saveContentTranslationDraft(
     if (text) fields[k] = text;
   }
   if (input.entityType === "menu_item" && fields.url && !/^(\/(?!\/)|https?:\/\/|mailto:|tel:)/i.test(fields.url)) throw new I18nError("El enlace debe empezar por /, http(s)://, mailto: o tel:.");
+  if (input.entityType === "slide") {
+    for (const k of ["ctaUrl", "reserveUrl"]) if (fields[k] && !/^(\/(?!\/)|https?:\/\/|mailto:|tel:)/i.test(fields[k])) throw new I18nError("El enlace debe empezar por /, http(s)://, mailto: o tel:.");
+    if (fields.imageUrl && !safeImage(fields.imageUrl)) throw new I18nError("La imagen debe ser una URL https o una ruta de tu web.");
+    if (fields.sortOrder && !/^\d{1,6}$/.test(fields.sortOrder)) throw new I18nError("El orden debe ser un número.");
+  }
   let slug: string | null = null;
   if (input.slug) {
     if (input.entityType !== "product") throw new I18nError("Solo los productos tienen dirección propia por idioma.");
@@ -517,6 +524,29 @@ export async function unvalidateContentTranslation(repo: I18nRepo, entityType: C
   if (!row) throw new I18nError("No hay traducción que retirar.");
   await repo.saveContentTranslation({ ...row, status: "draft", validatedAt: null, validatedBy: null });
   return { success: true };
+}
+
+// ─── Carrusel ─────────────────────────────────────────────────────────────────
+
+/**
+ * Diapositivas en un idioma: sobre cada una, lo validado en ese idioma (textos, imagen, botones y puesto). La que no
+ * tiene adaptación se muestra como en la principal, igual que hasta ahora. Las diapositivas son las mismas.
+ */
+export async function localizeSlides<T extends { id: number; sortOrder?: number | null }>(repo: I18nRepo, slides: T[], rawLocale: string | null | undefined): Promise<T[]> {
+  const cfg = await getI18nConfig(repo);
+  const locale = rawLocale ? normalizeLocale(rawLocale) : null;
+  if (!locale || locale === cfg.defaultLocale || !publicLocales(cfg).includes(locale)) return slides;
+  const byKey = new Map((await repo.listContentTranslations("slide", locale, true)).map((t) => [t.entityKey, t.fields]));
+  if (!byKey.size) return slides;
+  return slides
+    .map((s, i) => {
+      const f = byKey.get(String(s.id));
+      if (!f) return { slide: s, order: s.sortOrder ?? i, i };
+      const { sortOrder, ...texts } = f;
+      return { slide: { ...s, ...texts }, order: sortOrder ? Number(sortOrder) : s.sortOrder ?? i, i };
+    })
+    .sort((a, b) => a.order - b.order || a.i - b.i)
+    .map((x) => x.slide);
 }
 
 // ─── Menús ────────────────────────────────────────────────────────────────────

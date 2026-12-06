@@ -208,7 +208,8 @@ describe("páginas y enlaces", () => {
   });
 
   it("portada y listado enlazan a la ficha de la empresa; viaja con la identidad pública, sin rutas públicas nuevas", () => {
-    expect(read("client/src/pages/TenantHome.tsx")).toContain("href={productPath(p.slug, kind)}");
+    // En un idioma adicional, la ficha de tienda lleva su prefijo (el slug puede estar traducido)
+    expect(read("client/src/pages/TenantHome.tsx")).toContain("href={prefix && kind === \"generic\" ? `/${prefix}${productPath(p.slug, kind)}` : productPath(p.slug, kind)}");
     // La tienda enlaza a la ficha de su idioma (con prefijo en un idioma adicional)
     expect(shop).toContain("href={href(item.slug)}");
     expect(shop).toContain("productPath(slug)");

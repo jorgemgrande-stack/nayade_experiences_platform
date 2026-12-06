@@ -17,6 +17,9 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { useContentLocale } from "@/hooks/useContentLocale";
+import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
+import { MenuTranslations } from "@/components/admin/content/MenuTranslations";
 import { TONE_SURFACE } from "@/lib/panelTones";
 
 type MenuItem = {
@@ -180,6 +183,7 @@ export default function MenusManager() {
   // Menú de arriba o enlaces del pie de página (los textos legales del pie se añaden solos)
   const [zone, setZone] = useState<"header" | "footer">("header");
   const utils = trpc.useUtils();
+  const content = useContentLocale();
 
   const { data: allItems = [], isLoading, isError, error, refetch } = trpc.cms.getMenuItems.useQuery({ zone });
 
@@ -288,6 +292,9 @@ export default function MenusManager() {
         ))}
       </div>
 
+      <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="mb-4 flex-wrap" />
+
+      {content.translation ? <MenuTranslations key={`${content.translation}-${zone}`} locale={content.translation} zone={zone} /> : (<>
       {/* Legend */}
       <div className="flex items-center gap-4 mb-4 text-xs text-muted-foreground bg-muted/30 rounded-lg px-4 py-2">
         <span className="flex items-center gap-1"><Edit2 className="w-3 h-3" />{" "}{tx("Clic en texto para editar")}</span>
@@ -470,6 +477,8 @@ export default function MenusManager() {
           placeholder={zone === "header" ? tx("Añadir enlace al menú") : tx("Añadir enlace al pie")}
         />
       </div>
+
+      </>)}
 
       {/* Info */}
       <div className={`mt-4 rounded-xl border p-3 text-xs text-foreground ${TONE_SURFACE.info}`}>
