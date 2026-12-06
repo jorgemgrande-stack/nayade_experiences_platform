@@ -298,7 +298,7 @@ export function EconomyTable<T>({
                   {c.header}
                 </th>
               ))}
-              {actions && <th scope="col" className="sticky right-0 w-px bg-muted px-3 py-2.5 text-right font-medium">{t("economyShell.ui.actions")}</th>}
+              {actions && <th scope="col" className="sticky right-0 w-px bg-[var(--table-head-bg)] px-3 py-2.5 text-right font-medium">{t("economyShell.ui.actions")}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -317,7 +317,7 @@ export function EconomyTable<T>({
                   </td>
                 ))}
                 {actions && (
-                  <td className="sticky right-0 bg-card px-3 py-2 text-right group-hover:bg-muted" onClick={(e) => e.stopPropagation()}>
+                  <td className="sticky right-0 bg-card px-3 py-2 text-right group-hover:bg-[color-mix(in_oklab,var(--primary)_6%,var(--card))]" onClick={(e) => e.stopPropagation()}>
                     {actions(r)}
                   </td>
                 )}
