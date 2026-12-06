@@ -2954,7 +2954,7 @@ export interface ShopOrderEmailData {
    * Datos opcionales de cada línea (fecha, edición, punto de encuentro, participantes): solo se muestran los que
    * existen en el pedido, ya formateados y en el idioma del comprador.
    */
-  lines: { name: string; quantity: number; total: string; date?: string | null; edition?: string | null; meetingPoint?: string | null; participants?: string[] }[];
+  lines: { name: string; quantity: number; total: string; date?: string | null; edition?: string | null; meetingPoint?: string | null; participants?: string[]; sessions?: string[] }[];
   /** Idioma del comprador (es, de, en…); sin él o sin traducción, español. */
   locale?: string | null;
   /** Total ya formateado («48,40 €»), o null para no mostrarlo. */
@@ -2977,6 +2977,7 @@ export function buildShopOrderEmailHtml(d: ShopOrderEmailData): string {
     const parts = [
       l.date ? `<strong>${esc(ui.emDateLabel)}</strong> ${esc(l.date)}` : "",
       l.edition ? `<strong>${esc(ui.emEditionLabel)}</strong> ${esc(l.edition)}` : "",
+      l.sessions?.length ? `<strong>${esc(ui.emSessionsLabel)}</strong><br>${l.sessions.map((x) => esc(x)).join("<br>")}` : "",
       l.meetingPoint ? `<strong>${esc(ui.emMeetingLabel)}</strong> ${esc(l.meetingPoint)}` : "",
       l.participants?.length ? `<strong>${esc(ui.emParticipantsLabel)}</strong> ${l.participants.map(esc).join(", ")}` : "",
     ].filter(Boolean);

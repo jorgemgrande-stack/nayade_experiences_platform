@@ -345,7 +345,8 @@ function makeDb(t: any): any {
     if (s.startsWith("INSERT IGNORE INTO order_supplement_lines")) return ok(1);
     if (s.startsWith("SELECT supplement_variant_id AS s, programme_variant_id AS p FROM supplement_variant_scope")) return [[]];
     // Bonos de sesiones recurrentes (fechas fijadas al abrir el pago): este circuito no vende ninguno
-    if (s.startsWith("SELECT id, product_id, variant_id, changes_log FROM reservations WHERE merchant_order = ?")) return [[]];
+    if (s.startsWith("SELECT id, product_id, variant_id, people, changes_log FROM reservations WHERE merchant_order = ?")) return [[]];
+    if (s.includes("FROM recurring_session_offers o")) return [[]];
     throw new Error("SQL no simulado: " + s);
   }
 

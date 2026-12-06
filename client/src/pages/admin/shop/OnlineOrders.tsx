@@ -247,7 +247,7 @@ export function OnlineOrderDetail({ merchantOrder }: { merchantOrder: string }) 
                 <ul className="divide-y divide-border text-sm">
                   {o.lines.map((l) => (
                     <li key={l.id} className="flex items-start justify-between gap-3 py-2">
-                      <span className="min-w-0 break-words text-foreground">{l.productName}<span className="text-muted-foreground"> × {l.quantity}</span>{l.date && <span className="block text-xs text-muted-foreground">{t("shopOrders.detail.serviceDate", { date: f.date(new Date(l.date + "T00:00:00")) })}</span>}{l.participants.length > 0 && <span className="block text-xs text-muted-foreground break-words">{t("shopOrders.detail.participants", { names: l.participants.join(", ") })}</span>}</span>
+                      <span className="min-w-0 break-words text-foreground">{l.productName}<span className="text-muted-foreground"> × {l.quantity}</span>{l.date && <span className="block text-xs text-muted-foreground">{t("shopOrders.detail.serviceDate", { date: f.date(new Date(l.date + "T00:00:00")) })}</span>}{l.sessions?.map((s) => <span key={s} className="block text-xs text-muted-foreground">{s}</span>)}{l.participants.length > 0 && <span className="block text-xs text-muted-foreground break-words">{t("shopOrders.detail.participants", { names: l.participants.join(", ") })}</span>}</span>
                       <span className="shrink-0 tabular-nums text-foreground">{eur(l.amountCents)}</span>
                     </li>
                   ))}

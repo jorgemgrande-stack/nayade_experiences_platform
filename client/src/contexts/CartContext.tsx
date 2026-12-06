@@ -37,6 +37,8 @@ export interface CartItem {
   maxPersons?: number;
   /** ID de variante seleccionada (opcional) */
   variantId?: number;
+  /** Bono de sesiones con calendario: inicio (ms) de la primera sesión elegida; lo revalida el servidor al pagar */
+  recurringStart?: number;
   /** Convocatoria elegida (productos con fechas): la valida y la ocupa el servidor al pagar */
   editionId?: number;
   /** Etiqueta de la convocatoria (para mostrar) */

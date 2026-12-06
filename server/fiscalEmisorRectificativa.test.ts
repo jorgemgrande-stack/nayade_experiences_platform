@@ -55,9 +55,14 @@ describe("copia del emisor", () => {
       const src = fs.readFileSync(path.resolve(__dirname, f), "utf8");
       const inserts = src.split(/\.insert\(invoices\)\.values\(\{/).slice(1);
       expect(inserts.length, f).toBeGreaterThan(0);
-      for (const rest of inserts) expect(rest.slice(0, 200), f).toMatch(/issuerSnapshot(: await issuerSnapshotForNewInvoice\(\))?,/);
-      // Si se copia antes (fuera de una transacción), sale de la misma función
-      if (!src.includes("issuerSnapshot: await issuerSnapshotForNewInvoice()")) expect(src, f).toContain("= await issuerSnapshotForNewInvoice()");
+      for (const rest of inserts) {
+        const head = rest.slice(0, 200);
+        expect(head, f).toMatch(/issuerSnapshot(: (await issuerSnapshotForNewInvoice\(\)|\w+))?,/);
+        if (head.includes("issuerSnapshot: await issuerSnapshotForNewInvoice()")) continue;
+        // Si se copia antes (fuera de una transacción), la variable sale de la misma función
+        const name = /issuerSnapshot: (\w+),/.exec(head)?.[1] ?? "issuerSnapshot";
+        expect(src, `${f}: ${name}`).toMatch(new RegExp(`\\b${name} = await issuerSnapshotForNewInvoice\\(\\)`));
+      }
     }
   });
 });

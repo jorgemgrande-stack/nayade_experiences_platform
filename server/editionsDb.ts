@@ -264,6 +264,25 @@ export async function cancelEdition(id: number, now = Date.now()): Promise<{ edi
   return { edition: await getEdition(d, id), toNotify: Number(n?.n ?? 0) };
 }
 
+/**
+ * Elimina definitivamente una convocatoria VACÍA (con sus sesiones). Con cualquier huella —inscripciones aunque estén
+ * canceladas, o solicitudes de la web que la citen— no se elimina: se retira de la venta cancelándola.
+ */
+export async function deleteEmptyEdition(id: number): Promise<{ deleted: true }> {
+  const d = await db();
+  await getEdition(d, id);
+  const [en] = await rows<{ n: number }>(d, sql`SELECT COUNT(*) AS n FROM edition_enrollments WHERE edition_id = ${id}`);
+  const leads = await rows<{ n: number }>(d, sql`SELECT COUNT(*) AS n FROM leads WHERE edition_id = ${id}`).catch((e) => {
+    // Sin la columna (empresa anterior a la 0076) no hay solicitudes que la citen
+    if (isMissingEditionsSchema(e)) return [{ n: 0 }];
+    throw e;
+  });
+  if (Number(en?.n ?? 0) > 0 || Number(leads[0]?.n ?? 0) > 0) throw new EditionError("CONFLICT", "Esta convocatoria tiene inscripciones o solicitudes: no se elimina. Cancélala para retirarla de la venta y conservar su historial.");
+  await run(d, sql`DELETE FROM edition_sessions WHERE edition_id = ${id}`).catch((e) => { if (!isMissingEditionsSchema(e)) throw e; });
+  await run(d, sql`DELETE FROM product_editions WHERE id = ${id}`);
+  return { deleted: true };
+}
+
 // ─── Inscripciones ───────────────────────────────────────────────────────────
 
 export interface Enrollment {

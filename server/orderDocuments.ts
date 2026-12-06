@@ -6,6 +6,7 @@
  * El bono se genera al momento (adjunto o descarga): no hay ficheros que reutilizar ni que mezclar.
  */
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { chosenSessionLines } from "../shared/recurringSessions";
 import { getDb } from "./db";
 import { experiences, experienceVariants, reservations } from "../drizzle/schema";
 import { brandName, brandSetting } from "./tenantBrand";
@@ -119,7 +120,8 @@ export async function buildOrderDocumentHtml(rows: Row[], o: OrderDocumentOption
     .map((r) => {
       const date = lineDate(r.bookingDate, o.locale);
       const people = participantsFromLog(r.changesLog);
-      return `<tr><td>${esc(names.get(r.id))}${date ? `<br><small><strong>${esc(ui.emDateLabel)}</strong> ${esc(date)}</small>` : ""}${people.length ? `<br><small><strong>${esc(ui.emParticipantsLabel)}</strong> ${people.map(esc).join(", ")}</small>` : ""}</td><td class="n">${Number(r.people ?? 1)}</td><td class="n">${esc(eur(Number(r.amountTotal) || 0))}</td></tr>`;
+      const sessions = chosenSessionLines(r.changesLog, o.locale);
+      return `<tr><td>${esc(names.get(r.id))}${date ? `<br><small><strong>${esc(ui.emDateLabel)}</strong> ${esc(date)}</small>` : ""}${sessions.length ? `<br><small><strong>${esc(ui.emSessionsLabel)}</strong><br>${sessions.map(esc).join("<br>")}</small>` : ""}${people.length ? `<br><small><strong>${esc(ui.emParticipantsLabel)}</strong> ${people.map(esc).join(", ")}</small>` : ""}</td><td class="n">${Number(r.people ?? 1)}</td><td class="n">${esc(eur(Number(r.amountTotal) || 0))}</td></tr>`;
     })
     .join("");
   const purchased = new Date(Number(first.paidAt || first.createdAt)).toLocaleDateString(bcpOf(o.locale), { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" });

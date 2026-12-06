@@ -29,8 +29,8 @@ export const recurringSessionsRouter = router({
   /** PÚBLICO y de solo lectura: ofertas de bono (sin Zoom ni datos personales) para agrupar sus fechas en «Próximas fechas». */
   offersPublic: publicProcedure.query(() => listOffersPublic().catch(() => [])),
   preview: publicProcedure
-    .input(z.object({ productId: id, variantId: z.number().int().min(0).nullable().optional() }))
-    .query(({ input }) => previewSessions(input.productId, input.variantId || null).catch(() => null)),
+    .input(z.object({ productId: id, variantId: z.number().int().min(0).nullable().optional(), start: z.number().int().positive().nullable().optional(), people: z.number().int().min(1).max(100).optional() }))
+    .query(({ input }) => previewSessions(input.productId, input.variantId || null, Date.now(), { start: input.start, people: input.people }).catch(() => null)),
 
   /** ¿Hay ofertas configuradas? (entrada del menú de administración). Sin tablas = no. */
   status: protectedProcedure.query(async () => ({ enabled: await hasOffers().catch(() => false) })),

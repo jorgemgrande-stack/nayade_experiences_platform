@@ -36,6 +36,7 @@ import { ensureOrderLocale, resolveBuyerLocale } from "./checkoutExtrasDb";
 import { buildVoucherPdf, hasVoucher, lineDate, localizedLineNames, orderViewUrl, orderVoucherUrl } from "./orderDocuments";
 import { companyPurchaseLocales, purchaseTextLocale } from "./operationLocale";
 import { chargedInvoiceAmounts } from "./invoiceCalc";
+import { chosenSessionLines } from "../shared/recurringSessions";
 import { issuerSnapshotForNewInvoice } from "./issuerSnapshot";
 
 type Row = typeof reservations.$inferSelect;
@@ -209,7 +210,7 @@ async function orderEmail(rows: Row[], o: { title: string; badge: string; intro:
     intro: o.intro,
     lines: rows.map((r) => {
       const x = o.extras?.get(r.id);
-      return { name: names.get(r.id) ?? r.productName, quantity: r.people ?? 1, total: eur(r.amountTotal), date: lineDate(r.bookingDate, o.locale ?? "es"), edition: x?.edition ?? null, meetingPoint: x?.meetingPoint ?? null, participants: participantsFromLog(r.changesLog) };
+      return { name: names.get(r.id) ?? r.productName, quantity: r.people ?? 1, total: eur(r.amountTotal), date: lineDate(r.bookingDate, o.locale ?? "es"), edition: x?.edition ?? null, meetingPoint: x?.meetingPoint ?? null, participants: participantsFromLog(r.changesLog), sessions: chosenSessionLines(r.changesLog, o.locale ?? "es") };
     }),
     total: o.withTotals ? eur(paidCents > 0 ? paidCents : lineCents) : null,
     discount: o.withTotals ? discount : null,
@@ -418,7 +419,7 @@ export async function getOnlineOrder(merchantOrder: string) {
     manageUrl: orderViewUrl(merchantOrder),
     voucherUrl: hasVoucher(rows) ? orderVoucherUrl(merchantOrder) : null,
     consent: rows.map((r) => consentFromLog(r.changesLog)).find(Boolean) ?? null,
-    lines: rows.map((r) => ({ id: r.id, participants: participantsFromLog(r.changesLog), productName: r.productName, quantity: r.people ?? 1, amountCents: Number(r.amountTotal) || 0, date: /^\d{4}-\d{2}-\d{2}$/.test(r.bookingDate ?? "") ? r.bookingDate : null, stage: stageOfRow(r) })),
+    lines: rows.map((r) => ({ id: r.id, sessions: chosenSessionLines(r.changesLog, "es"), participants: participantsFromLog(r.changesLog), productName: r.productName, quantity: r.people ?? 1, amountCents: Number(r.amountTotal) || 0, date: /^\d{4}-\d{2}-\d{2}$/.test(r.bookingDate ?? "") ? r.bookingDate : null, stage: stageOfRow(r) })),
     lineCents,
     paidCents,
     discountCents: paidCents > 0 && paidCents < lineCents ? lineCents - paidCents : 0,

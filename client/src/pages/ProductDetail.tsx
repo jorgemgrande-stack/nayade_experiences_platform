@@ -26,7 +26,7 @@ import { requestDatesOfProduct } from "@shared/requestDates";
 import { ProductEditionsSection, type PublicEditionItem } from "@/components/site/Editions";
 import { editionLocalDate } from "@shared/editionPurchase";
 import { formatEditionDates } from "@shared/editions";
-import RecurringSessionDates from "@/components/site/RecurringSessionDates";
+import RecurringSessionDates, { RecurringStartBox, useRecurringPreview } from "@/components/site/RecurringSessionDates";
 import { TestSaleNotice, useTestSale } from "@/components/site/TestSale";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
 import { fillUiText, offerBadgeText, siteUiText, untranslatedNotice } from "@shared/siteUiText";
@@ -84,6 +84,8 @@ export default function ProductDetail() {
   const isTestSale = useTestSale();
   const [requestOpen, setRequestOpen] = useState(() => new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("solicitar") === "1");
   const [pickedSupps, setPickedSupps] = useState<string[]>([]);
+  // Bono de sesiones con calendario: primera sesión elegida (las demás son las semanas siguientes)
+  const [recStart, setRecStart] = useState<number | null>(null);
 
   const { data: product, isLoading } = trpc.public.getExperienceBySlug.useQuery({ slug: slug ?? "", ...localeArg }, { enabled: !!slug, retry: false });
   const { data: variants = [] } = trpc.public.getVariantsByExperience.useQuery({ experienceId: product?.id ?? 0, ...localeArg }, { enabled: !!product?.id });
@@ -93,6 +95,7 @@ export default function ProductDetail() {
   const { data: editionsData } = trpc.public.getExperiences.useQuery({ limit: 12, offset: 0, editions: { experienceId: product?.id ?? 0 } }, { enabled: !!product?.id, staleTime: 60_000, retry: false });
   const editions = ((editionsData ?? []) as unknown as PublicEditionItem[]).filter((e) => e.experienceId === product?.id);
   const openEditions = editions.filter((e) => e.state === "open");
+  const recurring = useRecurringPreview(product?.id, variants.some((v) => v.id === variantId) ? variantId : null, true, { start: recStart, people: Math.max(1, quantity) });
   const pickedEdition = openEditions.find((e) => e.id === editionId);
   // Idioma de la ficha (solo en la ruta localizada): `contentLang` es el idioma real del contenido mostrado
   const i18n = product && "i18n" in product ? product.i18n : undefined;
@@ -179,8 +182,12 @@ export default function ProductDetail() {
   // sesiones recurrentes con calendario informativo) nunca exige ni acepta convocatoria, aunque tenga fechas abiertas
   const needsEdition = buyable && requiresEditionChoice(product, { hasEditions: editions.length > 0, datePending });
 
+  const chooseStart = !!recurring.data?.chooseStart;
+  // «Añadir al carrito» solo cuando el servidor ha confirmado las sesiones de ESTE inicio para esta cantidad
+  const startReady = !chooseStart || (!!recStart && !recurring.isPlaceholderData && recurring.data?.slots[0]?.startsAt === recStart);
+
   const add = () => {
-    if (soldOut || soonOnline) return;
+    if (soldOut || soonOnline || !startReady) return;
     if (needsEdition && !pickedEdition) {
       toast.info(t.chooseDateBeforeCart);
       return;
@@ -195,7 +202,8 @@ export default function ProductDetail() {
     // Con convocatoria: la fecha y el precio son los de la edición (el servidor los recalcula)
     const unitEd = pickedEdition && pickedEdition.price != null && !variant ? pickedEdition.price : null;
     const withSupps = <L extends { estimatedTotal: number }>(line: L): L => (chosenSupps.length ? { ...line, supplements: chosenSupps, estimatedTotal: Math.round((line.estimatedTotal + suppTotal) * 100) / 100 } : line);
-    addItem(withSupps(pickedEdition ? { ...r.line, bookingDate: editionLocalDate(pickedEdition.startsAt, pickedEdition.timezone), editionId: pickedEdition.id, editionLabel: pickedEdition.label, ...(unitEd != null ? { pricePerPerson: unitEd, estimatedTotal: Math.round(unitEd * r.line.people * 100) / 100 } : {}) } : r.line));
+    const withStart = <L extends object>(line: L): L => (chooseStart && recStart ? { ...line, recurringStart: recStart } : line);
+    addItem(withStart(withSupps(pickedEdition ? { ...r.line, bookingDate: editionLocalDate(pickedEdition.startsAt, pickedEdition.timezone), editionId: pickedEdition.id, editionLabel: pickedEdition.label, ...(unitEd != null ? { pricePerPerson: unitEd, estimatedTotal: Math.round(unitEd * r.line.people * 100) / 100 } : {}) } : r.line)));
     openCart();
   };
 
@@ -379,7 +387,9 @@ export default function ProductDetail() {
                       </div>
                     );
                   })}
-                  {!needsEdition && !datePending && <RecurringSessionDates productId={product.id} variantId={variant?.id ?? null} locale={site.locale} />}
+                  {!needsEdition && !datePending && (chooseStart && recurring.data
+                    ? <RecurringStartBox data={recurring.data} start={recStart} people={Math.max(1, quantity)} locale={site.locale} loading={recurring.isPlaceholderData} onPick={setRecStart} />
+                    : <RecurringSessionDates productId={product.id} variantId={variant?.id ?? null} locale={site.locale} />)}
                   {(variant || !variants.some((v) => v.isRequired)) && (
                     <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3 font-semibold">
                       <span>{t.total}</span>
@@ -404,7 +414,7 @@ export default function ProductDetail() {
                       </Button>
                     </>
                   ) : (
-                    <Button onClick={add} disabled={needsEdition && openEditions.length === 0} className="w-full h-12 text-base font-semibold">
+                    <Button onClick={add} disabled={(needsEdition && openEditions.length === 0) || !startReady || (recurring.isLoading && !recurring.data)} data-testid="anadir-carrito" className="w-full h-12 text-base font-semibold">
                       <ShoppingCart className="mr-2 w-4 h-4" /> {needsEdition ? t.buySeat : t.addToCart}
                     </Button>
                   )}

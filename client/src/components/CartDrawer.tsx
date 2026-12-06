@@ -114,7 +114,7 @@ function CartItemRow({ item }: { item: CartItem }) {
           {/* Bono de sesiones recurrentes: las fechas que recibirá al pagar (mismo cálculo que la confirmación) */}
           {!date && (
             <div className="mt-1 text-xs text-muted-foreground">
-              <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" />
+              <RecurringSessionDates productId={item.productId} variantId={item.variantId ?? null} locale={locale} mode="line" start={item.recurringStart ?? null} people={item.people} productSlug={item.productSlug} />
             </div>
           )}
           {/* Horario seleccionado (time slot) */}

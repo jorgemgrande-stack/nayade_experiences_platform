@@ -8,7 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { EDITION_DATE_PRECISIONS, EDITION_MODES, EDITION_STATUSES, ENROLLMENT_STATUSES, EDITION_LIMITS } from "../../shared/editions";
 import { notifyEnrollmentChange, getNotifySettings, saveNotifySettings } from "../editionsNotify";
-import { EditionError, addEnrollment, searchPeople, cancelEdition, createEdition, duplicateEdition, isMissingEditionsSchema, listEditions, listEnrollments, listUpcomingEditions, recountReserved, setEnrollmentStatus, updateEdition } from "../editionsDb";
+import { EditionError, addEnrollment, searchPeople, cancelEdition, createEdition, deleteEmptyEdition, duplicateEdition, isMissingEditionsSchema, listEditions, listEnrollments, listUpcomingEditions, recountReserved, setEnrollmentStatus, updateEdition } from "../editionsDb";
 import { SESSION_LIMITS, SESSION_STATUSES } from "../../shared/editionSessions";
 import { createSession, createWeeklySeries, deleteSession, listSessions, reorderSessions, setSessionStatus, updateSession } from "../editionSessionsDb";
 import { CONFIRM_REASON_LIMITS, ENROLLMENT_SERVICE_LIMITS, ENROLLMENT_SERVICE_STATUSES, INCLUDED_SERVICE_KINDS, INCLUDED_SERVICE_LIMITS, INCLUDED_SERVICE_STATUSES } from "../../shared/enrollmentCommerce";
@@ -114,6 +114,9 @@ export const editionsRouter = router({
     .mutation(({ input }) => guard(() => duplicateEdition(input.id, { label: input.label, startsLocal: input.startsLocal, endsLocal: input.endsLocal }))),
 
   cancel: adminProcedure.input(z.object({ id })).mutation(({ input }) => guard(() => cancelEdition(input.id))),
+
+  /** Borrado definitivo, solo de convocatorias sin inscripciones ni solicitudes. */
+  delete: adminProcedure.input(z.object({ id })).mutation(({ input }) => guard(() => deleteEmptyEdition(input.id))),
 
   enrollments: adminProcedure.input(z.object({ editionId: id })).query(({ input }) => guard(() => listEnrollments(input.editionId))),
 
