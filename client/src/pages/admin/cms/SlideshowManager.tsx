@@ -12,6 +12,9 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { useContentLocale } from "@/hooks/useContentLocale";
+import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
+import { SlideTranslations } from "@/components/admin/content/SlideTranslations";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { Button } from "@/components/ui/button";
 
@@ -57,6 +60,7 @@ export default function SlideshowManager() {
   const [localOrder, setLocalOrder] = useState<number[]>([]);
 
   const utils = trpc.useUtils();
+  const content = useContentLocale();
   const { data: slides, isLoading, isError, error, refetch } = trpc.cms.getSlideshowItems.useQuery();
 
   const createMutation = trpc.cms.createSlideshowItem.useMutation({
@@ -179,11 +183,14 @@ export default function SlideshowManager() {
         <PanelPageHeader
           icon={<SlidersHorizontal />}
           title={tx("Carrusel de portada")}
-          actions={<Button onClick={openCreate}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Nueva diapositiva")}</Button>}
+          actions={content.translation ? undefined : <Button onClick={openCreate}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{tx("Nueva diapositiva")}</Button>}
         />
+        <ContentLanguageSelect languages={content.languages} value={content.locale} onChange={content.setLocale} className="mb-4 flex-wrap" />
 
         {/* Lista */}
-        {isError ? (
+        {content.translation ? (
+          <SlideTranslations key={content.translation} locale={content.translation} />
+        ) : isError ? (
           <PanelError error={error} onRetry={() => void refetch()} />
         ) : isLoading ? (
           <div className="flex justify-center items-center h-48">

@@ -8,14 +8,21 @@ import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { useTenantTheme } from "@/components/TenantTheme";
 import { useDocumentMeta } from "@/hooks/useDocumentMeta";
-import { formatPostDate } from "./Blog";
+import { blogBase, formatPostDate } from "./Blog";
+import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { siteUiText } from "@shared/siteUiText";
 import { ArrowLeft } from "lucide-react";
 
 export default function BlogPost() {
-  const { slug = "" } = useParams<{ slug: string }>();
+  const { slug = "", locale: routeLocale } = useParams<{ slug: string; locale?: string }>();
+  const site = useSiteLocale();
+  const uiLocale = routeLocale ?? site.locale;
+  const t = siteUiText(uiLocale);
+  const base = blogBase(routeLocale);
+  const localeArg = routeLocale ? { locale: routeLocale } : {};
   const valid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
   const { theme } = useTenantTheme();
-  const q = trpc.blog.publicGet.useQuery({ slug }, { enabled: valid, retry: false });
+  const q = trpc.blog.publicGet.useQuery({ slug, ...localeArg }, { enabled: valid, retry: false });
   const post = q.data;
   const brand = theme?.brandName ?? "";
 
@@ -33,14 +40,14 @@ export default function BlogPost() {
   if (q.isLoading) {
     return (
       <PublicLayout>
-        <div role="status" className="min-h-[60vh] flex items-center justify-center text-muted-foreground">Cargando entrada…</div>
+        <div role="status" className="min-h-[60vh] flex items-center justify-center text-muted-foreground">{t.blogEntryLoading}</div>
       </PublicLayout>
     );
   }
   if (q.error && q.error.data?.code !== "FORBIDDEN") {
     return (
       <PublicLayout>
-        <div role="alert" className="container py-16 text-center text-muted-foreground">No se pudo cargar la entrada. Inténtalo de nuevo más tarde.</div>
+        <div role="alert" className="container py-16 text-center text-muted-foreground">{t.blogEntryError}</div>
       </PublicLayout>
     );
   }
@@ -48,21 +55,21 @@ export default function BlogPost() {
 
   return (
     <PublicLayout>
-      <article className="container py-12 md:py-16 max-w-3xl">
+      <article className="container py-12 md:py-16 max-w-3xl" lang={(post as { contentLocale?: string }).contentLocale ?? uiLocale}>
         <p className="mb-6">
-          <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
-            <ArrowLeft size={16} aria-hidden="true" />Volver al blog
+          <Link href={base} className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+            <ArrowLeft size={16} aria-hidden="true" />{t.blogBack}
           </Link>
         </p>
         <header className="mb-8">
           {post.category && (
             <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-              <Link href={`/blog?categoria=${encodeURIComponent(post.category)}`} className="hover:underline underline-offset-4">{post.category}</Link>
+              <Link href={`${base}?categoria=${encodeURIComponent(post.category)}`} className="hover:underline underline-offset-4">{post.category}</Link>
             </p>
           )}
           <h1 className="mt-2 text-3xl md:text-4xl font-heading font-bold text-foreground">{post.title}</h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            <time dateTime={post.publishedAt ? new Date(post.publishedAt).toISOString() : undefined}>{formatPostDate(post.publishedAt)}</time>
+            <time dateTime={post.publishedAt ? new Date(post.publishedAt).toISOString() : undefined}>{formatPostDate(post.publishedAt, uiLocale)}</time>
             {post.authorName && <span> · {post.authorName}</span>}
           </p>
           {post.excerpt && <p className="mt-4 text-lg text-muted-foreground">{post.excerpt}</p>}
