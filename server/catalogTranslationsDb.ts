@@ -37,7 +37,7 @@ export interface CatalogOverview {
   /** Estado del idioma en la web (validado = ya visible). */
   localeStatus: TranslationStatus | null;
   rows: CatalogOverviewRow[];
-  counts: { total: number; untranslated: number; draft: number; validated: number; pending: number };
+  counts: { total: number; untranslated: number; draft: number; validated: number; changes: number; pending: number };
 }
 
 const NAME_FIELD: Record<CatalogKind, string> = { product: "title", category: "name", location: "name", pack: "title" };
@@ -90,7 +90,7 @@ export async function getCatalogTranslationOverview(repo: I18nRepo, kind: Catalo
     locale: extra?.locale ?? null,
     localeStatus: extra?.status ?? null,
     rows: [],
-    counts: { total: 0, untranslated: 0, draft: 0, validated: 0, pending: 0 },
+    counts: { total: 0, untranslated: 0, draft: 0, validated: 0, changes: 0, pending: 0 },
   };
   if (!extra) return base;
 
@@ -123,7 +123,7 @@ export async function getCatalogTranslationOverview(repo: I18nRepo, kind: Catalo
 
 // ─── Editor «Idiomas» de lugares de servicio y packs ──────────────────────────
 
-type StoredRow = { fields: Record<string, string>; slug: string | null; status: TranslationStatus; validatedAt: Date | null; validatedBy: string | null } | null;
+type StoredRow = { fields: Record<string, string>; slug: string | null; status: TranslationStatus; validatedAt: Date | null; validatedBy: string | null; publishedFields?: Record<string, string> | null; publishedSlug?: string | null } | null;
 
 export interface SimpleTranslationEditor {
   multilingual: boolean;
@@ -158,7 +158,7 @@ export async function getSimpleTranslationEditor(repo: I18nRepo, kind: "location
   if (principal) {
     for (const l of locales) {
       const row = await repo.contentTranslation(kind, String(principal.id), l.locale);
-      translations[l.locale] = row ? { fields: row.fields, slug: row.slug, status: row.status, validatedAt: row.validatedAt, validatedBy: row.validatedBy } : null;
+      translations[l.locale] = row ? { fields: row.fields, slug: row.slug, status: row.status, validatedAt: row.validatedAt, validatedBy: row.validatedBy, publishedFields: row.publishedFields ?? null, publishedSlug: row.publishedSlug ?? null } : null;
     }
   }
   return { multilingual: locales.length > 0, defaultLocale: cfg.defaultLocale, locales, principal, translations };
