@@ -16,7 +16,7 @@ import { siteUiText } from "../shared/siteUiText";
 import {
   DEFAULT_LOCALE, MAX_LOCALES, isSafeRedirectTarget, publicLocales, buildConfig, contentHash, decideServing, isConfiguredLocale, isMultilingual, isReservedSlug,
   internalLinkSegments, internalProductSlugs, localeSeo, localizeBlockLinks, localizeProductLink, localizedPath, normalizeLocale, normalizeLocalizedSlug, parseLocalizedPath,
-  productRest, productSlugOfPath, requestHtmlLang, untranslatedFields,
+  blogRest, blogSlugOfPath, isBlogListPath, productRest, productSlugOfPath, requestHtmlLang, untranslatedFields,
   type Alternate, type I18nConfig, type LocaleEntry, type LocaleSeo, type PageVersion, type ServeDecision, type TranslationStatus, type UntranslatedField,
 } from "../shared/i18n";
 
@@ -83,6 +83,14 @@ export interface PrincipalProduct {
   updatedAt?: Date | null;
 }
 
+/** Entrada del blog (`blog_posts`) en el idioma principal. `isPublished`: publicada con fecha ya alcanzada (lo que sirve la web). */
+export interface PrincipalPost {
+  id: number;
+  slug: string;
+  isPublished: boolean;
+  updatedAt?: Date | null;
+}
+
 export interface I18nSettings {
   defaultPrefix?: string | null;
   fallback?: string | null;
@@ -124,6 +132,9 @@ export interface I18nRepo {
   productById?(id: number): Promise<PrincipalProduct | null>;
   /** Elemento activo del menú que lleva al catálogo (`/tienda`), para el título de la pestaña del catálogo. */
   shopMenuItem?(): Promise<{ id: number; label: string } | null>;
+  /** Entradas del blog localizadas (`/<idioma>/blog/<slug>`). Opcionales: sin ellas el blog se sirve como siempre. */
+  blogBySlug?(slug: string): Promise<PrincipalPost | null>;
+  blogById?(id: number): Promise<PrincipalPost | null>;
 }
 
 // ─── Configuración e idiomas ──────────────────────────────────────────────────
@@ -437,7 +448,7 @@ export async function untranslatedForPage(repo: I18nRepo, pageId: number, rawLoc
  * Claves: `menu_item` = id del elemento, `setting` = clave del ajuste, `product` = `experiences.id`,
  * `variant` = `experience_variants.id`, `edition` = `product_editions.id` (convocatoria).
  */
-export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide"] as const;
+export const CONTENT_ENTITY_TYPES = ["menu_item", "setting", "form", "product", "variant", "edition", "category", "slide", "blog"] as const;
 export type ContentEntityType = (typeof CONTENT_ENTITY_TYPES)[number];
 
 /**
@@ -458,6 +469,8 @@ export const CONTENT_FIELDS: Record<ContentEntityType, Record<string, number>> =
   category: { name: 128 },
   /** Diapositiva del carrusel (`slideshow_items.id`): textos, imagen, botones y su puesto en este idioma */
   slide: { imageUrl: 1000, badge: 128, title: 256, subtitle: 2000, description: 4000, ctaText: 128, ctaUrl: 512, reserveUrl: 512, sortOrder: 6 },
+  /** Entrada del blog (`blog_posts.id`): texto y SEO en este idioma, con dirección propia. El contenido es HTML y se sanea al servirlo. */
+  blog: { title: 200, excerpt: 500, content: 200000, featuredImageAlt: 200, category: 80, metaTitle: 200, metaDescription: 320 },
 };
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{1,190}$/;
@@ -474,7 +487,7 @@ export async function saveContentTranslationDraft(
   if (!allowed) throw new I18nError("Tipo de contenido no válido.");
   if (!KEY_RE.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   // Producto, opción y convocatoria se identifican por su id (nunca por el slug, que puede cambiar)
-  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category" || input.entityType === "slide") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
+  if ((input.entityType === "product" || input.entityType === "variant" || input.entityType === "edition" || input.entityType === "category" || input.entityType === "slide" || input.entityType === "blog") && !/^[1-9]\d{0,9}$/.test(input.entityKey)) throw new I18nError("Identificador no válido.");
   if (input.entityType === "setting" && !(input.entityKey in TRANSLATABLE_SETTINGS)) throw new I18nError("Ese ajuste no se puede traducir.");
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.fields ?? {})) {
@@ -493,13 +506,14 @@ export async function saveContentTranslationDraft(
   }
   let slug: string | null = null;
   if (input.slug) {
-    if (input.entityType !== "product") throw new I18nError("Solo los productos tienen dirección propia por idioma.");
+    if (input.entityType !== "product" && input.entityType !== "blog") throw new I18nError("Solo los productos y las entradas del blog tienen dirección propia por idioma.");
+    const what = input.entityType === "blog" ? "Otra entrada" : "Otro producto";
     slug = normalizeLocalizedSlug(input.slug);
     if (!slug) throw new I18nError("La dirección solo admite minúsculas sin acentos, números y guiones.");
-    if (await repo.contentSlugTaken(input.entityType, locale, slug, input.entityKey)) throw new I18nError("Otro producto ya usa esa dirección en este idioma.");
-    // Tampoco la dirección principal de OTRO producto: la ficha traducida taparía la suya en este idioma
-    const owner = repo.productBySlug ? await repo.productBySlug(slug) : null;
-    if (owner && String(owner.id) !== String(input.entityKey)) throw new I18nError("Otro producto ya usa esa dirección.");
+    if (await repo.contentSlugTaken(input.entityType, locale, slug, input.entityKey)) throw new I18nError(`${what} ya usa esa dirección en este idioma.`);
+    // Tampoco la dirección principal de OTRO elemento: la ficha traducida taparía la suya en este idioma
+    const owner = input.entityType === "blog" ? (repo.blogBySlug ? await repo.blogBySlug(slug) : null) : repo.productBySlug ? await repo.productBySlug(slug) : null;
+    if (owner && String(owner.id) !== String(input.entityKey)) throw new I18nError(`${what} ya usa esa dirección.`);
   }
   // Editar una traducción validada la devuelve a borrador: aquí no hay copia publicada aparte, así que no se sirve a medias
   await repo.saveContentTranslation({
@@ -684,6 +698,19 @@ export type ResolvedRequest =
       /** Título de la pestaña en ese idioma (el del menú que lleva al catálogo, o «Shop»/«Tienda»…). */
       title: string;
     }
+  /** Listado del blog en un idioma (`/blog`, `/<idioma>/blog`): solo existe en los idiomas con entradas traducidas. */
+  | { kind: "blog"; locale: string; prefixed: boolean; seo: LocaleSeo; switcher: Alternate[] }
+  /** Entrada del blog en un idioma. `meta`: sus textos traducidos (null en el principal). */
+  | {
+      kind: "blogPost";
+      prefixed: boolean;
+      locale: string;
+      postId: number;
+      principalSlug: string;
+      meta: { title: string; excerpt: string | null; metaTitle: string | null; metaDescription: string | null; featuredImageAlt: string | null } | null;
+      seo: LocaleSeo;
+      switcher: Alternate[];
+    }
   | {
       kind: "page";
       /** La URL llevaba prefijo de idioma. Sin prefijo es el principal: la ruta la valida el servidor de siempre. */
@@ -822,6 +849,126 @@ async function catalogRequest(repo: I18nRepo, cfg: I18nConfig, origin: string, l
   return { kind: "catalog", locale, prefixed, seo, switcher, title: title || siteUiText(locale).shop };
 }
 
+// ─── Blog ─────────────────────────────────────────────────────────────────────
+
+/** Traducción validada con título propio: lo mínimo para que la entrada exista en ese idioma. */
+const hasBlogText = (t: ContentTranslationRow | null | undefined): t is ContentTranslationRow => hasFields(t) && !!t.fields.title?.trim();
+
+export interface BlogLocaleResolution {
+  post: PrincipalPost;
+  locale: string;
+  /** Traducción validada que se superpone (null en el principal). */
+  translation: ContentTranslationRow | null;
+  /** Dirección de la entrada en este idioma. */
+  slug: string;
+  /** La misma entrada en cada idioma en que existe (selector de idioma y `hreflang`). */
+  alternates: Array<{ locale: string; path: string }>;
+  versions: PageVersion[];
+}
+
+export type BlogResolution = { kind: "notFound" } | { kind: "redirect"; to: string } | ({ kind: "post" } & BlogLocaleResolution);
+
+/** Idiomas en que existe una entrada: el principal y los públicos con traducción validada (con título). */
+export async function blogVersions(repo: I18nRepo, cfg: I18nConfig, post: PrincipalPost) {
+  const byLocale = new Map<string, ContentTranslationRow>();
+  const alternates: BlogLocaleResolution["alternates"] = [];
+  const versions: PageVersion[] = [];
+  for (const l of publicLocales(cfg)) {
+    let slug = post.slug;
+    if (l !== cfg.defaultLocale) {
+      const t = await repo.contentTranslation("blog", String(post.id), l);
+      if (!hasBlogText(t)) continue;
+      byLocale.set(l, t);
+      slug = t.slug || post.slug;
+    }
+    alternates.push({ locale: l, path: localizedPath(blogRest(slug), l, cfg) });
+    versions.push({ locale: l, rest: blogRest(slug) });
+  }
+  return { byLocale, alternates, versions };
+}
+
+/**
+ * Qué entrada hay en `/<idioma>/blog/<slug>` (o `/blog/<slug>` con `rawLocale` vacío o el principal). Una sola identidad
+ * de entrada: el slug puede ser el traducido o el del principal; con slug traducido, el del principal en esa URL
+ * redirige al traducido. A diferencia de las fichas de producto, una entrada sin traducción validada NO existe en ese
+ * idioma (404): un artículo no se sirve a medias en otra lengua.
+ */
+export async function resolveBlogLocale(repo: I18nRepo, rawLocale: string | null | undefined, slug: string): Promise<BlogResolution> {
+  if (!repo.blogBySlug || !repo.blogById) return { kind: "notFound" };
+  const cfg = await getI18nConfig(repo);
+  const locale = rawLocale ? normalizeLocale(rawLocale) : cfg.defaultLocale;
+  if (!locale) return { kind: "notFound" };
+  const isDefault = locale === cfg.defaultLocale;
+  if (!isDefault) {
+    const entry = cfg.locales.find((l) => l.locale === locale);
+    if (!isMultilingual(cfg) || !entry || entry.status !== "validated") return { kind: "notFound" };
+  }
+  let post: PrincipalPost | null = null;
+  if (!isDefault) {
+    const byTranslatedSlug = (await repo.listContentTranslations("blog", locale, true)).find((t) => t.slug === slug && hasBlogText(t));
+    if (byTranslatedSlug && /^\d+$/.test(byTranslatedSlug.entityKey)) post = await repo.blogById(Number(byTranslatedSlug.entityKey));
+  }
+  if (!post) post = await repo.blogBySlug(slug);
+  if (!post?.isPublished) return { kind: "notFound" };
+  const { byLocale, alternates, versions } = await blogVersions(repo, cfg, post);
+  const translation = isDefault ? null : byLocale.get(locale) ?? null;
+  if (!isDefault && !translation) return { kind: "notFound" };
+  const slugHere = translation?.slug || post.slug;
+  if (slugHere !== slug) {
+    const to = localizedPath(blogRest(slugHere), locale, cfg);
+    return isSafeRedirectTarget(to) ? { kind: "redirect", to } : { kind: "notFound" };
+  }
+  return { kind: "post", post, locale, translation, slug: slugHere, alternates, versions };
+}
+
+/** Respuesta de `resolveRequest` para una entrada: SEO del idioma (alternativas solo entre las versiones que existen). */
+function blogPostRequest(cfg: I18nConfig, origin: string, r: Extract<BlogResolution, { kind: "post" }>, prefixed: boolean): ResolvedRequest {
+  const decision: ServeDecision = r.locale === cfg.defaultLocale ? { kind: "principal" } : { kind: "translated", locale: r.locale };
+  const seo = { ...localeSeo({ cfg, origin, decision, locale: r.locale, rest: blogRest(r.slug), principalRest: blogRest(r.post.slug), versions: r.versions }), htmlLang: r.locale };
+  const f = r.translation?.fields;
+  const meta = f?.title ? { title: f.title, excerpt: f.excerpt ?? null, metaTitle: f.metaTitle ?? null, metaDescription: f.metaDescription ?? null, featuredImageAlt: f.featuredImageAlt ?? null } : null;
+  const switcher = r.alternates.length > 1 ? r.alternates.map((a) => ({ hreflang: a.locale, href: a.path })) : [];
+  return { kind: "blogPost", prefixed, locale: r.locale, postId: r.post.id, principalSlug: r.post.slug, meta, seo, switcher };
+}
+
+/** Idiomas con listado de blog: el principal y los públicos con al menos una entrada traducida y validada. */
+async function blogListLocales(repo: I18nRepo, cfg: I18nConfig): Promise<string[]> {
+  const out: string[] = [];
+  for (const l of publicLocales(cfg)) {
+    if (l === cfg.defaultLocale) out.push(l);
+    else if ((await repo.listContentTranslations("blog", l, true)).some(hasBlogText)) out.push(l);
+  }
+  return out;
+}
+
+/** Listado del blog (`/blog` o `/<idioma>/blog`): selector, canónica y `hreflang` entre los idiomas que tienen entradas. */
+async function blogListRequest(repo: I18nRepo, cfg: I18nConfig, origin: string, locale: string, prefixed: boolean): Promise<ResolvedRequest> {
+  const locales = await blogListLocales(repo, cfg);
+  if (!locales.includes(locale)) return { kind: "notFound" };
+  const decision: ServeDecision = locale === cfg.defaultLocale ? { kind: "principal" } : { kind: "translated", locale };
+  const seo = { ...localeSeo({ cfg, origin, decision, locale, rest: "/blog", principalRest: "/blog", versions: locales.map((l) => ({ locale: l, rest: "/blog" })) }), htmlLang: locale };
+  const switcher = locales.length > 1 ? locales.map((l) => ({ hreflang: l, href: localizedPath("/blog", l, cfg) })) : [];
+  return { kind: "blog", locale, prefixed, seo, switcher };
+}
+
+/** Qué idioma pide una consulta pública del blog: el principal, uno adicional público, o ninguno (no público o desconocido). */
+export async function blogRequestLocale(repo: I18nRepo, raw: string | null | undefined): Promise<{ kind: "principal" } | { kind: "locale"; locale: string } | { kind: "none" }> {
+  if (!raw) return { kind: "principal" };
+  const cfg = await getI18nConfig(repo);
+  const locale = normalizeLocale(raw);
+  if (!locale) return { kind: "none" };
+  if (locale === cfg.defaultLocale) return { kind: "principal" };
+  if (!isMultilingual(cfg) || !publicLocales(cfg).includes(locale)) return { kind: "none" };
+  return { kind: "locale", locale };
+}
+
+/** Traducciones validadas (con título) de las entradas en un idioma, por id de entrada. */
+export async function blogTranslationsByPost(repo: I18nRepo, locale: string): Promise<Map<number, ContentTranslationRow>> {
+  const out = new Map<number, ContentTranslationRow>();
+  for (const t of await repo.listContentTranslations("blog", locale, true)) if (hasBlogText(t) && /^\d+$/.test(t.entityKey)) out.set(Number(t.entityKey), t);
+  return out;
+}
+
 /** Versiones públicas de una página (principal + traducciones validadas), para `hreflang`. */
 async function versionsOf(repo: I18nRepo, cfg: I18nConfig, page: PrincipalPage, home: string): Promise<PageVersion[]> {
   const isHome = page.slug === home;
@@ -875,6 +1022,27 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
     }
     return productRequest(cfg, origin, r, prefixed);
   };
+  // Blog en un idioma: listado (`/blog`) o entrada (`/blog/<slug>`). null: la ruta no es del blog o no hay blog localizable
+  const asBlog = async (locale: string, prefixed: boolean): Promise<ResolvedRequest | null> => {
+    if (!repo.blogBySlug || !repo.blogById) return null;
+    if (isBlogListPath(parsed.rest)) return blogListRequest(repo, cfg, origin, locale, prefixed);
+    const slug = blogSlugOfPath(parsed.rest);
+    if (!slug) return null;
+    const r = await resolveBlogLocale(repo, locale, slug);
+    if (r.kind === "redirect") return safeRedirect(r.to);
+    if (r.kind === "notFound") {
+      if (prefixed) return { kind: "notFound" };
+      // Sin prefijo: una dirección que solo existe como traducción validada lleva a la entrada en ese idioma
+      for (const l of publicLocales(cfg)) {
+        if (l === cfg.defaultLocale) continue;
+        const t = (await repo.listContentTranslations("blog", l, true)).find((x) => x.slug === slug && hasBlogText(x));
+        const p = t && /^\d+$/.test(t.entityKey) ? await repo.blogById(Number(t.entityKey)) : null;
+        if (p?.isPublished) return safeRedirect(localizedPath(blogRest(slug), l, cfg));
+      }
+      return { kind: "passthrough" };
+    }
+    return blogPostRequest(cfg, origin, r, prefixed);
+  };
 
   // Sin prefijo: el principal. Solo es «página» si lo es; si no (tienda, blog…) se sirve como siempre
   if (!parsed.prefixed) {
@@ -882,7 +1050,10 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
     if (product) return product;
     const page = await asPage(parsed.rest);
     if ((!page || !page.isPublished) && parsed.rest === "/tienda" && repo.productBySlug) return catalogRequest(repo, cfg, origin, cfg.defaultLocale, false);
-    if (!page || !page.isPublished) return { kind: "passthrough" };
+    if (!page || !page.isPublished) {
+      const blog = await asBlog(cfg.defaultLocale, false);
+      return blog ?? { kind: "passthrough" };
+    }
     const decision: ServeDecision = { kind: "principal" };
     const seo = localeSeo({ cfg, origin, decision, locale: cfg.defaultLocale, rest: parsed.rest, principalRest: parsed.rest, versions: await versionsOf(repo, cfg, page, home) });
     return { kind: "page", prefixed: false, decision, locale: cfg.defaultLocale, principalSlug: page.slug, page: null, seo };
@@ -899,7 +1070,10 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
     if (product) return product;
     const page = await asPage(parsed.rest);
     if (!page?.isPublished && parsed.rest === "/tienda" && repo.productBySlug) return catalogRequest(repo, cfg, origin, locale, true);
-    if (!page?.isPublished) return { kind: "notFound" };
+    if (!page?.isPublished) {
+      const blog = await asBlog(locale, true);
+      return blog ?? { kind: "notFound" };
+    }
     const decision: ServeDecision = { kind: "principal" };
     return { kind: "page", prefixed: true, decision, locale, principalSlug: page.slug, page: null, seo: localeSeo({ cfg, origin, decision, locale, rest: parsed.rest, principalRest: parsed.rest, versions: await versionsOf(repo, cfg, page, home) }) };
   }
@@ -909,6 +1083,11 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
   if (product) return product;
   // Catálogo del idioma adicional (solo si la tienda está localizada: el repositorio conoce los productos)
   if (parsed.rest === "/tienda" && repo.productBySlug) return catalogRequest(repo, cfg, origin, locale, true);
+  // Blog del idioma adicional (una página traducida con la dirección «blog» tiene prioridad sobre el listado)
+  if (isBlogListPath(parsed.rest) ? !(await repo.publishedTranslationBySlug(locale, "blog")) : !!blogSlugOfPath(parsed.rest)) {
+    const blog = await asBlog(locale, true);
+    if (blog) return blog;
+  }
 
   // Idioma adicional: por slug publicado (la portada, en «/»)
   let row: PageTranslationRow | null = null;
@@ -988,7 +1167,7 @@ export interface SitemapPageEntry {
  * `products`: productos que el sitemap ya publica en `/tienda/<slug>` (publicados y a la vista); entra cada uno con
  * alguna traducción validada. Las versiones sin traducir no entran (se sirven con `noindex`).
  */
-export async function sitemapAlternates(repo: I18nRepo, products: PrincipalProduct[] = [], opts: { catalog?: boolean } = {}): Promise<{ cfg: I18nConfig; entries: SitemapPageEntry[] }> {
+export async function sitemapAlternates(repo: I18nRepo, products: PrincipalProduct[] = [], opts: { catalog?: boolean; posts?: PrincipalPost[] } = {}): Promise<{ cfg: I18nConfig; entries: SitemapPageEntry[] }> {
   const cfg = await getI18nConfig(repo);
   if (!isMultilingual(cfg)) return { cfg, entries: [] };
   const [rows, home] = await Promise.all([repo.listPageTranslations({ onlyValidated: true }), repo.principalHomeSlug()]);
@@ -1001,6 +1180,17 @@ export async function sitemapAlternates(repo: I18nRepo, products: PrincipalProdu
     const page = await repo.principalPageById(pageId);
     if (!page?.isPublished) continue;
     entries.push({ rest: page.slug === home ? "/" : `/${page.slug}`, versions: await versionsOf(repo, cfg, page, home), lastmod: list[0]?.updatedAt?.toISOString().slice(0, 10) });
+  }
+  // Blog: el listado en los idiomas que tienen entradas, y cada entrada en los idiomas en que existe
+  if (opts.posts?.length) {
+    const locales = await blogListLocales(repo, cfg);
+    if (locales.length > 1) entries.push({ rest: "/blog", versions: locales.map((l) => ({ locale: l, rest: "/blog" })) });
+    for (const p of opts.posts) {
+      if (!p.isPublished) continue;
+      const { versions } = await blogVersions(repo, cfg, p);
+      if (versions.length < 2) continue;
+      entries.push({ rest: blogRest(p.slug), versions, lastmod: p.updatedAt instanceof Date && !Number.isNaN(p.updatedAt.getTime()) ? p.updatedAt.toISOString().slice(0, 10) : undefined });
+    }
   }
   for (const p of products) {
     if (!p.isPublished) continue;

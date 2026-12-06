@@ -35,10 +35,26 @@ export interface BlogSeoOverride {
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
+/** Descripción del listado en el idioma de la URL (las demás cadenas del listado son el nombre de la empresa y «Blog»). */
+export function blogListDescription(locale: string | null | undefined, brand: string): string {
+  const l = (locale ?? "es").toLowerCase().split("-")[0];
+  if (l === "de") return brand ? `Neuigkeiten und Artikel von ${brand}.` : "Neuigkeiten und Artikel.";
+  if (l === "en") return brand ? `News and articles from ${brand}.` : "News and articles.";
+  return brand ? `Noticias y artículos de ${brand}.` : "Noticias y artículos.";
+}
+
+export interface BlogSeoOpts {
+  /** Idioma de la URL (por defecto, el principal). */
+  locale?: string | null;
+  /** Textos traducidos de la entrada: sustituyen a los del principal sin mezclar idiomas. */
+  meta?: { title: string; excerpt: string | null; metaTitle: string | null; metaDescription: string | null } | null;
+}
+
 export async function blogMetaOverride(
   pathname: string,
   brandName: string,
   deps: { licensed: () => Promise<boolean>; getPost: (slug: string) => Promise<BlogSeoPost | null> },
+  opts: BlogSeoOpts = {},
 ): Promise<BlogSeoOverride | null> {
   const route = blogRouteOf(pathname);
   if (!route) return null;
@@ -47,11 +63,12 @@ export async function blogMetaOverride(
   const withBrand = (t: string) => (brand ? `${t} | ${brand}` : t);
   if (route.kind === "list") {
     const title = withBrand("Blog");
-    const description = brand ? `Noticias y artículos de ${brand}.` : "Noticias y artículos.";
+    const description = blogListDescription(opts.locale, brand);
     return { title: escapeHtml(title), description: escapeHtml(description), h1: "Blog", body: escapeHtml(description) };
   }
-  const post = await deps.getPost(route.slug);
-  if (!post) return null;
+  const base = await deps.getPost(route.slug);
+  if (!base) return null;
+  const post: BlogSeoPost = opts.meta ? { ...base, title: opts.meta.title, excerpt: opts.meta.excerpt, metaTitle: opts.meta.metaTitle, metaDescription: opts.meta.metaDescription } : base;
   const title = clip(withBrand((post.metaTitle || post.title).trim()), 160);
   const description = clip((post.metaDescription || post.excerpt || post.title).trim(), 300);
   const image = safeUrl(post.featuredImageUrl ?? undefined);
@@ -65,11 +82,11 @@ export async function blogMetaOverride(
 }
 
 /** Con las dependencias reales: licencia `cms-blog` de la empresa en curso y entrada publicada. */
-export async function blogMetaForRequest(pathname: string, brandName: string): Promise<BlogSeoOverride | null> {
+export async function blogMetaForRequest(pathname: string, brandName: string, opts: BlogSeoOpts = {}): Promise<BlogSeoOverride | null> {
   const { getCapabilityAccess } = await import("./_core/capabilities/access");
   const { getPublishedPost } = await import("./blogDb");
   return blogMetaOverride(pathname, brandName, {
     licensed: async () => (await getCapabilityAccess().check("cms-blog", { write: false })).allowed,
     getPost: (slug) => getPublishedPost(slug, Date.now()),
-  });
+  }, opts);
 }

@@ -21,12 +21,14 @@ import {
   createPost,
   deletePost,
   getPublishedPost,
+  getPublishedPostById,
   listPublicCategories,
   listPublishedPosts,
   updatePost,
   type BlogPostInput,
 } from "../blogDb";
-import { BLOG_LIMITS, BLOG_SLUG_RE, resolvePublishedAt, visibleStatus } from "../../shared/blog";
+import { BLOG_LIMITS, BLOG_PAGE_SIZE, BLOG_SLUG_RE, pageCount, resolvePublishedAt, visibleStatus } from "../../shared/blog";
+import type { ContentTranslationRow } from "../i18nService";
 
 const contentProcedure = permissionProcedure("settings.manage", ["admin"]);
 
@@ -87,6 +89,26 @@ function mapError(e: unknown): never {
 }
 
 const slugInput = z.object({ slug: z.string().trim().regex(BLOG_SLUG_RE).max(BLOG_LIMITS.slug) });
+/** Idioma de la consulta pública (solo se envía en las rutas con prefijo de idioma adicional). */
+const localeInput = z.string().trim().max(35).optional();
+
+/** Listado en un idioma adicional: solo las entradas con traducción validada, con sus textos y dirección en ese idioma. */
+async function localizedList(locale: string, o: { page: number; category: string | null; now: number }) {
+  const [{ sqlI18nRepo }, { blogTranslationsByPost }] = await Promise.all([import("../i18nSqlRepo"), import("../i18nService")]);
+  const tr = await blogTranslationsByPost(sqlI18nRepo(), locale);
+  const all = await listPublishedPosts({ page: 1, pageSize: 5000, category: null, now: o.now });
+  const items = all.items
+    .filter((p) => tr.has(p.id))
+    .map((p) => {
+      const t = tr.get(p.id)!;
+      return { ...p, slug: t.slug || p.slug, title: t.fields.title!, excerpt: t.fields.excerpt ?? null, featuredImageAlt: t.fields.featuredImageAlt ?? null, category: t.fields.category ?? null };
+    });
+  const categories = Array.from(new Set(items.map((i) => i.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b, locale));
+  const shown = o.category ? items.filter((i) => i.category === o.category) : items;
+  const pages = pageCount(shown.length, BLOG_PAGE_SIZE);
+  const page = Math.min(Math.max(1, o.page), pages);
+  return { items: shown.slice((page - 1) * BLOG_PAGE_SIZE, page * BLOG_PAGE_SIZE), total: shown.length, page, pages, pageSize: BLOG_PAGE_SIZE, categories };
+}
 
 export const blogRouter = router({
   // ── Públicos (solo lectura de lo publicado) ────────────────────────────────
@@ -96,11 +118,18 @@ export const blogRouter = router({
         .object({
           page: z.number().int().min(1).max(10_000).default(1),
           category: z.string().trim().max(BLOG_LIMITS.category).nullish(),
+          locale: localeInput,
         })
         .default({ page: 1 }),
     )
     .query(async ({ input }) => {
       const now = Date.now();
+      if (input.locale) {
+        const [{ sqlI18nRepo }, { blogRequestLocale }] = await Promise.all([import("../i18nSqlRepo"), import("../i18nService")]);
+        const where = await blogRequestLocale(sqlI18nRepo(), input.locale);
+        if (where.kind === "none") return { items: [], total: 0, page: 1, pages: 1, pageSize: BLOG_PAGE_SIZE, categories: [] as string[] };
+        if (where.kind === "locale") return localizedList(where.locale, { page: input.page, category: input.category || null, now });
+      }
       const [list, categories] = await Promise.all([
         listPublishedPosts({ page: input.page, category: input.category || null, now }),
         listPublicCategories(now),
@@ -108,21 +137,43 @@ export const blogRouter = router({
       return { ...list, categories };
     }),
 
-  publicGet: publicProcedure.input(slugInput).query(async ({ input }) => {
-    const row = await getPublishedPost(input.slug, Date.now());
+  publicGet: publicProcedure.input(slugInput.extend({ locale: localeInput })).query(async ({ input }) => {
+    const now = Date.now();
+    let translation: ContentTranslationRow | null = null;
+    let row = null as Awaited<ReturnType<typeof getPublishedPost>>;
+    if (input.locale) {
+      const [{ sqlI18nRepo }, { blogRequestLocale, blogTranslationsByPost }] = await Promise.all([import("../i18nSqlRepo"), import("../i18nService")]);
+      const repo = sqlI18nRepo();
+      const where = await blogRequestLocale(repo, input.locale);
+      if (where.kind === "none") return null;
+      if (where.kind === "locale") {
+        // La dirección puede ser la traducida o la del principal; sin traducción validada la entrada no existe en ese idioma
+        const tr = await blogTranslationsByPost(repo, where.locale);
+        const byId = new Map(Array.from(tr.entries()));
+        const bySlug = Array.from(byId.values()).find((t) => t.slug === input.slug);
+        row = bySlug ? await getPublishedPostById(Number(bySlug.entityKey), now) : await getPublishedPost(input.slug, now);
+        if (!row) return null;
+        translation = byId.get(row.id) ?? null;
+        if (!translation) return null;
+      }
+    }
+    row = row ?? (await getPublishedPost(input.slug, now));
     if (!row) return null;
+    const f = translation?.fields;
     return {
-      slug: row.slug,
-      title: row.title,
-      excerpt: row.excerpt,
-      html: sanitizeRichHtml(row.content ?? ""),
+      slug: translation?.slug || row.slug,
+      title: f?.title ?? row.title,
+      // En un idioma adicional, solo lo traducido: un texto del principal en otra lengua se leería como un error
+      excerpt: f ? f.excerpt ?? null : row.excerpt,
+      html: sanitizeRichHtml((f?.content ?? row.content) ?? ""),
       featuredImageUrl: row.featuredImageUrl,
-      featuredImageAlt: row.featuredImageAlt,
+      featuredImageAlt: f ? f.featuredImageAlt ?? null : row.featuredImageAlt,
       authorName: row.authorName,
-      category: row.category,
+      category: f ? f.category ?? null : row.category,
       publishedAt: row.publishedAt,
-      metaTitle: row.metaTitle,
-      metaDescription: row.metaDescription,
+      metaTitle: f ? f.metaTitle ?? null : row.metaTitle,
+      metaDescription: f ? f.metaDescription ?? null : row.metaDescription,
+      contentLocale: translation ? translation.locale : null,
     };
   }),
 

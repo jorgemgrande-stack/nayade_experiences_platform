@@ -1,12 +1,13 @@
 /** Repositorio en memoria del multidioma, solo para pruebas (cada instancia = la base de datos de una empresa). */
 import type { LocaleEntry } from "../shared/i18n";
-import type { ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalProduct } from "./i18nService";
+import type { ContentTranslationRow, I18nRepo, I18nSettings, PageTranslationRow, PrincipalPage, PrincipalPost, PrincipalProduct } from "./i18nService";
 
-export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; settings?: I18nSettings; products?: PrincipalProduct[] } = {}) {
+export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; settings?: I18nSettings; products?: PrincipalProduct[]; posts?: PrincipalPost[] } = {}) {
   const locales: LocaleEntry[] = [];
   const settings: Record<string, string> = {};
   const pages = [...(seed.pages ?? [])];
   const products = seed.products ? [...seed.products] : null;
+  const posts = seed.posts ? [...seed.posts] : null;
   const pt: PageTranslationRow[] = [];
   const ct: ContentTranslationRow[] = [];
   if (seed.settings?.fallback) settings.i18n_fallback = seed.settings.fallback;
@@ -36,6 +37,11 @@ export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; s
   if (products) {
     repo.productBySlug = async (slug) => products.find((p) => p.slug === slug) ?? null;
     repo.productById = async (id) => products.find((p) => p.id === id) ?? null;
+  }
+  // Entradas del blog solo si la prueba las siembra
+  if (posts) {
+    repo.blogBySlug = async (slug) => posts.find((p) => p.slug === slug) ?? null;
+    repo.blogById = async (id) => posts.find((p) => p.id === id) ?? null;
   }
   return repo;
 }

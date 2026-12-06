@@ -57,10 +57,11 @@ const publicWhere = (now: number) => and(eq(blogPosts.status, "published"), isNo
 
 export type PublicPostSummary = Pick<
   BlogPostRow,
-  "slug" | "title" | "excerpt" | "featuredImageUrl" | "featuredImageAlt" | "authorName" | "category" | "publishedAt"
+  "id" | "slug" | "title" | "excerpt" | "featuredImageUrl" | "featuredImageAlt" | "authorName" | "category" | "publishedAt"
 >;
 
 const summaryCols = {
+  id: blogPosts.id,
   slug: blogPosts.slug,
   title: blogPosts.title,
   excerpt: blogPosts.excerpt,
@@ -107,6 +108,18 @@ export async function getPublishedPost(slug: string, now: number): Promise<BlogP
   }
 }
 
+/** Entrada pública por id (misma regla que por slug). */
+export async function getPublishedPostById(id: number, now: number): Promise<BlogPostRow | null> {
+  try {
+    const d = await db();
+    const [row] = await d.select().from(blogPosts).where(and(eq(blogPosts.id, id), publicWhere(now))).limit(1);
+    return row ?? null;
+  } catch (e) {
+    if (isMissingBlogTable(e)) return null;
+    throw e;
+  }
+}
+
 /** Categorías con alguna entrada pública (para el filtro del listado). */
 export async function listPublicCategories(now: number): Promise<string[]> {
   try {
@@ -123,10 +136,10 @@ export async function listPublicCategories(now: number): Promise<string[]> {
 }
 
 /** Entradas públicas para el sitemap. */
-export async function listPublishedForSitemap(now: number): Promise<Array<{ slug: string; updatedAt: Date }>> {
+export async function listPublishedForSitemap(now: number): Promise<Array<{ id: number; slug: string; updatedAt: Date }>> {
   try {
     const d = await db();
-    return await d.select({ slug: blogPosts.slug, updatedAt: blogPosts.updatedAt }).from(blogPosts).where(publicWhere(now)).orderBy(desc(blogPosts.publishedAt));
+    return await d.select({ id: blogPosts.id, slug: blogPosts.slug, updatedAt: blogPosts.updatedAt }).from(blogPosts).where(publicWhere(now)).orderBy(desc(blogPosts.publishedAt));
   } catch (e) {
     if (isMissingBlogTable(e)) return [];
     throw e;
@@ -155,7 +168,6 @@ export function adminListPosts() {
     const d = await db();
     return d
       .select({
-        id: blogPosts.id,
         ...summaryCols,
         status: blogPosts.status,
         updatedAt: blogPosts.updatedAt,

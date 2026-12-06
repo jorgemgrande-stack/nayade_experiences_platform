@@ -17,8 +17,8 @@ export interface SitemapI18nPlan {
 }
 
 /** `products`: fichas que el sitemap ya publica en `/tienda/<slug>` (tienda de una pyme); entran sus idiomas traducidos. */
-export async function i18nSitemapPlan(repo: I18nRepo, origin: string, products: PrincipalProduct[] = [], opts: { catalog?: boolean } = {}): Promise<SitemapI18nPlan | null> {
-  const { cfg, entries } = await sitemapAlternates(repo, products, opts);
+export async function i18nSitemapPlan(repo: I18nRepo, origin: string, products: PrincipalProduct[] = [], opts: { catalog?: boolean; posts?: Array<{ id: number; slug: string; updatedAt?: Date | null }> } = {}): Promise<SitemapI18nPlan | null> {
+  const { cfg, entries } = await sitemapAlternates(repo, products, { ...opts, posts: opts.posts?.map((p) => ({ ...p, isPublished: true })) });
   if (!entries.length) return null;
   const base = origin.replace(/\/+$/, "");
   const alternatesFor = new Map<string, Alternate[]>();

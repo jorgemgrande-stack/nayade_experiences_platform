@@ -63,7 +63,7 @@ describe("consulta de productos del sitemap", () => {
     expect(src).toContain("eq(experiences.isPublished, true)");
   });
   it("el catálogo se anuncia solo en la tienda de una pyme con productos, y /contacto se omite con página propia", () => {
-    expect(src).toContain('{ catalog: catalogKind === "generic" && expRows.length > 0 }');
+    expect(src).toContain('{ catalog: catalogKind === "generic" && expRows.length > 0, posts: blogRows ?? [] }');
     expect(src).toContain('if (u.path === "/contacto" && ownContact) continue;');
   });
 });
