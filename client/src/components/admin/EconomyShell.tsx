@@ -68,7 +68,7 @@ export function EconomyShell({ screen, description, action, headerExtra, childre
   const familyId = current.parent ?? current.id;
   const subs = visible ? subScreens(familyId, visible) : [];
   return (
-    <div data-economy-shell="" className={cn("min-w-0 space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3", className)}>
+    <div data-economy-shell="" className={cn("min-w-0 space-y-3 pb-8 pt-2 sm:pt-3", className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 max-sm:basis-full sm:flex-1">
           {/* El h1 lleva el nombre una sola vez (antes el selector móvil repetía el texto dentro del h1). En móvil el h1 queda solo para lectores de pantalla y el selector es el título visible. */}
