@@ -173,8 +173,8 @@ export function PanelDataList<T>({
  * Celda principal de una fila: el dato que identifica la fila (más destacado) y, debajo, el secundario en un tono más
  * suave. Los textos largos se cortan con puntos suspensivos y llevan el texto completo en `title`.
  */
-export function PanelCellMain({ icon, title, subtitle, lang, onOpen, muted }: { icon?: ReactNode; title: string; subtitle?: ReactNode; lang?: string; onOpen?: () => void; muted?: boolean }) {
-  const label = "block min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-semibold";
+export function PanelCellMain({ icon, title, subtitle, lang, onOpen, muted, mono }: { icon?: ReactNode; title: string; subtitle?: ReactNode; lang?: string; onOpen?: () => void; muted?: boolean; /** Direcciones y códigos en tipografía de ancho fijo. */ mono?: boolean }) {
+  const label = cn("block min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-semibold", mono && "font-mono text-xs");
   return (
     <div className="flex min-w-0 items-start gap-2">
       {icon && <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>}

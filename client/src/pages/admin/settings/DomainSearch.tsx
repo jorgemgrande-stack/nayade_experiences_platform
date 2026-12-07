@@ -37,7 +37,7 @@ export function DomainPrices({ prices }: { prices: DomainTldPrice[] }) {
       </div>
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {prices.map((p) => (
-          <li key={p.tld} data-tld={p.tld} className="dom-price min-w-0 rounded-2xl border p-4 sm:p-6">
+          <li key={p.tld} data-tld={p.tld} className="dom-price min-w-0 rounded-xl border p-4 sm:p-6">
             <p className="dom-price-tld text-lg font-bold">.{p.tld}</p>
             {samePrice(p) ? (
               <p className="mt-2 whitespace-nowrap text-2xl font-extrabold tabular-nums text-white sm:text-3xl">{money(p.first.totalCents)}</p>
@@ -71,12 +71,12 @@ export default function DomainSearch() {
 
   return (
     <>
-      <section className="dom-hero relative isolate overflow-hidden rounded-2xl border border-white/10" aria-labelledby="dom-hero-titulo">
+      <section className="dom-hero relative isolate overflow-hidden rounded-xl border border-white/10" aria-labelledby="dom-hero-titulo">
         <img src="/brand/dominio-banner.webp" alt="" aria-hidden="true" className="dom-hero-photo" />
         <div aria-hidden="true" className="dom-hero-shade" />
         <div className="relative flex flex-col justify-center px-5 py-8 sm:px-10 sm:py-12 lg:min-h-[25.5rem] lg:max-w-[40rem]">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-white">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ff4d5a]" /> Big Elephant
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary" /> Big Elephant
           </p>
           <h2 id="dom-hero-titulo" className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[2.75rem] lg:leading-tight">{t("settingsDomains.hero.title")}</h2>
           <p className="mt-2 text-base text-white/90 sm:text-lg">{t(canBuy ? "settingsDomains.hero.subtitleBuy" : "settingsDomains.hero.subtitle")}</p>
@@ -92,7 +92,7 @@ export default function DomainSearch() {
             <div className="relative min-w-0 sm:flex-1">
               <Label htmlFor="dominio-buscar" className="sr-only">{t("settingsDomains.search.label")}</Label>
               <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/80" />
-              <Input id="dominio-buscar" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t("settingsDomains.hero.placeholder")} autoComplete="off" spellCheck={false} className="h-12 rounded-xl border-white/45 bg-[#0d1230]/85 pl-12 text-base text-white placeholder:text-white/65" />
+              <Input id="dominio-buscar" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t("settingsDomains.hero.placeholder")} autoComplete="off" spellCheck={false} className="h-12 rounded-xl border-white/45 bg-black/80 pl-12 text-base text-white placeholder:text-white/65" />
             </div>
             <Button type="submit" disabled={search.isPending || !term.trim()} className="dom-hero-button h-12 rounded-xl px-6 text-base font-bold">
               {search.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {t("settingsDomains.hero.button")}

@@ -371,7 +371,7 @@ export default function CustomDomains() {
         <DomainServices />
 
         {overview && hasSearch && (
-          <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:p-5" aria-labelledby="dom-existente">
+          <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:p-5" aria-labelledby="dom-existente">
             <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
               <Link2 className="h-6 w-6" />
             </span>

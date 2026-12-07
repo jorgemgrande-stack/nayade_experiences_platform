@@ -153,7 +153,7 @@ function Lists({ onView }: { onView: (locale: string) => void }) {
               <p className="mt-1 text-xs text-muted-foreground">
                 {l.active} {px("activos")} · {l.pending} {px("pendientes")} · {l.unsubscribed} {px("bajas")} · {l.imported} {px("históricos")}
               </p>
-              {!l.isPublic && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{px("Sin página pública en este idioma")}</p>}
+              {!l.isPublic && <p className="mt-1 text-xs text-warning">{px("Sin página pública en este idioma")}</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Button size="sm" variant="outline" onClick={() => onView(l.locale)}>{px("Ver")}</Button>
                 <Button asChild size="sm" variant="ghost"><a href={exportHref("csv", { list: l.id })} download><Download className="mr-1 h-3.5 w-3.5" />{px("Exportar CSV")}</a></Button>
@@ -210,7 +210,7 @@ function Detail({ id, lists, onClose }: { id: number | null; lists: ListInfo[]; 
                 <Badge variant={STATUS[sub.status as Status].variant}>{px(STATUS[sub.status as Status].label)}</Badge>
                 <span className="text-muted-foreground">{px("Origen")}: {sub.source}{sub.page ? ` · ${sub.page}` : ""}</span>
               </div>
-              {sub.status === "imported" && <p className="rounded-md border border-amber-400/50 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{px("Contacto histórico sin consentimiento acreditado: no recibe correos hasta que se inscriba desde la web y confirme.")}</p>}
+              {sub.status === "imported" && <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-foreground">{px("Contacto histórico sin consentimiento acreditado: no recibe correos hasta que se inscriba desde la web y confirme.")}</p>}
               {sub.crmSyncError && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-destructive">CRM: {sub.crmSyncError}</p>}
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
                 {sub.name && (<><dt className="text-muted-foreground">{px("Nombre")}</dt><dd>{sub.name}</dd></>)}
