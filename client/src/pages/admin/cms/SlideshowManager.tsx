@@ -178,7 +178,7 @@ export default function SlideshowManager() {
 
   return (
     <AdminLayout title={tx("Carrusel de portada")}>
-      <div className="px-6 py-6">
+      <div className="py-6">
         <CmsSectionNav />
         <PanelPageHeader
           icon={<SlidersHorizontal />}

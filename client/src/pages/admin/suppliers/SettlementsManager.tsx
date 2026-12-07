@@ -471,11 +471,11 @@ export default function SettlementsManager() {
                   rowKey={(l) => l.id}
                   columns={[
                     { key: "p", header: "Producto / Servicio", cell: (l) => <span className="font-medium text-foreground">{l.productName ?? "—"}</span> },
-                    { key: "d", header: "Fecha", cell: (l) => <span className="text-muted-foreground">{l.serviceDate ?? "—"}</span> },
+                    { key: "d", header: "Fecha", cell: (l) => <span className="whitespace-nowrap text-muted-foreground">{l.serviceDate ?? "—"}</span> },
                     { key: "x", header: "Pax", align: "right", cell: (l) => l.paxCount },
-                    { key: "s", header: "Venta", align: "right", cell: (l) => <span className="tabular-nums">{fmt(l.saleAmount)} €</span> },
-                    { key: "c", header: "Comisión", align: "right", cell: (l) => <span className="tabular-nums">{fmt(l.commissionAmount)} € ({fmt(l.commissionPercent)}%)</span> },
-                    { key: "n", header: "Neto", align: "right", cell: (l) => <span className="font-semibold tabular-nums text-foreground">{fmt(l.netAmountProvider)} €</span> },
+                    { key: "s", header: "Venta", align: "right", cell: (l) => <span className="whitespace-nowrap tabular-nums">{fmt(l.saleAmount)} €</span> },
+                    { key: "c", header: "Comisión", align: "right", cell: (l) => <span className="whitespace-nowrap tabular-nums">{fmt(l.commissionAmount)} € ({fmt(l.commissionPercent)}%)</span> },
+                    { key: "n", header: "Neto", align: "right", cell: (l) => <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">{fmt(l.netAmountProvider)} €</span> },
                   ]}
                 />
               )}

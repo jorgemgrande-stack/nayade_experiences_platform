@@ -314,7 +314,7 @@ export default function BlogManager() {
   const posts = list.data ?? [];
   return (
     <AdminLayout title={tx("Blog")}>
-      <div className="p-4 md:p-6">
+      <div>
         <CmsSectionNav />
         <PanelPageHeader
           icon={<Newspaper />}
