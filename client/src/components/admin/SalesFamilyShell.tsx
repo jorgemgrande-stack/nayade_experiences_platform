@@ -167,7 +167,7 @@ export function SalesFamilyShell({ active, onSelect, action, headerExtra, title,
   const ctx = useMemo(() => ({ action, claim: setClaimed }), [action]);
   return (
     <ShellActionContext.Provider value={ctx}>
-    <div data-sales-shell="" className={cn("space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3", className)}>
+    <div data-sales-shell="" className={cn("space-y-3 pb-8 pt-2 sm:pt-3", className)}>
       {/* Escritorio: nombre de la pantalla + acción en una fila y, debajo, las pestañas del flujo completas. Móvil: una sola fila con el nombre (que abre el selector de secciones) y la acción. */}
       <div className="flex items-center gap-2 sm:gap-3">
         <h1 className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xl font-semibold tracking-tight text-foreground max-sm:sr-only">{heading}</h1>
