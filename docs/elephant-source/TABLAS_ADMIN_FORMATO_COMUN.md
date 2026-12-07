@@ -26,6 +26,7 @@ Comprobado en captura (escritorio y móvil, claro y oscuro):
 
 - Web › Páginas (`PagesManager.tsx`): `PanelDataList` + `PanelCellMain` + `PanelRowActions`.
 - Oportunidades (`crm/tabs/LeadsTab.tsx`) y Presupuestos (`crm/tabs/QuotesTab.tsx`): `CrmTable` con `actions` («Ver ficha» visible + «⋯»).
+- Web › Redirecciones (`cms/Redirecciones.tsx`, tanda 2): `PanelDataList` + `PanelCellMain` + `PanelRowActions` (Modificar visible, Eliminar en «⋯» con confirmación).
 - Pedidos del CRM (listado «Todos los pedidos», `crm?tab=reservations`): principal/secundario, importes a la derecha, «Ver» + «⋯».
 
 ### B. Componente común, jerarquía y acciones sin revisar pantalla a pantalla
@@ -63,7 +64,6 @@ Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las s
 - client/src/pages/admin/accounting/shared/EconomyUi.tsx
 - client/src/pages/admin/cms/Idiomas.tsx
 - client/src/pages/admin/cms/MultimediaManager.tsx
-- client/src/pages/admin/cms/Redirecciones.tsx
 - client/src/pages/admin/communities/CommunityDetail.tsx
 - client/src/pages/admin/contratos/ContractDetail.tsx
 - client/src/pages/admin/crm/CRMDashboard.tsx
