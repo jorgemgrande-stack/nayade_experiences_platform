@@ -9,14 +9,13 @@ import { ArrowRight, CornerDownRight, Pencil, Plus, Trash2 } from "lucide-react"
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toastError } from "@/components/admin/PanelStates";
+import { PanelEmpty, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PanelError } from "@/components/admin/PanelStates";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { PanelCellMain, PanelDataList, PanelPageHeader, PanelRowActions, StatusBadge } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
 
 type Form = { id?: number; fromPath: string; toPath: string; statusCode: 301 | 302; isActive: boolean; note: string };
@@ -85,30 +84,34 @@ export default function Redirecciones() {
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-              <tr><th className="p-3">{tx("Antigua")}</th><th className="p-3" /><th className="p-3">{tx("Nueva")}</th><th className="p-3">{tx("Tipo")}</th><th className="p-3">{tx("Usos")}</th><th className="p-3" /></tr>
-            </thead>
-            <tbody>
-              {(list.data ?? []).map((r) => (
-                <tr key={r.id} className="border-t">
-                  <td className="p-3 font-mono text-xs">{r.fromPath}{r.note && <div className="font-sans text-muted-foreground">{r.note}</div>}</td>
-                  <td className="p-3"><ArrowRight className="h-4 w-4 text-muted-foreground" /></td>
-                  <td className="p-3 font-mono text-xs">{r.toPath}</td>
-                  <td className="p-3"><Badge variant={r.isActive ? "default" : "secondary"}>{r.isActive ? r.statusCode : tx("{statusCode} · apagada", { statusCode: r.statusCode })}</Badge></td>
-                  <td className="p-3">{r.hits}</td>
-                  <td className="p-3 text-right">
-                    <Button size="sm" variant="ghost" aria-label={tx("Modificar")} onClick={() => setForm({ id: r.id, fromPath: r.fromPath, toPath: r.toPath, statusCode: r.statusCode === 302 ? 302 : 301, isActive: r.isActive, note: r.note ?? "" })}><Pencil className="h-4 w-4" /></Button>
-                    <Button size="sm" variant="ghost" aria-label={tx("Eliminar")} onClick={async () => { if ((await confirmAction({ description: tx("¿Eliminar la redirección desde {fromPath}? Los enlaces antiguos dejarán de funcionar.", { fromPath: r.fromPath }), destructive: true }))) remove.mutate({ id: r.id }); }}><Trash2 className="h-4 w-4" /></Button>
-                  </td>
-                </tr>
-              ))}
-              {list.data && list.data.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{tx("Todavía no hay redirecciones.")}</td></tr>}
-              {list.isLoading && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{tx("Cargando…")}</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        {list.isLoading ? (
+          <PanelLoading label={tx("Cargando…")} />
+        ) : list.data && list.data.length === 0 ? (
+          <PanelEmpty icon={<CornerDownRight className="h-6 w-6" />} title={tx("Todavía no hay redirecciones.")} />
+        ) : (
+          <PanelDataList
+            caption={tx("Redirecciones de tu web")}
+            rows={list.data ?? []}
+            rowKey={(r) => r.id}
+            columns={[
+              { key: "from", header: tx("Antigua"), cell: (r) => <PanelCellMain title={r.fromPath} subtitle={r.note || undefined} mono /> },
+              { key: "to", header: tx("Nueva"), cell: (r) => <span className="flex items-center gap-2 font-mono text-xs"><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />{r.toPath}</span> },
+              { key: "type", header: tx("Tipo"), mobile: "body", cell: (r) => <StatusBadge tone={r.isActive ? "success" : "neutral"}>{r.isActive ? r.statusCode : tx("{statusCode} · apagada", { statusCode: r.statusCode })}</StatusBadge> },
+              { key: "hits", header: tx("Usos"), align: "right", mobile: "amount", className: "tabular-nums", cell: (r) => r.hits },
+              {
+                key: "actions", header: tx("Acciones"), align: "right", mobile: "footer", headerClassName: "w-px whitespace-nowrap", className: "whitespace-nowrap align-middle",
+                cell: (r) => (
+                  <PanelRowActions
+                    name={r.fromPath}
+                    moreLabel={tx("Más opciones")}
+                    primary={{ label: tx("Modificar"), icon: <Pencil className="h-4 w-4" aria-hidden="true" />, onSelect: () => setForm({ id: r.id, fromPath: r.fromPath, toPath: r.toPath, statusCode: r.statusCode === 302 ? 302 : 301, isActive: r.isActive, note: r.note ?? "" }) }}
+                    menu={[{ label: tx("Eliminar"), icon: <Trash2 />, destructive: true, onSelect: async () => { if ((await confirmAction({ description: tx("¿Eliminar la redirección desde {fromPath}? Los enlaces antiguos dejarán de funcionar.", { fromPath: r.fromPath }), destructive: true }))) remove.mutate({ id: r.id }); } }]}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
 
         <div>
           <h2 className="mb-2 font-semibold">{tx("Últimos cambios")}</h2>

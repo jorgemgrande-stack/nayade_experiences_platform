@@ -26,6 +26,7 @@ Comprobado en captura (escritorio y móvil, claro y oscuro):
 
 - Web › Páginas (`PagesManager.tsx`): `PanelDataList` + `PanelCellMain` + `PanelRowActions`.
 - Oportunidades (`crm/tabs/LeadsTab.tsx`) y Presupuestos (`crm/tabs/QuotesTab.tsx`): `CrmTable` con `actions` («Ver ficha» visible + «⋯»).
+- Web › Redirecciones (`cms/Redirecciones.tsx`, tanda 2): `PanelDataList` + `PanelCellMain` + `PanelRowActions` (Modificar visible, Eliminar en «⋯» con confirmación).
 - Clientes (`crm/ClientsManager.tsx`, revisada en tanda 3): avatar + nombre/tipo/NIF, contacto y población, fila clicable, acciones por fila (`actions`), paginación y estados de carga/error/vacío propios.
 - Gastos (`accounting/ExpensesManager.tsx`, revisada en tanda 3): `EconomyTable`, importes y IVA a la derecha, estado con color y texto, «Editar» visible + «⋯», filtros y paginación conservados.
 - Pedidos del CRM (listado «Todos los pedidos», `crm?tab=reservations`): principal/secundario, importes a la derecha, «Ver» + «⋯».
@@ -84,7 +85,6 @@ Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las s
 - client/src/pages/admin/accounting/shared/EconomyUi.tsx
 - client/src/pages/admin/cms/Idiomas.tsx
 - client/src/pages/admin/cms/MultimediaManager.tsx
-- client/src/pages/admin/cms/Redirecciones.tsx
 - client/src/pages/admin/communities/CommunityDetail.tsx
 - client/src/pages/admin/contratos/ContractDetail.tsx
 - client/src/pages/admin/crm/CRMDashboard.tsx

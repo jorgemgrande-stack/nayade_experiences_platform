@@ -94,7 +94,7 @@ export function SourceNote({ s, note }: { s: Sourced<unknown> | null | undefined
   if (!s || s.status === "ok") return null;
   const text = s.status === "partial" ? (note ?? t("home.source.partial")) : t("home.source.unavailableHint");
   return (
-    <span className={cn("mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", TONE_BADGE[s.status === "partial" ? "warning" : "neutral"])}>
+    <span className={cn("mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium", TONE_BADGE[s.status === "partial" ? "warning" : "neutral"])}>
       <Info className="h-3 w-3" aria-hidden="true" />
       {s.status === "partial" ? t("home.source.partial") : t("home.source.unavailable")}
       <span className="sr-only">: {text}</span>
