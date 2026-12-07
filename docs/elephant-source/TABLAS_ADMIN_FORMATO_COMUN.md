@@ -181,3 +181,10 @@ Verificado con datos de prueba en local (empresa A, 1440 y 390 px, capturas en `
 - Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. Sin columna Acciones «Ver pedido» (pendiente de decisión).
 
 Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas; selector en alemán.
+
+### Tras publicar la #1238 (07/12/2026, `2eaf4d9f` servido por controlplane, core y core-gateway)
+
+- Producción (Quantum, panel en alemán, Productos): «25 pro Seite» y «50 pro Seite» completos (151 px, sin recorte); con 50 salen las 35 filas. En español, «25 por página» sin recorte.
+- Local en alemán (60 filas, 1440 y 390 px): «50 pro Seite» sin recorte en Movimientos bancarios y Operaciones TPV; ⋯ de Inventario «Weitere Aktionen für <artículo>», distinto por fila. Capturas con sufijo `-de`.
+- Pendiente por acceso en producción: Movimientos bancarios y Operaciones TPV (Quantum no los tiene contratados); Empleados (Quantum no tiene RR. HH. y no hay sesión en otro tenant que lo tenga); ⋯ de Inventario con filas reales.
+- «Ver pedido» en Pedidos de la tienda: fuera de esta tanda.
