@@ -66,7 +66,7 @@ export default function PayrollBatchesManager() {
   return (
     <AdminLayout title="Remesas — Personal">
       <div className="min-h-screen bg-background text-foreground">
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<CalendarClock />}
             title="Remesas mensuales"
@@ -81,7 +81,7 @@ export default function PayrollBatchesManager() {
           />
         </div>
 
-        <div className="px-4 sm:px-6 py-4">
+        <div className="py-4">
           {!isLoading && error && <PanelError error={error} onRetry={() => refetch()} />}
           {isLoading && (
             <PanelLoading />

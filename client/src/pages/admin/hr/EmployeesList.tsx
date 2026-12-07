@@ -90,7 +90,7 @@ export default function EmployeesList() {
     <AdminLayout title="Empleados — Personal">
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Users />}
             title="Empleados"
@@ -114,7 +114,7 @@ export default function EmployeesList() {
         </div>
 
         {/* Filtros */}
-        <div className="px-4 sm:px-6 py-3 border-b border-foreground/[0.05]">
+        <div className="py-3 border-b border-foreground/[0.05]">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
@@ -150,7 +150,7 @@ export default function EmployeesList() {
         </div>
 
         {/* Lista */}
-        <div className="px-4 sm:px-6 py-4">
+        <div className="py-4">
           {!isLoading && error && <PanelError error={error} onRetry={() => refetch()} />}
           {isLoading && (
             <PanelLoading label="Cargando empleados…" />
@@ -232,7 +232,8 @@ export default function EmployeesList() {
                       <td className="px-4 py-3 text-right">
                         <Link
                           href={`/admin/personal/empleados/${e.id}`}
-                          className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
+                          aria-label={`Ver: ${e.fullName}`}
+                          className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-brand-strong hover:bg-primary/20 transition-colors"
                         >
                           <Eye className="w-3 h-3" />
                           Ver

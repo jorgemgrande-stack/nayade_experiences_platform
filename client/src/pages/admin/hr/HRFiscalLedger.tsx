@@ -162,7 +162,7 @@ export default function HRFiscalLedger() {
     <AdminLayout title="Fiscal — Personal">
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Receipt />}
             title="Libros fiscales"
@@ -183,7 +183,7 @@ export default function HRFiscalLedger() {
         </div>
 
         {/* Resumen trimestral */}
-        <div className="px-4 sm:px-6 py-5 border-b border-foreground/[0.05]">
+        <div className="py-5 border-b border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3">
             Resumen trimestral {year}
           </h2>
@@ -227,7 +227,7 @@ export default function HRFiscalLedger() {
         </div>
 
         {/* Tabs */}
-        <div className="px-4 sm:px-6 border-b border-foreground/[0.08]">
+        <div className="border-b border-foreground/[0.08]">
           <div className="flex">
             <button
               onClick={() => { setTab("irpf"); setSelectedIds(new Set()); }}
@@ -247,7 +247,7 @@ export default function HRFiscalLedger() {
         </div>
 
         {/* Toolbar: filtro estado + acciones masivas + export */}
-        <div className="px-4 sm:px-6 py-3 border-b border-foreground/[0.05] flex flex-wrap items-center gap-3">
+        <div className="py-3 border-b border-foreground/[0.05] flex flex-wrap items-center gap-3">
           <Select value={statusFilter} onValueChange={v => setStatusFilter(v as typeof statusFilter)}>
             <SelectTrigger className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground w-44">
               <SelectValue />
@@ -284,7 +284,7 @@ export default function HRFiscalLedger() {
         </div>
 
         {/* Contenido */}
-        <div className="px-4 sm:px-6 py-4">
+        <div className="py-4">
           {isLoading && (
             <PanelLoading />
           )}
@@ -391,7 +391,7 @@ export default function HRFiscalLedger() {
         </div>
 
         {/* Pie informativo */}
-        <div className="px-4 sm:px-6 py-4">
+        <div className="py-4">
           <div className="rounded-lg border border-info/20 bg-info/[0.05] p-3 flex gap-2 text-xs text-foreground/70">
             <FileSpreadsheet className="w-4 h-4 text-info shrink-0 mt-0.5" />
             <div>

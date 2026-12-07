@@ -37,7 +37,7 @@ export default function HRDashboard() {
     <AdminLayout title="Personal / RRHH">
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Briefcase />}
             title="Personal / RRHH"
@@ -55,12 +55,12 @@ export default function HRDashboard() {
           />
         </div>
 
-        <div className="px-4 sm:px-6 pt-5 empty:hidden">
+        <div className="pt-5 empty:hidden">
           <PeopleFirstSteps />
         </div>
 
         {/* Sección 1: Plantilla */}
-        <div className="px-4 sm:px-6 py-5">
+        <div className="py-5">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
             <Users className="w-3.5 h-3.5" /> Plantilla
           </h2>
@@ -99,7 +99,7 @@ export default function HRDashboard() {
         </div>
 
         {/* Sección 2: Tiempos y vacaciones */}
-        <div className="px-4 sm:px-6 py-5 border-t border-foreground/[0.05]">
+        <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
             <Clock className="w-3.5 h-3.5" /> Tiempos y vacaciones
           </h2>
@@ -175,7 +175,7 @@ export default function HRDashboard() {
         </div>
 
         {/* Sección 3: Coste laboral */}
-        <div className="px-4 sm:px-6 py-5 border-t border-foreground/[0.05]">
+        <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
             <Euro className="w-3.5 h-3.5" /> Coste laboral · {fiscalSummary?.period ?? "–"}
           </h2>
@@ -223,7 +223,7 @@ export default function HRDashboard() {
         </div>
 
         {/* Sección 3b: Bonus e Incentivos (Fase 6) */}
-        <div className="px-4 sm:px-6 py-5 border-t border-foreground/[0.05]">
+        <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
             <TrendingUp className="w-3.5 h-3.5" /> Bonus e incentivos · {bonusSummary?.period ?? "–"}
           </h2>
@@ -265,7 +265,7 @@ export default function HRDashboard() {
         </div>
 
         {/* Sección 4: Control fiscal y alertas */}
-        <div className="px-4 sm:px-6 py-5 border-t border-foreground/[0.05]">
+        <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
             <Receipt className="w-3.5 h-3.5" /> Control fiscal
           </h2>

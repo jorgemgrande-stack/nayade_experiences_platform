@@ -148,7 +148,7 @@ export default function TimeClockManager() {
     <AdminLayout title="Fichajes — Personal">
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Clock />}
             title="Fichajes del personal"
@@ -186,7 +186,7 @@ export default function TimeClockManager() {
         </div>
 
         {/* Filtros */}
-        <div className="px-4 sm:px-6 py-3 border-b border-foreground/[0.05]">
+        <div className="py-3 border-b border-foreground/[0.05]">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="relative sm:col-span-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
@@ -234,7 +234,7 @@ export default function TimeClockManager() {
         </div>
 
         {/* Tabla */}
-        <div className="px-4 sm:px-6 py-4">
+        <div className="py-4">
           {!isLoading && error && <PanelError error={error} onRetry={() => refetch()} />}
           {isLoading && <PanelLoading />}
           {!isLoading && !error && filtered.length === 0 && (
