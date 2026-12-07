@@ -180,7 +180,13 @@ Verificado con datos de prueba en local (empresa A, 1440 y 390 px, capturas en `
 - Seis pantallas del CMS (Blog, Módulos de inicio, Menús, Multimedia, Carrusel, Traducir página): contenedor de 280 a 1406 px a 1440; sin desborde de página a 390 (las pestañas con scroll horizontal son intencionadas).
 - Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. La columna Acciones «Ver pedido» se añade en el cierre (abajo).
 
-Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas; selector en alemán.
+Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas. El selector en alemán se comprobó después (abajo).
+
+### Paginador en alemán, tras publicar la #1238 (`2eaf4d9f`)
+
+- Production (Quantum, panel en alemán, Productos): «25 pro Seite» y «50 pro Seite» completos (151 px, sin recorte); con 50 salen las 35 filas. En español, «25 por página» sin recorte.
+- Local en alemán (60 filas, 1440 y 390 px): «50 pro Seite» sin recorte en Movimientos bancarios y Operaciones TPV. El menú ⋯ de Inventario se llama «Weitere Aktionen für <artículo>», distinto por fila. Capturas locales con sufijo `-de` en `capturas/tablas-t7/`.
+- Sin verificar en production: Movimientos bancarios y Operaciones TPV (Quantum no los tiene contratados) y el menú ⋯ de Inventario con filas reales.
 
 ## Cierre (07/12/2026): publicación, Quantum y «Ver pedido»
 
@@ -193,3 +199,13 @@ Pedidos de la tienda: columna Acciones con botón de icono (nombre «Ver pedido:
 Empleados: Quantum no tiene RR. HH. en su plan y se conserva el plan. La verificación es la del tenant local de pruebas con RR. HH. activo. En production no se conoce un tenant con RR. HH. y sesión de administrador disponible.
 
 Pendiente: periodos en ISO en Liquidaciones; columna «Movimiento» vacía en Movimientos bancarios cuando el CSV no trae ese campo; Fichajes, Nóminas, Vacaciones, Bonus, remesas de nómina y TPV Advanced sin verificar con filas; revisión visual en production del resto de tablas.
+
+### Por comprobar cuando haya acceso: Empleados en production
+
+Hace falta una sesión de administrador en un tenant que ya tenga RR. HH. contratado. No se cambia el plan de Quantum ni de ningún otro tenant para esto.
+
+1. Confirmar con `estado` qué commit sirve production.
+2. Abrir Empleados y Oportunidades con la misma ventana (1699 px) y comparar los bordes izquierdo y derecho de las dos tablas, sin desplazamiento horizontal.
+3. Comprobar a 390 px que no hay desborde de página.
+4. Comprobar que la acción de cada fila se llama «Ver: <nombre>» (Empleados no tiene menú ⋯).
+5. Guardar una captura de Empleados y anotar aquí las medidas.
