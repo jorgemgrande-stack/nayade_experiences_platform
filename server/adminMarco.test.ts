@@ -31,6 +31,8 @@ describe("enlaces internos del CRM con contrato de URL (UX-05)", () => {
   it("ningún enlace interno apunta a una pestaña inexistente (?tab=clients)", () => {
     const emailInbox = read("pages/admin/commercial/EmailInbox.tsx");
     expect(emailInbox).not.toMatch(/\/admin\/crm\?tab=clients/);
-    expect(emailInbox).toMatch(/\/admin\/crm\/clientes\/\$\{email\.crmClient\.id\}/);
+    const emailInboxParts = read("pages/admin/commercial/EmailInboxParts.tsx");
+    expect(emailInboxParts).not.toMatch(/\/admin\/crm\?tab=clients/);
+    expect(emailInboxParts).toMatch(/\/admin\/crm\/clientes\/\$\{email\.crmClient\.id\}/);
   });
 });

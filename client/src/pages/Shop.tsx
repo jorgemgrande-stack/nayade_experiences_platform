@@ -111,7 +111,7 @@ export function ShopProductCard({ item, href, t, locale, payable, testSale, acti
       <article className={cn("h-full overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-lg", featured ? "flex flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[1fr_auto]" : "flex flex-col")}>
         <Link href={href} className={cn("group relative isolate block aspect-[163/100] w-full shrink-0 overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring", featured && "lg:row-span-2 lg:aspect-auto lg:h-full lg:min-h-[24rem]")} data-zona="foto">
           {img ? (
-            <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" loading="lazy" decoding="async" />
+            <img src={img} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" loading="lazy" decoding="async" />
           ) : (
             <ImageIcon className="absolute left-1/2 top-1/2 size-16 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/30" aria-hidden="true" />
           )}

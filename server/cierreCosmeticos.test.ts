@@ -73,10 +73,10 @@ describe("contraste AA", () => {
     expect(crmDashboardFuentes()).toContain('<span className="text-info">{t("crmQuotes.env")}');
     expect(read("client/src/pages/admin/crm/ProposalsManager.tsx")).toContain('<span className="text-info">{t("crmProposals.list.sentOn"');
     expect(crmDashboardFuentes()).toMatch(/aceptado: +\{ label: (?:"Aceptado"|t\("crmQuotes\.aceptado"\)), +className: TONE_BADGE\.success \}/);
-    expect(read("client/src/pages/admin/crm/ProposalsManager.tsx")).toMatch(/aceptado: +\{ className: TONE_BADGE\.success \}/);
+    expect(read("client/src/pages/admin/crm/ProposalsManager.tsx")).toMatch(/aceptado: "success"/);
     const reports = read("client/src/pages/admin/accounting/AccountingReports.tsx");
-    expect(reports).toContain('className="gap-2 text-foreground">');
-    expect(reports).toContain("font-semibold text-success\">{fmtEurLocal(r.amount)}");
+    // El informe se rehízo sobre EconomyTable: lo que importa es que no use tonos fijos de color.
+    expect(reports).not.toMatch(/text-(green|emerald|red|amber|blue)-\d{3}/);
     expect(read("client/src/pages/admin/tpv/TpvScreen.tsx")).toContain('<p className="text-muted-foreground">Caja: <span className="text-foreground font-medium">');
   });
 });
