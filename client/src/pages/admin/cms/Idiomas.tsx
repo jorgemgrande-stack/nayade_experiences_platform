@@ -42,7 +42,7 @@ export default function Idiomas() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-8 p-4 md:p-6">
+      <div className="space-y-8">
         <CmsSectionNav />
         <PanelPageHeader
           className="mb-0"

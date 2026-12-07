@@ -44,7 +44,7 @@ export default function Redirecciones() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+      <div className="space-y-6">
         <CmsSectionNav />
         <PanelPageHeader
           className="mb-0"

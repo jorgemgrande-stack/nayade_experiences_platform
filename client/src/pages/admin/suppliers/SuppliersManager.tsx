@@ -408,7 +408,7 @@ export default function SuppliersManager() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <div className="space-y-5">
         <PanelPageHeader
           className="mb-0"
           icon={<Building2 />}

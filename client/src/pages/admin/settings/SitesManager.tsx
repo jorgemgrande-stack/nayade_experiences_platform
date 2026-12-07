@@ -202,7 +202,7 @@ export default function SitesManager() {
 
   return (
     <AdminLayout>
-      <div className="p-4 sm:p-6 space-y-6 max-w-5xl">
+      <div className="space-y-6">
         <PanelPageHeader
           icon={<Building2 />}
           title={t("settingsSites.title")}

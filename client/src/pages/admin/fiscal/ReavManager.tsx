@@ -472,7 +472,7 @@ function ExpedientDetail({
   const providerDocs = exp.documents?.filter((d: any) => d.side === "provider") ?? [];
 
   return (
-    <div className="p-6 space-y-5 max-w-4xl mx-auto w-full">
+    <div className="space-y-5">
 
       {/* ── Header del expediente ── */}
       <div className="bg-card rounded-xl border border-border shadow-sm p-5">
@@ -1138,7 +1138,7 @@ function DocBlock({
           />
           <Button
             size="sm"
-            className=" shrink-0 h-9"
+            className="shrink-0 h-9"
             onClick={onAdd}
           >
             <Plus className="w-4 h-4" />
@@ -1253,7 +1253,7 @@ function CreateExpedientModal({
               Cancelar
             </Button>
             <Button
-              className=" text-sm"
+              className="text-sm"
               onClick={() => onCreate(form)}
               disabled={loading || !form.serviceDescription}
             >

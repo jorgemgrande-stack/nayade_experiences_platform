@@ -561,7 +561,7 @@ export default function RestaurantsManager() {
   // ── Selector de restaurante ──────────────────────────────────────────────
   if (!selectedRestaurantId) return (
     <AdminLayout>
-      <div className="p-4 sm:p-6 max-w-4xl mx-auto">
+      <div>
         <PanelPageHeader
           icon={<UtensilsCrossed />}
           title="Gestión de Restaurantes"
@@ -645,7 +645,7 @@ export default function RestaurantsManager() {
 
   return (
     <AdminLayout>
-      <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <div>
         <PanelPageHeader
           icon={<UtensilsCrossed />}
           title={selectedRestaurant?.name ?? "Restaurante"}

@@ -110,7 +110,7 @@ export default function GlobalCalendar() {
 
   return (
     <AdminLayout>
-      <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <div>
         <PanelPageHeader
           icon={<CalendarDays />}
           title="Calendario Global"

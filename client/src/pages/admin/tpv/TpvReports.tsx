@@ -159,7 +159,7 @@ export default function TpvReports() {
   if (detailed === false) {
     return (
       <AdminLayout>
-        <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+        <div className="space-y-5">
           <PanelPageHeader
             className="mb-0"
             icon={<BarChart3 />}
@@ -186,7 +186,7 @@ export default function TpvReports() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+      <div className="space-y-5">
         {consolidatedOn && <TpvConsolidated dateFrom={filter.dateFrom} dateTo={filter.dateTo} />}
         <PanelPageHeader
           className="mb-0"

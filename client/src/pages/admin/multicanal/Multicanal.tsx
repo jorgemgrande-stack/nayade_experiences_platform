@@ -678,7 +678,7 @@ export default function Multicanal() {
   const [tab, setTab] = useState("canales");
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<Link2 />} title="Venta multicanal" description="Vende tus experiencias, tratamientos y habitaciones en marketplaces, agencias y canales de entradas con un cupo por canal. Cada venta del canal crea su reserva aquí, sin sobrevender, y la conciliación te dice cuánto has vendido, cuánta comisión pagas y qué te falta por cobrar." />
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="flex-wrap">

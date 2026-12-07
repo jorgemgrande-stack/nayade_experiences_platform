@@ -178,7 +178,7 @@ export default function ReviewsManager() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-7xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader
           icon={<MessageSquare />}
           title={t("reviewsAdmin.title")}

@@ -330,7 +330,7 @@ export default function PricingRules() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+      <div className="space-y-5">
         <PanelPageHeader
           icon={<Percent />}
           title={t("productsPricing.title")}

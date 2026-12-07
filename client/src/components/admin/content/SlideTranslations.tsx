@@ -101,7 +101,7 @@ function SlideCard({ slide, locale, fields, published, busy, first, last, onMove
   return (
     <section className="space-y-3 rounded-xl border border-border bg-background p-4">
       <div className="flex flex-wrap items-center gap-2">
-        {image && <img src={image} alt="" className="h-12 w-20 rounded object-cover" />}
+        {image && <img src={image} alt="" aria-hidden="true" className="h-12 w-20 rounded object-cover" />}
         <h3 className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{form.title || slide.title || tx("Diapositiva {n}", { n: slide.id })}</h3>
         <StatusBadge tone={published ? "success" : "neutral"}>{published ? tx("Adaptada") : tx("Como la principal")}</StatusBadge>
         {!slide.isActive && <StatusBadge tone="warning">{tx("Oculta")}</StatusBadge>}

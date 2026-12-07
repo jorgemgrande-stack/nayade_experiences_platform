@@ -99,7 +99,7 @@ export default function GestoriaAplazamientos() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6 p-6">
+      <div className="space-y-6">
         <PanelPageHeader
           icon={<CalendarClock />}
           title={t("gestoria.deferrals.title")}

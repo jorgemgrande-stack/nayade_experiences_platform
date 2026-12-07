@@ -378,7 +378,7 @@ export default function LegoPacksManager() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">
+      <div>
       <PanelPageHeader
         icon={<Layers />}
         title={t("productsPacks.pageTitle")}

@@ -678,7 +678,7 @@ export default function NewsletterSuscriptores() {
   const px = usePanelText();
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<Mail />} title={px("Newsletter · Suscriptores")} description={px("Personas que han pedido recibir tu newsletter, con su consentimiento demostrable. Solo reciben correos quienes confirmaron su inscripción.")} />
         <Body />
       </div>

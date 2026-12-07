@@ -876,7 +876,7 @@ export default function ProposalsManager({ leadId, leadName }: { leadId?: number
       { key: "actions", header: t("crmProposals.list.colActions"), align: "right", cell: (p) => rowActions(p), mobile: "footer" },
     ];
     return (
-      <div className="mx-auto w-full max-w-7xl space-y-3 px-4 pb-8 pt-2 sm:px-6 sm:pt-3">
+      <div className="space-y-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight text-foreground">{t("crmProposals.list.title")}</h1>
           <Button onClick={() => setLeadPickerOpen(true)} className="h-10 shrink-0 sm:h-9">

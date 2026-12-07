@@ -197,7 +197,7 @@ export default function ClientsManager() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-[1680px] px-4 pb-5 pt-3 sm:px-6">
+      <div>
         {/* Cabecera compacta: título y acción principal en una fila; importar y exportar pasan a «Más» */}
         <header className="mb-3 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">

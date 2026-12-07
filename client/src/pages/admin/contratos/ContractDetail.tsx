@@ -180,7 +180,7 @@ export default function ContractDetail({ id }: { id: number }) {
   const c = q.data;
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div className="space-y-5">
         <Link href={ESIGN_PATHS.contracts} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t("contracts.detail.back")}</Link>
         {q.isLoading ? (
           <PanelLoading label={t("contracts.detail.loading")} />

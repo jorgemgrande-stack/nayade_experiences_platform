@@ -164,7 +164,7 @@ export function OnlineOrderDetail({ merchantOrder }: { merchantOrder: string }) 
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-5xl space-y-5 p-4 md:p-6">
+      <div className="space-y-5">
         <Link href="/admin/tienda/pedidos" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />{t("shopOrders.detail.back")}</Link>
         {q.isLoading ? (
           <div className="flex justify-center py-16" role="status" aria-label={t("shopOrders.list.loading")}><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
