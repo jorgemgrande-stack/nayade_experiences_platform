@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ArrowRight, ExternalLink, Loader2, Mail, Package, Phone, Plus, Receipt, ShoppingBag, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Eye, Loader2, Mail, Package, Phone, Plus, Receipt, ShoppingBag, User } from "lucide-react";
 import { toast } from "sonner";
 import { localeAutonym } from "@/hooks/useSiteLocale";
 import AdminLayout from "@/components/AdminLayout";
@@ -116,17 +116,18 @@ export function OnlineOrdersList() {
         ) : (
           <PanelDataList
             tableFrom="lg"
-            className="shadow-sm [&_td]:py-2 [&_td]:align-middle"
+            className="shadow-sm [&_td]:py-2 [&_td]:align-middle [&_td]:px-3 [&_th]:px-3"
             caption={t("shopOrders.list.title")}
             rows={q.data.items}
             rowKey={(o) => o.merchantOrder}
             columns={[
               { key: "pedido", header: t("shopOrders.list.colOrder"), cell: (o) => <Link href={orderHref(o.merchantOrder)} className="whitespace-nowrap font-mono font-medium text-primary hover:underline">{o.merchantOrder}</Link> },
               { key: "fecha", header: t("shopOrders.list.colDate"), mobile: "footer", cell: (o) => <span className="whitespace-nowrap text-muted-foreground">{fmtDate(o.createdAt)}</span> },
-              { key: "cliente", header: t("shopOrders.list.colCustomer"), mobile: "body", cell: (o) => <div className="flex min-w-0 items-baseline gap-1.5 lg:block"><div className="max-w-[60%] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground lg:max-w-[14rem] lg:font-normal">{o.customerName}</div><div className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground lg:max-w-[14rem]">{o.customerEmail}</div></div> },
-              { key: "articulos", header: t("shopOrders.list.colItems"), mobile: "body", cell: (o) => <div className="max-w-[16rem] max-lg:max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground">{o.productNames.join(", ")}</div> },
+              { key: "cliente", header: t("shopOrders.list.colCustomer"), mobile: "body", cell: (o) => <div className="flex min-w-0 items-baseline gap-1.5 lg:block"><div className="max-w-[60%] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground lg:max-w-[10rem] xl:max-w-[14rem] lg:font-normal">{o.customerName}</div><div className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground lg:max-w-[10rem] xl:max-w-[14rem]">{o.customerEmail}</div></div> },
+              { key: "articulos", header: t("shopOrders.list.colItems"), mobile: "body", className: "lg:max-xl:hidden", headerClassName: "lg:max-xl:hidden", cell: (o) => <div className="max-w-[10rem] max-xl:max-w-full 2xl:max-w-[16rem] overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground">{o.productNames.join(", ")}</div> },
               { key: "total", header: t("shopOrders.list.colTotal"), align: "right", mobile: "amount", cell: (o) => <span className="font-medium tabular-nums text-foreground">{eur(o.totalCents)}</span> },
               { key: "estado", header: t("shopOrders.list.colStatus"), mobile: "footer", cell: (o) => <StageBadge stage={o.stage} /> },
+              { key: "acciones", header: <span className="max-xl:sr-only">{t("shopOrders.list.colActions")}</span>, align: "right", hideOnMobile: true, headerClassName: "w-px whitespace-nowrap", cell: (o) => <Button asChild size="sm" variant="outline" className="h-8 w-8 p-0"><Link href={orderHref(o.merchantOrder)} title={t("shopOrders.list.viewOrder")} aria-label={`${t("shopOrders.list.viewOrder")}: ${o.merchantOrder}`}><Eye className="h-4 w-4" aria-hidden="true" /></Link></Button> },
             ]}
           />
         )}

@@ -164,11 +164,11 @@ Criterio de ancho: ninguna pantalla con tabla lleva `max-w-*`, `mx-auto` ni rell
 
 Verificadas de punta a punta (código, aplicación con datos de prueba, ancho 1440 y 390 px, jerarquía, importes y estados, filtros y acciones): Páginas, Redirecciones, Clientes, Gastos, Oportunidades, Presupuestos, Pedidos del CRM, Reservas, Facturas, Cobros pendientes, Transacciones, Empleados, Inventario (Existencias), Liquidaciones (tabla y detalle), Caja, Proveedores (liquidaciones y de gasto), Movimientos bancarios, Operaciones TPV, Remesas TPV, Gastos recurrentes, TPV (Cajas/Backoffice, Informes).
 
-Sin datos o sin acceso para verificarlas con filas reales: Fichajes, Nóminas, Vacaciones, Remesas de nómina y Bonus (RR. HH.), TPV Advanced, Blog, Menús, Multimedia, Galería y Carrusel (CMS), Pedidos de la tienda (necesita pago online real), y la revisión visual en producción de todas salvo Páginas y Oportunidades.
+Sin datos o sin acceso para verificarlas con filas reales: Fichajes, Nóminas, Vacaciones, Remesas de nómina y Bonus (RR. HH.), TPV Advanced, Blog, Menús, Multimedia, Galería y Carrusel (CMS), y la revisión visual en producción de todas salvo Páginas y Oportunidades.
 
 Cambios de esta tanda: TPV Backoffice y seis pantallas del CMS pierden su relleno lateral propio; el detalle de Liquidaciones no parte importes ni fechas.
 
-Diferencias observadas: Liquidaciones muestra los periodos en ISO («2026-10-01 → 2026-10-31») y no con el formato de fecha del resto; en Movimientos bancarios la columna «Movimiento» sale vacía con extractos CSV sin ese campo; el selector «50 por pág.» queda recortado en Movimientos bancarios y Operaciones TPV; en Inventario y Empleados las acciones de fila no nombran la fila en el menú «⋯».
+Diferencias observadas: Liquidaciones muestra los periodos en ISO («2026-10-01 → 2026-10-31») y no con el formato de fecha del resto; en Movimientos bancarios la columna «Movimiento» sale vacía con extractos CSV sin ese campo. El recorte de «50 por pág.» y el nombre del menú ⋯ de Inventario se corrigieron en la tanda 7.
 
 ## Tanda 7 (07/12/2026): paginador, menús ⋯ y verificación de CMS y Pedidos de la tienda
 
@@ -178,6 +178,18 @@ Verificado con datos de prueba en local (empresa A, 1440 y 390 px, capturas en `
 - Movimientos bancarios (65 filas) y Operaciones TPV (66): «50 por página» completo, trigger de 152 px; elegir 100 muestra todas las filas; sin desborde.
 - Inventario: 4 etiquetas ⋯ distintas por fila. Empleados: no tiene menú ⋯ (solo «Ver: <nombre>», desde la #1236), no hay nada que nombrar.
 - Seis pantallas del CMS (Blog, Módulos de inicio, Menús, Multimedia, Carrusel, Traducir página): contenedor de 280 a 1406 px a 1440; sin desborde de página a 390 (las pestañas con scroll horizontal son intencionadas).
-- Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. Sin columna Acciones «Ver pedido» (pendiente de decisión).
+- Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. La columna Acciones «Ver pedido» se añade en el cierre (abajo).
 
 Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas; selector en alemán.
+
+## Cierre (07/12/2026): publicación, Quantum y «Ver pedido»
+
+Tanda 7 (#1238) fusionada con la validación bloqueante en verde (`2eaf4d9f`) y servida en production (`estado`: `al-dia` en controlplane, core y core-gateway).
+
+Quantum, sobre `2eaf4d9f` y con la misma ventana de 1699 px: Páginas ocupa de 280 a 1655 px y Oportunidades de 281 a 1655 px, sin desplazamiento horizontal.
+
+Pedidos de la tienda: columna Acciones con botón de icono (nombre «Ver pedido: <número>»). El número del pedido sigue siendo enlace, y en móvil es la vía de acceso (la columna no se repite en la tarjeta). Para que quepa: menos relleno de celda, Artículos más estrecho por debajo de 1536 px y oculto entre 1024 y 1279 px (se ve en el detalle). Con pedidos sembrados, a 1699, 1440, 1280 y 1024 px no hay desplazamiento horizontal y Enter sobre el botón abre el detalle. Capturas en `capturas/tablas-cierre/`. Las de Pedidos en `capturas/tablas-t7/` tienen los acentos dañados por la carga de datos de prueba, no por la aplicación.
+
+Empleados: Quantum no tiene RR. HH. en su plan y se conserva el plan. La verificación es la del tenant local de pruebas con RR. HH. activo. En production no se conoce un tenant con RR. HH. y sesión de administrador disponible.
+
+Pendiente: periodos en ISO en Liquidaciones; columna «Movimiento» vacía en Movimientos bancarios cuando el CSV no trae ese campo; Fichajes, Nóminas, Vacaciones, Bonus, remesas de nómina y TPV Advanced sin verificar con filas; revisión visual en production del resto de tablas.

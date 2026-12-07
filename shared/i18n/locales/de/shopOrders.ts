@@ -39,6 +39,8 @@ export default {
     colItems: "Artikel",
     colTotal: "Gesamt",
     colStatus: "Status",
+    colActions: "Aktionen",
+    viewOrder: "Bestellung ansehen",
     showing: "Angezeigt werden die {shown} neuesten von {total}. Nutze die Suche, um eine ältere zu finden.",
   },
   detail: {
