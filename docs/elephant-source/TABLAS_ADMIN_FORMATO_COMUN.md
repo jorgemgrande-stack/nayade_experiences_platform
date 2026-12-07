@@ -27,6 +27,8 @@ Comprobado en captura (escritorio y móvil, claro y oscuro):
 - Web › Páginas (`PagesManager.tsx`): `PanelDataList` + `PanelCellMain` + `PanelRowActions`.
 - Oportunidades (`crm/tabs/LeadsTab.tsx`) y Presupuestos (`crm/tabs/QuotesTab.tsx`): `CrmTable` con `actions` («Ver ficha» visible + «⋯»).
 - Web › Redirecciones (`cms/Redirecciones.tsx`, tanda 2): `PanelDataList` + `PanelCellMain` + `PanelRowActions` (Modificar visible, Eliminar en «⋯» con confirmación).
+- Clientes (`crm/ClientsManager.tsx`, revisada en tanda 3): avatar + nombre/tipo/NIF, contacto y población, fila clicable, acciones por fila (`actions`), paginación y estados de carga/error/vacío propios.
+- Gastos (`accounting/ExpensesManager.tsx`, revisada en tanda 3): `EconomyTable`, importes y IVA a la derecha, estado con color y texto, «Editar» visible + «⋯», filtros y paginación conservados.
 - Pedidos del CRM (listado «Todos los pedidos», `crm?tab=reservations`): principal/secundario, importes a la derecha, «Ver» + «⋯».
 
 ### B. Componente común, jerarquía y acciones sin revisar pantalla a pantalla
@@ -51,6 +53,25 @@ Usan `PanelDataList` (heredan estilo; falta confirmar columna principal/secundar
 - client/src/pages/admin/suppliers/SettlementsManager.tsx
 - client/src/pages/DiscountCodesManager.tsx
 
+### B2. Economía con `EconomyTable` (misma estructura que Gastos; sin revisar pantalla a pantalla)
+
+`EconomyTable` ya trae importes tabulares, acciones por fila (`RowActions`: acción habitual + «⋯»), carga/error/vacío y tarjetas móviles. En la tanda 3 se corrigió su celda fija de acciones (ya sigue el tinte de hover/selección):
+
+- client/src/pages/admin/accounting/AccountingDashboard.tsx
+- client/src/pages/admin/accounting/AccountingReports.tsx
+- client/src/pages/admin/accounting/BankMovementsManager.tsx
+- client/src/pages/admin/accounting/CardTerminalBatchesManager.tsx
+- client/src/pages/admin/accounting/CardTerminalOperationsManager.tsx
+- client/src/pages/admin/accounting/CashRegisterManager.tsx
+- client/src/pages/admin/accounting/CostCentersManager.tsx
+- client/src/pages/admin/accounting/DailyControlCenter.tsx
+- client/src/pages/admin/accounting/ExpenseCategoriesManager.tsx
+- client/src/pages/admin/accounting/ExpenseSuppliersManager.tsx
+- client/src/pages/admin/accounting/GeneralAccounting.tsx
+- client/src/pages/admin/accounting/ProfitLossReport.tsx
+- client/src/pages/admin/accounting/RecurringExpensesManager.tsx
+- client/src/pages/admin/accounting/TransactionsList.tsx
+
 ### C. Solo estilo común (`<table>` directo: cabecera, separadores, hover, selección y foco por CSS)
 
 Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las siguientes tandas:
@@ -68,7 +89,6 @@ Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las s
 - client/src/pages/admin/contratos/ContractDetail.tsx
 - client/src/pages/admin/crm/CRMDashboard.tsx
 - client/src/pages/admin/crm/CancellationsManager.tsx
-- client/src/pages/admin/crm/ClientsManager.tsx
 - client/src/pages/admin/crm/CreditNoteDialog.tsx
 - client/src/pages/admin/crm/modals/QuoteDetailModal.tsx
 - client/src/pages/admin/crm/shared/ui/bCrmUi.tsx
