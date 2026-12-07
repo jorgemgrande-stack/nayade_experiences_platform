@@ -100,7 +100,7 @@ export default {
     help: "So funktioniert es",
     lowFilter: "Unter Warnbestand ({n})",
     lowFilterOff: "Alle anzeigen",
-    more: "Weitere Aktionen",
+    more: "Weitere Aktionen für {label}",
     menuTransfer: "Umlagern",
     menuEdit: "Artikel bearbeiten",
     menuUntrack: "Bestandsführung beenden",

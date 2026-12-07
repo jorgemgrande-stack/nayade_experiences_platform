@@ -98,7 +98,7 @@ export default {
     help: "Cómo funciona",
     lowFilter: "Bajo mínimo ({n})",
     lowFilterOff: "Ver todos",
-    more: "Más acciones",
+    more: "Más acciones de {label}",
     menuTransfer: "Traspasar",
     menuEdit: "Editar artículo",
     menuUntrack: "Dejar de controlar",
