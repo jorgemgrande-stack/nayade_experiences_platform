@@ -80,12 +80,12 @@ export default function BatchDetail() {
   });
 
   if (isLoading) {
-    return <AdminLayout title="Remesa"><div className="px-4 sm:px-6 pt-6"><PanelLoading label="Cargando remesa…" /></div></AdminLayout>;
+    return <AdminLayout title="Remesa"><div className="pt-6"><PanelLoading label="Cargando remesa…" /></div></AdminLayout>;
   }
   if (!batch) {
     return (
       <AdminLayout title="Remesa">
-        <div className="px-4 sm:px-6 pt-6">
+        <div className="pt-6">
           <PanelEmpty icon={<AlertCircle />} title="Remesa no encontrada" description="Puede que se haya eliminado o que el enlace no sea correcto.">
             <Button asChild variant="outline"><Link href="/admin/personal/remesas">Volver al listado</Link></Button>
           </PanelEmpty>
@@ -100,7 +100,7 @@ export default function BatchDetail() {
     <AdminLayout title={`Remesa ${batch.period}`}>
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <Link href="/admin/personal/remesas" className="inline-flex items-center gap-1 text-xs text-foreground/60 hover:text-foreground/90 mb-3">
             <ArrowLeft className="w-3 h-3" /> Volver a remesas
           </Link>
@@ -145,7 +145,7 @@ export default function BatchDetail() {
         </div>
 
         {/* Totales */}
-        <div className="px-4 sm:px-6 py-5">
+        <div className="py-5">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <Stat label="Nóminas" value={batch.payslips.length} />
             <Stat label="Bruto total" value={fmtEur(batch.totalGross)} color="text-primary" />
@@ -167,7 +167,7 @@ export default function BatchDetail() {
 
         {/* Gastos vinculados (si cerrada) */}
         {expenseIds.length > 0 && (
-          <div className="px-4 sm:px-6 pb-5">
+          <div className="pb-5">
             <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-2">Gastos contables generados</h2>
             <div className="rounded-lg border border-foreground/[0.08] bg-foreground/[0.02] p-3 text-xs flex flex-wrap gap-2">
               {expenseIds.map(id => (
@@ -180,7 +180,7 @@ export default function BatchDetail() {
         )}
 
         {/* Listado nóminas */}
-        <div className="px-4 sm:px-6 pb-8">
+        <div className="pb-8">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-2">Nóminas vinculadas</h2>
           {batch.payslips.length === 0 ? (
             <div className="rounded-xl border border-dashed border-foreground/[0.12] bg-foreground/[0.02] p-6 text-center text-sm text-foreground/50">

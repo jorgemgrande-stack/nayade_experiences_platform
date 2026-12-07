@@ -56,7 +56,7 @@ export default function HRSettings() {
   return (
     <AdminLayout title="Configuración — Personal">
       <div className="min-h-screen bg-background text-foreground">
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6">
+        <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Settings />}
             title="Configuración del módulo"
@@ -64,7 +64,7 @@ export default function HRSettings() {
           />
         </div>
 
-        <div className="px-4 sm:px-6 py-5 max-w-2xl">
+        <div className="py-5 max-w-2xl">
           {isLoading && (
             <PanelLoading />
           )}

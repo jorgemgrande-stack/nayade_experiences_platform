@@ -303,12 +303,12 @@ export default function EmployeeDetail() {
   const closeModalReset = () => { setPortalModalOpen(false); setInviteResult(null); setSendEmailNow(true); };
 
   if (isLoading) {
-    return <AdminLayout title="Empleado"><div className="px-4 sm:px-6 pt-6"><PanelLoading label="Cargando ficha del empleado…" /></div></AdminLayout>;
+    return <AdminLayout title="Empleado"><div className="pt-6"><PanelLoading label="Cargando ficha del empleado…" /></div></AdminLayout>;
   }
   if (!employee) {
     return (
       <AdminLayout title="Empleado">
-        <div className="px-4 sm:px-6 pt-6">
+        <div className="pt-6">
           <PanelEmpty icon={<AlertCircle />} title="Empleado no encontrado" description="Puede que se haya eliminado o que el enlace no sea correcto.">
             <Button asChild variant="outline"><Link href="/admin/personal/empleados">Volver al listado</Link></Button>
           </PanelEmpty>
@@ -323,7 +323,7 @@ export default function EmployeeDetail() {
     <AdminLayout title={employee.fullName}>
       <div className="min-h-screen bg-background text-foreground">
         {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 border-b border-foreground/[0.08]">
+        <div className="pt-4 sm:pt-6 pb-4 border-b border-foreground/[0.08]">
           <Link href="/admin/personal/empleados" className="inline-flex items-center gap-1 text-xs text-foreground/60 hover:text-foreground/90 mb-3">
             <ArrowLeft className="w-3 h-3" /> Volver al listado
           </Link>
@@ -387,7 +387,7 @@ export default function EmployeeDetail() {
         </div>
 
         {/* Tabs */}
-        <div className="px-4 sm:px-6 border-b border-foreground/[0.08]">
+        <div className="border-b border-foreground/[0.08]">
           <div className="flex overflow-x-auto">
             <TabButton active={tab === "datos"} onClick={() => setTab("datos")} icon={User} label="Datos personales" />
             <TabButton active={tab === "contrato"} onClick={() => setTab("contrato")} icon={Briefcase} label="Contrato" />
@@ -397,7 +397,7 @@ export default function EmployeeDetail() {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 py-5">
+        <div className="py-5">
           {/* TAB DATOS */}
           {tab === "datos" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 max-w-4xl">
