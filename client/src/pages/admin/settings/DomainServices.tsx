@@ -403,7 +403,7 @@ function ServiceBanner({ kind, data, expanded, onHire }: { kind: Kind; data: Dom
   const open = data[kind].enabled;
   const hasOrders = data.orders.some((o) => o.kind === kind);
   return (
-    <article data-service={kind} aria-labelledby={`dom-servicio-${kind}`} className="dom-service flex min-w-0 flex-col gap-4 rounded-2xl border p-5 sm:p-6">
+    <article data-service={kind} aria-labelledby={`dom-servicio-${kind}`} className="dom-service flex min-w-0 flex-col gap-4 rounded-xl border p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="dom-service-icon relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white">
           {kind === "mail" ? <Mail className="h-6 w-6" /> : <><Globe className="h-6 w-6" /><ArrowUpRight className="dom-service-arrow absolute right-1 top-1 h-4 w-4 rounded-full" /></>}
