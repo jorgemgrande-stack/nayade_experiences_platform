@@ -60,7 +60,7 @@ export default function PagesManager() {
     onSuccess: (_r, v) => {
       toast.success(tx("Versión creada como borrador: no se ve en tu web hasta que la publiques."));
       void refreshVersions();
-      edit(v.slug);
+      edit(v.slug, v.locale);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -72,7 +72,8 @@ export default function PagesManager() {
     onError: (e) => toast.error(e.message),
   });
 
-  const edit = (slug: string) => navigate(`/admin/studio/${slug}`);
+  // El idioma va explícito en la dirección (`?contenido=`, el mecanismo de Studio): abre la versión elegida aunque no haya preferencia guardada
+  const edit = (slug: string, locale = content.locale) => navigate(`/admin/studio/${slug}${content.multilingual ? `?contenido=${locale}` : ""}`);
 
   // Enlaces del editor anterior (?editar=<dirección>): abren la página en Elephant Studio
   useEffect(() => {
