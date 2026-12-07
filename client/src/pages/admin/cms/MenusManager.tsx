@@ -257,14 +257,14 @@ export default function MenusManager() {
   if (isError) {
     return (
       <AdminLayout title={tx("Gestión de Menús")}>
-        <div className="px-6 py-6"><PanelError error={error} onRetry={() => void refetch()} /></div>
+        <div className="py-6"><PanelError error={error} onRetry={() => void refetch()} /></div>
       </AdminLayout>
     );
   }
 
   return (
     <AdminLayout title={tx("Gestión de Menús")}>
-      <div className="px-6 py-6">
+      <div className="py-6">
       <CmsSectionNav />
       <PanelPageHeader
         icon={<Navigation />}

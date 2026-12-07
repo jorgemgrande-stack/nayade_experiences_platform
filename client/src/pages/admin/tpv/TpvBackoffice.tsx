@@ -230,7 +230,7 @@ export default function TpvBackoffice() {
 
   return (
     <AdminLayout>
-      <div className="space-y-5 p-4 md:p-6">
+      <div className="space-y-5">
         <PanelPageHeader
           className="mb-0"
           icon={<Receipt />}

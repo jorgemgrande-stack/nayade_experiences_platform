@@ -212,7 +212,7 @@ export default function HomeModulesManager() {
   const title = licensed ? tx("Módulos de portada") : tx("Módulos de la Home");
   return (
     <AdminLayout title={title}>
-      <div className="px-6 py-6">
+      <div className="py-6">
         <CmsSectionNav />
         <PanelPageHeader
           icon={<LayoutGrid />}

@@ -44,7 +44,7 @@ export default function TraducirPagina({ slug, locale }: { slug: string; locale:
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+      <div className="space-y-6">
         <div>
           <Link href="/admin/cms/idiomas" className="text-sm text-muted-foreground hover:underline">{tx("← Idiomas")}</Link>
           <h1 className="mt-1 text-2xl font-bold">{tx("{slug} en {locale}", { slug: q.data?.principal.title ?? slug, locale: localeAutonym(locale) })}</h1>

@@ -162,8 +162,10 @@ Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las s
 
 Criterio de ancho: ninguna pantalla con tabla lleva `max-w-*`, `mx-auto` ni relleno lateral propio; el único margen es el del `main` del panel (#1234, #1235 y esta PR). Medido a 1440 px, la tabla ocupa de 280 a 1406 px en todas las pantallas revisadas.
 
-Verificadas de punta a punta (código, aplicación con datos de prueba, ancho, jerarquía, acciones): Páginas, Redirecciones, Clientes, Gastos, Oportunidades, Presupuestos, Pedidos del CRM, Reservas, Facturas, Cobros pendientes, Transacciones, Empleados, Inventario (Existencias).
+Verificadas de punta a punta (código, aplicación con datos de prueba, ancho 1440 y 390 px, jerarquía, importes y estados, filtros y acciones): Páginas, Redirecciones, Clientes, Gastos, Oportunidades, Presupuestos, Pedidos del CRM, Reservas, Facturas, Cobros pendientes, Transacciones, Empleados, Inventario (Existencias), Liquidaciones (tabla y detalle), Caja, Proveedores (liquidaciones y de gasto), Movimientos bancarios, Operaciones TPV, Remesas TPV, Gastos recurrentes, TPV (Cajas/Backoffice, Informes).
 
-Con el ancho común pero sin datos para verificarlas: Liquidaciones (`/admin/settlements`), Caja, Proveedores, Movimientos bancarios, Operaciones y Remesas TPV, Gastos recurrentes, TPV (cajas, backoffice, informes), Fichajes, Nóminas, Vacaciones.
+Sin datos o sin acceso para verificarlas con filas reales: Fichajes, Nóminas, Vacaciones, Remesas de nómina y Bonus (RR. HH.), TPV Advanced, Blog, Menús, Multimedia, Galería y Carrusel (CMS), Pedidos de la tienda (necesita pago online real), y la revisión visual en producción de todas salvo Páginas y Oportunidades.
 
-Observaciones abiertas: en Inventario el menú «⋯» de cada fila se llama «Más acciones» sin nombrar el artículo; en Empleados el contrato se muestra con el valor en bruto («indefinido»).
+Cambios de esta tanda: TPV Backoffice y seis pantallas del CMS pierden su relleno lateral propio; el detalle de Liquidaciones no parte importes ni fechas.
+
+Diferencias observadas: Liquidaciones muestra los periodos en ISO («2026-10-01 → 2026-10-31») y no con el formato de fecha del resto; en Movimientos bancarios la columna «Movimiento» sale vacía con extractos CSV sin ese campo; el selector «50 por pág.» queda recortado en Movimientos bancarios y Operaciones TPV; en Inventario y Empleados las acciones de fila no nombran la fila en el menú «⋯».
