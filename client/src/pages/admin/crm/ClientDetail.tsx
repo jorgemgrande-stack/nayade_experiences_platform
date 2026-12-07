@@ -188,7 +188,7 @@ export default function ClientDetail({ id }: { id: number }) {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6">
+      <div>
         <nav aria-label={t("crmClientDetail.breadcrumb")} className="mb-4 text-sm">
           <Link href="/admin/crm/clientes" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("crmClientDetail.clients")}

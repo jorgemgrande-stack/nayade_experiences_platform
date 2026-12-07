@@ -420,7 +420,7 @@ export default function Automatizaciones() {
   const q = trpc.automations.overview.useQuery();
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<Workflow />} title="Automatizaciones" description="Reglas propias para que las tareas repetitivas no se olviden: cuando pasa algo en tu negocio, el sistema envía el correo, crea la tarea, avisa al equipo o mueve la oportunidad, con los retardos que elijas." />
         {q.isLoading ? <PanelLoading /> : q.error ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>

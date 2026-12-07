@@ -197,7 +197,7 @@ export default function SesionesRecurrentes() {
   const px = usePanelText();
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<CalendarClock />} title={px("Sesiones recurrentes")} description={px("Ofertas de compra permanente con sesiones semanales y las participaciones de quienes las compran. Telegram no se automatiza: las invitaciones las envía la titular.")} />
         <Tabs defaultValue="participaciones">
           <TabsList>

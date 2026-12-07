@@ -110,7 +110,7 @@ export default function ContractsList() {
   const newButton = canWrite ? <Button onClick={() => setCreating(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("contracts.list.newContract")}</Button> : undefined;
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div className="space-y-5">
         <PageHeader
           title={t("contracts.list.title")}
           description={t("contracts.list.description")}

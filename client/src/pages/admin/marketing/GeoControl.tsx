@@ -647,7 +647,7 @@ export default function GeoControl() {
   const [queryId, setQueryId] = useState<number | null>(null);
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<Sparkles />} title="Visibilidad en IA (GEO Control)" description="Sigue si tu marca aparece cuando un cliente pregunta a Google AI Overviews, ChatGPT, Perplexity, Copilot o Gemini, quién aparece en tu lugar y qué puedes hacer para mejorar." />
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="flex-wrap">

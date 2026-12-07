@@ -111,7 +111,7 @@ export default function GestoriaDashboard() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6 p-6">
+      <div className="space-y-6">
         <PanelPageHeader
           icon={<Landmark />}
           title={t("gestoria.dashboard.title")}

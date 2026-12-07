@@ -68,7 +68,7 @@ export default function Reservas() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-5">
+      <div className="space-y-5">
         <PageHeader
           title="Reservas y calendario"
           description="Reservas de SPA por día con su estado de pago. Paga con bono las reservas pendientes o da una cita en mostrador descontando una sesión."

@@ -593,7 +593,7 @@ export default function AdsManager() {
   const [days, setDays] = useState(30);
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="space-y-6">
         <PanelPageHeader icon={<Megaphone />} title="Publicidad (Ads Manager)" description="Tus campañas de Meta y de Google en un solo panel: lo que inviertes, lo que consiguen según cada plataforma y lo que de verdad vendes gracias a ellas." />
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="flex-wrap">

@@ -379,7 +379,7 @@ export default function CommercialFollowupDashboard() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-6 pt-3">
+      <div>
         {/* Cabecera: el mismo nombre que el menú y la acción de actualizar en la misma fila */}
         <header className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
