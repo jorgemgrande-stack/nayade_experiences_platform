@@ -169,3 +169,15 @@ Sin datos o sin acceso para verificarlas con filas reales: Fichajes, Nóminas, V
 Cambios de esta tanda: TPV Backoffice y seis pantallas del CMS pierden su relleno lateral propio; el detalle de Liquidaciones no parte importes ni fechas.
 
 Diferencias observadas: Liquidaciones muestra los periodos en ISO («2026-10-01 → 2026-10-31») y no con el formato de fecha del resto; en Movimientos bancarios la columna «Movimiento» sale vacía con extractos CSV sin ese campo; el selector «50 por pág.» queda recortado en Movimientos bancarios y Operaciones TPV; en Inventario y Empleados las acciones de fila no nombran la fila en el menú «⋯».
+
+## Tanda 7 (07/12/2026): paginador, menús ⋯ y verificación de CMS y Pedidos de la tienda
+
+Cambios: el selector «N por página» del paginador común (`EconomyPager`) deja de recortarse (ancho mínimo 9,5 rem, sin partir el texto); el botón ⋯ de cada fila de Inventario se llama «Más acciones de <artículo>» (es) / «Weitere Aktionen für <artículo>» (de).
+
+Verificado con datos de prueba en local (empresa A, 1440 y 390 px, capturas en `capturas/tablas-t7/`):
+- Movimientos bancarios (65 filas) y Operaciones TPV (66): «50 por página» completo, trigger de 152 px; elegir 100 muestra todas las filas; sin desborde.
+- Inventario: 4 etiquetas ⋯ distintas por fila. Empleados: no tiene menú ⋯ (solo «Ver: <nombre>», desde la #1236), no hay nada que nombrar.
+- Seis pantallas del CMS (Blog, Módulos de inicio, Menús, Multimedia, Carrusel, Traducir página): contenedor de 280 a 1406 px a 1440; sin desborde de página a 390 (las pestañas con scroll horizontal son intencionadas).
+- Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. Sin columna Acciones «Ver pedido» (pendiente de decisión).
+
+Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas; selector en alemán.

@@ -47,7 +47,7 @@ export function EconomyPager({ page, pageSize, total, onPage, onPageSize, sizes 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex items-center gap-1.5">
           <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
-            <SelectTrigger aria-label={t("economyShell.pager.pageSize")} className="h-10 w-[7.5rem] sm:h-8">
+            <SelectTrigger aria-label={t("economyShell.pager.pageSize")} className="h-10 w-auto min-w-[9.5rem] whitespace-nowrap sm:h-8">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

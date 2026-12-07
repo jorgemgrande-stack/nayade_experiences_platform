@@ -394,7 +394,7 @@ function StockActions({ item, canTransfer, onAction, onRemove }: { item: Item; c
       <Button size="sm" variant="ghost" onClick={() => onAction({ kind: "adjust", item })} aria-label={t("productsInventory.page.ariaAdjust", { label: item.label })}><Minus className="h-4 w-4" aria-hidden="true" /></Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" aria-label={t("productsInventory.page.more")}><MoreVertical className="h-4 w-4" aria-hidden="true" /></Button>
+          <Button size="sm" variant="ghost" aria-label={t("productsInventory.page.more", { label: item.label })}><MoreVertical className="h-4 w-4" aria-hidden="true" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           {canTransfer && (
