@@ -20,9 +20,9 @@ function DateChip({ ms, tz }: { ms: number; tz: string }) {
   const opts = { timeZone: tz } as const;
   return (
     <time dateTime={d.toISOString()} className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-muted/40 leading-none">
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{f.date(d, { weekday: "short", ...opts })}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{f.date(d, { weekday: "short", ...opts })}</span>
       <span className="mt-0.5 text-xl font-bold tabular-nums text-foreground">{f.date(d, { day: "numeric", ...opts })}</span>
-      <span className="text-[10px] text-muted-foreground">{f.date(d, { month: "short", ...opts })}</span>
+      <span className="text-xs text-muted-foreground">{f.date(d, { month: "short", ...opts })}</span>
     </time>
   );
 }
