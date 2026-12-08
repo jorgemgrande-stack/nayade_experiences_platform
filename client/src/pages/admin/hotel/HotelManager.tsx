@@ -533,7 +533,7 @@ function RateSeasonsTab() {
                     {s.dateFrom} → {s.dateTo} · Multiplicador: ×{parseFloat(s.multiplier).toFixed(2)}
                   </div>
                 </div>
-                <Button aria-label={`Eliminar temporada: ${s.name}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: s.id })} className="text-danger hover:text-danger/80">
+                <Button aria-label={`Eliminar temporada: ${s.name}`} variant="ghost" size="sm" onClick={async () => { if (await confirmAction({ description: `¿Eliminar la temporada «${s.name}»?`, destructive: true })) deleteMut.mutate({ id: s.id }); }} className="text-danger hover:text-danger/80">
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </CardContent>
