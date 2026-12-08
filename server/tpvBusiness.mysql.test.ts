@@ -101,6 +101,44 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
     expect((await ess.m("b", "tpv.addCashMovement", { sessionId: s.id, type: "in", amount: 5, reason: "Fondo" }, admB)).status).toBe(200);
   });
 
+  it("Business: no se puede dejar sin operadores una caja restringida, tampoco con dos bajas a la vez", async () => {
+    const reg = data(await ess.m("b", "tpv.createRegister", { name: "Barra B" }, admB)).id;
+    const shared = data(await ess.m("b", "tpv.createRegister", { name: "Compartida B" }, admB)).id;
+    const set = (operators: unknown[]) => ess.m("b", "tpv.setRegisterOperators", { registerId: reg, operators }, admB);
+    const drop = (userId: number) => ess.m("b", "tpv.removeRegisterOperator", { registerId: reg, userId }, admB);
+    const active = async (id: number) => (await ess.sql("b", "SELECT user_id FROM tpv_register_operators WHERE register_id = ? AND removed_at IS NULL ORDER BY user_id", [id])).map((r: any) => r.user_id);
+    const two = [{ userId: agBId, role: "operator" }, { userId: ctlBId, role: "operator" }];
+
+    // Con otro asignado, la baja se hace; repetirla no cambia nada
+    data(await set(two));
+    expect(data(await drop(ctlBId)).map((o: any) => o.userId)).toEqual([agBId]);
+    expect((await drop(ctlBId)).status).toBe(200);
+    // El último no se puede quitar, ni uno a uno ni guardando la lista vacía
+    for (const r of [await drop(agBId), await set([])]) {
+      expect(errCode(r)).toBe("CONFLICT");
+      expect(r.json.error.json.message).toMatch(/Asigna primero a otra persona/);
+    }
+    expect(await active(reg)).toEqual([agBId]);
+    // Sustituir a la única persona sí se puede
+    data(await set([{ userId: ctlBId, role: "operator" }]));
+    expect(await active(reg)).toEqual([ctlBId]);
+    expect(errCode(await ess.m("b", "tpv.openSession", { registerId: reg, openingAmount: 0 }, agB))).toBe("FORBIDDEN");
+
+    // Dos bajas simultáneas: entra una, la otra se rechaza y la caja sigue restringida
+    for (let i = 0; i < 3; i++) {
+      data(await set(two));
+      const both = await Promise.all([drop(agBId), drop(ctlBId)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await active(reg)).length).toBe(1);
+    }
+
+    // La caja sin operadores (compartida) sigue abierta a quien tiene acceso al TPV
+    expect(await active(shared)).toEqual([]);
+    expect(data(await ess.m("b", "tpv.openSession", { registerId: shared, openingAmount: 0, idempotencyKey: key("comp") }, agB)).status).toBe("open");
+    // Las pruebas siguientes cuentan los operadores de toda la empresa
+    await ess.sql("b", "DELETE FROM tpv_register_operators WHERE register_id = ?", [reg]);
+  });
+
   it("Business: anulación autorizada idempotente; nadie se autoriza a sí mismo; dos aprobaciones a la vez ejecutan una", async () => {
     const [s] = await ess.sql("b", "SELECT id FROM cash_sessions WHERE registerId = ? AND status_cs = 'open'", [regB]);
     const sale = await sell(s.id, agB);

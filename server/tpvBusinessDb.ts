@@ -53,7 +53,8 @@ export async function listRegisterOperators(registerId?: number): Promise<Regist
 
 /**
  * Fija los operadores de una caja (lista completa). Los retirados se marcan con fecha (no se borran). El rol
- * `supervisor` exige Enterprise (gestión avanzada de permisos).
+ * `supervisor` exige Enterprise (gestión avanzada de permisos). Una caja restringida no se puede dejar sin operadores:
+ * sin ninguno asignado la usaría cualquiera con acceso al TPV.
  */
 export async function setRegisterOperators(registerId: number, wanted: Array<{ userId: number; role: OperatorRole }>, actor: Actor): Promise<RegisterOperator[]> {
   if (!(await tpvFeatureEnabled("registerOperators"))) throw new TRPCError({ code: "FORBIDDEN", message: featureNotIncludedMessage("registerOperators") });
@@ -69,27 +70,50 @@ export async function setRegisterOperators(registerId: number, wanted: Array<{ u
     const found = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), eq(users.isActive, true)));
     if (found.length !== ids.length) throw new TRPCError({ code: "BAD_REQUEST", message: "Algún usuario no existe o está desactivado" });
   }
-  return withTenantLock("tpv_registers", `ops${registerId}`, 10, "Se están guardando los operadores de esta caja. Inténtalo de nuevo en unos segundos.", () => applyOperators(registerId, wanted, actor));
+  return withOperatorsLock(registerId, () => applyOperators(registerId, wanted, actor));
+}
+
+const withOperatorsLock = <T>(registerId: number, fn: () => Promise<T>) =>
+  withTenantLock("tpv_registers", `ops${registerId}`, 10, "Se están guardando los operadores de esta caja. Inténtalo de nuevo en unos segundos.", fn);
+
+const lastOperatorError = () => new TRPCError({ code: "CONFLICT", message: "Es el único operador de esta caja. Asigna primero a otra persona para poder quitarlo." });
+
+/** Baja de un solo operador, sobre lo que haya guardado en ese momento (no sobre la lista que tenía la pantalla). */
+export async function removeRegisterOperator(registerId: number, userId: number, actor: Actor): Promise<RegisterOperator[]> {
+  if (!(await tpvFeatureEnabled("registerOperators"))) throw new TRPCError({ code: "FORBIDDEN", message: featureNotIncludedMessage("registerOperators") });
+  return withOperatorsLock(registerId, async () => {
+    const current = await listRegisterOperators(registerId);
+    if (!current.some((c) => c.userId === userId)) return current; // ya retirado
+    if (current.length === 1) throw lastOperatorError();
+    await markRemoved(registerId, userId, actor, Date.now());
+    return listRegisterOperators(registerId);
+  });
+}
+
+async function markRemoved(registerId: number, userId: number, actor: Actor, at: number): Promise<void> {
+  await db.execute(sql`UPDATE tpv_register_operators SET removed_at = ${at}, removed_by = ${actor.id}, active_key = NULL WHERE register_id = ${registerId} AND user_id = ${userId} AND removed_at IS NULL`);
 }
 
 async function applyOperators(registerId: number, wanted: Array<{ userId: number; role: OperatorRole }>, actor: Actor): Promise<RegisterOperator[]> {
   const now = Date.now();
   const current = await listRegisterOperators(registerId);
   const want = new Map(wanted.map((w) => [w.userId, w.role]));
-  for (const c of current) {
-    const role = want.get(c.userId);
-    if (role === undefined) {
-      await db.execute(sql`UPDATE tpv_register_operators SET removed_at = ${now}, removed_by = ${actor.id}, active_key = NULL WHERE register_id = ${registerId} AND user_id = ${c.userId} AND removed_at IS NULL`);
-    } else if (role !== c.role) {
-      await db.execute(sql`UPDATE tpv_register_operators SET role = ${role} WHERE register_id = ${registerId} AND user_id = ${c.userId} AND removed_at IS NULL`);
-    }
-  }
+  if (current.length && !want.size) throw lastOperatorError();
+  // Primero las altas y después las bajas: al sustituir a alguien la caja no queda ni un instante sin operadores
   for (const [userId, role] of Array.from(want.entries())) {
     if (current.some((c) => c.userId === userId)) continue;
     try {
       await db.execute(sql`INSERT INTO tpv_register_operators (register_id, user_id, role, created_by, created_at, active_key) VALUES (${registerId}, ${userId}, ${role}, ${actor.id}, ${now}, ${`${registerId}:${userId}`})`);
     } catch (e) {
       if (!isDuplicateKeyError(e)) throw e; // ya asignado por otra petición a la vez
+    }
+  }
+  for (const c of current) {
+    const role = want.get(c.userId);
+    if (role === undefined) {
+      await markRemoved(registerId, c.userId, actor, now);
+    } else if (role !== c.role) {
+      await db.execute(sql`UPDATE tpv_register_operators SET role = ${role} WHERE register_id = ${registerId} AND user_id = ${c.userId} AND removed_at IS NULL`);
     }
   }
   return listRegisterOperators(registerId);

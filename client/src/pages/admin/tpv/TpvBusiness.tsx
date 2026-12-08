@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage, PanelError, PanelLoading } from "@/components/admin/PanelStates";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { selectClass } from "@/components/admin/crm/CrmParts";
 import { Building2, CheckCircle, ShieldCheck, Undo2, Users, XCircle } from "lucide-react";
 import { newAttemptKey } from "./tpvKeys";
@@ -40,8 +41,17 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
     onSuccess: () => { utils.tpv.registerOperators.invalidate(); toast.success(`Operadores de «${registerName}» guardados`); },
     onError: (e) => toast.error(errorMessage(e, "No se han podido guardar los operadores.")),
   });
+  const remove = trpc.tpv.removeRegisterOperator.useMutation({
+    onSuccess: () => toast.success(`Operadores de «${registerName}» guardados`),
+    onError: (e) => toast.error(errorMessage(e, "No se ha podido quitar al operador.")),
+    onSettled: () => utils.tpv.registerOperators.invalidate(),
+  });
   if (!enabled) return null;
   const ops = opsQ.data ?? [];
+  const busy = save.isPending || remove.isPending;
+  const askRemove = async (userId: number, name: string) => {
+    if (await confirmAction({ title: "Quitar operador", description: `¿Quitar a «${name}» de la caja «${registerName}»?`, confirmLabel: "Quitar", destructive: true })) remove.mutate({ registerId, userId });
+  };
   const send = (list: Array<{ userId: number; role: "operator" | "supervisor" }>) => save.mutate({ registerId, operators: list });
   const current = ops.map((o) => ({ userId: o.userId, role: o.role }));
   const free = (usersQ.data ?? []).filter((u) => !ops.some((o) => o.userId === u.id));
@@ -57,7 +67,7 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
                 aria-label={`Permiso de ${o.name ?? o.email} en ${registerName}`}
                 className="bg-transparent border border-border rounded px-1 py-0.5 text-xs"
                 value={o.role}
-                disabled={save.isPending}
+                disabled={busy}
                 onChange={(e) => send(current.map((c) => (c.userId === o.userId ? { ...c, role: e.target.value as "operator" | "supervisor" } : c)))}
               >
                 <option value="operator">Operador</option>
@@ -66,10 +76,11 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
             ) : (
               <span className="text-muted-foreground">{ROLE_LABELS[o.role]}</span>
             )}
-            <Button size="sm" variant="ghost" className="h-6 px-1 text-xs" disabled={save.isPending} onClick={() => send(current.filter((c) => c.userId !== o.userId))} aria-label={`Quitar a ${o.name ?? o.email} de ${registerName}`}>Quitar</Button>
+            <Button size="sm" variant="ghost" className="h-6 px-1 text-xs" disabled={busy || ops.length === 1} aria-describedby={ops.length === 1 ? `op-last-${registerId}` : undefined} onClick={() => askRemove(o.userId, o.name ?? o.email ?? `usuario ${o.userId}`)} aria-label={`Quitar a ${o.name ?? o.email} de ${registerName}`}>Quitar</Button>
           </span>
         </div>
       ))}
+      {ops.length === 1 && <p id={`op-last-${registerId}`} className="text-xs text-muted-foreground">Para quitarlo, asigna primero a otra persona: la caja sigue restringida.</p>}
       {free.length > 0 && (
         <div className="flex items-center gap-1">
           <label htmlFor={`op-${registerId}`} className="sr-only">Añadir operador a {registerName}</label>
@@ -77,7 +88,7 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
             <option value="">Añadir operador…</option>
             {free.map((u) => <option key={u.id} value={u.id}>{u.name ?? u.email}</option>)}
           </select>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={!adding || save.isPending} aria-label={`Añadir el operador elegido a ${registerName}`} onClick={() => { send([...current, { userId: Number(adding), role: "operator" }]); setAdding(""); }}>Añadir</Button>
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={!adding || busy} aria-label={`Añadir el operador elegido a ${registerName}`} onClick={() => { send([...current, { userId: Number(adding), role: "operator" }]); setAdding(""); }}>Añadir</Button>
         </div>
       )}
     </div>
