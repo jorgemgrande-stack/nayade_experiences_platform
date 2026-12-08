@@ -257,7 +257,7 @@ export function BillingCenterView({ center, onPortal, portalBusy, children, afte
       align: "right",
       cell: (i) =>
         i.hasDocument ? (
-          <Button type="button" size="sm" variant="outline" disabled={busyId === i.id} onClick={() => void openInvoice(i)}>
+          <Button type="button" size="sm" variant="outline" disabled={busyId === i.id} onClick={() => void openInvoice(i)} aria-label={`${t(busyId === i.id ? "subscription.center.invoices.downloading" : "subscription.center.invoices.download")}: ${i.number ?? date(i.issuedAt) ?? i.id}`}>
             <Download className="h-4 w-4" aria-hidden="true" />
             {busyId === i.id ? t("subscription.center.invoices.downloading") : t("subscription.center.invoices.download")}
           </Button>

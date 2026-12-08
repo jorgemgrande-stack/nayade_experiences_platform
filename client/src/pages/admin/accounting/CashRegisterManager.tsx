@@ -354,7 +354,7 @@ export default function CashRegisterManager() {
     if (await confirmAction({ description: t("economyCash.movements.deleteConfirm"), destructive: true })) deleteMovMut.mutate({ id: mv.id });
   };
   const movMenu = (mv: Mov) => (
-    <RowActions label={mv.concept} menu={[{ label: t("economyCash.movements.delete"), icon: <Trash2 />, destructive: true, onSelect: () => void deleteMovement(mv) }]} />
+    <RowActions label={`${mv.concept} · ${day(mv.date)} · ${fmtEur(mv.amount)}`} menu={[{ label: t("economyCash.movements.delete"), icon: <Trash2 />, destructive: true, onSelect: () => void deleteMovement(mv) }]} />
   );
 
   const movColumns: EconomyColumn<Mov>[] = [

@@ -123,7 +123,7 @@ function PendingOrders() {
           { key: "order", header: t("learningAdmin.pending.order"), cell: (o) => <span className="font-mono">{o.merchantOrder}</span> },
           { key: "email", header: t("learningAdmin.pending.email"), cell: (o) => o.email ?? t("learningAdmin.pending.noEmail") },
           { key: "paid", header: t("learningAdmin.pending.paidAt"), cell: (o) => (o.paidAt ? format.dateTime(o.paidAt, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" }) : "—") },
-          { key: "actions", header: t("learningAdmin.enrollments.actions"), align: "right", cell: (o) => <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void repair(o.merchantOrder)}>{busy === o.merchantOrder ? t("learningAdmin.pending.repairing") : t("learningAdmin.pending.repair")}</Button> },
+          { key: "actions", header: t("learningAdmin.enrollments.actions"), align: "right", cell: (o) => <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void repair(o.merchantOrder)} aria-label={`${t(busy === o.merchantOrder ? "learningAdmin.pending.repairing" : "learningAdmin.pending.repair")}: ${o.merchantOrder}`}>{busy === o.merchantOrder ? t("learningAdmin.pending.repairing") : t("learningAdmin.pending.repair")}</Button> },
         ]}
       />
     </section>
@@ -196,7 +196,7 @@ function PendingQuotes() {
           { key: "email", header: t("learningAdmin.pendingQuotes.email"), cell: (p) => p.email ?? t("learningAdmin.pending.noEmail") },
           { key: "paid", header: t("learningAdmin.pending.paidAt"), cell: (p) => (p.paidAt ? format.dateTime(p.paidAt, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" }) : "—") },
           { key: "seats", header: t("learningAdmin.pendingQuotes.seats"), cell: (p) => (
-            <Button size="sm" variant="ghost" onClick={() => setOpen(open === p.quoteId ? null : p.quoteId)} aria-expanded={open === p.quoteId}>{t("learningAdmin.pendingQuotes.seatsValue", { p: p.participants + 1, n: p.seats })}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(open === p.quoteId ? null : p.quoteId)} aria-expanded={open === p.quoteId} aria-label={`${t("learningAdmin.pendingQuotes.seatsValue", { p: p.participants + 1, n: p.seats })}: ${p.quoteNumber}`}>{t("learningAdmin.pendingQuotes.seatsValue", { p: p.participants + 1, n: p.seats })}</Button>
           ) },
           { key: "state", header: "", cell: (p) => (p.needsTermsMinDays != null ? t("learningAdmin.pendingQuotes.needs", { n: p.needsTermsMinDays }) : t("learningAdmin.pendingQuotes.ready")) },
           {

@@ -160,7 +160,7 @@ export default function ClientImportDialog({ open, onClose }: { open: boolean; o
                         <td className="p-2 text-muted-foreground">{r.line}</td>
                         <td className="p-2">
                           <div className="text-foreground">{r.values.name || "—"}</div>
-                          <div className="text-muted-foreground">{[r.values.email, r.values.phone].filter(Boolean).join(" · ")}</div>
+                          <div className="text-foreground/75">{[r.values.email, r.values.phone].filter(Boolean).join(" · ")}</div>
                         </td>
                         <td className="p-2">
                           <StatusBadge tone={ACTION_TONE[r.action as Action]}>{t(`crmForm.import.action.${r.action as Action}`)}</StatusBadge>

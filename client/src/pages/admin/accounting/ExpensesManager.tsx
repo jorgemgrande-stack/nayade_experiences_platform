@@ -775,12 +775,12 @@ export default function ExpensesManager() {
               onRowClick={(e) => openEdit(e)}
               actions={(e) => (
                 <RowActions
-                  label={e.concept}
+                  label={`${e.concept} · ${day(e.date)} · ${money.eur(parseFloat(e.amount))}`}
                   primary={{ label: t("economyExp.action.edit"), icon: <Pencil className="h-4 w-4" />, onSelect: () => openEdit(e) }}
                   menu={rowMenu(e)}
                 />
               )}
-              mobileActions={(e) => <RowActions label={e.concept} menu={rowMenu(e)} />}
+              mobileActions={(e) => <RowActions label={`${e.concept} · ${day(e.date)} · ${money.eur(parseFloat(e.amount))}`} menu={rowMenu(e)} />}
               mobileCard={(e, menu) => (
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-3">

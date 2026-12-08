@@ -878,6 +878,11 @@ html[data-admin-panel].dark [class~="hover:bg-primary/90"][class~="text-primary-
 @media (max-width: 639px) {
   html[data-admin-panel] table[data-apilada] { display: block; width: 100% !important; min-width: 0 !important; }
   html[data-admin-panel] table[data-apilada] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Si la cabecera tiene controles (ordenar, marcar todo), se queda a la vista como barra; el resto de títulos ya van en cada ficha. */
+  html[data-admin-panel] table[data-apilada] thead:has(button, input) { display: block; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  html[data-admin-panel] table[data-apilada] thead:has(button, input) tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.25rem 0.75rem; border-bottom: 1px solid var(--border); }
+  html[data-admin-panel] table[data-apilada] thead:has(button, input) th { display: flex; align-items: center; width: auto !important; min-width: 1.75rem; min-height: 1.75rem; padding: 0 !important; border: 0; }
+  html[data-admin-panel] table[data-apilada] thead:has(button, input) th:not(:has(button, input)) { position: absolute; width: 1px !important; min-width: 0; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) { display: block; }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr { display: block; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th) {

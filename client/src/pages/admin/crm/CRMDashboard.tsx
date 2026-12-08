@@ -683,9 +683,9 @@ export default function CRMDashboard() {
                         return (
                           <tr key={inst.id} className="border-b border-foreground/[0.06] last:border-0 hover:bg-foreground/[0.03]">
                             <td className="px-3 py-2 text-foreground/70">{inst.quoteNumber}</td>
-                            <td className="px-3 py-2 text-foreground/55">#{inst.installmentNumber}</td>
+                            <td className="px-3 py-2 text-foreground/70">#{inst.installmentNumber}</td>
                             <td className="px-3 py-2 text-right font-semibold text-foreground">{format.number((inst.amountCents / 100), { minimumFractionDigits: 2 })} €</td>
-                            <td className="px-3 py-2 text-center text-foreground/55">{inst.dueDate}</td>
+                            <td className="px-3 py-2 text-center text-foreground/70">{inst.dueDate}</td>
                             <td className="px-3 py-2 text-center">
                               {isOverdue ? (
                                 <span className="bg-danger/15 text-danger border border-danger/25 px-1.5 py-0.5 rounded">{t("crmDashboard.vencida2")}</span>

@@ -21,42 +21,72 @@ Cada pantalla o diálogo con tabla se prueba con filas: respeta el ancho disponi
 del administrador; si tiene acciones por fila, la principal es clara y todas tienen un nombre accesible propio. Se usa
 el componente común donde haga falta para cumplirlo; no es obligatorio migrar una tabla que ya cumple.
 
-## Estado (08/12/2026)
+## Estado (09/12/2026, cierre de la tanda 13)
 
-Comprobado en local con una empresa de pruebas y datos ficticios, a 1440 px (oscuro), 390 px (oscuro) y 1280 px (claro):
-191 rutas y sus pestañas (314, 294 y 314 medidas), con un medidor automático de desplazamiento horizontal, nombres de
-controles repetidos o vacíos y contraste. El medidor no juzga la jerarquía visual; esa se revisó mirando capturas de
-las pantallas tocadas, no de todas.
+**146 vistas de tabla del panel, las 146 probadas con filas a 1440 px (claro) y 390 px (oscuro).** Se midió ancho,
+nombres de las acciones, foco de teclado, filas pulsables sin teclado y contraste. En 145 lo comprobó el medidor
+automático; la lista de llamadas del Agente de voz en móvil son tarjetas que el medidor no cuenta y se revisó en
+captura. La jerarquía visual no la juzga el medidor: se revisó en capturas de lo tocado, no de todo.
 
-### Verificado con filas
+Todo en local, con una empresa de pruebas. Nada de esto prueba datos reales de producción.
+
+### Vistas con datos ficticios en la base local (119)
+
+Todas las de la tabla siguiente salvo las que aparecen en «Vistas con respuestas simuladas».
 
 | Módulo | Pantallas |
 |---|---|
-| Clientes y ventas | Clientes, Oportunidades, Presupuestos, Propuestas, Pedidos (reservas, facturas, anulaciones, cobros, bonos), Pedidos de la tienda, Descuentos y cupones, Códigos de descuento |
-| Economía | Control diario (caja), Resumen, Transacciones, Informes, Gastos y sus catálogos, Recurrentes, Cuenta de resultados, Caja y cierres, Contabilidad general (plan de cuentas), Movimientos bancarios e importaciones, Operaciones, remesas y conciliación TPV, Liquidaciones, Proveedores |
+| Clientes y ventas | Clientes, Oportunidades, Presupuestos, Propuestas, Pedidos (reservas, facturas, anulaciones, cobros, bonos), Pedidos de la tienda, Descuentos y códigos, detalle de presupuesto, abono, importar clientes, Newsletter e importación |
+| Economía | Control diario, Resumen, Transacciones, Informes, Gastos, Recurrentes, Cuenta de resultados, Caja y cierres, Contabilidad general (diario, mayor, sumas y saldos, plan), Movimientos bancarios, TPV (operaciones, remesas, conciliación), Liquidaciones, Proveedores |
 | Gestoría | Resumen, IVA, laboral, sociedades, expedientes |
-| RR. HH. | Empleados, ficha (nóminas, documentos), Fichajes, Nóminas, remesas y su detalle, Bonus, Fiscal, Vacaciones |
-| Hotel y SPA | Reservas, informes, huéspedes, planning |
-| Marketing y web | Newsletter e importaciones, SEO (palabras clave, Search Console), Anuncios, Páginas, Redirecciones, Idiomas |
-| Operaciones y redes | Reservas, Formación, Fidelización, Comunidades (miembros), Multicanal, Travel (expedientes, operaciones, proveedores, márgenes, informes), informes de Care, Partners y sus liquidaciones |
-| TPV | Informes, TPV Advanced (auditoría, informes y sesión de caja), operadores de caja y resumen del día |
-| Ajustes | Usuarios, Sedes, Numeración, Consumo, Agente de voz y recepcionista, Auditoría de correo |
-| Diálogos | Folio de hotel, detalle de presupuesto, abono, importar clientes |
+| RR. HH. | Empleados, ficha (nóminas, documentos), Fichajes, Nóminas, remesas y detalle, Bonus, Fiscal, Vacaciones |
+| Hotel y SPA | Informes, huéspedes, planning, restricciones |
+| Marketing y web | SEO, Anuncios, Páginas, Redirecciones, Idiomas, Multimedia, Plataformas |
+| Operaciones y redes | Reservas, Formación, Fidelización (monederos), Comunidades, Multicanal, Travel, Care, Partners (liquidaciones), Inventario, Packs |
+| Contratos y atención | Contratos y su detalle, Seguimiento (historial, auditoría de correo), Agente de voz, WhatsApp |
+| TPV | Informes, resumen del día, operadores de caja, TPV Advanced (auditoría, informes, sesión y arqueo) |
+| Ajustes y suscripción | Usuarios, Sedes, Numeración y su historial, Consumo, límites de la suscripción |
 
-### Sin comprobar con filas
+### Vistas con respuestas simuladas (27)
 
-- Suscripción: comparativa de planes, condiciones a medida y contratación (dependen del estado de pago de la empresa).
-- Registro de cambios de Configuración, Multimedia en forma de tabla, resumen de negocio de Inicio, detalle de contrato
-  (el dato sembrado no es válido) y las pantallas cuya lista no se pudo poblar (sesiones recurrentes, historial y avisos
-  de Automatizaciones, GEO).
-- Portales de empleado, gestoría y proveedor y páginas públicas de propuesta y presupuesto: no son el panel de
-  administración y quedan fuera de este inventario.
+La respuesta del servidor se sustituyó en el navegador porque en local no se puede producir el estado. Prueban la
+presentación de la tabla; **no** prueban la consulta ni sus datos.
+
+| Módulo | Vistas |
+|---|---|
+| Suscripción | Centro de facturación, comparativa de planes, condiciones a medida, contratación |
+| Configuración | Registro de cambios (solo existe en instalaciones heredadas) |
+| Automatizaciones | Prueba de una regla, historial |
+| Seguimiento comercial | Panel, abiertos, pausados, registro de la cola |
+| Clientes y ventas | Cuotas próximas del panorama |
+| Hotel | Reservas, folio |
+| Formación | Pedidos pendientes, presupuestos pendientes, devoluciones parciales |
+| Economía | Vista previa de liquidación, accesos de gestoría |
+| Partners | Leads y reservas del partner |
+| Otros | Fidelización (resumen), GEO, Sesiones recurrentes, TPV (anulaciones y cierres), Travel (operaciones) |
+
+### Búsqueda, filtros, ordenación y paginación
+
+- Búsqueda, filtros y ordenación se ejercitaron en las listas que los tienen; no se vio ninguna que dejara de responder.
+- **Paginación: 25 listados**, con 128 a 256 filas ficticias, a 1440 y 390 px: pasar de página y volver.
+  - En el servidor (21): Movimientos bancarios, remesas y operaciones TPV, Caja (movimientos), Gastos, Libro diario,
+    Transacciones, Newsletter, Oportunidades, Presupuestos, Pedidos, Facturas, Anulaciones, Clientes, Propuestas, Correo
+    entrante, cola de envíos, Agente de voz, Cupones, historial de Inventario y Reseñas.
+  - En el navegador (4): cierres de Caja, operaciones y caja del Control diario, Productos.
+  - Con selector de tamaño (12): se cambió a 25 y a 100, también estando en la página 2, y vuelve a la primera. Son los
+    de Economía, Productos y Newsletter. Los otros 13 no ofrecen cambiar el tamaño.
+
+Quedan fuera del inventario los portales de empleado, gestoría y proveedor, las páginas públicas de propuesta y
+presupuesto, dos tablas de exportación imprimible, la tabla oculta de un gráfico de Inicio y dos tablas que no se
+pueden abrir (`crm/CancellationsManager.tsx`, sin importadores, y el modo incrustado de `ProposalsManager`).
 
 ### Desviaciones conocidas
 
 - Planning de hotel y cupo de Multicanal se desplazan en horizontal a propósito (la columna es el día).
 - Varios diálogos piden un ancho mayor (`max-w-2xl`, `max-w-3xl`…) y se quedan en 512 px porque el componente común
-  fija `sm:max-w-lg`. Sus tablas caben; cambiarlo afecta a unos 66 diálogos. Queda para una tanda propia.
+  fija `sm:max-w-lg`. Sus tablas caben; cambiarlo afecta a unos 66 diálogos. Queda para una tanda de interfaz.
+- Clientes: dos fichas con el mismo nombre dan acciones con el mismo nombre; el correo de la fila las distingue. Lo mismo
+  con dos gastos o movimientos de caja idénticos en concepto, fecha e importe.
 
 ## Corregido en la tanda 8 (08/12/2026)
 
@@ -113,8 +143,23 @@ Capturas locales en `capturas/tablas-t8/`.
 - **Cómo cerrarlo:** en ese periodo, buscar eventos `support.*` con el recurso `tpv.removeRegisterOperator`. El código
   trata `tenant_events` como auditoría que no se borra, así que la consulta puede hacerse más adelante.
 
+## Corregido en la tanda 13 (09/12/2026)
+
+- **Móvil:** una tabla apilada con controles en la cabecera la deja a la vista; antes la ordenación de Newsletter y el
+  «marcar todo» de Fiscal no se podían usar. Sin desborde en devoluciones parciales de Formación, ficha de Partners y
+  líneas y desglose de un pack.
+- **Escritorio:** el historial de numeración, el registro de cambios de Configuración y las líneas de un pack ya no cortan
+  la última columna.
+- **Nombres accesibles por fila:** facturas de la suscripción, Multimedia en lista, Sesiones recurrentes, Seguimiento
+  comercial, cola de envíos, Formación, Mayor y Sumas y saldos en móvil, Gastos, Caja y Pedidos.
+- **Contraste:** cuotas próximas del panorama y datos de contacto al importar clientes.
+
 ## Hallazgos abiertos
 
+- **Presupuestos repetidos en la lista:** la consulta une con las fichas de cliente por `leadId`; si un lead tiene dos
+  fichas, cada presupuesto sale dos veces y el total de páginas se infla. Visto en local duplicando fichas; no se ha
+  comprobado si ocurre en alguna empresa. Es consulta de servidor.
+- **Cola de envíos y registro:** «Filtrar por plantilla» exige la clave exacta; un texto parcial no devuelve nada.
 - **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel. Pendiente de decisión.
 - **Devoluciones y anulaciones de caja:** quien tiene `tpv.authorize` puede resolverlas en cualquier caja, aunque no esté
   asignado a ella (`tpv.decideReturn`). Fuera del alcance de la tanda 12.

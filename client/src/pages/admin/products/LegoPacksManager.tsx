@@ -750,9 +750,9 @@ export default function LegoPacksManager() {
                                 <div className="font-medium truncate" title={pricingLine?.sourceName ?? `ID ${line.sourceId}`}>{pricingLine?.sourceName ?? `ID ${line.sourceId}`}</div>
                                 <div className="text-xs text-muted-foreground truncate">{line.internalName || line.sourceType}</div>
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2 [overflow-wrap:anywhere]">
                                 {line.groupLabel
-                                  ? <Badge variant="outline" className="text-xs">{line.groupLabel}</Badge>
+                                  ? <Badge variant="outline" className="text-xs whitespace-normal">{line.groupLabel}</Badge>
                                   : <span className="text-muted-foreground">—</span>}
                               </td>
                               <td className="px-3 py-2">{line.defaultQuantity}</td>
@@ -824,7 +824,7 @@ export default function LegoPacksManager() {
                               <div className="break-words text-sm font-medium">{name}</div>
                               <div className="text-xs text-muted-foreground">{line.internalName || line.sourceType} · ×{line.defaultQuantity}</div>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
-                                {line.groupLabel && <Badge variant="outline" className="text-xs">{line.groupLabel}</Badge>}
+                                {line.groupLabel && <Badge variant="outline" className="max-w-full whitespace-normal text-xs [overflow-wrap:anywhere]">{line.groupLabel}</Badge>}
                                 {line.isRequired && <Badge variant="outline" className="text-xs bg-danger/10 text-danger border-danger/40">{t("productsPacks.lines.req")}</Badge>}
                                 {line.isOptional && <Badge variant="outline" className="text-xs bg-info/10 text-info border-info/40">{t("productsPacks.lines.opt")}</Badge>}
                                 {!line.isClientVisible && <Badge variant="outline" className="text-xs bg-gray-50 text-gray-500 border-gray-200">{t("productsPacks.lines.hidden")}</Badge>}
@@ -868,13 +868,13 @@ export default function LegoPacksManager() {
                       <h3 className="font-semibold mb-3 text-sm">{t("productsPacks.lines.breakdown")}</h3>
                       <div className="space-y-2">
                         {(pricing as any).lines.map((l: any) => (
-                          <div key={l.lineId} className="flex items-center justify-between text-sm">
-                            <div className="flex items-center gap-2">
+                          <div key={l.lineId} className="flex items-center justify-between gap-2 text-sm">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
                               <span className="text-muted-foreground">{l.groupLabel ? `[${l.groupLabel}]` : ""}</span>
                               <span>{l.sourceName}</span>
                               {l.isOptional && <Badge variant="outline" className="text-xs">{t("productsPacks.lines.optional")}</Badge>}
                             </div>
-                            <div className="flex items-center gap-3 text-right">
+                            <div className="flex shrink-0 items-center gap-3 text-right">
                               {l.discountAmount > 0 && (
                                 <span className="text-muted-foreground line-through text-xs">{f.currency(l.basePrice)}</span>
                               )}

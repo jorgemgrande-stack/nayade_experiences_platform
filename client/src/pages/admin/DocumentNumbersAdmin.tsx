@@ -343,7 +343,7 @@ export default function DocumentNumbersAdmin() {
                           {typeLabel(log.documentType)}
                         </span>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{log.context ?? "—"}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{log.context ?? "—"}</TableCell>
                       <TableCell className="text-xs">{log.generatedBy ?? "system"}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {format.dateTime(log.generatedAt, { dateStyle: "short", timeStyle: "medium" })}
