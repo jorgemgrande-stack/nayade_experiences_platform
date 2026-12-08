@@ -90,6 +90,11 @@ Capturas locales en `capturas/tablas-t8/`.
 
 La diferencia de 10 px era la barra de desplazamiento, presente solo en las pantallas largas.
 
+Después de publicar la tanda 8 (#1242, `a24c1ab3` servido en controlplane, core y core-gateway), con la misma ventana:
+Oportunidades (tabla 281–1655), Redirecciones y Clientes (tabla 280–1655), Pedidos de la tienda, Todos los pedidos y
+Gastos (contenedor 280–1655). Los seis acaban en el mismo borde, haya barra de desplazamiento o no, sin desplazamiento
+horizontal.
+
 ## Pendiente por acceso
 
 Hace falta una sesión de administrador en una empresa que ya tenga el módulo contratado; no se cambia el plan de
