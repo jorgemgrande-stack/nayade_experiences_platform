@@ -460,10 +460,12 @@ function InventoryCalendar({ rooms }: { rooms: any[] }) {
 }
 
 // ─── Rate Seasons Tab ─────────────────────────────────────────────────────────
+const seasonDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 function RateSeasonsTab() {
   const utils = trpc.useUtils();
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", dateFrom: "", dateTo: "", multiplier: "1.00" });
+  const [form, setForm] = useState({ name: "", dateFrom: "", dateTo: "" });
 
   const { data: seasons, isLoading } = trpc.hotel.adminGetRateSeasons.useQuery();
 
@@ -488,13 +490,9 @@ function RateSeasonsTab() {
           <CardHeader><CardTitle className="text-base">Nueva temporada de precios</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="col-span-2">
                 <Label>Nombre</Label>
                 <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Temporada alta" />
-              </div>
-              <div>
-                <Label>Multiplicador de precio</Label>
-                <Input type="number" step="0.01" value={form.multiplier} onChange={e => setForm(f => ({ ...f, multiplier: e.target.value }))} placeholder="1.20 = +20%" />
               </div>
               <div>
                 <Label>Desde</Label>
@@ -521,7 +519,7 @@ function RateSeasonsTab() {
       {isLoading ? (
         <PanelLoading />
       ) : (seasons ?? []).length === 0 ? (
-        <PanelEmpty icon={<CalendarDays />} title="No hay temporadas configuradas" description="Las temporadas ajustan el precio de las noches en un rango de fechas." />
+        <PanelEmpty icon={<CalendarDays />} title="No hay temporadas configuradas" description="Una temporada marca un rango de fechas; por sí sola no cambia ningún precio." />
       ) : (
         <div className="space-y-2">
           {(seasons ?? []).map((s: any) => (
@@ -530,7 +528,7 @@ function RateSeasonsTab() {
                 <div>
                   <div className="font-medium">{s.name}</div>
                   <div className="text-sm text-muted-foreground">
-                    {s.dateFrom} → {s.dateTo} · Multiplicador: ×{parseFloat(s.multiplier).toFixed(2)}
+                    {seasonDate(s.startDate)} → {seasonDate(s.endDate)}
                   </div>
                 </div>
                 <Button aria-label={`Eliminar temporada: ${s.name}`} variant="ghost" size="sm" onClick={async () => { if (await confirmAction({ description: `¿Eliminar la temporada «${s.name}»?`, destructive: true })) deleteMut.mutate({ id: s.id }); }} className="text-danger hover:text-danger/80">
