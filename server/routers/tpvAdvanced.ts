@@ -51,11 +51,34 @@ async function assertSessionSite(u: U, sessionId: number) {
   return s;
 }
 
-/** Para operar la caja (turnos, arqueos y entregas): la sede y la misma regla de operadores que al abrir, cerrar o vender. */
+/** Para operar la caja (turnos, arqueos, entregas y autorizaciones): la sede y la misma regla de operadores que al abrir, cerrar o vender. */
 async function assertSessionAccess(u: U, sessionId: number) {
   const s = await assertSessionSite(u, sessionId);
   await assertRegisterOperator(s.registerId, { id: u.id, role: String(u.role) });
   return s;
+}
+
+/** Acceso vigente a la caja de una solicitud; las que no son de una caja no lo requieren. */
+async function assertAuthorizationAccess(u: U, authorizationId: number) {
+  const a = await adv.getAuthorization(authorizationId);
+  if (a.sessionId) await assertSessionAccess(u, a.sessionId);
+  return a;
+}
+
+/**
+ * Cada cual ve las suyas. Quien autoriza y la administración del TPV ven además las de otros, solo de cajas a las que
+ * tienen acceso hoy (la administración, las de sus sedes).
+ */
+async function visibleAuthorizations(u: U, rows: Awaited<ReturnType<typeof adv.listAuthorizations>>) {
+  const others = (await isSupervisor(u)) || (await isManager(u));
+  const access = new Map<number, Promise<boolean>>();
+  const canUse = (sessionId: number) => {
+    let ok = access.get(sessionId);
+    if (!ok) access.set(sessionId, (ok = assertSessionAccess(u, sessionId).then(() => true, (e) => { if (e instanceof TRPCError && e.code === "FORBIDDEN") return false; throw e; })));
+    return ok;
+  };
+  const seen = await Promise.all(rows.map(async (a) => a.requestedBy === u.id || (others && (!a.sessionId || (await canUse(a.sessionId))))));
+  return rows.filter((_, i) => seen[i]);
 }
 
 const id = z.number().int().positive();
@@ -96,8 +119,7 @@ export const tpvAdvancedRouter = router({
   sessionDetail: accessProc.input(z.object({ sessionId: id })).query(async ({ ctx, input }) => {
     await assertSessionSite(ctx.user, input.sessionId);
     const d = await adv.sessionDetail(input.sessionId);
-    // Las solicitudes de autorización de otros solo las ven supervisores y administración del TPV
-    if (!(await isSupervisor(ctx.user)) && !(await isManager(ctx.user))) d.authorizations = d.authorizations.filter((a) => a.requestedBy === ctx.user.id);
+    d.authorizations = await visibleAuthorizations(ctx.user, d.authorizations);
     return d;
   }),
   operators: accessProc.query(() => adv.listOperators()),
@@ -184,33 +206,36 @@ export const tpvAdvancedRouter = router({
       idempotencyKey: key,
     }))
     .mutation(async ({ ctx, input }) => {
-      if (input.sessionId) await assertSessionSite(ctx.user, input.sessionId);
+      if (input.sessionId) await assertSessionAccess(ctx.user, input.sessionId);
       return adv.requestAuthorization({ kind: input.kind, sessionId: input.sessionId, amount: input.amount, reference: input.reference, reason: input.reason, key: input.idempotencyKey }, actorOf(ctx.user));
     }),
   decideAuthorization: authorizeProc
     .input(z.object({ id, approve: z.boolean(), note }))
     .mutation(async ({ ctx, input }) => {
-      const a = await adv.getAuthorization(input.id);
-      if (a.sessionId) await assertSessionSite(ctx.user, a.sessionId);
+      await assertAuthorizationAccess(ctx.user, input.id);
       return adv.decideAuthorization(input, actorOf(ctx.user));
     }),
   cancelAuthorization: operateProc
     .input(z.object({ id }))
-    .mutation(async ({ ctx, input }) => adv.cancelAuthorization(input.id, actorOf(ctx.user), await isManager(ctx.user))),
+    .mutation(async ({ ctx, input }) => {
+      await assertAuthorizationAccess(ctx.user, input.id);
+      return adv.cancelAuthorization(input.id, actorOf(ctx.user), await isManager(ctx.user));
+    }),
   // Aplicar una autorización aprobada a la operación hecha (una vez; p. ej. el número de ticket)
   useAuthorization: operateProc
     .input(z.object({ id, kind: z.enum(AUTH_KINDS), amount: amount.nullish(), sessionId: id.nullish(), usedRef: z.string().trim().min(1).max(120) }))
     .mutation(async ({ ctx, input }) => {
-      const a = await adv.getAuthorization(input.id);
+      const a = await assertAuthorizationAccess(ctx.user, input.id);
       if (a.requestedBy !== ctx.user.id && !(await isManager(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo quien pidió la autorización o la administración del TPV puede aplicarla." });
       return adv.consumeAuthorization(input);
     }),
-  // Supervisores y administración: todas; el resto, las suyas
+  // Las propias; supervisores y administración, además las de las cajas a las que tienen acceso
   authorizations: accessProc
     .input(z.object({ status: z.enum(AUTH_STATUSES).nullish(), sessionId: id.nullish() }).optional())
     .query(async ({ ctx, input }) => {
       const all = (await isSupervisor(ctx.user)) || (await isManager(ctx.user));
-      return adv.listAuthorizations({ status: input?.status ?? null, sessionId: input?.sessionId ?? null, requestedBy: all ? null : ctx.user.id });
+      const rows = await adv.listAuthorizations({ status: input?.status ?? null, sessionId: input?.sessionId ?? null, requestedBy: all ? null : ctx.user.id });
+      return visibleAuthorizations(ctx.user, rows);
     }),
 
   // ── Auditoría e informes (administración del TPV) ─────────────────────────
