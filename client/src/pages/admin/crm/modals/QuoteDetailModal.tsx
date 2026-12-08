@@ -27,7 +27,7 @@ const TIMELINE_CONFIG: Record<TimelineEventType, { icon: React.ReactNode; color:
   rejected: { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-danger", bg: "bg-danger/20" },
   paid:     { icon: <CheckCircle className="w-3.5 h-3.5" />, color: "text-warning", bg: "bg-warning/20" },
   lost:     { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-danger", bg: "bg-danger/20" },
-  expired:  { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-foreground/50", bg: "bg-foreground/[0.08]" },
+  expired:  { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-muted-foreground", bg: "bg-foreground/[0.08]" },
   activity: { icon: <ArrowUpRight className="w-3.5 h-3.5" />, color: "text-primary", bg: "bg-primary/20" },
 };
 
@@ -38,13 +38,13 @@ function QuoteTimeline({ quoteId }: { quoteId: number }) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-6">
-        <RefreshCw className="w-4 h-4 animate-spin text-foreground/40" />
+        <RefreshCw className="w-4 h-4 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   if (!data || data.events.length === 0) {
-    return <p className="text-xs text-foreground/40 text-center py-4">{t("crmQuotes.sinActividadRegistrada")}</p>;
+    return <p className="text-xs text-muted-foreground text-center py-4">{t("crmQuotes.sinActividadRegistrada")}</p>;
   }
 
   return (
@@ -65,15 +65,15 @@ function QuoteTimeline({ quoteId }: { quoteId: number }) {
               <div className={`flex-1 pb-3 ${isLast ? "" : ""}`}>
                 <div className="flex items-start justify-between gap-2">
                   <span className={`text-sm font-medium ${cfg.color}`}>{event.label}</span>
-                  <span className="text-xs text-foreground/40 whitespace-nowrap flex-shrink-0">
+                  <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
                     {format.dateTime(event.timestamp, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </div>
                 {event.detail && (
-                  <p className="text-xs text-foreground/50 mt-0.5">{event.detail}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{event.detail}</p>
                 )}
                 {event.actor && (
-                  <p className="text-xs text-foreground/40 mt-0.5">{t("crmQuotes.por", { actor: event.actor })}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t("crmQuotes.por", { actor: event.actor })}</p>
                 )}
               </div>
             </div>
@@ -435,7 +435,7 @@ export function QuoteDetailModal({
             >
               <Sparkles className="w-3 h-3" />{t("crmQuotes.generadoConIa")}</span>
           )}
-          {quote.sentAt && <span className="text-xs text-foreground/50">{t("crmQuotes.enviado")}{" "}{format.date(quote.sentAt, {})}</span>}
+          {quote.sentAt && <span className="text-xs text-muted-foreground">{t("crmQuotes.enviado")}{" "}{format.date(quote.sentAt, {})}</span>}
           {quote.viewedAt && <span className="text-xs text-success">{t("crmQuotes.visto")}</span>}
         </div>
 
@@ -447,10 +447,10 @@ export function QuoteDetailModal({
           <div className="overflow-x-auto"><table className="w-full">
             <thead>
               <tr className="bg-foreground/[0.05]">
-                <th className="text-left px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.concepto")}</th>
-                <th className="text-center px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.cant")}</th>
-                <th className="text-right px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.pUnit")}</th>
-                <th className="text-right px-2 py-2 text-xs sm:px-4 text-foreground/50 font-medium">{t("crmQuotes.total")}</th>
+                <th className="text-left px-2 py-2 text-xs sm:px-4 text-muted-foreground font-medium">{t("crmQuotes.concepto")}</th>
+                <th className="text-center px-2 py-2 text-xs sm:px-4 text-muted-foreground font-medium">{t("crmQuotes.cant")}</th>
+                <th className="text-right px-2 py-2 text-xs sm:px-4 text-muted-foreground font-medium">{t("crmQuotes.pUnit")}</th>
+                <th className="text-right px-2 py-2 text-xs sm:px-4 text-muted-foreground font-medium">{t("crmQuotes.total")}</th>
               </tr>
             </thead>
             <tbody>
@@ -525,7 +525,7 @@ export function QuoteDetailModal({
               <div key={inv.id} className="flex items-center justify-between bg-success/10 border border-success/20 rounded-lg px-3 py-2">
                 <div>
                   <span className="text-sm font-medium text-success">{inv.invoiceNumber}</span>
-                  <span className="text-xs text-foreground/50 ml-2">{format.date(inv.issuedAt, {})}</span>
+                  <span className="text-xs text-muted-foreground ml-2">{format.date(inv.issuedAt, {})}</span>
                 </div>
                 {inv.pdfUrl && (
                   <a href={inv.pdfUrl} target="_blank" rel="noopener noreferrer">
@@ -547,7 +547,7 @@ export function QuoteDetailModal({
         <div>
           <button
             onClick={() => setShowTimeline(!showTimeline)}
-            className="flex items-center gap-2 text-xs text-foreground/50 hover:text-foreground/70 transition-colors w-full py-1"
+            className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground/70 transition-colors w-full py-1"
           >
             <div className="flex-1 h-px bg-foreground/[0.08]" />
             <span className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-foreground/[0.05] hover:bg-foreground/[0.08] transition-colors">
@@ -600,7 +600,7 @@ export function QuoteDetailModal({
               {planQuery.data.installments.map((inst) => (
                 <div key={inst.id} className="flex items-center justify-between text-xs py-1 border-b border-foreground/[0.06] last:border-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-foreground/40 w-5">#{inst.installmentNumber}</span>
+                    <span className="text-muted-foreground w-5">#{inst.installmentNumber}</span>
                     <span className={inst.status === "paid" ? "text-success font-medium" : "text-foreground/80"}>
                       {format.currency((inst.amountCents / 100))}
                     </span>
@@ -609,11 +609,11 @@ export function QuoteDetailModal({
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {inst.dueDate && <span className="text-foreground/40">{inst.dueDate}</span>}
+                    {inst.dueDate && <span className="text-muted-foreground">{inst.dueDate}</span>}
                     <span className={`text-xs px-1.5 py-0.5 rounded-full border font-medium ${
                       inst.status === "paid"
                         ? "bg-success/20 text-success border-success/30"
-                        : "bg-foreground/[0.06] text-foreground/50 border-foreground/[0.12]"
+                        : "bg-foreground/[0.06] text-muted-foreground border-foreground/[0.12]"
                     }`}>
                       {inst.status === "paid" ? t("crmQuotes.pagada") : t("crmQuotes.pendiente")}
                     </span>
@@ -676,7 +676,7 @@ export function QuoteDetailModal({
                   >{t("crmQuotes.eliminar2")}</button>
                 )}
                 {planEditMode && (
-                  <button onClick={() => setPlanEditMode(false)} className="text-xs text-foreground/50 hover:text-foreground underline">{t("crmQuotes.cancelar")}</button>
+                  <button onClick={() => setPlanEditMode(false)} className="text-xs text-muted-foreground hover:text-foreground underline">{t("crmQuotes.cancelar")}</button>
                 )}
               </div>
             </div>
@@ -688,14 +688,14 @@ export function QuoteDetailModal({
                   const isOverdue = inst.status === "overdue" || (inst.status === "pending" && inst.dueDate < new Date().toISOString().split("T")[0]);
                   return (
                     <div key={inst.id} className="flex items-center gap-3 py-2 border-b border-foreground/[0.08] last:border-0">
-                      <span className="text-xs text-foreground/40 w-5">#{inst.installmentNumber}</span>
+                      <span className="text-xs text-muted-foreground w-5">#{inst.installmentNumber}</span>
                       <span className="text-sm font-semibold text-foreground flex-1">{format.number((inst.amountCents / 100), { minimumFractionDigits: 2 })} €</span>
                       <span className="text-xs text-foreground/55">{inst.dueDate}</span>
                       {inst.isRequiredForConfirmation && <span className="text-xs bg-primary/15 text-primary border border-primary/25 px-1.5 py-0.5 rounded">{t("crmQuotes.requerida")}</span>}
                       {inst.status === "paid" ? (
                         <span className="text-xs bg-success/15 text-success border border-success/25 px-1.5 py-0.5 rounded">{t("crmQuotes.pagada")}</span>
                       ) : inst.status === "cancelled" ? (
-                        <span className="text-xs text-foreground/30">{t("crmQuotes.cancelada")}</span>
+                        <span className="text-xs text-muted-foreground">{t("crmQuotes.cancelada")}</span>
                       ) : isOverdue ? (
                         <span className="text-xs bg-danger/15 text-danger border border-danger/25 px-1.5 py-0.5 rounded">{t("crmQuotes.vencida")}</span>
                       ) : (
@@ -711,7 +711,7 @@ export function QuoteDetailModal({
                   const total = planQuery.data.installments.reduce((s, i) => s + i.amountCents, 0);
                   const quoteTotalCents = Math.round(Number(quote.total ?? 0) * 100);
                   return (
-                    <div className="flex justify-between items-center pt-1 text-xs text-foreground/50">
+                    <div className="flex justify-between items-center pt-1 text-xs text-muted-foreground">
                       <span>{t("crmQuotes.totalPlan")}{" "}<strong className="text-foreground">{format.number((total / 100), { minimumFractionDigits: 2 })} €</strong></span>
                       {Math.abs(total - quoteTotalCents) > 1 && (
                         <span className="text-warning">{t("crmQuotes.diferenciaConPresupuesto", { formatEur: format.currency((quoteTotalCents / 100), "EUR", EUR2) })}</span>
@@ -726,12 +726,12 @@ export function QuoteDetailModal({
             {(!planQuery.data || planEditMode) && (
               <div className="space-y-3">
                 {draftInstallments.length === 0 && (
-                  <p className="text-xs text-foreground/45 text-center py-2">{t("crmQuotes.sinCuotasDefinidasAnade")}</p>
+                  <p className="text-xs text-muted-foreground text-center py-2">{t("crmQuotes.sinCuotasDefinidasAnade")}</p>
                 )}
                 {draftInstallments.map((inst, idx) => (
                   <div key={idx} className="space-y-1.5 py-1.5 border-b border-foreground/[0.07] last:border-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-foreground/40 w-5 shrink-0">#{idx + 1}</span>
+                      <span className="text-xs text-muted-foreground w-5 shrink-0">#{idx + 1}</span>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -849,7 +849,7 @@ export function QuoteDetailModal({
         )}
         {/* Con plan fraccionado: recordar al admin que confirme cuota a cuota */}
         {(quote.status === "enviado" || quote.status === "borrador" || quote.status === "convertido_carrito" || quote.status === "visualizado" || quote.status === "pago_fallido") && !!quote.paymentPlanId && (
-          <span className="text-xs text-primary/70 italic self-center">{t("crmQuotes.planFraccionadoConfirmaCada")}</span>
+          <span className="text-xs text-muted-foreground italic self-center">{t("crmQuotes.planFraccionadoConfirmaCada")}</span>
         )}
         {/* Enviar / Reenviar */}
         {quote.status === "borrador" && (
@@ -907,7 +907,7 @@ export function QuoteDetailModal({
         <Button size="sm" variant="outline" className="text-xs" onClick={downloadPdf} disabled={generatePdf.isPending}>
           {generatePdf.isPending ? <RefreshCw className="w-3.5 h-3.5 mr-1 animate-spin" /> : <FileDown className="w-3.5 h-3.5 mr-1" />}{t("crmQuotes.descargarPdf")}</Button>
         {/* Duplicar */}
-        <Button size="sm" variant="ghost" className="text-foreground/50 hover:text-foreground text-xs" onClick={() => duplicate.mutate({ id: quoteId })} disabled={duplicate.isPending}>
+        <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground text-xs" onClick={() => duplicate.mutate({ id: quoteId })} disabled={duplicate.isPending}>
           <Copy className="w-3.5 h-3.5 mr-1" />{" "}{t("crmQuotes.duplicar")}</Button>
         {/* Marcar perdido */}
         {quote.status !== "aceptado" && quote.status !== "perdido" && (
@@ -928,7 +928,7 @@ export function QuoteDetailModal({
               <Banknote className="w-5 h-5 text-info" />{t("crmQuotes.confirmarPagoPorTransferencia")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <p className="text-xs text-foreground/50">{t("crmQuotes.puedesConfirmarLaTransferencia")}</p>
+            <p className="text-xs text-muted-foreground">{t("crmQuotes.puedesConfirmarLaTransferencia")}</p>
 
             {/* ── Justificante (opcional si hay movimiento vinculado) ── */}
             <div>
@@ -946,14 +946,14 @@ export function QuoteDetailModal({
                     <div className="flex flex-col items-center gap-2">
                       <CheckCircle className="w-8 h-8 text-success" />
                       <span className="text-sm text-success font-medium">{t("crmQuotes.justificanteAdjuntado")}</span>
-                      <span className="text-xs text-foreground/50">{transferFile?.name}</span>
+                      <span className="text-xs text-muted-foreground">{transferFile?.name}</span>
                       <span className="text-xs text-info underline">{t("crmQuotes.cambiarArchivo")}</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2">
-                      <Upload className="w-8 h-8 text-foreground/50" />
+                      <Upload className="w-8 h-8 text-muted-foreground" />
                       <span className="text-sm text-foreground/65">{t("crmQuotes.hazClicParaAdjuntar")}</span>
-                      <span className="text-xs text-foreground/40">{t("crmQuotes.jpgPngOPdf")}</span>
+                      <span className="text-xs text-muted-foreground">{t("crmQuotes.jpgPngOPdf")}</span>
                     </div>
                   )}
                 </label>
@@ -990,25 +990,25 @@ export function QuoteDetailModal({
                       <div className="flex items-center justify-between">
                         <span className="text-success font-medium flex items-center gap-1">
                           <CheckCircle className="w-3.5 h-3.5" />{" "}{t("crmQuotes.movimientoSeleccionado")}</span>
-                        <button onClick={() => { setSelectedBankMovementId(null); setShowBankMovementSearch(true); }} className="text-foreground/40 hover:text-foreground/70">
+                        <button onClick={() => { setSelectedBankMovementId(null); setShowBankMovementSearch(true); }} className="text-muted-foreground hover:text-foreground/70">
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       <div className="text-foreground/70">
                         {mv.fecha} · {mv.movimiento || "–"} · <span className="text-success font-semibold">{mv.importe ? `${format.number(parseFloat(mv.importe), { minimumFractionDigits: 2 })} €` : "–"}</span>
                       </div>
-                      {mv.masDatos && <div className="text-foreground/40 overflow-hidden text-ellipsis whitespace-nowrap">{mv.masDatos}</div>}
+                      {mv.masDatos && <div className="text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{mv.masDatos}</div>}
                     </div>
                   );
                 })()
               ) : (
-                <p className="text-xs text-foreground/40">{t("crmQuotes.opcionalSiVinculasUn")}</p>
+                <p className="text-xs text-muted-foreground">{t("crmQuotes.opcionalSiVinculasUn")}</p>
               )}
 
               {showBankMovementSearch && !selectedBankMovementId && (
                 <div className="space-y-2">
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                     <input
                       className="w-full text-xs bg-foreground/[0.05] border border-foreground/[0.12] rounded-md pl-8 pr-3 py-1.5 text-foreground placeholder:text-foreground/30 focus:outline-none focus:ring-1 focus:ring-info/50"
                       placeholder={t("crmQuotes.buscarPorConceptoImporte")}
@@ -1017,10 +1017,10 @@ export function QuoteDetailModal({
                     />
                   </div>
                   {bankMovementsQ.isLoading ? (
-                    <div className="text-xs text-foreground/40 text-center py-2">
+                    <div className="text-xs text-muted-foreground text-center py-2">
                       <RefreshCw className="w-3 h-3 animate-spin inline mr-1" />{t("crmQuotes.buscando")}</div>
                   ) : (bankMovementsQ.data?.data as any[] ?? []).filter((m: any) => parseFloat(m.importe) > 0 && m.conciliationStatus !== "conciliado").length === 0 ? (
-                    <p className="text-xs text-foreground/40 text-center py-2">{t("crmQuotes.noHayMovimientosPendientes")}</p>
+                    <p className="text-xs text-muted-foreground text-center py-2">{t("crmQuotes.noHayMovimientosPendientes")}</p>
                   ) : (
                     <div className="space-y-1 max-h-48 overflow-y-auto">
                       {(bankMovementsQ.data?.data as any[] ?? [])
@@ -1035,8 +1035,8 @@ export function QuoteDetailModal({
                               <span className="text-foreground/70 font-medium">{mv.fecha}</span>
                               <span className="text-success font-semibold">{format.number(parseFloat(mv.importe), { minimumFractionDigits: 2 })} €</span>
                             </div>
-                            <div className="text-foreground/50 overflow-hidden text-ellipsis whitespace-nowrap">{mv.movimiento || "–"}</div>
-                            {mv.masDatos && <div className="text-foreground/30 overflow-hidden text-ellipsis whitespace-nowrap">{mv.masDatos}</div>}
+                            <div className="text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{mv.movimiento || "–"}</div>
+                            {mv.masDatos && <div className="text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{mv.masDatos}</div>}
                           </button>
                         ))
                       }
@@ -1130,14 +1130,14 @@ export function QuoteDetailModal({
                       };
                       reader.readAsDataURL(file);
                     }} />
-                    {isUploadingInstProof ? <><RefreshCw className="w-4 h-4 text-foreground/50 animate-spin" /><span className="text-xs text-foreground/50">{t("crmQuotes.subiendo")}</span></> : <><Upload className="w-4 h-4 text-foreground/50" /><span className="text-xs text-foreground/60">{t("crmQuotes.subirJustificantePdfJpg")}</span></>}
+                    {isUploadingInstProof ? <><RefreshCw className="w-4 h-4 text-muted-foreground animate-spin" /><span className="text-xs text-muted-foreground">{t("crmQuotes.subiendo")}</span></> : <><Upload className="w-4 h-4 text-muted-foreground" /><span className="text-xs text-foreground/60">{t("crmQuotes.subirJustificantePdfJpg")}</span></>}
                   </label>
                 ) : (
                   <div className="flex items-center gap-2 p-2 rounded-lg bg-success/10 border border-success/30">
                     <CheckCircle className="w-4 h-4 text-success shrink-0" />
                     <span className="text-xs text-success flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{t("crmQuotes.justificanteSubido")}</span>
                     <a href={instProofUrl} target="_blank" rel="noreferrer" className="text-xs text-success hover:underline">{t("crmQuotes.ver")}</a>
-                    <button onClick={() => { setInstProofUrl(null); setInstProofKey(null); }} className="text-foreground/40 hover:text-foreground/65 ml-1">{t("crmQuotes.texto")}</button>
+                    <button onClick={() => { setInstProofUrl(null); setInstProofKey(null); }} className="text-muted-foreground hover:text-foreground/65 ml-1">{t("crmQuotes.texto")}</button>
                   </div>
                 )}
               </div>
@@ -1211,7 +1211,7 @@ export function QuoteDetailModal({
                   <Input value={viewTpvOp} onChange={(e) => setViewTpvOp(e.target.value)} placeholder={t("crmQuotes.ej000123456789")} disabled={!!selectedTpvOpIdForConfirm} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm disabled:opacity-50" />
                 </div>
                 <div className="flex items-center justify-between pt-1">
-                  <div className="text-xs text-foreground/50 font-medium flex items-center gap-1.5">
+                  <div className="text-xs text-muted-foreground font-medium flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 text-primary" />{t("crmQuotes.vincularOperacionTpv")}</div>
                   {!selectedTpvOpIdForConfirm && (
                     <button
@@ -1230,7 +1230,7 @@ export function QuoteDetailModal({
                       <div className="rounded-md border border-primary/30 bg-primary/10 p-2.5 text-xs space-y-1">
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-primary">{t("crmQuotes.operacionTpvVinculada")}</span>
-                          <button className="text-foreground/40 hover:text-foreground/70" onClick={() => { setSelectedTpvOpIdForConfirm(null); setShowTpvOpSearchForConfirm(false); setViewTpvOp(""); }}>{t("crmQuotes.texto")}</button>
+                          <button className="text-muted-foreground hover:text-foreground/70" onClick={() => { setSelectedTpvOpIdForConfirm(null); setShowTpvOpSearchForConfirm(false); setViewTpvOp(""); }}>{t("crmQuotes.texto")}</button>
                         </div>
                         <div className="text-foreground/70 font-mono">{op.operationNumber ?? "–"}</div>
                         <div className="text-primary font-medium">{op.amount != null ? `${format.number(Number(op.amount), { minimumFractionDigits: 2 })} €` : "–"}</div>
@@ -1247,9 +1247,9 @@ export function QuoteDetailModal({
                     />
                     <div className="max-h-40 overflow-y-auto rounded-md border border-border divide-y divide-border">
                       {tpvOpsForConfirmQ.isLoading ? (
-                        <div className="p-3 text-xs text-foreground/40 text-center">{t("crmQuotes.buscando")}</div>
+                        <div className="p-3 text-xs text-muted-foreground text-center">{t("crmQuotes.buscando")}</div>
                       ) : (tpvOpsForConfirmQ.data?.data as any[] | undefined)?.length === 0 ? (
-                        <div className="p-3 text-xs text-foreground/40 text-center">{t("crmQuotes.noHayOperacionesPendientes")}</div>
+                        <div className="p-3 text-xs text-muted-foreground text-center">{t("crmQuotes.noHayOperacionesPendientes")}</div>
                       ) : (
                         (tpvOpsForConfirmQ.data?.data as any[] | undefined)?.map((op: any) => (
                           <button
@@ -1261,7 +1261,7 @@ export function QuoteDetailModal({
                               <span className="text-xs font-mono text-foreground/80">{op.operationNumber}</span>
                               <span className="text-xs text-primary font-medium shrink-0">{format.number(Number(op.amount), { minimumFractionDigits: 2 })} €</span>
                             </div>
-                            <div className="text-xs text-foreground/40 mt-0.5">{op.terminalCode ?? ""} · {format.date(op.operationDatetime, {})}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5">{op.terminalCode ?? ""} · {format.date(op.operationDatetime, {})}</div>
                           </button>
                         ))
                       )}
@@ -1280,9 +1280,9 @@ export function QuoteDetailModal({
                   }`}>
                     <input type="file" accept="image/jpeg,image/png,application/pdf" className="hidden" onChange={handleViewProofFileChange} disabled={isUploadingViewProof} />
                     {isUploadingViewProof ? (
-                      <><RefreshCw className="w-5 h-5 text-foreground/50 animate-spin" /><span className="text-xs text-foreground/50">{t("crmQuotes.subiendo")}</span></>
+                      <><RefreshCw className="w-5 h-5 text-muted-foreground animate-spin" /><span className="text-xs text-muted-foreground">{t("crmQuotes.subiendo")}</span></>
                     ) : (
-                      <><Upload className="w-5 h-5 text-foreground/50" /><span className="text-xs text-foreground/60">{t("crmQuotes.hazClicOArrastra")}</span></>
+                      <><Upload className="w-5 h-5 text-muted-foreground" /><span className="text-xs text-foreground/60">{t("crmQuotes.hazClicOArrastra")}</span></>
                     )}
                   </label>
                 ) : (
@@ -1290,13 +1290,13 @@ export function QuoteDetailModal({
                     <CheckCircle className="w-4 h-4 text-success shrink-0" />
                     <span className="text-xs text-success flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{t("crmQuotes.justificanteSubidoCorrectament")}</span>
                     <a href={viewProofUrl} target="_blank" rel="noreferrer" className="text-xs text-success hover:underline">{t("crmQuotes.ver")}</a>
-                    <button onClick={() => { setViewProofUrl(null); setViewProofKey(null); }} className="text-foreground/40 hover:text-foreground/65 ml-1">{t("crmQuotes.texto")}</button>
+                    <button onClick={() => { setViewProofUrl(null); setViewProofKey(null); }} className="text-muted-foreground hover:text-foreground/65 ml-1">{t("crmQuotes.texto")}</button>
                   </div>
                 )}
 
                 {/* Bank movement linking block */}
                 <div className="flex items-center justify-between pt-1">
-                  <div className="text-xs text-foreground/50 font-medium flex items-center gap-1.5">
+                  <div className="text-xs text-muted-foreground font-medium flex items-center gap-1.5">
                     <Banknote className="w-3.5 h-3.5 text-info" />{t("crmQuotes.vincularMovimientoBancario")}</div>
                   {!selectedBankMovementIdForConfirm && (
                     <button
@@ -1317,12 +1317,12 @@ export function QuoteDetailModal({
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-success">{t("crmQuotes.movimientoVinculado")}</span>
                           <button
-                            className="text-foreground/40 hover:text-foreground/70 transition-colors"
+                            className="text-muted-foreground hover:text-foreground/70 transition-colors"
                             onClick={() => { setSelectedBankMovementIdForConfirm(null); setShowBankMovementSearchForConfirm(false); }}
                           >{t("crmQuotes.texto")}</button>
                         </div>
                         <div className="text-foreground/70 overflow-hidden text-ellipsis whitespace-nowrap">{mv.movimiento ?? "–"}</div>
-                        <div className="flex gap-3 text-foreground/50">
+                        <div className="flex gap-3 text-muted-foreground">
                           <span>{mv.fecha ?? "–"}</span>
                           <span className="text-success font-medium">{mv.importe != null ? `${format.number(Number(mv.importe), { minimumFractionDigits: 2 })} €` : "–"}</span>
                         </div>
@@ -1338,9 +1338,9 @@ export function QuoteDetailModal({
                       onChange={(e) => setBankMovementSearchForConfirm(e.target.value)}
                     />
                     {bankMovementsForConfirmQ.isLoading ? (
-                      <div className="text-xs text-foreground/40 py-2 text-center">{t("crmQuotes.buscando")}</div>
+                      <div className="text-xs text-muted-foreground py-2 text-center">{t("crmQuotes.buscando")}</div>
                     ) : (bankMovementsForConfirmQ.data?.data as any[] | undefined)?.length === 0 ? (
-                      <div className="text-xs text-foreground/40 py-2 text-center">{t("crmQuotes.noHayMovimientosPendientes2")}</div>
+                      <div className="text-xs text-muted-foreground py-2 text-center">{t("crmQuotes.noHayMovimientosPendientes2")}</div>
                     ) : (
                       <div className="space-y-1 max-h-40 overflow-y-auto">
                         {(bankMovementsForConfirmQ.data?.data as any[] | undefined)?.map((mv: any) => (
@@ -1350,7 +1350,7 @@ export function QuoteDetailModal({
                             onClick={() => { setSelectedBankMovementIdForConfirm(mv.id); setShowBankMovementSearchForConfirm(false); }}
                           >
                             <div className="text-xs text-foreground/80 overflow-hidden text-ellipsis whitespace-nowrap">{mv.movimiento ?? "–"}</div>
-                            <div className="flex gap-3 mt-0.5 text-xs text-foreground/50">
+                            <div className="flex gap-3 mt-0.5 text-xs text-muted-foreground">
                               <span>{mv.fecha ?? "–"}</span>
                               <span className="text-success">{mv.importe != null ? `${format.number(Number(mv.importe), { minimumFractionDigits: 2 })} €` : "–"}</span>
                             </div>

@@ -46,7 +46,7 @@ const EMPTY_FORM: AccountForm = {
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <Label className="text-xs text-foreground/60">{label}</Label>
+      <Label className="text-xs text-muted-foreground">{label}</Label>
       {children}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
@@ -78,7 +78,7 @@ function PasswordInput({ value, onChange, placeholder, name }: {
       <Input type={show ? "text" : "password"} {...serviceSecretProps(name)} value={value} onChange={e => onChange(e.target.value)}
         placeholder={placeholder} className="h-8 text-xs pr-8 font-mono" />
       <button type="button" onClick={() => setShow(s => !s)}
-        className="absolute right-2 top-1/2 -translate-y-1/2 text-foreground/30 hover:text-foreground/70">
+        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground/70">
         {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
       </button>
     </div>
@@ -265,7 +265,7 @@ export function AccountModal({
 
           {/* Advanced */}
           <button type="button" onClick={() => setShowAdvanced(s => !s)}
-            className="flex items-center gap-1 text-xs text-foreground/40 hover:text-foreground/70">
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground/70">
             {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             {t("settingsEmailAccounts.modal.advanced")}
           </button>
@@ -411,13 +411,13 @@ export default function EmailAccountsSettings() {
                       </span>
                     )}
                     {!account.isActive && (
-                      <span className="text-xs bg-foreground/10 text-foreground/40 px-1.5 py-0.5 rounded-full">
+                      <span className="text-xs bg-foreground/10 text-muted-foreground px-1.5 py-0.5 rounded-full">
                         {t("settingsEmailAccounts.inactive")}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-foreground/50 overflow-hidden text-ellipsis whitespace-nowrap">{account.email}</p>
-                  <div className="flex gap-3 mt-1 text-xs text-foreground/30">
+                  <p className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{account.email}</p>
+                  <div className="flex gap-3 mt-1 text-xs text-muted-foreground">
                     <span>IMAP: {account.imapHost}:{account.imapPort}</span>
                     <span>SMTP: {account.smtpHost}:{account.smtpPort}</span>
                     {account.lastSyncAt && (
@@ -435,13 +435,13 @@ export default function EmailAccountsSettings() {
                     <input type="checkbox" checked={account.isActive}
                       onChange={e => setActiveMut.mutate({ id: account.id, isActive: e.target.checked })}
                       className="accent-sky-500" />
-                    <span className="text-xs text-foreground/50">{t("settingsEmailAccounts.active")}</span>
+                    <span className="text-xs text-muted-foreground">{t("settingsEmailAccounts.active")}</span>
                   </label>
-                  <Button size="sm" variant="ghost" className="h-7 px-2"
+                  <Button aria-label={`Editar: ${account.email}`} size="sm" variant="ghost" className="h-7 px-2"
                     onClick={() => setEditAccount(account)}>
                     <Pencil className="w-3 h-3" />
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 hover:text-danger"
+                  <Button aria-label={`Eliminar: ${account.email}`} size="sm" variant="ghost" className="h-7 px-2 hover:text-danger"
                     onClick={() => setDeleteId(account.id)}>
                     <Trash2 className="w-3 h-3" />
                   </Button>

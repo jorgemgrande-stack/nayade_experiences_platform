@@ -347,7 +347,7 @@ function CategoriesTab() {
                   <div className="font-medium">{c.name}</div>
                   <div className="text-sm text-muted-foreground">/{c.slug}</div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: c.id })} className="text-danger hover:text-danger/80">
+                <Button aria-label={`Eliminar categoría: ${c.name}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: c.id })} className="text-danger hover:text-danger/80">
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </CardContent>
@@ -400,7 +400,7 @@ function ScheduleTemplatesTab({ treatments }: { treatments: any[] }) {
           >
             {treatments.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
-          <Input type="date" value={generateDate} onChange={e => setGenerateDate(e.target.value)} className="w-40" />
+          <Input aria-label="Fecha para generar los slots" type="date" value={generateDate} onChange={e => setGenerateDate(e.target.value)} className="w-40" />
           <Input type="number" min={1} max={90} value={generateDays} onChange={e => setGenerateDays(e.target.value)} className="w-20" placeholder="Días" />
           <Button
             onClick={() => {
@@ -499,7 +499,7 @@ function ScheduleTemplatesTab({ treatments }: { treatments: any[] }) {
                       {DOW[t.dayOfWeek]} · {t.startTime} – {t.endTime} · {t.slotIntervalMinutes > 0 ? `Cada ${t.slotIntervalMinutes} min` : "Slot único"} · Máx. {t.capacity} reserva{t.capacity !== 1 ? "s" : ""}
                     </div>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: t.id })} className="text-danger hover:text-danger/80">
+                  <Button aria-label={`Eliminar plantilla: ${DOW[t.dayOfWeek]} ${t.startTime}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: t.id })} className="text-danger hover:text-danger/80">
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </CardContent>
@@ -556,7 +556,7 @@ function SlotsCalendar({ treatments }: { treatments: any[] }) {
             <button
               key={t.id}
               onClick={() => setSelectedTreatment(t.id)}
-              className={`px-3 py-1 rounded-full text-sm transition-colors ${selectedTreatment === t.id ? "bg-primary text-white" : "bg-muted hover:bg-muted/80"}`}
+              className={`px-3 py-1 rounded-full text-sm transition-colors ${selectedTreatment === t.id ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80"}`}
             >
               {t.name}
             </button>
@@ -565,9 +565,9 @@ function SlotsCalendar({ treatments }: { treatments: any[] }) {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <button onClick={prevMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
+              <button aria-label="Mes anterior" onClick={prevMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
               <CardTitle className="capitalize text-base">{monthName}</CardTitle>
-              <button onClick={nextMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
+              <button aria-label="Mes siguiente" onClick={nextMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
             </div>
           </CardHeader>
           <CardContent>
@@ -749,10 +749,10 @@ export default function SpaManager() {
                       <Button size="sm" variant="outline" onClick={() => { setEditTreatment(t); setShowForm(true); }}>
                         <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => toggleMut.mutate({ id: t.id, isActive: !t.isActive })}>
+                      <Button size="sm" variant="outline" aria-label={`${t.isActive ? "Desactivar" : "Activar"}: ${t.name}`} onClick={() => toggleMut.mutate({ id: t.id, isActive: !t.isActive })}>
                         {t.isActive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                       </Button>
-                      <Button
+                      <Button aria-label={`Eliminar: ${t.name}`}
                         size="sm" variant="outline"
                         className="text-danger hover:text-danger/80 ml-auto"
                         onClick={async () => { if ((await confirmAction({ description: `¿Eliminar "${t.name}"?`, destructive: true }))) deleteMut.mutate({ id: t.id }); }}

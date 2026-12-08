@@ -368,7 +368,7 @@ export default function EmployeeDetail() {
                   <Button size="sm" onClick={() => setEditing(true)}>
                     <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar empleado
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setDeleteOpen(true)}
+                  <Button size="sm" variant="outline" aria-label="Eliminar empleado" onClick={() => setDeleteOpen(true)}
                     className="border-danger/40 text-danger hover:bg-danger/10">
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
@@ -376,7 +376,7 @@ export default function EmployeeDetail() {
               ) : (
                 <>
                   <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>Cancelar</Button>
-                  <Button size="sm" onClick={saveEmployee} disabled={saving} className="bg-success hover:bg-success/90 text-white">
+                  <Button size="sm" onClick={saveEmployee} disabled={saving} className="bg-success hover:bg-success/90 text-background">
                     {saving ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />}
                     Guardar
                   </Button>
@@ -637,7 +637,7 @@ export default function EmployeeDetail() {
                                 className="text-xs text-primary hover:text-primary inline-flex items-center gap-1">
                                 Abrir
                               </a>
-                              <button onClick={async () => (await confirmAction({ description: "¿Eliminar este documento?", destructive: true })) && deleteDocument.mutate({ id: d.id })}
+                              <button aria-label={`Eliminar documento: ${d.name}`} onClick={async () => (await confirmAction({ description: "¿Eliminar este documento?", destructive: true })) && deleteDocument.mutate({ id: d.id })}
                                 className="text-danger hover:text-danger">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

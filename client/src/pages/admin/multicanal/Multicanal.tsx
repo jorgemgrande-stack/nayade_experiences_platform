@@ -110,7 +110,7 @@ function Channels() {
       {list.length === 0 ? (
         <PanelEmpty title="Aún no tienes canales" description="Da de alta cada marketplace, OTA, agencia o canal de entradas en el que vendes, con su comisión." />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {list.map((c) => (
             <div key={c.id} className={sectionClass}>
               <div className="flex items-start justify-between gap-2">
@@ -278,7 +278,7 @@ function Listings() {
         <PanelEmpty title="Sin productos publicados" description="Elige un canal y publica en él una experiencia, un tratamiento de spa o un tipo de habitación con el código que usa el canal." />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
+          <table data-matriz className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="p-2">Código del canal</th>
@@ -301,9 +301,9 @@ function Listings() {
                     );
                   })}
                   <td className="whitespace-nowrap p-2">
-                    <Button size="sm" variant="outline" onClick={() => setQuota({ listingId: l.id, name: l.externalCode, from, to: addDays(from, 29), quota: "10", weekdays: [] })}>Cupo</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setForm({ id: l.id, channelId: l.channelId, externalCode: l.externalCode, label: l.label ?? "", target: `${l.targetKind}:${l.targetId}`, timeSlotId: l.timeSlotId ? String(l.timeSlotId) : "", price: l.unitPriceCents == null ? "" : (l.unitPriceCents / 100).toFixed(2) })}>Editar</Button>
-                    <Button size="sm" variant="ghost" onClick={() => active.mutate({ id: l.id, active: !l.isActive })}>{l.isActive ? "Retirar" : "Reactivar"}</Button>
+                    <Button size="sm" variant="outline" aria-label={`Cupo: ${l.externalCode}`} onClick={() => setQuota({ listingId: l.id, name: l.externalCode, from, to: addDays(from, 29), quota: "10", weekdays: [] })}>Cupo</Button>
+                    <Button size="sm" variant="ghost" aria-label={`Editar: ${l.externalCode}`} onClick={() => setForm({ id: l.id, channelId: l.channelId, externalCode: l.externalCode, label: l.label ?? "", target: `${l.targetKind}:${l.targetId}`, timeSlotId: l.timeSlotId ? String(l.timeSlotId) : "", price: l.unitPriceCents == null ? "" : (l.unitPriceCents / 100).toFixed(2) })}>Editar</Button>
+                    <Button size="sm" variant="ghost" aria-label={`${l.isActive ? "Retirar" : "Reactivar"}: ${l.externalCode}`} onClick={() => active.mutate({ id: l.id, active: !l.isActive })}>{l.isActive ? "Retirar" : "Reactivar"}</Button>
                   </td>
                 </tr>
               ))}
@@ -466,7 +466,7 @@ function Sales() {
                   <td className="whitespace-nowrap p-2">
                     {["sin_cupo", "sin_plaza", "rechazada"].includes(s.status) && <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate({ id: s.id })}><RotateCcw className="mr-1 h-4 w-4" aria-hidden="true" />Reintentar</Button>}
                     {(s.status === "registrada" || s.status === "cancelada") && s.reservationId != null && s.opsStatus === "error" && <Button size="sm" variant="outline" disabled={retryOps.isPending} onClick={() => retryOps.mutate({ id: s.id })}><RotateCcw className="mr-1 h-4 w-4" aria-hidden="true" />{s.status === "cancelada" ? "Anular contabilidad" : "Completar contabilidad"}</Button>}
-                    {s.status !== "cancelada" && <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={async () => (await confirmAction({ description: "¿Cancelar esta venta? Se anula la reserva del Core y se devuelve el cupo.", destructive: true })) && cancel.mutate({ id: s.id })}><Ban className="mr-1 h-4 w-4" aria-hidden="true" />Cancelar</Button>}
+                    {s.status !== "cancelada" && <Button size="sm" variant="ghost" aria-label={`Cancelar venta ${s.externalRef}`} disabled={cancel.isPending} onClick={async () => (await confirmAction({ description: "¿Cancelar esta venta? Se anula la reserva del Core y se devuelve el cupo.", destructive: true })) && cancel.mutate({ id: s.id })}><Ban className="mr-1 h-4 w-4" aria-hidden="true" />Cancelar</Button>}
                   </td>
                 </tr>
               ))}

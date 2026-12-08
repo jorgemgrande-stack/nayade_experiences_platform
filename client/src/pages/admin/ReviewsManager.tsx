@@ -421,7 +421,7 @@ export default function ReviewsManager() {
                       }
                     }}
                     disabled={deleteMutation.isPending}
-                    className="text-danger/70 hover:text-danger hover:bg-danger/10 gap-1.5 h-8 ml-auto"
+                    className="text-danger hover:text-danger hover:bg-danger/10 gap-1.5 h-8 ml-auto"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     {t("reviewsAdmin.action.delete")}

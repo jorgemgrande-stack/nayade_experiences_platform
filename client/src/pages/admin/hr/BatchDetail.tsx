@@ -125,7 +125,7 @@ export default function BatchDetail() {
             actions={
               <>
               {batch.status === "open" && (
-                <Button onClick={() => setCloseConfirmOpen(true)} className="bg-success hover:bg-success/90 text-white">
+                <Button onClick={() => setCloseConfirmOpen(true)} className="bg-success hover:bg-success/90 text-background">
                   <Lock className="w-4 h-4 mr-1.5" /> Cerrar remesa
                 </Button>
               )}
@@ -245,7 +245,7 @@ export default function BatchDetail() {
             </div>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setCloseConfirmOpen(false)}>Cancelar</Button>
-              <Button onClick={() => closeMonth.mutate({ id: batchId })} disabled={closeMonth.isPending} className="bg-success hover:bg-success/90 text-white">
+              <Button onClick={() => closeMonth.mutate({ id: batchId })} disabled={closeMonth.isPending} className="bg-success hover:bg-success/90 text-background">
                 {closeMonth.isPending ? "Cerrando…" : <><CheckCircle2 className="w-4 h-4 mr-1.5" />Sí, cerrar</>}
               </Button>
             </DialogFooter>

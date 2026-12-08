@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useTablasApiladas } from "@/components/admin/useTablasApiladas";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   LayoutDashboard, Package, FileText, Calendar, BarChart3,
@@ -86,6 +87,7 @@ interface AdminLayoutProps {
 }
 
 export default function AdminLayout({ children, title, titleAsHeading = false }: AdminLayoutProps) {
+  useTablasApiladas();
   const [sidebarOpen, setSidebarOpenState] = useState(readSidebarOpen);
   const setSidebarOpen = (open: boolean) => {
     setSidebarOpenState(open);

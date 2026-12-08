@@ -163,6 +163,7 @@ export default function DocumentNumbersAdmin() {
                             newPrefix: counter.prefix,
                           })}
                           title={t("documentNumbers.editPrefix")}
+                          aria-label={`${t("documentNumbers.editPrefix")}: ${typeLabel(counter.documentType)} ${counter.year}`}
                         >
                           <Edit2 className="h-4 w-4" />
                         </Button>
@@ -177,6 +178,7 @@ export default function DocumentNumbersAdmin() {
                             newValue: String(counter.currentNumber),
                           })}
                           title={t("documentNumbers.resetCounter")}
+                          aria-label={`${t("documentNumbers.resetCounter")}: ${typeLabel(counter.documentType)} ${counter.year}`}
                         >
                           <RefreshCw className="h-4 w-4" />
                         </Button>

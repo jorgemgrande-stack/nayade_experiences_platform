@@ -212,7 +212,7 @@ function PartnerForm({
               className="w-4 h-4 rounded border-foreground/30" />
             <span className="text-sm text-foreground">
               Puede crear oportunidades comerciales (leads)
-              <span className="text-xs text-foreground/40 ml-1">— Situación 2</span>
+              <span className="text-xs text-muted-foreground ml-1">— Situación 2</span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -221,7 +221,7 @@ function PartnerForm({
               className="w-4 h-4 rounded border-foreground/30" />
             <span className="text-sm text-foreground">
               Puede crear reservas directas confirmadas
-              <span className="text-xs text-foreground/40 ml-1">— Situación 1</span>
+              <span className="text-xs text-muted-foreground ml-1">— Situación 1</span>
             </span>
           </label>
 
@@ -230,10 +230,10 @@ function PartnerForm({
             <div className="ml-1 mt-2 p-3 bg-foreground/[0.04] border border-foreground/[0.10] rounded-xl space-y-2">
               <p className="text-xs font-semibold text-foreground/60 uppercase tracking-wider">
                 Productos permitidos para reservar
-                <span className="ml-2 font-normal text-foreground/30 normal-case">(vacío = todos)</span>
+                <span className="ml-2 font-normal text-muted-foreground normal-case">(vacío = todos)</span>
               </p>
               {allProducts.length === 0 ? (
-                <p className="text-xs text-foreground/30">Cargando productos…</p>
+                <p className="text-xs text-muted-foreground">Cargando productos…</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1">
                   {allProducts.map((p: any) => {
@@ -252,7 +252,7 @@ function PartnerForm({
                         />
                         <span className="overflow-hidden text-ellipsis whitespace-nowrap">{p.title}</span>
                         {p.basePrice && (
-                          <span className="ml-auto shrink-0 text-foreground/30">{parseFloat(p.basePrice).toFixed(0)}€</span>
+                          <span className="ml-auto shrink-0 text-muted-foreground">{parseFloat(p.basePrice).toFixed(0)}€</span>
                         )}
                       </label>
                     );
@@ -297,7 +297,7 @@ function PartnerForm({
       {/* Comisiones */}
       <section>
         <h3 className="text-sm font-semibold text-foreground/70 uppercase tracking-wider mb-3">
-          Comisiones <span className="text-xs font-normal text-foreground/30">(preparado para futuro)</span>
+          Comisiones <span className="text-xs font-normal text-muted-foreground">(preparado para futuro)</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -326,7 +326,7 @@ function PartnerForm({
         <h3 className="text-sm font-semibold text-foreground/70 uppercase tracking-wider mb-3">Opciones adicionales</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-foreground/50 mb-1 block">Cupo mensual <span className="text-foreground/30">(vacío = sin límite)</span></label>
+            <label className="text-xs text-foreground/50 mb-1 block">Cupo mensual <span className="text-muted-foreground">(vacío = sin límite)</span></label>
             <Input type="number" value={form.monthlyQuota} onChange={e => set("monthlyQuota", e.target.value)}
               placeholder="Sin límite" className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground" />
           </div>
@@ -436,9 +436,9 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
       )}
 
       {isLoading ? (
-        <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-foreground/30" /></div>
+        <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></div>
       ) : !users?.length ? (
-        <div className="text-center py-8 text-foreground/30 text-sm">Sin usuarios vinculados todavía</div>
+        <div className="text-center py-8 text-muted-foreground text-sm">Sin usuarios vinculados todavía</div>
       ) : (
         <div className="divide-y divide-foreground/[0.08]">
           {users.map(u => (
@@ -448,7 +448,7 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">{u.name ?? "—"}</div>
-                <div className="text-xs text-foreground/40 overflow-hidden text-ellipsis whitespace-nowrap">{u.email ?? "—"}</div>
+                <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{u.email ?? "—"}</div>
               </div>
               <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
                 u.role === "partner_admin"
@@ -469,7 +469,7 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
               {!u.inviteAccepted && (
                 <Button size="sm" variant="ghost"
                   title="Reenviar enlace de activación"
-                  className="text-foreground/30 hover:text-info h-7 w-7 p-0"
+                  className="text-muted-foreground hover:text-info h-7 w-7 p-0"
                   disabled={resendMut.isPending}
                   onClick={() => resendMut.mutate({ partnerId, name: u.name ?? "", email: u.email ?? "", role: u.role as any })}>
                   <Send className="w-3.5 h-3.5" />
@@ -479,7 +479,7 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
               {/* Cambiar contraseña */}
               <Button size="sm" variant="ghost"
                 title="Cambiar contraseña"
-                className="text-foreground/30 hover:text-info h-7 w-7 p-0"
+                className="text-muted-foreground hover:text-info h-7 w-7 p-0"
                 onClick={() => { setPasswordTarget({ id: u.id, name: u.name ?? u.email ?? "usuario" }); setNewPassword(""); setShowPwd(false); }}>
                 <KeyRound className="w-3.5 h-3.5" />
               </Button>
@@ -487,7 +487,7 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
               {/* Desvincular */}
               <Button size="sm" variant="ghost"
                 title="Desvincular usuario"
-                className="text-foreground/30 hover:text-danger h-7 w-7 p-0"
+                className="text-muted-foreground hover:text-danger h-7 w-7 p-0"
                 onClick={async () => { if ((await confirmAction({ description: "¿Desvincular usuario?", destructive: true }))) removeMut.mutate({ userId: u.id }); }}>
                 <Trash2 className="w-3.5 h-3.5" />
               </Button>
@@ -535,7 +535,7 @@ function PartnerUsersPanel({ partnerId, partnerName }: { partnerId: number; part
             <Button
               onClick={() => passwordTarget && setPasswordMut.mutate({ userId: passwordTarget.id, password: newPassword })}
               disabled={newPassword.length < 8 || setPasswordMut.isPending}
-              className="bg-info hover:bg-info/90 text-white"
+              className="bg-info hover:bg-info/90 text-background"
             >
               {setPasswordMut.isPending ? "Guardando..." : "Guardar contraseña"}
             </Button>
@@ -590,19 +590,19 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-info/10 border border-info/20 rounded-xl p-3 text-center">
           <div className="text-xl font-bold text-info">{totalLeads}</div>
-          <div className="text-xs text-info/70 uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
+          <div className="text-xs text-info uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
             <TrendingUp className="w-3 h-3" /> Leads enviados
           </div>
         </div>
         <div className="bg-success/10 border border-success/20 rounded-xl p-3 text-center">
           <div className="text-xl font-bold text-success">{totalReservas}</div>
-          <div className="text-xs text-success/70 uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
+          <div className="text-xs text-success uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
             <CalendarDays className="w-3 h-3" /> Reservas
           </div>
         </div>
         <div className="bg-info/10 border border-info/20 rounded-xl p-3 text-center">
           <div className="text-xl font-bold text-info">{(totalFact / 100).toFixed(2)} €</div>
-          <div className="text-xs text-info/70 uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
+          <div className="text-xs text-info uppercase tracking-wider mt-0.5 flex items-center justify-center gap-1">
             <Euro className="w-3 h-3" /> Facturado total
           </div>
         </div>
@@ -615,7 +615,7 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
           className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
             tab === "leads"
               ? "border-info text-info"
-              : "border-transparent text-foreground/40 hover:text-foreground/70"
+              : "border-transparent text-muted-foreground hover:text-foreground/70"
           }`}
         >
           <ClipboardList className="w-3.5 h-3.5 inline mr-1.5" />
@@ -626,7 +626,7 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
           className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
             tab === "reservas"
               ? "border-success text-success"
-              : "border-transparent text-foreground/40 hover:text-foreground/70"
+              : "border-transparent text-muted-foreground hover:text-foreground/70"
           }`}
         >
           <CalendarDays className="w-3.5 h-3.5 inline mr-1.5" />
@@ -643,19 +643,19 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
       {/* Tabla de leads */}
       {tab === "leads" && (
         leadsLoading ? (
-          <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-foreground/30" /></div>
+          <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></div>
         ) : leads.length === 0 ? (
-          <div className="text-center py-8 text-foreground/30 text-sm">Sin leads todavía</div>
+          <div className="text-center py-8 text-muted-foreground text-sm">Sin leads todavía</div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-foreground/[0.08]">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-foreground/[0.08] bg-foreground/[0.03]">
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Fecha</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Cliente</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Contacto</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Categoría</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Estado</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Fecha</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Cliente</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Contacto</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Categoría</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -669,7 +669,7 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
                       <td className="px-3 py-2 font-medium text-foreground">{l.name}</td>
                       <td className="px-3 py-2 text-foreground/50">
                         <div>{l.email}</div>
-                        {l.phone && <div className="text-foreground/30">{l.phone}</div>}
+                        {l.phone && <div className="text-muted-foreground">{l.phone}</div>}
                       </td>
                       <td className="px-3 py-2 text-foreground/50">{l.selectedCategory ?? "—"}</td>
                       <td className="px-3 py-2">
@@ -687,20 +687,20 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
       {/* Tabla de reservas */}
       {tab === "reservas" && (
         resLoading ? (
-          <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-foreground/30" /></div>
+          <div className="text-center py-6"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></div>
         ) : reservas.length === 0 ? (
-          <div className="text-center py-8 text-foreground/30 text-sm">Sin reservas todavía</div>
+          <div className="text-center py-8 text-muted-foreground text-sm">Sin reservas todavía</div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-foreground/[0.08]">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-foreground/[0.08] bg-foreground/[0.03]">
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Ref.</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Fecha reserva</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Cliente</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Producto</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Importe</th>
-                  <th className="text-left px-3 py-2 text-foreground/40 font-semibold">Estado</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Ref.</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Fecha reserva</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Cliente</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Producto</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Importe</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-semibold">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -708,7 +708,7 @@ function PartnerOperationsPanel({ partnerId, partnerName }: { partnerId: number;
                   const st = RES_STATUS_LABELS[r.statusReservation ?? ""] ?? { label: r.status, color: "bg-muted text-muted-foreground border-border" };
                   return (
                     <tr key={r.id} className="border-b border-foreground/[0.06] hover:bg-foreground/[0.03] transition-colors">
-                      <td className="px-3 py-2 text-foreground/40 font-mono">{r.reservationNumber ?? `#${r.id}`}</td>
+                      <td className="px-3 py-2 text-muted-foreground font-mono">{r.reservationNumber ?? `#${r.id}`}</td>
                       <td className="px-3 py-2 text-foreground/50">{r.bookingDate ?? "—"}</td>
                       <td className="px-3 py-2 font-medium text-foreground">{r.customerName}</td>
                       <td className="px-3 py-2 text-foreground/60 max-w-[140px] overflow-hidden text-ellipsis whitespace-nowrap">{r.productName}</td>
@@ -940,7 +940,7 @@ function AdminCreateReservationModal({ partnerId, partnerName, open, onClose }: 
                       <button
                         type="button"
                         onClick={() => removeLine(idx)}
-                        className="text-foreground/40 hover:text-danger transition-colors"
+                        className="text-muted-foreground hover:text-danger transition-colors"
                         title="Eliminar línea"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -964,7 +964,7 @@ function AdminCreateReservationModal({ partnerId, partnerName, open, onClose }: 
                         <button
                           type="button"
                           onClick={() => clearProductInLine(idx)}
-                          className="text-xs text-foreground/40 hover:text-foreground/80 underline underline-offset-2 shrink-0 ml-2"
+                          className="text-xs text-muted-foreground hover:text-foreground/80 underline underline-offset-2 shrink-0 ml-2"
                         >
                           Cambiar
                         </button>
@@ -1213,7 +1213,7 @@ function PartnerAnnouncementsPanel({ partnerId }: { partnerId: number }) {
       <h3 className="text-sm font-semibold text-foreground/70 uppercase tracking-wider flex items-center gap-2">
         <Megaphone className="w-4 h-4 text-warning" />
         Notas / Avisos al partner
-        <span className="text-xs font-normal text-foreground/30 normal-case">(aparecen en modal al acceder al portal)</span>
+        <span className="text-xs font-normal text-muted-foreground normal-case">(aparecen en modal al acceder al portal)</span>
       </h3>
 
       {/* Nota nueva */}
@@ -1236,7 +1236,7 @@ function PartnerAnnouncementsPanel({ partnerId }: { partnerId: number }) {
             ))}
           </select>
           <Button size="sm" onClick={addNote} disabled={!newText.trim() || saveMut.isPending}
-            className="bg-warning hover:bg-warning text-white shrink-0">
+            className="bg-warning hover:bg-warning text-background shrink-0">
             <Plus className="w-3.5 h-3.5 mr-1" /> Añadir
           </Button>
         </div>
@@ -1244,18 +1244,18 @@ function PartnerAnnouncementsPanel({ partnerId }: { partnerId: number }) {
 
       {/* Lista de notas */}
       {announcements.length === 0 ? (
-        <p className="text-xs text-foreground/30 italic">Sin notas activas para este partner</p>
+        <p className="text-xs text-muted-foreground italic">Sin notas activas para este partner</p>
       ) : (
         <div className="space-y-2">
           {announcements.map(a => (
             <div key={a.id} className="flex items-start gap-2 bg-warning/10 border border-warning/20 rounded-xl p-3">
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-foreground/80">{a.text}</p>
-                <p className="text-xs text-foreground/30 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {new Date(a.createdAt).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                   {a.expiresAt
                     ? <span className="ml-2 text-primary/60">· caduca {new Date(a.expiresAt).toLocaleDateString("es-ES", { day: "2-digit", month: "short" })}</span>
-                    : <span className="ml-2 text-foreground/20">· perpetua</span>
+                    : <span className="ml-2 text-muted-foreground">· perpetua</span>
                   }
                 </p>
               </div>
@@ -1266,13 +1266,13 @@ function PartnerAnnouncementsPanel({ partnerId }: { partnerId: number }) {
                   className={`text-xs font-bold px-2 py-0.5 rounded-full border transition-colors ${
                     a.isNew
                       ? "bg-danger/20 text-danger border-danger/30 hover:bg-danger/30"
-                      : "bg-foreground/[0.08] text-foreground/30 border-foreground/20 hover:bg-foreground/[0.15]"
+                      : "bg-foreground/[0.08] text-muted-foreground border-foreground/20 hover:bg-foreground/[0.15]"
                   }`}
                 >
                   {a.isNew ? "🔴 Nueva" : "Leída"}
                 </button>
                 <button onClick={() => removeNote(a.id)}
-                  className="text-foreground/20 hover:text-danger transition-colors">
+                  className="text-muted-foreground hover:text-danger transition-colors">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1413,7 +1413,7 @@ export default function PartnersManager() {
           <div className={`${selectedPartner || showCreate ? "hidden md:flex" : "flex"} w-full md:w-80 shrink-0 md:border-r border-foreground/[0.08] flex-col`}>
             <div className="p-3 border-b border-foreground/[0.08]">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input value={search} onChange={e => setSearch(e.target.value)}
                   placeholder="Buscar partner..." className="pl-9 bg-foreground/[0.05] border-foreground/[0.12] text-foreground text-sm" />
               </div>
@@ -1435,7 +1435,7 @@ export default function PartnersManager() {
                       <span className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">{p.name}</span>
                     </div>
                     {p.contactEmail && (
-                      <div className="text-xs text-foreground/40 mt-0.5 ml-4 overflow-hidden text-ellipsis whitespace-nowrap">{p.contactEmail}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5 ml-4 overflow-hidden text-ellipsis whitespace-nowrap">{p.contactEmail}</div>
                     )}
                     <div className="flex gap-1 mt-1.5 ml-4">
                       {p.canCreateReservations && (
@@ -1489,12 +1489,12 @@ export default function PartnersManager() {
                       <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
                         selectedPartner.isActive
                           ? "bg-success/15 text-success border-success/30"
-                          : "bg-foreground/[0.08] text-foreground/40 border-foreground/20"
+                          : "bg-foreground/[0.08] text-muted-foreground border-foreground/20"
                       }`}>
                         {selectedPartner.isActive ? "Activo" : "Inactivo"}
                       </span>
                     </div>
-                    {selectedPartner.nif && <p className="text-xs text-foreground/40 mt-0.5">NIF: {selectedPartner.nif}</p>}
+                    {selectedPartner.nif && <p className="text-xs text-muted-foreground mt-0.5">NIF: {selectedPartner.nif}</p>}
                   </div>
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline"
@@ -1546,9 +1546,9 @@ export default function PartnersManager() {
                           </div>
                         )}
                         {selectedPartner.billingEmail && selectedPartner.billingEmail !== selectedPartner.contactEmail && (
-                          <div className="flex items-center gap-1.5 text-xs text-info/80">
+                          <div className="flex items-center gap-1.5 text-xs text-info">
                             <CreditCard className="w-3 h-3" /> {selectedPartner.billingEmail}
-                            <span className="text-foreground/30">(facturación)</span>
+                            <span className="text-muted-foreground">(facturación)</span>
                           </div>
                         )}
                       </div>
@@ -1558,19 +1558,19 @@ export default function PartnersManager() {
                     <div className="bg-foreground/[0.03] border border-foreground/[0.10] rounded-xl p-4">
                       <h3 className="text-xs font-semibold text-foreground/50 uppercase tracking-wider mb-3">Capacidades</h3>
                       <div className="space-y-2">
-                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.canCreateLeads ? "text-success" : "text-foreground/30"}`}>
+                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.canCreateLeads ? "text-success" : "text-muted-foreground"}`}>
                           {selectedPartner.canCreateLeads ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
                           Crear oportunidades (leads)
                         </div>
-                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.canCreateReservations ? "text-success" : "text-foreground/30"}`}>
+                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.canCreateReservations ? "text-success" : "text-muted-foreground"}`}>
                           {selectedPartner.canCreateReservations ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
                           Reservas directas confirmadas
                         </div>
-                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.billingEnabled ? "text-info" : "text-foreground/30"}`}>
+                        <div className={`flex items-center gap-2 text-sm ${selectedPartner.billingEnabled ? "text-info" : "text-muted-foreground"}`}>
                           {selectedPartner.billingEnabled ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
                           Facturación agrupada
                           {selectedPartner.billingEnabled && (
-                            <span className="text-xs text-foreground/40">({BILLING_PERIOD_LABELS[selectedPartner.billingPeriod]})</span>
+                            <span className="text-xs text-muted-foreground">({BILLING_PERIOD_LABELS[selectedPartner.billingPeriod]})</span>
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-foreground/50">
@@ -1599,7 +1599,7 @@ export default function PartnersManager() {
                 {/* Notas internas (admin) */}
                 {selectedPartner.notes && (
                   <div className="bg-warning/5 border border-warning/20 rounded-xl p-4">
-                    <p className="text-xs text-warning/70 font-semibold uppercase tracking-wider mb-1">Notas internas</p>
+                    <p className="text-xs text-warning font-semibold uppercase tracking-wider mb-1">Notas internas</p>
                     <p className="text-sm text-foreground/70">{selectedPartner.notes}</p>
                   </div>
                 )}

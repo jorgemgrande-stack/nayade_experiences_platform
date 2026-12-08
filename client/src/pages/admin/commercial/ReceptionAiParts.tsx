@@ -540,10 +540,10 @@ export function ChatTab() {
     <FormSection title={t("receptionAi.chat.title")} description={off ? undefined : t("receptionAi.chat.enabled")}>
       {off && <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">{t("receptionAi.chat.disabled")}</p>}
       <Field label={t("receptionAi.chat.link")}>
-        <div className="flex gap-2"><Input readOnly value={d.chatUrl} /><Button variant="outline" onClick={() => copy(d.chatUrl)}><Copy className="mr-2 h-4 w-4" />{t("receptionAi.chat.copy")}</Button></div>
+        <div className="flex gap-2"><Input readOnly aria-label="URL del chat" value={d.chatUrl} /><Button variant="outline" onClick={() => copy(d.chatUrl)}><Copy className="mr-2 h-4 w-4" />{t("receptionAi.chat.copy")}</Button></div>
       </Field>
       <Field label={t("receptionAi.chat.button")} hint={t("receptionAi.chat.buttonHint")}>
-        <div className="flex gap-2"><Input readOnly value={snippet} /><Button variant="outline" onClick={() => copy(snippet)}><Copy className="mr-2 h-4 w-4" />{t("receptionAi.chat.copy")}</Button></div>
+        <div className="flex gap-2"><Input readOnly aria-label="Código para insertar el chat" value={snippet} /><Button variant="outline" onClick={() => copy(snippet)}><Copy className="mr-2 h-4 w-4" />{t("receptionAi.chat.copy")}</Button></div>
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" asChild><a href={d.chatUrl} target="_blank" rel="noopener">{t("receptionAi.chat.open")}</a></Button>

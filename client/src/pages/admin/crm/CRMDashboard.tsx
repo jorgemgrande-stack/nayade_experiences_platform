@@ -852,7 +852,7 @@ export default function CRMDashboard() {
                   )}
                   {otherItems.length > 0 && (
                     <div>
-                      <p className="text-xs text-warning/80 font-medium mb-1">
+                      <p className="text-xs text-warning font-medium mb-1">
                         {voc.agree(t("crmEmpty.audit.otherM", { count: otherItems.length, order: voc.order, orders: voc.ordersLower }), t("crmEmpty.audit.otherF", { count: otherItems.length, order: voc.order, orders: voc.ordersLower }))}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {otherItems.map((r: any) => (
@@ -863,9 +863,9 @@ export default function CRMDashboard() {
                               title={voc.agree(t("crmEmpty.hint.invoiceM", { order: voc.order }), t("crmEmpty.hint.invoiceF", { order: voc.order }))}
                             >
                               <span className="font-mono font-bold">{r.reservationNumber ?? `#${r.id}`}</span>
-                              <span className="text-warning/60">·</span>
+                              <span className="text-warning">·</span>
                               <span>{r.customerName}</span>
-                              {r.amountEur > 0 && <span className="text-warning/70">{fmtAmount(r.amountEur, format)}</span>}
+                              {r.amountEur > 0 && <span className="text-warning">{fmtAmount(r.amountEur, format)}</span>}
                               <FilePlus className="w-3 h-3 text-warning ml-0.5" />
                             </button>
                             <button
@@ -885,7 +885,7 @@ export default function CRMDashboard() {
             })()}
             {voc.showReav && auditData.sinReavCount > 0 && (
               <div>
-                <p className="text-xs text-warning/80 font-medium mb-1">
+                <p className="text-xs text-warning font-medium mb-1">
                   {t("crmDashboard.reserva", { sinReavCount: auditData.sinReavCount })}{" "}{t("crmDashboard.reavSinExpedienteRevisar")}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {auditData.sinReav.map(r => (
@@ -896,7 +896,7 @@ export default function CRMDashboard() {
                       title={t("crmDashboard.verReserva")}
                     >
                       <span className="font-mono font-bold">{r.reservationNumber ?? `#${r.id}`}</span>
-                      <span className="text-warning/60">·</span>
+                      <span className="text-warning">·</span>
                       <span>{r.customerName}</span>
                       <ExternalLink className="w-3 h-3 text-warning ml-0.5" />
                     </button>
@@ -917,13 +917,13 @@ export default function CRMDashboard() {
               <a href="/admin/contabilidad/operaciones-tpv" className="text-xs text-info/80 hover:text-info transition-colors">{t("crmDashboard.operacion", { unlinkedTpvOps: tpvPaymentAlerts!.unlinkedTpvOps })}{" "}{t("crmDashboard.tpvSinVincularA", { order: voc.order })}</a>
             )}
             {(tpvPaymentAlerts?.staleFailedPayments ?? 0) > 0 && (
-              <span className="text-xs text-warning/80">{t("crmDashboard.presupuesto2", { staleFailedPayments: tpvPaymentAlerts!.staleFailedPayments })}{" "}{t("crmDashboard.conPagoFallidoSin")}</span>
+              <span className="text-xs text-warning">{t("crmDashboard.presupuesto2", { staleFailedPayments: tpvPaymentAlerts!.staleFailedPayments })}{" "}{t("crmDashboard.conPagoFallidoSin")}</span>
             )}
             {(expenseStats?.candidatesCount ?? 0) > 0 && (
               <a href="/admin/contabilidad/gastos" className="text-xs text-primary/80 hover:text-primary transition-colors">{t("crmDashboard.cargo", { candidatesCount: expenseStats!.candidatesCount })}{" "}{t("crmDashboard.sinRegistrarComoGasto")}</a>
             )}
             {(expenseStats?.staleExpensesCount ?? 0) > 0 && (
-              <a href="/admin/contabilidad/gastos" className="text-xs text-warning/80 hover:text-warning transition-colors">{t("crmDashboard.gasto", { staleExpensesCount: expenseStats!.staleExpensesCount })}{" "}{t("crmDashboard.sinJustificar30Dias")}</a>
+              <a href="/admin/contabilidad/gastos" className="text-xs text-warning hover:text-warning transition-colors">{t("crmDashboard.gasto", { staleExpensesCount: expenseStats!.staleExpensesCount })}{" "}{t("crmDashboard.sinJustificar30Dias")}</a>
             )}
           </div>
         )}

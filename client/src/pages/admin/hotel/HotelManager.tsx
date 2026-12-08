@@ -360,7 +360,7 @@ function InventoryCalendar({ rooms }: { rooms: any[] }) {
           <button
             key={r.id}
             onClick={() => setSelectedRoom(r.id)}
-            className={`px-3 py-1 rounded-full text-sm transition-colors ${selectedRoom === r.id ? "bg-primary text-white" : "bg-muted hover:bg-muted/80"}`}
+            className={`px-3 py-1 rounded-full text-sm transition-colors ${selectedRoom === r.id ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80"}`}
           >
             {r.name}
           </button>
@@ -369,9 +369,9 @@ function InventoryCalendar({ rooms }: { rooms: any[] }) {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <button onClick={prevMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
+            <button aria-label="Mes anterior" onClick={prevMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
             <CardTitle className="capitalize text-base">{monthName}</CardTitle>
-            <button onClick={nextMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
+            <button aria-label="Mes siguiente" onClick={nextMonth} className="p-2 rounded-lg hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
           </div>
         </CardHeader>
         <CardContent>
@@ -533,7 +533,7 @@ function RateSeasonsTab() {
                     {s.dateFrom} → {s.dateTo} · Multiplicador: ×{parseFloat(s.multiplier).toFixed(2)}
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: s.id })} className="text-danger hover:text-danger/80">
+                <Button aria-label={`Eliminar temporada: ${s.name}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: s.id })} className="text-danger hover:text-danger/80">
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </CardContent>
@@ -638,10 +638,10 @@ export default function HotelManager() {
                       <Button size="sm" variant="outline" onClick={() => { setEditRoom(room); setShowForm(true); }}>
                         <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => toggleMut.mutate({ id: room.id, isActive: !room.isActive })}>
+                      <Button size="sm" variant="outline" aria-label={`${room.isActive ? "Desactivar" : "Activar"}: ${room.name}`} onClick={() => toggleMut.mutate({ id: room.id, isActive: !room.isActive })}>
                         {room.isActive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                       </Button>
-                      <Button
+                      <Button aria-label={`Eliminar: ${room.name}`}
                         size="sm" variant="outline"
                         className="text-danger hover:text-danger/80 ml-auto"
                         onClick={async () => { if ((await confirmAction({ description: `¿Eliminar "${room.name}"?`, destructive: true }))) deleteMut.mutate({ id: room.id }); }}

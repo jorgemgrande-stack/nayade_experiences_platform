@@ -160,7 +160,7 @@ function PageRow({ slug, title, locales }: { slug: string; title: string; locale
         const label = !s || !s.exists ? tx("Sin traducir") : s.status === "validated" ? (s.hasPendingChanges ? tx("Validada, con cambios") : tx("Validada")) : tx("Borrador");
         return (
           <td key={loc} className="p-2">
-            <Link href={`/admin/cms/idiomas/${slug}/${loc}`} className="underline-offset-2 hover:underline">{label}</Link>
+            <Link href={`/admin/cms/idiomas/${slug}/${loc}`} aria-label={`${label}: ${title} (${loc})`} className="underline-offset-2 hover:underline">{label}</Link>
             {s?.principalChanged && <span className="ml-2 text-xs text-warning">{tx("el original ha cambiado")}</span>}
           </td>
         );

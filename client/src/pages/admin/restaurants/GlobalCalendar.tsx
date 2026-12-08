@@ -168,7 +168,7 @@ export default function GlobalCalendar() {
             <div className="bg-card rounded-xl border border-border/40 p-5">
               {/* Navegación de mes */}
               <div className="flex items-center justify-between mb-5">
-                <button
+                <button aria-label={"Mes anterior"}
                   onClick={() => { setCalMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1)); setSelectedDate(null); }}
                   className="p-2 rounded-xl hover:bg-muted transition-colors"
                 >
@@ -177,7 +177,7 @@ export default function GlobalCalendar() {
                 <h2 className="font-heading font-bold text-lg text-foreground">
                   {MONTHS[calMonth.getMonth()]} {calMonth.getFullYear()}
                 </h2>
-                <button
+                <button aria-label={"Mes siguiente"}
                   onClick={() => { setCalMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1)); setSelectedDate(null); }}
                   className="p-2 rounded-xl hover:bg-muted transition-colors"
                 >

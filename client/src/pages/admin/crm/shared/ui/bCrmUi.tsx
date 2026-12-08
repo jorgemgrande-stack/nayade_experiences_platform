@@ -298,7 +298,7 @@ export function BRowActions({ primary, menu = [], label }: { primary?: BAction; 
   return (
     <div className="flex items-center justify-end gap-1">
       {primary && (
-        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={primary.onSelect} disabled={primary.disabled}>
+        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" aria-label={`${primary.label}: ${label}`} onClick={primary.onSelect} disabled={primary.disabled}>
           {primary.icon}
           {primary.label}
         </Button>

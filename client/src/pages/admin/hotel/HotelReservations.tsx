@@ -86,10 +86,10 @@ function NewReservationDialog({ roomTypes, rooms, onClose }: { roomTypes: any[];
               <SelectContent>{roomTypes.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><Label>Entrada</Label><Input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Salida</Label><Input type="date" value={checkOut} min={checkIn} onChange={(e) => setCheckOut(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Adultos</Label><Input type="number" min={1} max={20} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} /></div>
-          <div className="space-y-1"><Label>Niños</Label><Input type="number" min={0} max={20} value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))} /></div>
+          <div className="space-y-1"><Label>Entrada</Label><Input aria-label="Entrada" type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Salida</Label><Input aria-label="Salida" type="date" value={checkOut} min={checkIn} onChange={(e) => setCheckOut(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Adultos</Label><Input aria-label="Adultos" type="number" min={1} max={20} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} /></div>
+          <div className="space-y-1"><Label>Niños</Label><Input aria-label="Niños" type="number" min={0} max={20} value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))} /></div>
           {plans.length > 0 && (
             <div className="sm:col-span-2 space-y-1">
               <Label>Plan de tarifa</Label>
@@ -128,10 +128,10 @@ function NewReservationDialog({ roomTypes, rooms, onClose }: { roomTypes: any[];
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><Label>Huésped *</Label><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Teléfono</Label><Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></div>
-          <div className="sm:col-span-2 space-y-1"><Label>Correo</Label><Input type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} /></div>
-          <div className="sm:col-span-2 space-y-1"><Label>Notas</Label><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Huésped *</Label><Input aria-label="Huésped" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Teléfono</Label><Input aria-label="Teléfono" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></div>
+          <div className="sm:col-span-2 space-y-1"><Label>Correo</Label><Input aria-label="Correo" type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} /></div>
+          <div className="sm:col-span-2 space-y-1"><Label>Notas</Label><Textarea aria-label="Notas" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
           <div className="sm:col-span-2 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2">
             <Switch checked={force} onCheckedChange={setForce} />
             <Label className="text-foreground leading-snug">Forzar: alojar aunque la tipología esté completa o la estancia incumpla sus restricciones</Label>
@@ -243,8 +243,8 @@ export default function HotelReservations() {
         )}
 
         <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
-          <div className="space-y-1"><Label className="text-xs">Desde</Label><Input type="date" className="w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
-          <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input type="date" className="w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
+          <div className="space-y-1"><Label className="text-xs">Desde</Label><Input aria-label="Desde" type="date" className="w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
+          <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input aria-label="Hasta" type="date" className="w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
           <div className="space-y-1">
             <Label className="text-xs">Pago</Label>
             <Select value={status} onValueChange={setStatus}>
@@ -305,14 +305,14 @@ export default function HotelReservations() {
                           <td className="p-3">{stayBadge(r)}</td>
                           <td className="hidden p-3 md:table-cell">{r.assignment ? <Badge variant="outline" className="gap-1"><BedDouble className="h-3 w-3" /> {r.assignment.roomCode}</Badge> : <span className="text-xs text-muted-foreground">Sin asignar</span>}</td>
                           <td className="sticky right-0 bg-card p-3 whitespace-nowrap text-right shadow-sm">
-                            {canCheckIn && <Button variant="ghost" size="sm" onClick={() => checkIn.mutate({ reservationId: r.id })} disabled={busy} title="Check-in"><LogIn className="h-4 w-4 text-success" /></Button>}
-                            {s === "EN_CURSO" && <Button variant="ghost" size="sm" onClick={() => checkOut.mutate({ reservationId: r.id })} disabled={busy} title="Check-out"><LogOut className="h-4 w-4 text-primary" /></Button>}
-                            {canCheckIn && <Button variant="ghost" size="sm" onClick={() => noShow.mutate({ reservationId: r.id })} disabled={busy} title="No-show"><Ban className="h-4 w-4" /></Button>}
-                            {(r.occupies || s === "FINALIZADA") && <Button variant="ghost" size="sm" onClick={() => setGuestsFor({ id: r.id, title: r.customerName })} title="Huéspedes"><IdCard className="h-4 w-4" /></Button>}
-                            {(r.occupies || s === "FINALIZADA") && <Button variant="ghost" size="sm" onClick={() => setFolioId(r.id)} title="Folio de la estancia"><Receipt className="h-4 w-4 text-warning" /></Button>}
-                            {r.occupies && s !== "FINALIZADA" && !r.assignment && <Button variant="ghost" size="sm" onClick={() => auto.mutate({ reservationId: r.id })} disabled={busy} title="Asignar automáticamente"><Wand2 className="h-4 w-4" /></Button>}
-                            {r.occupies && s !== "FINALIZADA" && <Button variant="ghost" size="sm" onClick={() => setAssignTarget(r)} disabled={busy} title={r.assignment ? "Cambiar habitación" : "Asignar habitación"}><Link2 className="h-4 w-4" /></Button>}
-                            {r.assignment && s !== "EN_CURSO" && s !== "FINALIZADA" && <Button variant="ghost" size="sm" onClick={() => unassign.mutate({ reservationId: r.id })} disabled={busy} title="Quitar habitación"><Link2Off className="h-4 w-4 text-destructive" /></Button>}
+                            {canCheckIn && <Button variant="ghost" size="sm" onClick={() => checkIn.mutate({ reservationId: r.id })} disabled={busy} title="Check-in" aria-label={`Check-in: ${r.customerName} (${r.reservationNumber})`}><LogIn className="h-4 w-4 text-success" /></Button>}
+                            {s === "EN_CURSO" && <Button variant="ghost" size="sm" onClick={() => checkOut.mutate({ reservationId: r.id })} disabled={busy} title="Check-out" aria-label={`Check-out: ${r.customerName} (${r.reservationNumber})`}><LogOut className="h-4 w-4 text-primary" /></Button>}
+                            {canCheckIn && <Button variant="ghost" size="sm" onClick={() => noShow.mutate({ reservationId: r.id })} disabled={busy} title="No-show" aria-label={`No-show: ${r.customerName} (${r.reservationNumber})`}><Ban className="h-4 w-4" /></Button>}
+                            {(r.occupies || s === "FINALIZADA") && <Button variant="ghost" size="sm" onClick={() => setGuestsFor({ id: r.id, title: r.customerName })} title="Huéspedes" aria-label={`Huéspedes: ${r.customerName} (${r.reservationNumber})`}><IdCard className="h-4 w-4" /></Button>}
+                            {(r.occupies || s === "FINALIZADA") && <Button variant="ghost" size="sm" onClick={() => setFolioId(r.id)} title="Folio de la estancia" aria-label={`Folio de la estancia: ${r.customerName} (${r.reservationNumber})`}><Receipt className="h-4 w-4 text-warning" /></Button>}
+                            {r.occupies && s !== "FINALIZADA" && !r.assignment && <Button variant="ghost" size="sm" onClick={() => auto.mutate({ reservationId: r.id })} disabled={busy} title="Asignar automáticamente" aria-label={`Asignar automáticamente: ${r.customerName} (${r.reservationNumber})`}><Wand2 className="h-4 w-4" /></Button>}
+                            {r.occupies && s !== "FINALIZADA" && <Button variant="ghost" size="sm" onClick={() => setAssignTarget(r)} disabled={busy} title={r.assignment ? "Cambiar habitación" : "Asignar habitación"} aria-label={`${r.assignment ? "Cambiar habitación" : "Asignar habitación"}: ${r.customerName} (${r.reservationNumber})`}><Link2 className="h-4 w-4" /></Button>}
+                            {r.assignment && s !== "EN_CURSO" && s !== "FINALIZADA" && <Button variant="ghost" size="sm" onClick={() => unassign.mutate({ reservationId: r.id })} disabled={busy} title="Quitar habitación" aria-label={`Quitar habitación: ${r.customerName} (${r.reservationNumber})`}><Link2Off className="h-4 w-4 text-destructive" /></Button>}
                           </td>
                         </tr>
                       );

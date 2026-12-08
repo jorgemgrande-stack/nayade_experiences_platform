@@ -371,15 +371,15 @@ export function ScheduledJobsMini({ entityType, entityId }: { entityType: string
   const STATUS_STYLE: Record<string, { label: string; color: string }> = {
     pending:   { label: t("crmQuotes.pendiente"),  color: "text-warning" },
     sent:      { label: t("crmQuotes.enviado"),    color: "text-success" },
-    skipped:   { label: t("crmQuotes.saltado"),    color: "text-gray-500"  },
+    skipped:   { label: t("crmQuotes.saltado"),    color: "text-muted-foreground" },
     failed:    { label: t("crmQuotes.fallido"),    color: "text-danger"   },
-    cancelled: { label: t("crmQuotes.cancelado"),  color: "text-zinc-600"  },
+    cancelled: { label: t("crmQuotes.cancelado"),  color: "text-muted-foreground" },
   };
 
-  if (isLoading) return <div className="text-xs text-foreground/40 py-2">{t("crmQuotes.cargandoEmailsProgramados")}</div>;
+  if (isLoading) return <div className="text-xs text-muted-foreground py-2">{t("crmQuotes.cargandoEmailsProgramados")}</div>;
   if (isError) return null;
   if (!rows.length) return (
-    <div className="text-xs text-foreground/35 py-1">{t("crmQuotes.sinEmailsAutomaticosProgramado")}</div>
+    <div className="text-xs text-muted-foreground py-1">{t("crmQuotes.sinEmailsAutomaticosProgramado")}</div>
   );
 
   function fmtDate(d: Date | string | null | undefined) {
@@ -406,8 +406,8 @@ export function ScheduledJobsMini({ entityType, entityId }: { entityType: string
                   <span className="text-xs text-warning font-medium">{t("crmQuotes.pendiente")}</span>
                   <span className="text-xs text-foreground/50 font-mono">{job.templateKey}</span>
                 </div>
-                <div className="text-xs text-foreground/40 mt-0.5">{fmtDate(job.scheduledFor)}</div>
-                {job.recipientEmail && <div className="text-xs text-foreground/35 overflow-hidden text-ellipsis whitespace-nowrap">{job.recipientEmail}</div>}
+                <div className="text-xs text-muted-foreground mt-0.5">{fmtDate(job.scheduledFor)}</div>
+                {job.recipientEmail && <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{job.recipientEmail}</div>}
               </div>
               <button
                 onClick={() => cancelJob.mutate({ id: job.id })}
@@ -426,7 +426,7 @@ export function ScheduledJobsMini({ entityType, entityId }: { entityType: string
               <div key={job.id} className="flex items-center justify-between bg-foreground/[0.03] border border-foreground/[0.07] rounded-lg px-3 py-1.5 gap-3">
                 <div className="min-w-0 flex items-center gap-2">
                   <span className={`text-xs ${s.color}`}>{s.label}</span>
-                  <span className="text-xs text-foreground/40 font-mono overflow-hidden text-ellipsis whitespace-nowrap">{job.templateKey}</span>
+                  <span className="text-xs text-muted-foreground font-mono overflow-hidden text-ellipsis whitespace-nowrap">{job.templateKey}</span>
                   {job.skipReason && <span className="text-xs text-foreground/30">({job.skipReason})</span>}
                 </div>
                 <div className="text-xs text-foreground/30 shrink-0">{fmtDate(job.scheduledFor)}</div>

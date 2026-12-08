@@ -102,9 +102,9 @@ const ACTION_TONE: Record<string, string> = {
   danger: "text-danger hover:bg-danger/10",
   info: "text-info hover:bg-info/10",
 };
-function RowAction({ label, tone = "neutral", onClick, disabled, children }: { label: string; tone?: keyof typeof ACTION_TONE; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function RowAction({ label, name, tone = "neutral", onClick, disabled, children }: { label: string; name?: string; tone?: keyof typeof ACTION_TONE; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
-    <Button type="button" variant="ghost" size="icon" className={`h-9 w-9 ${ACTION_TONE[tone]}`} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <Button type="button" variant="ghost" size="icon" className={`h-9 w-9 ${ACTION_TONE[tone]}`} aria-label={name ? `${label}: ${name}` : label} title={label} disabled={disabled} onClick={onClick}>
       {children}
     </Button>
   );
@@ -587,20 +587,20 @@ export default function CuponesManager() {
       align: "right",
       cell: (c) => (
         <div className="flex flex-nowrap items-center justify-end gap-0.5">
-          <RowAction label="Ver detalle" onClick={() => setDetailCoupon(c)}><Eye className="h-4 w-4" /></RowAction>
+          <RowAction name={c.couponCode} label="Ver detalle" onClick={() => setDetailCoupon(c)}><Eye className="h-4 w-4" /></RowAction>
           {c.statusOperational === "recibido" && (
-            <RowAction label="Posponer" tone="warning" onClick={() => { setPostponeCoupon(c); setPostponeNotes(""); }}><Pause className="h-4 w-4" /></RowAction>
+            <RowAction name={c.couponCode} label="Posponer" tone="warning" onClick={() => { setPostponeCoupon(c); setPostponeNotes(""); }}><Pause className="h-4 w-4" /></RowAction>
           )}
           {c.statusFinancial === "pendiente_canjear" && (
-            <RowAction label="Marcar como canjeado" tone="success" onClick={() => setRedeemCoupon(c)}><BadgeCheck className="h-4 w-4" /></RowAction>
+            <RowAction name={c.couponCode} label="Marcar como canjeado" tone="success" onClick={() => setRedeemCoupon(c)}><BadgeCheck className="h-4 w-4" /></RowAction>
           )}
           {c.statusFinancial !== "incidencia" && (
-            <RowAction label="Marcar incidencia" tone="danger" onClick={() => { setIncidenceCoupon(c); setIncidenceNotes(""); }}><AlertTriangle className="h-4 w-4" /></RowAction>
+            <RowAction name={c.couponCode} label="Marcar incidencia" tone="danger" onClick={() => { setIncidenceCoupon(c); setIncidenceNotes(""); }}><AlertTriangle className="h-4 w-4" /></RowAction>
           )}
           {c.statusOperational === "reserva_generada" && c.reservationId && (
-            <RowAction label="Regenerar operación y reenviar email" tone="info" disabled={regenerateMutation.isPending} onClick={() => regenerateMutation.mutate({ reservationId: c.reservationId! })}><Zap className="h-4 w-4" /></RowAction>
+            <RowAction name={c.couponCode} label="Regenerar operación y reenviar email" tone="info" disabled={regenerateMutation.isPending} onClick={() => regenerateMutation.mutate({ reservationId: c.reservationId! })}><Zap className="h-4 w-4" /></RowAction>
           )}
-          <RowAction label="Eliminar cupón" tone="danger" onClick={() => setDeleteCoupon(c)}><Trash2 className="h-4 w-4" /></RowAction>
+          <RowAction name={c.couponCode} label="Eliminar cupón" tone="danger" onClick={() => setDeleteCoupon(c)}><Trash2 className="h-4 w-4" /></RowAction>
         </div>
       ),
     },

@@ -3,7 +3,7 @@
  * TPV): resumen superior, barra de filtros con «Más filtros» y chips, tabla con cabecera fija y tarjetas en móvil, menú de
  * acciones por fila y secciones de formulario. Solo presentación: no calculan nada contable ni tocan permisos.
  */
-import { Children, cloneElement, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode, Fragment, useId } from "react";
 import { ChevronDown, MoreHorizontal, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -101,11 +101,20 @@ export interface FilterChip {
 }
 
 /** Campo de filtro con su etiqueta (para los controles de la barra). */
+/** Asocia la etiqueta visible con el campo: da un `id` al control si no lo trae. */
+function useCampoEtiquetado(children: ReactNode) {
+  const auto = useId();
+  if (!isValidElement<{ id?: string }>(children) || children.type === Fragment) return { id: undefined, campo: children };
+  const id = children.props.id ?? auto;
+  return { id, campo: cloneElement(children, { id }) };
+}
+
 export function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  const { id, campo } = useCampoEtiquetado(children);
   return (
     <div className={cn("min-w-0 space-y-1", className)}>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      {children}
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+      {campo}
     </div>
   );
 }
@@ -374,7 +383,7 @@ export function RowActions({ primary, menu = [], label }: { primary?: RowAction;
   return (
     <div className="flex items-center justify-end gap-1">
       {primary && (
-        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 max-sm:h-10" onClick={primary.onSelect} disabled={primary.disabled}>
+        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 max-sm:h-10" aria-label={`${primary.label}: ${label}`} onClick={primary.onSelect} disabled={primary.disabled}>
           {primary.icon}
           {primary.label}
         </Button>
@@ -418,13 +427,14 @@ export function FormSection({ title, description, children, className }: { title
 
 /** Campo de formulario con etiqueta, ayuda y error visible bajo el control. */
 export function FormField({ label, required, error, hint, children, className }: { label: string; required?: boolean; error?: string | null; hint?: ReactNode; children: ReactNode; className?: string }) {
+  const { id, campo } = useCampoEtiquetado(children);
   return (
     <div className={cn("min-w-0 space-y-1.5", className)}>
-      <Label>
+      <Label htmlFor={id}>
         {label}
         {required && <span className="ml-0.5 text-danger" aria-hidden="true">*</span>}
       </Label>
-      {children}
+      {campo}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
     </div>

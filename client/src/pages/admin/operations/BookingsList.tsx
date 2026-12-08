@@ -100,26 +100,26 @@ export default function BookingsList() {
         return (
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {crmLink && (
-              <Link href={crmLink}>
-                <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <Button asChild size="sm" variant="ghost" className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <Link href={crmLink} aria-label={`CRM: ${b.clientName} (${b.bookingNumber})`}>
                   <ExternalLink className="h-3 w-3" aria-hidden="true" /> CRM
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             )}
             {b.status === "pendiente" && (
-              <Button size="sm" variant="outline" className="h-8 text-xs" disabled={updateStatus.isPending}
+              <Button size="sm" variant="outline" aria-label={`${t("opsBookings.confirm")}: ${b.clientName} (${b.bookingNumber})`} className="h-8 text-xs" disabled={updateStatus.isPending}
                 onClick={() => updateStatus.mutate({ id: b.id, status: "confirmado" })}>
                 {t("opsBookings.confirm")}
               </Button>
             )}
             {b.status === "confirmado" && (
-              <Button size="sm" variant="outline" className="h-8 border-success/40 text-xs text-success hover:bg-success/10" disabled={updateStatus.isPending}
+              <Button size="sm" variant="outline" aria-label={`${t("opsBookings.complete")}: ${b.clientName} (${b.bookingNumber})`} className="h-8 border-success/40 text-xs text-success hover:bg-success/10" disabled={updateStatus.isPending}
                 onClick={() => updateStatus.mutate({ id: b.id, status: "completado" })}>
                 {t("opsBookings.complete")}
               </Button>
             )}
             {(b.status === "pendiente" || b.status === "confirmado") && (
-              <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive hover:bg-destructive/10" disabled={updateStatus.isPending}
+              <Button size="sm" variant="ghost" aria-label={`${t("opsBookings.cancel")}: ${b.clientName} (${b.bookingNumber})`} className="h-8 text-xs text-destructive hover:bg-destructive/10" disabled={updateStatus.isPending}
                 onClick={async () => { if ((await confirmAction({ description: t("opsBookings.cancelConfirm"), destructive: true, confirmLabel: t("opsBookings.cancel") }))) updateStatus.mutate({ id: b.id, status: "cancelado" }); }}>
                 {t("opsBookings.cancel")}
               </Button>

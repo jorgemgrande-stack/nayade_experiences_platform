@@ -42,8 +42,8 @@ export function usePeriod(siteRequired = false) {
   const value: Period = { from, to, ...(effectiveSite ? { siteId: effectiveSite } : {}) };
   const bar = (
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4">
-      <div className="space-y-1"><Label className="text-sm">Desde</Label><Input type="date" className="h-10 w-full sm:w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
-      <div className="space-y-1"><Label className="text-sm">Hasta</Label><Input type="date" className="h-10 w-full sm:w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
+      <div className="space-y-1"><Label className="text-sm">Desde</Label><Input aria-label="Desde" type="date" className="h-10 w-full sm:w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
+      <div className="space-y-1"><Label className="text-sm">Hasta</Label><Input aria-label="Hasta" type="date" className="h-10 w-full sm:w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
       {(sites.length > 1 || siteRequired) && (
         <div className="space-y-1">
           <Label className="text-sm">Sede</Label>

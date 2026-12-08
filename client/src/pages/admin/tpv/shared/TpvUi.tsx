@@ -224,7 +224,7 @@ export interface TpvRowAction {
 export function TpvRowActions({ primary, menu = [], label }: { primary: TpvRowAction; menu?: TpvRowAction[]; label: string }) {
   return (
     <div className="flex items-center justify-end gap-1">
-      <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={primary.onSelect}>
+      <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" aria-label={`${primary.label}: ${label}`} onClick={primary.onSelect}>
         {primary.icon}
         {primary.label}
       </Button>

@@ -209,7 +209,7 @@ export function PanelRowActions({ primary, quick = [], menu = [], name, moreLabe
   return (
     <div className="flex items-center justify-end gap-1">
       {primary && (
-        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" onClick={primary.onSelect} disabled={primary.disabled}>
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" aria-label={`${primary.label}: ${name}`} onClick={primary.onSelect} disabled={primary.disabled}>
           {primary.icon}
           {primary.label}
         </Button>
