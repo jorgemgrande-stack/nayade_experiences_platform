@@ -99,10 +99,25 @@ Capturas locales en `capturas/tablas-t8/`.
 - **Operadores de caja** (#1252): cada alta, cambio de permiso y baja es de una sola persona; una pantalla desactualizada
   ya no repone a nadie. Las tres operaciones quedan vetadas a las sesiones de soporte delegado.
 
+## Corregido en la tanda 12 (08/12/2026)
+
+- **Autorizaciones especiales de TPV Advanced** (#1254): pedir, aprobar, denegar, retirar y aplicar exigen el permiso
+  de la acción y el acceso vigente a la caja de la solicitud. Listado y detalle enseñan las propias siempre y las ajenas
+  solo con acceso a su caja. El panel muestra el motivo del rechazo.
+
+### Bajas de operadores hechas con soporte delegado: sin comprobar
+
+- **Periodo a revisar:** de la publicación de la #1248 (08/12, 17:49 UTC) a la de la #1252 (08/12, 19:19 UTC).
+- **No se ha consultado el registro:** solo se ve en el historial de cada empresa en el CRM central y no había sesión de
+  operador. No consta ni que hubiera bajas ni que no las hubiera.
+- **Cómo cerrarlo:** en ese periodo, buscar eventos `support.*` con el recurso `tpv.removeRegisterOperator`. El código
+  trata `tenant_events` como auditoría que no se borra, así que la consulta puede hacerse más adelante.
+
 ## Hallazgos abiertos
 
 - **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel. Pendiente de decisión.
-- **TPV Advanced:** pedir y aplicar autorizaciones especiales comprueba permiso y sede, no los operadores de la caja.
+- **Devoluciones y anulaciones de caja:** quien tiene `tpv.authorize` puede resolverlas en cualquier caja, aunque no esté
+  asignado a ella (`tpv.decideReturn`). Fuera del alcance de la tanda 12.
 - **Hotel:** el panel no tiene pantalla para las tarifas por temporada, así que una temporada no cambia precios.
 - Aviso de WhatsApp: «conversaciónes» (`components/WhatsAppNotification.tsx`).
 
