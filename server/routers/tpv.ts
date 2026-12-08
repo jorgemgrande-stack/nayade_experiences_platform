@@ -50,7 +50,7 @@ import { currentTpvScope } from "../tpvCatalogScope";
 import { IDEMPOTENCY_KEY_RE, withSaleKeyLock, withTenantLock, findSaleByIdempotencyKey, resolveExistingSale, isIdempotencyKeyConflict } from "../tpvSaleIdempotency";
 import { computeSessionPaymentTotals, receivedSaleCondition } from "../tpvSessionTotals";
 import { tpvReportsRouter } from "./tpvReports";
-import { assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, listReturnRequests, OPERATOR_ROLES, requestReturn, RETURN_ACTIONS, setRegisterOperators, supervisionOverview } from "../tpvBusinessDb";
+import { assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, listReturnRequests, OPERATOR_ROLES, removeRegisterOperator, requestReturn, RETURN_ACTIONS, setRegisterOperators, supervisionOverview } from "../tpvBusinessDb";
 import { acquiredRights, assertTpvFeature, postCorrectionToTreasury, tpvAdvancedAllowed, tpvFeatureEnabled } from "../tpvRulesDb";
 import { tpvSeedMarker } from "../tpvSeedMarker";
 import { checkRequirement, consumeAuthorization } from "../tpvAdvancedDb";
@@ -889,6 +889,10 @@ export const tpvRouter = router({
   setRegisterOperators: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), operators: z.array(z.object({ userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES) })).max(100) }))
     .mutation(async ({ input, ctx }) => setRegisterOperators(input.registerId, input.operators, ctx.user)),
+
+  removeRegisterOperator: tpvBackofficeProc
+    .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => removeRegisterOperator(input.registerId, input.userId, ctx.user)),
 
   // Usuarios que se pueden asignar a una caja (personal con acceso al TPV)
   assignableOperators: tpvBackofficeProc.query(async () => {
