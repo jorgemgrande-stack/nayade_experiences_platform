@@ -864,6 +864,16 @@ html[data-admin-panel] body[data-scroll-locked] { margin-right: 0 !important; }
 /* Pestañas del panel: si no caben, se desplazan dentro de su barra y no ensanchan la pantalla. */
 html[data-admin-panel] main [data-slot="tabs-list"] { max-width: 100%; overflow-x: auto; justify-content: flex-start; }
 
+/* Distintivos teñidos (texto y fondo del mismo tono): en claro el texto se oscurece para llegar a 4,5:1 aunque el
+   color de la empresa sea claro. Cubre `StatusBadge`/`TONE_BADGE` y las insignias escritas a mano. */
+html[data-admin-panel]:not(.dark) :is([class~="bg-primary/10"], [class~="bg-primary/15"], [class~="bg-primary/20"]).text-primary { color: color-mix(in oklab, var(--primary) 82%, black); }
+html[data-admin-panel]:not(.dark) :is([class~="bg-info/10"], [class~="bg-info/15"], [class~="bg-info/20"]).text-info { color: color-mix(in oklab, var(--info) 82%, black); }
+html[data-admin-panel]:not(.dark) :is([class~="bg-success/10"], [class~="bg-success/15"], [class~="bg-success/20"]).text-success { color: color-mix(in oklab, var(--success) 82%, black); }
+html[data-admin-panel]:not(.dark) :is([class~="bg-warning/10"], [class~="bg-warning/15"], [class~="bg-warning/20"]).text-warning { color: color-mix(in oklab, var(--warning) 82%, black); }
+html[data-admin-panel]:not(.dark) :is([class~="bg-danger/10"], [class~="bg-danger/15"], [class~="bg-danger/20"]).text-danger { color: color-mix(in oklab, var(--danger) 82%, black); }
+/* Botón principal en oscuro: al pasar el ratón se aclara, no se oscurece, para no perder contraste con su texto. */
+html[data-admin-panel].dark [class~="hover:bg-primary/90"][class~="text-primary-foreground"]:hover { background-color: color-mix(in oklab, var(--primary) 90%, white); }
+
 /* Tablas apiladas (las marca `useTablasApiladas` cuando no caben): en móvil, una ficha por fila. */
 @media (max-width: 639px) {
   html[data-admin-panel] table[data-apilada] { display: block; width: 100% !important; min-width: 0 !important; }
