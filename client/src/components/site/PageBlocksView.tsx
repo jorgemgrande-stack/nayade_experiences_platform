@@ -1096,7 +1096,7 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
 
 const FEATURE_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
-function FeaturesBlock({ b, first }: { b: BlockOf<"features">; first: boolean }) {
+function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
   return (
@@ -1117,6 +1117,11 @@ function FeaturesBlock({ b, first }: { b: BlockOf<"features">; first: boolean })
               </span>
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título" />
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
+              {it.linkLabel && it.linkUrl ? (
+                <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
+                  {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
+                </SmartLink>
+              ) : null}
             </div>
           );
         })}
@@ -1344,8 +1349,10 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
     const list = [...((products.data ?? []) as ShopItem[]), ...((rest.data ?? []) as ShopItem[])];
     if (!d.categorySlug) return list.slice(0, limit);
     const cat = (categories.data as Array<{ id: number; slug: string }> | undefined)?.find((c) => c.slug === d.categorySlug);
-    return cat ? list.filter((p) => p.categoryId === cat.id).slice(0, limit) : [];
-  }, [products.data, rest.data, categories.data, d.categorySlug, limit]);
+    // Productos puestos delante a mano (de cualquier categoría), en el orden escrito y sin repetirlos
+    const first = (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter(Boolean).flatMap((slug) => list.filter((p) => p.slug === slug));
+    return cat ? [...first, ...list.filter((p) => p.categoryId === cat.id && !first.includes(p))].slice(0, limit) : [];
+  }, [products.data, rest.data, categories.data, d.categorySlug, d.firstSlugs, limit]);
   const showButton = !!d.buttonLabel || (!!ed && ed.selectedId === b.id);
   // Sin título escrito, las tarjetas de tienda llevan el nombre de su categoría en el idioma de la página
   const categoryName = d.categorySlug ? (categories.data as Array<{ slug: string; name: string }> | undefined)?.find((c) => c.slug === d.categorySlug)?.name : undefined;
@@ -2184,7 +2191,7 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
     case "heading":
       return <HeadingBlock b={b} />;
     case "features":
-      return <FeaturesBlock b={b} first={first} />;
+      return <FeaturesBlock b={b} first={first} preview={preview} />;
     case "testimonials":
       return <TestimonialsBlock b={b} first={first} />;
     case "faq":

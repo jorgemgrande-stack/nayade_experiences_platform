@@ -77,6 +77,8 @@ export interface BlockDataMap {
     layout: "grid" | "carousel" | "offer";
     /** Solo con «offer»: texto del botón de las tarjetas que se venden y de las que se piden (vacío: el de la tienda) */
     cardLabel: string; requestLabel: string;
+    /** Direcciones de producto (separadas por comas) que se muestran al principio aunque sean de otra categoría */
+    firstSlugs: string;
   };
   /** Últimas entradas publicadas del blog de la empresa (las del CMS; la web se actualiza sola al publicar) */
   blog_posts: { title: string; intro: string; limit: "3" | "6" | "9"; showExcerpt: OnOff; buttonLabel: string; layout: "grid" | "carousel" };
@@ -262,6 +264,9 @@ export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
 
 export interface FeatureItem {
+  /** Enlace opcional de la tarjeta (se pinta solo si hay texto y dirección) */
+  linkLabel: string;
+  linkUrl: string;
   icon: string;
   title: string;
   text: string;
@@ -505,9 +510,9 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       intro: "",
       columns: "3",
       items: [
-        { icon: "sparkles", title: "Primera ventaja", text: "Explica en una frase lo que te hace diferente." },
-        { icon: "shield", title: "Segunda ventaja", text: "Cuenta qué gana tu cliente al trabajar contigo." },
-        { icon: "clock", title: "Tercera ventaja", text: "Destaca otro motivo para confiar en ti." },
+        { icon: "sparkles", title: "Primera ventaja", text: "Explica en una frase lo que te hace diferente.", linkLabel: "", linkUrl: "" },
+        { icon: "shield", title: "Segunda ventaja", text: "Cuenta qué gana tu cliente al trabajar contigo.", linkLabel: "", linkUrl: "" },
+        { icon: "clock", title: "Tercera ventaja", text: "Destaca otro motivo para confiar en ti.", linkLabel: "", linkUrl: "" },
       ],
     },
     testimonials: {
@@ -530,7 +535,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     cta: { title: "¿Hablamos?", text: "Cuéntanos qué necesitas y te respondemos lo antes posible.", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto", secondaryLabel: "", secondaryUrl: "" },
     video: { title: "", url: "", caption: "" },
-    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "" },
+    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
       slides: [newSlide("Tu titular principal", "Explica en una frase qué ofreces y a quién"), newSlide("Segunda diapositiva", "Destaca un servicio, una promoción o una novedad")],
