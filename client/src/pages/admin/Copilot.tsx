@@ -188,7 +188,7 @@ function ClientPicker({ value, onChange, canSearch }: { value: { id: number; nam
   if (!canSearch) return <p className="text-xs text-muted-foreground">{t("copilot.picker.noAccess")}</p>;
   return (
     <div className="space-y-2">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("copilot.picker.placeholder")} maxLength={80} autoComplete="off" onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), setTerm(text.trim()))} />
         <Button type="button" variant="outline" aria-label={t("copilot.picker.search")} onClick={() => setTerm(text.trim())}><Search className="h-4 w-4" /></Button>
       </div>
@@ -339,7 +339,7 @@ function History({ selected, onSelect, onNew }: { selected: number | null; onSel
   const when = (iso: string) => f.dateTime(iso, { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
   return (
     <aside className="space-y-3 rounded-xl border border-border bg-card p-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button className="flex-1" onClick={onNew}><MessageSquarePlus className="mr-2 h-4 w-4" />{t("copilot.history.new")}</Button>
         <Button type="button" variant="outline" className="lg:hidden" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {t("copilot.history.title")}<ChevronDown className={cn("ml-1 h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
@@ -398,7 +398,7 @@ export default function Copilot() {
             {!status.data.aiAvailable && (
               <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-foreground">{t("copilot.aiUnavailable")}</div>
             )}
-            <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
               <History
                 selected={conversationId}
                 onSelect={(id) => {

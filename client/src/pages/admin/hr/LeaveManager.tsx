@@ -215,11 +215,11 @@ export default function LeaveManager() {
                       <td className="px-4 py-3 text-right">
                         {r.status === "pendiente" ? (
                           <div className="flex justify-end gap-1">
-                            <Button size="sm" onClick={() => { setDecision({ row: r, action: "approve" }); setDecisionReason(""); }}
-                              className="bg-success hover:bg-success/90 text-white h-7 text-xs">
+                            <Button size="sm" aria-label={`Aprobar: ${r.employeeName ?? r.employeeId}`} onClick={() => { setDecision({ row: r, action: "approve" }); setDecisionReason(""); }}
+                              className="bg-success hover:bg-success/90 text-background h-7 text-xs">
                               <CheckCircle2 className="w-3 h-3 mr-1" /> Aprobar
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => { setDecision({ row: r, action: "reject" }); setDecisionReason(""); }}
+                            <Button size="sm" variant="outline" aria-label={`Rechazar: ${r.employeeName ?? r.employeeId}`} onClick={() => { setDecision({ row: r, action: "reject" }); setDecisionReason(""); }}
                               className="border-danger/40 text-danger hover:bg-danger/10 h-7 text-xs">
                               <XCircle className="w-3 h-3 mr-1" /> Rechazar
                             </Button>
@@ -272,7 +272,7 @@ export default function LeaveManager() {
             <DialogFooter>
               <Button variant="ghost" onClick={() => setDecision(null)}>Cancelar</Button>
               <Button onClick={submitDecision} disabled={approve.isPending || reject.isPending}
-                className={decision?.action === "approve" ? "bg-success hover:bg-success/90 text-white" : "bg-danger hover:bg-danger/90 text-white"}>
+                className={decision?.action === "approve" ? "bg-success hover:bg-success/90 text-background" : "bg-danger hover:bg-danger/90 text-white"}>
                 {(approve.isPending || reject.isPending) ? "Procesando…" : (decision?.action === "approve" ? "Aprobar" : "Rechazar")}
               </Button>
             </DialogFooter>

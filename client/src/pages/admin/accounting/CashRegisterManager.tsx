@@ -393,6 +393,7 @@ export default function CashRegisterManager() {
       variant={isActionable(cl) ? "default" : "outline"}
       size="sm"
       className={cn("h-10 sm:h-8", isActionable(cl) && "bg-danger text-primary-foreground hover:bg-danger/90")}
+      aria-label={`${isActionable(cl) ? t("economyCash.closures.resolve") : t("economyCash.closures.view")}: ${cl.date ?? cl.id}`}
       onClick={() => setSelectedClosureId(cl.id)}
     >
       {isActionable(cl) ? t("economyCash.closures.resolve") : t("economyCash.closures.view")}

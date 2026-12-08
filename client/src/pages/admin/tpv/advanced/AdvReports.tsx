@@ -29,7 +29,7 @@ export function downloadCsv(filename: string, csv: string) {
 function Table({ head, rows, right = [] }: { head: string[]; rows: ReactNode[][]; right?: number[] }) {
   return (
     <div className="rounded-xl border border-border bg-card overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:align-bottom">
         <thead><tr className="text-left text-xs text-muted-foreground">{head.map((h, i) => <th key={h} scope="col" className={`px-4 py-2 font-medium ${right.includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, ri) => <tr key={ri} className="border-t border-border text-foreground">{r.map((c, ci) => <td key={ci} className={`px-4 py-2 ${right.includes(ci) ? "text-right tabular-nums" : ""}`}>{c}</td>)}</tr>)}

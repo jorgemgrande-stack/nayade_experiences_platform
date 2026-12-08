@@ -135,16 +135,17 @@ export default function PayrollBatchesManager() {
                             size="sm" variant="ghost"
                             className="text-danger hover:text-danger hover:bg-danger/10 h-7 w-7 p-0"
                             title="Borrar remesa"
+                            aria-label={`Borrar remesa de ${periodLabel(b.period)}`}
                             onClick={() => setDeleteTarget({ id: b.id, period: b.period, status: b.status })}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         )}
-                        <Link href={`/admin/personal/remesas/${b.id}`}>
-                          <Button size="sm" variant="ghost" className="text-primary h-7">
+                        <Button asChild size="sm" variant="ghost" className="text-primary h-7">
+                          <Link href={`/admin/personal/remesas/${b.id}`} aria-label={`Ver remesa de ${periodLabel(b.period)}`}>
                             Ver <ChevronRight className="w-3 h-3 ml-0.5" />
-                          </Button>
-                        </Link>
+                          </Link>
+                        </Button>
                       </td>
                     </tr>
                   ))}

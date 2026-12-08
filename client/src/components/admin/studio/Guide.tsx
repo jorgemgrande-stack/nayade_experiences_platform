@@ -109,7 +109,7 @@ export function GuideCard({ onTemplates, onBlank, onColors, onMobile }: { onTemp
                   <span
                     className={cn(
                       "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                      ok ? "bg-success text-white" : current ? "bg-primary text-white" : "bg-muted text-muted-foreground",
+                      ok ? "bg-success text-background" : current ? "bg-primary text-white" : "bg-muted text-muted-foreground",
                     )}
                     aria-hidden
                   >

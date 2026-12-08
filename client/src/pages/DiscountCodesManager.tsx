@@ -227,22 +227,22 @@ export default function DiscountCodesManager() {
       align: "right",
       cell: (item) => (
         <div className="flex flex-wrap items-center justify-end gap-0.5">
-          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.viewUses")} aria-label={t("discounts.action.viewUses")} onClick={() => setShowUses(item.id)}>
+          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.viewUses")} aria-label={`${t("discounts.action.viewUses")}: ${item.code}`} onClick={() => setShowUses(item.id)}>
             <Eye className="h-4 w-4 text-info" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.edit")} aria-label={t("discounts.action.edit")} onClick={() => openEdit(item)}>
+          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.edit")} aria-label={`${t("discounts.action.edit")}: ${item.code}`} onClick={() => openEdit(item)}>
             <Edit2 className="h-4 w-4 text-warning" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.duplicate")} aria-label={t("discounts.action.duplicate")} onClick={() => duplicateMutation.mutate({ id: item.id })}>
+          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.duplicate")} aria-label={`${t("discounts.action.duplicate")}: ${item.code}`} onClick={() => duplicateMutation.mutate({ id: item.id })}>
             <Copy className="h-4 w-4 text-muted-foreground" />
           </Button>
           <Button variant="ghost" size="icon" className="h-9 w-9"
             title={item.status === "active" ? t("discounts.action.deactivate") : t("discounts.action.activate")}
-            aria-label={item.status === "active" ? t("discounts.action.deactivate") : t("discounts.action.activate")}
+            aria-label={`${item.status === "active" ? t("discounts.action.deactivate") : t("discounts.action.activate")}: ${item.code}`}
             onClick={() => toggleMutation.mutate({ id: item.id, active: item.status !== "active" })}>
             {item.status === "active" ? <ToggleRight className="h-4 w-4 text-success" /> : <ToggleLeft className="h-4 w-4 text-warning" />}
           </Button>
-          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.delete")} aria-label={t("discounts.action.delete")}
+          <Button variant="ghost" size="icon" className="h-9 w-9" title={t("discounts.action.delete")} aria-label={`${t("discounts.action.delete")}: ${item.code}`}
             onClick={async () => {
               if (await confirmAction({ description: t("discounts.confirmDelete", { code: item.code }), destructive: true })) {
                 deleteMutation.mutate({ id: item.id });

@@ -75,7 +75,7 @@ export default function HRSettings() {
                   <Label className="text-foreground/70 text-xs font-semibold">Porcentaje SS empresa (estimación)</Label>
                   <p className="text-xs text-foreground/40 mb-1">Se aplica sobre el salario bruto al crear cada nómina. Recomendado: 31-34%.</p>
                   <div className="flex items-center gap-2">
-                    <Input type="number" step="0.01" min="0" max="100" value={ssPercent} onChange={e => setSsPercent(e.target.value)}
+                    <Input type="number" step="0.01" min="0" max="100" aria-label="Porcentaje de SS de la empresa" value={ssPercent} onChange={e => setSsPercent(e.target.value)}
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground w-32" />
                     <span className="text-foreground/60 text-sm">%</span>
                   </div>
@@ -85,13 +85,13 @@ export default function HRSettings() {
                   <div>
                     <Label className="text-foreground/70 text-xs font-semibold">Vacaciones por defecto</Label>
                     <p className="text-xs text-foreground/40 mb-1">Días anuales aplicados a nuevos empleados.</p>
-                    <Input type="number" min="0" max="60" value={holidays} onChange={e => setHolidays(e.target.value)}
+                    <Input type="number" min="0" max="60" aria-label="Vacaciones por defecto (días)" value={holidays} onChange={e => setHolidays(e.target.value)}
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground" />
                   </div>
                   <div>
                     <Label className="text-foreground/70 text-xs font-semibold">Jornada semanal (h)</Label>
                     <p className="text-xs text-foreground/40 mb-1">Horas estándar a la semana.</p>
-                    <Input type="number" step="0.5" min="0" max="80" value={weeklyHours} onChange={e => setWeeklyHours(e.target.value)}
+                    <Input type="number" step="0.5" min="0" max="80" aria-label="Jornada semanal (horas)" value={weeklyHours} onChange={e => setWeeklyHours(e.target.value)}
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground" />
                   </div>
                 </div>
@@ -100,7 +100,7 @@ export default function HRSettings() {
                   <Label className="text-foreground/70 text-xs font-semibold">IRPF por defecto (opcional)</Label>
                   <p className="text-xs text-foreground/40 mb-1">% que se sugerirá al crear empleados nuevos. Dejar vacío si se calcula individualmente.</p>
                   <div className="flex items-center gap-2">
-                    <Input type="number" step="0.01" min="0" max="60" value={irpf} onChange={e => setIrpf(e.target.value)}
+                    <Input type="number" step="0.01" min="0" max="60" aria-label="IRPF por defecto (%)" value={irpf} onChange={e => setIrpf(e.target.value)}
                       placeholder="—"
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground w-32" />
                     <span className="text-foreground/60 text-sm">%</span>

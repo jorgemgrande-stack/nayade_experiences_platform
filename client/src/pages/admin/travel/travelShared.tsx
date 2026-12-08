@@ -51,10 +51,10 @@ export const OPERATION_NEXT: Record<string, string[]> = {
 };
 
 export function operationClass(s: string): string {
-  if (s === "consolidated" || s === "provider_confirmed") return "border-success bg-success text-success dark:border-success dark:bg-success/50 dark:text-success";
-  if (s === "requires_manual_action" || s === "expired_no_response" || s === "failed") return "border-danger bg-danger text-danger dark:border-danger dark:bg-danger/50 dark:text-danger";
+  if (s === "consolidated" || s === "provider_confirmed") return "border-success bg-success/10 text-success";
+  if (s === "requires_manual_action" || s === "expired_no_response" || s === "failed") return "border-danger bg-danger/10 text-danger";
   if (s === "provider_cancelled" || s === "internally_cancelled") return "border-border bg-muted text-muted-foreground";
-  return "border-warning bg-warning text-warning dark:border-warning dark:bg-warning/50 dark:text-warning";
+  return "border-warning bg-warning/10 text-warning";
 }
 
 export function isTravelNotInstalled(err: { message?: string } | null | undefined): boolean {

@@ -875,7 +875,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   </div>
 
                   <Button
-                    className="w-full bg-success hover:bg-success/90 text-white"
+                    className="w-full bg-success hover:bg-success/90 text-background"
                     disabled={
                       acceptMut.isPending ||
                       (acceptScope === "lineas" && selectedLineQuantities.size === 0)
@@ -928,7 +928,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                 <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                   <input type="checkbox" checked={docsSendEmail} onChange={(e) => setDocsSendEmail(e.target.checked)} className="rounded" />{t("crmCancellations.enviarEmailAlCliente")}</label>
                 <Button
-                  className="w-full bg-info hover:bg-info/90 text-white"
+                  className="w-full bg-info hover:bg-info/90 text-background"
                   disabled={docsMut.isPending || docsText.trim().length < 10}
                   onClick={() => docsMut.mutate({ id: req.id, text: docsText, sendEmail: docsSendEmail })}
                 >
@@ -950,7 +950,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                 <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                   <input type="checkbox" checked={incidenceEconomic} onChange={(e) => setIncidenceEconomic(e.target.checked)} className="rounded" />{t("crmCancellations.marcarComoIncidenciaEconomica")}</label>
                 <Button
-                  className="w-full bg-warning hover:bg-warning/90 text-white"
+                  className="w-full bg-warning hover:bg-warning/90 text-background"
                   disabled={incidenceMut.isPending}
                   onClick={() => incidenceMut.mutate({ id: req.id, note: incidenceNote, economicIncidence: incidenceEconomic })}
                 >
@@ -1087,7 +1087,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   />
                 </div>
                 <Button
-                  className="w-full bg-success hover:bg-success/90 text-white"
+                  className="w-full bg-success hover:bg-success/90 text-background"
                   disabled={markRefundExecMut.isPending || !refundExecDate}
                   onClick={() => markRefundExecMut.mutate({
                     id: req.id,
@@ -1113,7 +1113,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   className="bg-card border-border text-foreground placeholder:text-muted-foreground resize-none"
                 />
                 <Button
-                  className="w-full bg-warning hover:bg-warning/90 text-white"
+                  className="w-full bg-warning hover:bg-warning/90 text-background"
                   disabled={revertMut.isPending}
                   onClick={() => revertMut.mutate({ id: req.id, reason: revertReason || undefined })}
                 >
@@ -1209,7 +1209,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   <p className="text-muted-foreground text-xs mt-1">{t("crmCancellations.porDefectoElEmail")}</p>
                 </div>
                 <Button
-                  className="w-full bg-info hover:bg-info/90 text-white"
+                  className="w-full bg-info hover:bg-info/90 text-background"
                   disabled={resendMut.isPending || !resendTo.trim()}
                   onClick={() => resendMut.mutate({ id: req.id, to: resendTo.trim() })}
                 >

@@ -247,9 +247,9 @@ export function Keywords() {
       align: "right",
       cell: (k) => (
         <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-          <Button size="sm" variant="outline" aria-label={t("seoControl.kw.positions")} title={t("seoControl.kw.positions")} onClick={() => setPositions(k)} disabled={k.isArchived}><TrendingUp className="h-4 w-4 lg:hidden" aria-hidden="true" /><span className="hidden lg:inline">{t("seoControl.kw.positions")}</span></Button>
-          <Button size="icon" variant="ghost" aria-label={t("seoControl.kw.edit")} onClick={() => setEditing(k)}><Pencil className="h-4 w-4" /></Button>
-          <Button size="icon" variant="ghost" aria-label={k.isArchived ? t("seoControl.kw.restore") : t("seoControl.kw.archive")} onClick={() => archive.mutate({ id: k.id, archived: !k.isArchived })}>
+          <Button size="sm" variant="outline" aria-label={`${t("seoControl.kw.positions")}: ${k.keyword}`} title={t("seoControl.kw.positions")} onClick={() => setPositions(k)} disabled={k.isArchived}><TrendingUp className="h-4 w-4 lg:hidden" aria-hidden="true" /><span className="hidden lg:inline">{t("seoControl.kw.positions")}</span></Button>
+          <Button size="icon" variant="ghost" aria-label={`${t("seoControl.kw.edit")}: ${k.keyword}`} onClick={() => setEditing(k)}><Pencil className="h-4 w-4" /></Button>
+          <Button size="icon" variant="ghost" aria-label={`${k.isArchived ? t("seoControl.kw.restore") : t("seoControl.kw.archive")}: ${k.keyword}`} onClick={() => archive.mutate({ id: k.id, archived: !k.isArchived })}>
             {k.isArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           </Button>
         </span>

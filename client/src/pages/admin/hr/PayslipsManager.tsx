@@ -196,7 +196,7 @@ export default function PayslipsManager() {
             }
           />
           {/* Totales */}
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mt-3 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3 mt-3 text-xs">
             <Stat label="Nóminas" value={totals.count} />
             <Stat label="Bruto total" value={fmtEur(totals.gross)} color="text-primary" />
             <Stat label="IRPF" value={fmtEur(totals.irpf)} />
@@ -211,7 +211,7 @@ export default function PayslipsManager() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <Label className="text-foreground/50 text-xs uppercase tracking-wider">Periodo</Label>
-              <Input type="month" value={period} onChange={e => setPeriod(e.target.value)}
+              <Input aria-label="Periodo" type="month" value={period} onChange={e => setPeriod(e.target.value)}
                 className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
             </div>
             <div className="relative">
@@ -290,10 +290,10 @@ export default function PayslipsManager() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => openEdit(r)} className="text-primary hover:bg-primary/10 h-7">
+                          <Button size="sm" variant="ghost" aria-label={`Editar nómina de ${r.employeeName ?? r.employeeId}`} onClick={() => openEdit(r)} className="text-primary hover:bg-primary/10 h-7">
                             <Pencil className="w-3 h-3" />
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={async () => (await confirmAction({ description: "¿Eliminar esta nómina?", destructive: true })) && del.mutate({ id: r.id })} className="text-danger hover:bg-danger/10 h-7">
+                          <Button size="sm" variant="ghost" aria-label={`Eliminar nómina de ${r.employeeName ?? r.employeeId}`} onClick={async () => (await confirmAction({ description: "¿Eliminar esta nómina?", destructive: true })) && del.mutate({ id: r.id })} className="text-danger hover:bg-danger/10 h-7">
                             <Trash2 className="w-3 h-3" />
                           </Button>
                         </div>
@@ -327,7 +327,7 @@ export default function PayslipsManager() {
                 </div>
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">Periodo</Label>
-                  <Input type="month" value={formPeriod} onChange={e => setFormPeriod(e.target.value)}
+                  <Input aria-label="Periodo" type="month" value={formPeriod} onChange={e => setFormPeriod(e.target.value)}
                     disabled={!!editing}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
@@ -335,17 +335,17 @@ export default function PayslipsManager() {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">Bruto</Label>
-                  <Input type="number" step="0.01" min="0" value={formGross} onChange={e => setFormGross(e.target.value)}
+                  <Input aria-label="Bruto" type="number" step="0.01" min="0" value={formGross} onChange={e => setFormGross(e.target.value)}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">IRPF</Label>
-                  <Input type="number" step="0.01" min="0" value={formIrpf} onChange={e => setFormIrpf(e.target.value)}
+                  <Input aria-label="IRPF" type="number" step="0.01" min="0" value={formIrpf} onChange={e => setFormIrpf(e.target.value)}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">SS empleado</Label>
-                  <Input type="number" step="0.01" min="0" value={formSsEmp} onChange={e => setFormSsEmp(e.target.value)}
+                  <Input aria-label="SS empleado" type="number" step="0.01" min="0" value={formSsEmp} onChange={e => setFormSsEmp(e.target.value)}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
               </div>
@@ -361,7 +361,7 @@ export default function PayslipsManager() {
               </div>
               <div>
                 <Label className="text-foreground/50 text-xs uppercase tracking-wider">Notas</Label>
-                <Input value={formNotes} onChange={e => setFormNotes(e.target.value)}
+                <Input aria-label="Notas" value={formNotes} onChange={e => setFormNotes(e.target.value)}
                   className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
               </div>
             </div>
@@ -396,14 +396,14 @@ export default function PayslipsManager() {
             <div className="space-y-3 py-2 text-sm">
               <div>
                 <Label className="text-foreground/50 text-xs uppercase tracking-wider">Periodo</Label>
-                <Input type="month" value={bulkPeriod} onChange={e => setBulkPeriod(e.target.value)}
+                <Input aria-label="Periodo" type="month" value={bulkPeriod} onChange={e => setBulkPeriod(e.target.value)}
                   className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
               </div>
               <div>
                 <Label className="text-foreground/50 text-xs uppercase tracking-wider">
                   Datos (una línea por empleado: dni;bruto;irpf;ss_empleado)
                 </Label>
-                <Textarea
+                <Textarea aria-label="Datos (una línea por empleado: dni;bruto;irpf;ss_empleado)"
                   value={bulkText}
                   onChange={e => setBulkText(e.target.value)}
                   rows={8}

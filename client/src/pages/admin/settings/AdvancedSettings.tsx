@@ -72,9 +72,10 @@ function FeatureFlagsTab() {
                       {flag.description && (
                         <p className="text-xs text-muted-foreground mt-0.5">{flag.description}</p>
                       )}
-                      <p className="text-xs text-muted-foreground/60 font-mono mt-0.5">{flag.key}</p>
+                      <p className="text-xs text-muted-foreground font-mono mt-0.5">{flag.key}</p>
                     </div>
                     <Switch
+                      aria-label={flag.name ?? flag.key}
                       checked={flag.enabled}
                       disabled={isUpdating}
                       onCheckedChange={(checked) => updateMut.mutate({ key: flag.key, enabled: checked })}
@@ -121,7 +122,7 @@ function SettingRow({ settingKey, label, description, value, isSensitive }: Sett
             <Shield className="w-3.5 h-3.5 text-muted-foreground" />
           </div>
           {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-          <p className="text-xs text-muted-foreground/60 font-mono mt-0.5">{settingKey}</p>
+          <p className="text-xs text-muted-foreground font-mono mt-0.5">{settingKey}</p>
         </div>
         <span className="text-xs text-muted-foreground italic">{t("settingsGeneral.advanced.envOnly")}</span>
       </div>
@@ -133,7 +134,7 @@ function SettingRow({ settingKey, label, description, value, isSensitive }: Sett
       <div className="min-w-0 flex-1">
         <span className="text-sm font-medium text-foreground">{label}</span>
         {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-        <p className="text-xs text-muted-foreground/60 font-mono mt-0.5">{settingKey}</p>
+        <p className="text-xs text-muted-foreground font-mono mt-0.5">{settingKey}</p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <Input

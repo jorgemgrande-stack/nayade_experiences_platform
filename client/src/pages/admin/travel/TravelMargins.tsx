@@ -76,8 +76,8 @@ export default function TravelMargins() {
                       ) : <Input value={key} maxLength={63} onChange={(e) => setKey(e.target.value)} placeholder="Identificador de la sede" />}
                     </div>
                   )}
-                  <div className="space-y-1"><Label className="text-xs">Recargo (%)</Label><Input inputMode="decimal" value={markup} onChange={(e) => setMarkup(e.target.value)} /></div>
-                  <div className="space-y-1"><Label className="text-xs">Comisión (%)</Label><Input inputMode="decimal" value={commission} onChange={(e) => setCommission(e.target.value)} /></div>
+                  <div className="space-y-1"><Label className="text-xs">Recargo (%)</Label><Input aria-label="Recargo (%)" inputMode="decimal" value={markup} onChange={(e) => setMarkup(e.target.value)} /></div>
+                  <div className="space-y-1"><Label className="text-xs">Comisión (%)</Label><Input aria-label="Comisión (%)" inputMode="decimal" value={commission} onChange={(e) => setCommission(e.target.value)} /></div>
                   <label className="flex items-center gap-2 text-sm pb-2"><Switch checked={active} onCheckedChange={setActive} /> Activa</label>
                 </div>
                 <Button size="sm" disabled={save.isPending || (scope !== "global" && !key)} onClick={() => {

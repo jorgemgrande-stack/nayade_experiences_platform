@@ -176,7 +176,7 @@ export default function LocationsManager() {
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="px-2">
+                    <Button size="sm" variant="outline" className="px-2" aria-label={`Más acciones de ${loc.name}`}>
                       <MoreVertical className="w-3.5 h-3.5" />
                     </Button>
                   </DropdownMenuTrigger>

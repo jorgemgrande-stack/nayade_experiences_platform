@@ -13,199 +13,91 @@ Patrón único para las tablas del panel de las empresas (solo `html[data-admin-
 | `PanelRowActions` | idem | Acción habitual visible, rápidas con icono (nombre accesible) y el resto en «⋯» |
 | `StatusBadge` + `lib/panelTones.ts` | idem | Verde publicado/completado, ámbar pendiente o cambios sin publicar, rojo error; texto + icono |
 | `CrmTable` | `pages/admin/crm/shared/ui/CrmUi.tsx` | Oportunidades, Presupuestos y listados del CRM; hereda cabecera y hover comunes |
+| `useTablasApiladas` | `components/admin/useTablasApiladas.ts` + `index.css` | Tabla que no cabe: en móvil, una ficha «columna: valor» por fila; en escritorio, menos relleno y cabeceras partidas y, si no basta, celdas partidas. Las rejillas (planning, cupo por día) se excluyen con `data-matriz` |
 
-## Estado de la migración (07/12/2026)
+## Criterio de cierre (aprobado el 08/12/2026)
 
-**Tanda 1 (hecha):** patrón en CSS y `PanelUi`; Web › Páginas migrada; Oportunidades, Presupuestos y Pedidos revisados.
-El bloque de tablas que ya existía en `index.css` («Tablas: cabecera sobria…») se unificó con las variables del patrón
-(`--table-head-bg/fg`, `--table-row-hover`, `--table-row-selected`), para que no haya dos criterios.
+Cada pantalla o diálogo con tabla se prueba con filas: respeta el ancho disponible, el contraste y la jerarquía visual
+del administrador; si tiene acciones por fila, la principal es clara y todas tienen un nombre accesible propio. Se usa
+el componente común donde haga falta para cumplirlo; no es obligatorio migrar una tabla que ya cumple.
 
-### A. Patrón completo (estilo + dato principal/secundario + acciones organizadas)
+## Estado (08/12/2026)
 
-Comprobado en captura (escritorio y móvil, claro y oscuro):
+Comprobado en local con una empresa de pruebas y datos ficticios, a 1440 px (oscuro), 390 px (oscuro) y 1280 px (claro):
+191 rutas y sus pestañas (314, 294 y 314 medidas), con un medidor automático de desplazamiento horizontal, nombres de
+controles repetidos o vacíos y contraste. El medidor no juzga la jerarquía visual; esa se revisó mirando capturas de
+las pantallas tocadas, no de todas.
 
-- Web › Páginas (`PagesManager.tsx`): `PanelDataList` + `PanelCellMain` + `PanelRowActions`.
-- Oportunidades (`crm/tabs/LeadsTab.tsx`) y Presupuestos (`crm/tabs/QuotesTab.tsx`): `CrmTable` con `actions` («Ver ficha» visible + «⋯»).
-- Web › Redirecciones (`cms/Redirecciones.tsx`, tanda 2): `PanelDataList` + `PanelCellMain` + `PanelRowActions` (Modificar visible, Eliminar en «⋯» con confirmación).
-- Clientes (`crm/ClientsManager.tsx`, revisada en tanda 3): avatar + nombre/tipo/NIF, contacto y población, fila clicable, acciones por fila (`actions`), paginación y estados de carga/error/vacío propios.
-- Gastos (`accounting/ExpensesManager.tsx`, revisada en tanda 3): `EconomyTable`, importes y IVA a la derecha, estado con color y texto, «Editar» visible + «⋯», filtros y paginación conservados.
-- Pedidos del CRM (listado «Todos los pedidos», `crm?tab=reservations`): principal/secundario, importes a la derecha, «Ver» + «⋯».
+### Verificado con filas
 
-### B. Componente común, jerarquía y acciones sin revisar pantalla a pantalla
+| Módulo | Pantallas |
+|---|---|
+| Clientes y ventas | Clientes, Oportunidades, Presupuestos, Propuestas, Pedidos (reservas, facturas, anulaciones, cobros, bonos), Pedidos de la tienda, Descuentos y cupones, Códigos de descuento |
+| Economía | Control diario (caja), Resumen, Transacciones, Informes, Gastos y sus catálogos, Recurrentes, Cuenta de resultados, Caja y cierres, Contabilidad general (plan de cuentas), Movimientos bancarios e importaciones, Operaciones, remesas y conciliación TPV, Liquidaciones, Proveedores |
+| Gestoría | Resumen, IVA, laboral, sociedades, expedientes |
+| RR. HH. | Empleados, ficha (nóminas, documentos), Fichajes, Nóminas, remesas y su detalle, Bonus, Fiscal, Vacaciones |
+| Hotel y SPA | Reservas, informes, huéspedes, planning |
+| Marketing y web | Newsletter e importaciones, SEO (palabras clave, Search Console), Anuncios, Páginas, Redirecciones, Idiomas |
+| Operaciones y redes | Reservas, Formación, Fidelización, Comunidades (miembros), Multicanal, Travel (expedientes, operaciones, proveedores, márgenes, informes), informes de Care, Partners y sus liquidaciones |
+| TPV | Informes, TPV Advanced (auditoría e informes) |
+| Ajustes | Usuarios, Sedes, Numeración, Consumo, Agente de voz y recepcionista, Auditoría de correo |
+| Diálogos | Folio de hotel, detalle de presupuesto, abono, importar clientes |
 
-Usan `PanelDataList` (heredan estilo; falta confirmar columna principal/secundaria y acciones en «⋯»):
+### Sin comprobar con filas
 
-- client/src/pages/admin/commercial/CommercialFollowupDashboard.tsx
-- client/src/pages/admin/commercial/EmailAuditTab.tsx
-- client/src/pages/admin/commercial/PendingJobsTab.tsx
-- client/src/pages/admin/commercial/ResponsiveList.tsx
-- client/src/pages/admin/commercial/WhatsAppGHLInboxParts.tsx
-- client/src/pages/admin/crm/ProposalsManager.tsx
-- client/src/pages/admin/gestoria/GestoriaExpedientes.tsx
-- client/src/pages/admin/learning/LearningAdmin.tsx
-- client/src/pages/admin/learning/QuoteParticipants.tsx
-- client/src/pages/admin/marketing/CuponesManager.tsx
-- client/src/pages/admin/marketing/PlatformsManager.tsx
-- client/src/pages/admin/marketing/SeoControlParts.tsx
-- client/src/pages/admin/operations/BookingsList.tsx
-- client/src/pages/admin/settings/SitesManager.tsx
-- client/src/pages/admin/shop/OnlineOrders.tsx
-- client/src/pages/admin/suppliers/SettlementsManager.tsx
-- client/src/pages/DiscountCodesManager.tsx
+- TPV: operadores de caja, resumen del día y panel de sesión de TPV Advanced (necesitan una caja o sesión abierta).
+- Suscripción: comparativa de planes, condiciones a medida y contratación (dependen del estado de pago de la empresa).
+- Registro de cambios de Configuración, Multimedia en forma de tabla, resumen de negocio de Inicio, detalle de contrato
+  (el dato sembrado no es válido) y las pantallas cuya lista no se pudo poblar (sesiones recurrentes, historial y avisos
+  de Automatizaciones, GEO).
+- Portales de empleado, gestoría y proveedor y páginas públicas de propuesta y presupuesto: no son el panel de
+  administración y quedan fuera de este inventario.
 
-### B2. Economía con `EconomyTable` (misma estructura que Gastos; sin revisar pantalla a pantalla)
+### Desviaciones conocidas
 
-`EconomyTable` ya trae importes tabulares, acciones por fila (`RowActions`: acción habitual + «⋯»), carga/error/vacío y tarjetas móviles. En la tanda 3 se corrigió su celda fija de acciones (ya sigue el tinte de hover/selección):
+- Planning de hotel y cupo de Multicanal se desplazan en horizontal a propósito (la columna es el día).
+- Contraste entre 4,17 y 4,44 (objetivo 4,5) en distintivos y pestañas teñidos con el color de marca de la empresa de
+  pruebas: Menús (pestaña), correo («Recibidos», «N plantillas»), Gestoría (contador), bonos («Canjeado»), remesa
+  («Gasto #1»), documentos de empleado, Partners («Nuevo») y el selector de aplazamientos. Depende de cada marca.
+- Varios diálogos piden un ancho mayor (`max-w-2xl`, `max-w-3xl`…) y se quedan en 512 px porque el componente común
+  fija `sm:max-w-lg`. Sus tablas caben; cambiarlo afecta a unos 66 diálogos y no se ha tocado.
 
-- client/src/pages/admin/accounting/AccountingDashboard.tsx
-- client/src/pages/admin/accounting/AccountingReports.tsx
-- client/src/pages/admin/accounting/BankMovementsManager.tsx
-- client/src/pages/admin/accounting/CardTerminalBatchesManager.tsx
-- client/src/pages/admin/accounting/CardTerminalOperationsManager.tsx
-- client/src/pages/admin/accounting/CashRegisterManager.tsx
-- client/src/pages/admin/accounting/CostCentersManager.tsx
-- client/src/pages/admin/accounting/DailyControlCenter.tsx
-- client/src/pages/admin/accounting/ExpenseCategoriesManager.tsx
-- client/src/pages/admin/accounting/ExpenseSuppliersManager.tsx
-- client/src/pages/admin/accounting/GeneralAccounting.tsx
-- client/src/pages/admin/accounting/ProfitLossReport.tsx
-- client/src/pages/admin/accounting/RecurringExpensesManager.tsx
-- client/src/pages/admin/accounting/TransactionsList.tsx
+## Corregido en la tanda 8 (08/12/2026)
 
-### C. Solo estilo común (`<table>` directo: cabecera, separadores, hover, selección y foco por CSS)
+- Liquidaciones: el periodo usa el formato de fecha del idioma, en la lista y en el detalle.
+- Movimientos bancarios: sin el campo «Movimiento» en el CSV se muestra «Más datos» o «Sin concepto en el extracto».
+- Ancho: ajuste automático de las tablas que no caben, hueco fijo para la barra de desplazamiento (todas las pantallas
+  acaban en el mismo borde, haya barra o no, y no se mueven al abrir menús o diálogos), pestañas con desplazamiento
+  propio y varios desbordes de página en móvil.
+- Nombres accesibles distintos por fila en las acciones, y etiquetas en filtros y campos sin nombre.
+- Contraste: botones y distintivos del mismo tono que su fondo, grises muy tenues y texto blanco sobre tonos claros.
+- Nóminas: las tarjetas de totales ya no cortan los importes a 1280 px.
 
-Pendientes de pasar a `PanelDataList`/`PanelCellMain`/`PanelRowActions` en las siguientes tandas:
+Capturas locales en `capturas/tablas-t8/`.
 
-- client/src/components/admin/UsersManager.tsx
-- client/src/components/admin/crm/ClientImportDialog.tsx
-- client/src/components/ui/table.tsx
-- client/src/pages/ProposalView.tsx
-- client/src/pages/QuoteAcceptance.tsx
-- client/src/pages/admin/Automatizaciones.tsx
-- client/src/pages/admin/accounting/shared/EconomyUi.tsx
-- client/src/pages/admin/cms/Idiomas.tsx
-- client/src/pages/admin/cms/MultimediaManager.tsx
-- client/src/pages/admin/communities/CommunityDetail.tsx
-- client/src/pages/admin/contratos/ContractDetail.tsx
-- client/src/pages/admin/crm/CRMDashboard.tsx
-- client/src/pages/admin/crm/CancellationsManager.tsx
-- client/src/pages/admin/crm/CreditNoteDialog.tsx
-- client/src/pages/admin/crm/modals/QuoteDetailModal.tsx
-- client/src/pages/admin/crm/shared/ui/bCrmUi.tsx
-- client/src/pages/admin/crm/tabs/BonosTab.tsx
-- client/src/pages/admin/gestoria/GestoriaParts.tsx
-- client/src/pages/admin/home/BusinessSummary.tsx
-- client/src/pages/admin/hotel/FolioDialog.tsx
-- client/src/pages/admin/hotel/HotelGuests.tsx
-- client/src/pages/admin/hotel/HotelPlanning.tsx
-- client/src/pages/admin/hotel/HotelReports.tsx
-- client/src/pages/admin/hotel/HotelReservations.tsx
-- client/src/pages/admin/hr/BatchDetail.tsx
-- client/src/pages/admin/hr/BonusManager.tsx
-- client/src/pages/admin/hr/EmployeeDetail.tsx
-- client/src/pages/admin/hr/EmployeesList.tsx
-- client/src/pages/admin/hr/HRFiscalLedger.tsx
-- client/src/pages/admin/hr/LeaveManager.tsx
-- client/src/pages/admin/hr/PayrollBatchesManager.tsx
-- client/src/pages/admin/hr/PayslipsManager.tsx
-- client/src/pages/admin/hr/TimeClockManager.tsx
-- client/src/pages/admin/loyalty/Loyalty.tsx
-- client/src/pages/admin/loyalty/LoyaltyCommunities.tsx
-- client/src/pages/admin/loyalty/LoyaltyRewards.tsx
-- client/src/pages/admin/marketing/AdsManager.tsx
-- client/src/pages/admin/marketing/GeoControl.tsx
-- client/src/pages/admin/multicanal/Multicanal.tsx
-- client/src/pages/admin/netReports/ReportParts.tsx
-- client/src/pages/admin/partners/PartnerBillingManager.tsx
-- client/src/pages/admin/partners/PartnersManager.tsx
-- client/src/pages/admin/products/ExperiencesManager.tsx
-- client/src/pages/admin/products/Inventory.tsx
-- client/src/pages/admin/products/LegoPacksManager.tsx
-- client/src/pages/admin/settings/ConfigPanel.tsx
-- client/src/pages/admin/subscription/ConversionSection.tsx
-- client/src/pages/admin/subscription/CustomTermsSection.tsx
-- client/src/pages/admin/subscription/PlanComparison.tsx
-- client/src/pages/admin/subscription/SubscriptionPage.tsx
-- client/src/pages/admin/tpv/TpvBusiness.tsx
-- client/src/pages/admin/tpv/TpvDailySummary.tsx
-- client/src/pages/admin/tpv/TpvReports.tsx
-- client/src/pages/admin/tpv/advanced/AdvAudit.tsx
-- client/src/pages/admin/tpv/advanced/AdvReports.tsx
-- client/src/pages/admin/tpv/advanced/AdvSessionPanel.tsx
-- client/src/pages/admin/tpv/shared/TpvUi.tsx
-- client/src/pages/admin/travel/TravelFiles.tsx
-- client/src/pages/admin/travel/TravelMargins.tsx
-- client/src/pages/admin/travel/TravelOperations.tsx
-- client/src/pages/admin/travel/TravelSuppliers.tsx
-- client/src/pages/employee/MyDocuments.tsx
-- client/src/pages/employee/MyLeaves.tsx
-- client/src/pages/employee/MyPayslips.tsx
-- client/src/pages/employee/MyTimeClock.tsx
-- client/src/pages/gestoria/GestoriaPortal.tsx
-- client/src/pages/supplier/SupplierDashboard.tsx
+## Quantum (production, solo lectura)
 
-### D. `components/ui/table` (solo estilo común)
+08/12, sobre `c5b145a0`, antes de publicar la tanda 8, con ventana de 1699 px:
 
-- client/src/pages/DiscountCodesManager.tsx
-- client/src/pages/admin/DocumentNumbersAdmin.tsx
-- client/src/pages/admin/newsletter/Suscriptores.tsx
-- client/src/pages/admin/recurring/SesionesRecurrentes.tsx
+| Pantalla | Bordes | Desplazamiento horizontal |
+|---|---|---|
+| Oportunidades | tabla 281–1655 | no |
+| Redirecciones | tabla 280–1655 | no |
+| Clientes | tabla 280–1665 | no |
+| Pedidos de la tienda | contenedor 280–1665 (sin filas) | no |
+| Todos los pedidos | contenedor 280–1655 (sin filas) | no |
+| Gastos | contenedor 280–1665 (sin filas) | no |
 
-## Comprobaciones de la tanda 1
+La diferencia de 10 px era la barra de desplazamiento, presente solo en las pantallas largas.
 
-- Contraste del texto de cabecera: 9,9:1 (claro) y 9,3:1 (oscuro); antes 4,4:1 en claro.
-- Foco de teclado: contorno de 2 px con el color de marca en fila y en cada control de la tabla.
-- Páginas: «Vista previa» abre `?locale=<idioma seleccionado>`; «Ver publicada» solo existe si esa versión está publicada.
-- Pendiente: «Editar» abre `/admin/studio/<página>` sin parámetro de idioma (comportamiento anterior, sin cambios).
+## Pendiente por acceso
 
-## Tanda de ancho y verificación con datos (07/12/2026, tarde)
+Hace falta una sesión de administrador en una empresa que ya tenga el módulo contratado; no se cambia el plan de
+Quantum ni de ninguna otra para comprobarlo.
 
-Criterio de ancho: ninguna pantalla con tabla lleva `max-w-*`, `mx-auto` ni relleno lateral propio; el único margen es el del `main` del panel (#1234, #1235 y esta PR). Medido a 1440 px, la tabla ocupa de 280 a 1406 px en todas las pantallas revisadas.
-
-Verificadas de punta a punta (código, aplicación con datos de prueba, ancho 1440 y 390 px, jerarquía, importes y estados, filtros y acciones): Páginas, Redirecciones, Clientes, Gastos, Oportunidades, Presupuestos, Pedidos del CRM, Reservas, Facturas, Cobros pendientes, Transacciones, Empleados, Inventario (Existencias), Liquidaciones (tabla y detalle), Caja, Proveedores (liquidaciones y de gasto), Movimientos bancarios, Operaciones TPV, Remesas TPV, Gastos recurrentes, TPV (Cajas/Backoffice, Informes).
-
-Sin datos o sin acceso para verificarlas con filas reales: Fichajes, Nóminas, Vacaciones, Remesas de nómina y Bonus (RR. HH.), TPV Advanced, Blog, Menús, Multimedia, Galería y Carrusel (CMS), y la revisión visual en producción de todas salvo Páginas y Oportunidades.
-
-Cambios de esta tanda: TPV Backoffice y seis pantallas del CMS pierden su relleno lateral propio; el detalle de Liquidaciones no parte importes ni fechas.
-
-Diferencias observadas: Liquidaciones muestra los periodos en ISO («2026-10-01 → 2026-10-31») y no con el formato de fecha del resto; en Movimientos bancarios la columna «Movimiento» sale vacía con extractos CSV sin ese campo. El recorte de «50 por pág.» y el nombre del menú ⋯ de Inventario se corrigieron en la tanda 7.
-
-## Tanda 7 (07/12/2026): paginador, menús ⋯ y verificación de CMS y Pedidos de la tienda
-
-Cambios: el selector «N por página» del paginador común (`EconomyPager`) deja de recortarse (ancho mínimo 9,5 rem, sin partir el texto); el botón ⋯ de cada fila de Inventario se llama «Más acciones de <artículo>» (es) / «Weitere Aktionen für <artículo>» (de).
-
-Verificado con datos de prueba en local (empresa A, 1440 y 390 px, capturas en `capturas/tablas-t7/`):
-- Movimientos bancarios (65 filas) y Operaciones TPV (66): «50 por página» completo, trigger de 152 px; elegir 100 muestra todas las filas; sin desborde.
-- Inventario: 4 etiquetas ⋯ distintas por fila. Empleados: no tiene menú ⋯ (solo «Ver: <nombre>», desde la #1236), no hay nada que nombrar.
-- Seis pantallas del CMS (Blog, Módulos de inicio, Menús, Multimedia, Carrusel, Traducir página): contenedor de 280 a 1406 px a 1440; sin desborde de página a 390 (las pestañas con scroll horizontal son intencionadas).
-- Pedidos de la tienda: 8 pedidos sembrados (Pagado, Pendiente, Preparado, Entregado, Cancelado, Pago no completado; uno con dos líneas, total 47,80 €); tabla de 281 a 1405, importes a la derecha, sin desborde. La columna Acciones «Ver pedido» se añade en el cierre (abajo).
-
-Sin verificar por falta de acceso: Empleados con RR. HH. contratado en otro tenant y revisión visual en producción de todo lo anterior (no hay sesión de administrador); pagos online en modo test (se usaron pedidos sembrados); Blog y Módulos de inicio con las filas de edición abiertas. El selector en alemán se comprobó después (abajo).
-
-### Paginador en alemán, tras publicar la #1238 (`2eaf4d9f`)
-
-- Production (Quantum, panel en alemán, Productos): «25 pro Seite» y «50 pro Seite» completos (151 px, sin recorte); con 50 salen las 35 filas. En español, «25 por página» sin recorte.
-- Local en alemán (60 filas, 1440 y 390 px): «50 pro Seite» sin recorte en Movimientos bancarios y Operaciones TPV. El menú ⋯ de Inventario se llama «Weitere Aktionen für <artículo>», distinto por fila. Capturas locales con sufijo `-de` en `capturas/tablas-t7/`.
-- Sin verificar en production: Movimientos bancarios y Operaciones TPV (Quantum no los tiene contratados) y el menú ⋯ de Inventario con filas reales.
-
-## Cierre (07/12/2026): publicación, Quantum y «Ver pedido»
-
-Tanda 7 (#1238) fusionada con la validación bloqueante en verde (`2eaf4d9f`) y servida en production (`estado`: `al-dia` en controlplane, core y core-gateway).
-
-Quantum, sobre `2eaf4d9f` y con la misma ventana de 1699 px: Páginas ocupa de 280 a 1655 px y Oportunidades de 281 a 1655 px, sin desplazamiento horizontal.
-
-Pedidos de la tienda: columna Acciones con botón de icono (nombre «Ver pedido: <número>»). El número del pedido sigue siendo enlace, y en móvil es la vía de acceso (la columna no se repite en la tarjeta). Para que quepa: menos relleno de celda, Artículos más estrecho por debajo de 1536 px y oculto entre 1024 y 1279 px (se ve en el detalle). Con pedidos sembrados, a 1699, 1440, 1280 y 1024 px no hay desplazamiento horizontal y Enter sobre el botón abre el detalle. Capturas en `capturas/tablas-cierre/`. Las de Pedidos en `capturas/tablas-t7/` tienen los acentos dañados por la carga de datos de prueba, no por la aplicación.
-
-Empleados: Quantum no tiene RR. HH. en su plan y se conserva el plan. La verificación es la del tenant local de pruebas con RR. HH. activo. En production no se conoce un tenant con RR. HH. y sesión de administrador disponible.
-
-Pendiente: periodos en ISO en Liquidaciones; columna «Movimiento» vacía en Movimientos bancarios cuando el CSV no trae ese campo; Fichajes, Nóminas, Vacaciones, Bonus, remesas de nómina y TPV Advanced sin verificar con filas; revisión visual en production del resto de tablas.
-
-### Por comprobar cuando haya acceso: Empleados en production
-
-Hace falta una sesión de administrador en un tenant que ya tenga RR. HH. contratado. No se cambia el plan de Quantum ni de ningún otro tenant para esto.
-
-1. Confirmar con `estado` qué commit sirve production.
-2. Abrir Empleados y Oportunidades con la misma ventana (1699 px) y comparar los bordes izquierdo y derecho de las dos tablas, sin desplazamiento horizontal.
-3. Comprobar a 390 px que no hay desborde de página.
-4. Comprobar que la acción de cada fila se llama «Ver: <nombre>» (Empleados no tiene menú ⋯).
-5. Guardar una captura de Empleados y anotar aquí las medidas.
+- **Empleados (RR. HH.):** confirmar con `estado` el commit servido, comparar sus bordes con Oportunidades a 1699 px,
+  comprobar 390 px sin desborde y que la acción de cada fila se llame «Ver: <nombre>».
+- **Movimientos bancarios y Operaciones TPV:** paginador y concepto alternativo con extractos reales.
+- **TPV Advanced.**
+- **Inventario:** menú ⋯ con filas reales.
+- **Pedidos de la tienda, Todos los pedidos y Gastos:** bordes de la tabla con filas (en Quantum están vacías).

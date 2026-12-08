@@ -86,7 +86,7 @@ function Summary({ communityId }: { communityId: number }) {
         <Stat label="Reportes pendientes" value={s.participation.openReports} />
       </div>
       {(s.members.pending > 0 || s.content.pendingPosts > 0) && (
-        <p className="rounded-lg border border-warning bg-warning p-3 text-sm text-warning dark:border-warning/40 dark:bg-warning/10 dark:text-warning">
+        <p className="rounded-lg border border-warning bg-warning/10 p-3 text-sm text-warning dark:border-warning/40 dark:bg-warning/10 dark:text-warning">
           Pendiente de revisar: {s.members.pending} {s.members.pending === 1 ? "solicitud de entrada" : "solicitudes de entrada"} y {s.content.pendingPosts} {s.content.pendingPosts === 1 ? "publicación" : "publicaciones"}.
         </p>
       )}

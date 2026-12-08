@@ -50,7 +50,7 @@ const TYPE_LABEL: Record<string, string> = {
 const STATUS_CLASS: Record<string, string> = {
   pendiente: "bg-warning/15 text-warning border-warning/30",
   pagado: "bg-success/15 text-success border-success/30",
-  anulado: "bg-foreground/10 text-foreground/40 border-foreground/20",
+  anulado: "bg-foreground/10 text-foreground/75 border-foreground/20",
 };
 const METHOD_ICON: Record<string, React.ElementType> = {
   cash: Wallet,
@@ -210,7 +210,7 @@ export default function BonusManager() {
               </>
             }
           />
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 [&>*]:min-w-0 [&_button]:w-full mt-3 text-xs">
             <Stat label="Total" value={totals.count} />
             <Stat label="Importe total" value={fmtEur(totals.total)} color="text-primary" />
             <Stat label="Pendiente" value={fmtEur(totals.pending)} color="text-warning" />
@@ -220,7 +220,7 @@ export default function BonusManager() {
 
         {/* Filtros */}
         <div className="py-3 border-b border-foreground/[0.05]">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 [&>*]:min-w-0 [&_button]:w-full">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
               <Input className="pl-9 bg-foreground/[0.05] border-foreground/[0.12] text-foreground text-sm"
@@ -267,16 +267,16 @@ export default function BonusManager() {
           )}
           {!isLoading && !error && filtered.length > 0 && (
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="w-full min-w-[560px] text-sm [&_td]:px-3 [&_th]:px-3">
                 <thead className="bg-foreground/[0.04] border-b border-foreground/[0.08]">
                   <tr className="text-left text-xs uppercase tracking-widest text-foreground/50">
                     <th className="px-4 py-3">Empleado</th>
                     <th className="px-4 py-3">Tipo</th>
                     <th className="px-4 py-3">Concepto</th>
                     <th className="px-4 py-3 text-right">Importe</th>
-                    <th className="px-4 py-3 text-right">IRPF</th>
+                    <th className="px-4 py-3 text-right max-2xl:hidden">IRPF</th>
                     <th className="px-4 py-3">Pago</th>
-                    <th className="px-4 py-3">Pagado el</th>
+                    <th className="px-4 py-3 max-2xl:hidden">Pagado el</th>
                     <th className="px-4 py-3 text-center">Estado</th>
                     <th className="px-4 py-3 text-right">Acciones</th>
                   </tr>
@@ -292,9 +292,9 @@ export default function BonusManager() {
                             {TYPE_LABEL[r.type] ?? r.type}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-foreground/80 text-xs max-w-xs overflow-hidden text-ellipsis whitespace-nowrap">{r.concept}</td>
+                        <td className="px-4 py-3 text-foreground/80 text-xs max-w-[11rem] 2xl:max-w-xs overflow-hidden text-ellipsis whitespace-nowrap" title={r.concept}>{r.concept}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-primary font-semibold">{fmtEur(r.amount)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums text-foreground/60">{Number(r.irpfAmount) > 0 ? fmtEur(r.irpfAmount) : "—"}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-foreground/60 max-2xl:hidden">{Number(r.irpfAmount) > 0 ? fmtEur(r.irpfAmount) : "—"}</td>
                         <td className="px-4 py-3 text-xs">
                           {r.paymentMethod ? (
                             <span className="inline-flex items-center gap-1 text-foreground/70">
@@ -303,7 +303,7 @@ export default function BonusManager() {
                             </span>
                           ) : <span className="text-foreground/30">—</span>}
                         </td>
-                        <td className="px-4 py-3 text-xs text-foreground/60">{fmtDate(r.paidAt)}</td>
+                        <td className="px-4 py-3 text-xs text-foreground/60 max-2xl:hidden">{fmtDate(r.paidAt)}</td>
                         <td className="px-4 py-3 text-center">
                           <span className={cn("inline-block px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider border", STATUS_CLASS[r.status])}>
                             {r.status}
@@ -313,14 +313,14 @@ export default function BonusManager() {
                           <div className="flex justify-end items-center gap-1">
                             {r.status === "pendiente" && (
                               <>
-                                <Button size="sm" variant="ghost" onClick={() => openEdit(r)} className="text-primary hover:bg-primary/10 h-7 px-2">
+                                <Button size="sm" variant="ghost" aria-label={`Editar: ${r.employeeName ?? r.employeeId} — ${r.concept}`} onClick={() => openEdit(r)} className="text-primary hover:bg-primary/10 h-7 px-2">
                                   <Pencil className="w-3 h-3" />
                                 </Button>
-                                <Button size="sm" onClick={() => { setPayingBonus(r); setPayMethod("transfer"); setPayDate(new Date().toISOString().slice(0, 10)); }}
-                                  className="bg-success hover:bg-success/90 text-white h-7 text-xs">
+                                <Button size="sm" aria-label={`Pagar: ${r.employeeName ?? r.employeeId} — ${r.concept}`} onClick={() => { setPayingBonus(r); setPayMethod("transfer"); setPayDate(new Date().toISOString().slice(0, 10)); }}
+                                  className="bg-success hover:bg-success/90 text-background h-7 text-xs">
                                   <CheckCircle2 className="w-3 h-3 mr-1" /> Pagar
                                 </Button>
-                                <Button size="sm" variant="ghost" onClick={async () => { if (await confirmAction({ description: "¿Eliminar este bonus?", destructive: true })) del.mutate({ id: r.id }); }} className="text-danger hover:bg-danger/10 h-7 px-2">
+                                <Button size="sm" variant="ghost" aria-label={`Eliminar: ${r.employeeName ?? r.employeeId} — ${r.concept}`} onClick={async () => { if (await confirmAction({ description: "¿Eliminar este bonus?", destructive: true })) del.mutate({ id: r.id }); }} className="text-danger hover:bg-danger/10 h-7 px-2">
                                   <Trash2 className="w-3 h-3" />
                                 </Button>
                               </>
@@ -332,7 +332,7 @@ export default function BonusManager() {
                                     Gasto #{r.expenseId} <ExternalLink className="w-3 h-3" />
                                   </Link>
                                 )}
-                                <Button size="sm" variant="ghost" onClick={async () => { if (await confirmAction({ description: "¿Anular este bonus pagado? El gasto y movimiento de caja se mantienen por auditoría.", destructive: true, confirmLabel: "Anular" })) cancel.mutate({ id: r.id }); }} className="text-danger hover:bg-danger/10 h-7 px-2">
+                                <Button size="sm" variant="ghost" aria-label={`Anular: ${r.employeeName ?? r.employeeId} — ${r.concept}`} onClick={async () => { if (await confirmAction({ description: "¿Anular este bonus pagado? El gasto y movimiento de caja se mantienen por auditoría.", destructive: true, confirmLabel: "Anular" })) cancel.mutate({ id: r.id }); }} className="text-danger hover:bg-danger/10 h-7 px-2">
                                   <XCircle className="w-3 h-3" />
                                 </Button>
                               </>
@@ -466,7 +466,7 @@ export default function BonusManager() {
                   paidAt: payDate ? new Date(payDate).toISOString() : undefined,
                 })}
                 disabled={markPaid.isPending}
-                className="bg-success hover:bg-success/90 text-white"
+                className="bg-success hover:bg-success/90 text-background"
               >
                 {markPaid.isPending ? "Procesando…" : "Confirmar pago"}
               </Button>

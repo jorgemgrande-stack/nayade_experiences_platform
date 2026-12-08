@@ -187,7 +187,7 @@ export default function TimeClockManager() {
 
         {/* Filtros */}
         <div className="py-3 border-b border-foreground/[0.05]">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 [&>*]:min-w-0 [&_button]:w-full">
             <div className="relative sm:col-span-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
               <Input
@@ -222,12 +222,12 @@ export default function TimeClockManager() {
             </Select>
             <div>
               <Label className="text-foreground/50 text-xs uppercase tracking-wider">Desde</Label>
-              <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
+              <Input aria-label="Desde" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
                 className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
             </div>
             <div>
               <Label className="text-foreground/50 text-xs uppercase tracking-wider">Hasta</Label>
-              <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
+              <Input aria-label="Hasta" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
                 className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
             </div>
           </div>
@@ -271,7 +271,7 @@ export default function TimeClockManager() {
                         )}>{STATUS_LABEL[r.status] ?? r.status}</span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button size="sm" variant="ghost" onClick={() => openEditor(r)} className="text-primary hover:bg-primary/10 h-7">
+                        <Button size="sm" variant="ghost" onClick={() => openEditor(r)} className="text-primary hover:bg-primary/10 h-7" aria-label={`Corregir fichaje: ${r.employeeName ?? `#${r.employeeId}`}, ${fmtDate(r.clockInAt)} ${fmtTime(r.clockInAt)}`}>
                           <Pencil className="w-3 h-3 mr-1" />
                           Corregir
                         </Button>
@@ -301,12 +301,12 @@ export default function TimeClockManager() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Label className="text-foreground/50 text-xs uppercase tracking-wider">Entrada</Label>
-                    <Input type="datetime-local" value={editIn} onChange={e => setEditIn(e.target.value)}
+                    <Input aria-label="Entrada" type="datetime-local" value={editIn} onChange={e => setEditIn(e.target.value)}
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                   </div>
                   <div>
                     <Label className="text-foreground/50 text-xs uppercase tracking-wider">Salida</Label>
-                    <Input type="datetime-local" value={editOut} onChange={e => setEditOut(e.target.value)}
+                    <Input aria-label="Salida" type="datetime-local" value={editOut} onChange={e => setEditOut(e.target.value)}
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                   </div>
                 </div>
@@ -326,7 +326,7 @@ export default function TimeClockManager() {
                 </div>
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">Notas</Label>
-                  <Input value={editNotes} onChange={e => setEditNotes(e.target.value)}
+                  <Input aria-label="Notas" value={editNotes} onChange={e => setEditNotes(e.target.value)}
                     placeholder="Motivo de la corrección…"
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
@@ -380,18 +380,18 @@ export default function TimeClockManager() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">Entrada</Label>
-                  <Input type="datetime-local" value={newIn} onChange={e => setNewIn(e.target.value)}
+                  <Input aria-label="Entrada" type="datetime-local" value={newIn} onChange={e => setNewIn(e.target.value)}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
                 <div>
                   <Label className="text-foreground/50 text-xs uppercase tracking-wider">Salida (opcional)</Label>
-                  <Input type="datetime-local" value={newOut} onChange={e => setNewOut(e.target.value)}
+                  <Input aria-label="Salida (opcional)" type="datetime-local" value={newOut} onChange={e => setNewOut(e.target.value)}
                     className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
                 </div>
               </div>
               <div>
                 <Label className="text-foreground/50 text-xs uppercase tracking-wider">Notas</Label>
-                <Input value={newNotes} onChange={e => setNewNotes(e.target.value)}
+                <Input aria-label="Notas" value={newNotes} onChange={e => setNewNotes(e.target.value)}
                   placeholder="Olvidó fichar…"
                   className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
               </div>

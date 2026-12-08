@@ -10,6 +10,7 @@ export default {
   saving: "Wird gespeichert …",
   caption: "Bankbewegungen",
   loadError: "Die Bankbewegungen konnten nicht geladen werden",
+  noConcept: "Kein Verwendungszweck im Kontoauszug",
   state: {
     sin_conciliar: "Nicht abgeglichen",
     conciliado: "Abgeglichen",

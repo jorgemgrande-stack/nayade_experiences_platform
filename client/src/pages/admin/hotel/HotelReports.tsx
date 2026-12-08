@@ -37,7 +37,7 @@ function TaxSetting() {
       <CardContent className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <Label className="text-xs">Tipo (%)</Label>
-          <Input inputMode="decimal" className="w-28" value={value} onChange={(e) => setValue(e.target.value)} />
+          <Input aria-label="Tipo (%)" inputMode="decimal" className="w-28" value={value} onChange={(e) => setValue(e.target.value)} />
         </div>
         <Button size="sm" disabled={save.isPending} onClick={() => {
           const bp = Math.round(Number(value.replace(",", ".")) * 100);
@@ -80,8 +80,8 @@ export default function HotelReports() {
         ) : (
           <>
             <div className="flex flex-wrap items-end gap-2">
-              <div className="space-y-1"><Label className="text-xs">Desde</Label><Input type="date" className="w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
-              <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input type="date" className="w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs">Desde</Label><Input aria-label="Desde" type="date" className="w-40" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input aria-label="Hasta" type="date" className="w-40" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
               {!valid && <span className="text-sm text-destructive pb-2">La fecha inicial debe ser anterior a la final.</span>}
             </div>
 

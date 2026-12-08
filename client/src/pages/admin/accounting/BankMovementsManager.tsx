@@ -159,6 +159,8 @@ export default function BankMovementsManager() {
     if (typeof d === "string" && !d.includes("T")) return f.date(new Date(`${d}T00:00:00`));
     return f.date(d);
   };
+  // Hay extractos CSV sin la columna «Movimiento»: se usa el resto de datos del banco o se dice que no trae concepto
+  const concept = (mv: BankMovement) => mv.movimiento || mv.masDatos || t("economyBank.noConcept");
   const fmtAmount = (v: string | number | null | undefined) => money.eur(v, { nullAs: "–" });
 
   // ── Queries ────────────────────────────────────────────────────────────────
@@ -418,7 +420,7 @@ export default function BankMovementsManager() {
       mobile: "hidden",
       className: "max-w-[22rem]",
       cell: (mv) => (
-        <span className="line-clamp-2 break-words text-foreground" title={mv.movimiento ?? undefined}>{mv.movimiento || "–"}</span>
+        <span className={cn("line-clamp-2 break-words", mv.movimiento || mv.masDatos ? "text-foreground" : "italic text-muted-foreground")} title={concept(mv)}>{concept(mv)}</span>
       ),
     },
     {
@@ -427,7 +429,7 @@ export default function BankMovementsManager() {
       priority: "lg",
       mobile: "hidden",
       className: "max-w-[16rem]",
-      cell: (mv) => <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={mv.masDatos ?? undefined}>{mv.masDatos || "–"}</span>,
+      cell: (mv) => <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={mv.movimiento ? mv.masDatos ?? undefined : undefined}>{(mv.movimiento && mv.masDatos) || "–"}</span>,
     },
     { key: "importe", header: t("economyBank.col.amount"), align: "right", num: true, mobile: "amount", cell: amountOf },
     { key: "saldo", header: t("economyBank.col.balance"), align: "right", num: true, priority: "lg", cell: (mv) => <span className="text-xs text-muted-foreground">{fmtAmount(mv.saldo)}</span> },
@@ -478,7 +480,7 @@ export default function BankMovementsManager() {
   const stateScroll = useScrollFade<HTMLDivElement>(`${conciliation}-${states?.count ?? 0}`);
   const tabButtons = (["movimientos", "importaciones"] as const).map((k) => ({ key: k, label: k === "movimientos" ? t("economyBank.tab.movements") : t("economyBank.tab.imports", { count: imports.length }) }));
 
-  const cardLabel = (mv: BankMovement) => mv.movimiento || fmtDate(mv.fecha);
+  const cardLabel = (mv: BankMovement) => mv.movimiento || mv.masDatos || fmtDate(mv.fecha);
 
   return (
     <AdminLayout>
@@ -606,10 +608,10 @@ export default function BankMovementsManager() {
                   mobileCard={(mv) => (
                     <button type="button" onClick={() => openDetail(mv)} className="block w-full min-w-0 space-y-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="flex items-start justify-between gap-3">
-                        <span className="line-clamp-2 min-w-0 break-words text-sm font-medium text-foreground">{mv.movimiento || "–"}</span>
+                        <span className="line-clamp-2 min-w-0 break-words text-sm font-medium text-foreground">{concept(mv)}</span>
                         <span className="shrink-0 text-sm">{amountOf(mv)}</span>
                       </span>
-                      {mv.masDatos && <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{mv.masDatos}</span>}
+                      {mv.movimiento && mv.masDatos && <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{mv.masDatos}</span>}
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs text-muted-foreground">{fmtDate(mv.fecha)}</span>
                         {stateBadge(mv)}
@@ -667,7 +669,7 @@ export default function BankMovementsManager() {
                     </SheetTitle>
                     <SheetDescription className="sr-only">{t("economyBank.detail.description")}</SheetDescription>
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="line-clamp-2 min-w-0 break-words text-sm text-foreground">{selectedMovement.movimiento || "–"}</span>
+                      <span className="line-clamp-2 min-w-0 break-words text-sm text-foreground">{concept(selectedMovement)}</span>
                       <span className={cn("shrink-0 text-lg font-bold tabular-nums", parseFloat(selectedMovement.importe) >= 0 ? "text-success" : "text-danger")}>{fmtAmount(selectedMovement.importe)}</span>
                     </div>
                   </SheetHeader>
@@ -943,7 +945,7 @@ export default function BankMovementsManager() {
                         </div>
                         <div className="col-span-2">
                           <div className="mb-1 text-xs text-muted-foreground">{t("economyBank.col.movement")}</div>
-                          <div className="break-words font-medium">{selectedMovement.movimiento || "–"}</div>
+                          <div className="break-words font-medium">{concept(selectedMovement)}</div>
                         </div>
                         {selectedMovement.masDatos && (
                           <div className="col-span-2">

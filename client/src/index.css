@@ -856,6 +856,45 @@ html[data-admin-panel] [data-slot="alert-dialog-overlay"] {
 }
 html[data-admin-panel] [data-slot="dialog-title"] { letter-spacing: -0.01em; font-weight: 650; }
 
+/* El hueco de la barra del navegador se reserva siempre: así todas las pantallas del panel terminan en el mismo
+   borde, tengan o no desplazamiento. Con un diálogo abierto no se compensa dos veces. */
+html[data-admin-panel] { scrollbar-gutter: stable; }
+html[data-admin-panel] body[data-scroll-locked] { margin-right: 0 !important; }
+
+/* Pestañas del panel: si no caben, se desplazan dentro de su barra y no ensanchan la pantalla. */
+html[data-admin-panel] main [data-slot="tabs-list"] { max-width: 100%; overflow-x: auto; justify-content: flex-start; }
+
+/* Tablas apiladas (las marca `useTablasApiladas` cuando no caben): en móvil, una ficha por fila. */
+@media (max-width: 639px) {
+  html[data-admin-panel] table[data-apilada] { display: block; width: 100% !important; min-width: 0 !important; }
+  html[data-admin-panel] table[data-apilada] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) { display: block; }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr { display: block; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th) {
+    display: flow-root; width: auto !important; max-width: none !important; min-width: 0;
+    min-height: 1.75rem; padding: 0.25rem 0 0.25rem 7.75rem !important; border: 0; text-align: left !important;
+    white-space: normal !important; overflow-wrap: anywhere;
+  }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)::before {
+    content: attr(data-label); float: left; width: 7.25rem; margin-left: -7.75rem; padding-top: 0.125rem; overflow-wrap: anywhere;
+    font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; color: var(--muted-foreground);
+  }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)[data-label=""] { padding-left: 0 !important; }
+  html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)[data-label=""]::before { display: none; }
+  html[data-admin-panel] table[data-apilada] :is(td, th) > div { justify-content: flex-start; flex-wrap: wrap; margin-inline: 0; }
+  html[data-admin-panel] table[data-apilada] :is(td, th) :is(p, span, a) { white-space: normal; }
+}
+
+/* Tablas ajustadas (`data-ajuste`, las marca `useTablasApiladas` en escritorio cuando no caben). */
+@media (min-width: 640px) {
+  html[data-admin-panel] table[data-ajuste] { min-width: 0 !important; }
+  html[data-admin-panel] table[data-ajuste] tr > :is(td, th) { padding-inline: 0.375rem !important; min-width: 0 !important; }
+  html[data-admin-panel] table[data-ajuste] thead th { white-space: normal !important; letter-spacing: 0 !important; }
+  html[data-admin-panel] table[data-ajuste="2"] :is(td, th) { white-space: normal !important; font-size: 0.8125rem; }
+  html[data-admin-panel] table[data-ajuste="2"] td :is(div, span, p, a) { white-space: normal; }
+  html[data-admin-panel] table[data-ajuste="2"] td > div { flex-wrap: wrap; }
+}
+
 /* Tablas: cabecera sobria en mayúsculas pequeñas, filas con aire y resalte al pasar. */
 html[data-admin-panel] main table thead tr { background-color: transparent; } /* el tinte va en <thead> (bloque «TABLAS DEL PANEL») */
 html[data-admin-panel] main table thead th,

@@ -206,7 +206,7 @@ function PendingQuotes() {
                 <input aria-label={t("learningAdmin.pendingQuotes.days")} type="number" min={1} max={365} className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm" value={days[p.quoteId] ?? ""} onChange={(e) => setDays({ ...days, [p.quoteId]: e.target.value })} />
                 <Button size="sm" variant="outline" disabled={busy != null || !(Number(days[p.quoteId]) >= 1)} onClick={() => void confirmTerms(p)}>{t("learningAdmin.pendingQuotes.confirm")}</Button>
               </span>
-            ) : <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void grant(p)}>{t("learningAdmin.pendingQuotes.grant")}</Button>,
+            ) : <Button size="sm" variant="outline" aria-label={`${t("learningAdmin.pendingQuotes.grant")}: ${p.quoteNumber ?? p.email}`} disabled={busy != null} onClick={() => void grant(p)}>{t("learningAdmin.pendingQuotes.grant")}</Button>,
           },
         ]}
       />
@@ -250,12 +250,12 @@ function Enrollments() {
           { key: "origin", header: t("learningAdmin.enrollments.origin"), className: "text-xs", cell: (e) => e.source === "payment" ? t("learningAdmin.enrollments.payment", { ref: e.paymentRef ?? "" }) : e.source === "demo" ? t("learningAdmin.enrollments.demo") : t("learningAdmin.enrollments.grant", { reason: e.grantReason ?? "" }) },
           { key: "actions", header: t("learningAdmin.enrollments.actions"), cell: (e) => (
             <div className="flex flex-wrap justify-end gap-1">
-              <Button size="sm" variant="outline" onClick={() => setDialog({ id: e.id, kind: "extend" })}>{t("learningAdmin.enrollments.extend")}</Button>
+              <Button size="sm" variant="outline" aria-label={`${t("learningAdmin.enrollments.extend")}: ${e.userName || e.userEmail}`} onClick={() => setDialog({ id: e.id, kind: "extend" })}>{t("learningAdmin.enrollments.extend")}</Button>
               {e.status === "active" && <Button size="sm" variant="outline" onClick={() => setDialog({ id: e.id, kind: "suspend" })}>{t("learningAdmin.enrollments.suspend")}</Button>}
-              {e.status !== "revoked" && <Button size="sm" variant="outline" onClick={() => setDialog({ id: e.id, kind: "revoke" })}>{t("learningAdmin.enrollments.revoke")}</Button>}
-              {e.status !== "active" && <Button size="sm" variant="outline" onClick={() => setDialog({ id: e.id, kind: "reactivate" })}>{t("learningAdmin.enrollments.reactivate")}</Button>}
-              <Button size="sm" variant="ghost" onClick={() => invite.mutate({ userId: e.userId })}>{t("learningAdmin.enrollments.invite")}</Button>
-              <Button size="sm" variant="ghost" onClick={() => setHistory(e.id)}>{t("learningAdmin.enrollments.history")}</Button>
+              {e.status !== "revoked" && <Button size="sm" variant="outline" aria-label={`${t("learningAdmin.enrollments.revoke")}: ${e.userName || e.userEmail}`} onClick={() => setDialog({ id: e.id, kind: "revoke" })}>{t("learningAdmin.enrollments.revoke")}</Button>}
+              {e.status !== "active" && <Button size="sm" variant="outline" aria-label={`${t("learningAdmin.enrollments.reactivate")}: ${e.userName || e.userEmail}`} onClick={() => setDialog({ id: e.id, kind: "reactivate" })}>{t("learningAdmin.enrollments.reactivate")}</Button>}
+              <Button size="sm" variant="ghost" aria-label={`${t("learningAdmin.enrollments.invite")}: ${e.userName || e.userEmail}`} onClick={() => invite.mutate({ userId: e.userId })}>{t("learningAdmin.enrollments.invite")}</Button>
+              <Button size="sm" variant="ghost" aria-label={`${t("learningAdmin.enrollments.history")}: ${e.userName || e.userEmail}`} onClick={() => setHistory(e.id)}>{t("learningAdmin.enrollments.history")}</Button>
             </div>
           ) },
         ]}

@@ -88,7 +88,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
           { label: t("crmVouchers.importePend"), value: `${format.currency((kpis?.importePendiente ?? 0), "EUR", EUR2)}`, cls: "border-success/20" },
         ].map(({ label, value, cls }) => (
           <div key={label} className={`bg-foreground/[0.03] border ${cls} rounded-xl p-4`}>
-            <p className="text-foreground/50 text-xs font-medium uppercase tracking-wide mb-1">{label}</p>
+            <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide mb-1">{label}</p>
             <p className="text-xl font-bold text-foreground">{value}</p>
           </div>
         ))}
@@ -96,19 +96,19 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
 
       {/* Filtros + búsqueda */}
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="flex gap-1 bg-foreground/[0.05] rounded-lg p-1">
+        <div className="flex flex-wrap gap-1 bg-foreground/[0.05] rounded-lg p-1">
           {filters.map(f => (
             <button
               key={f.key}
               onClick={() => setStatusFilter(f.key)}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-foreground/50 hover:text-foreground"}`}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
               {f.label}
             </button>
           ))}
         </div>
         <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/40" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -121,25 +121,25 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
       {/* Tabla */}
       <div className="bg-foreground/[0.03] border border-foreground/[0.10] rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px]">
+          <table className="[&_td]:px-2 [&_th]:px-2 w-full min-w-[900px]">
             <thead>
               <tr className="border-b border-foreground/[0.10] bg-foreground/[0.05]">
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.codigo")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.cliente")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.valor")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.generado")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.reserva")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.anulacion")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.caduca")}</th>
-                <th className="text-left px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.estado")}</th>
-                <th className="text-right px-4 py-3 text-xs text-foreground/50 font-medium">{t("crmVouchers.acciones")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.codigo")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.cliente")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.valor")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.generado")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.reserva")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.anulacion")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.caduca")}</th>
+                <th className="text-left px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.estado")}</th>
+                <th className="text-right px-4 py-3 text-xs text-muted-foreground font-medium">{t("crmVouchers.acciones")}</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={9} className="text-center py-12 text-foreground/40"><RefreshCw className="w-5 h-5 animate-spin mx-auto" /></td></tr>
+                <tr><td colSpan={9} className="text-center py-12 text-muted-foreground"><RefreshCw className="w-5 h-5 animate-spin mx-auto" /></td></tr>
               ) : !vouchers || vouchers.length === 0 ? (
-                <tr><td colSpan={9} className="text-center py-12 text-foreground/40 text-sm">{t("crmVouchers.noSeEncontraronBonos")}</td></tr>
+                <tr><td colSpan={9} className="text-center py-12 text-muted-foreground text-sm">{t("crmVouchers.noSeEncontraronBonos")}</td></tr>
               ) : vouchers.map((v) => {
                 const isActive = v.status === "enviado" || v.status === "generado";
                 const badge = STATUS_BADGE[v.status] ?? STATUS_BADGE.generado;
@@ -149,26 +149,26 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                     {/* Código */}
                     <td className="px-4 py-3">
                       <span className="font-mono font-bold text-sm text-primary">{v.code}</span>
-                      {v.activityName && <p className="text-foreground/40 text-xs mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap max-w-[160px]">{v.activityName}</p>}
+                      {v.activityName && <p className="text-muted-foreground text-xs mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap max-w-[160px]">{v.activityName}</p>}
                     </td>
 
                     {/* Cliente */}
                     <td className="px-4 py-3">
                       <p className="text-foreground text-sm font-medium">{v.clientName ?? "—"}</p>
-                      {v.clientEmail && <p className="text-foreground/40 text-xs">{v.clientEmail}</p>}
+                      {v.clientEmail && <p className="text-muted-foreground text-xs">{v.clientEmail}</p>}
                     </td>
 
                     {/* Valor */}
                     <td className="px-4 py-3">
                       <span className="text-warning font-bold font-mono">{format.currency(Number(v.value), "EUR", EUR2)}</span>
                       {v.redeemedAt && (
-                        <p className="text-primary/60 text-xs mt-0.5">{t("crmVouchers.canjeado")}{" "}{format.date(v.redeemedAt, {})}
+                        <p className="text-muted-foreground text-xs mt-0.5">{t("crmVouchers.canjeado")}{" "}{format.date(v.redeemedAt, {})}
                         </p>
                       )}
                     </td>
 
                     {/* Generado */}
-                    <td className="px-4 py-3 text-foreground/55 text-xs">
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
                       {v.issuedAt ? format.date(v.issuedAt, {}) : "—"}
                     </td>
 
@@ -179,11 +179,13 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                           onClick={() => onOpenReservation(v.linkedReservationId!)}
                           className="font-mono text-xs text-warning hover:text-warning hover:underline transition-colors"
                           title={t("crmVouchers.verReserva")}
+
+                          aria-label={`${t("crmVouchers.verReserva")}: ${v.code}`}
                         >
                           {v.reservationNumber}
                         </button>
                       ) : (
-                        <span className="text-foreground/25 text-xs">—</span>
+                        <span className="text-muted-foreground text-xs">—</span>
                       )}
                     </td>
 
@@ -194,22 +196,24 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                           onClick={() => onOpenCancellation(v.requestId)}
                           className="font-mono text-xs text-warning/80 hover:text-warning hover:underline transition-colors"
                           title={t("crmVouchers.verExpedienteDeAnulacion")}
+
+                          aria-label={`${t("crmVouchers.verExpedienteDeAnulacion")}: ${v.code}`}
                         >
                           {v.cancellationNumber}
                         </button>
                       ) : (
-                        <span className="text-foreground/25 text-xs">—</span>
+                        <span className="text-muted-foreground text-xs">—</span>
                       )}
                     </td>
 
                     {/* Caduca */}
                     <td className="px-4 py-3">
                       {v.expiresAt ? (
-                        <span className={`text-xs font-medium ${isExpired && isActive ? "text-danger" : "text-foreground/55"}`}>
+                        <span className={`text-xs font-medium ${isExpired && isActive ? "text-danger" : "text-muted-foreground"}`}>
                           {isExpired && isActive && "⚠ "}{format.date(v.expiresAt, {})}
                         </span>
                       ) : (
-                        <span className="text-foreground/25 text-xs italic">{t("crmVouchers.sinLimite")}</span>
+                        <span className="text-muted-foreground text-xs italic">{t("crmVouchers.sinLimite")}</span>
                       )}
                     </td>
 
@@ -226,8 +230,10 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                         {/* Ver detalle */}
                         <button
                           onClick={() => setViewModal(v.id)}
-                          className="p-1.5 rounded-lg text-foreground/40 hover:text-primary hover:bg-primary/10 transition-colors"
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                           title={t("crmVouchers.verDetalleDelBono")}
+
+                          aria-label={`${t("crmVouchers.verDetalleDelBono")}: ${v.code}`}
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -237,6 +243,8 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                             disabled={resendMut.isPending}
                             className="p-1.5 rounded-lg text-info/60 hover:text-info hover:bg-info/10 transition-colors"
                             title={t("crmVouchers.reenviarEmailAlCliente")}
+
+                            aria-label={`${t("crmVouchers.reenviarEmailAlCliente")}: ${v.code}`}
                           >
                             <Send className="w-4 h-4" />
                           </button>
@@ -249,6 +257,8 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                             }}
                             className="p-1.5 rounded-lg text-warning/60 hover:text-warning hover:bg-warning/10 transition-colors"
                             title={t("crmVouchers.ampliarFechaDeCaducidad")}
+
+                            aria-label={`${t("crmVouchers.ampliarFechaDeCaducidad")}: ${v.code}`}
                           >
                             <CalendarClock className="w-4 h-4" />
                           </button>
@@ -256,8 +266,10 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                         {v.status !== "canjeado" && v.status !== "anulado" && (
                           <button
                             onClick={() => { setCancelReason(""); setCancelModal({ id: v.id, code: v.code }); }}
-                            className="p-1.5 rounded-lg text-foreground/30 hover:text-danger hover:bg-danger/10 transition-colors"
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10 transition-colors"
                             title={t("crmVouchers.anularBono")}
+
+                            aria-label={`${t("crmVouchers.anularBono")}: ${v.code}`}
                           >
                             <Ban className="w-4 h-4" />
                           </button>
@@ -266,8 +278,10 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                         {v.status !== "canjeado" && (
                           <button
                             onClick={() => setDeleteConfirm({ id: v.id, code: v.code })}
-                            className="p-1.5 rounded-lg text-foreground/25 hover:text-danger hover:bg-danger/10 transition-colors"
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10 transition-colors"
                             title={t("crmVouchers.eliminarBonoPermanentemente")}
+
+                            aria-label={`${t("crmVouchers.eliminarBonoPermanentemente")}: ${v.code}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -290,12 +304,12 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
               <CalendarClock className="w-4 h-4 text-warning" />{" "}{t("crmVouchers.ampliarCaducidad")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-foreground/60">{t("crmVouchers.bono")}{" "}<span className="font-mono text-primary">{extendModal?.code}</span></p>
+            <p className="text-xs text-muted-foreground">{t("crmVouchers.bono")}{" "}<span className="font-mono text-primary">{extendModal?.code}</span></p>
             {extendModal?.current && (
-              <p className="text-xs text-foreground/50">{t("crmVouchers.caducidadActual")}{" "}<span className="text-warning">{extendModal.current}</span></p>
+              <p className="text-xs text-muted-foreground">{t("crmVouchers.caducidadActual")}{" "}<span className="text-warning">{extendModal.current}</span></p>
             )}
             <div>
-              <Label className="text-foreground/65 text-xs mb-1.5 block">{t("crmVouchers.nuevaFechaDeCaducidad")}</Label>
+              <Label className="text-muted-foreground text-xs mb-1.5 block">{t("crmVouchers.nuevaFechaDeCaducidad")}</Label>
               <Input
                 type="date"
                 value={newExpiry}
@@ -306,7 +320,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-foreground/65" onClick={() => setExtendModal(null)}>{t("crmVouchers.cancelar")}</Button>
+            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-muted-foreground" onClick={() => setExtendModal(null)}>{t("crmVouchers.cancelar")}</Button>
             <Button
               size="sm"
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
@@ -329,7 +343,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
           <div className="space-y-3 py-2">
             <p className="text-sm text-foreground/70">{t("crmVouchers.confirmasAnularElBono")}{" "}<span className="font-mono text-primary">{cancelModal?.code}</span>{t("crmVouchers.elCodigoQuedaraInactivo")}</p>
             <div>
-              <Label className="text-foreground/65 text-xs mb-1.5 block">{t("crmVouchers.motivoOpcional")}</Label>
+              <Label className="text-muted-foreground text-xs mb-1.5 block">{t("crmVouchers.motivoOpcional")}</Label>
               <Textarea
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
@@ -340,7 +354,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-foreground/65" onClick={() => setCancelModal(null)}>{t("crmVouchers.cancelar")}</Button>
+            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-muted-foreground" onClick={() => setCancelModal(null)}>{t("crmVouchers.cancelar")}</Button>
             <Button
               size="sm"
               className="bg-destructive hover:bg-destructive/90 text-white"
@@ -379,12 +393,12 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
               {/* Valor + actividad */}
               <div className="bg-foreground/[0.05] rounded-xl p-3 space-y-1">
                 <div className="flex justify-between text-sm">
-                  <span className="text-foreground/50">{t("crmVouchers.valor")}</span>
+                  <span className="text-muted-foreground">{t("crmVouchers.valor")}</span>
                   <span className="text-warning font-bold font-mono">{format.currency(Number(voucherDetail.value), "EUR", EUR2)}</span>
                 </div>
                 {voucherDetail.activityName && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-foreground/50">{t("crmVouchers.actividad")}</span>
+                    <span className="text-muted-foreground">{t("crmVouchers.actividad")}</span>
                     <span className="text-foreground/80 text-right max-w-[260px] overflow-hidden text-ellipsis whitespace-nowrap">{voucherDetail.activityName}</span>
                   </div>
                 )}
@@ -392,20 +406,20 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
 
               {/* Cliente */}
               <div className="bg-foreground/[0.05] rounded-xl p-3 space-y-1">
-                <p className="text-xs text-foreground/40 uppercase tracking-wide mb-2">{t("crmVouchers.cliente")}</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-2">{t("crmVouchers.cliente")}</p>
                 <div className="flex justify-between text-sm">
-                  <span className="text-foreground/50">{t("crmVouchers.nombre")}</span>
+                  <span className="text-muted-foreground">{t("crmVouchers.nombre")}</span>
                   <span className="text-foreground">{voucherDetail.clientName ?? "—"}</span>
                 </div>
                 {voucherDetail.clientEmail && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-foreground/50">{t("crmVouchers.email")}</span>
+                    <span className="text-muted-foreground">{t("crmVouchers.email")}</span>
                     <span className="text-foreground/80">{voucherDetail.clientEmail}</span>
                   </div>
                 )}
                 {voucherDetail.clientPhone && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-foreground/50">{t("crmVouchers.telefono")}</span>
+                    <span className="text-muted-foreground">{t("crmVouchers.telefono")}</span>
                     <span className="text-foreground/80">{voucherDetail.clientPhone}</span>
                   </div>
                 )}
@@ -413,7 +427,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
 
               {/* Fechas */}
               <div className="bg-foreground/[0.05] rounded-xl p-3 space-y-1">
-                <p className="text-xs text-foreground/40 uppercase tracking-wide mb-2">{t("crmVouchers.fechas")}</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-2">{t("crmVouchers.fechas")}</p>
                 {[
                   { label: t("crmVouchers.generado"), val: voucherDetail.issuedAt },
                   { label: t("crmVouchers.enviado"), val: voucherDetail.sentAt },
@@ -421,7 +435,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
                   { label: t("crmVouchers.canjeado"), val: voucherDetail.redeemedAt },
                 ].map(({ label, val }) => val && (
                   <div key={label} className="flex justify-between text-sm">
-                    <span className="text-foreground/50">{label}</span>
+                    <span className="text-muted-foreground">{label}</span>
                     <span className="text-foreground/80">{format.date(val, {})}</span>
                   </div>
                 ))}
@@ -430,16 +444,16 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
               {/* Vínculos */}
               {(voucherDetail.cancellationNumber || voucherDetail.reservationNumber) && (
                 <div className="bg-foreground/[0.05] rounded-xl p-3 space-y-1">
-                  <p className="text-xs text-foreground/40 uppercase tracking-wide mb-2">{t("crmVouchers.vinculos")}</p>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-2">{t("crmVouchers.vinculos")}</p>
                   {voucherDetail.cancellationNumber && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-foreground/50">{t("crmVouchers.anulacion")}</span>
+                      <span className="text-muted-foreground">{t("crmVouchers.anulacion")}</span>
                       <button onClick={() => { setViewModal(null); onOpenCancellation(voucherDetail.requestId!); }} className="font-mono text-warning hover:underline">{voucherDetail.cancellationNumber}</button>
                     </div>
                   )}
                   {voucherDetail.reservationNumber && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-foreground/50">{t("crmVouchers.reserva")}</span>
+                      <span className="text-muted-foreground">{t("crmVouchers.reserva")}</span>
                       <button onClick={() => { setViewModal(null); onOpenReservation(voucherDetail.linkedReservationId!); }} className="font-mono text-warning hover:underline">{voucherDetail.reservationNumber}</button>
                     </div>
                   )}
@@ -448,16 +462,16 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
 
               {voucherDetail.notes && (
                 <div className="bg-foreground/[0.05] rounded-xl p-3">
-                  <p className="text-xs text-foreground/40 uppercase tracking-wide mb-1">{t("crmVouchers.notas")}</p>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">{t("crmVouchers.notas")}</p>
                   <p className="text-sm text-foreground/70">{voucherDetail.notes}</p>
                 </div>
               )}
             </div>
           ) : (
-            <div className="py-8 flex justify-center"><RefreshCw className="w-5 h-5 animate-spin text-foreground/40" /></div>
+            <div className="py-8 flex justify-center"><RefreshCw className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           )}
           <DialogFooter>
-            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-foreground/65" onClick={() => setViewModal(null)}>{t("crmVouchers.cerrar")}</Button>
+            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-muted-foreground" onClick={() => setViewModal(null)}>{t("crmVouchers.cerrar")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -475,7 +489,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <p className="text-xs text-danger/70 mt-2">{t("crmVouchers.estaAccionNoSe")}</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-foreground/65" onClick={() => setDeleteConfirm(null)}>{t("crmVouchers.cancelar")}</Button>
+            <Button variant="outline" size="sm" className="border-foreground/[0.15] text-muted-foreground" onClick={() => setDeleteConfirm(null)}>{t("crmVouchers.cancelar")}</Button>
             <Button
               size="sm"
               className="bg-destructive hover:bg-destructive/90 text-white"

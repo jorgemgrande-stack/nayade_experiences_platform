@@ -6,6 +6,7 @@ import { MetricCard } from "@/components/admin/PanelVisual";
 import { EconomyFilterBar, EconomySummary, EconomyTable, FilterField, FormField, FormSection, RowActions, type EconomyColumn, type FilterChip } from "@/pages/admin/accounting/shared/EconomyUi";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { trpc } from "@/lib/trpc";
+import { useFormat } from "@/i18n/I18nProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -128,6 +129,9 @@ function fmt(v: string | number | undefined | null): string {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function SettlementsManager() {
+  const f = useFormat();
+  // Los periodos llegan como «AAAA-MM-DD»: se fijan a medianoche local para no cambiar de día
+  const fmtDay = (d?: string | null) => (d ? f.date(d.includes("T") ? new Date(d) : new Date(`${d}T00:00:00`)) : "—");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -321,7 +325,7 @@ export default function SettlementsManager() {
         <div className="break-words text-xs text-muted-foreground">{s.supplierName ?? "—"}</div>
       </div>
     ) },
-    { key: "period", header: "Periodo", priority: "md", cell: (s) => <span className="text-xs text-muted-foreground">{s.periodFrom} → {s.periodTo}</span> },
+    { key: "period", header: "Periodo", priority: "md", cell: (s) => <span className="text-xs text-muted-foreground">{fmtDay(s.periodFrom)} → {fmtDay(s.periodTo)}</span> },
     { key: "status", header: "Estado", cell: (s) => <StatusBadgeS status={s.status} /> },
     { key: "gross", header: "Importe bruto", align: "right", num: true, priority: "lg", cell: (s) => `${fmt(s.grossAmount)} €` },
     { key: "commission", header: "Comisión", align: "right", num: true, priority: "xl", cell: (s) => `${fmt(s.commissionAmount)} €` },
@@ -397,7 +401,7 @@ export default function SettlementsManager() {
             </SheetTitle>
             <SheetDescription>
               <Building2 className="mr-1 inline h-3 w-3" aria-hidden="true" />
-              {detail?.supplierName ?? "—"} · Periodo: {detail?.periodFrom} — {detail?.periodTo}
+              {detail?.supplierName ?? "—"} · Periodo: {fmtDay(detail?.periodFrom)} — {fmtDay(detail?.periodTo)}
             </SheetDescription>
           </SheetHeader>
           {selected && (

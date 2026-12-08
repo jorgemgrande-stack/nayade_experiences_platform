@@ -210,7 +210,7 @@ export default function ClientDetail({ id }: { id: number }) {
                   {kind === "empresa" && client.name && client.name !== client.company && <span>{t("crmClientDetail.contactPrefix", { name: client.name })}</span>}
                   <span>{t("crmClientDetail.since", { date: fmtDate(client.createdAt as unknown as string) })}</span>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2 [&>*]:max-w-full [&>*]:overflow-hidden">
                   {client.email && (
                     <Button asChild size="sm" variant="outline" className="h-auto min-h-8 max-w-full gap-1.5 rounded-full bg-card/70 px-3 py-1">
                       <a href={`mailto:${client.email}`}><Mail className="h-3.5 w-3.5" aria-hidden="true" /> <span className="break-all text-left">{client.email}</span></a>

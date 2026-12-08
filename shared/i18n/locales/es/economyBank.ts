@@ -8,6 +8,7 @@ export default {
   saving: "Guardando…",
   caption: "Movimientos bancarios",
   loadError: "No se han podido cargar los movimientos",
+  noConcept: "Sin concepto en el extracto",
   state: {
     sin_conciliar: "Sin conciliar",
     conciliado: "Conciliado",

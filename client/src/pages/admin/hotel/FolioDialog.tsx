@@ -110,7 +110,7 @@ export default function FolioDialog({ reservationId, onClose }: { reservationId:
                         <td className={`p-2 text-right whitespace-nowrap ${it.kind === "pago" ? "text-success" : ""}`}>{it.kind === "pago" ? "−" : ""}{eur(it.amountCents)}</td>
                         <td className="p-2 text-right">
                           {editable && !it.automatic && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => del.mutate({ reservationId, itemId: it.id })} disabled={busy} aria-label={it.external ? "Anular el cargo (vuelve a pendiente de cobro en su módulo)" : "Borrar"} title={it.external ? "Anula el cargo entero: vuelve a pendiente de cobro en su módulo" : undefined}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => del.mutate({ reservationId, itemId: it.id })} disabled={busy} aria-label={`${it.external ? "Anular el cargo (vuelve a pendiente de cobro en su módulo)" : "Borrar"}: ${it.description ?? LABEL[it.category] ?? it.category}, ${eur(it.amountCents)}`} title={it.external ? "Anula el cargo entero: vuelve a pendiente de cobro en su módulo" : undefined}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
                           )}
                         </td>
                       </tr>
@@ -138,8 +138,8 @@ export default function FolioDialog({ reservationId, onClose }: { reservationId:
                       </Select>
                     </div>
                     <div className="space-y-1 col-span-2 sm:col-span-2"><Label className="text-xs">Concepto</Label><Input value={desc} maxLength={255} onChange={(e) => setDesc(e.target.value)} placeholder="Cena, lavandería…" /></div>
-                    <div className="space-y-1"><Label className="text-xs">Cantidad</Label><Input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Precio (€, IVA incl.)</Label><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Cantidad</Label><Input type="number" min={1} aria-label="Cantidad" value={qty} onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Precio (€, IVA incl.)</Label><Input inputMode="decimal" aria-label="Precio con IVA" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
                     <div className="space-y-1">
                       <Label className="text-xs">IVA</Label>
                       <Select value={tax} onValueChange={setTax}>
@@ -164,7 +164,7 @@ export default function FolioDialog({ reservationId, onClose }: { reservationId:
                       <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1"><Label className="text-xs">Importe (€)</Label><Input inputMode="decimal" className="w-32" value={payAmount} placeholder={d.totals.balanceCents > 0 ? (d.totals.balanceCents / 100).toFixed(2) : ""} onChange={(e) => setPayAmount(e.target.value)} /></div>
+                  <div className="space-y-1"><Label className="text-xs">Importe (€)</Label><Input inputMode="decimal" className="w-32" aria-label="Importe del pago" value={payAmount} placeholder={d.totals.balanceCents > 0 ? (d.totals.balanceCents / 100).toFixed(2) : ""} onChange={(e) => setPayAmount(e.target.value)} /></div>
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => {
                     const c = payAmount.trim() === "" ? d.totals.balanceCents : toCents(payAmount);
                     if (!Number.isFinite(c) || c <= 0) return toast.error("Importe no válido");

@@ -201,7 +201,7 @@ function BoxPanel({ box }: { box: MailboxRow }) {
         <Row>
           <Field id={id("i-proto")} label={m("protocol")}><Select id={id("i-proto")} value={from.protocol} onChange={(v) => setFrom({ ...from, protocol: v })} options={["imap", "pop"]} label={(o) => o.toUpperCase()} /></Field>
           <Field id={id("i-address")} label={m("originAddress")}><Input {...serviceFieldProps(id("i-address"))} value={from.address} onChange={(e) => setFrom({ ...from, address: e.target.value })} /></Field>
-          <Field id={id("i-server")} label={m("originServer")}><Input id={id("i-server")} value={from.server} onChange={(e) => setFrom({ ...from, server: e.target.value })} placeholder="imap.ejemplo.es" /></Field>
+          <Field id={id("i-server")} label={m("originServer")}><Input {...serviceFieldProps(id("i-server"))} value={from.server} onChange={(e) => setFrom({ ...from, server: e.target.value })} placeholder="imap.ejemplo.es" /></Field>
           <Field id={id("i-password")} label={m("originPassword")}><Input type="password" {...serviceSecretProps(id("i-password"))} value={from.password} onChange={(e) => setFrom({ ...from, password: e.target.value })} /></Field>
         </Row>
         <Button type="button" variant="outline" disabled={busy || !from.address || !from.server || !from.password}

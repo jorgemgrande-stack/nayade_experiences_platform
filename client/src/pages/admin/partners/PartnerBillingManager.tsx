@@ -19,9 +19,9 @@ type BatchStatus = "borrador" | "emitida" | "cobrada" | "anulada";
 
 const STATUS_MAP: Record<BatchStatus, { label: string; cls: string }> = {
   borrador:  { label: "Borrador",  cls: "bg-muted text-muted-foreground" },
-  emitida:   { label: "Emitida",   cls: "bg-info text-info" },
-  cobrada:   { label: "Cobrada",   cls: "bg-success text-success" },
-  anulada:   { label: "Anulada",   cls: "bg-danger text-danger" },
+  emitida:   { label: "Emitida",   cls: "bg-info/10 text-info" },
+  cobrada:   { label: "Cobrada",   cls: "bg-success/10 text-success" },
+  anulada:   { label: "Anulada",   cls: "bg-danger/10 text-danger" },
 };
 
 const PERIOD_LABELS: Record<string, string> = {
@@ -72,7 +72,7 @@ function BatchDetail({ batchId, onClose }: { batchId: number; onClose: () => voi
             {batch.periodStart} – {batch.periodEnd} · {PERIOD_LABELS[batch.periodType ?? "manual"] ?? batch.periodType}
           </p>
         </div>
-        <button onClick={onClose} className="text-foreground/40 hover:text-foreground/80 transition-colors">
+        <button aria-label="Cerrar" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -210,7 +210,7 @@ function NewBatchModal({ onClose, onCreated }: { onClose: () => void; onCreated:
       <div className="bg-background border border-foreground/[0.1] rounded-xl shadow-md w-full max-w-lg">
         <div className="flex items-center justify-between px-6 py-4 border-b border-foreground/[0.08]">
           <h2 className="font-semibold text-foreground">Nueva liquidación</h2>
-          <button onClick={onClose} className="text-foreground/40 hover:text-foreground/80"><X className="w-5 h-5" /></button>
+          <button aria-label="Cerrar" onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="px-6 py-5 space-y-4">

@@ -88,11 +88,11 @@ function RestrictionsCard({ roomTypes, from, to }: { roomTypes: any[]; from: str
               <SelectContent>{roomTypes.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><Label className="text-xs">Desde</Label><Input type="date" value={rFrom} onChange={(e) => e.target.value && setRFrom(e.target.value)} /></div>
-          <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input type="date" value={rTo} min={rFrom} onChange={(e) => e.target.value && setRTo(e.target.value)} /></div>
+          <div className="space-y-1"><Label className="text-xs">Desde</Label><Input aria-label="Desde" type="date" value={rFrom} onChange={(e) => e.target.value && setRFrom(e.target.value)} /></div>
+          <div className="space-y-1"><Label className="text-xs">Hasta</Label><Input aria-label="Hasta" type="date" value={rTo} min={rFrom} onChange={(e) => e.target.value && setRTo(e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-2 col-span-2 lg:col-span-1">
-            <div className="space-y-1"><Label className="text-xs">Mín. noches</Label><Input inputMode="numeric" value={minStay} onChange={(e) => setMinStay(e.target.value)} placeholder="—" /></div>
-            <div className="space-y-1"><Label className="text-xs">Máx. noches</Label><Input inputMode="numeric" value={maxStay} onChange={(e) => setMaxStay(e.target.value)} placeholder="—" /></div>
+            <div className="space-y-1"><Label className="text-xs">Mín. noches</Label><Input aria-label="Mín. noches" inputMode="numeric" value={minStay} onChange={(e) => setMinStay(e.target.value)} placeholder="—" /></div>
+            <div className="space-y-1"><Label className="text-xs">Máx. noches</Label><Input aria-label="Máx. noches" inputMode="numeric" value={maxStay} onChange={(e) => setMaxStay(e.target.value)} placeholder="—" /></div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -206,8 +206,8 @@ export default function HotelPlanning() {
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-2">
                   {unassigned.map((u: any) => (
-                    <Link key={u.reservationId} href="/admin/hotel/reservas">
-                      <Badge variant="outline" className="cursor-pointer hover:bg-muted max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                    <Link key={u.reservationId} href="/admin/hotel/reservas" className="min-w-0 max-w-full">
+                      <Badge variant="outline" className="cursor-pointer hover:bg-muted max-w-full whitespace-normal text-left">
                         {u.customerName} · {u.roomName} · {shortDate(u.checkIn)} → {shortDate(u.checkOut)}
                       </Badge>
                     </Link>
@@ -225,7 +225,7 @@ export default function HotelPlanning() {
                 ) : rooms.length === 0 ? (
                   <EmptyStep title="Crea tu primera habitación" text="El planning muestra la ocupación de cada habitación física. Da de alta tus habitaciones para empezar." href="/admin/hotel/habitaciones" action="Ir a habitaciones" />
                 ) : (
-                  <table className="border-collapse text-xs">
+                  <table data-matriz className="border-collapse text-xs">
                     <thead>
                       <tr>
                         <th className="sticky left-0 z-10 bg-muted p-2 text-left min-w-[120px] border-b border-r border-border">Habitación</th>

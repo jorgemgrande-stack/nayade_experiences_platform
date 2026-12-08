@@ -321,7 +321,7 @@ export function CrmRowActions({ primary, secondary, menu = [], name, iconOnlyOnM
   return (
     <div className="flex items-center justify-end gap-1">
       {primary && (
-        <Button type="button" variant="outline" size="sm" className={cn("h-8 gap-1.5", iconOnlyOnMobile && "max-sm:w-8 max-sm:px-0")} onClick={primary.onSelect} disabled={primary.disabled} title={iconOnlyOnMobile ? primary.label : undefined}>
+        <Button type="button" variant="outline" size="sm" className={cn("h-8 gap-1.5", iconOnlyOnMobile && "max-sm:w-8 max-sm:px-0")} aria-label={`${primary.label}: ${name}`} onClick={primary.onSelect} disabled={primary.disabled} title={iconOnlyOnMobile ? primary.label : undefined}>
           {primary.icon}
           <span className={cn(iconOnlyOnMobile && "max-sm:sr-only")}>{primary.label}</span>
         </Button>

@@ -105,7 +105,7 @@ const ROLES = [
     value: "controler",
     label: ROLE_LABELS.controler,
     description: "Solo el control diario de contabilidad",
-    color: "bg-primary/10 text-primary border-primary/40",
+    color: "bg-primary/10 text-foreground border-primary/40",
     dotColor: "bg-primary",
     icon: BarChart3,
   },
@@ -135,14 +135,14 @@ const UPCOMING_ROLES = [
     key: "commercial_agent",
     label: ROLE_LABELS.commercial_agent,
     description: "Gestiona leads, presupuestos, reservas y actividad comercial. Sin acceso a TPV ni caja.",
-    color: "bg-primary/10 text-primary border-primary/40",
+    color: "bg-primary/10 text-foreground border-primary/40",
     icon: Briefcase,
   },
   {
     key: "sales_cashier",
     label: ROLE_LABELS.sales_cashier,
     description: "Gestiona actividad comercial y además puede operar el TPV, abrir caja, vender y cerrar caja.",
-    color: "bg-primary/10 text-primary border-primary/40",
+    color: "bg-primary/10 text-foreground border-primary/40",
     icon: ShoppingCart,
   },
 ] as const;
@@ -750,7 +750,7 @@ export default function UsersManager() {
                         {/* Tooltip: permisos efectivos del usuario */}
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <button className="text-gray-300 hover:text-gray-500 transition-colors">
+                            <button type="button" aria-label={`Ver permisos de ${user.name || user.email}`} className="text-muted-foreground hover:text-foreground transition-colors">
                               <Info className="w-3.5 h-3.5" />
                             </button>
                           </TooltipTrigger>
@@ -773,7 +773,7 @@ export default function UsersManager() {
                               const meta = ALL_RBAC_ROLES.find(x => x.key === r.key);
                               const Icon = meta?.icon ?? Shield;
                               return (
-                                <span key={r.key} className={`inline-flex items-center gap-1 text-xs leading-none font-medium border rounded-full px-1.5 py-0.5 ${meta?.color ?? "bg-primary/10 text-primary border-primary/40"}`}>
+                                <span key={r.key} className={`inline-flex items-center gap-1 text-xs leading-none font-medium border rounded-full px-1.5 py-0.5 ${meta?.color ?? "bg-primary/10 text-foreground border-primary/40"}`}>
                                   <Icon className="w-2.5 h-2.5" />
                                   {r.name}
                                 </span>
@@ -810,7 +810,7 @@ export default function UsersManager() {
                     <td className="px-4 py-3 text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label={`Más acciones de ${user.name || user.email}`}>
                             <MoreVertical className="w-4 h-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -937,7 +937,7 @@ export default function UsersManager() {
                           return (
                             <div
                               key={role.key}
-                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${meta?.color ?? "bg-primary/10 text-primary border-primary/40"}`}
+                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${meta?.color ?? "bg-primary/10 text-foreground border-primary/40"}`}
                             >
                               <Icon className="w-3 h-3 shrink-0" />
                               {role.name}

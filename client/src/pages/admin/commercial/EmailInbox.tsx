@@ -218,7 +218,7 @@ export default function EmailInbox() {
                   {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               )}
-              <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => syncNowMut.mutate({ accountId })} disabled={syncNowMut.isPending}>
+              <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-label={t("emailInbox.sync")} onClick={() => syncNowMut.mutate({ accountId })} disabled={syncNowMut.isPending}>
                 {syncNowMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                 <span className="hidden sm:inline">{syncNowMut.isPending ? t("emailInbox.syncing") : t("emailInbox.sync")}</span>
               </Button>

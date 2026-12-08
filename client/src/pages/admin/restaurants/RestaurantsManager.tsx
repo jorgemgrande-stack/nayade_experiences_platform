@@ -389,7 +389,7 @@ function NewRestaurantModal({ onClose, onCreated }: { onClose: () => void; onCre
             <Button
               type="submit"
               disabled={createMutation.isPending || !name.trim() || !slug.trim()}
-              className="bg-accent hover:bg-accent/90 text-white rounded-full font-display font-semibold"
+              className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display font-semibold"
             >
               {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               Crear restaurante
@@ -570,7 +570,7 @@ export default function RestaurantsManager() {
             <>
               <Button
                 onClick={() => setShowNewRestaurant(true)}
-                className="bg-accent hover:bg-accent/90 text-white rounded-full font-display font-semibold flex items-center gap-2"
+                className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display font-semibold flex items-center gap-2"
               >
                 <Plus className="w-4 h-4" /> Nuevo restaurante
               </Button>
@@ -658,7 +658,7 @@ export default function RestaurantsManager() {
             {/* Botón nueva reserva */}
             <Button
               onClick={() => setShowNewBooking(true)}
-              className="bg-accent hover:bg-accent/90 text-white rounded-full font-display font-semibold flex items-center gap-2"
+              className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display font-semibold flex items-center gap-2"
             >
               <Plus className="w-4 h-4" /> Nueva reserva
             </Button>
@@ -742,7 +742,7 @@ export default function RestaurantsManager() {
               <PanelEmpty icon={<Calendar />} title="No hay reservas con este filtro" description="Cambia el filtro o crea una reserva desde recepción.">
                 <Button
                   onClick={() => setShowNewBooking(true)}
-                  className="bg-accent hover:bg-accent/90 text-white rounded-full font-display font-semibold"
+                  className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display font-semibold"
                 >
                   <Plus className="w-4 h-4 mr-2" /> Crear primera reserva
                 </Button>
@@ -976,7 +976,7 @@ export default function RestaurantsManager() {
                 <Button
                   onClick={() => editingBooking && addNoteMutation.mutate({ bookingId: editingBooking, note: noteText })}
                   disabled={addNoteMutation.isPending}
-                  className="bg-accent hover:bg-accent/90 text-white rounded-full"
+                  className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full"
                 >
                   {addNoteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Guardar nota"}
                 </Button>
@@ -1092,7 +1092,7 @@ function ShiftFormRow({ initial, onSave, onCancel, isSaving }: {
       </div>
       <div className="flex gap-2 pt-1">
         <Button size="sm" onClick={() => onSave(form)} disabled={isSaving || !form.name.trim()}
-          className="bg-accent hover:bg-accent/90 text-white rounded-full font-display text-xs">
+          className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display text-xs">
           {isSaving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <CheckCircle className="w-3 h-3 mr-1" />}
           Guardar
         </Button>
@@ -1402,7 +1402,7 @@ function RestaurantConfig({ restaurant }: { restaurant: any }) {
               <p className="text-xs text-muted-foreground font-display mt-0.5">Cada turno define un rango horario; el cliente elige hora concreta dentro del rango</p>
             </div>
             <Button size="sm" onClick={() => { setShowNewShift(true); setEditingShiftId(null); }}
-              className="bg-accent hover:bg-accent/90 text-white rounded-full font-display text-xs">
+              className="bg-accent hover:bg-accent/90 text-accent-foreground rounded-full font-display text-xs">
               <Plus className="w-3.5 h-3.5 mr-1" /> Nuevo turno
             </Button>
           </div>

@@ -439,7 +439,7 @@ function Imports({ lists }: { lists: ListInfo[] }) {
       ) : (
         <Card>
           <CardContent className="p-0">
-            <Table>
+            <Table className="[&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal [&_th]:align-bottom">
               <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{px("Etiqueta del lote")}</TableHead><TableHead>{px("Fichero")}</TableHead><TableHead>{px("Idioma por defecto")}</TableHead><TableHead>{px("Filas leídas")}</TableHead><TableHead>{px("Nuevos (históricos)")}</TableHead><TableHead>{px("Coincidencia")}</TableHead><TableHead>{px("Rechazados")}</TableHead><TableHead>{px("Importado el")}</TableHead></TableRow></TableHeader>
               <TableBody>
                 {q.data.map((b) => (
