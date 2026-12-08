@@ -85,11 +85,21 @@ Capturas locales en `capturas/tablas-t8/`.
 - TPV probado con cajas, ventas, turnos y arqueos ficticios: añadir, cambiar permiso y quitar operador (verificado en
   la base), corrección de turno y estados de caja abierta y cerrada, en escritorio y móvil.
 
+## Corregido en la tanda 10 (08/12/2026)
+
+- **Último operador de caja** (#1248): el servidor no deja sin operadores una caja que los tiene, tampoco con dos bajas a
+  la vez. Las bajas permitidas piden confirmación. Las cajas sin operadores siguen compartidas.
+- **Hotel › Temporadas de precio** (#1249): se ven las fechas y se retira el multiplicador, que no tenía columna ni
+  intervenía en el precio. Las cotizaciones no cambian.
+
 ## Hallazgos abiertos
 
-- **Hotel › Temporadas de precio:** la lista lee `dateFrom`, `dateTo` y `multiplier`, pero la tabla guarda `startDate` y
-  `endDate` y no tiene multiplicador. Se ve « → · Multiplicador: ×NaN» y el multiplicador del formulario no se envía.
-- **Operadores de caja:** quitar al último no pide confirmación y deja la caja utilizable por cualquiera con acceso al TPV.
+- **TPV Advanced:** turnos, arqueos y entregas de caja comprueban permiso y sede, pero no los operadores asignados a la
+  caja (abrir, cerrar, mover efectivo y vender sí). Cambiarlo es una decisión de autorización.
+- **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel (no hay ese ajuste).
+- **Operadores de caja:** añadir o cambiar permiso envía la lista completa; desde una pantalla desactualizada puede
+  reponer a alguien recién retirado.
+- **Hotel:** el panel no tiene pantalla para las tarifas por temporada, así que una temporada no cambia precios.
 - Aviso de WhatsApp: «conversaciónes» (`components/WhatsAppNotification.tsx`).
 
 ## Quantum (production, solo lectura)
