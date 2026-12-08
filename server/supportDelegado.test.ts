@@ -153,7 +153,7 @@ describe("plano de control: auditoría firmada del Core", () => {
 
 describe("política del modo soporte", () => {
   it("veta usuarios, permisos, secretos y operaciones críticas; distingue exportaciones", () => {
-    for (const p of ["admin.createUser", "admin.setUserPassword", "customRoles.assign", "integrations.save", "ghlInbox.getInboxCredentials", "accountSecurity.forgetDevice", "subscription.cancel", "domains.setPrimary", "cms.updateSiteSettings"]) expect(supportProcedureKind(p)).toBe("forbidden");
+    for (const p of ["admin.createUser", "admin.setUserPassword", "customRoles.assign", "integrations.save", "ghlInbox.getInboxCredentials", "accountSecurity.forgetDevice", "subscription.cancel", "domains.setPrimary", "cms.updateSiteSettings", "tpv.addRegisterOperator", "tpv.setRegisterOperatorRole", "tpv.removeRegisterOperator"]) expect(supportProcedureKind(p)).toBe("forbidden");
     for (const p of ["crm.clients.exportCsv", "crm.invoices.exportForGestoria", "reav.exportZip", "inventory.exportCsv", "algo.downloadPdf"]) expect(supportProcedureKind(p)).toBe("export");
     for (const p of ["crm.leads.list", "admin.getUsers", "integrations.list", "cms.getSiteSettings", "crm.reservations.update"]) expect(supportProcedureKind(p)).toBe("normal");
   });

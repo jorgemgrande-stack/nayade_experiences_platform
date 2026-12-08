@@ -17,7 +17,7 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   "admin.createUser", "admin.changeUserRole", "admin.toggleUserActive", "admin.resendInvite", "admin.setUserPassword", "admin.deleteUser",
   "admin.assignRbacRole", "admin.removeRbacRole",
   "customRoles.create", "customRoles.update", "customRoles.remove", "customRoles.assign",
-  "sites.setUserSites", "tpv.setRegisterOperators",
+  "sites.setUserSites", "tpv.addRegisterOperator", "tpv.setRegisterOperatorRole", "tpv.removeRegisterOperator",
   "hr.employees.createPortalAccess", "hr.employees.revokePortalAccess",
   "partners.inviteUser", "partners.removeUser", "suppliers.inviteSupplierUser", "gestoria.access.createPortalAccess",
   "communities.admin.members.add", "communities.admin.members.invite", "communities.admin.members.resendInvite", "communities.admin.members.setRole",

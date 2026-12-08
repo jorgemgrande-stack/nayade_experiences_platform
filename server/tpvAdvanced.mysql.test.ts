@@ -234,7 +234,7 @@ describe.skipIf(!URL_)("TPV Advanced (aplicación real)", () => {
     };
     const shared = await open("Compartida");
     const restricted = await open("Restringida");
-    const assign = (ids: number[]) => ess.m("a", "tpv.setRegisterOperators", { registerId: restricted.reg, operators: ids.map((userId) => ({ userId, role: "operator" })) }, admA);
+    const assign = (userId: number) => ess.m("a", "tpv.addRegisterOperator", { registerId: restricted.reg, userId }, admA);
     const start = (s: number, c: string) => ess.m("a", "tpvAdvanced.startShift", { sessionId: s, openingCash: 20, idempotencyKey: key("t") }, c);
     const end = (shiftId: number, c: string) => ess.m("a", "tpvAdvanced.endShift", { shiftId, closingCash: 20, idempotencyKey: key("f") }, c);
     const count = (s: number, c: string) => ess.m("a", "tpvAdvanced.createCount", { sessionId: s, kind: "intermediate", denominations: { "1000": 2 }, idempotencyKey: key("c") }, c);
@@ -249,7 +249,7 @@ describe.skipIf(!URL_)("TPV Advanced (aplicación real)", () => {
     const ag2 = await ess.login("a", "controler");
 
     // Asignado solo el segundo agente: él completa; el no asignado no puede ninguna de las seis
-    ok(await assign([other]));
+    ok(await assign(other));
     ok(await count(restricted.session, ag2));
     const shift = ok(await start(restricted.session, ag2));
     const pending = ok(await declare(restricted.session, null, ag2));
@@ -273,7 +273,7 @@ describe.skipIf(!URL_)("TPV Advanced (aplicación real)", () => {
     ok(await count(restricted.session, admA));
 
     // Los dos asignados: el circuito completo
-    ok(await assign([agentId, other]));
+    ok(await assign(agentId));
     ok(await count(restricted.session, agA));
     ok(await start(restricted.session, agA));
     ok(await cancel(ok(await declare(restricted.session, other, agA)).id, agA));
