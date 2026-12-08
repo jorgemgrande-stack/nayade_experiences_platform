@@ -439,6 +439,7 @@ export default function TpvBackoffice() {
                       className="h-7 px-2 text-xs"
                       disabled={!canManageCash || setRegisterActive.isPending}
                       onClick={() => setRegisterActive.mutate({ registerId: r.id, active: !r.isActive })}
+                      aria-label={`${r.isActive ? "Desactivar" : "Activar"} la caja ${r.name}`}
                     >
                       {r.isActive ? "Desactivar" : "Activar"}
                     </Button>
