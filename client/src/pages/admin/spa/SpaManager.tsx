@@ -347,7 +347,7 @@ function CategoriesTab() {
                   <div className="font-medium">{c.name}</div>
                   <div className="text-sm text-muted-foreground">/{c.slug}</div>
                 </div>
-                <Button aria-label={`Eliminar categoría: ${c.name}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: c.id })} className="text-danger hover:text-danger/80">
+                <Button aria-label={`Eliminar categoría: ${c.name}`} variant="ghost" size="sm" onClick={async () => { if (await confirmAction({ description: `¿Eliminar la categoría «${c.name}»?`, destructive: true })) deleteMut.mutate({ id: c.id }); }} className="text-danger hover:text-danger/80">
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </CardContent>
@@ -499,7 +499,7 @@ function ScheduleTemplatesTab({ treatments }: { treatments: any[] }) {
                       {DOW[t.dayOfWeek]} · {t.startTime} – {t.endTime} · {t.slotIntervalMinutes > 0 ? `Cada ${t.slotIntervalMinutes} min` : "Slot único"} · Máx. {t.capacity} reserva{t.capacity !== 1 ? "s" : ""}
                     </div>
                   </div>
-                  <Button aria-label={`Eliminar plantilla: ${DOW[t.dayOfWeek]} ${t.startTime}`} variant="ghost" size="sm" onClick={() => deleteMut.mutate({ id: t.id })} className="text-danger hover:text-danger/80">
+                  <Button aria-label={`Eliminar plantilla: ${treatment?.name ?? `Tratamiento #${t.treatmentId}`}, ${DOW[t.dayOfWeek]} ${t.startTime}`} variant="ghost" size="sm" onClick={async () => { if (await confirmAction({ description: `¿Eliminar la plantilla de «${treatment?.name ?? `Tratamiento #${t.treatmentId}`}» (${DOW[t.dayOfWeek]} ${t.startTime} – ${t.endTime})?`, destructive: true })) deleteMut.mutate({ id: t.id }); }} className="text-danger hover:text-danger/80">
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </CardContent>
