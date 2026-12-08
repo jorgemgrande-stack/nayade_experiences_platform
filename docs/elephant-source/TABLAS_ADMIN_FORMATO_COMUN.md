@@ -92,13 +92,17 @@ Capturas locales en `capturas/tablas-t8/`.
 - **Hotel › Temporadas de precio** (#1249): se ven las fechas y se retira el multiplicador, que no tenía columna ni
   intervenía en el precio. Las cotizaciones no cambian.
 
+## Corregido en la tanda 11 (08/12/2026)
+
+- **TPV Advanced** (#1251): arqueos, turnos y entregas respetan los operadores asignados a la caja, no se declara una
+  entrega a quien no podría recibirla y el panel muestra el motivo del rechazo.
+- **Operadores de caja** (#1252): cada alta, cambio de permiso y baja es de una sola persona; una pantalla desactualizada
+  ya no repone a nadie. Las tres operaciones quedan vetadas a las sesiones de soporte delegado.
+
 ## Hallazgos abiertos
 
-- **TPV Advanced:** turnos, arqueos y entregas de caja comprueban permiso y sede, pero no los operadores asignados a la
-  caja (abrir, cerrar, mover efectivo y vender sí). Cambiarlo es una decisión de autorización.
-- **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel (no hay ese ajuste).
-- **Operadores de caja:** añadir o cambiar permiso envía la lista completa; desde una pantalla desactualizada puede
-  reponer a alguien recién retirado.
+- **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel. Pendiente de decisión.
+- **TPV Advanced:** pedir y aplicar autorizaciones especiales comprueba permiso y sede, no los operadores de la caja.
 - **Hotel:** el panel no tiene pantalla para las tarifas por temporada, así que una temporada no cambia precios.
 - Aviso de WhatsApp: «conversaciónes» (`components/WhatsAppNotification.tsx`).
 
