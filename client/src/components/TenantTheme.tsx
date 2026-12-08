@@ -231,18 +231,30 @@ export function TenantFooter({ theme }: { theme: Theme }) {
             </ul>
           </nav>
         </div>
-        {/* Segundo nivel compacto: contacto, redes y legales. El margen inferior deja libre el botón flotante en el móvil */}
+        {social.length > 0 && (
+          <div className="border-t border-white/10">
+            <div className="container flex flex-col gap-3 py-5 md:flex-row md:items-center md:gap-8" data-testid="pie-redes">
+              <h2 className="font-heading text-lg font-semibold text-white">{ui.footerFollowTitle}</h2>
+              <ul aria-label={ui.footerSocialLabel} className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                {social.map((s) => (
+                  <li key={s.network}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white hover:text-[#132235] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                      <SocialIcon network={s.network} />
+                      {SOCIAL_LABELS[s.network]}<span className="sr-only"> ({ui.footerNewTab})</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+        {/* Segundo nivel compacto: contacto y legales. El margen inferior deja libre el botón flotante en el móvil */}
         <div className="border-t border-white/10">
           <div className="container flex flex-col gap-1 pb-20 pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:pb-3 md:pr-20">
             <ul className="flex flex-wrap items-center gap-x-5">
               {showContact && c.email && <li><a href={`mailto:${c.email}`} className={small}>{c.email}</a></li>}
               {showContact && c.phone && f.showPhone !== false && <li><a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className={small}>{c.phone}</a></li>}
               {wa && <li><a href={wa} target="_blank" rel="noopener noreferrer" className={small}>{ui.footerWhatsapp}<span className="sr-only"> ({ui.footerNewTab})</span></a></li>}
-              {social.map((s) => (
-                <li key={s.network}>
-                  <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_LABELS[s.network]} (${ui.footerNewTab})`} className="inline-flex h-11 w-9 items-center justify-center text-white/70 hover:text-white"><SocialIcon network={s.network} /></a>
-                </li>
-              ))}
             </ul>
             <nav aria-label={ui.footerLegalLabel} className="flex flex-wrap items-center gap-x-5">
               {footerLinks.map((l) => <span key={l.id} className={small}>{linkEl(l)}</span>)}

@@ -370,11 +370,13 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "columns", label: "Columnas", kind: "select", options: [{ value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }] },
     {
-      key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase." },
+      key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "text", label: "Texto", kind: "text", max: 400, multiline: true },
+        { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
+        { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link" },
       ],
     },
   ]),
@@ -417,6 +419,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Presentación", kind: "select", options: [...LAYOUT_GRID_CAROUSEL, { value: "offer", label: "Tarjetas de la tienda" }] },
     { key: "cardLabel", label: "Botón de cada tarjeta (opcional)", kind: "text", max: 40 },
     { key: "requestLabel", label: "Botón de las que se piden (opcional)", kind: "text", max: 40 },
+    { key: "firstSlugs", label: "Mostrar primero estos productos (direcciones separadas por comas, opcional)", kind: "text", max: 200, advanced: true },
   ], { capability: "shop-catalog", note: "Muestra los productos publicados en tu tienda, con su foto y su precio reales. Cuando cambias un producto en el catálogo, la web lo refleja sola." }),
   mod("upcoming_dates", "comercio", "calendar", "fechas convocatorias ediciones calendario plazas inscripcion cursos formacion retiros talleres proximas", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },

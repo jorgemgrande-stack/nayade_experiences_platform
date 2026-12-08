@@ -403,4 +403,11 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "La imagen destacada, el autor y la fecha son los de la entrada principal.": "Titelbild, Autor und Datum sind die des Hauptbeitrags.",
   "Publicar en {language}": "Auf {language} veröffentlichen",
   "Retirar de {language}": "Von {language} zurückziehen",
+  "Buscar por título o dirección": "Nach Titel oder Adresse suchen",
+  "Buscar páginas": "Seiten suchen",
+  "Filtrar por estado": "Nach Status filtern",
+  "Todos los estados": "Alle Status",
+  "Sin enlace en la web": "Nicht auf der Website verlinkt",
+  "Ninguna página coincide": "Keine passende Seite",
+  "Prueba con otra búsqueda o cambia el filtro de estado.": "Versuche eine andere Suche oder ändere den Statusfilter.",
 };

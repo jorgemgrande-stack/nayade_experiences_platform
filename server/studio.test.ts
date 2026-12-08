@@ -95,7 +95,7 @@ describe("biblioteca agrupada", () => {
 describe("validación por esquema de los módulos nuevos", () => {
   it("ventajas: icono fuera de la lista → visto bueno; columnas fuera de la lista → las de serie; lo que sobra se descarta", () => {
     const b = one("features", { title: "  Por qué  ", columns: "7", extra: "x", items: [{ icon: "bomba", title: "A", text: "B", onclick: "x" }] });
-    expect(b.data).toEqual({ title: "Por qué", intro: "", columns: "3", items: [{ icon: "check", title: "A", text: "B" }] });
+    expect(b.data).toEqual({ title: "Por qué", intro: "", columns: "3", items: [{ icon: "check", title: "A", text: "B", linkLabel: "", linkUrl: "" }] });
   });
 
   it("una lista más larga que su máximo se rechaza con un mensaje para la persona", () => {
