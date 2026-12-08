@@ -72,7 +72,7 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
 
   it("Essential: operadores, devoluciones autorizadas, informes por periodo, supervisión y consolidado se rechazan con su explicación", async () => {
     const reg = data(await ess.m("a", "tpv.createRegister", { name: "Mostrador A" }, admA)).id;
-    const r = await ess.m("a", "tpv.setRegisterOperators", { registerId: reg, operators: [] }, admA);
+    const r = await ess.m("a", "tpv.addRegisterOperator", { registerId: reg, userId: 1 }, admA);
     expect(errCode(r)).toBe("FORBIDDEN");
     expect(r.json.error.json.message).toMatch(/plan Business/);
     expect((await ess.q("a", "tpv.reports.summary", { dateFrom: today(), dateTo: today() }, admA)).status).toBe(403);
@@ -87,11 +87,12 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
   });
 
   it("Business: con operadores asignados, solo ellos y la administración operan la caja", async () => {
-    data(await ess.m("b", "tpv.setRegisterOperators", { registerId: regB, operators: [{ userId: ctlBId, role: "operator" }] }, admB));
+    data(await ess.m("b", "tpv.addRegisterOperator", { registerId: regB, userId: ctlBId }, admB));
     expect(errCode(await ess.m("b", "tpv.openSession", { registerId: regB, openingAmount: 0 }, agB))).toBe("FORBIDDEN");
     // Supervisor por caja: gestión avanzada de permisos (Enterprise)
-    expect(errCode(await ess.m("b", "tpv.setRegisterOperators", { registerId: regB, operators: [{ userId: agBId, role: "supervisor" }] }, admB))).toBe("FORBIDDEN");
-    const ops = data(await ess.m("b", "tpv.setRegisterOperators", { registerId: regB, operators: [{ userId: agBId, role: "operator" }] }, admB));
+    expect(errCode(await ess.m("b", "tpv.addRegisterOperator", { registerId: regB, userId: agBId, role: "supervisor" }, admB))).toBe("FORBIDDEN");
+    data(await ess.m("b", "tpv.addRegisterOperator", { registerId: regB, userId: agBId }, admB));
+    const ops = data(await ess.m("b", "tpv.removeRegisterOperator", { registerId: regB, userId: ctlBId }, admB));
     expect(ops.map((o: any) => [o.userId, o.role])).toEqual([[agBId, "operator"]]);
     // Retirar no borra: queda con fecha
     expect((await ess.sql("b", "SELECT COUNT(*) AS n FROM tpv_register_operators WHERE user_id = ? AND removed_at IS NOT NULL", [ctlBId]))[0].n).toBe(1);
@@ -104,29 +105,29 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
   it("Business: no se puede dejar sin operadores una caja restringida, tampoco con dos bajas a la vez", async () => {
     const reg = data(await ess.m("b", "tpv.createRegister", { name: "Barra B" }, admB)).id;
     const shared = data(await ess.m("b", "tpv.createRegister", { name: "Compartida B" }, admB)).id;
-    const set = (operators: unknown[]) => ess.m("b", "tpv.setRegisterOperators", { registerId: reg, operators }, admB);
+    const add = (userId: number) => ess.m("b", "tpv.addRegisterOperator", { registerId: reg, userId }, admB);
     const drop = (userId: number) => ess.m("b", "tpv.removeRegisterOperator", { registerId: reg, userId }, admB);
     const active = async (id: number) => (await ess.sql("b", "SELECT user_id FROM tpv_register_operators WHERE register_id = ? AND removed_at IS NULL ORDER BY user_id", [id])).map((r: any) => r.user_id);
-    const two = [{ userId: agBId, role: "operator" }, { userId: ctlBId, role: "operator" }];
+    const two = async () => { data(await add(agBId)); data(await add(ctlBId)); };
 
     // Con otro asignado, la baja se hace; repetirla no cambia nada
-    data(await set(two));
+    await two();
     expect(data(await drop(ctlBId)).map((o: any) => o.userId)).toEqual([agBId]);
     expect((await drop(ctlBId)).status).toBe(200);
-    // El último no se puede quitar, ni uno a uno ni guardando la lista vacía
-    for (const r of [await drop(agBId), await set([])]) {
-      expect(errCode(r)).toBe("CONFLICT");
-      expect(r.json.error.json.message).toMatch(/Asigna primero a otra persona/);
-    }
+    // El último no se puede quitar
+    const last = await drop(agBId);
+    expect(errCode(last)).toBe("CONFLICT");
+    expect(last.json.error.json.message).toMatch(/Asigna primero a otra persona/);
     expect(await active(reg)).toEqual([agBId]);
-    // Sustituir a la única persona sí se puede
-    data(await set([{ userId: ctlBId, role: "operator" }]));
+    // Para sustituir a la única persona, primero el alta y después la baja
+    data(await add(ctlBId));
+    data(await drop(agBId));
     expect(await active(reg)).toEqual([ctlBId]);
     expect(errCode(await ess.m("b", "tpv.openSession", { registerId: reg, openingAmount: 0 }, agB))).toBe("FORBIDDEN");
 
     // Dos bajas simultáneas: entra una, la otra se rechaza y la caja sigue restringida
     for (let i = 0; i < 3; i++) {
-      data(await set(two));
+      await two();
       const both = await Promise.all([drop(agBId), drop(ctlBId)]);
       expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
       expect((await active(reg)).length).toBe(1);
@@ -136,6 +137,38 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
     expect(await active(shared)).toEqual([]);
     expect(data(await ess.m("b", "tpv.openSession", { registerId: shared, openingAmount: 0, idempotencyKey: key("comp") }, agB)).status).toBe("open");
     // Las pruebas siguientes cuentan los operadores de toda la empresa
+    await ess.sql("b", "DELETE FROM tpv_register_operators WHERE register_id = ?", [reg]);
+  });
+
+  it("Business: una pantalla desactualizada no repone a quien otra acaba de retirar", async () => {
+    const [{ id: reg }] = await ess.sql("b", "SELECT id FROM cash_registers WHERE name = ?", ["Barra B"]); // ya sin operadores; el plan limita las cajas
+    const third = await ess.userId("b", "admin");
+    const call = (proc: string, userId: number, extra: object = {}) => ess.m("b", `tpv.${proc}`, { registerId: reg, userId, ...extra }, admB);
+    const active = async () => (await ess.sql("b", "SELECT user_id FROM tpv_register_operators WHERE register_id = ? AND removed_at IS NULL", [reg])).map((r: any) => r.user_id).sort((a: number, b: number) => a - b);
+    const sorted = (...ids: number[]) => ids.sort((a, b) => a - b);
+    data(await call("addRegisterOperator", agBId));
+    data(await call("addRegisterOperator", ctlBId));
+    // La segunda pantalla aún los ve a los dos; la primera retira a uno
+    data(await call("removeRegisterOperator", agBId));
+    // Añadir a otra persona desde la segunda no lo repone
+    data(await call("addRegisterOperator", third));
+    expect(await active()).toEqual(sorted(ctlBId, third));
+    // Cambiar su permiso desde la segunda tampoco
+    const stale = await call("setRegisterOperatorRole", agBId, { role: "operator" });
+    expect(errCode(stale)).toBe("CONFLICT");
+    expect(stale.json.error.json.message).toMatch(/ya no está entre los operadores/);
+    expect(await active()).toEqual(sorted(ctlBId, third));
+    // A la vez: una baja y un alta no se pisan
+    for (let i = 0; i < 3; i++) {
+      data(await call("addRegisterOperator", agBId));
+      await call("removeRegisterOperator", third);
+      const both = await Promise.all([call("removeRegisterOperator", agBId), call("addRegisterOperator", third)]);
+      expect(both.map((r) => r.status)).toEqual([200, 200]);
+      expect(await active()).toEqual(sorted(ctlBId, third));
+    }
+    // Ya no existe el guardado de la lista completa (una pestaña antigua no puede usarlo)
+    expect((await ess.m("b", "tpv.setRegisterOperators", { registerId: reg, operators: [{ userId: agBId, role: "operator" }] }, admB)).status).toBe(404);
+    expect(await active()).toEqual(sorted(ctlBId, third));
     await ess.sql("b", "DELETE FROM tpv_register_operators WHERE register_id = ?", [reg]);
   });
 
@@ -172,7 +205,7 @@ describe.skipIf(!URL_)("Caja Business y Enterprise (aplicación real)", () => {
 
   it("Enterprise: supervisor por caja que autoriza, supervisión centralizada e informe consolidado", async () => {
     await ess.setCapability("b", "audit-advanced", "active"); // capacidad de Enterprise → plan Enterprise
-    data(await ess.m("b", "tpv.setRegisterOperators", { registerId: regB, operators: [{ userId: agBId, role: "supervisor" }] }, admB));
+    data(await ess.m("b", "tpv.setRegisterOperatorRole", { registerId: regB, userId: agBId, role: "supervisor" }, admB));
     const [pending] = await ess.sql("b", "SELECT id FROM tpv_return_requests WHERE status = 'pending'");
     const ok = data(await ess.m("b", "tpv.decideReturn", { id: pending.id, approve: true, notes: "Revisado" }, agB));
     expect(ok.status).toBe("approved");

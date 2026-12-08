@@ -50,7 +50,7 @@ import { currentTpvScope } from "../tpvCatalogScope";
 import { IDEMPOTENCY_KEY_RE, withSaleKeyLock, withTenantLock, findSaleByIdempotencyKey, resolveExistingSale, isIdempotencyKeyConflict } from "../tpvSaleIdempotency";
 import { computeSessionPaymentTotals, receivedSaleCondition } from "../tpvSessionTotals";
 import { tpvReportsRouter } from "./tpvReports";
-import { assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, listReturnRequests, OPERATOR_ROLES, removeRegisterOperator, requestReturn, RETURN_ACTIONS, setRegisterOperators, supervisionOverview } from "../tpvBusinessDb";
+import { addRegisterOperator, assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, listReturnRequests, OPERATOR_ROLES, removeRegisterOperator, requestReturn, RETURN_ACTIONS, setRegisterOperatorRole, supervisionOverview } from "../tpvBusinessDb";
 import { acquiredRights, assertTpvFeature, postCorrectionToTreasury, tpvAdvancedAllowed, tpvFeatureEnabled } from "../tpvRulesDb";
 import { tpvSeedMarker } from "../tpvSeedMarker";
 import { checkRequirement, consumeAuthorization } from "../tpvAdvancedDb";
@@ -886,9 +886,13 @@ export const tpvRouter = router({
     .input(z.object({ registerId: z.number().int().positive().optional() }).optional())
     .query(async ({ input }) => listRegisterOperators(input?.registerId)),
 
-  setRegisterOperators: tpvBackofficeProc
-    .input(z.object({ registerId: z.number().int().positive(), operators: z.array(z.object({ userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES) })).max(100) }))
-    .mutation(async ({ input, ctx }) => setRegisterOperators(input.registerId, input.operators, ctx.user)),
+  addRegisterOperator: tpvBackofficeProc
+    .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES).default("operator") }))
+    .mutation(async ({ input, ctx }) => addRegisterOperator(input.registerId, input.userId, input.role, ctx.user)),
+
+  setRegisterOperatorRole: tpvBackofficeProc
+    .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES) }))
+    .mutation(async ({ input }) => setRegisterOperatorRole(input.registerId, input.userId, input.role)),
 
   removeRegisterOperator: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive() }))
