@@ -176,7 +176,7 @@ export default function AdvSessionPanel({ canWrite, isManager, userId }: { canWr
                     <span className="text-foreground">{t.operatorName} · {formatMadridDateTime(t.startedAt)}{t.endedAt ? ` → ${formatMadridDateTime(t.endedAt)}` : " (en curso)"}</span>
                     <span className="text-muted-foreground tabular-nums">
                       {formatEur(t.openingCash)}{t.closingCash !== null ? ` → ${formatEur(t.closingCash)}` : ""}
-                      {isManager && canWrite && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`shift-${t.id}`)}>Corregir</Button>}
+                      {isManager && canWrite && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`shift-${t.id}`)} aria-label={`Corregir el turno de ${t.operatorName}, ${formatMadridDateTime(t.startedAt)}`}>Corregir</Button>}
                     </span>
                     {correcting === `shift-${t.id}` && <div className="w-full"><CorrectionForm targetKind="shift" targetId={t.id} sessionId={d.session.id} onDone={() => setCorrecting(null)} /></div>}
                   </li>
@@ -233,7 +233,7 @@ export default function AdvSessionPanel({ canWrite, isManager, userId }: { canWr
                     <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
                       {formatEur(h.declaredCash)}{h.receivedCash !== null ? ` / ${formatEur(h.receivedCash)}` : ""}
                       <StatusBadge tone={h.status === "accepted" ? "success" : h.status === "disputed" ? "warning" : "neutral"}>{HANDOVER_STATUS_LABELS[h.status]}</StatusBadge>
-                      {isManager && canWrite && h.status !== "pending" && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`handover-${h.id}`)}>Corregir</Button>}
+                      {isManager && canWrite && h.status !== "pending" && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`handover-${h.id}`)} aria-label={`Corregir la entrega de caja n.º ${h.id}`}>Corregir</Button>}
                     </span>
                     {correcting === `handover-${h.id}` && <div className="w-full"><CorrectionForm targetKind="handover" targetId={h.id} sessionId={d.session.id} onDone={() => setCorrecting(null)} /></div>}
                   </li>
@@ -258,7 +258,7 @@ export default function AdvSessionPanel({ canWrite, isManager, userId }: { canWr
               <div key={c.id} className="rounded-lg border border-border p-3 space-y-2">
                 <div className="flex flex-wrap justify-between gap-2 text-sm">
                   <span className="font-medium text-foreground">{COUNT_KIND_LABELS[c.kind]} · {formatMadridDateTime(c.createdAt)} · {c.createdByName ?? "—"}</span>
-                  {isManager && canWrite && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`count-${c.id}`)}>Corregir</Button>}
+                  {isManager && canWrite && <Button variant="link" size="sm" className="h-auto py-0" onClick={() => setCorrecting(`count-${c.id}`)} aria-label={`Corregir el ${COUNT_KIND_LABELS[c.kind].toLowerCase()} de ${c.createdByName ?? "—"}, ${formatMadridDateTime(c.createdAt)}`}>Corregir</Button>}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">

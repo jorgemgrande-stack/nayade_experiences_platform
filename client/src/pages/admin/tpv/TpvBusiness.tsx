@@ -49,8 +49,8 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
     <div className="mt-2 space-y-1">
       <p className="text-xs text-muted-foreground flex items-center gap-1"><Users className="w-3 h-3" aria-hidden="true" />{ops.length ? "Solo estos operadores usan la caja:" : "Cualquier persona con acceso al TPV usa esta caja."}</p>
       {ops.map((o) => (
-        <div key={o.userId} className="flex items-center justify-between gap-1 text-xs">
-          <span className="text-foreground">{o.name ?? o.email}</span>
+        <div key={o.userId} className="flex flex-wrap items-center justify-between gap-1 text-xs">
+          <span className="min-w-0 break-words text-foreground">{o.name ?? o.email}</span>
           <span className="flex items-center gap-1">
             {advanced ? (
               <select
@@ -66,7 +66,7 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
             ) : (
               <span className="text-muted-foreground">{ROLE_LABELS[o.role]}</span>
             )}
-            <Button size="sm" variant="ghost" className="h-6 px-1 text-xs" disabled={save.isPending} onClick={() => send(current.filter((c) => c.userId !== o.userId))} aria-label={`Quitar a ${o.name ?? o.email}`}>Quitar</Button>
+            <Button size="sm" variant="ghost" className="h-6 px-1 text-xs" disabled={save.isPending} onClick={() => send(current.filter((c) => c.userId !== o.userId))} aria-label={`Quitar a ${o.name ?? o.email} de ${registerName}`}>Quitar</Button>
           </span>
         </div>
       ))}
@@ -77,7 +77,7 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
             <option value="">Añadir operador…</option>
             {free.map((u) => <option key={u.id} value={u.id}>{u.name ?? u.email}</option>)}
           </select>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={!adding || save.isPending} onClick={() => { send([...current, { userId: Number(adding), role: "operator" }]); setAdding(""); }}>Añadir</Button>
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={!adding || save.isPending} aria-label={`Añadir el operador elegido a ${registerName}`} onClick={() => { send([...current, { userId: Number(adding), role: "operator" }]); setAdding(""); }}>Añadir</Button>
         </div>
       )}
     </div>
