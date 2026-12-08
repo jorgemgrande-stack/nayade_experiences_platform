@@ -128,6 +128,16 @@ export async function assertRegisterOperator(registerId: number, user: Actor): P
   throw new TRPCError({ code: "FORBIDDEN", message: "Esta caja tiene operadores asignados y no estás entre ellos. Pide a la administración que te asigne." });
 }
 
+/** Quien va a recibir la caja tiene que poder operarla: si no, la entrega quedaría pendiente sin que pueda confirmarla. */
+export async function assertRegisterRecipient(registerId: number, userId: number): Promise<void> {
+  const [u] = await db.select({ id: users.id, role: users.role, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
+  if (!u) return; // la entrega ya explica que el usuario no existe
+  await assertRegisterOperator(registerId, u).catch((e) => {
+    if (!(e instanceof TRPCError) || e.code !== "FORBIDDEN") throw e;
+    throw new TRPCError({ code: "BAD_REQUEST", message: `${u.name ?? u.email} no está entre los operadores de esta caja. Elige a otra persona o pide a la administración que la asigne.` });
+  });
+}
+
 export async function assertSessionOperator(sessionId: number, user: Actor): Promise<void> {
   const [s] = await db.select({ registerId: cashSessions.registerId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
   if (s) await assertRegisterOperator(s.registerId, user);

@@ -14,6 +14,7 @@ import { TRPCError } from "@trpc/server";
 import { permissionProcedure, router } from "../_core/trpc";
 import { checkPermission } from "../customRolesAccess";
 import { userMayUseSite } from "../sitesDb";
+import { assertRegisterOperator, assertRegisterRecipient } from "../tpvBusinessDb";
 import { IDEMPOTENCY_KEY_RE } from "../tpvSaleIdempotency";
 import { tpvAdvancedAllowed } from "../tpvRulesDb";
 import * as adv from "../tpvAdvancedDb";
@@ -47,6 +48,13 @@ const isSupervisor = (u: U) => checkPermission(u.id, u.role as string, "tpv.auth
 async function assertSessionSite(u: U, sessionId: number) {
   const s = await adv.getSession(sessionId);
   if (!(await userMayUseSite({ id: u.id, role: String(u.role) }, s.siteId))) throw new TRPCError({ code: "FORBIDDEN", message: "Esta caja es de una sede en la que no trabajas" });
+  return s;
+}
+
+/** Para operar la caja (turnos, arqueos y entregas): la sede y la misma regla de operadores que al abrir, cerrar o vender. */
+async function assertSessionAccess(u: U, sessionId: number) {
+  const s = await assertSessionSite(u, sessionId);
+  await assertRegisterOperator(s.registerId, { id: u.id, role: String(u.role) });
   return s;
 }
 
@@ -107,7 +115,7 @@ export const tpvAdvancedRouter = router({
       idempotencyKey: key,
     }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, input.sessionId);
+      await assertSessionAccess(ctx.user, input.sessionId);
       const { idempotencyKey, ...rest } = input;
       return adv.createCount({ ...rest, key: idempotencyKey }, actorOf(ctx.user));
     }),
@@ -116,13 +124,13 @@ export const tpvAdvancedRouter = router({
   startShift: operateProc
     .input(z.object({ sessionId: id, openingCash: amount, notes: note, idempotencyKey: key }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, input.sessionId);
+      await assertSessionAccess(ctx.user, input.sessionId);
       return adv.startShift({ sessionId: input.sessionId, openingCash: input.openingCash, notes: input.notes, key: input.idempotencyKey }, actorOf(ctx.user));
     }),
   endShift: operateProc
     .input(z.object({ shiftId: id, closingCash: amount, notes: note, idempotencyKey: key }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, (await adv.getShift(input.shiftId)).sessionId);
+      await assertSessionAccess(ctx.user, (await adv.getShift(input.shiftId)).sessionId);
       return adv.endShift({ shiftId: input.shiftId, closingCash: input.closingCash, notes: input.notes, key: input.idempotencyKey }, actorOf(ctx.user), await isManager(ctx.user));
     }),
 
@@ -130,19 +138,20 @@ export const tpvAdvancedRouter = router({
   declareHandover: operateProc
     .input(z.object({ sessionId: id, declaredCash: amount, toUserId: id.nullish(), notes: note, idempotencyKey: key }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, input.sessionId);
+      const s = await assertSessionAccess(ctx.user, input.sessionId);
+      if (input.toUserId) await assertRegisterRecipient(s.registerId, input.toUserId);
       return adv.declareHandover({ sessionId: input.sessionId, declaredCash: input.declaredCash, toUserId: input.toUserId, notes: input.notes, key: input.idempotencyKey }, actorOf(ctx.user));
     }),
   receiveHandover: operateProc
     .input(z.object({ handoverId: id, receivedCash: amount, notes: note, idempotencyKey: key }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, (await adv.getHandover(input.handoverId)).sessionId);
+      await assertSessionAccess(ctx.user, (await adv.getHandover(input.handoverId)).sessionId);
       return adv.receiveHandover({ handoverId: input.handoverId, receivedCash: input.receivedCash, notes: input.notes, key: input.idempotencyKey }, actorOf(ctx.user));
     }),
   cancelHandover: operateProc
     .input(z.object({ handoverId: id }))
     .mutation(async ({ ctx, input }) => {
-      await assertSessionSite(ctx.user, (await adv.getHandover(input.handoverId)).sessionId);
+      await assertSessionAccess(ctx.user, (await adv.getHandover(input.handoverId)).sessionId);
       return adv.cancelHandover(input.handoverId, actorOf(ctx.user), await isManager(ctx.user));
     }),
 

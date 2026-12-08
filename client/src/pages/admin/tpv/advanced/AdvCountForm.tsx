@@ -8,7 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { errorMessage } from "@/components/admin/PanelStates";
+import { errorToastMessage } from "@/components/admin/PanelStates";
 import { EUR_DENOMINATIONS, denominationLabel, isBill, type CountKind } from "@shared/tpvAdvanced";
 import { newAttemptKey } from "../tpvKeys";
 import { formatEur, parseAmount, parsePieces } from "./advLogic";
@@ -26,7 +26,7 @@ export default function AdvCountForm({ sessionId, kind, onDone }: { sessionId: n
       toast.success("Arqueo registrado");
       onDone();
     },
-    onError: (e) => toast.error(errorMessage(e, "No se ha podido registrar el arqueo.")),
+    onError: (e) => toast.error(errorToastMessage(e, "No se ha podido registrar el arqueo.")),
   });
 
   const parsed = useMemo(() => {

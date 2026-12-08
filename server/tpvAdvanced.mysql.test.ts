@@ -224,4 +224,68 @@ describe.skipIf(!URL_)("TPV Advanced (aplicación real)", () => {
     data(await ess.m("a", "tpvAdvanced.setRule", { kind: "cash_out", enabled: false, threshold: 100 }, admA));
     expect((await ess.m("a", "tpv.addCashMovement", { ...big, idempotencyKey: key("m5") }, agA)).status).toBe(200);
   });
+
+  it("operadores por caja: turnos, arqueos y entregas solo para los asignados; la caja compartida, como siempre", async () => {
+    await ess.setCapability("a", "reports-advanced", "active"); // operadores por caja (Business)
+    const other = await ess.userId("a", "controler");
+    const open = async (name: string) => {
+      const reg = data(await ess.m("a", "tpv.createRegister", { name }, admA));
+      return { reg: reg.id as number, session: data(await ess.m("a", "tpv.openSession", { registerId: reg.id, openingAmount: 20 }, admA)).id as number };
+    };
+    const shared = await open("Compartida");
+    const restricted = await open("Restringida");
+    const assign = (ids: number[]) => ess.m("a", "tpv.setRegisterOperators", { registerId: restricted.reg, operators: ids.map((userId) => ({ userId, role: "operator" })) }, admA);
+    const start = (s: number, c: string) => ess.m("a", "tpvAdvanced.startShift", { sessionId: s, openingCash: 20, idempotencyKey: key("t") }, c);
+    const end = (shiftId: number, c: string) => ess.m("a", "tpvAdvanced.endShift", { shiftId, closingCash: 20, idempotencyKey: key("f") }, c);
+    const count = (s: number, c: string) => ess.m("a", "tpvAdvanced.createCount", { sessionId: s, kind: "intermediate", denominations: { "1000": 2 }, idempotencyKey: key("c") }, c);
+    const declare = (s: number, toUserId: number | null, c: string) => ess.m("a", "tpvAdvanced.declareHandover", { sessionId: s, declaredCash: 20, toUserId, idempotencyKey: key("e") }, c);
+    const receive = (handoverId: number, c: string) => ess.m("a", "tpvAdvanced.receiveHandover", { handoverId, receivedCash: 20, idempotencyKey: key("r") }, c);
+    const cancel = (handoverId: number, c: string) => ess.m("a", "tpvAdvanced.cancelHandover", { handoverId }, c);
+    const ok = (r: any) => { if (r.status !== 200) throw new Error(r.text.slice(0, 300)); return data(r); };
+
+    // Sin permiso para operar la caja, la compartida tampoco lo da
+    expect(errCode(await start(shared.session, await ess.login("a", "controler")))).toBe("FORBIDDEN");
+    await ess.sql("a", "UPDATE users SET role = 'agente' WHERE id = ?", [other]);
+    const ag2 = await ess.login("a", "controler");
+
+    // Asignado solo el segundo agente: él completa; el no asignado no puede ninguna de las seis
+    ok(await assign([other]));
+    ok(await count(restricted.session, ag2));
+    const shift = ok(await start(restricted.session, ag2));
+    const pending = ok(await declare(restricted.session, null, ag2));
+    const rows = async () => ess.sql("a", "SELECT (SELECT COUNT(*) FROM tpv_adv_counts) AS c, (SELECT COUNT(*) FROM tpv_adv_shifts WHERE status = 'open') AS t, (SELECT COUNT(*) FROM tpv_adv_handovers WHERE status = 'pending') AS e");
+    const before = await rows();
+    for (const r of [
+      await count(restricted.session, agA), await start(restricted.session, agA), await end(shift.id, agA),
+      await declare(restricted.session, null, agA), await receive(pending.id, agA), await cancel(pending.id, agA),
+    ]) {
+      expect(errCode(r)).toBe("FORBIDDEN");
+      expect(r.json.error.json.message).toMatch(/operadores asignados y no estás entre ellos/);
+    }
+    expect(await rows()).toEqual(before);
+    ok(await cancel(pending.id, ag2));
+    // No se declara una entrega a quien no podría recibirla
+    const bad = await declare(restricted.session, agentId, ag2);
+    expect(errCode(bad)).toBe("BAD_REQUEST");
+    expect(bad.json.error.json.message).toMatch(/no está entre los operadores de esta caja/);
+    ok(await end(shift.id, ag2));
+    // La administración del TPV sigue pudiendo operar
+    ok(await count(restricted.session, admA));
+
+    // Los dos asignados: el circuito completo
+    ok(await assign([agentId, other]));
+    ok(await count(restricted.session, agA));
+    ok(await start(restricted.session, agA));
+    ok(await cancel(ok(await declare(restricted.session, other, agA)).id, agA));
+    ok(await receive(ok(await declare(restricted.session, other, agA)).id, ag2));
+    const mine = ok(await ess.q("a", "tpvAdvanced.sessionDetail", { sessionId: restricted.session }, ag2)).openShift;
+    ok(await end(mine.id, ag2));
+
+    // Caja compartida: cualquiera con permiso, como antes
+    ok(await count(shared.session, agA));
+    const s1 = ok(await start(shared.session, agA));
+    ok(await end(s1.id, agA));
+    ok(await cancel(ok(await declare(shared.session, null, agA)).id, agA));
+    ok(await receive(ok(await declare(shared.session, other, agA)).id, ag2));
+  });
 });

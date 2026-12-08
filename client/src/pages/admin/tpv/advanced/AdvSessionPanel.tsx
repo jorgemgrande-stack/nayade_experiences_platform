@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StatusBadge } from "@/components/admin/PanelUi";
-import { PanelEmpty, PanelError, PanelLoading, errorMessage } from "@/components/admin/PanelStates";
+import { PanelEmpty, PanelError, PanelLoading, errorMessage, errorToastMessage } from "@/components/admin/PanelStates";
 import { selectClass } from "@/components/admin/crm/CrmParts";
 import { ArrowRightLeft, Calculator, Clock, Wallet } from "lucide-react";
 import { COUNT_KIND_LABELS, CORRECTION_TARGET_LABELS, HANDOVER_STATUS_LABELS, RECON_METHOD_LABELS, type CorrectionTarget, type CountKind } from "@shared/tpvAdvanced";
@@ -99,7 +99,7 @@ export default function AdvSessionPanel({ canWrite, isManager, userId }: { canWr
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(newAttemptKey);
   const refresh = () => { if (sessionId) utils.tpvAdvanced.sessionDetail.invalidate({ sessionId }); setAttempt(newAttemptKey()); setForm(null); };
-  const onError = (fallback: string) => (e: unknown) => toast.error(errorMessage(e, fallback));
+  const onError = (fallback: string) => (e: unknown) => toast.error(errorToastMessage(e, fallback));
   const startShift = trpc.tpvAdvanced.startShift.useMutation({ onSuccess: () => { refresh(); toast.success("Turno iniciado"); }, onError: onError("No se ha podido iniciar el turno.") });
   const endShift = trpc.tpvAdvanced.endShift.useMutation({ onSuccess: () => { refresh(); toast.success("Turno terminado"); }, onError: onError("No se ha podido terminar el turno.") });
   const declare = trpc.tpvAdvanced.declareHandover.useMutation({ onSuccess: () => { refresh(); toast.success("Entrega declarada. Falta que la otra persona la reciba."); }, onError: onError("No se ha podido declarar la entrega.") });
