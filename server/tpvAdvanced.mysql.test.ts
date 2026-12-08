@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { startEssentialApp, data, errCode, isLicenseDenied, type EssentialApp } from "./essentialApp.testkit";
+import { basePermissions } from "../shared/customRoles";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const CAP = "pos-advanced";
@@ -287,5 +288,70 @@ describe.skipIf(!URL_)("TPV Advanced (aplicación real)", () => {
     ok(await end(s1.id, agA));
     ok(await cancel(ok(await declare(shared.session, null, agA)).id, agA));
     ok(await receive(ok(await declare(shared.session, other, agA)).id, ag2));
+  });
+
+  it("autorizaciones especiales: resolver, consultar y usar exigen el permiso y el acceso vigente a la caja", async () => {
+    // Supervisor sin administración del TPV: rol propio con «Autorizar operaciones especiales» (usa la prueba anterior)
+    await ess.setCapability("a", "roles-custom", "active");
+    const sup = await ess.userId("a", "controler");
+    expect((await ess.m("a", "tpvAdvanced.setRule", { kind: "cash_out", enabled: true, threshold: 100 }, admA)).status).toBe(200);
+    const role = data(await ess.m("a", "customRoles.create", { name: "Encargado de turno", baseRole: "agente", permissions: [...basePermissions("agente"), "tpv.authorize"] }, admA));
+    expect((await ess.m("a", "customRoles.assign", { userId: sup, roleId: role.id }, admA)).status).toBe(200);
+    const supC = await ess.login("a", "controler");
+    const openOf = async (name: string) => (await ess.sql("a", "SELECT s.id, s.registerId FROM cash_sessions s JOIN cash_registers r ON r.id = s.registerId WHERE r.name = ? AND s.status_cs = 'open'", [name]))[0] as { id: number; registerId: number };
+    const restricted = await openOf("Restringida"); // operadores: el agente y el supervisor
+    const shared = await openOf("Compartida");
+    const ok = (r: any) => { if (r.status !== 200) throw new Error(r.text.slice(0, 300)); return data(r); };
+    const ask = async (sessionId: number | null, c = agA) => ok(await ess.m("a", "tpvAdvanced.requestAuthorization", { kind: "cash_out", sessionId, amount: 150, reason: "Pago a proveedor", idempotencyKey: key("s") }, c)).id as number;
+    const decide = (id: number, approve: boolean, c: string) => ess.m("a", "tpvAdvanced.decideAuthorization", { id, approve }, c);
+    const use = (id: number, sessionId: number, c: string) => ess.m("a", "tpvAdvanced.useAuthorization", { id, kind: "cash_out", amount: 150, sessionId, usedRef: `Mov ${id}` }, c);
+    const cancel = (id: number, c: string) => ess.m("a", "tpvAdvanced.cancelAuthorization", { id }, c);
+    const row = async (id: number) => (await ess.sql("a", "SELECT * FROM tpv_adv_authorizations WHERE id = ?", [id]))[0];
+    const listed = async (c: string) => ok(await ess.q("a", "tpvAdvanced.authorizations", undefined, c)).map((x: any) => x.id) as number[];
+    const inDetail = async (sessionId: number, c: string) => ok(await ess.q("a", "tpvAdvanced.sessionDetail", { sessionId }, c)).authorizations.map((x: any) => x.id) as number[];
+    const operator = (proc: "addRegisterOperator" | "removeRegisterOperator", userId: number) => ess.m("a", `tpv.${proc}`, { registerId: restricted.registerId, userId }, admA);
+    const denied = (r: any) => { expect(errCode(r)).toBe("FORBIDDEN"); expect(r.json.error.json.message).toMatch(/operadores asignados y no estás entre ellos/); };
+
+    // Asignado y con permiso: aprueba y rechaza. Asignado sin permiso: no
+    const [a1, a2] = [await ask(restricted.id), await ask(restricted.id)];
+    expect(errCode(await decide(a1, true, agA))).toBe("FORBIDDEN");
+    expect(ok(await decide(a1, true, supC)).status).toBe("approved");
+    expect(ok(await decide(a2, false, supC)).status).toBe("rejected");
+
+    // Se le retira la caja después de creada la solicitud: ni resuelve ni la ve, y la solicitud no cambia
+    const a3 = await ask(restricted.id);
+    ok(await operator("removeRegisterOperator", sup));
+    const before = await row(a3);
+    denied(await decide(a3, true, supC));
+    denied(await decide(a3, false, supC));
+    denied(await cancel(a3, supC));
+    expect(await row(a3)).toEqual(before);
+    for (const id of [a1, a2, a3]) expect(await listed(supC)).not.toContain(id);
+    expect(await inDetail(restricted.id, supC)).toEqual([]);
+    // La administración del TPV sigue viéndola
+    expect(await listed(admA)).toContain(a3);
+
+    // A quien la pidió se le retira la caja: no pide, no aplica ni retira, pero ve las suyas
+    ok(await operator("addRegisterOperator", sup));
+    ok(await operator("removeRegisterOperator", agentId));
+    const [b1, b3] = [await row(a1), await row(a3)];
+    denied(await ess.m("a", "tpvAdvanced.requestAuthorization", { kind: "cash_out", sessionId: restricted.id, amount: 150, reason: "Pago a proveedor", idempotencyKey: key("n") }, agA));
+    denied(await use(a1, restricted.id, agA));
+    denied(await cancel(a3, agA));
+    expect([await row(a1), await row(a3)]).toEqual([b1, b3]);
+    expect(await listed(agA)).toEqual(expect.arrayContaining([a1, a2, a3]));
+    expect(ok(await decide(a3, true, admA)).status).toBe("approved");
+
+    // Caja compartida y solicitudes sin caja: como antes, con sus permisos
+    const [c1, c2] = [await ask(shared.id), await ask(shared.id)];
+    expect(await listed(supC)).toEqual(expect.arrayContaining([c1, c2]));
+    expect(await inDetail(shared.id, supC)).toEqual(expect.arrayContaining([c1, c2]));
+    expect(errCode(await decide(c1, true, agA))).toBe("FORBIDDEN");
+    expect(ok(await decide(c1, true, supC)).status).toBe("approved");
+    expect(ok(await decide(c2, false, supC)).status).toBe("rejected");
+    expect(ok(await use(c1, shared.id, agA)).status).toBe("used");
+    expect(ok(await cancel(await ask(shared.id), agA)).status).toBe("cancelled");
+    const free = await ask(null);
+    expect(ok(await decide(free, true, supC)).status).toBe("approved");
   });
 });

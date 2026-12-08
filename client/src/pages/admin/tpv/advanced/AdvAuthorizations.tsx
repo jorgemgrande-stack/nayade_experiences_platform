@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
-import { PanelError, PanelLoading, errorMessage } from "@/components/admin/PanelStates";
+import { PanelError, PanelLoading, errorMessage, errorToastMessage } from "@/components/admin/PanelStates";
 import { selectClass } from "@/components/admin/crm/CrmParts";
 import { AUTH_KINDS, AUTH_KIND_LABELS, AUTH_KIND_UNIT, AUTH_STATUS_LABELS, ruleSummary, type AuthKind } from "@shared/tpvAdvanced";
 import { newAttemptKey } from "../tpvKeys";
@@ -63,7 +63,7 @@ function RequestForm({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ kind: "discount" as AuthKind, sessionId: "", amount: "", reference: "", reason: "" });
   const req = trpc.tpvAdvanced.requestAuthorization.useMutation({
     onSuccess: () => { utils.tpvAdvanced.authorizations.invalidate(); setAttempt(newAttemptKey()); toast.success("Solicitud enviada. Un supervisor debe autorizarla."); onDone(); },
-    onError: (e) => toast.error(errorMessage(e, "No se ha podido enviar la solicitud.")),
+    onError: (e) => toast.error(errorToastMessage(e, "No se ha podido enviar la solicitud.")),
   });
   const unit = AUTH_KIND_UNIT[f.kind];
   const amount = unit === "none" ? null : parseAmount(f.amount);
@@ -119,9 +119,9 @@ export default function AdvAuthorizations({ canWrite, isManager, isSupervisor, u
   const [usingId, setUsingId] = useState<number | null>(null);
   const [usedRef, setUsedRef] = useState("");
   const done = () => utils.tpvAdvanced.authorizations.invalidate();
-  const decide = trpc.tpvAdvanced.decideAuthorization.useMutation({ onSuccess: (a) => { done(); toast.success(a.status === "approved" ? "Autorizada" : "Denegada"); }, onError: (e) => toast.error(errorMessage(e, "No se ha podido resolver.")) });
-  const cancel = trpc.tpvAdvanced.cancelAuthorization.useMutation({ onSuccess: () => { done(); toast.success("Retirada"); }, onError: (e) => toast.error(errorMessage(e, "No se ha podido retirar.")) });
-  const use = trpc.tpvAdvanced.useAuthorization.useMutation({ onSuccess: () => { done(); setUsingId(null); setUsedRef(""); toast.success("Anotada como aplicada"); }, onError: (e) => toast.error(errorMessage(e, "No se ha podido anotar.")) });
+  const decide = trpc.tpvAdvanced.decideAuthorization.useMutation({ onSuccess: (a) => { done(); toast.success(a.status === "approved" ? "Autorizada" : "Denegada"); }, onError: (e) => { toast.error(errorToastMessage(e, "No se ha podido resolver.")); done(); } });
+  const cancel = trpc.tpvAdvanced.cancelAuthorization.useMutation({ onSuccess: () => { done(); toast.success("Retirada"); }, onError: (e) => { toast.error(errorToastMessage(e, "No se ha podido retirar.")); done(); } });
+  const use = trpc.tpvAdvanced.useAuthorization.useMutation({ onSuccess: () => { done(); setUsingId(null); setUsedRef(""); toast.success("Anotada como aplicada"); }, onError: (e) => { toast.error(errorToastMessage(e, "No se ha podido anotar.")); done(); } });
   const anyRule = rules.data?.some((r) => r.enabled) ?? false;
 
   return (
