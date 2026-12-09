@@ -80,7 +80,7 @@ import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { CONNECT_STATE_SHORT, type ConnectState } from "@shared/connectMarketplace";
+import { CONNECT_STATE_SHORT, customTermsText, showsCustomTermsNote, type ConnectState, type PurchaseBlock } from "@shared/connectMarketplace";
 import { formatMoney, headlinePrice, periodLabel, sortPrices, taxLabel, type ConnectImage, type ConnectPrice } from "@shared/connectCard";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation } from "@shared/connectShowcase";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
@@ -343,6 +343,8 @@ export interface ConnectView {
   interestEnabled: boolean;
   /** Puede «Reintentar» una activación fallida (solo la administración). */
   canRetryActivation?: boolean;
+  /** Por qué no se contrata en línea (p. ej. un contrato con condiciones personalizadas). */
+  purchaseBlock?: PurchaseBlock;
 }
 
 /** Precio destacado: importe grande, periodicidad e IVA (todo del catálogo). Sin precio: «Precio a consultar». */
@@ -492,6 +494,10 @@ export function ProductCard({
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
         {lead && <p className="line-clamp-4 break-words text-sm text-muted-foreground">{lead}</p>}
         <ActivationLine activation={plainActive(activation) ? { ...activation, state: "none" } : activation} />
+        {/* Contrato con condiciones personalizadas: no se ofrece una compra que el sistema rechazaría; se dice qué hacer */}
+        {showsCustomTermsNote(item, view.purchaseBlock) && (
+          <p data-testid="custom-terms-note" className="break-words text-sm text-muted-foreground">{px(customTermsText(item.name))}</p>
+        )}
         <ActivationActionsBar productKey={item.key} activation={activation} canRetry={!!view.canRetryActivation} className="relative z-10" />
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 pt-1">
           {item.state === "active" ? (

@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { TrpcContext } from "./_core/context";
 import type { CommerceClient } from "./commerceClient";
 
-const fake = vi.hoisted(() => ({ state: { conversion: true as boolean | "error", previews: [] as unknown[] } }));
+const fake = vi.hoisted(() => ({ state: { conversion: true as boolean | "error", previews: [] as unknown[], customTerms: false } }));
 
 vi.mock("./commerceClient", async (orig) => {
   const real = await orig<typeof import("./commerceClient")>();
@@ -33,7 +33,7 @@ vi.mock("./commerceClient", async (orig) => {
     ],
   };
   const client: Partial<CommerceClient> = {
-    catalog: async () => catalog,
+    catalog: async () => ({ ...catalog, customTerms: fake.state.customTerms }),
     conversionStatus: async () => {
       if (fake.state.conversion === "error") throw new real.CommerceError(503, "unreachable", "No responde");
       return { enabled: fake.state.conversion, reasons: fake.state.conversion ? [] : ["panel_conversion_disabled"] };
@@ -63,7 +63,10 @@ import {
   checkoutViaFor,
   conversionHref,
   conversionPlanFor,
+  customTermsText,
   parseConversionRequest,
+  PURCHASE_BLOCK_TEXT,
+  showsCustomTermsNote,
   withPendingOrders,
   type ConnectState,
   type PurchaseBlock,
@@ -237,6 +240,42 @@ describe("connect.catalog decide la vía con las reglas del servidor", () => {
     const ent = await catalogOf(ENT);
     expect(ent.purchaseBlock).toBe("plan");
     expect(ent.items.every((i) => i.checkoutVia === null)).toBe(true);
+  });
+
+  it("empresa de pago con un contrato de condiciones personalizadas: nada se ofrece como compra y se explica qué hacer", async () => {
+    fake.state.customTerms = true;
+    try {
+      const cat = await catalogOf(PAID);
+      expect([cat.purchaseBlock, cat.canPurchase]).toEqual(["custom_terms", false]);
+      expect(cat.items.every((i) => i.checkoutVia === null)).toBe(true);
+      const people = cat.items.find((i) => i.key === "connect-people")!;
+      expect(primaryAction(people, { canPurchase: cat.canPurchase, interestEnabled: false }).kind).toBe("request");
+      expect(PURCHASE_BLOCK_TEXT.custom_terms).toBe("Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para modificar tu contratación");
+      expect(customTermsText("Elephant Academy")).toBe("Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para añadir Elephant Academy");
+      // Quien no administra sigue viendo su propio motivo; Enterprise, el suyo
+      expect((await catalogOf(PAID, "agente")).purchaseBlock).toBe("role");
+      expect((await catalogOf(ENT)).purchaseBlock).toBe("plan");
+    } finally {
+      fake.state.customTerms = false;
+    }
+  });
+
+  it("el aviso del contrato personalizado solo sale en lo que se podría comprar: Quantum, con Academy incluida, no lo ve", () => {
+    const at = (state: ConnectState, purchasable = true) => showsCustomTermsNote({ state, purchasable }, "custom_terms");
+    expect(at("available")).toBe(true);
+    expect(at("active")).toBe(false);
+    expect(at("on_request", false)).toBe(false);
+    expect(at("coming_soon", false)).toBe(false);
+    expect(at("available", false)).toBe(false);
+    expect(showsCustomTermsNote({ state: "available", purchasable: true }, null)).toBe(false);
+    expect(showsCustomTermsNote({ state: "available", purchasable: true }, "plan")).toBe(false);
+  });
+
+  it("sin contrato personalizado (suscripción estándar) la compra de siempre sigue abierta", async () => {
+    fake.state.customTerms = false;
+    const paid = await catalogOf(PAID);
+    expect([paid.purchaseBlock, paid.canPurchase]).toEqual([null, true]);
+    expect(paid.items.find((i) => i.key === "connect-people")).toMatchObject({ checkoutVia: "purchase" });
   });
 
   it("el presupuesto del alta lleva plan + módulo con los importes del servidor (el navegador solo envía claves)", async () => {

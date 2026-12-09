@@ -146,13 +146,29 @@ export function deriveConnectState(item: ConnectStateInput, ctx: ConnectStateCon
 /** Qué puede hacer la persona desde la ficha (`interest`: «Me interesa», solo con el canal de solicitudes). */
 export type ConnectAction = "purchase" | "convert" | "expand" | "request" | "interest" | "contact" | "none";
 
+/**
+ * ¿Se muestra el aviso del contrato personalizado en la tarjeta y la ficha? Solo en lo que se podría contratar en línea
+ * (disponible y a la venta): lo que la empresa ya tiene (p. ej. Academy incluida en el contrato de Quantum), lo bajo
+ * solicitud o lo próximo siguen con su propia acción y su propio texto.
+ */
+export const showsCustomTermsNote = (item: { state: ConnectState; purchasable: boolean }, block: PurchaseBlock | undefined): boolean =>
+  block === "custom_terms" && item.state === "available" && item.purchasable;
+
 /** Por qué no se puede contratar en línea aunque esté a la venta. */
-export type PurchaseBlock = "role" | "trial" | "plan" | "closed" | "unavailable" | null;
+export type PurchaseBlock = "role" | "trial" | "plan" | "custom_terms" | "closed" | "unavailable" | null;
+
+/**
+ * Texto de una empresa con un contrato de condiciones personalizadas: sus cambios los tramita su gestor desde el
+ * acuerdo (no hay compra en línea que el sistema vaya a admitir). Con el nombre del producto, lo nombra.
+ */
+export const customTermsText = (product?: string | null) =>
+  `Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para ${product ? `añadir ${product}` : "modificar tu contratación"}`;
 
 export const PURCHASE_BLOCK_TEXT: Record<Exclude<PurchaseBlock, null>, string> = {
   role: "Solo la persona administradora de la empresa puede contratar. Pídeselo o envíanos una solicitud.",
   trial: "Durante la prueba gratuita no se contratan módulos sueltos: elige tu plan y los módulos al contratar.",
   plan: "Con tu plan, los módulos se contratan con tu gestor de Big Elephant. Envíanos una solicitud y te contactamos.",
+  custom_terms: customTermsText(),
   closed: "La contratación en línea no está abierta todavía. Envíanos una solicitud y te contactamos.",
   unavailable: "La contratación en línea no está disponible en este momento. Envíanos una solicitud y te contactamos.",
 };

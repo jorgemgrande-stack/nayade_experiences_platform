@@ -17,7 +17,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
-import { brandHeaders, brandOf, conversionPlanText, conversionSupportText, PURCHASE_BLOCK_TEXT } from "@shared/connectMarketplace";
+import { brandHeaders, brandOf, conversionPlanText, conversionSupportText, customTermsText, PURCHASE_BLOCK_TEXT, showsCustomTermsNote } from "@shared/connectMarketplace";
 import { periodLabel, sortPrices, taxLabel, formatMoney } from "@shared/connectCard";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation, type PrimaryAction } from "@shared/connectShowcase";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
@@ -51,9 +51,10 @@ export default function ConnectDetailPage() {
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [related, setRelated] = useState<{ item: ConnectCatalogItem; kind: RequestKind } | null>(null);
   const data = catalog.data;
-  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation };
+  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
   const action = item && data ? primaryAction(item, view) : null;
-  const blockText = data?.purchaseBlock ? px(PURCHASE_BLOCK_TEXT[data.purchaseBlock]) : null;
+  // Con un contrato de condiciones personalizadas, el texto nombra el producto de esta ficha
+  const blockText = data?.purchaseBlock === "custom_terms" ? (item && showsCustomTermsNote(item, data.purchaseBlock) ? px(customTermsText(item.name)) : null) : data?.purchaseBlock ? px(PURCHASE_BLOCK_TEXT[data.purchaseBlock]) : null;
   const showBlock = !!item && item.state === "available" && action?.kind === "request" ? blockText : null;
   const brands = data?.brands ?? brandHeaders(null);
 

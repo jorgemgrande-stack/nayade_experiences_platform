@@ -80,7 +80,7 @@ export default function ConnectPage() {
   // Productos heredados (09/11/2026): solo en «Mis módulos», para quien los tiene; nunca en el escaparate
   const items = useMemo(() => (state === "mine" ? all : all.filter((i) => !i.legacy)), [all, state]);
   const brands = data?.brands ?? brandHeaders(null);
-  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation };
+  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
   const shown = useMemo(() => filterConnectItems(items, { query, category, state }), [items, query, category, state]);
   const categories = useMemo(() => CONNECT_CATEGORIES.filter((c) => items.some((i) => categoryOf(i) === c.id)), [items]);
   const filtering = query.trim() !== "" || category !== "all" || state !== "all";

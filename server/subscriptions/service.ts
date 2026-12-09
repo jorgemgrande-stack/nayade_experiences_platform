@@ -21,6 +21,7 @@
 import { bundleReplaces, legacyProductText } from "../catalog/quote";
 import { grantsOnPlatform, independentActivation, isEconomicOnly } from "../../shared/economicSubscription";
 import type { CatalogPort, CatalogProduct, CrmPort } from "./ports";
+import { hasLiveCustomTermItems } from "./customTerms";
 import { intervalMonths, isRecurring, itemInterval, itemPeriodAt, madridAnchor, monthlyEquivalent, periodEnd, recurringKind } from "./pricing";
 import type { NewItem, SubscriptionStore, SubscriptionTx } from "./store";
 import { SubscriptionError, type Discount, type Family, type Interval, type LineKind, type Subscription, type SubscriptionItem } from "./types";
@@ -446,7 +447,7 @@ export class SubscriptionService {
   /** ¿Tiene la suscripción condiciones comerciales personalizadas vigentes o programadas? (se modifica desde su acuerdo) */
   async hasCustomTerms(id: number): Promise<boolean> {
     const now = this.now();
-    return (await this.d.store.items(id)).some((i) => i.termsId != null && isRecurring(i.priceKind) && (i.effectiveTo === null ? true : i.effectiveTo > now && i.effectiveTo > i.effectiveFrom));
+    return hasLiveCustomTermItems(await this.d.store.items(id), now);
   }
 
   /**
@@ -456,8 +457,7 @@ export class SubscriptionService {
    */
   private assertNoTerms(items: SubscriptionItem[]) {
     const now = this.now();
-    const live = items.filter((i) => i.termsId != null && isRecurring(i.priceKind) && (i.effectiveTo === null ? true : i.effectiveTo > now && i.effectiveTo > i.effectiveFrom));
-    if (live.length) state("Esta suscripción tiene condiciones comerciales personalizadas: los cambios se hacen desde «Personalizar condiciones comerciales»", { reason: "custom_terms" });
+    if (hasLiveCustomTermItems(items, now)) state("Esta suscripción tiene condiciones comerciales personalizadas: los cambios se hacen desde «Personalizar condiciones comerciales»", { reason: "custom_terms" });
   }
 
   private assertNoScheduled(items: SubscriptionItem[], sub: Subscription, family?: Family) {

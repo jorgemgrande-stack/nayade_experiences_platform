@@ -160,13 +160,13 @@ export const connectRouter = router({
     const access = getCapabilityAccess();
     try {
       const tenantId = getTenantId();
-      const [catalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
+      const [catalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
       // La compra en línea solo se suma a Essential y Business (el plano de control rechaza el resto): Enterprise, con su gestor
       const selfService = (SELF_SERVICE_PLANS as readonly string[]).includes(currentPlan ?? "");
-      const purchaseBlock: PurchaseBlock = role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : !catalog.purchasesEnabled ? "closed" : null;
+      const purchaseBlock: PurchaseBlock = role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
       // En la prueba (ya implica administración) los módulos se contratan en el alta, con el plan, si el plano de
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
       const conversion: ConnectConversionView | null =

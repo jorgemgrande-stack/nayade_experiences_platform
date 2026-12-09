@@ -51,6 +51,7 @@ import { legacyExtensionText } from "../../shared/netProducts";
 import { SWAP_SUFFIX, cleanupSwapZeros } from "./swapCleanup";
 import type { CapabilityReader } from "../_core/capabilities/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
+import { customTermsText } from "../../shared/connectMarketplace";
 
 type ItemChange = { id?: string; priceId?: string; quantity?: number; deleted?: true };
 
@@ -193,6 +194,12 @@ export interface PurchaseDeps {
    * origen (otra suscripción o condiciones personalizadas, activación del equipo, derechos adquiridos) no se vende.
    */
   capabilities?: CapabilityReader | null;
+  /**
+   * ¿La empresa tiene un contrato con condiciones personalizadas vigente? Se mira ANTES que el pedido: esos contratos no
+   * tienen un pedido activo ni admiten partidas sueltas (el acuerdo las retiraría de Stripe), así que se rechaza con el
+   * mismo texto que muestra el panel. Sin definir: solo actúa la comprobación posterior sobre la suscripción interna.
+   */
+  customTerms?: (tenantId: string) => Promise<boolean>;
   now?: () => number;
 }
 
@@ -239,8 +246,9 @@ export class ModulePurchaseService {
   }
 
   /** Empresa del tenant de la sesión y su pedido vigente (solo activo: en gracia, suspendido o en baja no se compra). */
-  private async context(tenantId: string) {
+  private async context(tenantId: string, input?: PurchaseInput) {
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) throw new PurchaseError("invalid_input", "Empresa no válida");
+    if (await this.d.customTerms?.(tenantId)) throw new PurchaseError("unavailable", await this.customTermsMessage(input));
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0];
     if (!company) throw new PurchaseError("not_found", "Empresa no encontrada");
     const orders = await this.d.orchestrator.list({ companyId: company.id });
@@ -264,9 +272,16 @@ export class ModulePurchaseService {
       if (internal.currentPeriodEnd <= this.now()) throw new PurchaseError("conflict", "Estamos aplicando la renovación de tu suscripción: inténtalo de nuevo en unos minutos");
       // Con condiciones personalizadas, la suscripción se cambia desde su acuerdo: se cobraría en Stripe y el alta
       // interna se rechazaría (assertNoTerms). La ampliación va por «Contratar e iniciar implantación»
-      if (await this.d.subscriptions.hasCustomTerms?.(current.subscriptionId)) throw new PurchaseError("unavailable", "Tu suscripción tiene condiciones personalizadas: los cambios se gestionan con tu gestor");
+      if (await this.d.subscriptions.hasCustomTerms?.(current.subscriptionId)) throw new PurchaseError("unavailable", await this.customTermsMessage(input));
     }
     return { company, current, sub };
+  }
+
+  /** Texto de un contrato personalizado: nombra el producto que se quería añadir (si es uno) o habla de la contratación. */
+  private async customTermsMessage(input?: PurchaseInput) {
+    const keys = Array.from(new Set((input?.add ?? []).map((k) => String(k).trim()).filter(Boolean)));
+    const names = keys.length === 1 ? [(await this.d.catalog.product(keys[0]).catch(() => null))?.name ?? null] : [];
+    return customTermsText(names[0] ?? null);
   }
 
   /** Petición nueva (la vigente + lo pedido), validada con el catálogo y el cotizador. */
@@ -392,7 +407,7 @@ export class ModulePurchaseService {
   /** Importe y partidas de la compra, calculados por Stripe con el prorrateo real. No cambia nada. */
   async preview(tenantId: string, input: PurchaseInput): Promise<PurchasePreview> {
     this.assertEnabled();
-    const { current, sub } = await this.context(tenantId);
+    const { current, sub } = await this.context(tenantId, input);
     const p = await this.plan(current, sub, input);
     const inv = await this.d.gateway.previewSubscriptionChange({ subscriptionId: sub.id, items: p.items, prorationBehavior: "always_invoice" });
     return { orderId: current.id, subscriptionId: sub.id, currency: inv.currency, amountDueCents: inv.amountDue, subtotalCents: inv.subtotal, taxCents: inv.taxCents, lines: p.lines, recurringDeltaCents: p.recurringDeltaCents, recurringDelta: p.recurringDelta, interval: current.request.interval };
@@ -409,7 +424,7 @@ export class ModulePurchaseService {
     // Repetición de una compra ya enviada (antes de mirar la suscripción: ahora puede tener el cambio pendiente)
     const replay = await this.replay(tenantId, orderKey);
     if (replay) return replay;
-    const { company, current, sub } = await this.context(tenantId);
+    const { company, current, sub } = await this.context(tenantId, input);
     const p = await this.plan(current, sub, input);
     await this.assertPaymentMethod(sub);
     // Una sustitución puede quedar activa al aceptarla (confirmación heredada): el conflicto se mira ANTES de crear nada

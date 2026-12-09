@@ -198,6 +198,7 @@ import type { CompanyFiscal } from "../invoicing/rules";
 import { ISSUER } from "../stripe/issuer";
 import { createBillingPortalRouter, createPurchasesRouter } from "../stripe/purchasesApi";
 import { createPanelCatalogRouter } from "../commerce/panelCatalog";
+import { tenantHasCustomTerms } from "../subscriptions/customTerms";
 import { createPanelRetryRouter, orderActivation, orderPlan } from "../commerce/panelActivation";
 import { activationRecovery, startOrderRecovery, type OrderRecoveryPolicy } from "../orchestrator/recovery";
 import { createPanelEventsRouter, createPanelStatsRouter, type PanelEventStore } from "../commerce/panelEvents";
@@ -3072,7 +3073,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               return null;
             }
           : undefined;
-        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined }));
+        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined, customTermsOf: d.crm && d.subscriptions ? ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }) : undefined }));
         // Botón «Reintentar» del panel: reanuda la activación tras el cobro (solo de esa empresa; nunca cobra)
         router.use("/commerce", createPanelRetryRouter({ retry: (t, b, who) => orchestrator.retryActivation(t, b, who), now: d.subscriptions.now }));
         // Solicitudes del marketplace del panel («Solicitar información» y «Me interesa») como solicitudes del CRM
@@ -3308,6 +3309,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             changes: st.purchases.changes,
             subscriptions: svc,
             subscriptionItems: d.subscriptions.store,
+            customTerms: ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }),
             settle: (subId, inv) => processor.handleSubscription(subId, inv),
             capabilities: d.capabilities,
             onPaymentPending: customerNotices
