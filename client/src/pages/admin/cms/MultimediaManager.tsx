@@ -123,6 +123,21 @@ export default function MultimediaManager() {
     return `${format.number(bytes / (1024 * 1024), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
   };
 
+  // Nombre de cada archivo para las acciones: si otro lleva el mismo nombre, se añade el tamaño y la fecha de subida
+  // (y el número, si aun así coinciden) para poder distinguirlos sin ver la pantalla.
+  const labelOf = (() => {
+    const base = (x: { originalName?: string | null; filename: string }) => x.originalName || x.filename;
+    const used = new Map<string, number>();
+    for (const x of files ?? []) used.set(base(x), (used.get(base(x)) ?? 0) + 1);
+    const richer = (x: NonNullable<typeof files>[number]) => [base(x), formatSize(x.size), format.dateTime(x.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ");
+    const rich = new Map<string, number>();
+    for (const x of files ?? []) if ((used.get(base(x)) ?? 0) > 1) rich.set(richer(x), (rich.get(richer(x)) ?? 0) + 1);
+    return (x: NonNullable<typeof files>[number]) => {
+      if ((used.get(base(x)) ?? 0) < 2) return base(x);
+      return (rich.get(richer(x)) ?? 0) > 1 ? `${richer(x)} · n.º ${x.id}` : richer(x);
+    };
+  })();
+
   return (
     <AdminLayout title={tx("Multimedia")}>
       <div className="py-6">
@@ -229,16 +244,18 @@ export default function MultimediaManager() {
                   variant="secondary"
                   className="text-xs h-7 w-full"
                   onClick={() => copyUrl(file.url)}
+                  aria-label={`${tx("Copiar URL")}: ${labelOf(file)}`}
                 >
-                  <Copy className="w-3 h-3 mr-1" />{" "}{tx("Copiar URL")}</Button>
+                  <Copy className="w-3 h-3 mr-1" aria-hidden="true" />{" "}{tx("Copiar URL")}</Button>
                 <Button
                   size="sm"
                   variant="destructive"
                   className="text-xs h-7 w-full"
-                  onClick={() => handleDelete(file.id, file.originalName || file.filename)}
+                  onClick={() => handleDelete(file.id, labelOf(file))}
                   disabled={deleteMutation.isPending}
+                  aria-label={`${tx("Eliminar")}: ${labelOf(file)}`}
                 >
-                  <Trash2 className="w-3 h-3 mr-1" />{" "}{tx("Eliminar")}</Button>
+                  <Trash2 className="w-3 h-3 mr-1" aria-hidden="true" />{" "}{tx("Eliminar")}</Button>
               </div>
               <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/65 to-transparent px-2 pb-1.5 pt-4">
                 <p className="text-xs truncate text-white">{file.originalName || file.filename}</p>
@@ -278,7 +295,7 @@ export default function MultimediaManager() {
                           <Image className="w-5 h-5 text-muted-foreground" />
                         </div>
                       )}
-                      <span className="text-sm font-medium text-foreground truncate max-w-[160px]">
+                      <span className="text-sm font-medium text-foreground truncate max-w-[160px]" title={labelOf(file)}>
                         {file.originalName || file.filename}
                       </span>
                     </div>
@@ -300,7 +317,7 @@ export default function MultimediaManager() {
                         className="h-7 px-2"
                         onClick={() => copyUrl(file.url)}
                         title={tx("Copiar URL")}
-                        aria-label={`${tx("Copiar URL")}: ${file.originalName || file.filename}`}
+                        aria-label={`${tx("Copiar URL")}: ${labelOf(file)}`}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </Button>
@@ -308,10 +325,10 @@ export default function MultimediaManager() {
                         size="sm"
                         variant="ghost"
                         className="h-7 px-2 text-destructive hover:bg-destructive/10"
-                        onClick={() => handleDelete(file.id, file.originalName || file.filename)}
+                        onClick={() => handleDelete(file.id, labelOf(file))}
                         disabled={deleteMutation.isPending}
                         title={tx("Eliminar")}
-                        aria-label={`${tx("Eliminar")}: ${file.originalName || file.filename}`}
+                        aria-label={`${tx("Eliminar")}: ${labelOf(file)}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
