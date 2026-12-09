@@ -95,6 +95,8 @@ import { REVIEW_ID_2026_11_09_NET_UNIFICATION, applyNetUnification, catalogGuard
 import { REVIEW_ID_2026_11_10_STN, applyStnScopeReview } from "../catalog/review20261110stn";
 import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from "../catalog/review20261110netheredados";
 import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
+import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalog/review20261209academyCover";
+import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
 const cmd = args[0] && !args[0].startsWith("--") ? args[0] : "run";
@@ -632,6 +634,9 @@ async function main() {
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
           // Línea corta aparte: el informe completo de abajo puede llegar recortado al registro de Railway
           console.log(`ACADEMY ${JSON.stringify({ revision: REVIEW_ID_2026_12_09_ACADEMY, ...repAcademy })}`);
+          // 09/12/2026: portada de Academy (tres recortes WebP al almacén de imágenes y referencia en la ficha; solo `commercial.media`)
+          const repAcademyCover = await applyAcademyCover(svc, webStore, new MediaService({ store: new MysqlMediaStore(crmPool), web: webStore }), { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY_COVER}` });
+          console.log(`ACADEMY-PORTADA ${JSON.stringify({ revision: REVIEW_ID_2026_12_09_ACADEMY_COVER, ...repAcademyCover })}`);
           // Qué cambiaría (o cambió) cada una de las demás revisiones: solo recuentos de lo que crea, actualiza o publica
           const others: Record<string, unknown> = { rep, rep1107, rep1108, repFichas, repNet, repCampaigns, repMarketing, repWhatsapp, repAutomations, repPackMarketing, repConnect, repNetUnification, repStn, repTpv, repNetLegacy };
           const touched = Object.entries(others).flatMap(([k, v]) => Object.entries(v as Record<string, unknown>).filter(([f, x]) => Array.isArray(x) && x.length > 0 && /creat|updat|publi|cambi|aplic|aprob|retir|prices/i.test(f)).map(([f, x]) => `${k}.${f}:${(x as unknown[]).length}`));
