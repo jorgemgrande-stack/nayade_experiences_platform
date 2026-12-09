@@ -241,6 +241,11 @@ export interface PanelPlan {
 export interface PanelCatalog {
   version: string;
   purchasesEnabled: boolean;
+  /**
+   * La empresa tiene un contrato con condiciones personalizadas vigente: sus cambios se tramitan con su gestor, así que
+   * el panel no ofrece la compra en línea (el servidor tampoco la admite). Siempre presente; false si no se pudo leer.
+   */
+  customTerms: boolean;
   items: PanelCatalogItem[];
   marketplace: PanelMarketplace;
   /** Planes publicados de Elephant Core (vacío si el catálogo no publica ninguno). */
@@ -286,7 +291,7 @@ export function panelPlans(products: QuoteCatalogProduct[], published: ReadonlyM
  */
 const PANEL_FAMILIES = new Set(["extension", "industry_module", "net_module", "net_bundle", "connect", "connect_bundle", "addon", "extra"]);
 
-export function panelCatalog(products: QuoteCatalogProduct[], o: { version: string; purchasesEnabled: boolean; site?: Pick<SiteDocument, "catalog">; activation?: ReadonlyMap<string, PanelActivation> | null; marketplace?: { doc: MarketplaceDocument | null; plan: string | null } }): PanelCatalog {
+export function panelCatalog(products: QuoteCatalogProduct[], o: { version: string; purchasesEnabled: boolean; customTerms?: boolean; site?: Pick<SiteDocument, "catalog">; activation?: ReadonlyMap<string, PanelActivation> | null; marketplace?: { doc: MarketplaceDocument | null; plan: string | null } }): PanelCatalog {
   const items: PanelCatalogItem[] = [];
   const published = new Map((o.site?.catalog.products ?? []).map((p) => [p.key, p as Record<string, unknown>]));
   const plan = o.marketplace?.plan ?? null;
@@ -326,13 +331,13 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
     if (p) i.card = panelCard(p, visible);
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
-  return { version: o.version, purchasesEnabled: o.purchasesEnabled, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
+  return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
 }
 
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 /** Rutas del Core (montar bajo /commerce), con el mismo token de servicio que la compra. */
-export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null> }): Router {
+export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean> }): Router {
   const r = express.Router();
   r.get("/tenants/:tenantId/catalog", requireScope("commerce:purchase"), (req: Request, res: Response, _next: NextFunction) => {
     const parsed = tenant.safeParse(req.params.tenantId);
@@ -352,12 +357,14 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
       });
     const market = soft(d.marketplace?.(), "panel_marketplace_failed");
     const plan = soft(d.planOf?.(parsed.data), "panel_plan_failed");
-    Promise.all([d.site(), activation, market, plan])
-      .then(([site, act, doc, planKey]) => {
+    // Si no se puede leer, el catálogo llega sin el aviso y la compra se rechaza igualmente en el servidor con el mismo texto
+    const custom = soft(d.customTermsOf?.(parsed.data), "panel_custom_terms_failed");
+    Promise.all([d.site(), activation, market, plan, custom])
+      .then(([site, act, doc, planKey, customTerms]) => {
         const visible = d.internalTenants?.has(parsed.data) ? site : withoutInternal(site);
         const c = quoteCatalogFromSite(visible);
         res.setHeader("Cache-Control", "no-store");
-        res.json({ catalog: panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled, site: visible, activation: act, marketplace: { doc, plan: planKey } }) });
+        res.json({ catalog: panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled, customTerms: customTerms === true, site: visible, activation: act, marketplace: { doc, plan: planKey } }) });
       })
       .catch((e) => {
         opsLog("error", "Commerce", "panel_catalog_failed", { error: e instanceof Error ? e.name : "error" });

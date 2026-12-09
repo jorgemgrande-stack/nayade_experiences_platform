@@ -227,6 +227,8 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Durante la prueba gratuita no se contratan módulos sueltos: elige tu plan y los módulos al contratar.": "Während der kostenlosen Testphase werden keine einzelnen Module gebucht: Wähle beim Buchen deinen Tarif und die Module.",
   "Con tu plan, los módulos se contratan con tu gestor de Big Elephant.": "Mit deinem Tarif werden Module über deine Ansprechperson bei Big Elephant gebucht.",
   "Envíanos una solicitud y te contactamos.": "Schick uns eine Anfrage und wir melden uns bei dir.",
+  "Tu suscripción tiene condiciones personalizadas.": "Dein Abonnement hat individuelle Konditionen.",
+  "Contacta con tu gestor para modificar tu contratación": "Wende dich an deine Ansprechperson, um deine Buchung zu ändern",
   "La contratación en línea no está abierta todavía.": "Die Online-Buchung ist noch nicht geöffnet.",
   "La contratación en línea no está disponible en este momento.": "Die Online-Buchung ist im Moment nicht verfügbar.",
   "Durante la prueba gratuita, los módulos se contratan junto con tu plan en un solo pago.": "Während der kostenlosen Testphase werden Module zusammen mit deinem Tarif in einer einzigen Zahlung gebucht.",

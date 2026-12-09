@@ -27,6 +27,10 @@ describe("compra en línea con condiciones personalizadas", () => {
     const src = fs.readFileSync(new URL("./stripe/purchases.ts", import.meta.url), "utf8");
     const ctx = src.slice(src.indexOf("private async context("), src.indexOf("private async plan("));
     expect(ctx).toContain("await this.d.subscriptions.hasCustomTerms?.(current.subscriptionId)");
-    expect(ctx).toContain("los cambios se gestionan con tu gestor");
+    // El mismo texto que el panel (shared/connectMarketplace.ts → customTermsText), en las dos guardias
+    expect(ctx.split("this.customTermsMessage(input)").length - 1).toBe(2);
+    // La del contrato vigente va ANTES de buscar el pedido: esas empresas no tienen un pedido activo
+    expect(ctx.indexOf("await this.d.customTerms?.(tenantId)")).toBeGreaterThan(-1);
+    expect(ctx.indexOf("await this.d.customTerms?.(tenantId)")).toBeLessThan(ctx.indexOf("this.d.orchestrator.list("));
   });
 });

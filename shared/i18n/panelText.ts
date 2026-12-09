@@ -64,6 +64,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/^(.+) se contrata con el plan (.+): lo dejamos elegido en el formulario de alta\.$/, "$1 wird mit dem Tarif $2 gebucht: Wir haben ihn im Buchungsformular für dich ausgewählt."],
   [/^Hemos marcado (.+) en «Módulos adicionales»\. Revisa el importe y continúa al pago: se activa al confirmarse el pago\.$/, "Wir haben $1 unter «Zusatzmodule» markiert. Prüfe den Betrag und fahre mit der Zahlung fort: Die Aktivierung erfolgt nach Zahlungsbestätigung."],
   [/^(.+) se contrata con el plan (.+), el más bajo compatible: lo hemos elegido por ti\.$/, "$1 wird mit dem Tarif $2 gebucht, dem günstigsten kompatiblen: Wir haben ihn für dich ausgewählt."],
+  [/^Contacta con tu gestor para añadir (.+)$/, "Wende dich an deine Ansprechperson, um $1 hinzuzufügen"],
   [/^Me interesa (.+)$/, "Ich interessiere mich für $1"],
   [/^Contactar sobre (.+)$/, "Kontakt zu $1"],
   [/^Solicitar información de (.+)$/, "Informationen zu $1 anfordern"],
