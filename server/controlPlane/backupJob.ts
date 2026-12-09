@@ -88,6 +88,7 @@ import { mysqlSeedCandidates, mysqlSeedMarkerWriter, seedTpvAcquiredRights } fro
 import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { NET_LISTINGS_2026_11_08, REVIEW_ID_2026_11_08_NET } from "../catalog/review20261108net";
 import { MysqlStripeStore } from "../stripe/store";
+import { defaultOpsStripeMode } from "../stripe/config";
 import { IMPORT_AUTHOR, importCommercialSpecs } from "../catalog/commercial/importSpecs";
 import { publishBatch, revertLastBatch } from "../catalog/commercial/publishBatch";
 import { commercialIntegrity, netContracts } from "../catalog/commercial/integrity";
@@ -590,7 +591,7 @@ async function main() {
           // 08/11/2026 (activación del marketplace, tanda A): venta directa de Partners y Deals solo con su Price de Stripe
           // enlazado y activo en el modo de Stripe indicado (--stripe-mode; por defecto live, el de production); sin él,
           // informa del Price que falta
-          const stripeModeRaw = (opt("--stripe-mode") ?? "live").trim().toLowerCase();
+          const stripeModeRaw = (opt("--stripe-mode") ?? defaultOpsStripeMode(process.env)).trim().toLowerCase();
           if (stripeModeRaw !== "live" && stripeModeRaw !== "test") die(`Modo de Stripe no válido: ${stripeModeRaw} (live o test)`);
           const stripeMode: "live" | "test" = stripeModeRaw;
           const stripeStore = new MysqlStripeStore(crmPool, stripeMode);
