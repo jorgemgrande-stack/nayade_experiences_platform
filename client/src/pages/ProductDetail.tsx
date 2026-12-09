@@ -69,6 +69,8 @@ export default function ProductDetail() {
   const { slug, locale: routeLocale } = useParams<{ slug: string; locale?: string }>();
   const site = useSiteLocale();
   const t = siteUiText(site.locale);
+  // La tienda en el idioma de la ficha: sin prefijo en el principal (sea cual sea), con prefijo en los demás
+  const shopHref = site.prefix ? `/${site.prefix}${SHOP_PATH}` : SHOP_PATH;
   const localeArg = routeLocale ? { locale: routeLocale } : {};
   const { phone, phoneTel, email } = usePublicContact();
   const { storefront } = useStorefront();
@@ -123,7 +125,7 @@ export default function ProductDetail() {
           <h1 className="text-2xl font-bold mb-2">{t.productNotFound}</h1>
           <p className="text-muted-foreground mb-6">{t.productNotFoundHelp}</p>
           <Button asChild>
-            <Link href={SHOP_PATH}>{t.viewShop}</Link>
+            <Link href={shopHref}>{t.viewShop}</Link>
           </Button>
         </div>
       </PublicLayout>
@@ -219,7 +221,7 @@ export default function ProductDetail() {
         <ol className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <li><Link href={site.home} className="hover:text-primary">{t.home}</Link></li>
           <li aria-hidden="true"><ChevronRight className="w-3.5 h-3.5" /></li>
-          <li><Link href={SHOP_PATH} className="hover:text-primary">{t.shop}</Link></li>
+          <li><Link href={shopHref} className="hover:text-primary">{t.shop}</Link></li>
           <li aria-hidden="true"><ChevronRight className="w-3.5 h-3.5" /></li>
           <li className="text-foreground min-w-0 break-words" lang={contentLang}>{product.title}</li>
         </ol>
