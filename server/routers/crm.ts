@@ -1187,21 +1187,27 @@ export const crmRouter = router({
         if (input.to) conditions.push(lte(leads.createdAt, new Date(input.to)));
 
         const where = conditions.length ? and(...conditions) : undefined;
+        // Una oportunidad puede tener varias fichas de cliente: una fila por oportunidad (enlaza con la más antigua)
+        const clientByLead = db
+          .select({ leadId: clients.leadId, clientId: sql<number>`MIN(${clients.id})`.as("clientId") })
+          .from(clients)
+          .groupBy(clients.leadId)
+          .as("client_by_lead");
         const [rows, [{ total }]] = await Promise.all([
           db
             .select({
               ...getTableColumns(leads),
-              clientId: clients.id,
+              clientId: clientByLead.clientId,
               lsName: crmLeadSources.name,
               lsColor: crmLeadSources.color,
               lsCode: crmLeadSources.code,
               lsIcon: crmLeadSources.icon,
             })
             .from(leads)
-            .leftJoin(clients, eq(clients.leadId, leads.id))
+            .leftJoin(clientByLead, eq(clientByLead.leadId, leads.id))
             .leftJoin(crmLeadSources, eq(crmLeadSources.id, leads.leadSourceId))
             .where(where)
-            .orderBy(desc(leads.createdAt))
+            .orderBy(desc(leads.createdAt), desc(leads.id))
             .limit(input.limit)
             .offset(input.offset),
           db.select({ total: count() }).from(leads).where(where),
@@ -4893,22 +4899,28 @@ export const crmRouter = router({
           .groupBy(cardTerminalOperations.linkedEntityId)
           .as("cto_agg");
 
+        // Una oportunidad puede tener varias fichas de cliente: una fila por pedido (enlaza con la más antigua)
+        const clientByLead = db
+          .select({ leadId: clients.leadId, clientId: sql<number>`MIN(${clients.id})`.as("clientId") })
+          .from(clients)
+          .groupBy(clients.leadId)
+          .as("client_by_lead");
         const [rows, [{ total }]] = await Promise.all([
           db
             .select({
               ...getTableColumns(reservations),
               invoicePdfUrl: invoices.pdfUrl,
               invoiceClientName: invoices.clientName,
-              clientId: clients.id,
+              clientId: clientByLead.clientId,
               tpvOperationNumber: ctoAgg.operationNumber,
             })
             .from(reservations)
             .leftJoin(invoices, eq(invoices.id, reservations.invoiceId as any))
             .leftJoin(quotes, eq(quotes.id, reservations.quoteId as any))
-            .leftJoin(clients, eq(clients.leadId, quotes.leadId))
+            .leftJoin(clientByLead, eq(clientByLead.leadId, quotes.leadId))
             .leftJoin(ctoAgg, eq(ctoAgg.reservationId, reservations.id))
             .where(where)
-            .orderBy(desc(reservations.createdAt))
+            .orderBy(desc(reservations.createdAt), desc(reservations.id))
             .limit(input.limit)
             .offset(input.offset),
           db.select({ total: count() }).from(reservations).where(where),
