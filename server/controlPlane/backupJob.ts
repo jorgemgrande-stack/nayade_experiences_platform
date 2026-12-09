@@ -632,6 +632,10 @@ async function main() {
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
           // Línea corta aparte: el informe completo de abajo puede llegar recortado al registro de Railway
           console.log(`ACADEMY ${JSON.stringify({ revision: REVIEW_ID_2026_12_09_ACADEMY, ...repAcademy })}`);
+          // Qué cambiaría (o cambió) cada una de las demás revisiones: solo recuentos de lo que crea, actualiza o publica
+          const others: Record<string, unknown> = { rep, rep1107, rep1108, repFichas, repNet, repCampaigns, repMarketing, repWhatsapp, repAutomations, repPackMarketing, repConnect, repNetUnification, repStn, repTpv, repNetLegacy };
+          const touched = Object.entries(others).flatMap(([k, v]) => Object.entries(v as Record<string, unknown>).filter(([f, x]) => Array.isArray(x) && x.length > 0 && /creat|updat|publi|cambi|aplic|aprob|retir|prices/i.test(f)).map(([f, x]) => `${k}.${f}:${(x as unknown[]).length}`));
+          console.log(`OTRAS-REVISIONES ${JSON.stringify({ apply, tocaria: touched })}`);
           const pricesFinal = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
           const pricesIntactConnect = pricesFinal.size === pricesAfter.size && Array.from(pricesAfter).every(([id, v]) => pricesFinal.get(id) === v);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
