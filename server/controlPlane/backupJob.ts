@@ -630,6 +630,8 @@ async function main() {
           // 09/12/2026: Elephant Academy visible en «Amplía tu empresa»: capacidad `learning` y ficha `connect-academy` («Próximamente»,
           // sin precio). Solo crea lo que falta; lo existente o en borrador ajeno se respeta
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
+          // Línea corta aparte: el informe completo de abajo puede llegar recortado al registro de Railway
+          console.log(`ACADEMY ${JSON.stringify({ revision: REVIEW_ID_2026_12_09_ACADEMY, ...repAcademy })}`);
           const pricesFinal = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
           const pricesIntactConnect = pricesFinal.size === pricesAfter.size && Array.from(pricesAfter).every(([id, v]) => pricesFinal.get(id) === v);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
