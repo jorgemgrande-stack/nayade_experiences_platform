@@ -17,8 +17,8 @@
  *  - Simulación salvo `apply`.
  *
  * Lo que dice la ficha sale de lo que el módulo hace hoy (comprobado en el código): cada fichero de formación admite hasta 2 GB
- * (PDF, MP4/WebM, MP3/M4A e imágenes); el espacio de almacenamiento de Learning (`learning_storage_gb`) vale 0 por defecto y solo lo
- * concede una excepción del operador, así que la ficha NO promete espacio incluido; las lecciones de texto y los enlaces externos
+ * (PDF, MP4/WebM, MP3/M4A e imágenes) y la compra concede 10 GB de almacenamiento Learning por empresa (`learning_storage_gb`, cupo
+ * del producto en server/quotaPolicyCatalog.ts, aprobado por Dirección el 10/12/2026); las lecciones de texto y los enlaces externos
  * no consumen espacio. La baja se aplica a fin de periodo, sin abonos (PR 6 de compras de módulos).
  */
 import { ACADEMY_KEY } from "./review20261129academy";
@@ -39,8 +39,9 @@ const REQUIREMENT_AFTER = "Se suma a tu plan Elephant Core (necesita la tienda y
 /** Textos de la ficha en venta directa (solo lo que el módulo ofrece hoy). */
 export const ACADEMY_SALE_COPY = {
   headline: "Tu academia online dentro de tu empresa.",
-  benefits: ["Cursos, lecciones y alumnos", "Aula privada con su progreso", "Sin cuota de alta ni comisión por matrícula"],
-  excludesAdd: "Espacio para subir vídeo, audio y PDF (hasta 2 GB por fichero): lo concede nuestro equipo; sin él, lecciones de texto y enlaces",
+  benefits: ["Cursos, lecciones y alumnos", "Aula privada con su progreso", "10 GB para vídeo, audio y PDF", "Sin cuota de alta ni comisión por matrícula"],
+  excludesAdd: "Más de 10 GB de vídeo, audio y PDF (cada fichero admite hasta 2 GB): se amplía con nuestro equipo",
+  limit: { label: "Espacio para vídeo, audio y PDF", value: "10 GB", metric: "learning_storage_gb" },
   thirdPartyCosts: "Si cobras las matrículas en línea, las comisiones de tu proveedor de pagos las factura ese proveedor a tu empresa.",
   seoDescription: "Crea cursos, gestiona alumnos y ofrece formación desde tu web y tu panel. Suscripción mensual por empresa, sin cuota de alta.",
   terms: {
@@ -55,7 +56,7 @@ export const ACADEMY_SALE_COPY = {
   ],
   faq: [
     { q: "¿Cuánto cuesta?", a: "El precio mensual por empresa es el que figura en esta ficha, más IVA. Sin cuota de alta y sin comisión de Big Elephant por matrícula." },
-    { q: "¿Puedo subir vídeos, audios y PDF?", a: "Cada fichero admite hasta 2 GB (PDF, MP4 o WebM, MP3 o M4A e imágenes). El espacio para subirlos lo concede nuestro equipo según tu caso; sin él, puedes crear lecciones de texto y con enlaces externos." },
+    { q: "¿Puedo subir vídeos, audios y PDF?", a: "Sí. Incluye 10 GB por empresa y cada fichero admite hasta 2 GB (PDF, MP4 o WebM, MP3 o M4A e imágenes). Al llegar al límite no se admiten subidas nuevas, pero todo lo ya subido sigue disponible; los textos y los enlaces externos no ocupan espacio. Para más espacio, escríbenos." },
     { q: "¿Cómo me doy de baja?", a: "La baja se aplica al final del periodo ya pagado: mantienes el acceso hasta entonces y no se devuelve el resto del mes." },
   ],
 } as const;
@@ -177,7 +178,8 @@ export async function applyAcademySale(
     technicalStatus: "available",
     thirdPartyCosts: d0.thirdPartyCosts ?? sale.thirdPartyCosts,
     requirements: (d0.requirements ?? []).map((x) => (x === REQUIREMENT_BEFORE ? REQUIREMENT_AFTER : x)),
-    catalog: { ...d0.catalog, commercialStatus: "available", stripePrepared: true, offer: { modality: "immediate", trial: false, checkout: true, cta: "checkout" } },
+    limits: [...(d0.limits ?? []).filter((l) => l.metric !== sale.limit.metric), { ...sale.limit }],
+    catalog: { ...d0.catalog, commercialStatus: "available", stripePrepared: true, quotas: [...(d0.catalog.quotas ?? []).filter((q) => q.metric !== sale.limit.metric), { metric: sale.limit.metric, included: 10, unit: "GB" }], offer: { modality: "immediate", trial: false, checkout: true, cta: "checkout" } },
     commercial: {
       ...m,
       cta: "contact",

@@ -154,7 +154,9 @@ export const INCLUDED_IN_PLAN_HEADLINES: Readonly<Record<string, string>> = { "c
 /** Requisitos de la ficha pública que dejan de decir la verdad cuando la empresa ya tiene el producto. */
 const NOT_YET_REQUIREMENT = /todavía no se puede contratar/i;
 /** Lo que habla de contratar, pagar o darse de baja no se muestra a quien ya lo tiene en su plan (preguntas de la ficha y paso «Contratación»). */
-const PURCHASE_FAQ = /cu[aá]nto cuesta|precio|c[oó]mo (me )?(contrato|doy de baja)|baja/i;
+const PURCHASE_FAQ = /cu[aá]nto cuesta|precio|c[oó]mo (me )?(contrato|doy de baja)|baja|subir/i;
+/** El cupo de 10 GB es de la compra: quien lo tiene por plan, condiciones o licencia del equipo conserva sus propias condiciones. */
+const PURCHASE_QUOTA = /\bGB\b/;
 
 /** Texto de la ficha de un paquete que sustituye a módulos ya contratados (el prorrateo lo calcula la vista previa). */
 export const replacesText = (names: string[]) =>
@@ -288,8 +290,8 @@ export function buildConnectCatalog(
       longDescription: c?.longDescription ?? null,
       problem: c?.problem ?? null,
       // Net: los beneficios del producto unificado (los publicados antes comparaban con los submódulos sueltos)
-      benefits: np ? np.benefits : (c?.benefits ?? []),
-      excludes: c?.excludes ?? [],
+      benefits: np ? np.benefits : includedInPlan ? (c?.benefits ?? []).filter((b) => !PURCHASE_QUOTA.test(b)) : (c?.benefits ?? []),
+      excludes: includedInPlan ? (c?.excludes ?? []).filter((x) => !PURCHASE_QUOTA.test(x)) : (c?.excludes ?? []),
       integrations: c?.integrations ?? [],
       coreIntegration: c?.coreIntegration ?? [],
       terms: includedInPlan ? { commitment: null, cancellation: null, activation: null } : { commitment: c?.terms?.commitment ?? null, cancellation: c?.terms?.cancellation ?? null, activation: c?.terms?.activation ?? offer?.activationNotes ?? null },
