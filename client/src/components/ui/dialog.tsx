@@ -90,6 +90,23 @@ function DialogOverlay({
 
 DialogOverlay.displayName = "DialogOverlay";
 
+/**
+ * El ancho base es 512 px (`sm:max-w-lg`) y una clase `max-w-*` sin prefijo nunca lo superaba (el prefijo `sm:` gana):
+ * los diálogos que pedían `max-w-xl`…`max-w-7xl` se quedaban en 512 px. Esos anchos se aplican desde `sm`; en móvil sigue
+ * el margen de 1rem. Los que piden `max-w-sm/md/lg` o ya usan `sm:max-w-*` no cambian (compactos: confirmaciones y formularios cortos).
+ */
+const WIDE_FROM_SM: Record<string, string> = {
+  "max-w-xl": "sm:max-w-xl",
+  "max-w-2xl": "sm:max-w-2xl",
+  "max-w-3xl": "sm:max-w-3xl",
+  "max-w-4xl": "sm:max-w-4xl",
+  "max-w-5xl": "sm:max-w-5xl",
+  "max-w-6xl": "sm:max-w-6xl",
+  "max-w-7xl": "sm:max-w-7xl",
+};
+export const dialogWidthClass = (className?: string) =>
+  className?.replace(/(^|\s)(max-w-(?:xl|2xl|3xl|4xl|5xl|6xl|7xl))(?=\s|$)/g, (_m, space: string, cls: string) => space + WIDE_FROM_SM[cls]);
+
 function DialogContent({
   className,
   children,
@@ -127,7 +144,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] [&>*]:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
-          className
+          dialogWidthClass(className)
         )}
         onEscapeKeyDown={handleEscapeKeyDown}
         {...props}
