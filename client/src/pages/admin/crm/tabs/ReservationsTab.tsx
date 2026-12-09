@@ -291,7 +291,7 @@ export function ReservationsTab({ ctrl, tab, setBulkConfirm, filterStatus, searc
   ];
   const rowActions = (res: any) => (
     <BRowActions
-      label={customerOf(res)}
+      label={[res.reservationNumber, customerOf(res)].filter(Boolean).join(" · ")}
       primary={{ label: t("crmShared.ver"), icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />, onSelect: () => setViewResId(res.id) }}
       menu={[
         { label: voc.editOrder, icon: <Pencil />, onSelect: () => openEdit(res) },

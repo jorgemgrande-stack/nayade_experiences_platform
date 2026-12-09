@@ -129,14 +129,14 @@ export function QuoteRefundReviews() {
                   <li key={p.enrollmentId}>
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={(marked[r.quoteId] ?? []).includes(p.enrollmentId)} onChange={(e) => setMarked({ ...marked, [r.quoteId]: e.target.checked ? [...(marked[r.quoteId] ?? []), p.enrollmentId] : (marked[r.quoteId] ?? []).filter((x) => x !== p.enrollmentId) })} />
-                      <span>{p.name ?? p.email} <span className="text-muted-foreground">{p.email}</span></span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{p.name ?? p.email} <span className="text-muted-foreground">{p.email}</span></span>
                     </label>
                   </li>
                 ))}
               </ul>
             ),
           },
-          { key: "actions", header: t("learningAdmin.enrollments.actions"), align: "right", cell: (r) => <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void decide(r.quoteId, r.quoteNumber)}>{(marked[r.quoteId] ?? []).length ? t("learningAdmin.refundReview.revoke") : t("learningAdmin.refundReview.keep")}</Button> },
+          { key: "actions", header: t("learningAdmin.enrollments.actions"), align: "right", cell: (r) => <Button size="sm" variant="outline" disabled={busy != null} onClick={() => void decide(r.quoteId, r.quoteNumber)} aria-label={`${t((marked[r.quoteId] ?? []).length ? "learningAdmin.refundReview.revoke" : "learningAdmin.refundReview.keep")}: ${r.quoteNumber}`}>{(marked[r.quoteId] ?? []).length ? t("learningAdmin.refundReview.revoke") : t("learningAdmin.refundReview.keep")}</Button> },
         ]}
       />
     </section>

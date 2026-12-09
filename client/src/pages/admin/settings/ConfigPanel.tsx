@@ -440,9 +440,9 @@ function AuditLog() {
                       {log.entityType === "feature_flag" ? t("settingsConfig.audit.flag") : t("settingsConfig.audit.setting")}
                     </span>
                   </td>
-                  <td className="py-2 pr-4 font-mono text-xs">{log.key}</td>
-                  <td className="py-2 pr-4 text-xs text-muted-foreground max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap">{log.oldValue ?? "—"}</td>
-                  <td className="py-2 pr-4 text-xs max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap">{log.newValue ?? "—"}</td>
+                  <td className="py-2 pr-4 font-mono text-xs [overflow-wrap:anywhere]">{log.key}</td>
+                  <td className="py-2 pr-4 text-xs text-muted-foreground max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere]" title={log.oldValue ?? undefined}>{log.oldValue ?? "—"}</td>
+                  <td className="py-2 pr-4 text-xs max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere]" title={log.newValue ?? undefined}>{log.newValue ?? "—"}</td>
                   <td className="py-2 text-xs text-muted-foreground">{log.changedByName ?? "—"}</td>
                 </tr>
               ))}

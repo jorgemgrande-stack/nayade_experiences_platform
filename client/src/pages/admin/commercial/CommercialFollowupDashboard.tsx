@@ -150,11 +150,11 @@ function useQuoteColumns(onAction: (action: string, quote: any) => void, withNex
       key: "actions", header: <span className="sr-only">{t("crmFollowup.col.actions")}</span>, align: "right",
       cell: (q) => (
         <div className="flex items-center justify-end gap-0.5">
-          <RowAction onClick={() => onAction("remind", q)} label={t("crmFollowup.sendReminder")} tone="brand"><Send className="h-4 w-4" aria-hidden="true" /></RowAction>
-          <RowAction onClick={() => onAction("interested", q)} label={t("crmFollowup.markInterested")} tone="success"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /></RowAction>
+          <RowAction onClick={() => onAction("remind", q)} label={`${t("crmFollowup.sendReminder")}: ${q.quoteNumber}`} tone="brand"><Send className="h-4 w-4" aria-hidden="true" /></RowAction>
+          <RowAction onClick={() => onAction("interested", q)} label={`${t("crmFollowup.markInterested")}: ${q.quoteNumber}`} tone="success"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /></RowAction>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={t("crmFollowup.moreActions")} title={t("crmFollowup.moreActions")} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" aria-label={`${t("crmFollowup.moreActions")}: ${q.quoteNumber}`} title={t("crmFollowup.moreActions")} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>

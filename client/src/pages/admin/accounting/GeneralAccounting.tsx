@@ -146,7 +146,7 @@ function ExpandRow({ title, subtitle, amount, amountLabel, details, openLabel }:
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" aria-expanded={open} aria-label={openLabel} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-start gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-start gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="min-w-0 flex-1">
           <span className="block break-words font-medium text-foreground">{title}</span>
           {subtitle && <span className="block break-words text-xs text-muted-foreground">{subtitle}</span>}
@@ -156,6 +156,7 @@ function ExpandRow({ title, subtitle, amount, amountLabel, details, openLabel }:
           {amountLabel && <span className="block text-xs text-muted-foreground">{amountLabel}</span>}
         </span>
         <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
+        <span className="sr-only">{openLabel}</span>
       </button>
       {open && (
         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border pt-2 text-xs">

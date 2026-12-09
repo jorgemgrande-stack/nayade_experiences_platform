@@ -144,7 +144,7 @@ export default function PendingJobsTab() {
       align: "right",
       cell: (job) =>
         job.status === "pending" ? (
-          <Button variant="ghost" size="sm" className="text-danger hover:text-danger" disabled={cancelJob.isPending} onClick={() => cancelJob.mutate({ id: job.id })}>
+          <Button variant="ghost" size="sm" className="text-danger hover:text-danger" disabled={cancelJob.isPending} onClick={() => cancelJob.mutate({ id: job.id })} aria-label={`${t("commQueue.cancel")}: ${job.recipientEmail} · ${job.templateKey}`}>
             {t("commQueue.cancel")}
           </Button>
         ) : null,
@@ -160,7 +160,7 @@ export default function PendingJobsTab() {
       header: t("commQueue.col.action"),
       align: "right",
       cell: (c) => (
-        <Button variant="ghost" size="sm" className="text-success hover:text-success" disabled={setPrefs.isPending} onClick={() => setPrefs.mutate({ email: c.email, automationsPaused: false })}>
+        <Button variant="ghost" size="sm" className="text-success hover:text-success" disabled={setPrefs.isPending} onClick={() => setPrefs.mutate({ email: c.email, automationsPaused: false })} aria-label={`${t("commQueue.resume")}: ${c.email}`}>
           {t("commQueue.resume")}
         </Button>
       ),

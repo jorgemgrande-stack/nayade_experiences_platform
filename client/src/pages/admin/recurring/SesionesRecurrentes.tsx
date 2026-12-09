@@ -103,8 +103,8 @@ function Participations() {
                       {e.zoomError && <div className="mt-1 max-w-[220px] text-xs text-destructive">{e.zoomError}</div>}
                     </TableCell>
                     <TableCell className="space-x-2 whitespace-nowrap text-right">
-                      {e.noticeStatus === "failed" && <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate({ id: e.id })}>{px("Reintentar aviso")}</Button>}
-                      {e.noticeStatus === "sent" && e.zoomStatus !== "sent" && <Button size="sm" variant="outline" disabled={zoom.isPending} onClick={() => zoom.mutate({ id: e.id })}>{px("Enviar Zoom")}</Button>}
+                      {e.noticeStatus === "failed" && <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate({ id: e.id })} aria-label={`${px("Reintentar aviso")}: ${e.customerName || e.customerEmail}`}>{px("Reintentar aviso")}</Button>}
+                      {e.noticeStatus === "sent" && e.zoomStatus !== "sent" && <Button size="sm" variant="outline" disabled={zoom.isPending} onClick={() => zoom.mutate({ id: e.id })} aria-label={`${px("Enviar Zoom")}: ${e.customerName || e.customerEmail}`}>{px("Enviar Zoom")}</Button>}
                     </TableCell>
                   </TableRow>
                 ))}

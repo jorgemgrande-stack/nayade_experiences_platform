@@ -1482,7 +1482,7 @@ export default function PartnersManager() {
             {!showCreate && selectedPartner && (
               <div className="p-6 space-y-6">
                 {/* Cabecera */}
-                <div className="flex items-start justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-bold text-foreground">{selectedPartner.name}</h2>

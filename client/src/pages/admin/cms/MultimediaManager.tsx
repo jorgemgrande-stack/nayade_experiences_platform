@@ -300,7 +300,7 @@ export default function MultimediaManager() {
                         className="h-7 px-2"
                         onClick={() => copyUrl(file.url)}
                         title={tx("Copiar URL")}
-                        aria-label={tx("Copiar URL")}
+                        aria-label={`${tx("Copiar URL")}: ${file.originalName || file.filename}`}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </Button>
@@ -311,7 +311,7 @@ export default function MultimediaManager() {
                         onClick={() => handleDelete(file.id, file.originalName || file.filename)}
                         disabled={deleteMutation.isPending}
                         title={tx("Eliminar")}
-                        aria-label={tx("Eliminar")}
+                        aria-label={`${tx("Eliminar")}: ${file.originalName || file.filename}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
