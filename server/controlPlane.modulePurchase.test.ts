@@ -52,6 +52,8 @@ import { MemoryInvoiceLineStore } from "./stripe/invoiceLines";
 import { setLogSink } from "./_core/ops/log";
 import { MemoryImplementationStore } from "./implementation/store";
 import { applyAcademySale } from "./catalog/review20261210academySale";
+import { BUSINESS_POLICIES } from "./_core/erm/policy";
+import { businessLimit } from "./quotaPolicyCatalog";
 
 const ADMIN = "purchase-admin-token-aaaaaaaaaaaaaaaaaaa";
 /** Token de servicio del Core: SOLO compra (el tenant lo pone el Core desde su sesión). */
@@ -82,6 +84,8 @@ const FOR_SALE = ["connect-people", "addon-user-essential"];
 /** Producto interno de pruebas (solo en esta prueba): `connect-tax`, que además forma parte del paquete `connect-pack-finance`. */
 const INTERNAL = "connect-tax";
 const ACADEMY = "connect-academy";
+/** Cupo de almacenamiento Learning que el Core aplicaría a la empresa con las licencias que tiene ahora (Resource Manager). */
+const learningQuota = async (tenantId: string) => businessLimit(BUSINESS_POLICIES.find((p) => p.metric === "learning_storage_gb")!, { grants: await caps.list(tenantId), contracted: [], exceptions: [], now: clock }, "business");
 const internalTenants = new Set<string>();
 const stripeStore = new MemoryStripeStore();
 const outbox: Array<{ kind: string; to: string; data: Record<string, unknown> }> = [];
@@ -688,6 +692,7 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     const otra = await activeCompany("Academy Otra SL");
     gw.now = Math.floor(clock / 1000);
     expect(await capsOf(a.tenantId)).not.toContain("learning");
+    expect((await learningQuota(a.tenantId)).limit).toBe(0);
     // Vista previa: el servidor calcula la partida y el importe (29,00 € al mes; el IVA lo añade la factura)
     const p = (await ok(call("POST", `/commerce/tenants/${a.tenantId}/purchases/preview`, { token: CORE, body: { add: [ACADEMY] } }))).preview;
     expect(p).toMatchObject({ subscriptionId: a.subId, currency: "EUR", interval: "month", recurringDeltaCents: 2900 });
@@ -714,6 +719,9 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     expect(r.purchase).toMatchObject({ status: "applied", created: true });
     expect(await capsOf(a.tenantId)).toContain("learning");
     expect(await capsOf(otra.tenantId)).not.toContain("learning");
+    // Cupo: 10 GB para la empresa que paga y nada para la otra; el pago fallido de antes no concedió nada
+    expect(await learningQuota(a.tenantId)).toMatchObject({ limit: 10, source: "plan" });
+    expect((await learningQuota(otra.tenantId)).limit).toBe(0);
     expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(2);
     expect(gw.invoices.size).toBe(invoices + 1);
     // Reintento (doble clic, red) y webhooks repetidos: mismo pedido, ningún cobro ni partida nueva
@@ -724,6 +732,7 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     expect(gw.invoices.size).toBe(invoices + 1);
     expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(2);
     expect((await ok(call("GET", `/orders/${r.purchase.orderId}`))).payments).toHaveLength(1);
+    expect((await learningQuota(a.tenantId)).limit).toBe(10);
     // Con otra clave pero ya contratado: no se vende otra vez
     expect((await buy(a.tenantId, { add: [ACADEMY] })).status).toBe(400);
     // Otra empresa que ya tiene Academy por otro origen (licencia del equipo, como Quantum): no se le vende ni se le cobra
@@ -735,6 +744,8 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     expect((await buy(otra.tenantId, { add: [ACADEMY] })).status).toBe(409);
     expect(gw.calls.length).toBe(calls);
     expect(await capsOf(otra.tenantId)).toContain("learning");
+    // Licencia del equipo: conserva sus condiciones, sin cupo nuevo
+    expect((await learningQuota(otra.tenantId)).limit).toBe(0);
     // Baja: sin abono, el acceso dura hasta la renovación y no se recompra antes
     const bp = (await ok(call("POST", `/commerce/tenants/${a.tenantId}/reductions/preview`, { token: CORE, body: { remove: [ACADEMY] } }))).preview;
     expect(bp.recurringDeltaCents).toBe(-2900);
@@ -743,8 +754,10 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     expect(gw.invoices.size).toBe(invoices + 1);
     expect(await capsOf(a.tenantId)).toContain("learning");
     expect((await buy(a.tenantId, { add: [ACADEMY] })).status).toBe(409);
+    expect((await learningQuota(a.tenantId)).limit).toBe(10);
     await renew(a);
     expect(await capsOf(a.tenantId)).not.toContain("learning");
+    // Tras la renovación sin Academy el cupo vuelve a 0: nada se borra, solo se rechazan subidas nuevas
+    expect((await learningQuota(a.tenantId)).limit).toBe(0);
   });
-
 });

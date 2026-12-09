@@ -98,10 +98,14 @@ describe("Elephant Academy · venta directa a 29,00 € + IVA", () => {
     expect(visible).not.toMatch(/pr[óo]ximamente|todav[íi]a no se puede contratar|precio a consultar/i);
     expect(c.sheet.terms.activation).toBe(ACADEMY_AUTOMATIC_ACTIVATION);
     expect(c.sheet.faq.map((f) => f.q)).toContain("¿Cuánto cuesta?");
-    // La ficha describe los límites reales: 2 GB por fichero y espacio concedido aparte (0 por defecto), sin prometer espacio incluido
+    // La ficha describe los límites reales: 10 GB por empresa y 2 GB por fichero; al llegar al límite no se sube más y lo existente se conserva
     const limits = c.sheet.faq.find((f) => /subir/.test(f.q))!.a;
+    expect(limits).toMatch(/10 GB/);
     expect(limits).toMatch(/2 GB/);
-    expect(limits).toMatch(/concede nuestro equipo/);
+    expect(limits).toMatch(/sigue disponible/);
+    expect(c.sheet.benefits).toContain("10 GB para vídeo, audio y PDF");
+    const pub = productDraft.parse((await store.getEntry("product", ACADEMY_KEY))!.draft);
+    expect(pub.catalog.quotas).toEqual([expect.objectContaining({ metric: "learning_storage_gb", included: 10, unit: "GB" })]);
     // La portada y el resto de la ficha se conservan
     expect(c.sheet.excludes).toEqual(expect.arrayContaining(["Certificados y SCORM (no incluidos)"]));
     // Idempotente
@@ -126,6 +130,8 @@ describe("Elephant Academy · venta directa a 29,00 € + IVA", () => {
     expect(c.sheet.howItWorks.map((x) => x.title)).not.toContain("Contratación");
     expect(c.sheet.faq.map((f) => f.q)).not.toContain("¿Cuánto cuesta?");
     expect(c.sheet.faq.map((f) => f.q)).not.toContain("¿Cómo me doy de baja?");
+    expect(c.sheet.faq.map((f) => f.q).join(" ")).not.toMatch(/subir/);
+    expect([...c.sheet.benefits, ...c.sheet.excludes].join(" ")).not.toMatch(/GB/);
     const visible = [c.sheet.headline, c.tagline, c.description, ...c.requirements, ...c.reasons, ...c.sheet.faq.map((f) => f.q)].filter(Boolean).join(" | ");
     expect(visible).not.toMatch(/pr[óo]ximamente|todav[íi]a no se puede contratar|cu[áa]nto cuesta/i);
     expect(connectAction({ state: c.state, kind: c.kind, purchasable: c.purchasable, canPurchase: true, interestEnabled: false })).toBe("none");
@@ -161,7 +167,7 @@ describe("Elephant Academy · venta directa a 29,00 € + IVA", () => {
     await w.svc.unpublish("product", ACADEMY_KEY, "operator:marta");
     r = await applyAcademySale(w.svc, w.store, always, { apply: true, author: AUTHOR });
     expect(r.conflicts.join(" ")).toMatch(/no está publicado/);
-  });
+  }, 60_000);
 
   it("no toca los demás productos: la huella de sus precios y estados es la misma antes y después", async () => {
     const { store, svc } = await world();

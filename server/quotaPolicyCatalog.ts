@@ -29,15 +29,23 @@ const liveGrant = (g: CapabilityGrant, now: number) => g.status !== "cancelled" 
 /**
  * Cuotas que aportan los módulos contratados (p. ej. habitaciones de Hotel Net · PMS): un módulo cuenta si la empresa
  * tiene viva alguna de sus capacidades. Varios módulos con la misma métrica suman; uno «por contrato» (null) deja sin tope.
+ *
+ * Complementos de Elephant Connect con cupo propio (Elephant Academy, 10 GB de almacenamiento Learning; 10/12/2026): cuentan
+ * SOLO si la capacidad la sostiene una suscripción (`subscription:<id>`, la compra desde el panel). La licencia del equipo
+ * (`operator`, p. ej. Quantum) y la prueba (`trial:<id>`) conservan sus condiciones: su excepción o su ajuste siguen mandando y
+ * nunca se les rebaja ni se les sube el límite. El cupo es del PRODUCTO, no de cada concesión: renovar o repetir la compra no lo suma.
  */
 export function moduleIncluded(grants: readonly CapabilityGrant[], metric: string, now: number): { included: number | null; modules: string[] } | undefined {
-  const caps = new Set(grants.filter((g) => liveGrant(g, now)).map((g) => g.capabilityId));
+  const live = grants.filter((g) => liveGrant(g, now));
+  const caps = new Set(live.map((g) => g.capabilityId));
+  const subscribed = new Set(live.filter((g) => g.source.startsWith("subscription:")).map((g) => g.capabilityId));
   let total: number | null = 0;
   const modules: string[] = [];
   for (const p of PRODUCTS) {
-    if (p.family !== "net_module") continue;
+    if (p.family !== "net_module" && p.family !== "connect") continue;
     const q = p.draft.catalog?.quotas?.find((x) => x.metric === metric);
-    if (!q || !(p.draft.catalog?.capabilities ?? []).some((c) => caps.has(c))) continue;
+    const held = p.family === "net_module" ? caps : subscribed;
+    if (!q || !(p.draft.catalog?.capabilities ?? []).some((c) => held.has(c))) continue;
     modules.push(p.key);
     total = total === null || q.included === null ? null : total + q.included;
   }

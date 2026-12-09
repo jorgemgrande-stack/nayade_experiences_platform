@@ -22,8 +22,13 @@ Un precio, un estado o un borrador decididos en el CRM se respetan e informan co
 - **Pago fallido o caducado:** no se concede nada; el pedido queda rechazado y el acceso sigue como estaba. Los reintentos usan la misma clave de idempotencia: ni segunda partida ni segundo cobro.
 - **Baja:** a fin de periodo, sin abonos; el acceso dura hasta la renovación.
 
-## Límites reales del módulo (comprobados en el código)
+## Cuota de almacenamiento: 10 GB por empresa (aprobada por Dirección el 10/12/2026)
 
-- Cada fichero de formación admite hasta **2 GB** (PDF, MP4/WebM, MP3/M4A e imágenes).
-- El espacio de almacenamiento de Learning (`learning_storage_gb`) vale **0 por defecto**: solo lo concede una excepción del operador. **La compra de Academy no concede espacio por sí sola.** Sin espacio, la empresa puede crear lecciones de texto y con enlaces externos. La ficha lo dice así y no promete espacio incluido.
-- Decisión de Dirección pendiente: cuántos GB incluye el precio (si se decide, es un cupo del producto y exige ampliar `moduleIncluded`, hoy solo para módulos Net).
+- Se aplica con Elephant Resource Manager: `learning_storage_gb = 10` es un cupo del producto `connect-academy` (semilla del catálogo) y
+  `moduleIncluded` (server/quotaPolicyCatalog.ts) lo suma **solo si la capacidad `learning` la sostiene una suscripción** (`subscription:<id>`).
+- Una sola vez: el cupo es del producto, no de cada concesión; renovar o repetir la compra no lo suma. Sin Academy vuelve el 0 por defecto.
+- Licencia del equipo (`operator`, p. ej. Quantum) y pruebas (`trial:<id>`): no cambia nada; su excepción o ajuste manda (orden: excepción → ajuste → plan/módulo → defecto).
+- Panel: «Formación → Materiales» muestra usado y disponible (avisos al 80 % y al 95 %). Al superar el límite se rechazan las subidas nuevas
+  («No hay espacio: el fichero ocupa X y quedan Y disponibles»); los archivos existentes se conservan, y los textos y enlaces no ocupan espacio.
+- Cada fichero admite hasta 2 GB (PDF, MP4/WebM, MP3/M4A, imágenes). Ampliar más allá de 10 GB: excepción del operador.
+- Coste estimado: 10 GB ≈ 0,14 €/mes (Railway Buckets, 0,015 $/GB-mes). Salida: gratis con `STORAGE_PRIVATE_DELIVERY=redirect`; si el Core sirve el vídeo, 0,05 $/GB.
