@@ -88,9 +88,16 @@ export const PURCHASABLE_FAMILIES: ReadonlySet<string> = new Set(["extension", "
  */
 export const PREPARED_CATALOG_FAMILIES: ReadonlySet<string> = new Set(["connect", "connect_bundle"]);
 
-/** ¿Extensión de pago «bajo solicitud» cuyo Price se prepara antes de abrir la venta? */
+/**
+ * ¿Extensión de pago cuyo Price se prepara antes de abrir la venta? «Bajo solicitud» (por defecto, las de Connect) o, solo si la
+ * ficha lo pide expresamente con `stripePrepared: true`, «Próximamente» (Elephant Academy, 10/12/2026: su Price se enlaza antes
+ * de abrir la venta, sin pasar por «bajo solicitud»).
+ */
 const isPrepared = (p: { family: string; catalogFamily?: string; commercialStatus: string; stripePrepared?: boolean }) =>
-  p.commercialStatus === "on_request" && PURCHASABLE_FAMILIES.has(p.family) && (p.stripePrepared ?? (p.family === "extension" && !!p.catalogFamily && PREPARED_CATALOG_FAMILIES.has(p.catalogFamily)));
+  PURCHASABLE_FAMILIES.has(p.family) &&
+  (p.commercialStatus === "on_request"
+    ? (p.stripePrepared ?? (p.family === "extension" && !!p.catalogFamily && PREPARED_CATALOG_FAMILIES.has(p.catalogFamily)))
+    : p.commercialStatus === "coming_soon" && p.stripePrepared === true);
 
 /** Extensión «bajo solicitud» que se queda fuera del catálogo deseado y por qué. */
 export interface SkippedProduct {

@@ -96,6 +96,7 @@ import { REVIEW_ID_2026_11_10_STN, applyStnScopeReview } from "../catalog/review
 import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from "../catalog/review20261110netheredados";
 import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
 import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalog/review20261209academyCover";
+import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
@@ -643,6 +644,12 @@ async function main() {
           console.log(`OTRAS-REVISIONES ${JSON.stringify({ apply, tocaria: touched })}`);
           const pricesFinal = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
           const pricesIntactConnect = pricesFinal.size === pricesAfter.size && Array.from(pricesAfter).every(([id, v]) => pricesFinal.get(id) === v);
+          // 10/12/2026: Elephant Academy en venta directa (29 € al mes + IVA). Va DESPUÉS de comprobar que los precios existentes no han cambiado:
+          // crea y aprueba su único precio nuevo y, con su Price de Stripe enlazado en este modo, abre la venta; sin él, informa del Price que falta
+          const repAcademySale = await applyAcademySale(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_10_ACADEMY_SALE}` });
+          console.log(`ACADEMY-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale })}`);
+          const pricesAfterSale = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
+          const salePricesIntact = Array.from(pricesFinal).every(([id, v]) => pricesAfterSale.get(id) === v);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({
@@ -662,10 +669,11 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_10_STN, ...repStn },
                 { revision: REVIEW_ID_2026_11_09_TPV, ...repTpv },
                 { revision: REVIEW_ID_2026_11_10_NET_LEGACY, ...repNetLegacy },
+                { revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale, preciosExistentesIntactos: salePricesIntact },
               ],
             }),
           );
-          if (!otherPricesIntact || !pricesIntactConnect || guardChanged.length > 0 || !netIntact) process.exitCode = 1;
+          if (!otherPricesIntact || !pricesIntactConnect || !salePricesIntact || guardChanged.length > 0 || !netIntact) process.exitCode = 1;
           // Un conflicto (estado cambiado desde el CRM o borrador ajeno) no es un fallo: se informa y se respeta
         } finally {
           await crmPool.end().catch(() => undefined);

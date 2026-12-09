@@ -51,6 +51,7 @@ import { MemoryTenantLimitStore } from "./_core/limits/store";
 import { MemoryInvoiceLineStore } from "./stripe/invoiceLines";
 import { setLogSink } from "./_core/ops/log";
 import { MemoryImplementationStore } from "./implementation/store";
+import { applyAcademySale } from "./catalog/review20261210academySale";
 
 const ADMIN = "purchase-admin-token-aaaaaaaaaaaaaaaaaaa";
 /** Token de servicio del Core: SOLO compra (el tenant lo pone el Core desde su sesión). */
@@ -80,6 +81,7 @@ const implementations = new MemoryImplementationStore();
 const FOR_SALE = ["connect-people", "addon-user-essential"];
 /** Producto interno de pruebas (solo en esta prueba): `connect-tax`, que además forma parte del paquete `connect-pack-finance`. */
 const INTERNAL = "connect-tax";
+const ACADEMY = "connect-academy";
 const internalTenants = new Set<string>();
 const stripeStore = new MemoryStripeStore();
 const outbox: Array<{ kind: string; to: string; data: Record<string, unknown> }> = [];
@@ -166,6 +168,22 @@ beforeAll(async () => {
   }
   // + Social Token Net: en venta directa en la semilla, como en production (11/11/2026)
   expect((await syncCatalog(desired, gw, stripeStore, clock)).linked.filter((l) => l.sellable)).toHaveLength(4 + FOR_SALE.length + 1 + 1);
+  // Elephant Academy (10/12/2026), con la revisión real del catálogo: precio de 29 € aprobado, Price de Stripe creado y enlazado
+  // (lo que haría una persona) y SOLO entonces la venta directa
+  const academyLinked = async (id: number) => !!(await stripeStore.priceForWebPrice(id));
+  const academy1 = await applyAcademySale(web, webStore, academyLinked, { apply: true, author: "operacion:test-academy" });
+  expect(academy1.stripePending).toHaveLength(1);
+  expect((await webStore.getEntry("product", ACADEMY))!.publication).toBe("published");
+  const academyDesired = await desiredCatalog(catalogFromWebStore(webStore), { includeInternal: true });
+  expect(academyDesired.find((d) => d.productKey === ACADEMY)).toMatchObject({ sellable: false, amountCents: 2900 });
+  for (const op of (await planCatalogWrites(academyDesired, gw)).operations) {
+    if (op.op === "create_product") gw.addProduct({ id: `prod_test_${op.productKey}`, name: op.params.name, metadata: op.params.metadata });
+    else gw.addPrice({ id: `price_test_${op.params.metadata.es_web_price_id}`, productId: `prod_test_${op.productKey}`, lookupKey: op.params.lookup_key, unitAmount: op.params.unit_amount, interval: op.params.recurring.interval, metadata: op.params.metadata });
+  }
+  await syncCatalog(academyDesired, gw, stripeStore, clock);
+  const academy2 = await applyAcademySale(web, webStore, academyLinked, { apply: true, author: "operacion:test-academy" });
+  expect(academy2.conflicts).toEqual([]);
+  expect(academy2.stripePending).toEqual([]);
   crm = new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: "elephant.test", actor: { type: "operator", id: "test" } }), now: () => clock });
   const all = ["crm:read", "crm:write", "web:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "tenants:read", "orders:read", "orders:write", "orders:approve", "billing:write", "ops:read"] as const;
   const app = createControlPlaneApp({
@@ -661,4 +679,72 @@ describe("productos internos de pruebas: nunca públicos, solo para empresas de 
       internalTenants.delete(t);
     }
   });
+});
+
+// Dos empresas para todo el bloque: el limitador de peticiones del plano de control (por minuto) no admite más altas en esta prueba
+describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
+  it("pago fallido o caducado: nada se concede y el acceso queda como estaba; el pago correcto la concede una sola vez, a la empresa correcta", async () => {
+    const a = await activeCompany("Academy Compra SL");
+    const otra = await activeCompany("Academy Otra SL");
+    gw.now = Math.floor(clock / 1000);
+    expect(await capsOf(a.tenantId)).not.toContain("learning");
+    // Vista previa: el servidor calcula la partida y el importe (29,00 € al mes; el IVA lo añade la factura)
+    const p = (await ok(call("POST", `/commerce/tenants/${a.tenantId}/purchases/preview`, { token: CORE, body: { add: [ACADEMY] } }))).preview;
+    expect(p).toMatchObject({ subscriptionId: a.subId, currency: "EUR", interval: "month", recurringDeltaCents: 2900 });
+    expect(p.lines).toEqual([expect.objectContaining({ productKey: ACADEMY, kind: "module", fromQuantity: 0, toQuantity: 1 })]);
+    // Pago rechazado: pendiente, sin derechos; al caducar en Stripe el pedido se rechaza y todo sigue como estaba
+    gw.paymentOutcome.set(a.customerId, "fail");
+    const failed = await ok(buy(a.tenantId, { add: [ACADEMY] }), 201);
+    expect(failed.purchase.status).toBe("payment_pending");
+    expect(await capsOf(a.tenantId)).not.toContain("learning");
+    expect(await orderState(a.orderId)).toBe("active");
+    const mark = gw.events.length;
+    gw.expirePendingUpdate(a.subId);
+    await deliverSince(mark);
+    await until(async () => (await orderState(failed.purchase.orderId)) === "rejected");
+    expect(await capsOf(a.tenantId)).not.toContain("learning");
+    expect(await orderState(a.orderId)).toBe("active");
+    expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(1);
+    // Pago correcto: la capacidad solo se concede con el cobro verificado
+    gw.paymentOutcome.set(a.customerId, "succeed");
+    const invoices = gw.invoices.size;
+    const idem = key();
+    const mark2 = gw.events.length;
+    const r = await ok(buy(a.tenantId, { idempotencyKey: idem, add: [ACADEMY] }), 201);
+    expect(r.purchase).toMatchObject({ status: "applied", created: true });
+    expect(await capsOf(a.tenantId)).toContain("learning");
+    expect(await capsOf(otra.tenantId)).not.toContain("learning");
+    expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(2);
+    expect(gw.invoices.size).toBe(invoices + 1);
+    // Reintento (doble clic, red) y webhooks repetidos: mismo pedido, ningún cobro ni partida nueva
+    const again = await ok(buy(a.tenantId, { idempotencyKey: idem, add: [ACADEMY] }), 200);
+    expect(again.purchase).toMatchObject({ status: "applied", orderId: r.purchase.orderId, created: false });
+    await deliverSince(mark2);
+    await settled();
+    expect(gw.invoices.size).toBe(invoices + 1);
+    expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(2);
+    expect((await ok(call("GET", `/orders/${r.purchase.orderId}`))).payments).toHaveLength(1);
+    // Con otra clave pero ya contratado: no se vende otra vez
+    expect((await buy(a.tenantId, { add: [ACADEMY] })).status).toBe(400);
+    // Otra empresa que ya tiene Academy por otro origen (licencia del equipo, como Quantum): no se le vende ni se le cobra
+    await caps.apply(otra.tenantId, [{ capabilityId: "learning", siteId: "", status: "active" as const, validUntil: null, source: "operator" }], { actor: "operator:test", reason: "Quantum: licencia de módulo", now: clock });
+    const calls = gw.calls.length;
+    const pre = await call("POST", `/commerce/tenants/${otra.tenantId}/purchases/preview`, { token: CORE, body: { add: [ACADEMY] } });
+    expect(pre.status).toBe(409);
+    expect(pre.json.message).toContain("ya está activo en tu empresa");
+    expect((await buy(otra.tenantId, { add: [ACADEMY] })).status).toBe(409);
+    expect(gw.calls.length).toBe(calls);
+    expect(await capsOf(otra.tenantId)).toContain("learning");
+    // Baja: sin abono, el acceso dura hasta la renovación y no se recompra antes
+    const bp = (await ok(call("POST", `/commerce/tenants/${a.tenantId}/reductions/preview`, { token: CORE, body: { remove: [ACADEMY] } }))).preview;
+    expect(bp.recurringDeltaCents).toBe(-2900);
+    const red = await ok(reduce(a.tenantId, { remove: [ACADEMY] }), 201);
+    expect(red.reduction.status).toBe("applied");
+    expect(gw.invoices.size).toBe(invoices + 1);
+    expect(await capsOf(a.tenantId)).toContain("learning");
+    expect((await buy(a.tenantId, { add: [ACADEMY] })).status).toBe(409);
+    await renew(a);
+    expect(await capsOf(a.tenantId)).not.toContain("learning");
+  });
+
 });
