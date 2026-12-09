@@ -94,6 +94,7 @@ import { commercialIntegrity, netContracts } from "../catalog/commercial/integri
 import { REVIEW_ID_2026_11_09_NET_UNIFICATION, applyNetUnification, catalogGuard, guardDiff } from "../catalog/review20261109netunificacion";
 import { REVIEW_ID_2026_11_10_STN, applyStnScopeReview } from "../catalog/review20261110stn";
 import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from "../catalog/review20261110netheredados";
+import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
 
 const args = process.argv.slice(2);
 const cmd = args[0] && !args[0].startsWith("--") ? args[0] : "run";
@@ -626,6 +627,9 @@ async function main() {
           // 10/11/2026: restos de texto en los módulos Net heredados («próximamente» y comparaciones con módulos sueltos).
           // Solo textos, cada campo desde su valor publicado de partida; con borrador ajeno, sobre lo publicado y lo conserva
           const repNetLegacy = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_10_NET_LEGACY}`, changes: NET_LEGACY_LISTINGS_2026_11_10, overDraft: true });
+          // 09/12/2026: Elephant Academy visible en «Amplía tu empresa»: capacidad `learning` y ficha `connect-academy` («Próximamente»,
+          // sin precio). Solo crea lo que falta; lo existente o en borrador ajeno se respeta
+          const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
           const pricesFinal = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
           const pricesIntactConnect = pricesFinal.size === pricesAfter.size && Array.from(pricesAfter).every(([id, v]) => pricesFinal.get(id) === v);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
