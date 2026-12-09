@@ -227,3 +227,12 @@ export function assertModeObject(o: { livemode?: unknown } | null | undefined, m
 export function assertTestObject(o: { livemode?: unknown } | null | undefined): void {
   assertModeObject(o, "test");
 }
+
+/**
+ * Modo de Stripe con el que las órdenes de operaciones (catalog-review) buscan los Prices enlazados cuando no se indica
+ * `--stripe-mode`: el entorno de Railway «live» de Elephant Source trabaja SIEMPRE con Stripe TEST (sandbox) y «production», con el
+ * modo real. Sin esto, la orden buscaría enlaces «live» en live y nunca encontraría los de TEST.
+ */
+export function defaultOpsStripeMode(env: NodeJS.ProcessEnv): "live" | "test" {
+  return (env.RAILWAY_ENVIRONMENT_NAME ?? "").trim().toLowerCase() === "live" ? "test" : "live";
+}
