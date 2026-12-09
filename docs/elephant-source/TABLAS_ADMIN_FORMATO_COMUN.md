@@ -86,7 +86,7 @@ pueden abrir (`crm/CancellationsManager.tsx`, sin importadores, y el modo incrus
 - Varios diálogos piden un ancho mayor (`max-w-2xl`, `max-w-3xl`…) y se quedan en 512 px porque el componente común
   fija `sm:max-w-lg`. Sus tablas caben; cambiarlo afecta a unos 66 diálogos. Queda para una tanda de interfaz.
 - Clientes: dos fichas con el mismo nombre dan acciones con el mismo nombre; el correo de la fila las distingue. Lo mismo
-  con dos gastos o movimientos de caja idénticos en concepto, fecha e importe.
+  con dos gastos o movimientos de caja idénticos en concepto, fecha e importe, y con ficheros homónimos en Multimedia.
 
 ## Corregido en la tanda 8 (08/12/2026)
 
@@ -186,6 +186,16 @@ Oportunidades (tabla 281–1655), Redirecciones y Clientes (tabla 280–1655), P
 Gastos (contenedor 280–1655). Los seis acaban en el mismo borde, haya barra de desplazamiento o no, sin desplazamiento
 horizontal.
 
+Después de publicar la tanda 13 (#1257, `e6599738` servido en controlplane, core y core-gateway; suite completa en
+verde sobre ese commit), el 09/12, solo lectura:
+
+| Pantalla | Comprobado con datos reales |
+|---|---|
+| Newsletter › Suscriptores, 390 px | 25 filas apiladas, los 6 controles de ordenación visibles, sin desborde |
+| Numeración › Historial, 1440 px | 12 filas, sin recorte |
+| Suscripción, 1440 px | cada «Descargar PDF» lleva el número de su factura |
+| Multimedia en lista, 1440 px | 108 filas, cada acción lleva el nombre del fichero; se repiten cuando hay ficheros homónimos (72 nombres distintos) |
+
 ## Pendiente por acceso
 
 Hace falta una sesión de administrador en una empresa que ya tenga el módulo contratado; no se cambia el plan de
@@ -197,3 +207,4 @@ Quantum ni de ninguna otra para comprobarlo.
 - **TPV Advanced:** repetir en producción con una caja real (en local, comprobado).
 - **Inventario:** menú ⋯ con filas reales.
 - **Pedidos de la tienda, Todos los pedidos y Gastos:** bordes de la tabla con filas (en Quantum están vacías).
+- **Las 27 vistas con respuestas simuladas:** repetirlas con datos reales según aparezcan empresas en ese estado.
