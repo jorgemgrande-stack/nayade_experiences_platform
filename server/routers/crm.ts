@@ -1973,6 +1973,13 @@ export const crmRouter = router({
         if (input.to) conditions.push(lte(quotes.createdAt, new Date(input.to)));
         // Join con leads para obtener datos del cliente
         // NOTE: search filter is applied AFTER the join so we can search by client name/email/phone
+        // Una oportunidad puede tener varias fichas de cliente: se agregan para que haya una fila por presupuesto
+        // (enlaza con la más antigua).
+        const clientByLead = db
+          .select({ leadId: clients.leadId, clientId: sql<number>`MIN(${clients.id})`.as("clientId") })
+          .from(clients)
+          .groupBy(clients.leadId)
+          .as("client_by_lead");
         const baseQuery = db
           .select({
             id: quotes.id,
@@ -2005,11 +2012,11 @@ export const crmRouter = router({
             clientEmail: leads.email,
             clientPhone: leads.phone,
             clientCompany: leads.company,
-            clientId: clients.id,
+            clientId: clientByLead.clientId,
           })
           .from(quotes)
           .leftJoin(leads, eq(quotes.leadId, leads.id))
-          .leftJoin(clients, eq(clients.leadId, quotes.leadId));
+          .leftJoin(clientByLead, eq(clientByLead.leadId, quotes.leadId));
         // Build search condition including joined lead fields
         if (input.search) {
           const s = `%${input.search}%`;
@@ -2030,12 +2037,11 @@ export const crmRouter = router({
         const [rows, [{ total }]] = await Promise.all([
           baseQuery
             .where(where)
-            .orderBy(desc(quotes.createdAt))
+            .orderBy(desc(quotes.createdAt), desc(quotes.id))
             .limit(input.limit)
             .offset(input.offset),
           db.select({ total: count() }).from(quotes)
             .leftJoin(leads, eq(quotes.leadId, leads.id))
-            .leftJoin(clients, eq(clients.leadId, quotes.leadId))
             .where(where),
         ]);
         return { rows, total };
