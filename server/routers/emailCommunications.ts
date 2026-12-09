@@ -14,7 +14,7 @@ import {
   emailScheduledJobs,
   customerEmailPrefs,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, gte, lte, like, count, sql, inArray } from "drizzle-orm";
+import { eq, and, or, desc, asc, gte, lte, like, count, sql, inArray, type SQL } from "drizzle-orm";
 import { sendEmail } from "../mailer";
 import { runEmailAutomationJob } from "../emailAutomationJob";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
@@ -80,6 +80,23 @@ function mergeWithDefaults(dbRow: typeof emailTemplateConfigs.$inferSelect | nul
     updatedAt: dbRow?.updatedAt ?? null,
     _fromDb: !!dbRow,
   };
+}
+
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/**
+ * Filtro por plantilla como el de la pestaña Plantillas: por el nombre que se ve en pantalla (o su categoría) y por la
+ * clave interna, sin distinguir mayúsculas ni acentos. Una clave que no está en el catálogo se sigue encontrando por texto.
+ */
+async function templateFilter(column: typeof emailScheduledJobs.templateKey | typeof emailCommLog.templateKey, query: string): Promise<SQL> {
+  const needle = fold(query.trim());
+  const stored = new Map((await db.select().from(emailTemplateConfigs)).map((r) => [r.key, r]));
+  const keys = Object.keys(CATALOG_DEFAULTS).filter((key) => {
+    const c = mergeWithDefaults(stored.get(key) ?? null, key);
+    return [key, c?.friendlyName, c?.category].some((v) => fold(v ?? "").includes(needle));
+  });
+  const byText = like(column, `%${query.trim().replace(/[\\%_]/g, "\\$&")}%`);
+  return keys.length ? (or(byText, inArray(column, keys)) as SQL) : byText;
 }
 
 // ─── Router ───────────────────────────────────────────────────────────────────
@@ -215,6 +232,8 @@ export const emailCommunicationsRouter = router({
   listCommLog: staff
     .input(z.object({
       templateKey: z.string().optional(),
+      /** Nombre de la plantilla o parte de su clave (como el filtro de la pestaña Plantillas) */
+      template: z.string().trim().max(128).optional(),
       recipientEmail: z.string().optional(),
       status: z.enum(["sent", "failed", "skipped"]).optional(),
       isAutomatic: z.boolean().optional(),
@@ -226,6 +245,7 @@ export const emailCommunicationsRouter = router({
     .query(async ({ input }) => {
       const conditions: any[] = [];
       if (input.templateKey) conditions.push(eq(emailCommLog.templateKey, input.templateKey));
+      if (input.template) conditions.push(await templateFilter(emailCommLog.templateKey, input.template));
       if (input.status) conditions.push(eq(emailCommLog.status, input.status));
       if (input.isAutomatic !== undefined) conditions.push(eq(emailCommLog.isAutomatic, input.isAutomatic));
       if (input.recipientEmail) conditions.push(like(emailCommLog.recipientEmail, `%${input.recipientEmail}%`));
@@ -250,6 +270,8 @@ export const emailCommunicationsRouter = router({
     .input(z.object({
       status: z.enum(["pending", "sent", "skipped", "failed", "cancelled"]).optional(),
       templateKey: z.string().optional(),
+      /** Nombre de la plantilla o parte de su clave (como el filtro de la pestaña Plantillas) */
+      template: z.string().trim().max(128).optional(),
       relatedEntityType: z.string().optional(),
       relatedEntityId: z.number().int().optional(),
       limit: z.number().int().min(1).max(500).default(100),
@@ -259,6 +281,7 @@ export const emailCommunicationsRouter = router({
       const conditions: any[] = [];
       if (input.status) conditions.push(eq(emailScheduledJobs.status, input.status));
       if (input.templateKey) conditions.push(eq(emailScheduledJobs.templateKey, input.templateKey));
+      if (input.template) conditions.push(await templateFilter(emailScheduledJobs.templateKey, input.template));
       if (input.relatedEntityType) conditions.push(eq(emailScheduledJobs.relatedEntityType, input.relatedEntityType));
       if (input.relatedEntityId) conditions.push(eq(emailScheduledJobs.relatedEntityId, input.relatedEntityId));
 

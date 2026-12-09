@@ -21,7 +21,7 @@ export default {
   resumed: "Automatisierungen wieder aufgenommen",
   status: { all: "Alle", pending: "Ausstehend", sent: "Gesendet", skipped: "Übersprungen", failed: "Fehlgeschlagen", cancelled: "Abgebrochen" },
   filterPlaceholder: "Nach Vorlage filtern",
-  filterLabel: "Nach Vorlagenschlüssel filtern",
+  filterLabel: "Nach Vorlage filtern (Name oder Schlüssel)",
   jobsCaption: "Geplante Versendungen",
   loading: "Versendungen werden geladen…",
   loadError: "Die Versendungen konnten nicht geladen werden",

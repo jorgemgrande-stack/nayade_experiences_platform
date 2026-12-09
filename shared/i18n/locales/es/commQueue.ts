@@ -18,7 +18,7 @@ export default {
   resumed: "Automatizaciones reanudadas",
   status: { all: "Todos", pending: "Pendiente", sent: "Enviado", skipped: "Saltado", failed: "Fallido", cancelled: "Cancelado" },
   filterPlaceholder: "Filtrar por plantilla",
-  filterLabel: "Filtrar por clave de plantilla",
+  filterLabel: "Filtrar por plantilla (nombre o clave)",
   jobsCaption: "Envíos programados",
   loading: "Cargando envíos…",
   loadError: "No se pudieron cargar los envíos",

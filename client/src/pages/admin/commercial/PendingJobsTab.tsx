@@ -38,16 +38,21 @@ export default function PendingJobsTab() {
 
   const { data, isLoading, isError, error, refetch } = trpc.emailCommunications.listScheduledJobs.useQuery({
     status: statusFilter === "all" ? undefined : statusFilter,
-    templateKey: templateFilter || undefined,
+    template: templateFilter.trim() || undefined,
     limit: pageSize,
     offset: page * pageSize,
   }, { retry: 1 });
 
   const { data: logs, isLoading: logsLoading, isError: logsError, error: logsErr, refetch: refetchLogs } = trpc.emailCommunications.listCommLog.useQuery({
     isAutomatic: true,
+    template: templateFilter.trim() || undefined,
     limit: 100,
     offset: 0,
   }, { retry: 1 });
+
+  // Nombre de cada plantilla tal como se ve en la pestaña Plantillas
+  const configsQ = trpc.emailCommunications.listTemplateConfigs.useQuery(undefined, { retry: 1 });
+  const templateName = (key: string | null) => (key ? configsQ.data?.find((c) => c?.key === key)?.friendlyName ?? null : null);
 
   const flagsQ = trpc.config.listFeatureFlags.useQuery();
   const automationFlag = flagsQ.data?.find((x) => x.key === "email_automation_job_enabled");
@@ -105,6 +110,7 @@ export default function PendingJobsTab() {
       header: t("commQueue.col.template"),
       cell: (job) => (
         <div>
+          {templateName(job.templateKey) && <div className="text-sm text-foreground">{templateName(job.templateKey)}</div>}
           <div className="font-mono text-xs text-foreground">{job.templateKey}</div>
           <div className="text-xs font-normal text-muted-foreground">
             {t("commQueue.rule", { id: job.ruleId })} · {job.relatedEntityType} #{job.relatedEntityId}
@@ -173,6 +179,7 @@ export default function PendingJobsTab() {
       header: t("commQueue.col.template"),
       cell: (log) => (
         <div>
+          {templateName(log.templateKey) && <div className="text-sm text-foreground">{templateName(log.templateKey)}</div>}
           <div className="font-mono text-xs text-foreground">{log.templateKey ?? "—"}</div>
           {log.triggerEvent && <div className="text-xs font-normal text-muted-foreground">{log.triggerEvent}</div>}
         </div>

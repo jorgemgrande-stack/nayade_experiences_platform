@@ -120,7 +120,7 @@ export function WhatsAppNotification() {
         <p className="text-sm text-foreground/80">
           Tienes{" "}
           <span className="font-bold text-emerald-400">{count}</span>{" "}
-          conversación{count !== 1 ? "es" : ""} sin leer
+          {count !== 1 ? "conversaciones" : "conversación"} sin leer
         </p>
         <Link
           href="/admin/atencion-comercial/whatsapp"
