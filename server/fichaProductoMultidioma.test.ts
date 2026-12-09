@@ -294,3 +294,13 @@ describe("revisión de #863", () => {
     expect(read("server/i18nService.ts")).toContain('throw new I18nError(`${what} ya usa esa dirección.`)');
   });
 });
+
+describe("miga «Tienda» de la ficha", () => {
+  it("lleva a la tienda del idioma de la ficha: sin prefijo en el principal, con prefijo en los demás", () => {
+    const detail = read("client/src/pages/ProductDetail.tsx");
+    expect(detail).toContain("const shopHref = site.prefix ? `/${site.prefix}${SHOP_PATH}` : SHOP_PATH;");
+    expect(detail).toContain('<Link href={shopHref} className="hover:text-primary">{t.shop}</Link>');
+    expect(detail).toContain("<Link href={shopHref}>{t.viewShop}</Link>");
+    expect(detail).not.toContain("<Link href={SHOP_PATH}");
+  });
+});
