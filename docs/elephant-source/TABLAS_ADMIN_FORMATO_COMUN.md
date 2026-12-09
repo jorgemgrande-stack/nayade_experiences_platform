@@ -83,8 +83,7 @@ pueden abrir (`crm/CancellationsManager.tsx`, sin importadores, y el modo incrus
 ### Desviaciones conocidas
 
 - Planning de hotel y cupo de Multicanal se desplazan en horizontal a propósito (la columna es el día).
-- Varios diálogos piden un ancho mayor (`max-w-2xl`, `max-w-3xl`…) y se quedan en 512 px porque el componente común
-  fija `sm:max-w-lg`. Sus tablas caben; cambiarlo afecta a unos 66 diálogos. Queda para una tanda de interfaz.
+- Los diálogos con `max-w-xl`…`max-w-7xl` ya no se quedan en 512 px (#1262); ver «Noche del 09/12».
 - Clientes: dos fichas con el mismo nombre dan acciones con el mismo nombre; el correo de la fila las distingue. Lo mismo
   con dos gastos o movimientos de caja idénticos en concepto, fecha e importe, y con ficheros homónimos en Multimedia.
 
@@ -156,15 +155,19 @@ Capturas locales en `capturas/tablas-t8/`.
 
 ## Hallazgos abiertos
 
-- **Presupuestos repetidos en la lista:** la consulta une con las fichas de cliente por `leadId`; si un lead tiene dos
-  fichas, cada presupuesto sale dos veces y el total de páginas se infla. Visto en local duplicando fichas; no se ha
-  comprobado si ocurre en alguna empresa. Es consulta de servidor.
-- **Cola de envíos y registro:** «Filtrar por plantilla» exige la clave exacta; un texto parcial no devuelve nada.
+Resueltos en la noche del 09/12 (ver «Noche del 09/12» más abajo): presupuestos repetidos (#1259), filtro de la cola por
+nombre de plantilla (#1261), devoluciones y anulaciones del TPV por caja (#1260), «conversaciones» (#1261) y el ancho de
+los diálogos (#1262).
+
+- **Oportunidades y pedidos repetidos con dos fichas de cliente:** el mismo defecto que en Presupuestos. Corrección
+  preparada en la PR #1263 (borrador, sin fusionar: queda fuera de lo pedido). Sin comprobar si ocurre en alguna empresa.
 - **Operadores de caja:** una caja restringida no puede volver a ser compartida desde el panel. Pendiente de decisión.
-- **Devoluciones y anulaciones de caja:** quien tiene `tpv.authorize` puede resolverlas en cualquier caja, aunque no esté
-  asignado a ella (`tpv.decideReturn`). Fuera del alcance de la tanda 12.
 - **Hotel:** el panel no tiene pantalla para las tarifas por temporada, así que una temporada no cambia precios.
-- Aviso de WhatsApp: «conversaciónes» (`components/WhatsAppNotification.tsx`).
+- **Foco al cerrar un diálogo:** en «Nuevo cliente», «Nueva oportunidad» y «Nuevo presupuesto», Esc o Cancelar dejan el foco
+  en el `body` y no en el botón que lo abrió (igual en la base). Sin corregir.
+- **`publicRoutes.test.ts` y `cajaContrasteOscuro.test.ts`:** fallan igual sobre la base anterior a la tanda 13
+  (`7a3a31a2`) y **no los ejecuta ningún paso de CI**. El primero compara las rutas de `App.tsx` con la lista del servidor
+  (`/:locale/blog`); el segundo espera un gris por debajo de 4,5:1 y mide 5,05. Pendientes de revisar por quien los mantiene.
 
 ## Quantum (production, solo lectura)
 
@@ -208,3 +211,40 @@ Quantum ni de ninguna otra para comprobarlo.
 - **Inventario:** menú ⋯ con filas reales.
 - **Pedidos de la tienda, Todos los pedidos y Gastos:** bordes de la tabla con filas (en Quantum están vacías).
 - **Las 27 vistas con respuestas simuladas:** repetirlas con datos reales según aparezcan empresas en ese estado.
+
+## Noche del 09/12 (presupuestos, TPV y remates)
+
+| PR | Qué | SHA servido |
+|---|---|---|
+| #1259 | Presupuestos: una fila por presupuesto aunque la oportunidad tenga dos fichas; total, páginas y orden estable | 6c62a565 |
+| #1260 | Devoluciones y anulaciones del TPV: además del permiso, acceso vigente a la caja (sede y operadores); listado, decisión y petición | c83b4482 |
+| #1261 | Cola de envíos: filtro por nombre, categoría o clave; Multimedia con acciones distinguibles; «conversaciones» | 5402aa0b |
+| #1262 | Diálogos: `max-w-xl`…`7xl` se aplican desde `sm` | c6e186c7 |
+| #1263 | Oportunidades y pedidos con dos fichas (borrador, sin fusionar) | — |
+
+**Datos ficticios (MySQL local) y pruebas.** Presupuestos: 25 con una oportunidad de dos fichas (sin el cambio contaba 27).
+TPV: operador sin permiso, asignación retirada con la solicitud pendiente, administración, caja compartida y otra sede;
+cada denegación deja intactos solicitud, venta, pagos, movimientos y sesión. Cola: nombre, categoría y clave, acentos,
+comodines, total y páginas del filtro. Panel del TPV con datos reales (1280 y 390 px): la persona asignada sin permiso
+ve su solicitud con «Pendiente de que la autorice un supervisor.»; la administración ve «Autorizar: ticket …». El aviso de
+denegación se comprobó con una **respuesta simulada** que lleva el texto real del servidor.
+
+**Diálogos revisados (1440 y 390 px, datos ficticios, base frente a rama):** Nuevo cliente 512→672, Nueva oportunidad
+512→576, Nuevo presupuesto 512→672, Importar clientes (estado inicial) 512→768; 348 px a 390. Sin desborde horizontal,
+scroll interno, último botón visible, Esc cierra. **Sin revisar uno a uno** los otros ~62 de la lista de abajo (heredan el
+cambio): ClientFormDialog… (CRM), EditionsPanel, LegoPacksManager, ProductTranslationsPanel, SimpleTranslationsPanel,
+Loyalty, Campanas, PlatformsManager, BillingCenter, PlanContractSection, DiscountCodesManager, GuestsDialog, HotelGuests,
+SettlementsManager, SuppliersManager, TpvScreen, CalendarView, CommunityDetail, DocumentNumbersAdmin y el resto de
+`DialogContent` con `max-w-xl`…`7xl`. La vista previa de «Importar clientes» con fichero no se alcanzó en local.
+
+**Vistas simuladas (27) — qué cambió.** Con datos reales en MySQL se comprobó la **cola de envíos** (59 envíos, 49 del
+registro, 2 pausados): nombre de plantilla y clave, acción «Cancelar: correo · plantilla», sin desborde a 1440 px.
+Impedimentos concretos para el resto: *Suscripción* (centro de facturación, comparativa, condiciones, contratación) —
+el Core pide planes, facturas y compras al plano de control por HTTP (`CP_COMMERCE_URL`) y en local no existe uno con
+suscripciones; hace falta un plano de control de prueba con catálogo y facturas ficticias. *Configuración › Registro de
+cambios* — solo en instalaciones heredadas (modo de empresa única). *RR. HH.* — Quantum no lo tiene y el entorno local
+de la tanda no lo contrata. *TPV Advanced* — en local ya se comprobó con caja; falta una real. Sin intentar: Hotel
+(reservas, folio), Formación, Partners, Travel, Fidelización, GEO y sesiones recurrentes.
+
+**Sin hacer.** Historial de bajas de operadores por soporte delegado del 08/12 (18:49–20:19 hora peninsular): no hay sesión
+de operador en el CRM central en este equipo (solo una pestaña de Quantum) y no se inicia sesión por la persona usuaria.
