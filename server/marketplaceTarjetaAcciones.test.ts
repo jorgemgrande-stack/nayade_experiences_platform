@@ -26,7 +26,7 @@ describe("marketplace: acciones de la tarjeta", () => {
   });
 
   it("«Ver ficha» no se recorta: ocupa su ancho y, sola en su línea, todo el ancho", () => {
-    const ficha = card.match(/<Button asChild variant="outline" size="sm" className="([^"]+)">\s*<Link href=\{href\}>\s*Ver ficha/);
+    const ficha = card.match(/<Button asChild variant="outline" size="sm" className="([^"]+)">\s*<Link href=\{href\}>\s*(?:\{px\("|)Ver ficha/);
     expect(ficha).not.toBeNull();
     const cls = ficha![1].split(/\s+/);
     for (const c of ["shrink-0", "grow", "max-w-full", "h-auto", "min-h-10"]) expect(cls, c).toContain(c);
