@@ -153,6 +153,8 @@ export const includedInPlanText = (product: string) => `${product} ya está incl
 export const INCLUDED_IN_PLAN_HEADLINES: Readonly<Record<string, string>> = { "connect-academy": "Tu academia online ya está incluida en tu plan." };
 /** Requisitos de la ficha pública que dejan de decir la verdad cuando la empresa ya tiene el producto. */
 const NOT_YET_REQUIREMENT = /todavía no se puede contratar/i;
+/** Lo que habla de contratar, pagar o darse de baja no se muestra a quien ya lo tiene en su plan (preguntas de la ficha y paso «Contratación»). */
+const PURCHASE_FAQ = /cu[aá]nto cuesta|precio|c[oó]mo (me )?(contrato|doy de baja)|baja/i;
 
 /** Texto de la ficha de un paquete que sustituye a módulos ya contratados (el prorrateo lo calcula la vista previa). */
 export const replacesText = (names: string[]) =>
@@ -290,8 +292,8 @@ export function buildConnectCatalog(
       excludes: c?.excludes ?? [],
       integrations: c?.integrations ?? [],
       coreIntegration: c?.coreIntegration ?? [],
-      terms: { commitment: c?.terms?.commitment ?? null, cancellation: c?.terms?.cancellation ?? null, activation: c?.terms?.activation ?? offer?.activationNotes ?? null },
-      faq: c?.faq ?? [],
+      terms: includedInPlan ? { commitment: null, cancellation: null, activation: null } : { commitment: c?.terms?.commitment ?? null, cancellation: c?.terms?.cancellation ?? null, activation: c?.terms?.activation ?? offer?.activationNotes ?? null },
+      faq: includedInPlan ? (c?.faq ?? []).filter((f) => !PURCHASE_FAQ.test(f.q)) : (c?.faq ?? []),
       related,
       media: {
         card: c?.media?.card ?? null,
@@ -300,7 +302,7 @@ export function buildConnectCatalog(
         gallery: c?.media?.gallery ?? (c?.media?.screenshots ?? []).map((m): ConnectGalleryItem => ({ src: m.src, srcset: null, mobileSrc: null, width: null, height: null, alt: m.alt, focal: null, caption: m.caption, kind: "screenshot" })),
         video: c?.media?.video ?? null,
       },
-      howItWorks: c?.howItWorks ?? [],
+      howItWorks: includedInPlan ? (c?.howItWorks ?? []).filter((x) => x.title !== "Contratación") : (c?.howItWorks ?? []),
       promoLabel: c?.promoLabel ?? null,
       layout: c?.layout ?? { blocks: [], accentColor: null, heroStyle: null },
       // Quien ya lo tiene no ve una oferta de implantación que no le corresponde
@@ -336,7 +338,8 @@ export function buildConnectCatalog(
       // El destacado lo decide el catálogo central (la semilla solo destaca un plan, que no está en el panel)
       highlight: card?.presentation?.highlight === true,
       group: card?.group ?? d?.catalog.group ?? null,
-      prices: prices.length > 0 ? prices : fallbackPrices,
+      // Quien ya lo tiene en su plan no ve un precio que no va a pagar
+      prices: includedInPlan ? [] : prices.length > 0 ? prices : fallbackPrices,
       sheet,
       contentSource: card ? "card" : d ? "seed" : "none",
       activation: parseActivation(item.activation),
