@@ -146,6 +146,14 @@ const seedBundleOf = (key: string): string[] => seedOf(key)?.draft.catalog.bundl
 export const includedInText = (bundle: string) => `Incluido en ${bundle}, que ya tienes contratado: no se compra aparte.`;
 /** Texto de la ficha de un producto que la empresa ya tiene por su plan, sus condiciones o una licencia del equipo. */
 export const includedInPlanText = (product: string) => `${product} ya está incluido en tu plan o en tus condiciones: no se contrata aparte.`;
+/**
+ * Texto de presentación para quien YA tiene el producto (INCLUDED_IN_PLAN_PRODUCTS): sustituye al de la ficha pública, que habla
+ * en futuro («Próximamente…»). Lo ven igual la tarjeta y la ficha, porque salen del mismo elemento del escaparate.
+ */
+export const INCLUDED_IN_PLAN_HEADLINES: Readonly<Record<string, string>> = { "connect-academy": "Tu academia online ya está incluida en tu plan." };
+/** Requisitos de la ficha pública que dejan de decir la verdad cuando la empresa ya tiene el producto. */
+const NOT_YET_REQUIREMENT = /todavía no se puede contratar/i;
+
 /** Texto de la ficha de un paquete que sustituye a módulos ya contratados (el prorrateo lo calcula la vista previa). */
 export const replacesText = (names: string[]) =>
   `Sustituye a ${names.join(" y ")}, que ya tienes contratado: al contratarlo dejas de pagarlo aparte y solo se cobra la diferencia prorrateada del periodo en curso. Tus datos se conservan.`;
@@ -273,7 +281,7 @@ export function buildConnectCatalog(
     // incluido en un paquete contratado, se resuelve con el equipo (sustitución), no con un segundo contrato
     const assisted: ConnectAssistedSale | null = saleKind === "assisted_contract" && state === "on_request" && monthlyPrice && !isLegacy(item) && replaces.length === 0 && !heldLoose && !includedIn ? { monthly: monthlyPrice, available: split.available, inImplementation: split.inImplementation } : null;
     const sheet: ConnectSheet = {
-      headline: c?.headline ?? null,
+      headline: (includedInPlan ? INCLUDED_IN_PLAN_HEADLINES[item.key] : undefined) ?? c?.headline ?? null,
       valueProposition: c?.valueProposition ?? null,
       longDescription: c?.longDescription ?? null,
       problem: c?.problem ?? null,
@@ -295,7 +303,8 @@ export function buildConnectCatalog(
       howItWorks: c?.howItWorks ?? [],
       promoLabel: c?.promoLabel ?? null,
       layout: c?.layout ?? { blocks: [], accentColor: null, heroStyle: null },
-      offer: offer?.label ?? null,
+      // Quien ya lo tiene no ve una oferta de implantación que no le corresponde
+      offer: includedInPlan ? null : (offer?.label ?? null),
     };
     return {
       key: item.key,
@@ -316,7 +325,7 @@ export function buildConnectCatalog(
       // Net: la descripción y lo incluido son los del producto unificado (no los de los antiguos submódulos)
       description: np ? np.summary : (card?.description ?? (d?.description || null)),
       includes: np ? areas.map((a) => (a.features.every((f) => f.status === "coming_soon") ? `${a.title} (en implantación)` : a.title)) : pick(card?.includes, d?.includes ?? []),
-      requirements: pick(card?.requirements, d?.requirements ?? []),
+      requirements: includedInPlan ? pick(card?.requirements, d?.requirements ?? []).filter((r) => !NOT_YET_REQUIREMENT.test(r)) : pick(card?.requirements, d?.requirements ?? []),
       forWho: c?.forWho ?? card?.presentation?.forWho ?? d?.presentation.forWho ?? null,
       thirdPartyCosts: card?.thirdPartyCosts ?? d?.thirdPartyCosts ?? np?.note ?? null,
       dependencies: dependencies.map((k) => ({ key: k, name: productName(k) })),
