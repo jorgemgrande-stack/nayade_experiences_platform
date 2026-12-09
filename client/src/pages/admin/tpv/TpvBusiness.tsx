@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { errorMessage, errorToastMessage, PanelError, PanelLoading } from "@/components/admin/PanelStates";
+import { errorToastMessage, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { selectClass } from "@/components/admin/crm/CrmParts";
 import { Building2, CheckCircle, ShieldCheck, Undo2, Users, XCircle } from "lucide-react";
@@ -101,7 +101,7 @@ export function TpvReturnRequestButton({ saleId, ticketNumber }: { saleId: numbe
   const [key, setKey] = useState(newAttemptKey);
   const req = trpc.tpv.requestReturn.useMutation({
     onSuccess: () => { utils.tpv.listReturnRequests.invalidate(); setOpen(false); setReason(""); setKey(newAttemptKey()); toast.success(`Solicitud enviada para el ticket ${ticketNumber}. La tiene que autorizar un supervisor.`); },
-    onError: (e) => toast.error(errorMessage(e, "No se ha podido enviar la solicitud.")),
+    onError: (e) => toast.error(errorToastMessage(e, "No se ha podido enviar la solicitud.")),
   });
   if (!open) return <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setOpen(true)}><Undo2 className="w-3 h-3 mr-1" aria-hidden="true" />Devolver o anular</Button>;
   return (
@@ -125,7 +125,9 @@ export function TpvReturnRequests() {
   const q = trpc.tpv.listReturnRequests.useQuery({ status: "pending" });
   const decide = trpc.tpv.decideReturn.useMutation({
     onSuccess: (r) => { utils.tpv.listReturnRequests.invalidate(); utils.tpv.getBackoffice.invalidate(); utils.tpv.getSessionSummary.invalidate(); toast.success(r.status === "approved" ? `Autorizado: ticket ${r.ticketNumber ?? r.saleId} ${r.action === "refund" ? "devuelto" : "anulado"}` : "Solicitud rechazada"); },
-    onError: (e) => toast.error(errorMessage(e, "No se ha podido resolver la solicitud.")),
+    onError: (e) => toast.error(errorToastMessage(e, "No se ha podido resolver la solicitud.")),
+    // Tras una negativa (p. ej. le han retirado la caja) la lista deja de ofrecer lo que ya no puede resolver
+    onSettled: () => utils.tpv.listReturnRequests.invalidate(),
   });
   if (!q.data) return null;
   if (!q.data.enabled) return null;
@@ -141,13 +143,16 @@ export function TpvReturnRequests() {
               <span className="font-mono text-primary">{r.ticketNumber ?? `#${r.saleId}`}</span> · {r.action === "refund" ? "Devolución" : "Anulación"} de {formatEur(r.amount)} · {r.reason}
               <span className="block text-xs text-muted-foreground">Pedida por {r.requestedByName ?? "—"} el {new Date(r.createdAt).toLocaleString("es-ES")}</span>
             </span>
-            {q.data.canAuthorize ? (
+            {r.canDecide ? (
               <span className="flex gap-1">
-                <Button size="sm" variant="outline" className="h-7 text-xs" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, approve: false })}><XCircle className="w-3 h-3 mr-1" aria-hidden="true" />Rechazar</Button>
-                <Button size="sm" className="h-7 text-xs" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, approve: true })}><CheckCircle className="w-3 h-3 mr-1" aria-hidden="true" />Autorizar</Button>
+                <Button size="sm" variant="outline" className="h-7 text-xs" disabled={decide.isPending} aria-label={`Rechazar: ticket ${r.ticketNumber ?? r.saleId}`} onClick={() => decide.mutate({ id: r.id, approve: false })}><XCircle className="w-3 h-3 mr-1" aria-hidden="true" />Rechazar</Button>
+                <Button size="sm" className="h-7 text-xs" disabled={decide.isPending} aria-label={`Autorizar: ticket ${r.ticketNumber ?? r.saleId}`} onClick={() => decide.mutate({ id: r.id, approve: true })}><CheckCircle className="w-3 h-3 mr-1" aria-hidden="true" />Autorizar</Button>
               </span>
             ) : (
-              <Badge variant="outline" className="text-xs">Pendiente</Badge>
+              <span className="flex flex-col items-end gap-1">
+                <Badge variant="outline" className="text-xs">Pendiente</Badge>
+                {r.blockedReason && <span className="max-w-xs text-right text-xs text-muted-foreground">{r.blockedReason}</span>}
+              </span>
             )}
           </li>
         ))}

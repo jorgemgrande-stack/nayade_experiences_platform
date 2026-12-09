@@ -50,7 +50,7 @@ import { currentTpvScope } from "../tpvCatalogScope";
 import { IDEMPOTENCY_KEY_RE, withSaleKeyLock, withTenantLock, findSaleByIdempotencyKey, resolveExistingSale, isIdempotencyKeyConflict } from "../tpvSaleIdempotency";
 import { computeSessionPaymentTotals, receivedSaleCondition } from "../tpvSessionTotals";
 import { tpvReportsRouter } from "./tpvReports";
-import { addRegisterOperator, assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, listReturnRequests, OPERATOR_ROLES, removeRegisterOperator, requestReturn, RETURN_ACTIONS, setRegisterOperatorRole, supervisionOverview } from "../tpvBusinessDb";
+import { addRegisterOperator, assertRegisterOperator, assertSessionOperator, canAuthorizeReturns, decideReturn, listRegisterOperators, returnRequestsFor, OPERATOR_ROLES, removeRegisterOperator, requestReturn, RETURN_ACTIONS, setRegisterOperatorRole, supervisionOverview } from "../tpvBusinessDb";
 import { acquiredRights, assertTpvFeature, postCorrectionToTreasury, tpvAdvancedAllowed, tpvFeatureEnabled } from "../tpvRulesDb";
 import { tpvSeedMarker } from "../tpvSeedMarker";
 import { checkRequirement, consumeAuthorization } from "../tpvAdvancedDb";
@@ -909,17 +909,14 @@ export const tpvRouter = router({
     .input(z.object({ saleId: z.number().int().positive(), action: z.enum(RETURN_ACTIONS), reason: z.string().trim().min(5).max(500), idempotencyKey: z.string().regex(IDEMPOTENCY_KEY_RE) }))
     .mutation(async ({ input, ctx }) => requestReturn({ saleId: input.saleId, action: input.action, reason: input.reason, key: input.idempotencyKey }, ctx.user)),
 
-  // Quien autoriza ve todas (de sus cajas); el resto, las suyas
+  // Quien autoriza ve las de las cajas a las que tiene acceso; el resto, las suyas
   listReturnRequests: tpvAccessProc
     .input(z.object({ status: z.enum(["pending", "approved", "rejected"]).optional() }).optional())
     .query(async ({ input, ctx }) => {
       if (!(await tpvFeatureEnabled("authorizedReturns"))) return { enabled: false, canAuthorize: false, requests: [] };
-      const all = await listReturnRequests({ status: input?.status });
-      const regs = Array.from(new Set(all.map((r) => r.registerId)));
-      const allowed = new Set<number>();
-      for (const r of regs) if (await canAuthorizeReturns(r, ctx.user)) allowed.add(r);
-      const canAuthorize = await canAuthorizeReturns(0, ctx.user);
-      return { enabled: true, canAuthorize: canAuthorize || allowed.size > 0, requests: all.filter((r) => allowed.has(r.registerId) || r.requestedBy === ctx.user.id) };
+      const requests = await returnRequestsFor(ctx.user, input?.status);
+      const canAuthorize = (await canAuthorizeReturns(0, ctx.user)) || requests.some((r) => r.canDecide);
+      return { enabled: true, canAuthorize, requests };
     }),
 
   decideReturn: tpvAccessProc

@@ -13,7 +13,7 @@ import { cashRegisters, cashSessions, tpvSales, users } from "../drizzle/schema"
 import { legacyDb } from "./_core/legacyDb";
 import { checkPermission } from "./customRolesAccess";
 import { cancelTpvSale } from "./routers/dailyControl";
-import { companySites } from "./sitesDb";
+import { companySites, userMayUseSite } from "./sitesDb";
 import { siteOfStored } from "../shared/sites";
 import { addCorrection, companyCutoff, isDuplicateKeyError, postCorrectionToTreasury, registerOperationalDay, tpvFeatureEnabled } from "./tpvRulesDb";
 import { withTenantLock } from "./tpvSaleIdempotency";
@@ -152,6 +152,28 @@ export async function canAuthorizeReturns(registerId: number, user: Actor): Prom
   return !!r;
 }
 
+/**
+ * Acceso vigente a la caja de una sesión: la sede del usuario y la regla de operadores, como en las autorizaciones
+ * especiales. Devuelve el motivo si no lo tiene.
+ */
+async function sessionDenial(sessionId: number, user: Actor): Promise<string | null> {
+  const [s] = await db.select({ registerId: cashSessions.registerId, siteId: cashSessions.siteId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
+  if (!s) return "Sesión de caja no encontrada";
+  if (!(await userMayUseSite({ id: user.id, role: roleOf(user) }, s.siteId))) return "Esta caja es de una sede en la que no trabajas";
+  try {
+    await assertRegisterOperator(s.registerId, user);
+  } catch (e) {
+    if (e instanceof TRPCError && e.code === "FORBIDDEN") return e.message;
+    throw e;
+  }
+  return null;
+}
+
+async function assertReturnSessionAccess(sessionId: number, user: Actor): Promise<void> {
+  const denial = await sessionDenial(sessionId, user);
+  if (denial) throw new TRPCError({ code: "FORBIDDEN", message: denial });
+}
+
 // ─── Devoluciones y anulaciones autorizadas ──────────────────────────────────
 
 export const RETURN_ACTIONS = ["cancel", "refund"] as const;
@@ -221,7 +243,7 @@ export async function requestReturn(input: { saleId: number; action: ReturnActio
   if (sale.status !== "paid") throw new TRPCError({ code: "BAD_REQUEST", message: "Solo se puede devolver o anular una venta cobrada" });
   const [session] = await db.select({ registerId: cashSessions.registerId }).from(cashSessions).where(eq(cashSessions.id, sale.sessionId));
   if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Sesión de caja no encontrada" });
-  await assertRegisterOperator(session.registerId, user);
+  await assertReturnSessionAccess(sale.sessionId, user);
   try {
     await db.execute(sql`INSERT INTO tpv_return_requests (sale_id, session_id, register_id, action, amount, reason, status, requested_by, requested_by_name, idempotency_key, pending_key, created_at)
       VALUES (${sale.id}, ${sale.sessionId}, ${session.registerId}, ${input.action}, ${String(sale.total)}, ${input.reason}, 'pending', ${user.id}, ${actorName(user)}, ${input.key}, ${`sale:${sale.id}`}, ${Date.now()})`);
@@ -239,6 +261,37 @@ export async function listReturnRequests(o: { status?: ReturnRequest["status"]; 
   return list.map(toRequest).filter((r) => !o.registerIds || o.registerIds.includes(r.registerId));
 }
 
+export type ReturnRequestView = ReturnRequest & {
+  /** Puede aprobarla o rechazarla ahora. */
+  canDecide: boolean;
+  /** Por qué no, si está pendiente y no puede. */
+  blockedReason: string | null;
+};
+
+/**
+ * Cada cual ve las suyas. Quien autoriza ve además las de otros, solo de cajas a las que tiene acceso hoy.
+ */
+export async function returnRequestsFor(user: Actor, status?: ReturnRequest["status"]): Promise<ReturnRequestView[]> {
+  const denials = new Map<number, Promise<string | null>>();
+  const denialOf = (sessionId: number) => {
+    let d = denials.get(sessionId);
+    if (!d) denials.set(sessionId, (d = sessionDenial(sessionId, user)));
+    return d;
+  };
+  const out: ReturnRequestView[] = [];
+  for (const r of await listReturnRequests({ status })) {
+    const own = r.requestedBy === user.id;
+    const authorizer = await canAuthorizeReturns(r.registerId, user);
+    const denial = authorizer ? await denialOf(r.sessionId) : null;
+    if (!own && (!authorizer || denial)) continue;
+    const blockedReason = r.status !== "pending" ? null
+      : !authorizer ? "Pendiente de que la autorice un supervisor."
+      : denial ?? (own ? "La tiene que autorizar otra persona." : null);
+    out.push({ ...r, canDecide: r.status === "pending" && !blockedReason, blockedReason });
+  }
+  return out;
+}
+
 /**
  * Decide una solicitud. Aprobarla la ejecuta (venta anulada o devuelta, con su reposición y la contabilidad como en el
  * Control diario). Repetir la misma decisión devuelve el resultado; nadie decide su propia solicitud.
@@ -248,6 +301,8 @@ export async function decideReturn(input: { id: number; approve: boolean; notes?
   const req = await requestById(input.id);
   if (!req) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitud no encontrada" });
   if (!(await canAuthorizeReturns(req.registerId, user))) throw new TRPCError({ code: "FORBIDDEN", message: "No puedes autorizar devoluciones ni anulaciones de esta caja" });
+  // El permiso no basta: hace falta acceso vigente a la caja (se le puede haber retirado con la solicitud pendiente)
+  await assertReturnSessionAccess(req.sessionId, user);
   const target = input.approve ? "approved" : "rejected";
   if (req.status !== "pending") {
     if (req.status === target) {
