@@ -12,18 +12,32 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const OPS_ACCESS_AUDIENCE = "elephant-source:ops-access";
 export const OPS_ACCESS_PATH = "/_ops/access";
-export const OPS_ACCESS_ACTIONS = ["list", "reset", "invite", "unlock", "activate", "deactivate", "revoke", "integrations", "integration_check", "modules"] as const;
+export const OPS_ACCESS_ACTIONS = ["list", "reset", "invite", "unlock", "activate", "deactivate", "revoke", "create_invite", "cancel_invite", "integrations", "integration_check", "modules"] as const;
 /** Acciones sin usuario de la empresa (todas las demás exigen `uid`). */
-const NO_USER_ACTIONS: readonly string[] = ["list", "integrations", "integration_check", "modules"];
+const NO_USER_ACTIONS: readonly string[] = ["list", "create_invite", "integrations", "integration_check", "modules"];
 const PROVIDER_RE = /^[a-z][a-z_]{1,31}$/;
 export type OpsAccessAction = (typeof OPS_ACCESS_ACTIONS)[number];
 const MAX_TTL_SECONDS = 120;
+
+/** Persona a la que se invita (solo `create_invite`). */
+export interface OpsInvite {
+  email: string;
+  name: string;
+  role: string;
+}
+
+function parseInvite(v: unknown): OpsInvite | null {
+  const i = (v ?? {}) as Record<string, unknown>;
+  if (typeof i.email !== "string" || typeof i.name !== "string" || typeof i.role !== "string") return null;
+  if (!/^[^\s@]+@[^\s@]+$/.test(i.email) || i.email.length > 254 || i.name.trim().length < 2 || i.name.length > 100 || !/^[a-z_]{2,20}$/.test(i.role)) return null;
+  return { email: i.email, name: i.name, role: i.role };
+}
 
 export interface OpsAccessClaims {
   /** Empresa (tenant) en cuyo contexto se ejecuta la acción. */
   tid: string;
   act: OpsAccessAction;
-  /** Usuario de la empresa al que se aplica (todas salvo `list`). */
+  /** Usuario de la empresa al que se aplica (todas salvo las que no actúan sobre una cuenta existente). */
   uid?: number;
   /** Correo que el operador ha tecleado para confirmar un envío (`reset`, `invite`): debe coincidir. */
   confirm?: string;
@@ -31,6 +45,8 @@ export interface OpsAccessClaims {
   op: string;
   /** Proveedor de la integración que se comprueba (solo `integration_check`). */
   prv?: string;
+  /** Datos de la invitación nueva (solo `create_invite`). */
+  inv?: OpsInvite;
 }
 
 const TENANT_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -41,7 +57,7 @@ export function opsAccessKey(secret: string): Uint8Array {
 
 export async function signOpsAccessToken(c: OpsAccessClaims, secret: string, ttlSeconds = 60): Promise<string> {
   if (!secret || secret.length < 32) throw new Error("secreto del canal interno no configurado");
-  return new SignJWT({ tid: c.tid, act: c.act, ...(c.uid !== undefined ? { uid: c.uid } : {}), ...(c.confirm ? { confirm: c.confirm } : {}), ...(c.prv ? { prv: c.prv } : {}), op: c.op })
+  return new SignJWT({ tid: c.tid, act: c.act, ...(c.uid !== undefined ? { uid: c.uid } : {}), ...(c.confirm ? { confirm: c.confirm } : {}), ...(c.prv ? { prv: c.prv } : {}), ...(c.inv ? { inv: c.inv } : {}), op: c.op })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(OPS_ACCESS_AUDIENCE)
     .setJti(randomUUID())
@@ -61,7 +77,9 @@ export async function verifyOpsAccessToken(token: string, secret: string | undef
     if (!NO_USER_ACTIONS.includes(p.act) && !(Number.isInteger(uid) && uid! > 0)) return null;
     const prv = typeof p.prv === "string" ? p.prv : undefined;
     if (p.act === "integration_check" ? !(prv && PROVIDER_RE.test(prv)) : prv !== undefined) return null;
-    return { tid: p.tid, act: p.act as OpsAccessAction, uid, confirm: typeof p.confirm === "string" ? p.confirm : undefined, ...(prv ? { prv } : {}), op: p.op.slice(0, 100), jti: p.jti, exp: p.exp };
+    const inv = p.inv === undefined ? undefined : parseInvite(p.inv);
+    if (p.act === "create_invite" ? !inv : inv !== undefined) return null;
+    return { ...(inv ? { inv } : {}), tid: p.tid, act: p.act as OpsAccessAction, uid, confirm: typeof p.confirm === "string" ? p.confirm : undefined, ...(prv ? { prv } : {}), op: p.op.slice(0, 100), jti: p.jti, exp: p.exp };
   } catch {
     return null;
   }

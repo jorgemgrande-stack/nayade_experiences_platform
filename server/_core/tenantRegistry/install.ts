@@ -114,7 +114,7 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
                   lease?.release();
                 }
               }
-              return runAccessAction(act, uid, confirm);
+              return runAccessAction(act, uid, confirm, { invite: ctx.invite });
             }),
         }),
       );
