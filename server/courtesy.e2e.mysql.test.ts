@@ -123,6 +123,10 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect(origins.extensions).toEqual([expect.objectContaining({ key: "connect-academy", origin: "courtesy", status: "active" })]);
     expect(origins.courtesyLimits).toEqual(expect.arrayContaining(["users", "storage_gb", "learning_storage_gb"]));
     expect(origins.products.learning).toBe("connect-academy");
+    // Los módulos Net se asignan con su producto completo, el mismo que ofrece el flujo de asignación
+    expect(origins.products).toMatchObject({ hotel: "hotel-net-complete", spa: "care-net-complete", restaurants: "restaurant-net-complete" });
+    const assignable = ((await context()).products as Array<{ key: string }>).map((p) => p.key);
+    for (const key of Object.values(origins.products as Record<string, string>)) expect(assignable).toContain(key);
     // Rentabilidad: el plan concedido se identifica y no genera cuota
     const row = await profit();
     expect(row.plan).toMatchObject({ id: "essential", origin: "courtesy", fee: { contractedNetCents: 0 } });

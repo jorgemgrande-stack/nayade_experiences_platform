@@ -167,7 +167,9 @@ export function accessOrigins(i: AccessOriginsInput): AccessOrigins {
   const products: Record<string, string> = {};
   for (const m of i.manifests) {
     if (m.includedInBase || !m.capability) continue;
-    const found = Array.from(catalog.values()).find((p) => (p.family === "connect" || p.family === "net_module") && p.capabilities.includes(m.capability!));
+    const candidates = Array.from(catalog.values()).filter((p) => ["connect", "net_module", "net_bundle"].includes(p.family) && capabilitiesOf(p, catalog).has(m.capability!));
+    // De un módulo Net se vende el producto completo (hereda las funciones de sus partes); del resto, el que la trae
+    const found = candidates.find((p) => p.family === "net_bundle") ?? candidates.find((p) => p.capabilities.includes(m.capability!));
     if (found) products[m.id] = found.key;
   }
 
