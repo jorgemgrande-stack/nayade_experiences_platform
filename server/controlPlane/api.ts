@@ -126,6 +126,11 @@ import { createSubscriptionsRouter } from "../subscriptions/api";
 import { createCommercialTermsRouter } from "../commercialTerms/api";
 import { saleGuard } from "../licensing/heldCapabilities";
 import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "../implementation/paidNet";
+import { CourtesyService } from "../courtesy/service";
+import { createCourtesyRouter } from "../courtesy/api";
+import { withCourtesyOrders } from "../courtesy/hooks";
+import type { CourtesyStore } from "../_core/courtesy/store";
+import { slugifyTenantId } from "../crm/activation";
 import { TermsAcceptanceService, createTermsAcceptanceRouter, createTermsPublicAcceptanceRouter } from "../commercialTerms/acceptance";
 import { activatePlatformAfterPayment, createPlatformActivationRouter, type PlatformActivationDeps } from "../commercialTerms/platformActivation";
 import type { AcceptanceLinkStore } from "../commercialTerms/acceptanceLinks";
@@ -380,6 +385,8 @@ export interface ControlPlaneDeps {
   temporaryCapabilities?: { environment?: () => string | null | undefined; now?: () => number };
   /** Límites contratados y uso declarado por cada empresa (registro 0013). */
   limits?: TenantLimitStore;
+  /** Concesiones sin cargo (registro 0020). Sin ellas no existen las rutas `/courtesy`. */
+  courtesy?: CourtesyStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
   quotaExceptions?: QuotaExceptionStore;
   /**
@@ -819,6 +826,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   const intakeImplementation: { run?: (r: LeadRequest) => Promise<unknown> } = {};
   // Producto Net de sector pagado → expediente de implantación (lo monta el bloque de implantación; sin él, nada)
   const paidNet: { run?: PaidNetOpener } = {};
+  /** Concesiones sin cargo: el servicio se monta con las licencias; el alta de plataforma, con el CRM. */
+  const courtesyRef: { service?: CourtesyService; onboarding?: CrmOnboarding } = {};
   const webRequests = d.crm
     ? new WebRequestService({
         store: d.crm.store,
@@ -2485,6 +2494,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             deliverInvite: d.tenantAccess ? (tenantId, adminEmail, a) => deliverAdminInvite(d.tenantAccess!.client, { tenantId, adminEmail, operator: `${a.type}:${a.id}` }) : undefined,
           })
         : undefined;
+    courtesyRef.onboarding = onboarding;
     // Responsables posibles: operadores activos con permisos de escritura en el CRM
     const ops = d.operators;
     const assignees = ops
@@ -2715,6 +2725,53 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const licences = termsLicences;
         onCompanyOnboarded = (companyId, actor) => licences.companyOnboarded(companyId, actor);
       }
+      // «Asignar plan o complemento» sin cargo: mismo catálogo y misma alta de plataforma; sin Stripe ni facturas
+      if (d.courtesy) {
+        const crmStore = d.crm.store;
+        const crmService = d.crm.service;
+        const subsStore = d.subscriptions.store;
+        const termsStore = d.subscriptions.terms;
+        const onboarding = courtesyRef.onboarding;
+        courtesyRef.service = new CourtesyService({
+          store: d.courtesy,
+          capabilities: d.capabilities,
+          limits: d.limits,
+          catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")),
+          crm: {
+            company: async (id) => {
+              const c = await crmStore.get("companies", id);
+              return c ? { id: c.id, name: c.name, status: c.status, tenantId: c.tenantId ?? null } : null;
+            },
+            admins: async (companyId) =>
+              (await crmStore.list("contacts", { companyId }, { limit: 200 })).flatMap((c) => (c.status === "active" && c.email ? [{ id: c.id, name: c.name, email: c.email }] : [])),
+            log: async (companyId, text, author) => void (await crmService.log("company", companyId, "note", text, author)),
+          },
+          platform: onboarding
+            ? {
+                check: (tenantId, companyId) => onboarding.check(tenantId, companyId),
+                onboard: async (companyId, input, actor) => {
+                  const r = await onboarding.onboard(companyId, input, actor);
+                  // La empresa acaba de recibir plataforma: sus condiciones aceptadas (si las hay) aplican sus licencias
+                  if (r.status === "completed") await onCompanyOnboarded?.(companyId, `${actor.type}:${actor.id}`);
+                  return r;
+                },
+              }
+            : undefined,
+          suggestTenantId: slugifyTenantId,
+          audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details),
+          subscriptions: {
+            get: (id) => subsStore.get(id),
+            // Partidas de la suscripción y, con condiciones personalizadas, las del acuerdo en vigor
+            items: async (id) => {
+              const items = (await subsStore.items(id)).map((i) => ({ productKey: i.productKey, effectiveFrom: i.effectiveFrom, effectiveTo: i.effectiveTo }));
+              const agreed = termsStore ? (await termsStore.list({ subscriptionId: id })).filter((t) => t.status === "active") : [];
+              return [...items, ...agreed.flatMap((t) => t.lines.flatMap((l) => (l.productKey ? [{ productKey: l.productKey, effectiveFrom: 0, effectiveTo: null }] : [])))];
+            },
+          },
+          now: d.subscriptions.now,
+        });
+        router.use(createCourtesyRouter(courtesyRef.service));
+      }
       const licErr = (res: express.Response, e: unknown) => {
         if (e instanceof LicensingError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_state" ? 409 : 400).json({ error: e.code, message: e.message });
         throw e;
@@ -2774,7 +2831,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       );
     }
     if (d.organization) {
-      const org = new OrganizationService({ store: d.organization, subscriptions: d.subscriptions.store, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, exceptions: d.quotaExceptions });
+      const org = new OrganizationService({ store: d.organization, subscriptions: d.subscriptions.store, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, exceptions: d.quotaExceptions, courtesy: d.courtesy });
       seatLimitOf = async (tenantId) => (await org.limits(tenantId)).users;
       const orgErr = (res: express.Response, e: unknown) => {
         if (e instanceof OrganizationError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_input" ? 400 : e.code === "limit" ? 422 : 409).json({ error: e.code, message: e.message });
@@ -2976,7 +3033,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         licensing,
         capabilities: d.capabilities,
         platform: d.provisioning && d.platformDomain ? createContractActivation({ provisioning: d.provisioning, platformDomain: d.platformDomain, actor: { type: "crm", id: "orchestrator" }, notifyWelcome: d.mail?.platform?.assistedWelcome(), stripeCustomers: () => d.stripe?.store }) : undefined,
-        notify: withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet),
+        // Al activarse un pedido pagado, sustituye la concesión sin cargo del mismo producto
+        notify: withCourtesyOrders(withPaidNet(d.mail?.platform ? d.mail.platform.orderNotifier({ crmStore: d.crm.store, orders: d.orders.store, reader: d.reader, mode: ordersMode }) : undefined, paidNet), courtesyRef),
         trials: d.trials ? new TrialService({ store: d.trials.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now, limits: d.trials.limits, blockedDomains: d.trials.blockedDomains }) : undefined,
         payments: d.orders.payments ?? null,
         mode: ordersMode,
@@ -3199,12 +3257,14 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               },
             }),
             afterFirstCharge:
-              termsAcceptance || platformAfterPayment
+              termsAcceptance || platformAfterPayment || courtesyRef.service
                 ? async (sid) => {
                     const platformDeps = platformAfterPayment;
                     if (termsAcceptance) await termsAcceptance.concludeDue({ subscriptionId: sid });
                     // Primer cobro verificado: plataforma de la empresa (idempotente; nunca lanza)
                     if (platformDeps) await activatePlatformAfterPayment(platformDeps, sid);
+                    // Pago confirmado: sustituye la concesión sin cargo del mismo producto (idempotente)
+                    await courtesyRef.service?.supersedeBySubscription(sid);
                   }
                 : undefined,
             urls: { success: st.urls.success, cancel: st.urls.cancel },

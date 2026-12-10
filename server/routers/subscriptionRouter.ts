@@ -5,6 +5,7 @@
  * TRPC_ROUTER_CAPABILITIES a propósito: una empresa en solo lectura o con la prueba vencida
  * tiene que poder ver su estado y cómo contratar.
  */
+import { currentCourtesy } from "../_core/courtesy/access";
 import { TRPCError } from "@trpc/server";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -147,7 +148,7 @@ export const subscriptionRouter = router({
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
     const mode = getTenantMode();
     const upgradeUrl = process.env.ELEPHANT_PRICING_URL ?? process.env.CP_TRIAL_PRICING_URL ?? null;
-    if (mode !== "multi") return buildSubscriptionOverview({ mode, enforcing: false, grants: [], now: Date.now(), upgradeUrl });
+    if (mode !== "multi") return { ...buildSubscriptionOverview({ mode, enforcing: false, grants: [], now: Date.now(), upgradeUrl }), courtesy: [] };
     const access = getCapabilityAccess();
     let grants;
     try {
@@ -156,7 +157,8 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar la suscripción. Inténtalo de nuevo en unos minutos." });
     }
     const usedUsers = await countPanelUsers();
-    return buildSubscriptionOverview({ mode, enforcing: access.enforcing(), grants, now: access.currentTime(), usedUsers, upgradeUrl });
+    const overview = buildSubscriptionOverview({ mode, enforcing: access.enforcing(), grants, now: access.currentTime(), usedUsers, upgradeUrl });
+    return { ...overview, courtesy: await currentCourtesy(access.currentTime()) };
   }),
   /**
    * Módulos y ampliaciones de la plataforma con su estado para ESTA empresa (incluido, solo lectura, a la venta, bajo

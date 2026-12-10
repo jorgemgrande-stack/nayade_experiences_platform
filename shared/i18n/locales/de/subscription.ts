@@ -12,6 +12,13 @@ export default {
     yourPlan: "deinen Tarif",
   },
   page: {
+    courtesy: {
+      title: "Kostenlos freigeschaltet",
+      text: "Big Elephant hat dies kostenlos für dich aktiviert: Es entstehen weder Zahlungen noch Rechnungen.",
+      until: "Bis {date}",
+      noEnd: "Ohne Enddatum",
+      pending: "Einrichtung ausstehend",
+    },
     invoicesTitle: "Rechnungen des Abonnements",
     invoicesText: "Sieh dir deine Rechnungen an, lade sie herunter und aktualisiere deine Zahlungsmethode im sicheren Portal unseres Zahlungsanbieters. Dort kannst du deinen Tarif weder ändern noch kündigen.",
     invoicesBtn: "Rechnungen und Zahlungsmethode ansehen",

@@ -30,9 +30,12 @@ const PAYING_STATUSES = new Set(["active", "grace"]);
 
 type GrantView = Pick<CapabilityGrant, "source" | "status" | "validUntil">;
 
-/** ¿Alguna licencia de pago (sin caducidad, de una suscripción o concedida por un operador)? */
+/**
+ * ¿Alguna licencia de pago (sin caducidad, de una suscripción o concedida por un operador)? Una concesión sin cargo
+ * vigente cuenta igual, tenga o no fecha de fin: la empresa no está en prueba (al terminar, la licencia deja de estar activa).
+ */
 export function grantsShowPaid(grants: GrantView[]): boolean {
-  return grants.some((g) => g.validUntil === null && g.status === "active" && (g.source.startsWith("subscription:") || g.source === "operator"));
+  return grants.some((g) => g.status === "active" && (g.source.startsWith("courtesy:") || (g.validUntil === null && (g.source.startsWith("subscription:") || g.source === "operator"))));
 }
 
 /** ¿Las licencias indican una empresa en prueba o sin contratar? Pura. Sin licencias (empresas anteriores): no. */
