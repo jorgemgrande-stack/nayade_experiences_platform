@@ -57,6 +57,8 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect((await context()).company.tenantId).toBeNull();
   });
 
+  const profit = async () => ok(await op("GET", `/resources/profitability?days=30&tenant=${tenantId}`)).tenants[0];
+
   it("vista previa antes de confirmar: sin plataforma solo se puede conceder un plan", async () => {
     const ctx = await context();
     expect(ctx.platform).toMatchObject({ available: true, suggestedTenantId: "elephant-full-equipment" });
@@ -120,6 +122,17 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect(origins.modules.commerce).toEqual(["base"]);
     expect(origins.extensions).toEqual([expect.objectContaining({ key: "connect-academy", origin: "courtesy", status: "active" })]);
     expect(origins.courtesyLimits).toEqual(expect.arrayContaining(["users", "storage_gb", "learning_storage_gb"]));
+    expect(origins.products.learning).toBe("connect-academy");
+    // Los módulos Net se asignan con su producto completo, el mismo que ofrece el flujo de asignación
+    expect(origins.products).toMatchObject({ hotel: "hotel-net-complete", spa: "care-net-complete", restaurants: "restaurant-net-complete" });
+    const assignable = ((await context()).products as Array<{ key: string }>).map((p) => p.key);
+    for (const key of Object.values(origins.products as Record<string, string>)) expect(assignable).toContain(key);
+    // Rentabilidad: el plan concedido se identifica y no genera cuota
+    const row = await profit();
+    expect(row.plan).toMatchObject({ id: "essential", origin: "courtesy", fee: { contractedNetCents: 0 } });
+    // El diagnóstico no cuenta como contratado ni lo incluido en la base ni lo concedido
+    const technical = ok(await op("GET", `/tenants/${tenantId}/modules/technical`)).modules as Array<{ contracted: boolean }>;
+    expect(technical.filter((m) => m.contracted)).toEqual([]);
   });
 
   it("un conector queda «concedido» hasta marcarlo «operativo»", async () => {
@@ -147,6 +160,9 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect((await write("Cliente Vencido")).status).toBe(403);
     const grants = (await context()).grants as Array<{ id: number; state: string }>;
     expect(grants.find((g) => g.id === ids.plan)?.state).toBe("expired");
+    // Vencida: la ficha deja de mostrar plan
+    expect(ok(await op("GET", `/tenants/${tenantId}/access-origins`)).plans).toEqual([]);
+    expect((await profit()).plan).toBeNull();
     const ext = ok(await op("POST", `/courtesy/grants/${ids.plan}/extend`, { endsAt: null, reason: "Se mantiene el piloto" }));
     expect(ext.grant).toMatchObject({ state: "active", endsAt: null });
     expect((await write("Cliente Dos")).status).toBe(200);
@@ -204,6 +220,10 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     // La ficha distingue lo pagado de lo que sigue concedido
     const origins = ok(await op("GET", `/tenants/${tenantId}/access-origins`));
     expect(origins.plans).toEqual([expect.objectContaining({ key: "essential", origin: "purchased", reference: expect.any(String) })]);
+    const row = await profit();
+    expect(row.plan).toMatchObject({ id: "essential", origin: "purchased" });
+    expect(row.plan.fee.contractedNetCents).toBeGreaterThan(0);
+    expect(row.plan.fee.catalogNetCents).toBeGreaterThan(0);
     expect(origins.extensions).toEqual(expect.arrayContaining([expect.objectContaining({ key: "connect-people", origin: "purchased" }), expect.objectContaining({ key: "connect-academy", origin: "courtesy" })]));
   }, 120_000);
 

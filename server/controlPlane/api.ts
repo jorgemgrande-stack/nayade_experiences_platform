@@ -130,7 +130,9 @@ import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { withCourtesyOrders } from "../courtesy/hooks";
 import { withCourtesyCapabilities, withCourtesyLimits, type CourtesyStore } from "../_core/courtesy/store";
-import { accessOrigins, withCapabilityModules } from "../licensing/accessOrigins";
+import { accessOrigins, withCapabilityModules, type AccessOrigins } from "../licensing/accessOrigins";
+import { planFee, type FeeSubscription } from "../licensing/planFee";
+import type { QuoteCatalogProduct } from "../catalog/quote";
 import { slugifyTenantId } from "../crm/activation";
 import { TermsAcceptanceService, createTermsAcceptanceRouter, createTermsPublicAcceptanceRouter } from "../commercialTerms/acceptance";
 import { activatePlatformAfterPayment, createPlatformActivationRouter, type PlatformActivationDeps } from "../commercialTerms/platformActivation";
@@ -1311,6 +1313,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   const effectiveLimits = d.limits && d.courtesy ? withCourtesyLimits(d.limits, d.courtesy, accessClock) : d.limits;
   const effectiveModules = async (tenantId: string, entries: ReturnType<typeof tenantModules>) =>
     effectiveCapabilities ? withCapabilityModules(entries, BUILTIN_MODULES, await effectiveCapabilities.list(tenantId), accessClock()) : entries;
+  // Plan efectivo y origen de cada acceso. Se monta más abajo, con las suscripciones y el catálogo
+  let readAccess: ((tenantId: string) => Promise<{ origins: AccessOrigins; subscriptions: Map<string, FeeSubscription>; catalog: Map<string, QuoteCatalogProduct>; now: number }>) | null = null;
   router.get(
     "/tenants/:id/entitlements",
     requireScope("tenants:read"),
@@ -1538,6 +1542,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       res.json({ modules: await effectiveModules(id, tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(id), Date.now(), planModules)) });
     }),
   );
+  const purchasedModules = async (tenantId: string) => {
+    const origins = (await readAccess?.(tenantId).catch(() => null))?.origins;
+    return origins ? new Set(Object.entries(origins.modules).filter(([, o]) => o.includes("plan") || o.includes("purchased")).map(([m]) => m)) : undefined;
+  };
   // Capas de cada módulo para la empresa: instalado (Core), habilitado (Core), contratado y comercializable
   router.get(
     "/tenants/:id/modules/technical",
@@ -1562,7 +1570,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         commercialCatalog: cat !== null,
         coreVersion: report?.coreVersion ?? null,
         contractVersion: report?.contractVersion ?? null,
-        modules: moduleLayers(licensed, report, cat),
+        modules: moduleLayers(licensed, report, cat, await purchasedModules(id)),
         loadFailures: report?.loadFailures ?? [],
         obsolete: report?.obsolete ?? [],
       });
@@ -1951,12 +1959,21 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Plan contratado y módulos activos (registro de licencias)
     const cat = billingCatalog();
-    const plans = new Map<string, { plan: { id: string; name: string } | null; modules: Array<{ id: string; name: string }> }>();
+    const plans: Parameters<typeof buildProfitability>[0]["plans"] = new Map();
     for (const t of shown) {
       const sub = d.billingStore ? await d.billingStore.getSubscriptionByTenant(t.id) : null;
       const planModules = [...(cat?.plans.find((p) => p.id === sub?.planId)?.includedModules ?? []), ...(sub?.modules ?? [])];
-      const mods = tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(t.id), now, planModules).filter((m) => m.state === "active" || m.state === "included");
-      plans.set(t.id, { plan: sub ? { id: sub.planId, name: cat?.plans.find((p) => p.id === sub.planId)?.name ?? sub.planId } : null, modules: mods.map((m) => ({ id: m.id, name: m.name })) });
+      const mods = (await effectiveModules(t.id, tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(t.id), now, planModules))).filter((m) => m.state === "active" || m.state === "included");
+      // El plan es el que la empresa tiene de verdad (comprado o concedido); la facturación antigua solo si no consta otro
+      const access = await readAccess?.(t.id).catch(() => null);
+      const effective = access?.origins.plans.find((p) => p.origin === "purchased") ?? access?.origins.plans[0];
+      const legacy = sub ? { id: sub.planId, name: cat?.plans.find((p) => p.id === sub.planId)?.name ?? sub.planId } : null;
+      plans.set(t.id, {
+        plan: effective
+          ? { id: effective.key, name: effective.name, origin: effective.origin, reference: effective.reference, validUntil: effective.validUntil, fee: planFee(effective, effective.reference ? (access!.subscriptions.get(effective.reference) ?? null) : null, access!.catalog, access!.now) }
+          : legacy,
+        modules: mods.map((m) => ({ id: m.id, name: m.name })),
+      });
     }
     // Alertas activas: incidencias operativas abiertas o reconocidas
     const incidents = d.ops ? (await d.ops.incidents.list({ limit: 500 })).filter((x) => x.status !== "resolved") : [];
@@ -2826,36 +2843,45 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       const originStore = d.subscriptions.store;
       const originTerms = d.subscriptions.terms;
       const originCrm = d.crm.store;
+      readAccess = async (id: string) => {
+        const now = accessClock();
+        const company = ((await originCrm.list("companies", { tenantId: id }, { limit: 1 })) as Array<{ id: number }>)[0];
+        const mine = company ? (await originStore.list({ companyId: company.id })).filter((x) => x.status !== "canceled" && (!x.tenantId || x.tenantId === id)) : [];
+        const byReference = new Map<string, FeeSubscription>();
+        const subscriptions = await Promise.all(
+          mine.map(async (x) => {
+            const items = (await originStore.items(x.id)).filter((i) => i.effectiveFrom <= now && (i.effectiveTo === null || i.effectiveTo > now));
+            // Con condiciones personalizadas, también las partidas del acuerdo en vigor
+            const agreed = originTerms ? (await originTerms.list({ subscriptionId: x.id })).filter((t) => t.status === "active") : [];
+            if (x.reference) byReference.set(x.reference, { subscription: x, items, terms: agreed[0] ?? null });
+            const lines = items.map((i) => ({ productKey: i.productKey, quantity: i.quantity }));
+            const extra = agreed.flatMap((t) => t.lines.flatMap((l) => (l.productKey && !lines.some((i) => i.productKey === l.productKey) ? [{ productKey: l.productKey, quantity: l.quantity }] : [])));
+            return { id: x.id, reference: x.reference, status: x.status, lines: [...lines, ...extra] };
+          }),
+        );
+        const catalog = new Map(quoteCatalogFromSite(await webAdmin!.site("published")).products.map((p) => [p.key, p]));
+        return {
+          origins: accessOrigins({
+            manifests: BUILTIN_MODULES,
+            entitlements: await d.entitlements.listEntitlements(id),
+            grants: await effectiveCapabilities!.list(id),
+            courtesy: d.courtesy ? await d.courtesy.list(id) : [],
+            subscriptions,
+            catalog,
+            now,
+          }),
+          subscriptions: byReference,
+          catalog,
+          now,
+        };
+      };
       router.get(
         "/tenants/:id/access-origins",
         requireScope("tenants:read"),
         wrap(async (req, res) => {
           const id = idSchema.parse(req.params.id);
           if (!(await d.reader.getTenant(id))) throw new RegistryError("not_found", "Tenant no encontrado");
-          const now = accessClock();
-          const company = ((await originCrm.list("companies", { tenantId: id }, { limit: 1 })) as Array<{ id: number }>)[0];
-          const mine = company ? (await originStore.list({ companyId: company.id })).filter((x) => x.status !== "canceled" && (!x.tenantId || x.tenantId === id)) : [];
-          const subscriptions = await Promise.all(
-            mine.map(async (x) => {
-              const items = (await originStore.items(x.id)).filter((i) => i.effectiveFrom <= now && (i.effectiveTo === null || i.effectiveTo > now)).map((i) => ({ productKey: i.productKey, quantity: i.quantity }));
-              // Con condiciones personalizadas, también las partidas del acuerdo en vigor
-              const agreed = originTerms ? (await originTerms.list({ subscriptionId: x.id })).filter((t) => t.status === "active") : [];
-              const extra = agreed.flatMap((t) => t.lines.flatMap((l) => (l.productKey && !items.some((i) => i.productKey === l.productKey) ? [{ productKey: l.productKey, quantity: l.quantity }] : [])));
-              return { id: x.id, reference: x.reference, status: x.status, lines: [...items, ...extra] };
-            }),
-          );
-          const catalog = quoteCatalogFromSite(await webAdmin!.site("published"));
-          res.json(
-            accessOrigins({
-              manifests: BUILTIN_MODULES,
-              entitlements: await d.entitlements.listEntitlements(id),
-              grants: await effectiveCapabilities!.list(id),
-              courtesy: d.courtesy ? await d.courtesy.list(id) : [],
-              subscriptions,
-              catalog: new Map(catalog.products.map((p) => [p.key, p])),
-              now,
-            }),
-          );
+          res.json((await readAccess!(id)).origins);
         }),
       );
       router.put(

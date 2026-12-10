@@ -57,6 +57,8 @@ export interface AccessOrigins {
   extensions: AccessExtension[];
   /** Cuotas cuyo límite incluye una concesión sin cargo vigente. */
   courtesyLimits: string[];
+  /** Módulo → producto del catálogo con el que se asigna (para abrir «Asignar» con él elegido). */
+  products: Record<string, string>;
 }
 
 /** ¿La licencia da acceso hoy (aunque sea de solo lectura)? La misma regla que usa el acceso a módulos. */
@@ -162,5 +164,14 @@ export function accessOrigins(i: AccessOriginsInput): AccessOrigins {
     [key, ...(catalog.get(key)?.bundleOf ?? [])].flatMap((k) => (catalog.get(k)?.quotas ?? []).filter((q) => !(LIMIT_METRICS as readonly string[]).includes(q.metric) && q.included !== 0).map((q) => q.metric));
   const courtesyLimits = Array.from(new Set(free.flatMap((c) => [...c.limits.map((l) => l.metric as string), ...ownQuotas(c.productKey)])));
 
-  return { plans, modules, extensions, courtesyLimits };
+  const products: Record<string, string> = {};
+  for (const m of i.manifests) {
+    if (m.includedInBase || !m.capability) continue;
+    const candidates = Array.from(catalog.values()).filter((p) => ["connect", "net_module", "net_bundle"].includes(p.family) && capabilitiesOf(p, catalog).has(m.capability!));
+    // De un módulo Net se vende el producto completo (hereda las funciones de sus partes); del resto, el que la trae
+    const found = candidates.find((p) => p.family === "net_bundle") ?? candidates.find((p) => p.capabilities.includes(m.capability!));
+    if (found) products[m.id] = found.key;
+  }
+
+  return { plans, modules, extensions, courtesyLimits, products };
 }

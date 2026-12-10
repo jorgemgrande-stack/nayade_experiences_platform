@@ -31,6 +31,8 @@ export function moduleLayers(
   licensed: TenantModuleEntry[],
   report: ModulesTechnicalReport | null,
   catalog: { plans?: Array<{ includedModules?: string[] }>; modules?: Array<{ moduleId: string; priceCents: number | null }> } | null,
+  /** Módulos adquiridos por plan o compra (lo incluido en la base o concedido no es una contratación). */
+  purchased?: ReadonlySet<string>,
 ): ModuleLayers[] {
   const sellableIds = new Set<string>([
     ...(catalog?.plans ?? []).flatMap((p) => p.includedModules ?? []),
@@ -67,7 +69,7 @@ export function moduleLayers(
       install,
       installDetail,
       enabled: tech ? tech.enabled : null,
-      contracted: licenseState === "active" || licenseState === "included" || !!lic?.includedInPlan,
+      contracted: purchased ? purchased.has(id) : licenseState === "active" || !!lic?.includedInPlan,
       licenseState,
       sellable: sellableIds.has(id),
       dependsOn: tech?.dependsOn ?? [],
