@@ -6,7 +6,7 @@
  *    Superar el límite impide CREAR; nunca borra ni archiva nada por sí solo.
  *  - Nada se elimina: se archiva. Una entidad fiscal con sedes activas no se archiva.
  *  - Sin suscripción viva, rige el mínimo de Essential (1 y 1).
- */
+ */
 import { mergeLimits } from "../_core/courtesy/model";
 import type { CourtesyReader } from "../_core/courtesy/store";
 import type mysql from "mysql2/promise";
@@ -239,6 +239,8 @@ export class OrganizationService {
       exceptions?: QuotaExceptionReader;
       /** Concesiones sin cargo (registro 0020): se suman a lo contratado. */
       courtesy?: CourtesyReader;
+      /** Límite efectivo de entidades fiscales según la política de Cuotas (plan vigente, concesiones y excepciones). */
+      fiscalLimit?: (tenantId: string) => Promise<number | null>;
     },
   ) {
     this.now = d.now ?? Date.now;
@@ -246,6 +248,12 @@ export class OrganizationService {
 
   /** Límites vigentes del tenant: su suscripción viva (null = por contrato, sin tope técnico) o la excepción comercial vigente. */
   async limits(tenantId: string): Promise<{ sites: number | null; fiscal_entities: number | null; users: number | null; source: string }> {
+    const own = await this.ownLimits(tenantId);
+    // Entidades fiscales: manda la misma política que muestra Cuotas, no un cálculo paralelo
+    return this.d.fiscalLimit ? { ...own, fiscal_entities: await this.d.fiscalLimit(tenantId) } : own;
+  }
+
+  private async ownLimits(tenantId: string): Promise<{ sites: number | null; fiscal_entities: number | null; users: number | null; source: string }> {
     const base = await this.withCourtesy(tenantId, await this.contractLimits(tenantId));
     if (!this.d.exceptions) return base;
     // Si las excepciones no se pueden leer, se aplica lo contratado (nunca más de lo contratado por un fallo)
@@ -332,7 +340,7 @@ export class OrganizationService {
     if (!/^[A-Z0-9]{5,20}$/.test(taxId)) throw new OrganizationError("invalid_input", "Identificador fiscal no válido");
     const { fiscal_entities: max } = await this.limits(tenantId);
     const current = (await this.d.store.fiscalEntities(tenantId)).filter((f) => f.status === "active");
-    if (max !== null && current.length >= max) throw new OrganizationError("limit", `El plan contratado permite ${max} entidad(es) fiscal(es); varias entidades fiscales requieren Enterprise`);
+    if (max !== null && current.length >= max) throw new OrganizationError("limit", `El límite vigente es de ${max} entidad(es) fiscal(es) y ya hay ${current.length} activa(s). Para dar de alta otra hace falta Enterprise o una excepción de cuota`);
     const now = this.now();
     await this.d.store.insertFiscalEntity({ tenantId, entityId: input.entityId, legalName, taxId, country: (input.country ?? "ES").toUpperCase(), address: input.address?.trim() || null, isDefault: current.length === 0, status: "active", createdAt: now, createdBy: actor.slice(0, 100), updatedAt: now });
     return this.overview(tenantId);
