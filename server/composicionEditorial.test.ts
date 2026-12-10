@@ -64,4 +64,14 @@ describe("web pública: portada dividida, cabecera y pie editoriales", () => {
     expect(footer).toContain('const editorial = theme.finish === "editorial" && f.style === "dark";');
     expect(footer).toContain('data-footer="editorial"');
   });
+
+  it("el pie en cuatro columnas exige acabado «Editorial» y tres columnas en el menú; logo a la portada del idioma", () => {
+    const footer = read("client/src/components/TenantTheme.tsx");
+    expect(footer).toContain("if (editorial && columns.length === 3) {");
+    expect(footer).toContain('homeHref={footerLocale ? `/${footerLocale}` : "/"}');
+    const view = read("client/src/components/site/EditorialColumnsFooter.tsx");
+    expect(view).toContain('data-footer="editorial"');
+    // En el móvil el botón flotante de WhatsApp no tapa los enlaces del pie
+    expect(view).toContain('data-whatsapp-avoid=""');
+  });
 });
