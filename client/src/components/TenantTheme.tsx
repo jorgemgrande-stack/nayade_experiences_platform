@@ -23,6 +23,8 @@ import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
 import { siteUiText } from "@shared/siteUiText";
 import { SocialIcon } from "@/components/site/SocialIcon";
+import { EditorialColumnsFooter } from "@/components/site/EditorialColumnsFooter";
+import { whatsappTarget } from "@shared/whatsappButton";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
@@ -211,6 +213,45 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         <span className={`cursor-pointer ${st.hover}`}>{l.label}</span>
       </Link>
     );
+
+  // Con tres columnas en el menú de pie: marca + tres columnas (con la franja legal debajo)
+  if (editorial && columns.length === 3) {
+    const legal = "inline-flex min-h-11 items-center text-xs text-white/70 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-current rounded-sm";
+    return (
+      <EditorialColumnsFooter
+        brandName={theme.brandName ?? ""}
+        logoSrc={theme.header?.logoLight ?? theme.logoUrl ?? null}
+        homeHref={footerLocale ? `/${footerLocale}` : "/"}
+        tagline={tagline}
+        accentColor={theme.accentColor}
+        columns={columns}
+        email={showContact ? c.email ?? null : null}
+        whatsappUrl={whatsappTarget(theme, locale)?.url ?? null}
+        social={social}
+        text={{ whatsapp: ui.footerWhatsapp, newTab: ui.footerNewTab, socialLabel: ui.footerSocialLabel, legalLabel: ui.footerLegalLabel }}
+        renderLink={(l, className) =>
+          /^(https?:|mailto:|tel:)/i.test(l.url ?? "") ? (
+            <a href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
+          ) : (
+            <Link href={l.url as string} className={className}>{l.label}</Link>
+          )
+        }
+        legal={
+          <>
+            {footerLinks.map((l) =>
+              /^(https?:|mailto:|tel:)/i.test(l.url) ? (
+                <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
+              ) : (
+                <Link key={l.id} href={l.url} className={legal}>{l.label}</Link>
+              ),
+            )}
+            {legalLinks.map((l) => <Link key={l.url} href={l.url} className={legal}>{l.label}</Link>)}
+          </>
+        }
+        poweredBy={<PoweredBy theme={theme} className="inline-flex min-h-11 items-center text-white/55 hover:text-white" label={poweredLabel} />}
+      />
+    );
+  }
 
   if (editorial) {
     const wa = c.whatsapp ? `https://wa.me/${c.whatsapp}` : null;
