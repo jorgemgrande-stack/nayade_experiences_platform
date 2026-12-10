@@ -17,6 +17,7 @@
  * Los clientes externos (contrato y facturación sin base de datos de empresa) aparecen con sus ingresos y el coste de
  * infraestructura «no aplica».
  */
+import type { PlanFee } from "../licensing/planFee";
 import type { BilledInvoice } from "../invoicing/store";
 import type { FiscalDocument } from "../stripe/fiscalDocuments";
 import type { ExternalEvent, ExternalSubscription } from "../external/types";
@@ -197,7 +198,10 @@ export interface ProfitabilityInput {
   revenue: { entries: RevenueEntry[]; sources: SourceReport[] };
   tenantOfCompany: Map<number, string | null>;
   companyName: Map<number, string>;
-  plans: Map<string, { plan: { id: string; name: string } | null; modules: Array<{ id: string; name: string }> }>;
+  plans: Map<
+    string,
+    { plan: { id: string; name: string; origin?: string; reference?: string | null; validUntil?: number | null; fee?: PlanFee | null } | null; modules: Array<{ id: string; name: string }> }
+  >;
   resources: Map<string, TenantResources>;
   incidents: Array<{ id: number; tenantId: string | null; severity: string; title: string; kind: string; status: string; openedAt: number }>;
 }
