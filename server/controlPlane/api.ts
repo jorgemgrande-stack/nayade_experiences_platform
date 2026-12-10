@@ -129,7 +129,8 @@ import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "..
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { withCourtesyOrders } from "../courtesy/hooks";
-import type { CourtesyStore } from "../_core/courtesy/store";
+import { withCourtesyCapabilities, withCourtesyLimits, type CourtesyStore } from "../_core/courtesy/store";
+import { accessOrigins, withCapabilityModules } from "../licensing/accessOrigins";
 import { slugifyTenantId } from "../crm/activation";
 import { TermsAcceptanceService, createTermsAcceptanceRouter, createTermsPublicAcceptanceRouter } from "../commercialTerms/acceptance";
 import { activatePlatformAfterPayment, createPlatformActivationRouter, type PlatformActivationDeps } from "../commercialTerms/platformActivation";
@@ -1303,6 +1304,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   }
 
   // ── Licencias y cuotas ─────────────────────────────────────────────────────
+  // Para LEER lo que la empresa tiene de verdad: lo contratado más lo concedido sin cargo, como en la propia empresa.
+  // Los motores de cobro y de licencias siguen usando d.capabilities y d.limits.
+  const accessClock = d.subscriptions?.now ?? Date.now;
+  const effectiveCapabilities = d.capabilities && d.courtesy ? withCourtesyCapabilities(d.capabilities, d.courtesy, accessClock) : d.capabilities;
+  const effectiveLimits = d.limits && d.courtesy ? withCourtesyLimits(d.limits, d.courtesy, accessClock) : d.limits;
+  const effectiveModules = async (tenantId: string, entries: ReturnType<typeof tenantModules>) =>
+    effectiveCapabilities ? withCapabilityModules(entries, BUILTIN_MODULES, await effectiveCapabilities.list(tenantId), accessClock()) : entries;
   router.get(
     "/tenants/:id/entitlements",
     requireScope("tenants:read"),
@@ -1527,7 +1535,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       const cat = billingCatalog();
       const sub = d.billingStore ? await d.billingStore.getSubscriptionByTenant(id) : null;
       const planModules = [...(cat?.plans.find((p) => p.id === sub?.planId)?.includedModules ?? []), ...(sub?.modules ?? [])];
-      res.json({ modules: tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(id), Date.now(), planModules) });
+      res.json({ modules: await effectiveModules(id, tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(id), Date.now(), planModules)) });
     }),
   );
   // Capas de cada módulo para la empresa: instalado (Core), habilitado (Core), contratado y comercializable
@@ -1541,7 +1549,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       const cat = billingCatalog();
       const sub = d.billingStore ? await d.billingStore.getSubscriptionByTenant(id) : null;
       const planModules = [...(cat?.plans.find((p) => p.id === sub?.planId)?.includedModules ?? []), ...(sub?.modules ?? [])];
-      const licensed = tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(id), Date.now(), planModules);
+      const licensed = await effectiveModules(id, tenantModules(BUILTIN_MODULES, await d.entitlements.listEntitlements(id), Date.now(), planModules));
       let report: ModulesTechnicalReport | null = null;
       if (d.tenantAccess && !["provisioning", "archived", "deleting"].includes(t.status)) {
         const a = getAuth(req)!.actor;
@@ -1618,13 +1626,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
 
   // ── Política de consumo: límite efectivo con su desglose y excepciones comerciales con caducidad (registro 0016) ──
   const policyOfTenant = async (id: string, now: number) => {
-    const grants = d.capabilities ? await d.capabilities.list(id) : null;
+    const grants = effectiveCapabilities ? await effectiveCapabilities.list(id) : null;
     // Fase comercial con la misma regla que aplica el Core (prueba gratuita no exenta: política de prueba)
     const status = (await d.reader.getTenant(id))?.status ?? null;
     const phase = quotaPolicyForPhase(resolveCommercialState({ multi: true, tenantId: id, status, grants, now, exempt: exemptTenantsFromEnv() }));
     return tenantPolicy({
       grants,
-      contracted: d.limits ? await d.limits.limits(id) : [],
+      contracted: effectiveLimits ? await effectiveLimits.limits(id) : [],
       overrides: await d.quotas.listQuotas(id),
       defaults: d.quotaDefaults ?? DEFAULT_QUOTAS,
       phase,
@@ -2812,6 +2820,42 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           if (!(await d.reader.getTenant(id))) throw new RegistryError("not_found", "Tenant no encontrado");
           const [capabilities, events] = await Promise.all([licensing.list(id), licensing.events(id)]);
           res.json({ capabilities, events });
+        }),
+      );
+      // De dónde sale cada acceso (plan, compra, concesión sin cargo, equipo, prueba): solo lectura, para las fichas
+      const originStore = d.subscriptions.store;
+      const originTerms = d.subscriptions.terms;
+      const originCrm = d.crm.store;
+      router.get(
+        "/tenants/:id/access-origins",
+        requireScope("tenants:read"),
+        wrap(async (req, res) => {
+          const id = idSchema.parse(req.params.id);
+          if (!(await d.reader.getTenant(id))) throw new RegistryError("not_found", "Tenant no encontrado");
+          const now = accessClock();
+          const company = ((await originCrm.list("companies", { tenantId: id }, { limit: 1 })) as Array<{ id: number }>)[0];
+          const mine = company ? (await originStore.list({ companyId: company.id })).filter((x) => x.status !== "canceled" && (!x.tenantId || x.tenantId === id)) : [];
+          const subscriptions = await Promise.all(
+            mine.map(async (x) => {
+              const items = (await originStore.items(x.id)).filter((i) => i.effectiveFrom <= now && (i.effectiveTo === null || i.effectiveTo > now)).map((i) => ({ productKey: i.productKey, quantity: i.quantity }));
+              // Con condiciones personalizadas, también las partidas del acuerdo en vigor
+              const agreed = originTerms ? (await originTerms.list({ subscriptionId: x.id })).filter((t) => t.status === "active") : [];
+              const extra = agreed.flatMap((t) => t.lines.flatMap((l) => (l.productKey && !items.some((i) => i.productKey === l.productKey) ? [{ productKey: l.productKey, quantity: l.quantity }] : [])));
+              return { id: x.id, reference: x.reference, status: x.status, lines: [...items, ...extra] };
+            }),
+          );
+          const catalog = quoteCatalogFromSite(await webAdmin!.site("published"));
+          res.json(
+            accessOrigins({
+              manifests: BUILTIN_MODULES,
+              entitlements: await d.entitlements.listEntitlements(id),
+              grants: await effectiveCapabilities!.list(id),
+              courtesy: d.courtesy ? await d.courtesy.list(id) : [],
+              subscriptions,
+              catalog: new Map(catalog.products.map((p) => [p.key, p])),
+              now,
+            }),
+          );
         }),
       );
       router.put(
