@@ -6,7 +6,9 @@
  *    Superar el límite impide CREAR; nunca borra ni archiva nada por sí solo.
  *  - Nada se elimina: se archiva. Una entidad fiscal con sedes activas no se archiva.
  *  - Sin suscripción viva, rige el mínimo de Essential (1 y 1).
- */
+ */
+import { mergeLimits } from "../_core/courtesy/model";
+import type { CourtesyReader } from "../_core/courtesy/store";
 import type mysql from "mysql2/promise";
 import type { QuoteCatalog } from "../catalog/quote";
 import type { SubscriptionStore } from "../subscriptions/store";
@@ -235,6 +237,8 @@ export class OrganizationService {
       now?: () => number;
       /** Excepciones comerciales de cuota (registro 0016): mandan sobre lo contratado mientras están vigentes. */
       exceptions?: QuotaExceptionReader;
+      /** Concesiones sin cargo (registro 0020): se suman a lo contratado. */
+      courtesy?: CourtesyReader;
     },
   ) {
     this.now = d.now ?? Date.now;
@@ -242,7 +246,7 @@ export class OrganizationService {
 
   /** Límites vigentes del tenant: su suscripción viva (null = por contrato, sin tope técnico) o la excepción comercial vigente. */
   async limits(tenantId: string): Promise<{ sites: number | null; fiscal_entities: number | null; users: number | null; source: string }> {
-    const base = await this.contractLimits(tenantId);
+    const base = await this.withCourtesy(tenantId, await this.contractLimits(tenantId));
     if (!this.d.exceptions) return base;
     // Si las excepciones no se pueden leer, se aplica lo contratado (nunca más de lo contratado por un fallo)
     const list = await this.d.exceptions.exceptions(tenantId).catch(() => []);
@@ -256,6 +260,20 @@ export class OrganizationService {
       applied.push(`excepción #${e.id} (${m})`);
     }
     return applied.length ? { ...out, source: `${base.source} + ${applied.join(", ")}` } : base;
+  }
+
+  private async withCourtesy<T extends { sites: number | null; users: number | null; source: string }>(tenantId: string, base: T): Promise<T> {
+    // Si no se pueden leer, se aplica lo contratado
+    const grants = this.d.courtesy ? await this.d.courtesy.list(tenantId).catch(() => []) : [];
+    if (!grants.length) return base;
+    const merged = mergeLimits(
+      (["sites", "users"] as const).map((metric) => ({ metric, limit: base[metric], source: base.source, updatedAt: 0 })),
+      grants,
+      this.now(),
+    );
+    const of = (metric: "sites" | "users") => merged.find((l) => l.metric === metric)!.limit;
+    const changed = merged.some((l) => l.source.startsWith("courtesy:"));
+    return changed ? { ...base, sites: of("sites"), users: of("users"), source: `${base.source} + concesión sin cargo` } : base;
   }
 
   private async contractLimits(tenantId: string): Promise<{ sites: number | null; fiscal_entities: number | null; users: number | null; source: string }> {

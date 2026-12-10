@@ -16,6 +16,7 @@ import { accessPolicy } from "./lifecycle";
 import { MysqlEntitlementReader } from "../modules/mysqlEntitlements";
 import { MysqlCapabilityStore } from "../capabilities/store";
 import { MysqlTenantLimitStore } from "../limits/store";
+import { MysqlCourtesyStore } from "../courtesy/store";
 import { MysqlQuotaExceptionReader, MysqlQuotaReader } from "../erm/mysqlQuotas";
 import { MysqlSupportReader } from "../support/grants";
 import { MysqlOrganizationStore } from "../../organization/service";
@@ -37,6 +38,8 @@ export interface TenantRuntime {
   capabilities: MysqlCapabilityStore;
   /** Límites contratados (lectura) y uso declarado por la empresa (registro 0013). */
   limits: MysqlTenantLimitStore;
+  /** Concesiones sin cargo (registro 0020, solo lectura). */
+  courtesy: MysqlCourtesyStore;
   /** Cuotas de recursos (solo lectura). */
   quotas: MysqlQuotaReader;
   /** Excepciones comerciales de cuota con caducidad (registro 0016, solo lectura). */
@@ -116,6 +119,7 @@ export function createTenantRuntime(
     entitlements: new MysqlEntitlementReader(pool),
     capabilities: new MysqlCapabilityStore(pool),
     limits: new MysqlTenantLimitStore(pool),
+    courtesy: new MysqlCourtesyStore(pool),
     quotas: new MysqlQuotaReader(pool),
     quotaExceptions: new MysqlQuotaExceptionReader(pool),
     support: new MysqlSupportReader(pool),

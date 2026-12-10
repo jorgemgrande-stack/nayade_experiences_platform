@@ -23,6 +23,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import type { Translate } from "@shared/i18n/core";
 import { useI18n } from "@/i18n/I18nProvider";
+import { CourtesyNotice } from "./CourtesyNotice";
 import { WithdrawalSection } from "./WithdrawalSection";
 import { PlanContractSection } from "./PlanContractSection";
 import { ConversionSection, type ConversionRequest } from "./ConversionSection";
@@ -265,6 +266,7 @@ export default function SubscriptionPage() {
           {centerPending && <PanelLoading label={t("subscription.center.loading")} />}
           {managed && bc && <BillingCenterView center={bc} onPortal={() => portal.open.mutate()} portalBusy={portal.open.isPending} afterPlan={cardsBlock} />}
           {!managed && !centerPending && cardsBlock}
+          {data && <CourtesyNotice items={data.courtesy ?? []} />}
 
           {sub.isLoading && <PanelLoading label={t("subscription.page.loading")} />}
           {sub.isError && <PanelError error={sub.error} onRetry={() => sub.refetch()} title={t("subscription.page.loadError")} />}

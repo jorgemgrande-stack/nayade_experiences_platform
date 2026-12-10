@@ -10,6 +10,13 @@ export default {
     yourPlan: "tu plan",
   },
   page: {
+    courtesy: {
+      title: "Concedido sin cargo",
+      text: "Big Elephant te lo ha activado sin coste: no hay ningún pago ni factura asociados.",
+      until: "Hasta el {date}",
+      noEnd: "Sin fecha de fin",
+      pending: "pendiente de configuración",
+    },
     invoicesTitle: "Facturas de la suscripción",
     invoicesText: "Consulta y descarga tus facturas y actualiza el método de pago en el portal seguro de nuestro proveedor de cobros. Desde allí no se cambia ni se cancela el plan.",
     invoicesBtn: "Ver facturas y método de pago",

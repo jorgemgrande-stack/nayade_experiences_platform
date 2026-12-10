@@ -52,6 +52,7 @@ import { describeTermsBilling } from "../commercialTerms/billing";
 import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
+import { MysqlCourtesyStore } from "../_core/courtesy/store";
 import { MysqlTrialStore } from "../trials/store";
 import { TrialService } from "../trials/service";
 import { MysqlTrialFunnelCounter } from "../trials/funnel";
@@ -434,6 +435,10 @@ async function main() {
   const limitsReady = await pool.query("SELECT 1 FROM tenant_entitlement_limits LIMIT 0").then(() => true, () => false);
   const limits = limitsReady ? new MysqlTenantLimitStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "Limits", enabled: limitsReady, ...(limitsReady ? {} : { reason: "registry_migration_0013_missing" }) }));
+  // Concesiones sin cargo (registro 0020): sin la migración, la opción no aparece en el CRM
+  const courtesyReady = await pool.query("SELECT 1 FROM tenant_courtesy_grants LIMIT 0").then(() => true, () => false);
+  const courtesy = courtesyReady ? new MysqlCourtesyStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "Courtesy", enabled: courtesyReady, ...(courtesyReady ? {} : { reason: "registry_migration_0020_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
   const costModelStore = costRatesReady ? new MysqlCostModelStore(pool) : undefined;
@@ -1186,6 +1191,7 @@ async function main() {
     subscriptions,
     capabilities,
     limits,
+    courtesy,
     quotaExceptions,
     trials,
     organization,

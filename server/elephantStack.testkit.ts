@@ -55,6 +55,8 @@ export interface ElephantStack {
   adminToken: string;
   /** Token de operador solo de lectura (tenants:read), para las pruebas de permisos. */
   readerToken: string;
+  /** Sesiones de persona (operador) con los permisos de cada rol, para las acciones que no admiten un token de servicio. */
+  operatorTokens: { admin: string; sales: string };
   cpPort: number;
   appPort: number;
   request(port: number, method: string, p: string, o?: ReqOpts): Promise<Res>;
@@ -121,6 +123,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const CRM_DB = `${o.label}_crm_${run}`;
   const ADMIN = `stack-admin-${run}-${crypto.randomBytes(12).toString("hex")}`;
   const READER = `stack-reader-${run}-${crypto.randomBytes(12).toString("hex")}`;
+  const OPERATOR = { admin: `stack-op-admin-${run}-${crypto.randomBytes(12).toString("hex")}`, sales: `stack-op-sales-${run}-${crypto.randomBytes(12).toString("hex")}` };
   const PAY_SECRET = `secreto-pagos-de-pruebas-${crypto.randomBytes(16).toString("hex")}`;
   const clock = { now: Date.now() };
   const u = new URL(url);
@@ -177,6 +180,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { QuotaAdmin } = await import("./_core/erm/mysqlQuotas");
   const { MysqlCapabilityStore } = await import("./_core/capabilities/store");
   const { MysqlTenantLimitStore } = await import("./_core/limits/store");
+  const { MysqlCourtesyStore, withCourtesyCapabilities, withCourtesyLimits } = await import("./_core/courtesy/store");
+  const { ROLE_SCOPES } = await import("./controlPlane/operatorRoles");
   const { configureLimitAccess } = await import("./_core/limits/access");
   const { createControlPlaneApp } = await import("./controlPlane/api");
   const { coreAccessClient } = await import("./controlPlane/tenantAccess");
@@ -223,6 +228,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     tokens: [
       { id: "admin", sha256: hashToken(ADMIN), scopes: [...scopes] },
       { id: "reader", sha256: hashToken(READER), scopes: ["tenants:read"] },
+      { id: "op-admin", sha256: hashToken(OPERATOR.admin), scopes: [...ROLE_SCOPES.admin], actorType: "operator" as const },
+      { id: "op-sales", sha256: hashToken(OPERATOR.sales), scopes: [...ROLE_SCOPES.sales], actorType: "operator" as const },
     ],
     ...(o.opsAccessSecret
       ? { tenantAccess: { client: { call: (c: Parameters<ReturnType<typeof coreAccessClient>["call"]>[0]) => coreAccessClient({ baseUrl: coreBase, secret: o.opsAccessSecret!, fetch: realFetch }).call(c) } } }
@@ -245,6 +252,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     subscriptions: { store: new MysqlSubscriptionStore(crmPool), now: () => clock.now },
     capabilities: new MysqlCapabilityStore(regPool),
     limits: new MysqlTenantLimitStore(regPool),
+    courtesy: new MysqlCourtesyStore(regPool),
     trials: {
       store: new MysqlTrialStore(crmPool),
       publicEnabled: true,
@@ -278,8 +286,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const a = express();
   const rt = installTenantResolution(a, process.env)!;
   // Mismo lector del registro, sin caché y con el reloj de la prueba (vencimientos sin esperar)
-  configureCapabilityAccess(rt.capabilities, { now: () => clock.now, ttlMs: 0 });
-  configureLimitAccess(rt.limits, { now: () => clock.now, ttlMs: 0 });
+  configureCapabilityAccess(withCourtesyCapabilities(rt.capabilities, rt.courtesy, () => clock.now), { now: () => clock.now, ttlMs: 0 });
+  configureLimitAccess(withCourtesyLimits(rt.limits, rt.courtesy, () => clock.now), { now: () => clock.now, ttlMs: 0 });
   a.use(express.json({ limit: "5mb" }));
   installTenantBinding(a);
   a.use(createLocalAuthRouter());
@@ -348,6 +356,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     blockedFetches,
     adminToken: ADMIN,
     readerToken: READER,
+    operatorTokens: OPERATOR,
     cpPort,
     appPort,
     request,

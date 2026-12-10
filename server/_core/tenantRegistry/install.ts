@@ -17,6 +17,8 @@ import { configureSiteDirectory } from "../../sdk/context";
 import { companySiteDirectory } from "../../sitesDb";
 import { configureCapabilityAccess } from "../capabilities/access";
 import { configureLimitAccess } from "../limits/access";
+import { configureCourtesyAccess } from "../courtesy/access";
+import { withCourtesyCapabilities, withCourtesyLimits } from "../courtesy/store";
 import { configureTpvSeedMarker } from "../../tpvSeedMarker";
 import { configureQuotaExceptions } from "../erm/exceptionAccess";
 import { withQuotaExceptions } from "../erm/quota";
@@ -156,11 +158,13 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
     // Sedes de cada empresa para los módulos del SDK por sede (sin directorio, en multi fallan cerrados)
     configureSiteDirectory(companySiteDirectory);
     // Licencias por capacidad (catálogo de Elephant Source); se aplican con CAPABILITY_ENFORCEMENT=on
-    configureCapabilityAccess(rt.capabilities);
+    // Lo contratado más lo concedido sin cargo (registro 0020)
+    configureCapabilityAccess(withCourtesyCapabilities(rt.capabilities, rt.courtesy));
     // Marca de la siembra del derecho adquirido del TPV (registro, solo lectura): sin ella, el seguro mantiene lo de siempre
     configureTpvSeedMarker((k) => runtime.meta(k));
     // Límites contratados (usuarios, almacenamiento) y uso declarado (registro 0013)
-    configureLimitAccess(rt.limits);
+    configureLimitAccess(withCourtesyLimits(rt.limits, rt.courtesy));
+    configureCourtesyAccess(rt.courtesy);
     // Excepciones comerciales de cuota con caducidad (registro 0016, solo lectura)
     configureQuotaExceptions(rt.quotaExceptions);
     // Medición + cuotas por tenant (límites del registro con sus excepciones vigentes; consumo en ERM_DATABASE_URL).

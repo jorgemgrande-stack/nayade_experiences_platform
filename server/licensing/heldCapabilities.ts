@@ -44,6 +44,7 @@ export interface HeldProduct {
 export function sourceLabel(source: string): string {
   if (source.startsWith("subscription:")) return "otra suscripción o unas condiciones personalizadas";
   if (source.startsWith("trial:")) return "una prueba gratuita";
+  if (source.startsWith("courtesy:")) return "una concesión sin cargo";
   if (source === "operator") return "una activación del equipo de Big Elephant";
   return "derechos adquiridos";
 }
