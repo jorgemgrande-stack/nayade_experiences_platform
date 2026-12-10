@@ -109,6 +109,19 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect((await op("POST", `/courtesy/companies/${companyId}/grants`, { productKey: "connect-academy", endsAt: null, reason: "Formación del piloto" })).status).toBe(409);
   });
 
+  it("las fichas leen lo mismo que la empresa: módulos, cuotas y origen incluyen lo concedido", async () => {
+    const modules = ok(await op("GET", `/tenants/${tenantId}/modules`)).modules as Array<{ id: string; state: string; viaCapability?: boolean }>;
+    expect(modules.find((m) => m.id === "learning")).toMatchObject({ state: "active", viaCapability: true });
+    const policy = JSON.stringify(ok(await op("GET", `/tenants/${tenantId}/quotas/policy`)));
+    expect(policy).toContain('"learning_storage_gb"');
+    const origins = ok(await op("GET", `/tenants/${tenantId}/access-origins`));
+    expect(origins.plans).toEqual([expect.objectContaining({ key: "essential", origin: "courtesy" })]);
+    expect(origins.modules.learning).toEqual(["courtesy"]);
+    expect(origins.modules.commerce).toEqual(["base"]);
+    expect(origins.extensions).toEqual([expect.objectContaining({ key: "connect-academy", origin: "courtesy", status: "active" })]);
+    expect(origins.courtesyLimits).toEqual(expect.arrayContaining(["users", "storage_gb", "learning_storage_gb"]));
+  });
+
   it("un conector queda «concedido» hasta marcarlo «operativo»", async () => {
     const p = await preview("connect-whatsapp-ai");
     expect(p.product.needsSetup).toBe(true);
@@ -188,6 +201,10 @@ describe.skipIf(!URL_)("concesiones sin cargo (e2e)", () => {
     expect(await cap("learning")).toBe("active");
     expect((await overview()).courtesy).toHaveLength(2);
     expect((await write("Cliente Cuatro")).status).toBe(200);
+    // La ficha distingue lo pagado de lo que sigue concedido
+    const origins = ok(await op("GET", `/tenants/${tenantId}/access-origins`));
+    expect(origins.plans).toEqual([expect.objectContaining({ key: "essential", origin: "purchased", reference: expect.any(String) })]);
+    expect(origins.extensions).toEqual(expect.arrayContaining([expect.objectContaining({ key: "connect-people", origin: "purchased" }), expect.objectContaining({ key: "connect-academy", origin: "courtesy" })]));
   }, 120_000);
 
   it("acceso previo: conceder y retirar encima de lo pagado no lo altera", async () => {
