@@ -177,7 +177,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { ProvisioningService } = await import("./_core/provisioning/service");
   const prov = await import("./_core/provisioning/mysqlAdapters");
   const { EntitlementAdmin } = await import("./_core/modules/mysqlEntitlements");
-  const { QuotaAdmin } = await import("./_core/erm/mysqlQuotas");
+  const { QuotaAdmin, MysqlQuotaExceptionStore } = await import("./_core/erm/mysqlQuotas");
+  const { MysqlOrganizationStore } = await import("./organization/service");
   const { MysqlCapabilityStore } = await import("./_core/capabilities/store");
   const { MysqlTenantLimitStore } = await import("./_core/limits/store");
   const { MysqlCourtesyStore, withCourtesyCapabilities, withCourtesyLimits } = await import("./_core/courtesy/store");
@@ -253,6 +254,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     capabilities: new MysqlCapabilityStore(regPool),
     limits: new MysqlTenantLimitStore(regPool),
     courtesy: new MysqlCourtesyStore(regPool),
+    organization: new MysqlOrganizationStore(regPool),
+    quotaExceptions: new MysqlQuotaExceptionStore(regPool),
     trials: {
       store: new MysqlTrialStore(crmPool),
       publicEnabled: true,

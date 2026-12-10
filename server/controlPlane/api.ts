@@ -1648,6 +1648,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       now,
     });
   };
+  // El alta de entidades fiscales aplica exactamente el límite que se ve en Cuotas
+  const fiscalLimitOf = async (tenantId: string): Promise<number | null> => (await policyOfTenant(tenantId, accessClock())).business.find((b) => b.metric === "fiscal_entities")!.limit;
   const existingTenant = async (req: Request) => {
     const id = idSchema.parse(req.params.id);
     const t = await d.reader.getTenant(id);
@@ -1665,7 +1667,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     requireScope("tenants:read"),
     wrap(async (req, res) => {
       const id = await existingTenant(req);
-      const now = Date.now();
+      const now = accessClock();
       const p = await policyOfTenant(id, now);
       res.json({
         tenantId: id,
@@ -2901,7 +2903,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       );
     }
     if (d.organization) {
-      const org = new OrganizationService({ store: d.organization, subscriptions: d.subscriptions.store, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, exceptions: d.quotaExceptions, courtesy: d.courtesy });
+      const org = new OrganizationService({ store: d.organization, subscriptions: d.subscriptions.store, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, exceptions: d.quotaExceptions, courtesy: d.courtesy, fiscalLimit: effectiveCapabilities ? fiscalLimitOf : undefined });
       seatLimitOf = async (tenantId) => (await org.limits(tenantId)).users;
       const orgErr = (res: express.Response, e: unknown) => {
         if (e instanceof OrganizationError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_input" ? 400 : e.code === "limit" ? 422 : 409).json({ error: e.code, message: e.message });
