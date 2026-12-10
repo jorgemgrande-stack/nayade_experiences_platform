@@ -84,9 +84,9 @@ describe.skipIf(!URL_)("costes compartidos por mes con MySQL real", () => {
     const [t] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'erm_shared_cost_%'");
     expect(Number(t[0].n)).toBe(2);
     const again = await migrateRegistry(pool, DIR, { dryRun: false });
-    expect(again.applied).toEqual(["0019"]);
+    expect(again.applied[0]).toBe("0019"); // y las posteriores, que el marcador vuelve a recorrer
     const [v2] = await pool.query<mysql.RowDataPacket[]>("SELECT v FROM registry_meta WHERE k = 'schema_version'");
-    expect(v2[0].v).toBe("0019");
+    expect(v2[0].v).toBe(again.applied.at(-1));
     expect((await store.list()).map((m) => [m.period, m.version])).toEqual([["2026-11", 2]]);
     expect((await store.get("2026-11"))!.lines).toHaveLength(6);
   }, 120_000);
