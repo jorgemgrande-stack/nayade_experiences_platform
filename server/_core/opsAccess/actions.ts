@@ -19,6 +19,7 @@ import { loginLockRemaining, recordLoginSuccess } from "../loginThrottle";
 import { mailPolicyFromEnv, scopeAllows, type MailPolicy } from "../../mail/policy";
 import { getTenantIdOrDefault } from "../tenant";
 import { SEAT_ROLES } from "../../planSeats";
+import { decide } from "../capabilities/model";
 import type { OpsAccessAction, OpsInvite } from "./token";
 
 export interface AccessUserView {
@@ -107,11 +108,22 @@ export function accessMailFor(p: MailPolicy, tenantId: string | null): { invite:
   return { invite: scopeAllows(p, tenantId, "user_invite"), reset: scopeAllows(p, tenantId, "password_reset") };
 }
 
-/** Roles que ocupan plaza (dan acceso al panel). «Responsable de restaurante», solo con Restaurant Net contratado. */
+/** ¿Tiene la empresa Restaurant Net en uso? Si las licencias no pueden leerse, no (falla cerrado). */
+async function restaurantInUse(): Promise<boolean> {
+  try {
+    const { getCapabilityAccess } = await import("../capabilities/access");
+    const access = getCapabilityAccess();
+    const grants = await access.grants();
+    // null: instalación sin licencias por capacidad
+    return !grants || decide(grants, "restaurant-net", { write: true, now: access.currentTime() }).allowed;
+  } catch {
+    return false;
+  }
+}
+
+/** Roles que ocupan plaza (dan acceso al panel). «Responsable de restaurante», solo con Restaurant Net en uso. */
 async function invitationOptions(): Promise<InvitationOptions> {
-  const { getCapabilityAccess } = await import("../capabilities/access");
-  const grants = await getCapabilityAccess().grants().catch(() => null);
-  const restaurant = !grants || grants.some((g) => g.capabilityId === "restaurant-net" && g.status !== "cancelled" && g.status !== "contracted");
+  const restaurant = await restaurantInUse();
   let seats: InvitationOptions["seats"] = null;
   try {
     const { countSeatUsers, currentLicence } = await import("../../setupWizardDb");

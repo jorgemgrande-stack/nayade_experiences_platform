@@ -98,6 +98,31 @@ describe.skipIf(!URL_)("Accesos: invitar usuario desde Big Elephant CRM (MySQL r
     expect(sent.filter((x) => x.to === email)).toEqual([]);
   });
 
+  it("el rol Soporte solo concede los roles ordinarios que admite ESA empresa", async () => {
+    const support = s.operatorTokens.support;
+    const offered = (await list(support)).json.invitations.roles;
+    // Sin «Administrador» (permiso) y sin «Responsable de restaurante» (la empresa no tiene Restaurant Net)
+    expect([...offered].sort()).toEqual(["agente", "controler", "monitor", "readonly"]);
+    expect((await list()).json.invitations.roles).not.toContain("adminrest");
+
+    const email = `soporte-${s.run}@invitaciones.example`;
+    const admin = await invite(email, "admin", support);
+    expect(admin.status).toBe(403);
+    expect(admin.json.error).toBe("role_not_allowed");
+    const restaurant = await invite(email, "adminrest", support);
+    expect(restaurant.status).toBe(409);
+    expect(restaurant.json.error).toBe("role_not_available");
+    for (const role of ["user", "superadmin", "partner_admin", "supplier"]) expect((await invite(email, role, support)).status).toBe(400);
+    expect(await userByEmail(email)).toBeUndefined();
+    expect(sent.filter((x) => x.to === email)).toEqual([]);
+
+    const ok = await invite(email, "monitor", support);
+    expect(ok.status).toBe(200);
+    expect(await userByEmail(email)).toMatchObject({ role: "monitor" });
+    // Se revoca para no ocupar plaza en las pruebas siguientes (revocar también está al alcance de Soporte)
+    expect((await s.cp("POST", `/tenants/${tenantId}/access/users/${ok.json.userId}/cancel_invite`, { token: support, body: { reason: REASON } })).status).toBe(200);
+  });
+
   const second = () => `segunda-admin-${s.run}@invitaciones.example`;
 
   it("invita a un segundo administrador, que acepta el enlace y entra; queda en la auditoría con quién y qué rol", async () => {
