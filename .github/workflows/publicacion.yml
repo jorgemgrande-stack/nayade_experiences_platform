@@ -71,8 +71,7 @@ jobs:
   production:
     name: Publicar en production (ordinario)
     needs: [live, esperar]
-    # !cancelled: si la espera fallara, decide la puerta de production (no se omite en silencio)
-    if: ${{ !cancelled() && needs.live.result == 'success' && needs.esperar.outputs.superado != 'true' && github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source' }}
+    if: needs.esperar.outputs.omitir != 'true' && github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
     permissions:
       contents: read
       checks: read
@@ -91,7 +90,7 @@ jobs:
   # «Publicación correcta» solo si lo está production; si solo se actualizó live, lo dice.
   resumen:
     name: Resultado por entorno
-    needs: [live, production]
+    needs: [live, production, esperar]
     if: always() && github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
     runs-on: ubuntu-24.04
     steps:
@@ -99,19 +98,25 @@ jobs:
         env:
           LIVE: ${{ needs.live.result }}
           PROD: ${{ needs.production.result }}
+          ESPERA: ${{ needs.esperar.result }}
+          OMITIR: ${{ needs.esperar.outputs.omitir }}
         run: |
           say() { echo "$1" | tee -a "${GITHUB_STEP_SUMMARY}"; }
           case "${LIVE}" in success) L="live: PUBLICADO";; skipped) L="live: NO PUBLICADO (omitido)";; *) L="live: NO PUBLICADO (${LIVE})";; esac
           case "${PROD}" in success) P="production: PUBLICADO y verificado";; skipped) P="production: NO PUBLICADO (omitido: live no terminó bien o no era la rama)";; failure) P="production: NO PUBLICADO — bloqueado por el procedimiento protegido, pendiente o fallido (ver el trabajo de production)";; *) P="production: NO PUBLICADO (${PROD})";; esac
+          if [ "${OMITIR}" = "true" ]; then P="production: omitida — una publicación posterior ya publicó los mismos componentes"; fi
+          if [ "${ESPERA}" = "failure" ]; then P="production: NO PUBLICADO — la espera no pudo completar la publicación (ver ese trabajo)"; fi
           say "## Resultado por entorno"
           say "- **${L}**"
           say "- **${P}**"
-          if [ "${LIVE}" = "success" ] && [ "${PROD}" != "success" ]; then say "> Live está publicado pero production NO. No es una publicación satisfactoria de production."; fi
+          if [ "${LIVE}" = "success" ] && [ "${PROD}" != "success" ] && [ "${OMITIR}" != "true" ]; then say "> Live está publicado pero production NO. No es una publicación satisfactoria de production."; fi
 
-  # Otra validación del mismo commit en curso (p. ej. el CI lanzado a mano tras fusionar en el CRM) haría que la puerta
-  # de production rechazara esta publicación. Se espera aquí, fuera del turno de despliegue; la puerta no cambia.
+  # Otra validación del mismo commit en curso haría que la puerta de production rechazara esta publicación. Se espera
+  # aquí, fuera del turno de despliegue; la puerta no cambia. Si mientras tanto una publicación posterior ya publicó en
+  # production los mismos componentes, esta se omite; si solo publicó algunos, este trabajo falla y avisa (su nombre
+  # empieza por «Publicar en production» para que lo recoja la alerta de despliegue).
   esperar:
-    name: Esperar validaciones en curso
+    name: Publicar en production · esperar validaciones
     needs: [live]
     if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
     runs-on: ubuntu-24.04
@@ -119,12 +124,14 @@ jobs:
     permissions:
       contents: read
       checks: read
+      actions: read
     outputs:
-      superado: ${{ steps.espera.outputs.superado }}
+      omitir: ${{ steps.espera.outputs.omitir }}
     steps:
       - uses: actions/checkout@v4
       - name: Esperar a que terminen las validaciones de este commit
         id: espera
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/ci/esperar-validaciones.sh "${GITHUB_SHA}"
+          SERVICIOS: ${{ inputs.solo || 'todos' }}
+        run: node scripts/ci/esperar-publicacion.mjs
