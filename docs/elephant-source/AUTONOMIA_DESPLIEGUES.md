@@ -8,7 +8,7 @@
 
 ## Reglas para cada ventana
 
-1. **Nunca se despliega production a mano.** Se fusiona en `integration/elephant-source`; para un cambio que solo toca el CRM, se fusiona en el CRM y se relanza `gh workflow run ci.yml --ref integration/elephant-source`.
+1. **Nunca se despliega production a mano.** Se fusiona en `integration/elephant-source`. Para un cambio que solo toca el CRM, se fusiona en el CRM y **no se lanza nada**: su CI inicia la publicación (`publicacion.yml` con `solo=crm`; la web, igual con `solo=web`). El lanzamiento manual es solo de [recuperación](#recuperación-lanzar-la-publicación-a-mano).
 2. **Comprobar el resultado en el dominio real, no en GitHub:** `curl -sS https://admin.bigelephant.es/version.txt` debe devolver el commit del CRM. Live (`elephant-source-crm-live.up.railway.app`) NO es el administrador real.
 3. **Si production avisa «exige el procedimiento protegido»:** explicar al propietario qué cambio efectivo lo exige y pedir la aprobación de esa ejecución concreta. Nunca reformular el código para esquivar el control.
 4. **Compatibilidad Core ↔ CRM:** el Core debe seguir sirviendo al CRM que está en production. Se amplía antes de retirar: primero endpoints nuevos y opcionales, y se retiran solo cuando ningún CRM en servicio los usa. Production puede quedar un tiempo con un Core nuevo y el CRM anterior cuando el CRM espera una aprobación.
@@ -29,10 +29,9 @@
 ## Cadena automática
 
 ```
-fusión en integration/elephant-source (Core)              ─┐
-o gh workflow run ci.yml --ref integration/elephant-source ├─▶ CI: suites bloqueantes y control de secretos
-  (tras fusionar solo en el CRM)                          ─┘
+fusión en integration/elephant-source (Core) ─▶ CI: suites bloqueantes y control de secretos
         │
+        │        fusión solo en el CRM o la web ─▶ su CI lanza la publicación de ese servicio
         ▼
 Publicar en live — Core (solo los servicios con cambios) y último CRM de su integración
                  → comprobaciones funcionales y sello /version.txt del CRM
@@ -126,12 +125,20 @@ Las reglas comparan el comando literal: hay que usar las formas exactas de la ta
 
 | Operación | Comando |
 |---|---|
-| Publicar tras fusionar solo en el CRM | `gh workflow run ci.yml --ref integration/elephant-source` |
+| Recuperación: publicar a mano (la automática no arrancó o falló) | `gh workflow run ci.yml --ref integration/elephant-source` |
 | Estado de production | `gh workflow run deploy-elephant-source.yml --ref integration/elephant-source -f environment=production -f action=estado -f confirm=production` |
 | Revertir un servicio en production | `gh workflow run deploy-elephant-source.yml --ref integration/elephant-source -f environment=production -f action=revertir-crm -f confirm=production` |
 | Verificar el CRM en el dominio real | `curl -sS https://admin.bigelephant.es/version.txt` |
 
-**Opcional:** para que una fusión en el CRM publique sola, el repositorio del CRM necesitaría un flujo que lance el CI del Core. Requiere un token con `actions:write` sobre el Core guardado como secreto del CRM; es una decisión del propietario.
+## Recuperación: lanzar la publicación a mano
+
+Una fusión en el CRM o en la web publica sola (su CI usa el secreto `ES_PUBLICAR_TOKEN`). El lanzamiento manual solo se usa si esa publicación **no arrancó** (por ejemplo, aviso «Publicación no lanzada») o **terminó en fallo** y la causa ya está resuelta.
+
+1. Comprobar que no hay otra en curso: `gh run list --workflow publicacion.yml --limit 5`.
+2. Lanzar: `gh workflow run ci.yml --ref integration/elephant-source`.
+3. Verificar en el dominio real: `curl -sS https://admin.bigelephant.es/version.txt`.
+
+Lanzarlo justo después de fusionar duplica la publicación: la automática encuentra la validación manual en curso y la barrera de production la rechaza (cuatro casos el 10 y 11/12/2026).
 
 ## Debilitamiento frente a salvaguardas nuevas (27/10/2026)
 
