@@ -147,9 +147,9 @@ const SECURITY = new Set(["stripe.webhook_invalid_signature", "stripe.live_event
 const INTEGRATION = new Set(["stripe.gateway_error", "stripe.webhook_store_failed", "stripe.worker_failed", "stripe.reconcile_backlog", "stripe.reconcile_refresh_failed", "stripe.events_purge_failed", "notifications.dead", "licensing.check_failed"]);
 /**
  * Incidencias que ya cubre otra alerta (eventos comerciales; las cuotas `quota:*`, la vigilancia de consumo con sus
- * umbrales): no se repite el mismo hecho.
+ * umbrales): no se repite el mismo hecho. «Primera copia pendiente» es solo informativa: no envía aviso.
  */
-const COVERED = /^(tenant\.grace|tenant\.suspended|entitlement\.expiring|quota:)|^rate:(stripe\.dispute_open|stripe\.partial_refund|stripe\.coverage_lost)$/;
+const COVERED = /^(backup\.first_pending:|tenant\.grace|tenant\.suspended|entitlement\.expiring|quota:)|^rate:(stripe\.dispute_open|stripe\.partial_refund|stripe\.coverage_lost)$/;
 
 /** Alerta de una incidencia (abierta, reabierta o escalada), o null si no corresponde avisar. */
 export function incidentAlert(i: Incident, event: "opened" | "reopened" | "escalated" | "resolved"): AlertOut | null {

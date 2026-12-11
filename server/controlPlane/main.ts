@@ -136,7 +136,7 @@ import { CommercialEventWatcher, ConsumptionWatcher, usageThresholdsFromEnv, wit
 import { startAlertCycle } from "../adminAlerts/runtime";
 import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
-import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
+import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, crmVersionGet, githubGet, isTestTenant } from "../adminAlerts/operations";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -273,6 +273,7 @@ async function main() {
       quotas,
       entitlements,
       lastBackupAt: backupInventory ? () => backupInventory.lastSuccess("tenant") : undefined,
+      firstBackupFailed: backupInventory ? async (id) => (await backupInventory.list({ targetKind: "tenant", targetId: id, status: "failed", limit: 1 })).length > 0 : undefined,
       academyStorage: { thresholdBytes: academyStorageInfoBytes(process.env), read: academyStorageReader },
       backupMaxAgeMs,
       secondaryBackups: copiesReady
@@ -1013,7 +1014,7 @@ async function main() {
           },
         })
       : null;
-    const deploys = watch(process.env.CP_DEPLOY_WATCH) ? new DeployWatcher({ get: githubGet(), repo: "jorgemgrande-stack/nayade_experiences_platform", branch: "integration/elephant-source", store: alertStore, raise }) : null;
+    const deploys = watch(process.env.CP_DEPLOY_WATCH) ? new DeployWatcher({ get: githubGet(), repo: "jorgemgrande-stack/nayade_experiences_platform", branch: "integration/elephant-source", store: alertStore, raise, crmVersion: crmVersionGet() }) : null;
     // Consumo del Resource Manager (umbrales ERM_ADMIN_ALERT_THRESHOLDS, anomalías, coste e integraciones externas)
     const usageStore = usage;
     const quotaDefaults = parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? DEFAULT_QUOTAS;
