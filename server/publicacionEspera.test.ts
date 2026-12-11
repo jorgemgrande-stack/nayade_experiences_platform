@@ -3,7 +3,9 @@
  * Caso real (10 y 11/12/2026): el CI del CRM lanza la publicación y un CI a mano sobre el mismo commit del Core deja su
  * validación «en curso»; la puerta de production rechazaba la publicación.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error módulo .mjs sin tipos
@@ -99,17 +101,59 @@ describe("publicación del CRM que espera mientras entra un commit nuevo", () =>
     expect(await correr("crm", { enCurso: 1, otras: [{ id: 200, jobs: [] }] })).toMatchObject({ decision: "publicar" });
   });
 
-  it("no cuentan las ejecuciones anteriores ni las del mismo commit", async () => {
-    const otras = [
-      { id: 90, created_at: "2026-12-11T03:00:00Z", jobs: [trabajo(["crm"])] },
-      { id: 201, head_sha: SHA, jobs: [trabajo(["crm"])] },
-    ];
+  it("no cuentan las ejecuciones anteriores", async () => {
+    const otras = [{ id: 90, created_at: "2026-12-11T03:00:00Z", jobs: [trabajo(["crm"])] }];
     expect(await correr("crm", { enCurso: 1, otras })).toMatchObject({ decision: "publicar", cubiertos: [] });
   });
 
   it("si la posterior está publicando ahora, espera a ver qué publica", async () => {
     const jobs = [[trabajo([], { status: "in_progress" })], [trabajo(["crm"])]];
     expect(await correr("crm", { enCurso: 1, otras: [{ id: 200, jobs }] })).toMatchObject({ decision: "omitir", esperado: 120 });
+  });
+});
+
+/**
+ * Ejecuta el paso real «Publicar — CRM, commit a publicar» de production. `gh` simulado: el estado combinado de GitHub
+ * devuelve solo el último crm-live del commit del Core (`registrados` va en orden de llegada).
+ */
+function crmQuePublicaria(registrados: string[]): string {
+  const dep = read(".github/workflows/deploy-elephant-source.yml");
+  const paso = dep.slice(dep.indexOf(`- name: ${"Publicar — CRM, commit a publicar"}`));
+  const guion = paso.slice(paso.indexOf("run: |\n") + 7, paso.indexOf("\n\n")).replace(/^ {10}/gm, "");
+  expect(guion).toContain('/commits/${ES_DEPLOY_SHA}/status"');
+  const salida = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "es-crm-")), "env").replace(/\\/g, "/");
+  execFileSync("bash", ["-c", `gh() { echo "crm ${registrados.at(-1)}"; }\n${guion}`], { env: { ...process.env, ES_ENV: "production", ES_SERVICES: "crm", ES_DEPLOY_SHA: SHA, GITHUB_REPOSITORY: "x/y", GITHUB_ENV: salida } });
+  return /ES_CRM_REF=(\w+)/.exec(fs.readFileSync(salida, "utf8"))![1];
+}
+
+describe("dos publicaciones consecutivas del CRM sobre el mismo commit del Core", () => {
+  const V1 = "1".repeat(40);
+  const V2 = "2".repeat(40);
+  const segunda = (jobs: unknown[], avisos?: string[]) => ({ id: 200, head_sha: SHA, jobs, avisos });
+
+  it("la segunda publica en production la versión nueva y la primera, al reanudarse, se da por cubierta", async () => {
+    const live = [V1]; // la primera pasa live con V1 y queda esperando
+    live.push(V2); // la segunda pasa live con V2
+    const servida = crmQuePublicaria(live); // y publica en production
+    expect(servida).toBe(V2);
+
+    const primera = await correr("crm", { enCurso: 2, otras: [segunda([trabajo(["crm"])])] });
+    expect(primera).toMatchObject({ decision: "omitir", cubiertos: ["crm"] });
+    expect(servida).toBe(V2);
+  });
+
+  it("aunque la primera llegara a publicar, serviría la versión nueva y no la suya", () => {
+    expect(crmQuePublicaria([V1, V2])).toBe(V2);
+  });
+
+  it("si la segunda no llegó a publicar el CRM, la primera no se omite y publica la versión nueva", async () => {
+    const retenida = segunda([trabajo(["crm"])], [NO_PUBLICADO.crm]);
+    expect(await correr("crm", { enCurso: 1, otras: [retenida] })).toMatchObject({ decision: "publicar" });
+    expect(crmQuePublicaria([V1, V2])).toBe(V2);
+  });
+
+  it("una publicación completa pendiente no falla porque otra del mismo commit publicara solo el CRM: no hay retroceso", async () => {
+    expect(await correr("todos", { enCurso: 1, otras: [segunda([trabajo(["crm"])])] })).toMatchObject({ decision: "publicar" });
   });
 });
 

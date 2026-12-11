@@ -1,9 +1,11 @@
 // Antes de production (publicacion.yml): espera a que terminen las validaciones del commit que exige la puerta y,
 // solo si ha tenido que esperar, comprueba si una publicación posterior se ha adelantado.
 //  - publicar: nada posterior publicó en production ninguno de estos componentes. La puerta decide como siempre.
-//  - omitir: publicaciones posteriores ya publicaron en production TODOS los componentes pendientes.
-//  - parcial: publicaron solo algunos. Publicar devolvería esos a una versión anterior y omitir dejaría el resto sin
-//    publicar: el trabajo falla (y avisa) para recuperarlo a mano.
+//  - omitir: publicaciones posteriores ya publicaron en production TODOS los componentes pendientes. También cuentan
+//    las del mismo commit del Core: production publica el último CRM y la última web que pasaron live con él, así que
+//    una posterior ya sirvió esa versión o una más reciente.
+//  - parcial: un commit posterior publicó solo algunos. Publicar devolvería esos a una versión anterior y omitir dejaría
+//    el resto sin publicar: el trabajo falla (y avisa) para recuperarlo a mano.
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -32,11 +34,13 @@ export function publicados(job, avisos = []) {
   return out;
 }
 
-export function decidir(servicios, cubiertos) {
+/** `deOtroCommit`: los cubiertos por un commit posterior del Core (volver a publicarlos desde este los haría retroceder). */
+export function decidir(servicios, cubiertos, deOtroCommit = new Set()) {
   const pendientes = COMPONENTES[servicios] ?? COMPONENTES.todos;
   const hechos = pendientes.filter((c) => cubiertos.has(c));
   if (!hechos.length) return "publicar";
-  return hechos.length === pendientes.length ? "omitir" : "parcial";
+  if (hechos.length === pendientes.length) return "omitir";
+  return hechos.some((c) => deOtroCommit.has(c)) ? "parcial" : "publicar";
 }
 
 async function validacionesEnCurso(api, repo, sha) {
@@ -48,15 +52,16 @@ async function validacionesEnCurso(api, repo, sha) {
   }
 }
 
-/** Lo publicado en PRODUCTION por ejecuciones lanzadas después de esta sobre otro commit. */
+/** Lo publicado en PRODUCTION por ejecuciones lanzadas después de esta, del mismo commit o de otro. */
 async function publicacionesPosteriores(api, repo, sha, runId) {
   const mia = await api(`repos/${repo}/actions/runs/${runId}`);
   const cubiertos = new Set();
+  const deOtroCommit = new Set();
   let enCurso = false;
   for (const flujo of ["publicacion.yml", "ci.yml"]) {
     const { workflow_runs } = await api(`repos/${repo}/actions/workflows/${flujo}/runs?branch=integration%2Felephant-source&event=workflow_dispatch&per_page=30`);
     for (const run of workflow_runs) {
-      if (run.id === mia.id || run.head_sha === sha || Date.parse(run.created_at) <= Date.parse(mia.created_at)) continue;
+      if (run.id === mia.id || Date.parse(run.created_at) <= Date.parse(mia.created_at)) continue;
       const { jobs } = await api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
       for (const job of jobs.filter((j) => j.name.endsWith("publicar (production)"))) {
         if (job.status !== "completed") {
@@ -64,11 +69,14 @@ async function publicacionesPosteriores(api, repo, sha, runId) {
           continue;
         }
         const avisos = (await api(`repos/${repo}/check-runs/${job.id}/annotations?per_page=100`)).map((a) => a.title);
-        for (const c of publicados(job, avisos)) cubiertos.add(c);
+        for (const c of publicados(job, avisos)) {
+          cubiertos.add(c);
+          if (run.head_sha !== sha) deOtroCommit.add(c);
+        }
       }
     }
   }
-  return { cubiertos, enCurso };
+  return { cubiertos, deOtroCommit, enCurso };
 }
 
 export async function esperar({ api, repo, sha, runId, servicios, pausa = 60, limite = 4200, dormir = (s) => new Promise((r) => setTimeout(r, s * 1000)), log = console.log }) {
@@ -85,7 +93,7 @@ export async function esperar({ api, repo, sha, runId, servicios, pausa = 60, li
       } else {
         faltaComparar = true;
         const p = await publicacionesPosteriores(api, repo, sha, runId);
-        if (!p.enCurso) return { decision: decidir(servicios, p.cubiertos), esperado, cubiertos: [...p.cubiertos].sort() };
+        if (!p.enCurso) return { decision: decidir(servicios, p.cubiertos, p.deOtroCommit), esperado, cubiertos: [...p.cubiertos].sort() };
         motivo = "una publicación posterior está publicando en production";
       }
     } catch (e) {
