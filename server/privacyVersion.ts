@@ -11,7 +11,13 @@
  */
 export const PRIVACY_VERSION_CURRENT = "2026-11-10";
 export const PRIVACY_VERSION_PREVIOUS = "2026-10-25";
-export const ACCEPTED_PRIVACY_VERSIONS: readonly string[] = [PRIVACY_VERSION_PREVIOUS, PRIVACY_VERSION_CURRENT];
+/**
+ * Texto del 11/12/2026 de la web (WhatsApp Business, proveedores y región de las copias). Se ACEPTA ya, para que la web
+ * pueda publicarlo sin que nadie reciba un error, pero NO se registra como vigente (`PRIVACY_VERSION_CURRENT`) hasta que
+ * esté publicado en la web: entonces pasa a vigente en un cambio aparte.
+ */
+export const PRIVACY_VERSION_UPCOMING = "2026-12-11";
+export const ACCEPTED_PRIVACY_VERSIONS: readonly string[] = [PRIVACY_VERSION_PREVIOUS, PRIVACY_VERSION_CURRENT, PRIVACY_VERSION_UPCOMING];
 
 /** ¿Es una versión de la privacidad que se puede aceptar hoy? */
 export function isAcceptedPrivacyVersion(v: string | null | undefined): v is string {

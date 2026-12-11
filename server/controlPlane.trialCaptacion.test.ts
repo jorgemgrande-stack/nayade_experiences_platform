@@ -378,6 +378,6 @@ describe("versión de la política de privacidad (10/11/2026)", () => {
     for (const v of ["2026-10-21", "2026-11-11", "p1", 20261110]) {
       await expect(reg(`svc-mala@tienda.example`, v), String(v)).rejects.toMatchObject({ code: "invalid_input", message: expect.stringMatching(/política de privacidad ha cambiado/) });
     }
-    expect(ACCEPTED_PRIVACY_VERSIONS).toEqual(["2026-10-25", "2026-11-10"]);
+    expect(ACCEPTED_PRIVACY_VERSIONS).toEqual(["2026-10-25", "2026-11-10", "2026-12-11"]);
   });
 });
