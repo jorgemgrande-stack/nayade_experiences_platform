@@ -542,8 +542,8 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   return (
     <HeroCard>
       <div className="grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-4">
-        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (unverified ? "Número pendiente de verificación" : connected ? "Datos completos" : "Incompleta") : "…"}
-          detail={status.data && !connected ? "Revisa la pestaña Conexión" : undefined} onClick={status.data && !connected ? onGoToConnection : undefined} />
+        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (unverified ? "Sin verificar" : connected ? "Datos completos" : "Incompleta") : "…"}
+          detail={status.data && !connected ? (unverified ? "Número pendiente de verificación" : "Revisa la pestaña Conexión") : undefined} onClick={status.data && !connected ? onGoToConnection : undefined} />
         <MetricCard compact tone={unread ? "brand" : "neutral"} icon={<MessageSquare />} label="Mensajes sin leer" value={list.data ? unread : "…"} detail={list.data ? `${rows.length} conversaciones` : undefined} />
         <MetricCard compact tone={waiting ? "warning" : "neutral"} icon={<UserRound />} label="Esperan a una persona" value={list.data ? waiting : "…"} />
         <MetricCard compact tone={mode && mode !== "off" ? "brand" : "neutral"} icon={<Sparkles />} label="IA en WhatsApp" value={mode ? (mode === "off" ? "Apagada" : mode === "suggest" ? "Sugiere" : "Automática") : "…"} />

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { WHATSAPP_PROVIDER } from "@shared/whatsappCloud";
 import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 import { confirmAction } from "@/components/admin/ConfirmHost";
@@ -101,6 +101,9 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
   // Desconexión de WhatsApp que Meta no ha confirmado: los datos siguen guardados
   const [unfinished, setUnfinished] = useState<{ message: string; pending: string[] } | null>(null);
   const isWhatsapp = p.id === WHATSAPP_PROVIDER;
+  // El aviso sale arriba de la ficha y «Quitar datos» está abajo: se lleva a la vista
+  const unfinishedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => unfinishedRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), [unfinished]);
 
   const remove = async (force: boolean) => {
     try {
@@ -169,7 +172,7 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
       >
         {p.stateDetail && <p className={`text-xs ${p.state === "failing" ? "text-danger" : "text-muted-foreground"}`}>{L(p.stateDetail)}</p>}
         {unfinished && (
-          <div role="alert" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <div ref={unfinishedRef} role="alert" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             <p className="font-medium">{t("settingsPayments.integrations.disconnectPendingTitle")}</p>
             <p>{unfinished.message}</p>
             <ul className="list-disc pl-5">
