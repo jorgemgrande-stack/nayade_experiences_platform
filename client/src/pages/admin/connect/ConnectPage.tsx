@@ -331,9 +331,19 @@ function netSegments(items: ConnectCatalogItem[], t: (k: string) => string): Arr
   ].filter((s) => s.items.length > 0);
 }
 
-/** Elephant Connect en carriles por categoría (herramientas, paquetes, extras, ampliaciones), en el orden del catálogo. */
+/** Elephant Connect en carriles por categoría, con WhatsApp AI al frente del carril de herramientas. */
 function connectSegments(items: ConnectCatalogItem[], t: (k: string) => string): Array<{ id: string; title: string | null; items: ConnectCatalogItem[] }> {
-  const known = CONNECT_CATEGORIES.map((c) => ({ id: c.id as string, title: px(c.label as string), items: items.filter((i) => categoryOf(i) === c.id) }));
+  const known = CONNECT_CATEGORIES.map((c) => {
+    const cards = items.filter((item) => categoryOf(item) === c.id);
+    if (c.id === "tools") {
+      const whatsappIndex = cards.findIndex((item) => item.key === "connect-whatsapp-ai");
+      if (whatsappIndex > 0) {
+        const [whatsapp] = cards.splice(whatsappIndex, 1);
+        cards.unshift(whatsapp);
+      }
+    }
+    return { id: c.id as string, title: px(c.label as string), items: cards };
+  });
   const other = { id: "other", title: t("connect.page.other"), items: items.filter((i) => categoryOf(i) === "other") };
   const segs = [...known, other].filter((s) => s.items.length > 0);
   // Con un solo segmento sobra el subtítulo
