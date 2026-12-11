@@ -761,3 +761,36 @@ describe("Elephant Academy · contratación a 29,00 € al mes + IVA", () => {
     expect((await learningQuota(a.tenantId)).limit).toBe(0);
   });
 });
+
+describe("Elephant WhatsApp AI: empresa con Elephant Core que añade la extensión", () => {
+  const WA = "connect-whatsapp-ai";
+
+  it("hoy se rechaza; a la venta y con su Price, el cobro verificado concede la licencia activa", async () => {
+    const a = await activeCompany("Compra WhatsApp SL");
+    gw.now = Math.floor(clock / 1000);
+    const before = await buy(a.tenantId, { add: [WA] });
+    expect(before.json.message).toMatch(/no está disponible para compra en línea/);
+    expect(before.status).toBe(409);
+    expect(await capsOf(a.tenantId)).not.toContain("whatsapp-ai");
+
+    // Aprobado para la venta SOLO en esta prueba (lo que hará la revisión de catálogo del lanzamiento)
+    const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => clock });
+    const { entry: e } = await web.get("product", WA);
+    const draft = structuredClone(e.draft) as { technicalStatus?: string; catalog?: Record<string, unknown> };
+    draft.technicalStatus = "available";
+    draft.catalog = { ...(draft.catalog ?? {}), commercialStatus: "available", offer: { modality: "immediate", checkout: true, trial: false } };
+    const saved = await web.save("product", WA, { draft, expectedVersion: e.draftVersion }, "operator:test");
+    await web.publish("product", WA, saved.draftVersion, "operator:test");
+    const desired = await desiredCatalog(catalogFromWebStore(webStore), { includeInternal: true });
+    for (const op of (await planCatalogWrites(desired, gw)).operations) {
+      if (op.op === "create_product") gw.addProduct({ id: `prod_test_${op.productKey}`, name: op.params.name, metadata: op.params.metadata });
+      else gw.addPrice({ id: `price_test_${op.params.metadata.es_web_price_id}`, productId: `prod_test_${op.productKey}`, lookupKey: op.params.lookup_key, unitAmount: op.params.unit_amount, interval: op.params.recurring.interval, metadata: op.params.metadata });
+    }
+    await syncCatalog(desired, gw, stripeStore, clock);
+
+    const r = await ok(buy(a.tenantId, { add: [WA] }), 201);
+    expect(r.purchase.status).toBe("applied");
+    expect((await caps.list(a.tenantId)).find((g) => g.capabilityId === "whatsapp-ai")).toMatchObject({ status: "active" });
+    expect(await orderState(r.purchase.orderId)).toBe("active");
+  });
+});

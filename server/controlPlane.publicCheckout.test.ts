@@ -84,7 +84,7 @@ interface Env {
   webStore: MemoryWebStore;
 }
 
-async function boot(opts: { selfService: boolean; allowed?: ReadonlySet<string> }): Promise<Env> {
+async function boot(opts: { selfService: boolean; allowed?: ReadonlySet<string>; alsoForSale?: string[] }): Promise<Env> {
   const caps = new MemoryCapabilityStore();
   const crmStore = new MemoryCrmStore();
   const webStore = new MemoryWebStore();
@@ -121,7 +121,7 @@ async function boot(opts: { selfService: boolean; allowed?: ReadonlySet<string> 
     c.commercialStatus = "available";
     c.offer = { modality: "immediate", checkout: true, trial: false };
   };
-  for (const k of FOR_SALE) await publish(k, sell);
+  for (const k of [...FOR_SALE, ...(opts.alsoForSale ?? [])]) await publish(k, sell);
   // A la venta pero con implantación asistida (sin Checkout), y en la lista blanca
   await publish("connect-finance-sync", (c) => {
     c.commercialStatus = "available";
@@ -512,5 +512,47 @@ describe("checkout unificado: interruptores", { timeout: 60_000 }, () => {
     expect(Array.from(publicCheckoutProductsFromEnv({ CP_PUBLIC_CHECKOUT_PRODUCTS: " social-token-net-complete, connect-people ," } as NodeJS.ProcessEnv))).toEqual(["social-token-net-complete", "connect-people"]);
     expect(() => publicCheckoutProductsFromEnv({ CP_PUBLIC_CHECKOUT_PRODUCTS: "Social Token" } as NodeJS.ProcessEnv)).toThrow();
     expect(() => publicCheckoutProductsFromEnv({ CP_PUBLIC_CHECKOUT_PRODUCTS: "essential" } as NodeJS.ProcessEnv)).toThrow();
+  });
+});
+
+describe("Elephant WhatsApp AI: empresa nueva que compra plan y extensión", { timeout: 60_000 }, () => {
+  const WA = "connect-whatsapp-ai";
+  const close = async (env: Env) => {
+    env.server.closeAllConnections();
+    await new Promise<void>((r) => env.server.close(() => r()));
+  };
+
+  it("con el catálogo actual (sin venta en línea) el carrito se rechaza aunque esté en la lista blanca", async () => {
+    const env = await boot({ selfService: true, allowed: new Set([WA]) });
+    try {
+      const r = await call(env, "POST", "/public/checkout/start", { body: startBody({ products: [WA] }) });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(sessionsCreated(env)).toHaveLength(0);
+    } finally {
+      await close(env);
+    }
+  });
+
+  it("a la venta: paga plan y extensión y la licencia queda ACTIVA, sin implantación ni aprobación", async () => {
+    const env = await boot({ selfService: true, allowed: new Set([WA]), alsoForSale: [WA] });
+    try {
+      const s = await call(env, "POST", "/public/checkout/start", { body: startBody({ products: [WA] }) });
+      expect(s.status).toBe(200);
+      const orderId = (await env.stripeStore.session(s.json.sessionId))!.orderId;
+      const input = sessionsCreated(env).at(-1)!.input as CheckoutSessionInput;
+      expect(input.lineItems).toEqual([
+        { priceId: await priceOf(env, "essential"), quantity: 1 },
+        { priceId: await priceOf(env, WA), quantity: 1 },
+      ]);
+      env.gw.completeSession(s.json.sessionId);
+      expect((await webhook(env, env.gw.events[0])).status).toBe(200);
+      await settled(env);
+      await until(async () => (await env.orders.get(orderId))?.state === "active");
+      const order = (await env.orders.get(orderId))!;
+      expect((await env.caps.list(order.tenantId!)).find((g) => g.capabilityId === "whatsapp-ai")).toMatchObject({ status: "active" });
+      expect((await call(env, "GET", `/public/checkout/status?session_id=${s.json.sessionId}`)).json.state).toBe("ready");
+    } finally {
+      await close(env);
+    }
   });
 });
