@@ -221,7 +221,7 @@ describe("sin fuga del token de Meta", () => {
     expect(rej).toMatchObject({ ok: false, outcome: "rejected" });
     expect(JSON.stringify(rej)).not.toContain(TOKEN);
     const p = PROVIDERS.find((x) => x.id === "whatsapp_cloud")!;
-    expect(p.fields.filter((f) => f.secret).map((f) => f.key)).toEqual(["accessToken", "appSecret", "verifyToken"]);
+    expect(p.fields.filter((f) => f.secret).map((f) => f.key)).toEqual(["accessToken", "appSecret", "verifyToken", "signupPin"]);
     expect(p.panel.requires).toEqual(["whatsapp-ai"]);
   });
 });

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
@@ -321,6 +322,7 @@ function ConnectionTab() {
   const done = r.steps.filter((s) => s.state === "ok").length;
   return (
     <div className="space-y-4">
+      <WhatsAppMetaConnect onChanged={() => void q.refetch()} />
       <Section icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
         <ol className="space-y-3">
           {r.steps.map((s, i) => (

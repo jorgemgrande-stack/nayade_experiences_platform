@@ -174,3 +174,42 @@ export function sendTemplate(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials,
   const components = t.params.length ? [{ type: "body", parameters: t.params.map((text) => ({ type: "text", text })) }] : undefined;
   return send(fetchImpl, c, { to, type: "template", template: { name: t.name, language: { code: t.language }, ...(components ? { components } : {}) } });
 }
+
+// ── «Conectar con Meta» (server/whatsappCloud/metaSignup.ts) ─────────────────
+
+/**
+ * Canjea el código de la ventana de Meta por la clave de acceso de la empresa. Meta exige el secreto de la app en la
+ * consulta de este único destino: la dirección no se registra ni aparece en los errores.
+ */
+export async function exchangeSignupCode(fetchImpl: GraphFetch, o: { appId: string; appSecret: string; code: string }): Promise<string> {
+  const q = new URLSearchParams({ client_id: o.appId, client_secret: o.appSecret, code: o.code });
+  let res: Awaited<ReturnType<GraphFetch>>;
+  let json: any = null;
+  try {
+    res = await fetchImpl(`${GRAPH_BASE}/oauth/access_token?${q}`, { method: "GET", headers: {}, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+    json = await res.json().catch(() => null);
+  } catch {
+    throw new GraphError("unavailable", "No se ha podido conectar con Meta.");
+  }
+  const token = json?.access_token;
+  if (!res.ok || typeof token !== "string" || !token) throw new GraphError("rejected", "Meta no ha aceptado la autorización.", json?.error?.code != null ? String(json.error.code).slice(0, 16) : null);
+  return token;
+}
+
+/** Apps suscritas a la cuenta con su identificador y, si la tienen, su dirección propia (solo lectura). */
+export async function subscribedApps(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">): Promise<Array<{ appId: string; callbackUrl: string }>> {
+  const j = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}/subscribed_apps`);
+  return (Array.isArray(j?.data) ? j.data : []).map((a: any) => ({ appId: String(a?.whatsapp_business_api_data?.id ?? ""), callbackUrl: String(a?.override_callback_uri ?? "") }));
+}
+
+/** Activa el número en la Cloud API con un PIN de verificación en dos pasos. */
+export async function registerPhone(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "accessToken">, pin: string): Promise<void> {
+  try {
+    const j = await call(fetchImpl, c.accessToken, "POST", `${encodeURIComponent(c.phoneNumberId)}/register`, { messaging_product: "whatsapp", pin });
+    if (j?.success !== true) throw new GraphError("unavailable", "Meta no ha confirmado el registro del número.");
+  } catch (e) {
+    if (e instanceof GraphError && e.code === "133005") throw new GraphError("invalid", "El número ya tiene un PIN de verificación en dos pasos distinto. Desactívalo en el Administrador de WhatsApp.", e.code);
+    if (e instanceof GraphError) throw new GraphError(e.kind, e.message.split(pin).join("••••••"), e.code);
+    throw e;
+  }
+}
