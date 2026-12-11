@@ -70,8 +70,9 @@ jobs:
   # (sin aprobación, solo integration/elephant-source). Lo extraordinario no se publica y deja aviso (procedimiento protegido).
   production:
     name: Publicar en production (ordinario)
-    needs: [live]
-    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
+    needs: [live, esperar]
+    # !cancelled: si la espera fallara, decide la puerta de production (no se omite en silencio)
+    if: ${{ !cancelled() && needs.live.result == 'success' && needs.esperar.outputs.superado != 'true' && github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source' }}
     permissions:
       contents: read
       checks: read
@@ -106,3 +107,24 @@ jobs:
           say "- **${L}**"
           say "- **${P}**"
           if [ "${LIVE}" = "success" ] && [ "${PROD}" != "success" ]; then say "> Live está publicado pero production NO. No es una publicación satisfactoria de production."; fi
+
+  # Otra validación del mismo commit en curso (p. ej. el CI lanzado a mano tras fusionar en el CRM) haría que la puerta
+  # de production rechazara esta publicación. Se espera aquí, fuera del turno de despliegue; la puerta no cambia.
+  esperar:
+    name: Esperar validaciones en curso
+    needs: [live]
+    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      superado: ${{ steps.espera.outputs.superado }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar a que terminen las validaciones de este commit
+        id: espera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/esperar-validaciones.sh "${GITHUB_SHA}"
