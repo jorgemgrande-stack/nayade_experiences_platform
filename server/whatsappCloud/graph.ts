@@ -204,6 +204,21 @@ export async function subscribedApps(fetchImpl: GraphFetch, c: Pick<WhatsappCred
   return (Array.isArray(j?.data) ? j.data : []).map((a: any) => ({ appId: String(a?.whatsapp_business_api_data?.id ?? ""), callbackUrl: String(a?.override_callback_uri ?? "") }));
 }
 
+/** ¿Otro número de la cuenta recibe por su propia dirección? Manda sobre la de la cuenta y necesita la app suscrita (solo lectura). */
+export async function otherNumberHasCallback(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">, o: { phoneNumberId: string; ownUrl: string }): Promise<boolean> {
+  const j = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}/phone_numbers?fields=id,webhook_configuration&limit=100`);
+  return (Array.isArray(j?.data) ? j.data : []).some((n: any) => {
+    const url = String(n?.webhook_configuration?.phone_number ?? "");
+    return String(n?.id) !== o.phoneNumberId && !!url && url !== o.ownUrl;
+  });
+}
+
+/** Quita la dirección propia de la cuenta y mantiene la app suscrita (suscribirse sin parámetros). */
+export async function clearAccountCallback(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">): Promise<void> {
+  const j = await call(fetchImpl, c.accessToken, "POST", `${encodeURIComponent(c.wabaId)}/subscribed_apps`);
+  if (j?.success !== true) throw new GraphError("unavailable", "Meta no ha confirmado el cambio.");
+}
+
 /** Quita la suscripción de la app de la clave de acceso a esta cuenta. No toca las de otras apps. */
 export async function unsubscribeApp(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">): Promise<void> {
   const j = await call(fetchImpl, c.accessToken, "DELETE", `${encodeURIComponent(c.wabaId)}/subscribed_apps`);
