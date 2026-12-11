@@ -27,6 +27,7 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
   const graphCalls: Array<{ url: string; method: string; auth: string | null; body: any }> = [];
   let prevFetch: typeof fetch;
   let out = 0;
+  let subscribedTo: string | null = null;
 
   const m = (proc: string, input: unknown, cookie = adA, co: Co = "a") => ess.m(co, `whatsappCloud.${proc}`, input, cookie);
   const q = (proc: string, input?: unknown, cookie = adA, co: Co = "a") => ess.q(co, `whatsappCloud.${proc}`, input, cookie);
@@ -73,6 +74,11 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
       graphCalls.push({ url, method: String(init?.method ?? "GET"), auth: headers.Authorization ?? null, body: init?.body ? JSON.parse(String(init.body)) : null });
       const j = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
       if (url.includes("/messages")) return j(200, { messages: [{ id: `wamid.OUT${++out}` }] });
+      if (url.includes("/phone_numbers")) return j(200, { data: [{ id: CREDS.a.phoneNumberId }] });
+      if (url.includes("/subscribed_apps")) {
+        if (init?.method === "POST") subscribedTo = JSON.parse(String(init.body)).override_callback_uri;
+        return j(200, init?.method === "POST" ? { success: true } : { data: subscribedTo ? [{ override_callback_uri: subscribedTo }] : [] });
+      }
       if (url.includes("/message_templates")) return j(200, { data: [{ name: "seguimiento", status: "APPROVED", language: "es", category: "UTILITY", components: [{ type: "BODY", text: "Hola {{1}}, ¿seguimos con tu reserva?" }] }] });
       if (url.includes(`/${CREDS.a.phoneNumberId}?`)) return j(200, { display_phone_number: "+34 600 00 00 01", verified_name: "Empresa A QA", quality_rating: "GREEN" });
       return j(200, { name: "Cuenta QA" });
@@ -144,7 +150,7 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     const sent = await ok(m("reply", { id: c.id, text: "Sí, gratuito junto al puerto." }, agA));
     expect(sent).toMatchObject({ status: "sent", origin: "agent", wamid: expect.stringMatching(/^wamid\.OUT/) });
     const send = graphCalls.find((x) => x.method === "POST")!;
-    expect(send.url).toBe(`https://graph.facebook.com/v21.0/${CREDS.a.phoneNumberId}/messages`);
+    expect(send.url).toBe(`https://graph.facebook.com/v27.0/${CREDS.a.phoneNumberId}/messages`);
     expect(send.body).toMatchObject({ messaging_product: "whatsapp", to: "34611222333", type: "text", text: { body: "Sí, gratuito junto al puerto." } });
     const st = payload(CREDS.a.phoneNumberId, { statuses: [{ id: sent.wamid, status: "delivered", timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: "34611222333" }] });
     expect((await post("a", st, CREDS.a.appSecret)).json).toMatchObject({ statuses: 1 });
@@ -156,6 +162,38 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     // B no ve nada de A
     expect((await ok(q("conversations", undefined, adB, "b"))).total).toBe(0);
     expect(errCode(await q("conversation", { id: c.id }, adB, "b"))).toBe("NOT_FOUND");
+  });
+
+  it("control humano en la base de datos: responder pausa la IA y pedir una persona la marca con la IA apagada", async () => {
+    const paused = () => ess.sql("a", "SELECT needs_human FROM whatsapp_conversations WHERE wa_id = '34611222333'");
+    const [c] = await ess.sql("a", "SELECT id FROM whatsapp_conversations");
+    // Ya respondió el equipo en la prueba anterior
+    expect(await paused()).toEqual([{ needs_human: 1 }]);
+    await ok(m("setNeedsHuman", { id: c.id, value: false }, agA));
+    expect(await paused()).toEqual([{ needs_human: 0 }]);
+    expect((await ok(q("settings"))).aiMode).toBe("off");
+    await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA-persona", text: "Quiero hablar con una persona" }), CREDS.a.appSecret);
+    let log: any[] = [];
+    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff"); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      log = await ok(q("aiLog", { limit: 10 }));
+    }
+    expect(log.find((l) => l.outcome === "handoff")).toMatchObject({ reply: null });
+    expect(await paused()).toEqual([{ needs_human: 1 }]);
+    expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);
+  });
+
+  it("asistente de conexión: comprueba, suscribe la app con la dirección de la empresa y solo administración", async () => {
+    expect(errCode(await q("setup", undefined, agA))).toBe("FORBIDDEN");
+    expect(errCode(await m("subscribe", undefined, agA))).toBe("FORBIDDEN");
+    const states = (r: any) => Object.fromEntries(r.steps.map((s: any) => [s.key, s.state]));
+    const before = await ok(q("setup"));
+    // Ya hay mensajes recibidos y una respuesta entregada
+    expect(states(before)).toEqual({ account: "ok", webhook: "ok", number: "ok", subscription: "ok", inbound: "ok", outbound: "ok" });
+    const after = await ok(m("subscribe", undefined));
+    expect(subscribedTo).toBe(after.webhookUrl);
+    expect(after.ready).toBe(true);
+    for (const secret of [CREDS.a.accessToken, CREDS.a.appSecret, CREDS.a.verifyToken]) expect(JSON.stringify(after)).not.toContain(secret);
   });
 
   it("fuera de la ventana de 24 h solo plantillas aprobadas", async () => {

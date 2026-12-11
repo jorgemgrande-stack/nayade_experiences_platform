@@ -7,11 +7,12 @@
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
 import { invokeLLM } from "../_core/llm";
+import { notifyOwner } from "../_core/notification";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { isMultiTenant } from "../_core/tenant";
 import { companyName } from "../tenantBrand";
 import { buildKnowledgeBlock } from "../../shared/receptionAi";
-import { WHATSAPP_CAPABILITY, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
+import { HANDOFF_REASON_LABELS, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 import type { GraphFetch } from "./graph";
@@ -68,5 +69,10 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
     companyName,
     quota: { reserve: (day, limit) => reception.reserveDaily("whatsapp_auto", day, limit), release: (day) => reception.releaseDaily("whatsapp_auto", day) },
     webhookUrl: () => `${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_WEBHOOK_PATH}`,
+    notifyTeam: ({ reason }) =>
+      notifyOwner({
+        title: "WhatsApp: una conversación espera a una persona",
+        content: `${HANDOFF_REASON_LABELS[reason]}\nLa IA queda en pausa en esa conversación hasta que alguien la reactive.\nÁbrela en la bandeja: ${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_INBOX_PATH}`,
+      }),
   });
 }

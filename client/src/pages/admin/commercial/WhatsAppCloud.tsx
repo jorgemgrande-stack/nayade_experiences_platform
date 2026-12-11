@@ -34,6 +34,7 @@ import {
   type AiLogOutcome,
   type MessageOrigin,
   type MessageStatus,
+  type SetupStep,
   type WhatsappAiMode,
 } from "@shared/whatsappCloud";
 
@@ -175,10 +176,15 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
         <div className="flex flex-wrap items-center gap-2">
           {d.windowOpen ? <StatusBadge tone="success" icon={<Clock />}>Ventana abierta hasta {fmt(d.windowEndsAt)}</StatusBadge> : <StatusBadge tone="neutral" icon={<Clock />}>Fuera de la ventana de 24 h</StatusBadge>}
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
-            <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? "La atiende una persona (devolver a la IA)" : "Pasar a una persona"}
+            <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? "Reactivar la IA" : "Pasar a una persona"}
           </Button>
         </div>
       </div>
+      {c.needsHuman && (
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
+          La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «Reactivar la IA».
+        </p>
+      )}
       <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3">
         {d.messages.length === 0 && <p className="text-sm text-muted-foreground">Sin mensajes.</p>}
         {d.messages.map((m) => (
@@ -249,7 +255,7 @@ function Inbox() {
         <div className={`space-y-3 ${openId ? "hidden lg:block" : ""}`}>
           <Input aria-label="Buscar conversaciones" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre, número o texto…" maxLength={100} />
           <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" checked={onlyHuman} onChange={(e) => setOnlyHuman(e.target.checked)} />Solo las que esperan a una persona
+            <input type="checkbox" checked={onlyHuman} onChange={(e) => setOnlyHuman(e.target.checked)} />Solo las que atiende una persona
           </label>
           {list.isLoading ? (
             <PanelLoading />
@@ -271,7 +277,7 @@ function Inbox() {
                       <span className="line-clamp-1 block break-words text-xs text-muted-foreground">{c.lastPreview ?? ""}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <span>{fmt(c.lastMessageAt)}</span>
-                        {c.needsHuman && <StatusBadge tone="danger">Espera a una persona</StatusBadge>}
+                        {c.needsHuman && (c.unreadCount > 0 ? <StatusBadge tone="danger">Espera a una persona</StatusBadge> : <StatusBadge tone="warning">IA en pausa</StatusBadge>)}
                         {!c.windowOpen && <StatusBadge tone="neutral">Solo plantillas</StatusBadge>}
                       </span>
                     </span>
@@ -291,46 +297,60 @@ function Inbox() {
 
 // ─── Conexión ─────────────────────────────────────────────────────────────────
 
+const STEP_LABELS: Record<SetupStep["state"], { text: string; tone: "success" | "neutral" | "danger" | "warning" }> = {
+  ok: { text: "Verificado", tone: "success" },
+  pending: { text: "Falta", tone: "warning" },
+  error: { text: "Ha fallado", tone: "danger" },
+  blocked: { text: "Espera al paso anterior", tone: "neutral" },
+};
+
+/** Asistente de conexión: cada paso con su estado real y, si no está verificado, cómo retomarlo. */
 function ConnectionTab() {
-  const status = trpc.whatsappCloud.status.useQuery(undefined, { retry: false });
-  const verify = trpc.whatsappCloud.verify.useMutation({ onError: (e) => toastError(e) });
-  if (status.isLoading) return <PanelLoading />;
-  if (status.error) return <PanelError error={status.error} onRetry={() => status.refetch()} />;
-  const s = status.data!;
-  const items: Array<[string, boolean]> = [
-    ["Identificador del número", s.hasPhoneNumberId],
-    ["Identificador de la cuenta de WhatsApp Business", s.hasWabaId],
-    ["Clave de acceso (usuario del sistema)", s.hasAccessToken],
-    ["Clave secreta de tu app", s.hasAppSecret],
-    ["Clave de verificación de mensajes", s.hasVerifyToken],
-  ];
+  const utils = trpc.useUtils();
+  const q = trpc.whatsappCloud.setup.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const subscribe = trpc.whatsappCloud.subscribe.useMutation({
+    onSuccess: (r) => {
+      utils.whatsappCloud.setup.setData(undefined, r);
+      void utils.whatsappCloud.status.invalidate();
+    },
+    onError: (e) => toastError(e),
+  });
+  if (q.isLoading) return <PanelLoading />;
+  if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
+  const r = q.data!;
+  const done = r.steps.filter((s) => s.state === "ok").length;
   return (
     <div className="space-y-4">
-      <Section icon={<Wifi />} title="Tu número de WhatsApp Business">
-        <p className="text-sm text-muted-foreground">Los datos se guardan cifrados en <Link href="/admin/configuracion/integraciones" className="underline">Configuración › Integraciones › WhatsApp Business</Link>. Necesitas una app de Meta con WhatsApp, tu número verificado en ella y una clave de un usuario del sistema.</p>
-        <ul className="space-y-1 text-sm">
-          {items.map(([label, ok]) => (
-            <li key={label} className="flex items-center gap-2">
-              {ok ? <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" /> : <span className="inline-block h-4 w-4 rounded-full border border-muted-foreground/40" aria-hidden="true" />}
-              <span className={ok ? "text-foreground" : "text-muted-foreground"}>{label}</span>
-              <span className="sr-only">{ok ? "(configurado)" : "(falta)"}</span>
+      <Section icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
+        <ol className="space-y-3">
+          {r.steps.map((s, i) => (
+            <li key={s.key} className="rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                  {s.state === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-muted-foreground" aria-hidden="true">{i + 1}</span>}
+                  {s.title}
+                </span>
+                <StatusBadge tone={STEP_LABELS[s.state].tone}>{STEP_LABELS[s.state].text}</StatusBadge>
+              </div>
+              <p className="mt-1 break-words text-sm text-muted-foreground">{s.detail}</p>
+              {s.fix && <p className="mt-2 break-words rounded-md bg-muted/40 p-2 text-sm text-foreground"><span className="font-medium">Cómo seguir: </span>{s.fix}</p>}
+              {(s.key === "account" || s.key === "webhook") && s.state !== "ok" && (
+                <Button asChild variant="outline" size="sm" className="mt-2"><Link href="/admin/configuracion/integraciones">Abrir Integraciones</Link></Button>
+              )}
+              {s.key === "subscription" && r.canSubscribe && s.state !== "ok" && (
+                <Button size="sm" className="mt-2" onClick={() => subscribe.mutate()} disabled={subscribe.isPending}>
+                  {subscribe.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Suscribir la app
+                </Button>
+              )}
             </li>
           ))}
-        </ul>
-        <Button variant="outline" onClick={() => verify.mutate()} disabled={!s.ready || verify.isPending}>{verify.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Comprobar la conexión con Meta</Button>
-        {verify.data && (
-          <p className="rounded-lg border border-success/40 bg-success/5 p-3 text-sm text-foreground">
-            Conexión correcta: {[verify.data.displayPhoneNumber, verify.data.verifiedName, verify.data.accountName].filter(Boolean).join(" · ")}
-            {verify.data.qualityRating ? ` · calidad ${verify.data.qualityRating.toLowerCase()}` : ""}
-          </p>
-        )}
+        </ol>
+        <Button variant="outline" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Reintentar la comprobación</Button>
       </Section>
-      <Section icon={<Link2 />} title="Mensajes entrantes (webhook)">
-        <p className="text-sm text-muted-foreground">En tu app de Meta, en WhatsApp › Configuración, escribe esta dirección y tu clave de verificación de mensajes, y suscríbete al campo «messages».</p>
+      <Section icon={<Link2 />} title="Dirección de tu empresa para Meta" help="Elephant la configura al suscribir la app. Solo la necesitas si prefieres escribirla a mano en Meta.">
         <Field label="Dirección para Meta">
-          <div className="flex gap-2"><Input readOnly value={s.webhookUrl} /><Button variant="outline" onClick={() => copy(s.webhookUrl)}><Copy className="mr-2 h-4 w-4" />Copiar</Button></div>
+          <div className="flex gap-2"><Input readOnly value={r.webhookUrl} /><Button variant="outline" onClick={() => copy(r.webhookUrl)}><Copy className="mr-2 h-4 w-4" />Copiar</Button></div>
         </Field>
-        {s.webhookReady ? <p className="rounded-lg border border-success/40 bg-success/5 p-3 text-sm text-foreground">Lista para recibir mensajes: cada mensaje se comprueba con la clave secreta de tu app.</p> : <p className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">Aún no se aceptan mensajes: faltan la clave secreta de tu app o la clave de verificación (al menos 24 caracteres).</p>}
       </Section>
       <p className="text-xs text-muted-foreground">Las conversaciones de WhatsApp las factura Meta a tu empresa según su tarifa; las plantillas las aprueba Meta.</p>
     </div>
@@ -513,13 +533,13 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   const list = trpc.whatsappCloud.conversations.useQuery({ limit: 100 }, { retry: false, refetchInterval: 20_000 });
   const rows = list.data?.rows ?? [];
   const unread = rows.reduce((n, c) => n + c.unreadCount, 0);
-  const waiting = rows.filter((c) => c.needsHuman).length;
+  const waiting = rows.filter((c) => c.needsHuman && c.unreadCount > 0).length;
   const connected = !!status.data?.ready && !!status.data?.webhookReady;
   const mode = settings.data?.aiMode;
   return (
     <HeroCard>
       <div className="grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-4">
-        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (connected ? "Conectado" : "Incompleta") : "…"}
+        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (connected ? "Datos completos" : "Incompleta") : "…"}
           detail={status.data && !connected ? "Revisa la pestaña Conexión" : undefined} onClick={status.data && !connected ? onGoToConnection : undefined} />
         <MetricCard compact tone={unread ? "brand" : "neutral"} icon={<MessageSquare />} label="Mensajes sin leer" value={list.data ? unread : "…"} detail={list.data ? `${rows.length} conversaciones` : undefined} />
         <MetricCard compact tone={waiting ? "warning" : "neutral"} icon={<UserRound />} label="Esperan a una persona" value={list.data ? waiting : "…"} />
