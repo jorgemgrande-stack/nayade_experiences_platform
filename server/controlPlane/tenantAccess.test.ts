@@ -43,6 +43,21 @@ describe("token del canal interno de accesos", () => {
   });
 });
 
+describe("token de una invitación nueva", () => {
+  const inv = { email: "nueva@skibox.es", name: "Persona Nueva", role: "agente" };
+  it("firma los datos de la invitación y no exige un usuario existente", async () => {
+    const t = await signOpsAccessToken({ tid: "t5-skibox", act: "create_invite", inv, op: "x" }, SECRET);
+    expect(await verifyOpsAccessToken(t, SECRET)).toMatchObject({ act: "create_invite", inv });
+  });
+  it("sin datos, con datos mal formados o en otra acción: rechazado", async () => {
+    const check = async (c: Parameters<typeof signOpsAccessToken>[0]) => verifyOpsAccessToken(await signOpsAccessToken(c, SECRET), SECRET);
+    expect(await check({ tid: "t5-skibox", act: "create_invite", op: "x" })).toBeNull();
+    expect(await check({ tid: "t5-skibox", act: "create_invite", inv: { ...inv, email: "sin-arroba" }, op: "x" })).toBeNull();
+    expect(await check({ tid: "t5-skibox", act: "list", inv, op: "x" })).toBeNull();
+    expect(await check({ tid: "t5-skibox", act: "cancel_invite", op: "x" })).toBeNull();
+  });
+});
+
 describe("router del Core /_ops/access", () => {
   const app = (over: Partial<Parameters<typeof createOpsAccessRouter>[0]> = {}, seen: unknown[] = []) => {
     const a = express();
@@ -129,6 +144,7 @@ describe("rutas del plano de control", () => {
       tenantExists: async (id) => id === "t5-skibox",
       record: async (_req, id, action, details) => void events.push({ id, action, details }),
       operatorOf: () => "operator:jorge",
+      canGrant: (_req, role) => role !== "admin",
       requireRead: (_q, _s, n) => n(),
       requireWrite: (_q, s, n) => (canWrite ? n() : void s.status(403).json({ error: "forbidden" })),
       wrap: (fn) => (q, s) => void fn(q, s).catch((e) => s.status(e?.name === "ZodError" ? 400 : 500).json({ error: "x" })),
@@ -168,6 +184,24 @@ describe("rutas del plano de control", () => {
     const r = await post(make(client, ev), "/cp/v1/tenants/t5-skibox/access/users/1/deactivate", {}, { reason: "Baja solicitada por el cliente" });
     expect(r).toMatchObject({ status: 409, body: { error: "owner_protected" } });
     expect(ev.at(-1)).toMatchObject({ action: "access.deactivate", details: { result: "owner_protected" } });
+  });
+
+  it("invitar: llega al Core con los datos firmables y deja en el historial el rol, sin el correo", async () => {
+    const ev: Array<{ action: string; details: Record<string, unknown> }> = [];
+    const body = { name: "Persona Nueva", email: "Nueva@Skibox.es", role: "agente", reason: "Alta pedida por el cliente" };
+    expect((await post(make(client, ev), "/cp/v1/tenants/t5-skibox/access/invitations", {}, body)).status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ tenantId: "t5-skibox", act: "create_invite", inv: { email: "nueva@skibox.es", name: "Persona Nueva", role: "agente" }, operator: "operator:jorge" });
+    expect(ev.at(-1)).toMatchObject({ action: "access.create_invite", details: { role: "agente", result: "ok" } });
+    expect(JSON.stringify(ev)).not.toContain("@");
+  });
+
+  it("invitar con un rol que el operador no puede conceder: 403, sin llamar al Core y anotado", async () => {
+    const ev: Array<{ action: string; details: Record<string, unknown> }> = [];
+    const n = calls.length;
+    const r = await post(make(client, ev), "/cp/v1/tenants/t5-skibox/access/invitations", {}, { name: "Persona Nueva", email: "nueva@skibox.es", role: "admin", reason: "Alta pedida por el cliente" });
+    expect(r).toMatchObject({ status: 403, body: { error: "role_not_allowed" } });
+    expect(calls.length).toBe(n);
+    expect(ev.at(-1)).toMatchObject({ action: "access.create_invite", details: { role: "admin", result: "role_not_allowed" } });
   });
 
   it("sin permiso de escritura no se ejecuta nada y una acción desconocida no existe", async () => {

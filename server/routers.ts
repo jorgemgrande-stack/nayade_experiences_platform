@@ -69,7 +69,6 @@ import {
   createMediaFile,
   deleteMediaFile,
   getAllUsers,
-  createInvitedUser,
   changeUserRole,
   toggleUserActive,
   getUserByInviteToken,
@@ -2426,46 +2425,9 @@ export const appRouter = router({
     })).mutation(async ({ input }) => {
       // Límite de usuarios del plan contratado (multiempresa con licencias), comprobado aquí
       await assertSeatAvailable();
-      const { nanoid } = await import("nanoid");
-      const token = nanoid(48);
-      const expiry = new Date(Date.now() + 72 * 60 * 60 * 1000); // 72h
-      const result = await createInvitedUser({
-        name: input.name,
-        email: input.email,
-        role: input.role,
-        inviteToken: token,
-        inviteTokenExpiry: expiry,
-      });
-      // Send invite email
-      const setPasswordUrl = `${getTrustedBaseUrl()}/establecer-contrasena?token=${token}`;
-      await sendInviteEmail({ name: input.name, email: input.email, setPasswordUrl, role: input.role });
-      // Assign RBAC roles — fail-safe: never breaks legacy user creation.
-      // If rbacRoleKeys not provided, fall back to the legacy role key (keys match 1:1).
-      const rbacKeysToAssign = input.rbacRoleKeys?.length
-        ? input.rbacRoleKeys
-        : [input.role];
-      if (result.id) {
-        const db = await getDb();
-        // Sin tablas RBAC (empresas nuevas y producción): el acceso lo da el rol del usuario
-        const { rbacTablesAvailable } = await import("./rbacAvailability");
-        if (db && (await rbacTablesAvailable(db).catch(() => false))) {
-          const { sql } = await import("drizzle-orm");
-          for (const roleKey of rbacKeysToAssign) {
-            try {
-              const roleResult = await db.execute(sql`SELECT id FROM rbac_roles WHERE \`key\` = ${roleKey} AND is_active = 1`);
-              const roleRow = (roleResult as any[][])[0]?.[0] as { id: number } | undefined;
-              if (roleRow) {
-                await db.execute(sql`INSERT IGNORE INTO rbac_user_roles (user_id, role_id) VALUES (${result.id}, ${roleRow.id})`);
-              } else {
-                console.warn(`[createUser] RBAC role not found or inactive: "${roleKey}"`);
-              }
-            } catch (rbacErr) {
-              console.warn(`[createUser] Failed to assign RBAC role "${roleKey}" to user ${result.id}:`, rbacErr);
-            }
-          }
-        }
-      }
-      return { ...result, token };
+      const { inviteUser } = await import("./userInvite");
+      const { sent: _sent, ...created } = await inviteUser({ name: input.name, email: input.email, role: input.role, rbacRoleKeys: input.rbacRoleKeys });
+      return created;
     }),
     changeUserRole: adminProcedure.input(z.object({
       userId: z.number(),

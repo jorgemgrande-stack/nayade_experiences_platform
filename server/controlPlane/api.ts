@@ -4372,6 +4372,11 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       },
       requireRead: requireScope("tenants:read"),
       requireWrite: requireScope("support:write"),
+      // Soporte invita personal; conceder «Administrador» queda para quien administra empresas (tenants:write)
+      canGrant: (req, role) => {
+        const scopes = getAuth(req)!.scopes;
+        return scopes.has("support:write") && (role !== "admin" || scopes.has("tenants:write"));
+      },
       wrap,
     });
   }

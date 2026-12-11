@@ -56,7 +56,7 @@ export interface ElephantStack {
   /** Token de operador solo de lectura (tenants:read), para las pruebas de permisos. */
   readerToken: string;
   /** Sesiones de persona (operador) con los permisos de cada rol, para las acciones que no admiten un token de servicio. */
-  operatorTokens: { admin: string; sales: string };
+  operatorTokens: { admin: string; sales: string; support: string };
   cpPort: number;
   appPort: number;
   request(port: number, method: string, p: string, o?: ReqOpts): Promise<Res>;
@@ -123,7 +123,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const CRM_DB = `${o.label}_crm_${run}`;
   const ADMIN = `stack-admin-${run}-${crypto.randomBytes(12).toString("hex")}`;
   const READER = `stack-reader-${run}-${crypto.randomBytes(12).toString("hex")}`;
-  const OPERATOR = { admin: `stack-op-admin-${run}-${crypto.randomBytes(12).toString("hex")}`, sales: `stack-op-sales-${run}-${crypto.randomBytes(12).toString("hex")}` };
+  const OPERATOR = { admin: `stack-op-admin-${run}-${crypto.randomBytes(12).toString("hex")}`, sales: `stack-op-sales-${run}-${crypto.randomBytes(12).toString("hex")}`, support: `stack-op-support-${run}-${crypto.randomBytes(12).toString("hex")}` };
   const PAY_SECRET = `secreto-pagos-de-pruebas-${crypto.randomBytes(16).toString("hex")}`;
   const clock = { now: Date.now() };
   const u = new URL(url);
@@ -231,6 +231,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
       { id: "reader", sha256: hashToken(READER), scopes: ["tenants:read"] },
       { id: "op-admin", sha256: hashToken(OPERATOR.admin), scopes: [...ROLE_SCOPES.admin], actorType: "operator" as const },
       { id: "op-sales", sha256: hashToken(OPERATOR.sales), scopes: [...ROLE_SCOPES.sales], actorType: "operator" as const },
+      { id: "op-support", sha256: hashToken(OPERATOR.support), scopes: [...ROLE_SCOPES.support], actorType: "operator" as const },
     ],
     ...(o.opsAccessSecret
       ? { tenantAccess: { client: { call: (c: Parameters<ReturnType<typeof coreAccessClient>["call"]>[0]) => coreAccessClient({ baseUrl: coreBase, secret: o.opsAccessSecret!, fetch: realFetch }).call(c) } } }
