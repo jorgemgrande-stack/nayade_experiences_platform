@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { IncidentService, MemoryIncidentStore, webhookNotifier, type Incident } from "./_core/ops/incidents";
 import { runAlerts } from "./_core/ops/alerts";
+import { incidentAlert } from "./adminAlerts/sources";
 import { DEFAULT_RETENTION, runRetention, selectBackupsToDelete, type BackupFile } from "./_core/ops/retention";
 import { MemoryUsageStore } from "./_core/erm/usage";
 import type { Tenant } from "./_core/tenantRegistry/contract";
@@ -204,5 +205,51 @@ describe("incidencias de ritmo de fallos (rate.*)", () => {
     expect(res.resolved).toBe(1);
     const st = Object.fromEntries((await svc.list()).map((i) => [i.kind, i.status]));
     expect(st).toEqual({ "rate.mail.send_failed": "resolved", "rate.stripe.worker_failed": "open", "manual.x": "open" });
+  });
+});
+
+describe("primera copia de una empresa (caso elephant-full-equipment, 10/12/2026)", () => {
+  const H = 3_600_000;
+  const ALTA = Date.parse("2026-12-10T18:05:00Z"); // aproximada: entre la copia de las 18:01 (sin ella) y el aviso de las 18:11
+  const ID = "elephant-full-equipment";
+  const empresa: Tenant = { ...tenant(ID, "active"), createdAt: new Date(ALTA) };
+  const evaluar = (at: string | number, o: { copias?: Record<string, number>; fallida?: boolean; t?: Tenant } = {}) => {
+    now = typeof at === "number" ? at : Date.parse(at);
+    return runAlerts({ reader: { listTenants: async () => [o.t ?? empresa] }, incidents: svc, lastBackupAt: async () => o.copias ?? {}, firstBackupFailed: async () => !!o.fallida, backupMaxAgeMs: 2 * H, now: () => now });
+  };
+  const correos = () => sent.map((x) => incidentAlert(x.i, x.ev as "opened")).filter((a) => a !== null);
+
+  it("18:11, antes de su primera ejecución: «Primera copia pendiente», sin aviso; se cierra al copiarse a las 18:17", async () => {
+    await evaluar("2026-12-10T18:11:25Z");
+    const [i] = await store.list({});
+    expect(i).toMatchObject({ dedupeKey: `backup.first_pending:${ID}`, severity: "info", title: `Primera copia pendiente: ${ID.toUpperCase()}` });
+    expect(correos()).toHaveLength(0);
+    await evaluar("2026-12-10T18:19:00Z", { copias: { [ID]: Date.parse("2026-12-10T18:17:08Z") } });
+    expect((await store.get(i.id))!.status).toBe("resolved");
+    expect(correos()).toHaveLength(0);
+  });
+
+  it("si la primera ejecución falla, avisa sin esperar al plazo", async () => {
+    await evaluar("2026-12-10T18:11:25Z");
+    await evaluar("2026-12-10T18:18:00Z", { fallida: true });
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]).toMatchObject({ id: "admin.backup_failed", facts: { summary: `Primera copia fallida: ${ID.toUpperCase()}` } });
+  });
+
+  it("si pasa el plazo sin ninguna copia correcta, avisa", async () => {
+    await evaluar(ALTA + 2 * H);
+    expect(correos()).toHaveLength(0);
+    await evaluar(ALTA + 2 * H + 60_000);
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]!.facts.summary).toBe(`Primera copia fuera de plazo: ${ID.toUpperCase()}`);
+  });
+
+  it("una empresa con copias anteriores sigue avisando al atrasarse", async () => {
+    const copias = { [ID]: Date.parse("2026-12-10T18:17:08Z") };
+    await evaluar(copias[ID] + H, { copias });
+    expect(correos()).toHaveLength(0);
+    await evaluar(copias[ID] + 3 * H, { copias });
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]).toMatchObject({ id: "admin.backup_failed", facts: { summary: `Sin copia reciente: ${ID.toUpperCase()}` } });
   });
 });

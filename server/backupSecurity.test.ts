@@ -403,7 +403,9 @@ describe("trabajo, inventario, alerta y plano de control", () => {
 
   it("la alerta backup.stale usa la última copia correcta del inventario", async () => {
     const incidents = new IncidentService(new MemoryIncidentStore());
-    const r = await runAlerts({ reader: reg, incidents, lastBackupAt: () => inv.lastSuccess("tenant"), backupMaxAgeMs: 36 * 3_600_000, now: () => NOW });
+    // Altas antiguas: «nunca» ya pasó el plazo de su primera copia
+    const antiguas = { listTenants: async () => (await reg.listTenants()).map((t) => ({ ...t, createdAt: new Date(0) })) };
+    const r = await runAlerts({ reader: antiguas, incidents, lastBackupAt: () => inv.lastSuccess("tenant"), backupMaxAgeMs: 36 * 3_600_000, now: () => NOW });
     expect(r.active.filter((k) => k.startsWith("backup.stale")).sort()).toEqual(["backup.stale:nunca", "backup.stale:vieja"]);
     const open = await incidents.list({ status: "open" });
     expect(open.find((i) => i.dedupeKey === "backup.stale:vieja")?.severity).toBe("critical");
