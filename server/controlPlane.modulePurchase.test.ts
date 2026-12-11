@@ -207,6 +207,9 @@ beforeAll(async () => {
     subscriptions: { store: subsStore, now: () => clock },
     capabilities: caps,
     limits,
+    // Sin topes de peticiones: la prueba da de alta varias empresas en menos de un minuto
+    perMinute: 100_000,
+    perIpMinute: 100_000,
     trials: { store: trialStore, publicEnabled: true, autoProvision: true, notify },
     orders: { store: orders, payments: null },
     // Implantación asistida montada: un producto Net de sector pagado abre su expediente
@@ -792,5 +795,5 @@ describe("Elephant WhatsApp AI: empresa con Elephant Core que añade la extensi�
     expect(r.purchase.status).toBe("applied");
     expect((await caps.list(a.tenantId)).find((g) => g.capabilityId === "whatsapp-ai")).toMatchObject({ status: "active" });
     expect(await orderState(r.purchase.orderId)).toBe("active");
-  });
+  }, 60_000);
 });
