@@ -157,6 +157,7 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "signupPin", label: "PIN del número", secret: true, pattern: /^\d{6}$/, panel: { label: "PIN del número", hidden: true } },
       { key: "registeredPhoneId", label: "Número registrado", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número registrado", hidden: true } },
       { key: "connectedPhoneId", label: "Número conectado", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número conectado", hidden: true } },
+      { key: "pendingVerificationPhoneId", label: "Número pendiente de verificación", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número pendiente de verificación", hidden: true } },
     ],
   },
   {

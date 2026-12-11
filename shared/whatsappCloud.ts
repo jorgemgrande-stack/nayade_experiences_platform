@@ -21,10 +21,21 @@ export interface MetaSignupProgress {
   /** Hay una conexión configurada a mano: el botón no la sobrescribe. */
   manualInUse: boolean;
   numberConnected: boolean;
+  /** Meta exige volver a verificar el número con un código antes de activarlo. */
+  needsVerification: boolean;
   firstMessageReceived: boolean;
   replyDelivered: boolean;
   failure: { message: string; fix: string } | null;
 }
+/** Resultado de «Quitar datos» en WhatsApp. Con `ok: false` no se ha borrado nada y se puede reintentar. */
+export interface WhatsappDisconnectResult {
+  ok: boolean;
+  meta: "unsubscribed" | "already_removed" | "shared" | "skipped" | "pending";
+  message: string;
+  /** Lo que queda por hacer. */
+  pending: string[];
+}
+
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 /** off: sin IA · suggest: la IA propone y el agente revisa y envía · auto: además responde sola en su horario y con tope. */

@@ -6,7 +6,7 @@
  *    (los textos de Meta se limpian con `scrub`; mismo criterio que la corrección b0696c65 de Ads Manager).
  *  - Solo https://graph.facebook.com, sin redirecciones y con tiempo máximo por petición.
  *  - Lecturas: datos del número y de la cuenta (verificación), apps suscritas y plantillas de la WABA. Escrituras:
- *    suscribir la app a la cuenta y enviar un mensaje de texto o una plantilla aprobada al cliente.
+ *    suscribir o desuscribir la app de la cuenta y enviar un mensaje de texto o una plantilla aprobada al cliente.
  */
 import { GRAPH_BASE, templateParamCount, type WhatsappTemplate } from "../../shared/whatsappCloud";
 import { scrub } from "../adsManager/connectors";
@@ -36,6 +36,8 @@ export class GraphError extends Error {
 const TIMEOUT_MS = 10_000;
 export const PHONE_ID_RE = /^\d{5,30}$/;
 export const WABA_ID_RE = /^\d{5,30}$/;
+/** Error de Meta al registrar un número que hay que volver a verificar. */
+export const NUMBER_UNVERIFIED_CODE = "133006";
 
 /**
  * Lo mínimo para RECIBIR (webhook): el identificador del número y la clave secreta de la app (firma). El token de
@@ -55,7 +57,7 @@ export function usableCredentials(v: Record<string, string | undefined>): Whatsa
   return c;
 }
 
-async function call(fetchImpl: GraphFetch, token: string, method: "GET" | "POST", path: string, body?: unknown): Promise<any> {
+async function call(fetchImpl: GraphFetch, token: string, method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<any> {
   const url = `${GRAPH_BASE}/${path}`;
   const u = new URL(url);
   if (u.hostname !== "graph.facebook.com" || u.protocol !== "https:") throw new GraphError("invalid", "Destino no permitido.");
@@ -202,6 +204,12 @@ export async function subscribedApps(fetchImpl: GraphFetch, c: Pick<WhatsappCred
   return (Array.isArray(j?.data) ? j.data : []).map((a: any) => ({ appId: String(a?.whatsapp_business_api_data?.id ?? ""), callbackUrl: String(a?.override_callback_uri ?? "") }));
 }
 
+/** Quita la suscripción de la app de la clave de acceso a esta cuenta. No toca las de otras apps. */
+export async function unsubscribeApp(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">): Promise<void> {
+  const j = await call(fetchImpl, c.accessToken, "DELETE", `${encodeURIComponent(c.wabaId)}/subscribed_apps`);
+  if (j?.success !== true) throw new GraphError("unavailable", "Meta no ha confirmado la desuscripción.");
+}
+
 /** Activa el número en la Cloud API con un PIN de verificación en dos pasos. */
 export async function registerPhone(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "accessToken">, pin: string): Promise<void> {
   try {
@@ -209,6 +217,7 @@ export async function registerPhone(fetchImpl: GraphFetch, c: Pick<WhatsappCrede
     if (j?.success !== true) throw new GraphError("unavailable", "Meta no ha confirmado el registro del número.");
   } catch (e) {
     if (e instanceof GraphError && e.code === "133005") throw new GraphError("invalid", "El número ya tiene un PIN de verificación en dos pasos distinto. Desactívalo en el Administrador de WhatsApp.", e.code);
+    if (e instanceof GraphError && e.code === NUMBER_UNVERIFIED_CODE) throw new GraphError("invalid", "Número pendiente de verificación: Meta exige confirmarlo con un código por SMS o llamada antes de activarlo.", e.code);
     if (e instanceof GraphError) throw new GraphError(e.kind, e.message.split(pin).join("••••••"), e.code);
     throw e;
   }

@@ -11,7 +11,7 @@
  */
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { MetaSignupProgress } from "../../shared/whatsappCloud";
-import { GraphError, PHONE_ID_RE, WABA_ID_RE, accountHasPhone, exchangeSignupCode, registerPhone, subscribeApp, subscribedApps, type GraphFetch } from "./graph";
+import { GraphError, NUMBER_UNVERIFIED_CODE, PHONE_ID_RE, WABA_ID_RE, accountHasPhone, exchangeSignupCode, registerPhone, subscribeApp, subscribedApps, type GraphFetch } from "./graph";
 import type { WhatsappActivity } from "./store";
 
 export interface MetaPlatform {
@@ -101,6 +101,7 @@ export class SignupError extends Error {
 
 const AGAIN = "Pulsa «Conectar con Meta» y autoriza de nuevo.";
 const RETRY = "Pulsa «Continuar conexión»: lo ya hecho se conserva.";
+const VERIFY = "Verifícalo en tu Administrador de WhatsApp (Números de teléfono) y pulsa «Continuar conexión». Si no ves la opción de verificarlo, escríbenos.";
 const manualInUse = (v: Record<string, string>) => !!(v.accessToken ?? "").trim() && v.connectionMode !== "platform";
 
 /** El número tiene que ser de la cuenta autorizada y no estar sirviendo a otra empresa de Elephant. */
@@ -120,6 +121,7 @@ export async function signupProgress(d: SignupDeps, failure: MetaSignupProgress[
     stage: connected ? "connected" : platform ? "in_progress" : "not_started",
     manualInUse: manualInUse(v),
     numberConnected: connected,
+    needsVerification: platform && !connected && !!v.phoneNumberId && v.pendingVerificationPhoneId === v.phoneNumberId,
     firstMessageReceived: !!activity?.lastInboundAt,
     replyDelivered: !!activity?.lastDeliveredAt,
     failure,
@@ -128,7 +130,7 @@ export async function signupProgress(d: SignupDeps, failure: MetaSignupProgress[
 
 function failureOf(e: unknown): NonNullable<MetaSignupProgress["failure"]> {
   if (e instanceof SignupError) return { message: e.message, fix: e.fix };
-  if (e instanceof GraphError) return { message: e.message, fix: e.kind === "rejected" ? AGAIN : RETRY };
+  if (e instanceof GraphError) return { message: e.message, fix: e.code === NUMBER_UNVERIFIED_CODE ? VERIFY : e.kind === "rejected" ? AGAIN : RETRY };
   throw e;
 }
 
@@ -147,8 +149,14 @@ export async function continueSignup(d: SignupDeps): Promise<MetaSignupProgress>
       // El PIN se guarda antes de usarlo: un reintento registra con el mismo
       const pin = /^\d{6}$/.test(v.signupPin ?? "") ? v.signupPin : String(randomInt(0, 1_000_000)).padStart(6, "0");
       await d.save({ signupPin: pin });
-      await registerPhone(d.fetch, c, pin);
-      await d.save({ registeredPhoneId: c.phoneNumberId });
+      try {
+        await registerPhone(d.fetch, c, pin);
+      } catch (e) {
+        // Se recuerda para mostrar el estado también al volver a la pantalla
+        if (e instanceof GraphError && e.code === NUMBER_UNVERIFIED_CODE) await d.save({ pendingVerificationPhoneId: c.phoneNumberId });
+        throw e;
+      }
+      await d.save({ registeredPhoneId: c.phoneNumberId, pendingVerificationPhoneId: "" });
     }
     await d.save({ connectedPhoneId: c.phoneNumberId });
   } catch (e) {
@@ -183,7 +191,7 @@ export async function completeSignup(d: SignupDeps, input: { code: string; wabaI
     phoneNumberId: input.phoneNumberId,
     verifyToken: (v.verifyToken ?? "").length >= 24 ? v.verifyToken : randomBytes(24).toString("hex"),
     connectedPhoneId: "",
-    ...(sameNumber ? {} : { registeredPhoneId: "", signupPin: "" }),
+    ...(sameNumber ? {} : { registeredPhoneId: "", signupPin: "", pendingVerificationPhoneId: "" }),
   });
   await d.pauseAutoReplies();
   return continueSignup(d);

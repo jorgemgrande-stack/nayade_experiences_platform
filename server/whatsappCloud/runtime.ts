@@ -15,8 +15,9 @@ import { buildKnowledgeBlock } from "../../shared/receptionAi";
 import { HANDOFF_REASON_LABELS, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
+import type { DisconnectDeps } from "./disconnect";
 import type { GraphFetch } from "./graph";
-import { withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
+import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
 import { WhatsappService, type LlmMessage } from "./service";
 import { TenantDbWhatsappStore } from "./store";
 
@@ -75,6 +76,17 @@ export function metaSignupDeps(platform: MetaPlatform, actor: number, o: { fetch
       const { updatedAt: _, ...s } = await store.settings();
       if (s.aiMode === "auto") await store.saveSettings({ ...s, aiMode: "off" }, actor);
     },
+  };
+}
+
+/** «Quitar datos» en la empresa en curso. */
+export function disconnectDeps(o: { fetch?: GraphFetch } = {}): DisconnectDeps {
+  return {
+    platformAppId: metaPlatform()?.appId ?? null,
+    fetch: o.fetch ?? realFetch,
+    credentials: () => getVault().resolve(WHATSAPP_PROVIDER),
+    webhookUrl,
+    clear: () => getVault().clear(WHATSAPP_PROVIDER),
   };
 }
 

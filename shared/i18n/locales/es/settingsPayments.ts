@@ -63,6 +63,11 @@ export default {
     confirmClear: "¿Quitar los datos de «{title}»? Quedará desactivada.",
     clearedToast: "{title}: desactivada",
     clear: "Quitar datos",
+    confirmClearWhatsapp: "¿Desconectar «{title}»? Elephant dejará de recibir mensajes en Meta y borrará los datos de la conexión.",
+    disconnectPendingTitle: "La desconexión no ha terminado",
+    disconnectRetry: "Reintentar desconexión",
+    disconnectForce: "Quitar solo de Elephant",
+    confirmDisconnectForce: "Se borrarán los datos en Elephant sin cambiar nada en Meta, y ya no podrás desconectar desde aquí. ¿Continuar?",
     noChanges: "Sin cambios pendientes",
   },
 };

@@ -88,7 +88,14 @@ export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
         <Milestone done={d.replyDelivered} label="Respuesta entregada" />
       </ul>
 
-      {failure && !d.numberConnected && (
+      {d.needsVerification && (
+        <div role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+          <p className="font-medium">Número pendiente de verificación</p>
+          <p className="mt-1">Meta exige confirmarlo con un código por SMS o llamada antes de activarlo. Verifícalo en tu Administrador de WhatsApp (Números de teléfono) y pulsa «Continuar conexión». Si no ves la opción de verificarlo, escríbenos.</p>
+        </div>
+      )}
+
+      {failure && !d.numberConnected && !d.needsVerification && (
         <p role="alert" className="rounded-md bg-muted/40 p-2 text-sm text-foreground"><span className="font-medium">{failure.message}</span> {failure.fix}</p>
       )}
       {notice && <p role="status" className="rounded-md bg-muted/40 p-2 text-sm text-foreground">{notice}</p>}

@@ -106,6 +106,7 @@ const DE: Record<string, string> = {
   "Tipo de conexión": "Verbindungsart",
   "PIN del número": "PIN der Nummer",
   "Número registrado": "Registrierte Nummer",
+  "Número pendiente de verificación": "Nummer wartet auf Verifizierung",
   "Número de teléfono": "Telefonnummer",
   "Conectado el": "Verbunden am",
 

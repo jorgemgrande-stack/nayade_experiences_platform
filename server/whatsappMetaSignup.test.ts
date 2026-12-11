@@ -168,6 +168,21 @@ describe("alta", () => {
     expect(m.pins[0]).toMatch(/^\d{6}$/);
   });
 
+  it("#133006: queda «pendiente de verificación», se recuerda y se completa tras verificar", async () => {
+    const m = meta();
+    m.state.failRegister = 133006;
+    const c = company(m);
+    const r = await completeSignup(c.deps, INPUT);
+    expect(r).toMatchObject({ stage: "in_progress", numberConnected: false, needsVerification: true });
+    expect(r.failure!.message).toContain("pendiente de verificación");
+    expect(r.failure!.fix).toContain("Administrador de WhatsApp");
+    // Al volver a la pantalla sigue viéndose
+    expect(await signupProgress(c.deps)).toMatchObject({ needsVerification: true });
+    m.state.failRegister = null;
+    expect(await continueSignup(c.deps)).toMatchObject({ stage: "connected", needsVerification: false });
+    expect(c.vault.pendingVerificationPhoneId).toBeUndefined();
+  });
+
   it("Meta caído tras autorizar: conserva la autorización y se completa después", async () => {
     const m = meta();
     m.state.down = true;
