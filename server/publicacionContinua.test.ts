@@ -130,7 +130,7 @@ describe("publicación continua", () => {
 
   it("production ordinario automático solo después de live; lo protegido se omite con aviso en automático y falla en manual", () => {
     const job = pub.slice(pub.indexOf("  production:"));
-    expect(job).toContain("needs: [live]");
+    expect(job).toContain("needs: [live, esperar]");
     expect(job).toContain("environment: production");
     expect(job).toContain("action: publicar");
     expect(job).toContain("auto: true");
