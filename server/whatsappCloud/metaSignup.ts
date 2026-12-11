@@ -3,7 +3,7 @@
  * de Meta y Elephant hace el resto con la app de Big Elephant.
  *
  *  - Apagado salvo que el servidor tenga ES_WA_APP_ID, ES_WA_APP_SECRET y ES_WA_SIGNUP_CONFIG_ID y la empresa esté en
- *    ES_WA_SIGNUP_TENANTS (lista separada por comas; vacía = ninguna). El secreto de la app solo vive en el servidor.
+ *    ES_WA_SIGNUP_TENANTS (lista separada por comas; vacía = ninguna; `*` = todas las que tengan el módulo). El secreto de la app solo vive en el servidor.
  *  - El progreso se guarda cifrado en la bóveda de la empresa (campos ocultos de `whatsapp_cloud`): reintentar retoma el
  *    paso que falló sin volver a autorizar, sin registrar dos veces el número y sin crear otra conexión.
  *  - Un número que nuestra app ya envía a la dirección de OTRA empresa no se conecta ni se toca.
@@ -32,6 +32,9 @@ export function metaPlatform(env: Record<string, string | undefined> = process.e
   const origin = t("ES_WA_SIGNUP_ORIGIN").replace(/\/+$/, "");
   return { appId, appSecret, configId, tenants: new Set(t("ES_WA_SIGNUP_TENANTS").split(",").map((s) => s.trim()).filter(Boolean)), origin: /^https:\/\/[^/]+$/.test(origin) ? origin : null };
 }
+
+/** `*` abre el botón a cualquier empresa: así una compra nueva no necesita que toquemos la configuración. */
+export const signupEnabledFor = (p: MetaPlatform, tenantId: string): boolean => p.tenants.has("*") || p.tenants.has(tenantId);
 
 /**
  * En las conexiones hechas con el botón, Meta firma los mensajes con el secreto de NUESTRA app: se añade en memoria,

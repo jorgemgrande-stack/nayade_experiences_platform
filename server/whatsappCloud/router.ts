@@ -11,7 +11,8 @@ import { adminProcedure, router, staffProcedure } from "../_core/trpc";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { publicBaseUrl } from "../_core/productIdentity";
-import { completeSignup, continueSignup, metaPlatform, readState, signState, signupProgress } from "./metaSignup";
+import { completeSignup, continueSignup, metaPlatform, signupEnabledFor, readState, signState, signupProgress } from "./metaSignup";
+import { resolveAiProvider } from "../ai/provider";
 import { META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS } from "../../shared/receptionAi";
 import { ReceptionError } from "../receptionAi/service";
@@ -60,7 +61,7 @@ const svc = () => whatsappService();
 /** La app de Meta de Big Elephant, solo si «Conectar con Meta» está activado para esta empresa. */
 const signupPlatform = () => {
   const p = metaPlatform();
-  return p && p.tenants.has(getTenantId()) ? p : null;
+  return p && signupEnabledFor(p, getTenantId()) ? p : null;
 };
 const requireSignup = () => {
   const p = signupPlatform();
@@ -77,6 +78,7 @@ export const whatsappCloudRouter = router({
   status: staff.query(() => handle(() => svc().status())),
   verify: admin.mutation(() => handle(() => svc().verify())),
   setup: admin.query(() => handle(() => svc().setup())),
+  metaRequirements: admin.query(() => handle(() => svc().metaRequirements())),
   subscribe: admin.mutation(() => handle(() => svc().setup({ subscribe: true }))),
   templates: staff.query(() => handle(() => svc().templates())),
 
@@ -104,7 +106,7 @@ export const whatsappCloudRouter = router({
   metaContinue: admin.mutation(({ ctx }) => handle(() => continueSignup(metaSignupDeps(requireSignup(), ctx.user.id)))),
 
   // ── Configuración de la IA (administración) ──────────────────────────────────
-  settings: staff.query(() => handle(() => svc().settings())),
+  settings: staff.query(() => handle(async () => ({ ...(await svc().settings()), aiAvailable: resolveAiProvider() !== null }))),
   saveSettings: admin
     .input(
       z.object({
