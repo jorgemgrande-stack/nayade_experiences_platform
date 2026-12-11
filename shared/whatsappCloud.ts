@@ -9,7 +9,9 @@ export const WHATSAPP_CAPABILITY = "whatsapp-ai";
 export const WHATSAPP_PROVIDER = "whatsapp_cloud";
 /** Ruta pública del webhook (en el dominio de la empresa) que se configura en la app de Meta. */
 export const WHATSAPP_WEBHOOK_PATH = "/api/whatsapp/webhook";
-export const GRAPH_VERSION = "v21.0";
+/** Bandeja de WhatsApp en el panel. */
+export const WHATSAPP_INBOX_PATH = "/admin/atencion-comercial/whatsapp-business";
+export const GRAPH_VERSION = "v27.0";
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 /** off: sin IA · suggest: la IA propone y el agente revisa y envía · auto: además responde sola en su horario y con tope. */
@@ -30,13 +32,15 @@ export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = { received: "Recibido", pending: "Enviando", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "No entregado" };
 
 export type AiLogMode = "suggest" | "auto";
-/** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · skipped_*: no respondió · error. */
-export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
+/** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · discarded: borrador sin enviar porque
+ * una persona tomó el control mientras la IA lo escribía · skipped_*: no respondió · error. */
+export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "discarded", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
 export type AiLogOutcome = (typeof AI_LOG_OUTCOMES)[number];
 export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   suggested: "Sugerencia al equipo",
   sent: "Respondida sola",
   handoff: "Pasada a una persona",
+  discarded: "Borrador descartado: la tomó una persona",
   skipped_hours: "Fuera de su horario",
   skipped_quota: "Tope diario alcanzado",
   skipped_window: "Fuera de la ventana de 24 h",
@@ -133,6 +137,93 @@ export function wantsHuman(text: string, keywords: string | null): boolean {
     .map(fold)
     .filter((k) => k.length >= 3)
     .some((k) => t.includes(` ${k} `));
+}
+
+/**
+ * Peticiones de persona que se reconocen siempre, además de las palabras que configure la empresa: se detectan también
+ * con la IA apagada o fuera de su horario, cuando ningún modelo lee el mensaje.
+ */
+const BUILTIN_HANDOFF_PHRASES = [
+  "hablar con alguien, hablar con una persona, pasame con, que me llame alguien, atencion humana",
+  "talk to a human, speak to a human, talk to a person, speak to a person, talk to someone, speak to someone, real person",
+  "mit einem menschen sprechen, mit jemandem sprechen, mit einer person sprechen, mit einem mitarbeiter sprechen, echten menschen",
+  "parler a quelqu un, parler a une personne, parler a un humain",
+].join(", ");
+
+export function asksForHuman(text: string, keywords: string | null): boolean {
+  return wantsHuman(text, keywords) || wantsHuman(text, BUILTIN_HANDOFF_PHRASES);
+}
+
+/** Aviso al cliente cuando su conversación pasa a una persona, en los idiomas reconocidos. */
+export const HANDOFF_NOTICES = {
+  es: "Gracias por escribirnos. Te paso con una persona del equipo, que te contestará por aquí lo antes posible.",
+  en: "Thanks for your message. I'm passing you to a member of our team, who will reply here as soon as possible.",
+  de: "Danke für Ihre Nachricht. Ich leite Sie an eine Person aus unserem Team weiter, die Ihnen so bald wie möglich hier antwortet.",
+  fr: "Merci pour votre message. Je vous mets en relation avec une personne de l'équipe, qui vous répondra ici dès que possible.",
+  it: "Grazie per il messaggio. La metto in contatto con una persona del team, che le risponderà qui il prima possibile.",
+  pt: "Obrigado pela sua mensagem. Vou passar a conversa a uma pessoa da equipa, que lhe responderá aqui assim que possível.",
+} as const;
+export type CustomerLanguage = keyof typeof HANDOFF_NOTICES;
+
+/** Palabras frecuentes y poco ambiguas de cada idioma (ya sin tildes, como las deja `fold`). */
+const LANGUAGE_WORDS: Record<CustomerLanguage, string> = {
+  es: "hola quiero gracias puedo tengo cuanto donde hablar alguien queja reclamacion buenos buenas dias tardes manana precio reserva hay pero estoy necesito pasame",
+  en: "hello hi the i you want please can could is are thanks thank talk speak human someone how much what where booking need would",
+  de: "hallo ich mochte bitte und der die das ist sind mit einem sprechen danke wie nicht kann mensch menschen gibt guten tag habe wir fur",
+  fr: "bonjour salut je voudrais vous merci est avec parler quelqu pouvez combien reservation besoin suis les des",
+  it: "ciao buongiorno buonasera vorrei grazie sono parlare qualcuno posso quanto dove prenotazione ho della",
+  pt: "ola quero obrigado obrigada voce falar alguem posso quanto onde reserva preciso nao uma bom",
+};
+
+/** Idioma de los textos del cliente (del más reciente al más antiguo); null si no está claro. */
+export function detectLanguage(texts: readonly string[]): CustomerLanguage | null {
+  for (const text of [texts[0] ?? "", texts.join(" ")]) {
+    const words = fold(text).split(" ");
+    const scores = (Object.entries(LANGUAGE_WORDS) as Array<[CustomerLanguage, string]>).map(([lang, list]) => {
+      const set = new Set(list.split(" "));
+      return [lang, words.filter((w) => set.has(w)).length] as const;
+    });
+    scores.sort((a, b) => b[1] - a[1]);
+    if (scores[0][1] > 0 && scores[0][1] > scores[1][1]) return scores[0][0];
+  }
+  return null;
+}
+
+/** En el idioma del cliente; si no se reconoce, en español e inglés. */
+export function handoffNotice(customerTexts: readonly string[]): string {
+  const lang = detectLanguage(customerTexts);
+  return lang ? HANDOFF_NOTICES[lang] : `${HANDOFF_NOTICES.es}\n\n${HANDOFF_NOTICES.en}`;
+}
+
+/** Por qué una conversación pasó sola a una persona (texto del aviso al equipo). */
+export const HANDOFF_REASON_LABELS = {
+  requested: "El cliente ha pedido hablar con una persona.",
+  ai: "La IA no sabe responder a la consulta del cliente.",
+  limit: "La conversación ha llegado al máximo de respuestas automáticas.",
+  quota: "Se ha alcanzado el tope diario de respuestas automáticas.",
+  error: "La IA no ha podido responder.",
+} as const;
+export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
+
+// ─── Asistente de conexión ───────────────────────────────────────────────────
+
+export type SetupStepKey = "account" | "webhook" | "number" | "subscription" | "inbound" | "outbound";
+export interface SetupStep {
+  key: SetupStepKey;
+  title: string;
+  /** ok: verificado · pending: falta · error: se intentó y falló · blocked: depende de un paso anterior. */
+  state: "ok" | "pending" | "error" | "blocked";
+  detail: string;
+  /** Cómo retomarlo (null si no hay nada que hacer). */
+  fix: string | null;
+}
+export interface SetupReport {
+  steps: SetupStep[];
+  /** Los cuatro pasos de conexión están verificados. */
+  ready: boolean;
+  webhookUrl: string;
+  /** Hay datos suficientes para suscribir la app desde Elephant. */
+  canSubscribe: boolean;
 }
 
 // ─── Plantillas ──────────────────────────────────────────────────────────────

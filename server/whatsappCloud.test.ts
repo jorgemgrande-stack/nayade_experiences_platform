@@ -17,7 +17,7 @@ const { testProvider } = await import("./_core/credentials/testers");
 const { PROVIDERS } = await import("./_core/credentials/catalog");
 const { TRPC_ROUTER_CAPABILITIES } = await import("./_core/capabilities/routeGuard");
 const { TASK_NAV, routeCapabilities } = await import("../shared/adminNav");
-const { DEFAULT_WHATSAPP_SETTINGS, nextStatus, templateParamCount, wantsHuman, whatsappSettingsProblem, windowOpen } = await import("../shared/whatsappCloud");
+const { DEFAULT_WHATSAPP_SETTINGS, HANDOFF_NOTICES, asksForHuman, handoffNotice, nextStatus, templateParamCount, wantsHuman, whatsappSettingsProblem, windowOpen } = await import("../shared/whatsappCloud");
 
 // Martes 10 de noviembre de 2026, 22:00 en Madrid (21:00 UTC)
 const NOW = new Date("2026-11-10T21:00:00Z");
@@ -50,6 +50,7 @@ function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fa
   const graph = o.graph ?? fakeGraph();
   const used = new Map<string, number>();
   const llmCalls: any[][] = [];
+  const notices: Array<{ conversationId: number; reason: string }> = [];
   const svc = new WhatsappService({
     store,
     credentials: async () => o.creds ?? CREDS,
@@ -70,9 +71,10 @@ function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fa
       release: async (day) => void used.set(day, Math.max(0, (used.get(day) ?? 0) - 1)),
     },
     webhookUrl: () => "https://empresa-a.elephantsource.es/api/whatsapp/webhook",
+    notifyTeam: async (h) => void notices.push(h),
     now: () => now,
   });
-  return { svc, store, graph, used, llmCalls };
+  return { svc, store, graph, used, llmCalls, notices };
 }
 
 const inboundPayload = (o: { wamid?: string; from?: string; text?: string; phone?: string; ts?: number } = {}) => ({
@@ -195,7 +197,7 @@ describe("sin fuga del token de Meta", () => {
     expect(err.code).toBe("not_configured");
     expect(err.message).not.toContain(TOKEN);
     for (const c of graph.calls) {
-      expect(c.url.startsWith("https://graph.facebook.com/v21.0/")).toBe(true);
+      expect(c.url.startsWith("https://graph.facebook.com/v27.0/")).toBe(true);
       expect(c.url).not.toContain(TOKEN);
       expect(c.url).not.toContain("access_token");
       expect(c.headers.Authorization).toBe(`Bearer ${TOKEN}`);
@@ -522,21 +524,170 @@ describe("revisión: reserva atómica por conversación", () => {
     store.convs[0].aiAutoReplies = 4;
     const b = await lastIn(svc, { wamid: "wamid.C2", text: "dos" });
     const r = await Promise.all([svc.autoReply(a.conversationId, a.messageId), svc.autoReply(b.conversationId, b.messageId)]);
-    expect(r.sort()).toEqual(["handoff", "sent"]);
-    expect(store.msgs.filter((m) => m.origin === "ai_auto" && m.body !== HANDOFF_REPLY)).toHaveLength(1);
-    expect(await store.conversation(1)).toMatchObject({ aiAutoReplies: 5, needsHuman: true });
+    // El segundo mensaje agota el máximo y pasa la conversación a una persona: el borrador del primero ya no se envía
+    expect(r.sort()).toEqual(["discarded", "handoff"]);
+    // Solo sale el aviso de traspaso («uno» y «dos» no revelan idioma: español e inglés)
+    expect(store.msgs.filter((m) => m.origin === "ai_auto").map((m) => m.body)).toEqual([handoffNotice(["dos", "uno"])]);
+    expect(await store.conversation(1)).toMatchObject({ aiAutoReplies: 4, needsHuman: true });
   });
-  it("si la IA falla, la reserva de la conversación vuelve; fuera de horario ni siquiera la palabra clave hace nada", async () => {
+  it("si la IA falla, la reserva de la conversación vuelve", async () => {
     const fail = setup({ llm: async () => Promise.reject(new Error("sin IA")) });
     await fail.svc.saveSettings(AUTO_ALL, 1);
     const m = await lastIn(fail.svc, {});
     expect(await fail.svc.autoReply(m.conversationId, m.messageId)).toBe("error");
     expect((await fail.store.conversation(1))!.aiAutoReplies).toBe(0);
-    const off = setup({ now: new Date("2026-11-10T09:00:00Z") });
-    await off.svc.saveSettings({ ...AUTO_ALL, autoHours: [{ day: 2, from: "20:00", to: "23:59" }] }, 1);
-    const k = await lastIn(off.svc, { text: "Quiero hablar con una persona", ts: Math.floor(Date.parse("2026-11-10T08:59:00Z") / 1000) });
-    expect(await off.svc.autoReply(k.conversationId, k.messageId)).toBe("skipped_hours");
-    expect((await off.store.conversation(1))!.needsHuman).toBe(false);
+  });
+});
+
+/** IA que tarda: `during` ocurre mientras escribe su borrador. */
+function slowAi(during: (k: ReturnType<typeof setup>) => Promise<unknown>) {
+  let k!: ReturnType<typeof setup>;
+  k = setup({
+    llm: async () => {
+      await during(k);
+      return "Borrador de la IA";
+    },
+  });
+  return k;
+}
+const posts = (k: ReturnType<typeof setup>) => k.graph.calls.filter((c) => c.method === "POST").map((c) => c.body.text?.body ?? c.body.template?.name);
+
+describe("control humano: la persona manda hasta que alguien reactive la IA", () => {
+  it("al responder un operador, la IA queda en pausa; solo la reactivación explícita la devuelve", async () => {
+    const k = setup();
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    await lastIn(k.svc, { wamid: "wamid.H1", text: "¿Hay parking?" });
+    await k.svc.reply(1, "Hola Ana, soy Marta", 7);
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+    for (const wamid of ["wamid.H2", "wamid.H3"]) {
+      const next = await lastIn(k.svc, { wamid, text: "¿y mañana?" });
+      expect(await k.svc.autoReply(next.conversationId, next.messageId)).toBe("needs_human");
+    }
+    expect(k.llmCalls).toHaveLength(0);
+    expect(posts(k)).toEqual(["Hola Ana, soy Marta"]);
+    await k.svc.setNeedsHuman(1, false);
+    const back = await lastIn(k.svc, { wamid: "wamid.H4", text: "¿Hay parking?" });
+    expect(await k.svc.autoReply(back.conversationId, back.messageId)).toBe("sent");
+  });
+
+  it("enviar una plantilla también es responder: pausa la IA", async () => {
+    const k = setup({ graph: fakeGraph({ templates: [{ name: "seguimiento", status: "APPROVED", language: "es", category: "UTILITY", components: [{ type: "BODY", text: "Hola" }] }] }) });
+    await lastIn(k.svc, {});
+    await k.svc.sendTemplate(1, { name: "seguimiento", language: "es", params: [] }, 7);
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+  });
+
+  it.each([
+    ["pulsa «Pasar a una persona»", async (k: ReturnType<typeof setup>) => k.svc.setNeedsHuman(1, true), []],
+    ["responde", async (k: ReturnType<typeof setup>) => k.svc.reply(1, "Ya te atiendo yo", 7), ["Ya te atiendo yo"]],
+    [
+      "responde y reactiva la IA enseguida",
+      async (k: ReturnType<typeof setup>) => {
+        await k.svc.reply(1, "Ya te atiendo yo", 7);
+        await k.svc.setNeedsHuman(1, false);
+      },
+      ["Ya te atiendo yo"],
+    ],
+  ])("si el operador %s mientras la IA escribe, el borrador se descarta sin enviarse", async (_caso, during, sent) => {
+    const k = slowAi(during);
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { wamid: "wamid.G1" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("discarded");
+    expect(posts(k)).toEqual(sent);
+    expect(k.store.msgs.some((x) => x.origin === "ai_auto")).toBe(false);
+    expect(k.store.logs.at(-1)).toMatchObject({ outcome: "discarded", reply: "Borrador de la IA" });
+    // Ni el cupo diario ni el máximo por conversación se gastan en un borrador que no salió
+    expect(k.used.get("2026-11-10")).toBe(0);
+  });
+
+  it("tras descartar el borrador, el siguiente mensaje del cliente tampoco reactiva la IA", async () => {
+    const k = slowAi((x) => x.svc.setNeedsHuman(1, true));
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const first = await lastIn(k.svc, { wamid: "wamid.N1" });
+    expect(await k.svc.autoReply(first.conversationId, first.messageId)).toBe("discarded");
+    const second = await lastIn(k.svc, { wamid: "wamid.N2", text: "¿Sigues ahí?" });
+    expect(await k.svc.autoReply(second.conversationId, second.messageId)).toBe("needs_human");
+    expect(k.llmCalls).toHaveLength(1);
+    expect(posts(k)).toEqual([]);
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+  });
+});
+
+describe("traspaso a una persona: en la bandeja y con aviso al equipo", () => {
+  const MORNING = Math.floor(Date.parse("2026-11-10T08:59:00Z") / 1000);
+
+  it("fuera del horario automático se marca y se avisa al equipo, sin escribir al cliente", async () => {
+    const k = setup({ now: new Date("2026-11-10T09:00:00Z") });
+    await k.svc.saveSettings({ ...AUTO_ALL, autoHours: [{ day: 2, from: "20:00", to: "23:59" }] }, 1);
+    const m = await lastIn(k.svc, { wamid: "wamid.F1", text: "Quiero hablar con una persona", ts: MORNING });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+    expect(k.notices).toEqual([{ conversationId: 1, reason: "requested" }]);
+    expect(posts(k)).toEqual([]);
+    // Un solo aviso por traspaso
+    const again = await lastIn(k.svc, { wamid: "wamid.F2", text: "Quiero hablar con una persona", ts: MORNING });
+    expect(await k.svc.autoReply(again.conversationId, again.messageId)).toBe("needs_human");
+    expect(k.notices).toHaveLength(1);
+  });
+
+  it.each(["off", "suggest"] as const)("con la IA en modo «%s» también se marca y se avisa, sin enviar nada", async (aiMode) => {
+    const k = setup();
+    await k.svc.saveSettings({ ...DEFAULT_WHATSAPP_SETTINGS, aiMode }, 1);
+    const m = await lastIn(k.svc, { text: "¿Puedo hablar con alguien?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+    expect(k.notices).toHaveLength(1);
+    expect(k.llmCalls).toHaveLength(0);
+    expect(k.graph.calls).toHaveLength(0);
+  });
+
+  it("los traspasos que decide el sistema (IA sin respuesta, fallo, tope diario) también avisan", async () => {
+    for (const [llm, daily, reason] of [
+      [async () => "[PERSONA]", 10, "ai"],
+      [async () => Promise.reject(new Error("sin IA")), 10, "error"],
+    ] as const) {
+      const k = setup({ llm });
+      await k.svc.saveSettings({ ...AUTO_ALL, autoDailyLimit: daily }, 1);
+      const m = await lastIn(k.svc, {});
+      await k.svc.autoReply(m.conversationId, m.messageId);
+      expect(k.notices.map((n) => n.reason), reason).toEqual([reason]);
+    }
+    const q = setup();
+    await q.svc.saveSettings({ ...AUTO_ALL, autoDailyLimit: 1 }, 1);
+    for (const [wamid, from] of [["wamid.Q1", "34611000001"], ["wamid.Q2", "34611000002"]]) {
+      const m = await lastIn(q.svc, { wamid, from });
+      await q.svc.autoReply(m.conversationId, m.messageId);
+    }
+    expect(q.notices.map((n) => n.reason)).toEqual(["quota"]);
+  });
+
+  it("si en un mismo lote pide una persona y luego sigue escribiendo, la petición no se pierde", async () => {
+    const k = setup();
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const a = await lastIn(k.svc, { wamid: "wamid.B1", text: "Quiero hablar con una persona" });
+    const b = await lastIn(k.svc, { wamid: "wamid.B2", text: "es por mi reserva" });
+    await k.svc.handleInbound([a, b]);
+    expect((await k.store.conversation(1))!.needsHuman).toBe(true);
+    expect(k.llmCalls).toHaveLength(0);
+    expect(k.notices).toHaveLength(1);
+  });
+
+  it.each([
+    ["Quiero hablar con una persona", HANDOFF_NOTICES.es],
+    ["Ich möchte mit einem Menschen sprechen", HANDOFF_NOTICES.de],
+    ["Can I talk to a human, please?", HANDOFF_NOTICES.en],
+    ["Je voudrais parler à quelqu'un", HANDOFF_NOTICES.fr],
+  ])("el aviso al cliente va en su idioma: «%s»", async (text, notice) => {
+    const k = setup();
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect(posts(k)).toEqual([notice]);
+  });
+
+  it("idioma no reconocido: español e inglés; preguntas normales de reserva no traspasan", () => {
+    expect(handoffNotice(["👍"])).toBe(`${HANDOFF_NOTICES.es}\n\n${HANDOFF_NOTICES.en}`);
+    for (const t of ["¿Cuánto cuesta por persona?", "How much per person?", "Was kostet es pro Person?"]) expect(asksForHuman(t, DEFAULT_WHATSAPP_SETTINGS.handoffKeywords), t).toBe(false);
   });
 });
 

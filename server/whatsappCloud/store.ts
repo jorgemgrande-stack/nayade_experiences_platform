@@ -93,6 +93,13 @@ export interface OutboundInput {
   errorTitle?: string | null;
 }
 
+/** Última actividad real de un número (para el asistente de conexión). */
+export interface WhatsappActivity {
+  lastInboundAt: string | null;
+  lastDeliveredAt: string | null;
+  lastReadAt: string | null;
+}
+
 export interface ConversationListFilter {
   limit: number;
   offset: number;
@@ -120,8 +127,12 @@ export interface WhatsappStore {
   updateMessageStatus(id: number, p: { status: MessageStatus; at: string | null; errorCode?: string | null; errorTitle?: string | null; wamid?: string | null }): Promise<boolean>;
   messages(conversationId: number, limit: number): Promise<WaMessage[]>;
   markRead(conversationId: number): Promise<void>;
-  /** Marca o quita «espera a una persona»; al quitarlo (devolver a la IA) reinicia el contador de respuestas automáticas. */
-  setNeedsHuman(conversationId: number, value: boolean): Promise<void>;
+  activity(phoneNumberId: string): Promise<WhatsappActivity>;
+  /**
+   * Pone o quita el control humano (la IA en pausa); al quitarlo (devolver a la IA) reinicia el contador de respuestas
+   * automáticas. true solo si la marca ha cambiado (de dos traspasos simultáneos, uno solo recibe true).
+   */
+  setNeedsHuman(conversationId: number, value: boolean): Promise<boolean>;
   /**
    * Reserva atómica de una respuesta automática en la conversación: suma 1 solo si quedan (`< max`) y no espera a una
    * persona. Dos mensajes a la vez de la misma conversación nunca superan el máximo. true si se reservó.
@@ -285,13 +296,25 @@ export class MemoryWhatsappStore implements WhatsappStore {
     const c = this.convs.find((x) => x.id === conversationId);
     if (c) c.unreadCount = 0;
   }
+  async activity(phoneNumberId: string) {
+    const convs = this.convs.filter((c) => c.phoneNumberId === phoneNumberId);
+    const ids = new Set(convs.map((c) => c.id));
+    const out = this.msgs.filter((m) => ids.has(m.conversationId) && m.direction === "out");
+    const latest = (v: Array<string | null>) => v.filter((x): x is string => !!x).sort().at(-1) ?? null;
+    return {
+      lastInboundAt: latest(convs.map((c) => c.lastInboundAt)),
+      lastDeliveredAt: latest(out.filter((m) => m.status === "delivered" || m.status === "read").map((m) => m.statusAt ?? m.createdAt)),
+      lastReadAt: latest(out.filter((m) => m.status === "read").map((m) => m.statusAt ?? m.createdAt)),
+    };
+  }
   async setNeedsHuman(conversationId: number, value: boolean) {
     const c = this.convs.find((x) => x.id === conversationId);
-    if (c) {
-      c.needsHuman = value;
-      // Devolver la conversación a la IA reinicia su contador de respuestas automáticas
-      if (!value) c.aiAutoReplies = 0;
-    }
+    if (!c) return false;
+    const changed = c.needsHuman !== value;
+    c.needsHuman = value;
+    // Devolver la conversación a la IA reinicia su contador de respuestas automáticas
+    if (!value) c.aiAutoReplies = 0;
+    return changed;
   }
   async reserveAutoReply(conversationId: number, max: number) {
     const c = this.convs.find((x) => x.id === conversationId);
@@ -438,12 +461,30 @@ export class TenantDbWhatsappStore implements WhatsappStore {
       rowsOf(await db.execute(sql`SELECT * FROM (SELECT * FROM whatsapp_messages WHERE conversation_id = ${conversationId} ORDER BY id DESC LIMIT ${limit}) m ORDER BY id`)).map(toMessage),
     );
   }
+  activity(phoneNumberId: string) {
+    return this.exec(async (db) => {
+      const [i] = rowsOf(await db.execute(sql`SELECT MAX(last_inbound_at) AS at FROM whatsapp_conversations WHERE phone_number_id = ${phoneNumberId}`));
+      const [o] = rowsOf(
+        await db.execute(sql`
+          SELECT MAX(IF(m.status IN ('delivered', 'read'), COALESCE(m.status_at, m.created_at), NULL)) AS delivered,
+                 MAX(IF(m.status = 'read', COALESCE(m.status_at, m.created_at), NULL)) AS seen
+            FROM whatsapp_messages m JOIN whatsapp_conversations c ON c.id = m.conversation_id
+           WHERE c.phone_number_id = ${phoneNumberId} AND m.direction = 'out'`),
+      );
+      return { lastInboundAt: iso(i?.at), lastDeliveredAt: iso(o?.delivered), lastReadAt: iso(o?.seen) };
+    });
+  }
   markRead(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET unread_count = 0 WHERE id = ${conversationId}`)));
   }
   setNeedsHuman(conversationId: number, value: boolean) {
     // Devolver la conversación a la IA (false) reinicia su contador de respuestas automáticas
-    return this.exec(async (db) => void (await db.execute(value ? sql`UPDATE whatsapp_conversations SET needs_human = 1 WHERE id = ${conversationId}` : sql`UPDATE whatsapp_conversations SET needs_human = 0, ai_auto_replies = 0 WHERE id = ${conversationId}`)));
+    return this.exec(async (db) => {
+      if (value) return affected(await db.execute(sql`UPDATE whatsapp_conversations SET needs_human = 1 WHERE id = ${conversationId} AND needs_human = 0`)) === 1;
+      const before = rowsOf(await db.execute(sql`SELECT needs_human FROM whatsapp_conversations WHERE id = ${conversationId}`))[0];
+      await db.execute(sql`UPDATE whatsapp_conversations SET needs_human = 0, ai_auto_replies = 0 WHERE id = ${conversationId}`);
+      return bool(before?.needs_human);
+    });
   }
   reserveAutoReply(conversationId: number, max: number) {
     // El bloqueo de fila de InnoDB serializa las peticiones simultáneas: nunca se supera el máximo por conversación
