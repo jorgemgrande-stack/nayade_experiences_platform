@@ -358,7 +358,7 @@ export class NumbersService {
     // Pedido de un +34 para WhatsApp aún en marcha (o ya completado y sin conectar): sobrevive a cerrar y volver a abrir el panel.
     const orders = (await this.d.store.orders()).filter((o) => o.module === "whatsapp" && o.state !== "failed" && o.state !== "cancelled");
     const groups = await this.d.store.docGroups();
-    const pending = orders.find((o) => !mine || o.e164 !== mine.e164) ?? null;
+    const pending = orders.sort((x, y) => y.id - x.id)[0] ?? null;
     return {
       mode: this.d.mode(),
       accountState: account.state,

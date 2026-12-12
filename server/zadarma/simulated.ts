@@ -24,8 +24,12 @@ export interface SimScenario {
   smsDenied: Set<string>;
   /** Faltan permisos de distribuidor. */
   notDistributor: boolean;
+  /** Siguiente alta de cliente: se ejecuta en el proveedor pero la respuesta se pierde (timeout), o ni llega a ejecutarse. */
+  nextRegistrationTimeout: null | "executed" | "lost";
+  /** Operaciones que fallan UNA vez con «no disponible» (para probar fallos a medias): createExtensions, createIvr, createScenario, setRedirection… */
+  failOnce: Set<string>;
 }
-export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(), notDistributor: false });
+export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(), notDistributor: false, nextRegistrationTimeout: null, failOnce: new Set() });
 
 const DEST: Destination[] = [
   { id: "3001", country: "ES", areaCode: "91", name: "Madrid (91)", setupFee: 0, monthlyFee: 2.5, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: [], specify: [] } },
@@ -59,6 +63,9 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     this.users = directory.users;
   }
 
+  private maybeFail(op: string) {
+    if (this.scenario.failOnce.delete(op)) throw new ZadarmaError("unavailable", "Zadarma no está disponible ahora.");
+  }
   private guard(distributor = false) {
     if (distributor && this.scenario.notDistributor) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.");
   }
@@ -159,15 +166,17 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async listExtensions() { return this.ext.map((e) => e.number); }
   async extensionInfo(ext: string) { const e = this.ext.find((x) => x.number === ext); if (!e) throw new ZadarmaError("bad_request", "Extensión desconocida.", "Extensión desconocida."); return { number: e.number, name: e.name, callerId: null, recording: null }; }
   async createExtensions(start: number | "any", quantity: number) {
+    this.maybeFail("createExtensions");
+    this.ledger.push({ op: "extension", detail: { start, quantity } });
     const out: Array<{ number: string }> = [];
     let n = start === "any" ? 100 : start;
     while (out.length < quantity) { if (!this.ext.some((e) => e.number === String(n))) { this.ext.push({ number: String(n), name: null }); out.push({ number: String(n) }); } n++; }
     return out;
   }
   async setExtensionRecording() {}
-  async setRedirection(i: RedirectionInput) { this.ledger.push({ op: "redirection", detail: { ...i } }); }
-  async createIvr() { return { menuId: "1" }; }
-  async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput) { this.ledger.push({ op: "scenario", detail: { menuId, pushButton, title: i.title } }); return { scenarioId: String(this.ledger.length) }; }
+  async setRedirection(i: RedirectionInput) { this.maybeFail("setRedirection"); this.ledger.push({ op: "redirection", detail: { ...i } }); }
+  async createIvr() { this.maybeFail("createIvr"); this.ledger.push({ op: "ivr", detail: {} }); return { menuId: String(this.ledger.length) }; }
+  async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput) { this.maybeFail("createScenario"); this.ledger.push({ op: "scenario", detail: { menuId, pushButton, title: i.title } }); return { scenarioId: String(this.ledger.length) }; }
   async createExtLine(name: string) { this.ledger.push({ op: "ext_line", detail: { name } }); return { id: "1" }; }
   async callback(from: string, to: string) { this.ledger.push({ op: "callback", detail: { from, to } }); return { time: Math.floor(this.clock().getTime() / 1000) }; }
   async recordingLink(pbxCallId: string) { return { links: [`https://api.zadarma.example/simulado/${pbxCallId}.mp3`], validUntil: null }; }
@@ -185,12 +194,16 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async resellerInfo() { this.guard(true); return { balance: 100, currency: "EUR" }; }
   async registerUser(i: RegisterInput): Promise<RegistrationResult> {
     this.guard(true);
+    const t = this.scenario.nextRegistrationTimeout;
+    this.scenario.nextRegistrationTimeout = null;
+    if (t === "lost") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
     const existing = this.users.find((u) => u.email === i.email);
     if (existing) throw new ZadarmaError("bad_request", "Ya existe una cuenta con este correo.", "Ya existe una cuenta con este correo.");
     const id = this.directory.newId();
     const mode = this.scenario.registration;
     this.users.push({ id, email: i.email, balance: 0, currency: "EUR", active: mode === "created", allowApi: true, code: mode === "code" ? "483920" : null, confirmed: mode === "created" });
     this.ledger.push({ op: "register", detail: { email: i.email, mode } });
+    if (t === "executed") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
     return mode === "created" ? { kind: "created", userId: id } : { kind: mode };
   }
   /** Prueba: la persona abre el enlace del correo. */
