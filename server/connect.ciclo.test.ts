@@ -195,9 +195,11 @@ describe("Elephant Connect: ciclo completo de contratación", () => {
     await expect(as(B, () => app.createCaller(ctxFor("user")).connect.catalog())).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("Enterprise no compra en línea: el panel lo dice antes de intentarlo (se contrata con su gestor)", async () => {
+  it("Enterprise compra módulos en línea (12/12/2026): la administración ve la compra; el resto de roles, no", async () => {
     const view = await as(E, () => app.createCaller(ctxFor("admin")).connect.catalog());
-    expect([view.plan?.key, view.canPurchase, view.purchaseBlock]).toEqual(["enterprise", false, "plan"]);
+    expect([view.plan?.key, view.canPurchase, view.purchaseBlock]).toEqual(["enterprise", true, null]);
+    const agent = await as(E, () => app.createCaller(ctxFor("agente")).connect.catalog());
+    expect([agent.canPurchase, agent.purchaseBlock]).toEqual([false, "role"]);
   });
 
   it("sin canal con el plano de control: error recuperable, nunca un catálogo vacío", async () => {

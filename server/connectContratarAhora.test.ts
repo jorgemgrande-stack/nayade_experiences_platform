@@ -232,14 +232,14 @@ describe("connect.catalog decide la vía con las reglas del servidor", () => {
     expect(cat.items.every((i) => i.checkoutVia === null)).toBe(true);
   });
 
-  it("empresa de pago (Essential): compra de siempre; Enterprise: ninguna vía en línea", async () => {
+  it("empresa de pago (Essential): compra de siempre; Enterprise (12/12/2026): también compra módulos en línea, con la misma vía", async () => {
     const paid = await catalogOf(PAID);
     expect([paid.purchaseBlock, paid.conversion]).toEqual([null, null]);
     expect(paid.items.find((i) => i.key === "connect-people")).toMatchObject({ checkoutVia: "purchase", conversionPlan: null });
     expect(paid.items.find((i) => i.key === "connect-business")!.checkoutVia).toBeNull();
     const ent = await catalogOf(ENT);
-    expect(ent.purchaseBlock).toBe("plan");
-    expect(ent.items.every((i) => i.checkoutVia === null)).toBe(true);
+    expect([ent.purchaseBlock, ent.canPurchase]).toEqual([null, true]);
+    expect(ent.items.find((i) => i.key === "connect-people")).toMatchObject({ checkoutVia: "purchase" });
   });
 
   it("empresa de pago con un contrato de condiciones personalizadas: nada se ofrece como compra y se explica qué hacer", async () => {
@@ -252,9 +252,9 @@ describe("connect.catalog decide la vía con las reglas del servidor", () => {
       expect(primaryAction(people, { canPurchase: cat.canPurchase, interestEnabled: false }).kind).toBe("request");
       expect(PURCHASE_BLOCK_TEXT.custom_terms).toBe("Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para modificar tu contratación");
       expect(customTermsText("Elephant Academy")).toBe("Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para añadir Elephant Academy");
-      // Quien no administra sigue viendo su propio motivo; Enterprise, el suyo
+      // Quien no administra sigue viendo su propio motivo; Enterprise con condiciones personalizadas, el mismo que Essential
       expect((await catalogOf(PAID, "agente")).purchaseBlock).toBe("role");
-      expect((await catalogOf(ENT)).purchaseBlock).toBe("plan");
+      expect((await catalogOf(ENT)).purchaseBlock).toBe("custom_terms");
     } finally {
       fake.state.customTerms = false;
     }
