@@ -49,6 +49,7 @@ export class MysqlProviderAccountIndex implements ProviderAccountIndex {
     const list = rows as Array<{ ref: string; tenant_id: string }>;
     const byRef = list.find((r) => r.ref === ref);
     if (byRef) return byRef.tenant_id === tenantId ? { ok: true, alreadyOwned: true } : { ok: false, reason: "taken" };
+    // Solo un usuario por empresa; los correos pueden ser varios (la clave primaria ya impide que dos empresas compartan uno).
     return { ok: false, reason: "tenant_has_other" };
   }
 }
@@ -62,9 +63,9 @@ export class MemoryProviderAccountIndex implements ProviderAccountIndex {
     const t = `${tenantId}|${provider}|${kind}`;
     const owner = this.byRef.get(k);
     if (owner) return owner === tenantId ? { ok: true, alreadyOwned: true } : { ok: false, reason: "taken" };
-    if (this.byTenant.has(t)) return { ok: false, reason: "tenant_has_other" };
+    if (kind === "user" && this.byTenant.has(t)) return { ok: false, reason: "tenant_has_other" };
     this.byRef.set(k, tenantId);
-    this.byTenant.set(t, ref);
+    if (kind === "user") this.byTenant.set(t, ref);
     return { ok: true, alreadyOwned: false };
   }
 }
