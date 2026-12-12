@@ -11,6 +11,10 @@ import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, WHATSAPP_AUTOMATIC_ACTIVATION, WHAT
 import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
 import { productDraft } from "./web/schemas";
+import { quoteCatalogFromSite } from "./catalog/snapshot";
+import { panelCatalog } from "./commerce/panelCatalog";
+import { buildConnectCatalog } from "./connectMarketplace";
+import { connectAction } from "../shared/connectMarketplace";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
 
 const refs = { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null };
@@ -106,5 +110,30 @@ describe("Elephant WhatsApp AI · venta directa a 29,00 € + IVA", () => {
     await applyWhatsappSale(svc, store, never, { apply: true, author: AUTHOR });
     await applyWhatsappSale(svc, store, always, { apply: true, author: AUTHOR });
     expect(await snap()).toBe(before);
+  });
+
+  it("panel: antes «Bajo solicitud»; después «Disponible» con 29,00 € + IVA y «Contratar», sin «Implantación asistida»; con licencia, sin compra", async () => {
+    const { store, svc } = await world();
+    const build = async (licensed: boolean) => {
+      const site = await svc.publicSite("published");
+      const panel = panelCatalog(quoteCatalogFromSite(site as never).products, { version: "t", purchasesEnabled: true, site: site as never, activation: new Map(), marketplace: { doc: null, plan: "business" } });
+      return buildConnectCatalog({ items: panel.items.filter((i) => i.key === WHATSAPP_KEY) as never }, licensed ? [{ tenantId: "t", capabilityId: "whatsapp-ai", siteId: "", status: "active", validUntil: null, source: "subscription:1", updatedAt: 1, updatedBy: "test" } as never] : [], Date.UTC(2026, 11, 12, 12), "business", (caps) => (caps.includes("whatsapp-ai") ? "/admin/atencion-comercial/whatsapp-business" : null), { enforcing: true })[0];
+    };
+    const before = await build(false);
+    expect(before.state).toBe("on_request");
+    expect(before.purchasable).toBe(false);
+    await applyWhatsappSale(svc, store, always, { apply: true, author: AUTHOR });
+    const c = await build(false);
+    expect(c.state).toBe("available");
+    expect(c.purchasable).toBe(true);
+    expect(c.prices).toEqual([expect.objectContaining({ kind: "monthly", amountCents: 2900, currency: "EUR", taxIncluded: false, taxRateBp: 2100 })]);
+    expect(connectAction({ state: c.state, kind: c.kind, purchasable: c.purchasable, canPurchase: true, interestEnabled: false })).toBe("purchase");
+    const visible = [c.sheet.headline, c.sheet.valueProposition, c.sheet.longDescription, c.tagline, c.description, ...c.requirements, ...c.reasons, ...c.sheet.benefits, ...c.sheet.faq.map((f) => `${f.q} ${f.a}`), c.sheet.terms.activation, c.sheet.terms.cancellation].filter(Boolean).join(" | ");
+    expect(visible).not.toMatch(/implantaci[óo]n acompa|pr[óo]ximamente|bajo solicitud|todav[íi]a no se puede contratar/i);
+    const owned = await build(true);
+    expect(owned.state).toBe("active");
+    expect(owned.purchasable).toBe(false);
+    expect(owned.openPath).toBe("/admin/atencion-comercial/whatsapp-business");
+    expect(connectAction({ state: owned.state, kind: owned.kind, purchasable: owned.purchasable, canPurchase: true, interestEnabled: false })).toBe("none");
   });
 });
