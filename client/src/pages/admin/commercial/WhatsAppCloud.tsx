@@ -6,9 +6,9 @@
  * persona) y su registro. La autorización real (licencia `whatsapp-ai` y rol) la aplica el servidor.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Clock, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
@@ -35,6 +36,7 @@ import {
   type AiLogOutcome,
   type MessageOrigin,
   type MessageStatus,
+  type MetaRequirement,
   type SetupStep,
   type WhatsappAiMode,
 } from "@shared/whatsappCloud";
@@ -305,6 +307,50 @@ const STEP_LABELS: Record<SetupStep["state"], { text: string; tone: "success" | 
   blocked: { text: "Espera al paso anterior", tone: "neutral" },
 };
 
+const REQUIREMENT_ENTITY: Record<MetaRequirement["entity"], string> = {
+  number: "Tu número",
+  account: "Tu cuenta de WhatsApp Business",
+  business: "Tu negocio en Meta",
+  app: "La app que conecta tu número",
+  other: "Meta",
+};
+
+/** Lo que Meta tiene pendiente para poder enviar (verificaciones, método de pago, nombre visible…) y cómo retomarlo. */
+function MetaRequirementsSection() {
+  const q = trpc.whatsappCloud.metaRequirements.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const d = q.data;
+  return (
+    <Section icon={<AlertTriangle />} title="Requisitos pendientes en Meta" help="Lo que Meta dice ahora mismo sobre tu número. Resuélvelo en Meta y pulsa «Volver a comprobar»: no hay que repetir la conexión.">
+      {q.isLoading ? (
+        <PanelLoading />
+      ) : q.error ? (
+        <p role="alert" className="text-sm text-muted-foreground">{q.error.message}</p>
+      ) : d && d.items.length ? (
+        <ul className="space-y-2">
+          {d.items.map((x, i) => (
+            <li key={i} className="rounded-lg border border-border p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-foreground">{REQUIREMENT_ENTITY[x.entity]}</span>
+                <StatusBadge tone={x.blocked ? "danger" : "warning"}>{x.blocked ? "Impide enviar" : "Limita el envío"}</StatusBadge>
+              </div>
+              <p className="mt-1 break-words text-muted-foreground" lang="en">{x.text}</p>
+              {x.solution && <p className="mt-2 break-words rounded-md bg-muted/40 p-2 text-foreground"><span className="font-medium">Cómo resolverlo (indicación de Meta): </span><span lang="en">{x.solution}</span></p>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-foreground">
+          {d?.canSend === "available" ? "Meta no tiene nada pendiente: puedes enviar mensajes." : "Meta no ha dado detalles. Revisa el método de pago y la verificación de tu negocio en el Administrador de WhatsApp."}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Volver a comprobar</Button>
+        <Button asChild variant="ghost" size="sm"><a href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Abrir el Administrador de WhatsApp</a></Button>
+      </div>
+    </Section>
+  );
+}
+
 /** Asistente de conexión: cada paso con su estado real y, si no está verificado, cómo retomarlo. */
 function ConnectionTab() {
   const utils = trpc.useUtils();
@@ -323,6 +369,7 @@ function ConnectionTab() {
   return (
     <div className="space-y-4">
       <WhatsappNumberStep connectStepsId="wa-connect-steps" />
+      <WhatsAppMetaConnect onChanged={() => void q.refetch()} />
       <Section id="wa-connect-steps" icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
         <ol className="space-y-3">
           {r.steps.map((s, i) => (
@@ -349,6 +396,7 @@ function ConnectionTab() {
         </ol>
         <Button variant="outline" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Reintentar la comprobación</Button>
       </Section>
+      {r.steps.some((s) => s.key === "number" && s.state === "ok") && <MetaRequirementsSection />}
       <Section icon={<Link2 />} title="Dirección de tu empresa para Meta" help="Elephant la configura al suscribir la app. Solo la necesitas si prefieres escribirla a mano en Meta.">
         <Field label="Dirección para Meta">
           <div className="flex gap-2"><Input readOnly value={r.webhookUrl} /><Button variant="outline" onClick={() => copy(r.webhookUrl)}><Copy className="mr-2 h-4 w-4" />Copiar</Button></div>
@@ -411,6 +459,11 @@ function AiTab() {
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
   return (
     <div className="space-y-4">
+      {q.data && !q.data.aiAvailable && (
+        <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+          La IA todavía no está disponible en tu empresa. Tu equipo puede atender desde la Bandeja; «Sugerir» y «Automática» no responderán hasta que se active.
+        </p>
+      )}
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate({ ...form, handoffKeywords: form.handoffKeywords || null, extraRules: form.extraRules || null }))}>
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">
@@ -536,13 +589,14 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   const rows = list.data?.rows ?? [];
   const unread = rows.reduce((n, c) => n + c.unreadCount, 0);
   const waiting = rows.filter((c) => c.needsHuman && c.unreadCount > 0).length;
-  const connected = !!status.data?.ready && !!status.data?.webhookReady;
+  const unverified = !!status.data?.numberPendingVerification;
+  const connected = !!status.data?.ready && !!status.data?.webhookReady && !unverified;
   const mode = settings.data?.aiMode;
   return (
     <HeroCard>
       <div className="grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-4">
-        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (connected ? "Datos completos" : "Incompleta") : "…"}
-          detail={status.data && !connected ? "Revisa la pestaña Conexión" : undefined} onClick={status.data && !connected ? onGoToConnection : undefined} />
+        <MetricCard compact tone={status.data ? (connected ? "success" : "warning") : "neutral"} icon={<Wifi />} label="Conexión con Meta" value={status.data ? (unverified ? "Sin verificar" : connected ? "Completa" : "Incompleta") : "…"}
+          detail={status.data && !connected ? (unverified ? "Número pendiente de verificación" : "Revisa la pestaña Conexión") : undefined} onClick={status.data && !connected ? onGoToConnection : undefined} />
         <MetricCard compact tone={unread ? "brand" : "neutral"} icon={<MessageSquare />} label="Mensajes sin leer" value={list.data ? unread : "…"} detail={list.data ? `${rows.length} conversaciones` : undefined} />
         <MetricCard compact tone={waiting ? "warning" : "neutral"} icon={<UserRound />} label="Esperan a una persona" value={list.data ? waiting : "…"} />
         <MetricCard compact tone={mode && mode !== "off" ? "brand" : "neutral"} icon={<Sparkles />} label="IA en WhatsApp" value={mode ? (mode === "off" ? "Apagada" : mode === "suggest" ? "Sugiere" : "Automática") : "…"} />
@@ -554,7 +608,12 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
 export default function WhatsAppCloud() {
   const { user } = useAuth();
   const isAdmin = (user as { role?: string } | null)?.role === "admin";
-  const [tab, setTab] = useState("bandeja");
+  // Sin la conexión terminada, el administrador entra directamente en ella (p. ej. recién contratado el módulo)
+  const search = useSearch();
+  const status = trpc.whatsappCloud.status.useQuery(undefined, { retry: false });
+  const [picked, setTab] = useState<string | null>(new URLSearchParams(search).get("tab"));
+  const pending = !!status.data && status.data.stage !== "connected";
+  const tab = isAdmin ? (picked ?? (pending ? "conexion" : "bandeja")) : "bandeja";
   return (
     <AdminLayout>
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">

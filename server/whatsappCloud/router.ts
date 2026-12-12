@@ -9,14 +9,17 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
 import { getCapabilityAccess } from "../_core/capabilities/access";
-import { isMultiTenant } from "../_core/tenant";
-import { WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
+import { getTenantId, isMultiTenant } from "../_core/tenant";
+import { publicBaseUrl } from "../_core/productIdentity";
+import { completeSignup, continueSignup, metaPlatform, signupEnabledFor, readState, signState, signupProgress } from "./metaSignup";
+import { resolveAiProvider } from "../ai/provider";
+import { META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS } from "../../shared/receptionAi";
 import { ReceptionError } from "../receptionAi/service";
 import { receptionService } from "../receptionAi/runtime";
 import { ReceptionNotInstalled, TenantDbReceptionStore } from "../receptionAi/store";
 import { WhatsappError } from "./service";
-import { whatsappService } from "./runtime";
+import { metaSignupDeps, whatsappService } from "./runtime";
 import { WhatsappNotInstalled } from "./store";
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
@@ -55,6 +58,16 @@ const staff = staffProcedure.use(async ({ type, next }) => {
 });
 
 const svc = () => whatsappService();
+/** La app de Meta de Big Elephant, solo si «Conectar con Meta» está activado para esta empresa. */
+const signupPlatform = () => {
+  const p = metaPlatform();
+  return p && signupEnabledFor(p, getTenantId()) ? p : null;
+};
+const requireSignup = () => {
+  const p = signupPlatform();
+  if (!p) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "«Conectar con Meta» no está disponible todavía en tu empresa." });
+  return p;
+};
 const id = z.number().int().positive();
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora no válida (HH:MM).");
 const L = WHATSAPP_LIMITS;
@@ -65,11 +78,35 @@ export const whatsappCloudRouter = router({
   status: staff.query(() => handle(() => svc().status())),
   verify: admin.mutation(() => handle(() => svc().verify())),
   setup: admin.query(() => handle(() => svc().setup())),
+  metaRequirements: admin.query(() => handle(() => svc().metaRequirements())),
   subscribe: admin.mutation(() => handle(() => svc().setup({ subscribe: true }))),
   templates: staff.query(() => handle(() => svc().templates())),
 
+  // ── «Conectar con Meta» (administración) ─────────────────────────────────────
+  metaSignup: admin.query(({ ctx }) =>
+    handle(async () => {
+      const p = signupPlatform();
+      return p ? { available: true as const, ...(await signupProgress(metaSignupDeps(p, ctx.user.id))) } : { available: false as const };
+    }),
+  ),
+  metaStart: admin.mutation(({ ctx }) => {
+    const p = requireSignup();
+    const returnOrigin = new URL(publicBaseUrl()).origin;
+    const state = signState(p, { tenantId: getTenantId(), userId: ctx.user.id, returnOrigin });
+    return { state, returnOrigin, url: `${p.origin ?? returnOrigin}${META_SIGNUP_PATH}?state=${encodeURIComponent(state)}` };
+  }),
+  metaComplete: admin
+    .input(z.object({ state: z.string().max(1000), code: z.string().min(1).max(2000), wabaId: z.string().max(30), phoneNumberId: z.string().max(30) }))
+    .mutation(({ ctx, input }) => {
+      const p = requireSignup();
+      const s = readState(p, input.state);
+      if (!s || s.tenantId !== getTenantId() || s.userId !== ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "La conexión ha caducado. Pulsa «Conectar con Meta» otra vez." });
+      return handle(() => completeSignup(metaSignupDeps(p, ctx.user.id), { code: input.code, wabaId: input.wabaId, phoneNumberId: input.phoneNumberId }));
+    }),
+  metaContinue: admin.mutation(({ ctx }) => handle(() => continueSignup(metaSignupDeps(requireSignup(), ctx.user.id)))),
+
   // ── Configuración de la IA (administración) ──────────────────────────────────
-  settings: staff.query(() => handle(() => svc().settings())),
+  settings: staff.query(() => handle(async () => ({ ...(await svc().settings()), aiAvailable: resolveAiProvider() !== null }))),
   saveSettings: admin
     .input(
       z.object({

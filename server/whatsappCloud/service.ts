@@ -14,6 +14,8 @@
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
 import {
+  type ConnectionStage,
+  type MetaRequirements,
   HANDOFF_NOTICES,
   WHATSAPP_LIMITS,
   WHATSAPP_WEBHOOK_PATH,
@@ -30,7 +32,7 @@ import {
 } from "../../shared/whatsappCloud";
 import { DEFAULT_TIMEZONE, cleanText, isHumanHoursNow, isValidTimezone, localClock, oneLine, sortHours } from "../../shared/receptionAi";
 import { usableWebhookSecret } from "../_core/webhookSecret";
-import { GraphError, listTemplates, receivingCredentials, sendTemplate, sendText, usableCredentials, verifyConnection, type ConnectionInfo, type GraphFetch, type WhatsappCredentials } from "./graph";
+import { GraphError, listTemplates, messagingHealth, receivingCredentials, sendTemplate, sendText, usableCredentials, verifyConnection, type ConnectionInfo, type GraphFetch, type WhatsappCredentials } from "./graph";
 import { QUIET_KINDS, parseWebhook } from "./webhook";
 import { connectionSetup } from "./setup";
 import type { ConversationListFilter, WaConversation, WaMessage, WhatsappStore } from "./store";
@@ -76,9 +78,13 @@ export interface ConnectionStatus {
   ready: boolean;
   /** El webhook acepta mensajes (App Secret y token de verificación de al menos 24 caracteres). */
   webhookReady: boolean;
+  /** Meta exige volver a verificar el número antes de activarlo. */
+  numberPendingVerification: boolean;
   phoneNumberId: string | null;
   webhookUrl: string;
   problems: string[];
+  /** Sin datos, a medias o funcionando (con conexión manual, solo cuando ya ha llegado un mensaje). */
+  stage: ConnectionStage;
 }
 
 /** Respuesta de la IA cuando debe pasar la conversación a una persona. */
@@ -114,7 +120,13 @@ export class WhatsappService {
     if (!has("appSecret")) problems.push("Falta la clave secreta de tu app de Meta: sin ella no se aceptan los mensajes entrantes.");
     if (!c) problems.push("Para responder y usar plantillas faltan el identificador de la cuenta de WhatsApp Business y la clave de acceso del usuario del sistema.");
     if (!usableWebhookSecret(v.verifyToken)) problems.push("Falta el token de verificación del webhook (al menos 24 caracteres), el mismo que escribes en tu app de Meta.");
+    const pendingVerification = has("pendingVerificationPhoneId") && v.pendingVerificationPhoneId === v.phoneNumberId;
+    const complete = !!c && webhookReady && !pendingVerification;
+    const connected = complete && (v.connectionMode === "platform" ? v.connectedPhoneId === c!.phoneNumberId : !!(await this.d.store.activity(c!.phoneNumberId)).lastInboundAt);
+    // La clave secreta no cuenta como «empezado»: en las conexiones con el botón la pone la plataforma
+    const started = ["phoneNumberId", "wabaId", "accessToken", "verifyToken"].some(has);
     return {
+      stage: connected ? "connected" : started ? "partial" : "none",
       hasPhoneNumberId: has("phoneNumberId"),
       hasWabaId: has("wabaId"),
       hasAccessToken: has("accessToken"),
@@ -122,10 +134,21 @@ export class WhatsappService {
       hasVerifyToken: has("verifyToken"),
       ready: !!c,
       webhookReady,
+      numberPendingVerification: pendingVerification,
       phoneNumberId: rx?.phoneNumberId ?? c?.phoneNumberId ?? null,
       webhookUrl: this.d.webhookUrl(),
       problems,
     };
+  }
+
+  /** Requisitos que Meta tiene pendientes para este número. */
+  async metaRequirements(): Promise<MetaRequirements> {
+    const c = await this.creds();
+    try {
+      return await messagingHealth(this.d.fetch, c);
+    } catch (e) {
+      graphError(e);
+    }
   }
 
   private async creds(): Promise<WhatsappCredentials> {

@@ -21,6 +21,8 @@ import { brandHeaders, brandOf, conversionPlanText, conversionSupportText, custo
 import { periodLabel, sortPrices, taxLabel, formatMoney } from "@shared/connectCard";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation, type PrimaryAction } from "@shared/connectShowcase";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
+import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
+import { trpc } from "@/lib/trpc";
 import { ActivationActionsBar, AssistedFeatures, BigPrice, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
 import { AMPLIAR_PATH } from "@/components/connect/LockedFeature";
@@ -52,7 +54,11 @@ export default function ConnectDetailPage() {
   const [related, setRelated] = useState<{ item: ConnectCatalogItem; kind: RequestKind } | null>(null);
   const data = catalog.data;
   const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
-  const action = item && data ? primaryAction(item, view) : null;
+  const base = item && data ? primaryAction(item, view) : null;
+  // WhatsApp ya contratado: el botón lleva al paso que le falta a la empresa (conectar, continuar o la bandeja)
+  const isWhatsapp = item?.state === "active" && item.capabilities.includes(WHATSAPP_CAPABILITY);
+  const whatsapp = trpc.whatsappCloud.status.useQuery(undefined, { enabled: isWhatsapp, retry: false });
+  const action: PrimaryAction | null = base && isWhatsapp && whatsapp.data ? { kind: "open", ...whatsappNextStep(whatsapp.data.stage) } : base;
   // Con un contrato de condiciones personalizadas, el texto nombra el producto de esta ficha
   const blockText = data?.purchaseBlock === "custom_terms" ? (item && showsCustomTermsNote(item, data.purchaseBlock) ? px(customTermsText(item.name)) : null) : data?.purchaseBlock ? px(PURCHASE_BLOCK_TEXT[data.purchaseBlock]) : null;
   const showBlock = !!item && item.state === "available" && action?.kind === "request" ? blockText : null;

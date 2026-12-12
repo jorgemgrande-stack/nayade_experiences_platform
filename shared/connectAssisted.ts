@@ -31,16 +31,14 @@ const area = (title: string, ...features: NetFeature[]): NetArea => ({ title, fe
 
 const WHATSAPP: NetArea[] = [
   area(
-    "WhatsApp con IA",
+    "Bandeja de WhatsApp",
     A("Bandeja de WhatsApp con tu propio número (cuenta propia de Meta)"),
+    A("Bandeja compartida por tu equipo"),
     A("Estado de entrega de cada mensaje"),
     A("Respuesta libre dentro de la ventana de 24 h"),
     A("Plantillas aprobadas fuera de la ventana"),
-    A("Sugerencias de respuesta con IA"),
-    A("Respuesta automática con horario y tope diario"),
-    A("Paso de la conversación a una persona"),
+    S("Sugerencias de respuesta y respuesta automática con IA"),
     S("Verificación del negocio, el número y las plantillas en Meta (la hace Meta con la cuenta del cliente)"),
-    S("Campañas masivas por WhatsApp"),
     S("Ver fotos y documentos recibidos en el panel"),
   ),
 ];

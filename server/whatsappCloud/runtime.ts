@@ -15,7 +15,9 @@ import { buildKnowledgeBlock } from "../../shared/receptionAi";
 import { HANDOFF_REASON_LABELS, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
+import type { DisconnectDeps } from "./disconnect";
 import type { GraphFetch } from "./graph";
+import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
 import { WhatsappService, type LlmMessage } from "./service";
 import { TenantDbWhatsappStore } from "./store";
 
@@ -43,7 +45,7 @@ export async function whatsappLicensed(write: boolean): Promise<boolean> {
 
 export async function whatsappCredentials(): Promise<Record<string, string>> {
   try {
-    return await getVault().resolve(WHATSAPP_PROVIDER);
+    return withPlatformSecret(await getVault().resolve(WHATSAPP_PROVIDER));
   } catch {
     return {};
   }
@@ -56,11 +58,43 @@ async function knowledge(): Promise<string> {
   return buildKnowledgeBlock({ companyName: companyName(), settings, items, catalog });
 }
 
+const realFetch: GraphFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<GraphFetch>;
+const webhookUrl = () => `${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_WEBHOOK_PATH}`;
+
+/** «Conectar con Meta» en la empresa en curso. */
+export function metaSignupDeps(platform: MetaPlatform, actor: number, o: { fetch?: GraphFetch } = {}): SignupDeps {
+  return {
+    platform,
+    fetch: o.fetch ?? realFetch,
+    credentials: whatsappCredentials,
+    save: async (values) => {
+      await getVault().save(WHATSAPP_PROVIDER, values, `user:${actor}`);
+    },
+    webhookUrl,
+    activity: (phoneNumberId) => store.activity(phoneNumberId),
+    pauseAutoReplies: async () => {
+      const { updatedAt: _, ...s } = await store.settings();
+      if (s.aiMode === "auto") await store.saveSettings({ ...s, aiMode: "off" }, actor);
+    },
+  };
+}
+
+/** «Quitar datos» en la empresa en curso. */
+export function disconnectDeps(o: { fetch?: GraphFetch } = {}): DisconnectDeps {
+  return {
+    platformAppId: metaPlatform()?.appId ?? null,
+    fetch: o.fetch ?? realFetch,
+    credentials: () => getVault().resolve(WHATSAPP_PROVIDER),
+    webhookUrl,
+    clear: () => getVault().clear(WHATSAPP_PROVIDER),
+  };
+}
+
 export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService {
   return new WhatsappService({
     store,
     credentials: whatsappCredentials,
-    fetch: o.fetch ?? ((url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<GraphFetch>),
+    fetch: o.fetch ?? realFetch,
     llm: async (messages: LlmMessage[]) => {
       const res = await invokeLLM({ messages, maxTokens: WHATSAPP_MAX_TOKENS });
       return textOf(res.choices?.[0]?.message?.content).trim();
@@ -68,7 +102,7 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
     knowledge,
     companyName,
     quota: { reserve: (day, limit) => reception.reserveDaily("whatsapp_auto", day, limit), release: (day) => reception.releaseDaily("whatsapp_auto", day) },
-    webhookUrl: () => `${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_WEBHOOK_PATH}`,
+    webhookUrl,
     notifyTeam: ({ reason }) =>
       notifyOwner({
         title: "WhatsApp: una conversación espera a una persona",
