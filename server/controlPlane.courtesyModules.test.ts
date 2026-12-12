@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import crypto from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -420,5 +420,79 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     const plans = (await courtesy.list(c.tenantId)).filter((g) => g.family === "core_plan");
     expect(plans).toHaveLength(1);
     expect(plans[0]).toMatchObject({ productKey: "enterprise", status: "active", endsAt: null });
+  });
+
+  it("Checkout: si Stripe falla tras el alta no queda un alta colgada y se puede reintentar sin duplicar la suscripción", async () => {
+    const c = await courtesyCompany("Cortesía Fallo Checkout SL");
+    gw.now = Math.floor(clock / 1000);
+    const spy = vi.spyOn(gw, "createCheckoutSession").mockRejectedValueOnce(new Error("stripe caído"));
+    const failedKey = key();
+    const bad = await buy(c.tenantId, { idempotencyKey: failedKey, add: [WHATSAPP_KEY] });
+    spy.mockRestore();
+    expect(bad.status).toBe(409);
+    expect(bad.json.message).toMatch(/No se pudo abrir el pago/);
+    expect(await cmStore.liveOf(c.tenantId)).toBeNull();
+    // Repetir la misma clave nunca dice «aplicado»
+    const replay = await call("POST", `/commerce/tenants/${c.tenantId}/purchases`, { token: CORE, body: { idempotencyKey: failedKey, buyer: "user:7", add: [WHATSAPP_KEY] } });
+    expect(replay.json.purchase?.status).toBe("expired");
+    // Reintento con clave nueva: una sola sesión y, al pagar, una sola suscripción
+    const subsBefore = gw.subscriptions.size;
+    const ok1 = await ok(buy(c.tenantId, { add: [WHATSAPP_KEY] }), [200, 201]);
+    expect(ok1.purchase.status).toBe("payment_pending");
+    const mark = gw.events.length;
+    gw.completeSession(Array.from(gw.sessions.keys()).pop()!);
+    await deliverSince(mark);
+    await settled();
+    expect(gw.subscriptions.size).toBe(subsBefore + 1);
+    expect(await capsOf(c.tenantId)).toContain("whatsapp-ai");
+  });
+
+  it("Checkout: un alta que murió sin sesión se descarta pasado el plazo y no bloquea ni se da por aplicada", async () => {
+    const c = await courtesyCompany("Cortesía Alta Huérfana SL");
+    gw.now = Math.floor(clock / 1000);
+    const company = (await crmStore.list("companies", { tenantId: c.tenantId }))[0];
+    const customer = await gw.createCustomer({ name: "x", email: null, metadata: {} }, key());
+    const { purchase } = await cmStore.insert({ tenantId: c.tenantId, companyId: company.id, stripeCustomerId: customer.id, idempotencyKey: `cmp-${c.tenantId}-${key()}`, productKeys: [WHATSAPP_KEY], createdBy: "user:7", createdAt: clock });
+    const statusOf = async () => (await ok(call("GET", `/commerce/tenants/${c.tenantId}/purchases/${purchase.id}`, { token: CORE }))).purchase.status;
+    // Recién creada: se está abriendo, no está aplicada
+    expect(await statusOf()).toBe("payment_pending");
+    expect((await buy(c.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
+    clock += 5 * 60_000;
+    expect(await statusOf()).toBe("expired");
+    const retry = await ok(buy(c.tenantId, { add: [WHATSAPP_KEY] }), [200, 201]);
+    expect(retry.purchase.status).toBe("payment_pending");
+  });
+
+  it("segundo módulo con el cobro pendiente: el estado sigue pendiente y la licencia solo llega al confirmarse el pago", async () => {
+    const c = await courtesyCompany("Cortesía Segundo Pendiente SL");
+    gw.now = Math.floor(clock / 1000);
+    await ok(buy(c.tenantId, { add: [WHATSAPP_KEY] }), [200, 201]);
+    const mark = gw.events.length;
+    const subId = gw.completeSession(Array.from(gw.sessions.keys()).pop()!);
+    await deliverSince(mark);
+    await settled();
+    expect(await capsOf(c.tenantId)).toContain("whatsapp-ai");
+    // El cobro del segundo módulo no se completa (autenticación pendiente)
+    const customerId = gw.subscriptions.get(subId)!.customerId;
+    gw.paymentOutcome.set(customerId, "requires_action");
+    const mark2 = gw.events.length;
+    const r = await ok(buy(c.tenantId, { add: ["connect-people"] }), [200, 201]);
+    gw.paymentOutcome.delete(customerId);
+    expect(r.purchase.status).toBe("payment_pending");
+    await deliverSince(mark2);
+    await settled();
+    expect(await capsOf(c.tenantId)).not.toContain("people-hr");
+    // El panel consulta después: sigue pendiente (no «aplicado» por mirar el alta original)
+    const statusOf = async () => (await ok(call("GET", `/commerce/tenants/${c.tenantId}/purchases/${r.purchase.orderId}`, { token: CORE }))).purchase;
+    expect((await statusOf()).status).toBe("payment_pending");
+    expect(await capsOf(c.tenantId)).not.toContain("people-hr");
+    // Se confirma el pago → la segunda licencia se activa; antes, nunca
+    const mark3 = gw.events.length;
+    await gw.payInvoice(gw.subscriptions.get(subId)!.latestInvoiceId!);
+    await deliverSince(mark3);
+    await settled();
+    expect(await capsOf(c.tenantId)).toContain("people-hr");
+    expect((await statusOf()).status).toBe("applied");
+    expect(gw.subscriptions.get(subId)!.priceIds).toHaveLength(2);
   });
 });

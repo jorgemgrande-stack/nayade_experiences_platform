@@ -48,6 +48,8 @@ export const MODULE_MARK = "es_courtesy_module";
 
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const SESSION_TTL_MS = 2 * 3600_000;
+/** Un alta sin sesión de Checkout más joven que esto se considera «abriéndose»; pasado el plazo, Stripe falló y se descarta. */
+const CREATING_GRACE_MS = 90_000;
 /** Estados de empresa en los que se puede comprar (la prueba la arbitra el Core: nunca llega aquí). */
 const BUYER_STATUSES = new Set(["active", "trial"]);
 
@@ -267,7 +269,9 @@ export class CourtesyModuleService {
       throw e;
     }
     const metadata: Record<string, string> = { [MODULE_MARK]: "1", es_courtesy_module_id: String(purchase.id), es_company_id: String(company.id), es_tenant_id: tenantId, es_env: this.d.namespace };
-    const session = await this.d.gateway.createCheckoutSession(
+    let session: Awaited<ReturnType<StripeGateway["createCheckoutSession"]>> | null = null;
+    try {
+      session = await this.d.gateway.createCheckoutSession(
       {
         customerId,
         priceId: lines[0].stripePriceId,
@@ -281,8 +285,15 @@ export class CourtesyModuleService {
         ...(this.d.mode === "test" ? { notice: "Entorno de pruebas de Elephant Source: el importe se cobra sin IVA y no se emite factura fiscal." } : {}),
       },
       `es-${this.d.namespace}-cmodule-${purchase.id}-1`,
-    );
-    await this.d.store.setSession(purchase.id, session.id, now);
+      );
+      await this.d.store.setSession(purchase.id, session.id, now);
+    } catch (e) {
+      // Stripe falló entre el alta y la sesión: el alta no puede quedar «pendiente» sin pago a la vista, o bloquearía los reintentos
+      await this.d.store.setStatus(purchase.id, "expired", this.now()).catch(() => undefined);
+      if (session) await this.d.gateway.expireCheckoutSession?.(session.id).catch(() => undefined);
+      opsLog("error", "CourtesyModules", "checkout_failed", { purchaseId: purchase.id, tenantId, error: e instanceof Error ? e.name : "error" });
+      throw new PurchaseError("unavailable", "No se pudo abrir el pago: inténtalo de nuevo en unos minutos");
+    }
     opsLog("info", "CourtesyModules", "checkout_created", { purchaseId: purchase.id, tenantId });
     const recurring = lines.reduce((a, l) => a + l.unitAmountCents, 0);
     return { status: "payment_pending", orderId: purchase.id, changeId: purchase.id, paymentUrl: session.url, expiresAt: session.expiresAt * 1000, amountDueCents: recurring, created: true };
@@ -307,6 +318,17 @@ export class CourtesyModuleService {
     const p = await this.d.store.byId(id);
     if (!p || p.tenantId !== tenantId) throw new PurchaseError("not_found", "Compra no encontrada");
     const base = { orderId: p.id, changeId: p.id, paymentUrl: null as string | null, expiresAt: null as number | null, amountDueCents: null as number | null, created: false };
+    if (p.status === "pending" && !p.sessionId) {
+      // Alta sin sesión: o se está creando ahora mismo, o Stripe falló / el proceso murió entre los dos pasos
+      const found = (await this.d.gateway.sessionsOfCustomer(p.stripeCustomerId)).find((x) => x.clientReferenceId === `es-cmodule-${p.id}`);
+      if (found) {
+        await this.d.store.setSession(p.id, found.id, this.now());
+        return this.status(tenantId, id);
+      }
+      if (this.now() - p.createdAt < CREATING_GRACE_MS) return { ...base, status: "payment_pending" };
+      await this.d.store.setStatus(p.id, "expired", this.now());
+      return { ...base, status: "expired" };
+    }
     if (p.status === "pending" && p.sessionId) {
       const s = await this.d.gateway.checkoutSession(p.sessionId);
       if (s?.status === "complete" && s.subscriptionId && s.paymentStatus !== "unpaid") {
@@ -320,6 +342,14 @@ export class CourtesyModuleService {
       return { ...base, status: "payment_pending", paymentUrl: s.url, expiresAt: s.expiresAt * 1000 };
     }
     if (p.status === "expired") return { ...base, status: "expired" };
+    // Alta ya activa: un módulo adicional con el cobro sin confirmar (cambio pendiente de Stripe) sigue pendiente
+    if (p.status === "active" && p.subscriptionId) {
+      const sub = await this.d.gateway.subscription(p.subscriptionId);
+      if (sub?.pendingUpdate) {
+        const inv = sub.latestInvoiceId ? await this.d.gateway.invoice(sub.latestInvoiceId) : null;
+        return { ...base, status: "payment_pending", paymentUrl: inv?.hostedInvoiceUrl ?? null, expiresAt: sub.pendingUpdate.expiresAt * 1000, amountDueCents: inv?.total ?? null };
+      }
+    }
     return { ...base, status: "applied" };
   }
 
