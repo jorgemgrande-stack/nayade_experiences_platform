@@ -368,7 +368,7 @@ function ConnectionTab() {
   const done = r.steps.filter((s) => s.state === "ok").length;
   return (
     <div className="space-y-4">
-      <WhatsappNumberStep connectStepsId="wa-connect-steps" />
+      <WhatsappNumberStep connectStepsId="wa-connect-steps" meta={{ done, total: r.steps.length }} />
       <WhatsAppMetaConnect onChanged={() => void q.refetch()} />
       <Section id="wa-connect-steps" icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
         <ol className="space-y-3">

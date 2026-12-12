@@ -75,3 +75,29 @@ Orden recomendado: E1 → E1b → E2 → E3 → E4 → E5 (sin coste de números
 - **WebRTC:** tras E1, pedir la clave de teléfono web desde Centralita › Teléfono web y llamar a un móvil propio.
 - **SIP con Vapi:** crear la extensión SIP, registrar el troncal en Vapi y marcar; anotar el formato real de la transferencia.
 - **Meta:** con el +34 activo, seguir los pasos de «Conectar con Meta» o, mientras la app no esté aprobada, los manuales de «Conectar tu número de WhatsApp Business».
+
+## 8. Empresa piloto simulada (recorrido del cliente tras conectar)
+
+Datos **ficticios y solo de simulación** (`ZADARMA_MODE=simulated`): no se contrata ningún número, no se recarga saldo, no hay llamadas ni SMS reales. Los números `+3491000001x`, `+3493000002x` y `+3460000003x` son de mentira y la ficha lo indica con «Número de prueba».
+
+### Cómo levantarla
+1. Entorno demo (registro + empresa `demo`, `TENANT_MODE=multi`, `ZADARMA_MODE=simulated`, `ZADARMA_SMS_ENABLED=1`) y `scripts/zadarma/demo-provision.ts` (da de alta las capacidades `admin-panel`, `voice-ai` y `whatsapp-ai`; sin `admin-panel` el panel no abre).
+2. Servidor en el puerto 3001 y `node scripts/zadarma/demo-proxy.cjs 3001` (puerto 3002, reescribe Host/Origin al dominio demo).
+3. `pnpm exec tsx scripts/zadarma/demo-pilot-seed.ts [--sms]`: conecta con claves ficticias, reserva `+34910000011`, aplica la centralita (extensiones 101 «Recepción» y 102 «Reservas», grupo «Atención al cliente», buzón de voz de respaldo). Con `--sms` añade un móvil `+34600000031` y dos SMS (uno aceptado, uno rechazado). Es idempotente.
+4. `scripts/zadarma/demo-webhook.ts` (`todo` para llamadas, `DEMO_DID=34600000031 … sms` para un SMS entrante).
+El estado de Zadarma simulado vive en memoria: al reiniciar el servidor hay que vaciar las tablas `zadarma_*` de la empresa y `tenant_provider_accounts` del registro, y repetir el paso 3.
+
+### Qué se ha verificado (en simulación)
+- **Mis números**: fichas con el módulo que usa cada número, enlaces «Abrir Elephant X», qué se gestiona desde la ficha (repartir entre módulos y renovación; la baja y la recarga no están en el panel).
+- **Desconexión y reconexión**: confirmación, estado «desconectada» tras recargar con números y asignaciones en solo lectura, reconexión con la misma clave y asignaciones intactas (Voice, Centralita).
+- **Elephant Voice**: elegir número, asignarlo al agente, destino humano (extensión 101) y lista «Qué queda para recibir llamadas».
+- **WhatsApp AI**: de «Contratar un número» a elegirlo; «Número asignado» ≠ «WhatsApp conectado»; la activación en Meta tiene su propio estado.
+- **Centralita**: número entrante, dos extensiones, grupo y vista «A dónde irá una llamada».
+- **SMS**: envío, historial con leyenda de estados (Aceptado / Entregado / Rechazado / En cola), aviso de que un número fijo no envía SMS.
+- Pruebas: `tsc` sin errores en lo tocado; `server/zadarma` 127/127 con MySQL.
+
+### Capturas (`docs/zadarma/capturas/`)
+Escritorio: `piloto-wa-00…01`, `piloto-numeros-01`, `piloto-voice-01`, `piloto-centralita-01…02`, `piloto-sms-01`, `piloto-conexion-01…03`. Móvil (390 px): `piloto-movil-01…04` (Mis números, Voice, Centralita, SMS). La captura móvil de WhatsApp no se pudo obtener (el servidor de desarrollo falló al cargar el módulo dentro del marco); queda pendiente.
+
+### Qué repetir con Zadarma real cuando habiliten la cuenta
+Nada de lo anterior está verificado con Zadarma real. Repetir: conectar con claves reales; contratar un número +34 (con y sin documentación); alta de móvil y entrega real de SMS; «aplicar» la centralita y comprobar que se crean extensiones y grupo; aviso entrante firmado; audio SIP con Vapi y transferencia a persona (Voice); activación en Meta (WhatsApp); desconexión/reconexión con cuenta real.

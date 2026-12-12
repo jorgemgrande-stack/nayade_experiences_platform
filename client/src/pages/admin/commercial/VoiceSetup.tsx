@@ -113,7 +113,7 @@ export default function VoiceSetup() {
               <p className="text-xs text-muted-foreground">{t("voiceSetup.status.cost")}</p>
             </FormSection>
 
-            <VoiceNumberCard assistantName={d.assistant.name} />
+            <VoiceNumberCard assistantName={d.assistant.name} vapiMissing={d.missing} />
 
             {(d.keyMasked || d.secret.set || d.assistant.id) && (
               <FormSection title={t("voiceSetup.disconnect.title")} description={t("voiceSetup.disconnect.help")} className="border-danger/30">

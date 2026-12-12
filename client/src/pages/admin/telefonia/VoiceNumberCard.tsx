@@ -16,7 +16,7 @@ import { toastError } from "@/components/admin/PanelStates";
 import { NUMBERS_PATH, eligibleFor, reusableNumbers } from "@shared/zadarma";
 import { Field, NumberStatusBadge, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
 
-export function VoiceNumberCard({ assistantName }: { assistantName?: string | null }) {
+export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?: string | null; vapiMissing?: string[] }) {
   const utils = trpc.useUtils();
   const q = trpc.zadarma.overview.useQuery(undefined, { retry: false });
   const assigned = q.data?.numbers.find((n) => n.assignments.some((a) => a.module === "voice")) ?? null;
@@ -36,9 +36,17 @@ export function VoiceNumberCard({ assistantName }: { assistantName?: string | nu
   const ready = reusableNumbers("voice", d.numbers.filter((n) => !n.assignments.some((a) => a.module === "voice"))).ready;
   const transfer = dest ?? cfg.data?.config.voiceTransfer.destination ?? "";
   const realCalls = !sim && (calls.data?.length ?? 0) > 0;
-  const state = (okSim: boolean) => (okSim ? (sim ? "Probado con respuestas simuladas; audio SIP real pendiente de piloto" : realCalls ? "Con llamadas reales registradas" : "Pendiente de validación real") : "Falta asignar un número");
-  const rows: Array<[string, boolean]> = [["Número asignado a tu agente", !!assigned], ["Llamada entrante", !!assigned], ["Llamada saliente", !!assigned], ["Transferencia a una persona", !!assigned && !!transfer]];
-
+  const state = (okSim: boolean, missing = "Falta asignar un número") => (okSim ? (sim ? "Solo simulado (ninguna llamada real); audio SIP real pendiente de piloto" : realCalls ? "Con llamadas reales registradas" : "Pendiente de validación real") : missing);
+  const rows: Array<[string, boolean, string?]> = [["Número asignado a tu agente", !!assigned], ["Llamada entrante", !!assigned], ["Llamada saliente", !!assigned], ["Transferencia a una persona", !!assigned && !!transfer, assigned ? "Falta elegir a quién pasar la conversación" : undefined]];
+  const exts = cfg.data?.config.extensions ?? [];
+  const alsoPbx = !!assigned?.assignments.some((a) => a.module === "pbx");
+  // Qué queda para que el agente reciba llamadas de verdad: lo de esta pantalla, lo de Vapi y lo que solo confirma el piloto real
+  const todo: Array<{ done: boolean; text: string }> = [
+    { done: !!assigned, text: "Número de Zadarma asignado al agente" },
+    { done: !!assigned && !!transfer, text: "Destino humano para las transferencias (una extensión o un teléfono)" },
+    { done: !!vapiMissing && vapiMissing.length === 0, text: vapiMissing && vapiMissing.length ? `Cuenta de Vapi conectada (arriba, «Puesta en marcha»): falta ${vapiMissing[0].charAt(0).toLowerCase()}${vapiMissing[0].slice(1).replace(/\.$/, "")}` : "Cuenta de Vapi conectada (arriba, «Puesta en marcha»)" },
+    { done: false, text: "Enlace SIP entre Zadarma y Vapi con audio real: solo lo confirma el piloto con la cuenta de Zadarma habilitada" },
+  ];
   return (
     <Section icon={<PhoneCall />} title="Un número para tu agente de voz" help="Elige un número de tu empresa para que el agente atienda las llamadas. Zadarma pone el número y el transporte de la llamada; el agente se sigue gestionando en esta misma pantalla.">
       <SimulatedBanner mode={d.mode} />
@@ -60,19 +68,32 @@ export function VoiceNumberCard({ assistantName }: { assistantName?: string | nu
       )}
       {assigned && eligibleFor("voice", assigned).ok === false && <p className="text-sm text-warning">{(eligibleFor("voice", assigned) as { reason: string }).reason}</p>}
 
+      {alsoPbx && <p className="rounded-md bg-muted p-2 text-sm text-muted-foreground">Este número también atiende a la Centralita. Una llamada entrante la dirige un solo destino a la vez; cómo se reparte entre el agente y la centralita con Zadarma real lo confirma el piloto.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Pasar a una persona" hint="Extensión de tu centralita o teléfono con prefijo (+34…).">
           <Input value={transfer} onChange={(e) => setDest(e.target.value)} placeholder="101 o +34600111222" maxLength={30} />
         </Field>
         <Field label="Frase antes de transferir (opcional)"><Input value={msg || cfg.data?.config.voiceTransfer.message || ""} onChange={(e) => setMsg(e.target.value)} maxLength={200} /></Field>
       </div>
+      {exts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Extensiones de tu centralita">
+          <span className="text-muted-foreground">Extensiones de tu centralita:</span>
+          {exts.map((e) => <Button key={e.number} type="button" size="sm" variant={transfer === e.number ? "default" : "outline"} aria-pressed={transfer === e.number} onClick={() => setDest(e.number)}>{e.name} ({e.number})</Button>)}
+        </div>
+      )}
       <Button variant="outline" size="sm" onClick={() => saveT.mutate({ destination: transfer.trim() || null, message: (msg || cfg.data?.config.voiceTransfer.message || "").trim() || null })} disabled={saveT.isPending}>Guardar destino</Button>
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[420px] text-left text-sm">
           <thead><tr className="border-b text-xs text-muted-foreground"><th className="py-1.5">Recorrido</th><th>Estado</th></tr></thead>
-          <tbody>{rows.map(([label, ok]) => <tr key={label} className="border-b"><td className="py-1.5 font-medium">{label}</td><td className="text-muted-foreground">{state(ok)}</td></tr>)}</tbody>
+          <tbody>{rows.map(([label, ok, missing]) => <tr key={label} className="border-b"><td className="py-1.5 font-medium">{label}</td><td className="text-muted-foreground">{state(ok, missing)}</td></tr>)}</tbody>
         </table>
+      </div>
+      <div className="rounded-lg border border-border p-3">
+        <p className="mb-1 text-sm font-medium text-foreground">Qué queda para recibir llamadas</p>
+        <ul className="space-y-1 text-sm">
+          {todo.map((t) => <li key={t.text} className={t.done ? "text-success" : "text-muted-foreground"}><span aria-hidden="true">{t.done ? "✓ " : "○ "}</span><span className="sr-only">{t.done ? "Hecho: " : "Pendiente: "}</span>{t.text}</li>)}
+        </ul>
       </div>
       {plan.data && (
         <details className="rounded-lg border border-border p-3 text-sm">
@@ -84,7 +105,7 @@ export function VoiceNumberCard({ assistantName }: { assistantName?: string | nu
       )}
       {(calls.data?.length ?? 0) > 0 && (
         <div>
-          <p className="mb-1 text-sm font-medium text-foreground">Últimas llamadas</p>
+          <p className="mb-1 text-sm font-medium text-foreground">Últimas llamadas{sim ? " (avisos de prueba, no son llamadas reales)" : ""}</p>
           <ul className="space-y-1 text-sm text-muted-foreground">{calls.data!.map((c) => <li key={c.key}>{c.direction === "in" ? "Entrante" : "Saliente"} · {c.from ?? "—"} → {c.to ?? c.did ?? "—"} · {c.missed ? "perdida" : `${c.durationSeconds ?? 0} s`}</li>)}</ul>
         </div>
       )}

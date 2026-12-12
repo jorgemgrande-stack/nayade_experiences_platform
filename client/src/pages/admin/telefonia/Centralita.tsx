@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
-import { MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
+import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { Field, Section, SimulatedBanner, selectClass, when } from "./telefoniaUi";
 
 type Cfg = {
@@ -31,7 +31,31 @@ const APPLY_LABELS: Record<string, { tone: "success" | "info" | "warning" | "dan
   pending_validation: { tone: "warning", text: "Pendiente de validar con cuenta real" }, skipped: { tone: "neutral", text: "Sin cambios" }, error: { tone: "danger", text: "Error" },
 };
 
-function ConfigTab({ mode }: { mode: "simulated" | "live" }) {
+/** Recorrido de una llamada entrante según lo que hay en pantalla (guardado o no): a quién suena y qué pasa si nadie contesta. */
+function CallRoute({ cfg, usedBy }: { cfg: Cfg; usedBy: string[] }) {
+  const name = (n: string) => { const e = cfg.extensions.find((x) => x.number === n); return e?.name ? `${e.name} (${n})` : `extensión ${n}`; };
+  const g = cfg.groups[0];
+  const strategy = g ? (STRATEGIES.find(([v]) => v === g.strategy)?.[1] ?? g.strategy).toLowerCase() : "";
+  const members = g ? g.members.filter((m) => cfg.extensions.some((e) => e.number === m)) : [];
+  const fb = cfg.fallback;
+  const fbText = fb.type === "voicemail" ? "salta el buzón de voz" : fb.type === "hangup" ? "se cuelga" : fb.destination ? (fb.type === "phone" ? `se desvía al teléfono ${fb.destination}` : `pasa a ${name(fb.destination)}`) : "falta elegir el destino";
+  const steps: Array<{ ok: boolean; text: string }> = [
+    { ok: !!cfg.mainNumber, text: cfg.mainNumber ? `Alguien llama a ${cfg.mainNumber}.` : "Falta elegir el número principal: sin él no entra ninguna llamada." },
+    ...(cfg.greeting.text.trim() ? [{ ok: true, text: "Suena el saludo de tu empresa (el audio se sube en Zadarma)." }] : []),
+    g && members.length ? { ok: true, text: `Suena en «${g.name}»: ${members.map(name).join(", ")} (${strategy}, ${g.ringSeconds} s).` } : cfg.extensions.length ? { ok: false, text: "Ninguna extensión está en un grupo de atención: no sonaría en nadie." } : { ok: false, text: "No hay extensiones: añade al menos una." },
+    { ok: fb.type !== "phone" && fb.type !== "extension" || !!fb.destination, text: `Si nadie contesta: ${fbText}.` },
+  ];
+  return (
+    <Section title="A dónde irá una llamada" help="Así se dirigiría una llamada con lo que ves ahora en pantalla. Pulsa «Guardar y aplicar» para que Zadarma lo tenga igual.">
+      <ol className="space-y-1.5 text-sm">
+        {steps.map((s, i) => <li key={i} className={s.ok ? "text-foreground" : "text-warning"}><span aria-hidden="true">{i + 1}. </span><span className="sr-only">{s.ok ? "Correcto: " : "Revisar: "}</span>{s.text}</li>)}
+      </ol>
+      {usedBy.length > 0 && <p className="text-xs text-muted-foreground">Este número también lo usa: {usedBy.join(", ")}. Una llamada entrante la dirige un solo destino a la vez; cómo se reparte con Zadarma real lo confirma el piloto.</p>}
+    </Section>
+  );
+}
+
+function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Array<{ e164: string; assignments: Array<{ module: string }> }> }) {
   const utils = trpc.useUtils();
   const q = trpc.zadarma.pbx.useQuery(undefined, { retry: false });
   const [cfg, setCfg] = useState<Cfg | null>(null);
@@ -97,6 +121,8 @@ function ConfigTab({ mode }: { mode: "simulated" | "live" }) {
         </div>
         <p className="text-sm text-muted-foreground">Horarios, menús con teclas y colas avanzadas se configuran por ahora solo en el panel de Zadarma: su API no los crea.</p>
       </Section>
+
+      <CallRoute cfg={cfg} usedBy={(numbers.find((n) => n.e164 === cfg.mainNumber)?.assignments ?? []).filter((a) => a.module !== "pbx").map((a) => MODULE_LABELS[a.module as keyof typeof MODULE_LABELS])} />
 
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void persist(false)} disabled={save.isPending}>Guardar</Button>
@@ -187,7 +213,7 @@ export default function Centralita() {
           <>
             <SimulatedBanner mode={o.data.mode} />
             <div role="tablist" className="flex gap-1 border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
-            {tab === "config" && <ConfigTab mode={o.data.mode} />}
+            {tab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
             {tab === "calls" && <CallsTab />}
             {tab === "web" && <WebPhoneTab simulated={o.data.mode === "simulated"} />}
           </>

@@ -4,20 +4,29 @@
  * interrumpe los demás módulos.
  */
 import { useState } from "react";
+import { Link } from "wouter";
 import { ChevronDown, Hash, Loader2, PhoneForwarded, RefreshCw } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
-import { MODULE_LABELS, ORDER_STATE_LABELS, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
+import { MODULE_LABELS, NUMBERS_PATH, ORDER_STATE_LABELS, PBX_PATH, SMS_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
 import { NumberStatusBadge, Section, SimulatedBanner, money, when } from "./telefoniaUi";
 
 const CAP_LABELS: Array<[keyof ZadarmaNumber["capabilities"], string]> = [["voiceIn", "Recibe llamadas"], ["voiceOut", "Llama"], ["smsOut", "Envía SMS"], ["smsIn", "Recibe SMS"]];
 
-function NumberCard({ n, allowed, onChange }: { n: ZadarmaNumber; allowed: Record<ZadarmaModule, boolean>; onChange: () => void }) {
+/** Pantalla donde se gestiona cada módulo (esta ficha solo reparte el número; el resto se hace allí). */
+const MODULE_PAGES: Record<ZadarmaModule, { path: string; what: string }> = {
+  voice: { path: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", what: "elegir a quién pasa la conversación y ver qué falta para recibir llamadas" },
+  whatsapp: { path: "/admin/atencion-comercial/whatsapp-business", what: "ver el estado de la activación en Meta, que es un paso aparte" },
+  pbx: { path: PBX_PATH, what: "extensiones, grupo de atención y a dónde irá una llamada" },
+  sms: { path: SMS_PATH, what: "enviar mensajes y ver el historial" },
+};
+
+function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaNumber; allowed: Record<ZadarmaModule, boolean>; simulated: boolean; readOnly?: boolean; onChange: () => void }) {
   const assign = trpc.zadarma.assign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const unassign = trpc.zadarma.unassign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const autorenew = trpc.zadarma.setAutorenew.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
@@ -26,7 +35,7 @@ function NumberCard({ n, allowed, onChange }: { n: ZadarmaNumber; allowed: Recor
     <li className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-lg font-semibold text-foreground">{n.e164}</p>
+          <p className="text-lg font-semibold text-foreground">{n.e164}{simulated && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 align-middle text-xs font-medium text-warning">Número de prueba</span>}</p>
           <p className="text-sm text-muted-foreground">{n.destination ?? "—"} · {money(n.monthlyFee, n.currency)}/mes{n.paidUntil ? ` · pagado hasta ${when(n.paidUntil)}` : ""}</p>
         </div>
         <NumberStatusBadge status={n.status} />
@@ -46,7 +55,7 @@ function NumberCard({ n, allowed, onChange }: { n: ZadarmaNumber; allowed: Recor
             const on = mine.has(m);
             const blocked = !on && n.status === "active" && !el.ok;
             return (
-              <Button key={m} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} disabled={blocked || assign.isPending || unassign.isPending} title={blocked && !el.ok ? el.reason : undefined}
+              <Button key={m} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} disabled={readOnly || blocked || assign.isPending || unassign.isPending} title={blocked && !el.ok ? el.reason : undefined}
                 aria-label={on ? `${MODULE_LABELS[m]}: en uso. Pulsa para quitarlo de este número` : blocked ? `${MODULE_LABELS[m]}: no disponible para este número` : `Asignar este número a ${MODULE_LABELS[m]}`}
                 onClick={() => (on ? unassign.mutate({ numberId: n.id, module: m }) : assign.mutate({ numberId: n.id, module: m, target: null }))}>
                 {on ? "✓ " : blocked ? "— " : "+ "}{MODULE_LABELS[m]}{on ? " (en uso)" : ""}
@@ -56,10 +65,20 @@ function NumberCard({ n, allowed, onChange }: { n: ZadarmaNumber; allowed: Recor
         </div>
         {ZADARMA_MODULES.filter((m) => allowed[m] && !mine.has(m) && n.status === "active" && !eligibleFor(m, n).ok).map((m) => <p key={m} className="text-xs text-warning">{MODULE_LABELS[m]} no está disponible en este número: {(eligibleFor(m, n) as { reason: string }).reason}</p>)}
         {n.status !== "active" && <p className="text-xs text-muted-foreground">El número está en trámite. Cuando esté activo podrás ver aquí qué módulos puede usar.</p>}
+        {mine.size > 0 && !readOnly && (
+          <ul className="space-y-1 text-sm" aria-label={`Qué puedes gestionar de ${n.e164}`}>
+            {ZADARMA_MODULES.filter((m) => mine.has(m) && allowed[m]).map((m) => (
+              <li key={m}><Link href={MODULE_PAGES[m].path} className="font-medium text-primary underline">Abrir {MODULE_LABELS[m]}</Link> <span className="text-muted-foreground">para {MODULE_PAGES[m].what}.</span></li>
+            ))}
+          </ul>
+        )}
         <p className="text-xs text-muted-foreground">«+» = disponible para asignar · «✓» = en uso · «—» = no compatible. Quitar un módulo no da de baja el número ni afecta a los demás.</p>
       </div>
-      {n.status === "active" && (
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={n.autoRenew} onChange={(e) => autorenew.mutate({ numberId: n.id, on: e.target.checked })} />Renovar automáticamente</label>
+      {n.status === "active" && !readOnly && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={readOnly} checked={n.autoRenew} onChange={(e) => autorenew.mutate({ numberId: n.id, on: e.target.checked })} />Renovar automáticamente</label>
+          <p className="text-xs text-muted-foreground">Desde esta ficha: repartir el número entre módulos y activar la renovación. La baja del número y la recarga de saldo no están disponibles en el panel en esta fase.</p>
+        </div>
       )}
     </li>
   );
@@ -104,6 +123,13 @@ export default function MisNumeros() {
           <>
             <SimulatedBanner mode={d.mode} />
             <AccountPanel account={d.account} onChange={() => void refresh()} />
+            {d.account.state === "disconnected" && (
+              <>
+                <h2 className="text-base font-semibold text-foreground">Tus números (cuenta desconectada)</h2>
+                <p role="status" className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Mientras la cuenta esté desconectada no se puede cambiar nada: tus números y sus asignaciones se conservan tal como estaban y volverán a gestionarse al reconectar.</p>
+                {d.numbers.length > 0 && <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} simulated={d.mode === "simulated"} readOnly onChange={() => undefined} />)}</ul>}
+              </>
+            )}
             {d.account.state === "active" && (
               <>
                 <div className="flex items-center justify-between">
@@ -123,7 +149,7 @@ export default function MisNumeros() {
                   </Section>
                 )}
                 {d.numbers.length === 0 ? <PanelEmpty title="Aún no tienes números" description="Contrata el primero abajo." /> : (
-                  <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} onChange={() => void refresh()} />)}</ul>
+                  <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} simulated={d.mode === "simulated"} onChange={() => void refresh()} />)}</ul>
                 )}
                 <NumberOrder closedReason={d.mode === "live" && !d.account.realActionsOpen ? "La contratación real de números está cerrada en esta fase." : null} onDone={() => void refresh()} />
               </>

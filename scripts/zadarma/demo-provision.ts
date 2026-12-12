@@ -50,7 +50,7 @@ async function main() {
   const { MysqlCapabilityStore } = await import("../../server/_core/capabilities/store");
   const caps = new MysqlCapabilityStore(admin);
   let n = 0;
-  for (const cap of ["voice-ai", "whatsapp-ai"]) await caps.apply(TENANT, [{ capabilityId: cap, siteId: "", status: "active" as never, validUntil: null, source: "operator" }], { actor: "operator:demo", reason: "prueba local", now: Date.now() + ++n });
+  for (const cap of ["admin-panel", "voice-ai", "whatsapp-ai"]) await caps.apply(TENANT, [{ capabilityId: cap, siteId: "", status: "active" as never, validUntil: null, source: "operator" }], { actor: "operator:demo", reason: "prueba local", now: Date.now() + ++n });
   console.log(`listo: http://localhost:3002/login (proxy) · operador@${TENANT}.example · ${PASS}`);
   await admin.end();
   process.exit(0);

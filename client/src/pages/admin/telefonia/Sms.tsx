@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
-import { MODULE_LIMITS } from "@shared/zadarma";
+import { Link } from "wouter";
+import { MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { Field, Section, SimulatedBanner, selectClass, when } from "./telefoniaUi";
 
 const STATUS: Record<string, { tone: "success" | "info" | "warning" | "danger" | "neutral"; text: string }> = {
@@ -28,13 +29,25 @@ function Compose() {
   const [to, setTo] = useState("");
   const [text, setText] = useState("");
   const [tplName, setTplName] = useState("");
-  const send = trpc.zadarma.sendSms.useMutation({ onSuccess: () => { toast.success("Enviado a Zadarma. La entrega no se puede confirmar."); setText(""); void utils.zadarma.smsHistory.invalidate(); }, onError: (e) => toastError(e) });
+  const send = trpc.zadarma.sendSms.useMutation({ onSuccess: (rows) => {
+    const failed = rows.filter((r) => r.status === "failed").length;
+    const queued = rows.filter((r) => r.status === "queued").length;
+    if (failed === rows.length) toast.error("Zadarma no ha aceptado el envío. El motivo está en el historial.");
+    else if (failed) toast.warning(`Aceptado por Zadarma: ${rows.length - failed}. Rechazado: ${failed} (mira el motivo en el historial).`);
+    else if (queued) toast.message("Zadarma no ha confirmado el envío. Revisa el historial antes de repetirlo.");
+    else toast.success("Aceptado por Zadarma. Aún no significa que haya llegado al móvil.");
+    setText(""); void utils.zadarma.smsHistory.invalidate(); }, onError: (e) => toastError(e) });
   const saveT = trpc.zadarma.saveSmsTemplate.useMutation({ onSuccess: () => { setTplName(""); void utils.zadarma.smsTemplates.invalidate(); }, onError: (e) => toastError(e) });
   const delT = trpc.zadarma.deleteSmsTemplate.useMutation({ onSuccess: () => void utils.zadarma.smsTemplates.invalidate(), onError: (e) => toastError(e) });
   if (senders.isLoading) return <PanelLoading />;
   if (senders.isError) return <PanelError error={senders.error} onRetry={() => senders.refetch()} />;
   const list = to.split(/[\s,;]+/).filter(Boolean);
-  if (!senders.data?.length) return <PanelEmpty title="Aún no puedes enviar SMS" description="Necesitas un número de tu empresa con envío de SMS. Pídelo en «Mis números»." />;
+  if (!senders.data?.length) return (
+    <div className="space-y-3">
+      <PanelEmpty title="Aún no puedes enviar SMS" description="Los números fijos no envían SMS: hace falta un móvil +34 (empieza por 6) con envío de SMS. Solicítalo en «Mis números»; pide el documento de identidad del titular y hasta que Zadarma lo apruebe no se podrá usar." />
+      <Button asChild variant="outline"><Link href={NUMBERS_PATH}>Ir a «Mis números»</Link></Button>
+    </div>
+  );
   return (
     <Section icon={<Send />} title="Nuevo mensaje">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -59,6 +72,12 @@ function History() {
   const q = trpc.zadarma.smsHistory.useQuery(undefined, { retry: false });
   return (
     <Section icon={<MessageSquare />} title="Historial de envíos" help="«Aceptado por Zadarma» significa que la API lo recibió; Zadarma no informa de la entrega al móvil.">
+      <dl className="grid gap-x-4 gap-y-1 rounded-lg border border-border p-3 text-xs text-muted-foreground sm:grid-cols-2">
+        <div><dt className="inline font-medium text-foreground">Aceptado por Zadarma: </dt><dd className="inline">lo recibió y lo envía. No significa que ya esté en el móvil.</dd></div>
+        <div><dt className="inline font-medium text-foreground">Entregado: </dt><dd className="inline">solo si Zadarma lo confirma; hoy no suele informar.</dd></div>
+        <div><dt className="inline font-medium text-foreground">Rechazado: </dt><dd className="inline">Zadarma no aceptó ese envío o ese destino.</dd></div>
+        <div><dt className="inline font-medium text-foreground">En cola: </dt><dd className="inline">pendiente de confirmar; no lo repitas hasta comprobarlo.</dd></div>
+      </dl>
       {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : !q.data?.length ? <PanelEmpty title="Sin envíos" description="Aquí verás los mensajes enviados." /> : (
         <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead><tr className="border-b text-xs text-muted-foreground"><th className="py-1.5">Fecha</th><th>De → a</th><th>Mensaje</th><th>Estado</th></tr></thead>
           <tbody>{q.data.map((m) => { const s = STATUS[m.status] ?? STATUS.queued; return <tr key={m.id} className="border-b"><td className="py-1.5">{when(m.createdAt)}</td><td>{m.sender} → {m.recipient}</td><td className="max-w-xs truncate">{m.body}</td><td><StatusBadge tone={s.tone}>{s.text}</StatusBadge>{m.error && <span className="ml-2 text-xs text-muted-foreground">{m.error}</span>}</td></tr>; })}</tbody></table></div>

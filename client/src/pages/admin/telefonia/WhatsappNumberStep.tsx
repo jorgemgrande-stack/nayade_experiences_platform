@@ -9,7 +9,7 @@ import { CheckCircle2, Circle, Hourglass, Loader2, MessageCircle, PhoneIncoming 
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/errorMessage";
-import { canConnectWhatsapp, eligibleFor } from "@shared/zadarma";
+import { MODULE_LABELS, canConnectWhatsapp, eligibleFor } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
 import { DocGroupStatus, DocsWizard, SimReview } from "./DocsWizard";
@@ -17,7 +17,7 @@ import { NumberStatusBadge, Section, SimulatedBanner } from "./telefoniaUi";
 
 type Choice = "own" | "buy";
 
-export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string }) {
+export function WhatsappNumberStep({ connectStepsId, meta }: { connectStepsId: string; meta?: { done: number; total: number } }) {
   const utils = trpc.useUtils();
   const q = trpc.zadarma.whatsappStep.useQuery(undefined, { retry: false, refetchInterval: 30_000 });
   const overview = trpc.zadarma.overview.useQuery(undefined, { retry: false });
@@ -32,6 +32,7 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
   const acc = overview.data.account;
   const sel = d.selected;
   const mode = choice ?? (sel || d.reuse.ready.length || d.reuse.coming.length ? "buy" : null);
+  const metaConnected = !!meta && meta.total > 0 && meta.done === meta.total;
   const goConnect = () => document.getElementById(connectStepsId)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
@@ -58,10 +59,21 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
           </div>
           {d.mode === "simulated" && d.order?.docGroup && d.order.docGroup.state !== "approved" && <SimReview groupId={d.order.docGroup.id} />}
           {d.order?.docGroup && d.order.docGroup.state !== "approved" && <DocsWizard directionId={d.order.docGroup.directionId} value={d.order.docGroup.id} onChange={() => undefined} lockedGroupId={d.order.docGroup.id} />}
+          {/* Dos estados distintos: el número ya es de WhatsApp AI (asignado) y WhatsApp ya funciona con Meta (conectado) */}
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div className="rounded-lg border border-border p-3">
+              <dt className="text-xs uppercase text-muted-foreground">Número asignado</dt>
+              <dd className="font-medium text-success"><span aria-hidden="true">✓ </span>Sí: {sel.e164} está reservado para WhatsApp AI{sel.status === "active" ? "" : " (el número aún está en trámite en Zadarma)"}</dd>
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <dt className="text-xs uppercase text-muted-foreground">WhatsApp conectado</dt>
+              <dd className={metaConnected ? "font-medium text-success" : "font-medium text-warning"}>{metaConnected ? "✓ Sí: Meta ha verificado el número" : `○ No todavía: la activación en Meta es un paso aparte${meta ? ` (${meta.done} de ${meta.total} pasos verificados)` : ""}`}</dd>
+            </div>
+          </dl>
           <ol className="space-y-2 text-sm">
             <Step done={acc.state === "active"} title="Cuenta de telefonía" detail={acc.state === "active" ? "Correo confirmado y cuenta activa." : "Falta confirmar el correo de Zadarma (código o enlace)."} />
             <Step done={sel.status === "active"} waiting={sel.status !== "active"} title="Número en Zadarma" detail={sel.status === "active" ? "Activo." : sel.status === "docs_pending" ? "Faltan los documentos del titular." : "Zadarma lo está tramitando: puede quedar reservado o pendiente de activación."} />
-            <Step done={false} waiting={!canConnectWhatsapp(sel)} title="Verificación de Meta" detail={canConnectWhatsapp(sel) ? "Listo para conectar: Meta enviará un código a este número." : "Se habilita cuando el número esté activo y pueda recibir el código."} />
+            <Step done={metaConnected} waiting={!metaConnected && !canConnectWhatsapp(sel)} title="Activación en Meta" detail={metaConnected ? "Conectado: Meta ha verificado el número." : canConnectWhatsapp(sel) ? "Pendiente: el número ya puede recibir el código de Meta. Pulsa «Conectar WhatsApp» y sigue los pasos de más abajo." : "Se habilita cuando el número esté activo y pueda recibir el código."} />
           </ol>
           {!canConnectWhatsapp(sel) && !eligibleFor("whatsapp", sel).ok && <p className="text-sm text-muted-foreground">{(eligibleFor("whatsapp", sel) as { reason: string }).reason}</p>}
           <div className="flex flex-wrap gap-2">
@@ -95,7 +107,7 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
               <ul className="space-y-2">
                 {d.reuse.ready.map((n) => (
                   <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
-                    <span className="font-medium">{n.e164} <span className="font-normal text-muted-foreground">· {n.destination ?? ""}{n.assignments.length ? ` · ya usado en ${n.assignments.length} módulo(s)` : ""}</span></span>
+                    <span className="font-medium">{n.e164} <span className="font-normal text-muted-foreground">· {n.destination ?? ""}{n.assignments.length ? ` · ya usado en ${n.assignments.map((a) => MODULE_LABELS[a.module]).join(" y ")}` : ""}</span></span>
                     <Button size="sm" onClick={() => assign.mutate({ numberId: n.id, module: "whatsapp", target: null })} disabled={assign.isPending}>Usar este número</Button>
                   </li>
                 ))}

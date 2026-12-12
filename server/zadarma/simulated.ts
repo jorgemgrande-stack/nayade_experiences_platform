@@ -29,7 +29,7 @@ export interface SimScenario {
   /** Operaciones que fallan UNA vez con «no disponible» (para probar fallos a medias): createExtensions, createIvr, createScenario, setRedirection… */
   failOnce: Set<string>;
 }
-export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(), notDistributor: false, nextRegistrationTimeout: null, failOnce: new Set() });
+export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(["34699000000"]), notDistributor: false, nextRegistrationTimeout: null, failOnce: new Set() });
 
 const DEST: Destination[] = [
   { id: "3001", country: "ES", areaCode: "91", name: "Madrid (91)", setupFee: 0, monthlyFee: 2.5, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: [], specify: [] } },

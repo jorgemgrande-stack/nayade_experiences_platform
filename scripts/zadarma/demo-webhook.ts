@@ -22,7 +22,9 @@ async function main() {
   const db = await mysql.createConnection(DB);
   const [[acc]] = (await db.query("SELECT provider_user_id FROM zadarma_account LIMIT 1")) as unknown as [[{ provider_user_id: string }]];
   await db.end();
-  const secret = `sim-secret-${acc.provider_user_id}`;
+  // Cuenta conectada con claves (demo-pilot-seed.ts): el secreto de los avisos es el secreto ficticio de esas claves; si la cuenta se dio de alta
+  // por el distribuidor simulado, es el que genera el simulador a partir del usuario.
+  const secret = process.env.DEMO_WEBHOOK_SECRET ?? (String(acc.provider_user_id).startsWith("key-") ? "ci-only-placeholder-not-a-secret-piloto-1" : `sim-secret-${acc.provider_user_id}`);
   const ev = (event: string, id: string, extra: Record<string, string> = {}) => ({ event, pbx_call_id: id, call_start: "2026-12-12 10:00:00", ...extra });
   if (what === "llamadas" || what === "todo") {
     for (const e of [
