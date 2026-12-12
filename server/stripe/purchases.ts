@@ -52,6 +52,8 @@ import { SWAP_SUFFIX, cleanupSwapZeros } from "./swapCleanup";
 import type { CapabilityReader } from "../_core/capabilities/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import { customTermsText } from "../../shared/connectMarketplace";
+import type { CourtesyModuleService } from "../courtesyModules/service";
+import { isCourtesyPurchaseId } from "../courtesyModules/store";
 
 type ItemChange = { id?: string; priceId?: string; quantity?: number; deleted?: true };
 
@@ -142,6 +144,8 @@ export interface PurchasePreview {
   /** El mismo importe separado por periodicidad (un plan anual puede llevar partidas mensuales). */
   recurringDelta: { monthlyCents: number; yearlyCents: number };
   interval: "month" | "year";
+  /** Compra por la vía de un plan concedido por cortesía (sin suscripción base): importe y fechas del propio módulo. */
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number };
 }
 
 export type PurchaseStatus = "applied" | "payment_pending" | "processing" | "expired" | "failed";
@@ -200,6 +204,11 @@ export interface PurchaseDeps {
    * mismo texto que muestra el panel. Sin definir: solo actúa la comprobación posterior sobre la suscripción interna.
    */
   customTerms?: (tenantId: string) => Promise<boolean>;
+  /**
+   * Compra de módulos de empresas con un plan CONCEDIDO por cortesía (sin pedido ni suscripción base): su propia
+   * suscripción de Stripe solo de módulos. Sin él, esas empresas siguen sin poder comprar.
+   */
+  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending">;
   now?: () => number;
 }
 
@@ -231,6 +240,20 @@ export class ModulePurchaseService {
   /** ¿Puede esta empresa comprar productos internos de pruebas? Solo las de la lista explícita. */
   private internalAllowed(tenantId: string | null) {
     return !!tenantId && !!this.d.internalTenants?.has(tenantId);
+  }
+
+  /**
+   * ¿Va la empresa por la vía de la cortesía? Solo si no tiene un pedido vivo (activo, en impago, suspendido o con baja
+   * programada: esos siguen el recorrido de siempre y su mensaje) y tiene o tuvo un plan concedido.
+   */
+  private async viaCourtesy(tenantId: string): Promise<boolean> {
+    const cm = this.d.courtesyModules;
+    if (!cm || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) return false;
+    const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0];
+    if (!company) return false;
+    const orders = await this.d.orchestrator.list({ companyId: company.id });
+    if (orders.some((o) => o.tenantId === tenantId && ["active", "past_due", "suspended", "cancel_scheduled"].includes(o.state))) return false;
+    return cm.applies(tenantId);
   }
 
   private assertEnabled() {
@@ -407,6 +430,7 @@ export class ModulePurchaseService {
   /** Importe y partidas de la compra, calculados por Stripe con el prorrateo real. No cambia nada. */
   async preview(tenantId: string, input: PurchaseInput): Promise<PurchasePreview> {
     this.assertEnabled();
+    if (await this.viaCourtesy(tenantId)) return this.d.courtesyModules!.preview(tenantId, input);
     const { current, sub } = await this.context(tenantId, input);
     const p = await this.plan(current, sub, input);
     const inv = await this.d.gateway.previewSubscriptionChange({ subscriptionId: sub.id, items: p.items, prorationBehavior: "always_invoice" });
@@ -421,6 +445,7 @@ export class ModulePurchaseService {
     this.assertEnabled();
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new PurchaseError("invalid_input", "Clave de idempotencia no válida");
     const orderKey = `purchase-${tenantId}-${opts.idempotencyKey}`.slice(0, 80);
+    if (await this.viaCourtesy(tenantId)) return this.d.courtesyModules!.purchase(tenantId, input, opts);
     // Repetición de una compra ya enviada (antes de mirar la suscripción: ahora puede tener el cambio pendiente)
     const replay = await this.replay(tenantId, orderKey);
     if (replay) return replay;
@@ -624,6 +649,7 @@ export class ModulePurchaseService {
   /** Qué cambiaría una reducción (sin cambiar nada). Sin abonos: lo pagado se disfruta hasta el fin del periodo. */
   async previewReduction(tenantId: string, input: ReductionInput) {
     this.assertEnabled();
+    if (await this.viaCourtesy(tenantId)) return this.d.courtesyModules!.previewReduction(tenantId, input);
     const { current, sub } = await this.context(tenantId);
     const p = await this.planReduction(current, sub, input);
     return { orderId: current.id, subscriptionId: sub.id, lines: p.lines, recurringDeltaCents: p.recurringDeltaCents, effectiveAt: sub.currentPeriodEnd === null || sub.currentPeriodEnd === undefined ? null : sub.currentPeriodEnd * 1000, interval: current.request.interval };
@@ -639,6 +665,7 @@ export class ModulePurchaseService {
   async reduce(tenantId: string, input: ReductionInput, opts: { idempotencyKey: string; actor: string }): Promise<PurchaseResult> {
     this.assertEnabled();
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new PurchaseError("invalid_input", "Clave de idempotencia no válida");
+    if (await this.viaCourtesy(tenantId)) return this.d.courtesyModules!.reduce(tenantId, input, opts);
     const orderKey = `reduce-${tenantId}-${opts.idempotencyKey}`.slice(0, 80);
     const replay = await this.replay(tenantId, orderKey);
     if (replay) return replay;
@@ -726,6 +753,7 @@ export class ModulePurchaseService {
 
   /** Estado de una compra de ESA empresa (un pedido de otra empresa no existe para ella). */
   async statusOf(tenantId: string, orderId: number): Promise<PurchaseResult> {
+    if (isCourtesyPurchaseId(orderId) && this.d.courtesyModules) return this.d.courtesyModules.status(tenantId, orderId);
     const o = await this.d.orchestrator.must(orderId).catch(() => null);
     const change = o && o.tenantId === tenantId ? await this.d.changes.byOrder(orderId) : null;
     if (!change) throw new PurchaseError("not_found", "Compra no encontrada");
@@ -750,6 +778,7 @@ export class ModulePurchaseService {
       else if (r?.status === "expired") out.expired++;
       else out.pending++;
     }
+    if (this.d.courtesyModules) await this.d.courtesyModules.syncPending(limit).catch(() => 0);
     return out;
   }
 

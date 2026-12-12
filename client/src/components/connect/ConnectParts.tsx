@@ -746,7 +746,10 @@ interface Preview {
   lines: PreviewLine[];
   recurringDeltaCents: number;
   interval: "month" | "year";
+  /** Plan concedido sin suscripción base: el módulo se cobra aparte, con sus propias fechas. */
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number };
 }
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
 interface PurchaseResult {
   status: PurchaseStatus;
   orderId: number;
@@ -833,7 +836,11 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
       <DialogContent className="cx-stage cx-market">
         <DialogHeader>
           <DialogTitle>Contratar {item.name}</DialogTitle>
-          <DialogDescription>Revisa el importe antes de confirmar. Lo calcula nuestro sistema de cobros según los días que quedan de tu periodo actual.</DialogDescription>
+          <DialogDescription>
+            {p?.standalone
+              ? "Revisa el importe y las fechas antes de confirmar. Este módulo se cobra aparte, con su propia suscripción: el plan concedido a tu empresa no cambia."
+              : "Revisa el importe antes de confirmar. Lo calcula nuestro sistema de cobros según los días que quedan de tu periodo actual."}
+          </DialogDescription>
         </DialogHeader>
 
         {!ordered && !status && (
@@ -852,9 +859,14 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                 </ul>
                 <div className="rounded-xl bg-muted/50 p-3 space-y-1">
                   <p className="flex justify-between gap-3">
-                    <span>A pagar ahora (parte proporcional)</span>
+                    <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
                     <strong>{money(p.amountDueCents, p.currency)}</strong>
                   </p>
+                  {p.standalone && (
+                    <p data-testid="purchase-standalone-dates" className="text-xs text-muted-foreground">
+                      Periodo de este módulo: del {shortDate(p.standalone.periodStart)} al {shortDate(p.standalone.periodEnd)}. Se renueva cada mes{p.taxCents === null ? " (IVA aparte)" : ""}.
+                    </p>
+                  )}
                   {p.taxCents !== null && <p className="text-xs text-muted-foreground">Incluye {money(p.taxCents, p.currency)} de impuestos.</p>}
                   <p className="text-xs text-muted-foreground">
                     Después, {money(Math.abs(p.recurringDeltaCents), p.currency)} {p.recurringDeltaCents < 0 ? "menos" : "más"} por {per} en cada renovación{p.taxCents === null ? " (IVA aparte)" : ""}.
