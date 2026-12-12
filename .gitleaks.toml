@@ -14,4 +14,6 @@ regexes = [
   '''ci-only-placeholder-not-a-secret[0-9-]*''',
   # Clave pública de pruebas de Redsys, publicada en su documentación
   '''sq7HjrUOBfKmC576ILgskD5srU870gJ7''',
+  # Valores ficticios de las pruebas y de la demo local de Zadarma (no son claves de ninguna cuenta)
+  '''(abcd1234efgh|secreto12345|otro-secreto1|demo-zadarma-2026)''',
 ]
