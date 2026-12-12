@@ -145,15 +145,16 @@ export function withoutAssignment(assignments: ZadarmaAssignment[], module: Zada
 // ── Cuenta del proveedor y pedidos ──────────────────────────────────────────────────
 
 /**
- * none: sin cuenta · pending_code: Zadarma envió un código al correo que se introduce en el panel · pending_link: Zadarma
+ * none: sin cuenta · registering: alta enviada a Zadarma, aún sin respuesta clara (se comprueba antes de repetir) · pending_code: Zadarma envió un código al correo que se introduce en el panel · pending_link: Zadarma
  * exige abrir un enlace del correo (se refleja tal cual) · active · rejected.
  */
-export const ACCOUNT_STATES = ["none", "pending_code", "pending_link", "active", "rejected"] as const;
+export const ACCOUNT_STATES = ["none", "registering", "pending_code", "pending_link", "active", "rejected"] as const;
 export type AccountState = (typeof ACCOUNT_STATES)[number];
 export type ConfirmationMode = "code" | "link" | "unknown";
 
 export const ACCOUNT_STATE_LABELS: Record<AccountState, string> = {
   none: "Sin cuenta de telefonía",
+  registering: "Alta en curso: se está comprobando con Zadarma",
   pending_code: "Falta confirmar el correo con el código",
   pending_link: "Falta confirmar el correo con el enlace",
   active: "Cuenta de telefonía activa",
@@ -223,4 +224,48 @@ export interface CatalogRow {
   usefulness: string;
   readiness: Readiness;
   note: string;
+}
+
+// ── Documentación del titular (grupos de documentos) ────────────────────────────────
+
+/** draft: grupo creado, sin documentos · incomplete: faltan documentos o datos · in_review: Zadarma los está revisando · approved · rejected: Zadarma indica qué corregir. */
+export const DOC_GROUP_STATES = ["draft", "incomplete", "in_review", "approved", "rejected"] as const;
+export type DocGroupState = (typeof DOC_GROUP_STATES)[number];
+export const DOC_GROUP_STATE_LABELS: Record<DocGroupState, string> = {
+  draft: "Sin documentos todavía",
+  incomplete: "Faltan documentos o datos",
+  in_review: "En revisión por Zadarma",
+  approved: "Documentación aprobada",
+  rejected: "Documentación rechazada: hay que corregirla",
+};
+/** Tipos de documento que acepta Zadarma al subir (documents/upload). */
+export const DOC_TYPES = ["passport", "photo_with_passport", "photo_with_doc", "receipt", "phone_bill", "contract", "company_letter", "certificate", "driver_id_other"] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+export const DOC_TYPE_LABELS: Record<DocType, string> = {
+  passport: "Pasaporte o documento de identidad",
+  photo_with_passport: "Foto sosteniendo el pasaporte",
+  photo_with_doc: "Foto sosteniendo el documento",
+  receipt: "Justificante de domicilio (recibo)",
+  phone_bill: "Factura de teléfono",
+  contract: "Contrato",
+  company_letter: "Carta o escritura de la empresa",
+  certificate: "Certificado de registro mercantil",
+  driver_id_other: "Carné de conducir",
+};
+export const DOC_FILE_LIMIT_BYTES = 6 * 1024 * 1024;
+export const DOC_FILE_MIMES = ["image/jpeg", "image/png", "application/pdf"] as const;
+
+export interface DocFile { id: number; type: DocType; name: string; size: number; verified: boolean; uploadedAt: string }
+export interface DocIssue { type: string | null; message: string }
+export interface DocGroup {
+  id: number;
+  directionId: string;
+  label: string;
+  state: DocGroupState;
+  issues: DocIssue[];
+  files: DocFile[];
+  /** Pedido al que está vinculado (null si aún no se ha pedido ningún número con él). */
+  orderId: number | null;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -73,7 +73,7 @@ describe("historial lógico de llamadas", () => {
   });
   it("llamada saliente real cerrada en modo live; en simulado se prepara", async () => {
     const live = makeKit({ mode: "live" });
-    await expect(new CallsService(live.deps).place("100", "+34699000111")).rejects.toThrow(/cerradas/);
+    await expect(new CallsService(live.deps).place("100", "+34699000111")).rejects.toThrow(/cerrado/);
     const { calls } = await kit();
     await expect(calls.place("100", "+34699000111")).resolves.toBeTruthy();
     await expect(calls.place("100", "abc")).rejects.toThrow(/no válido/);

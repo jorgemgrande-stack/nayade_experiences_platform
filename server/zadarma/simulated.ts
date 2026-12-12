@@ -7,7 +7,7 @@
  */
 import {
   ZadarmaError, toE164,
-  type AvailableNumber, type Destination, type IvrScenarioInput, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
+  type AvailableNumber, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
   type RegisterInput, type RegistrationResult, type SmsSendResult, type ZadarmaApi,
 } from "./client";
 
@@ -34,16 +34,30 @@ const DEST: Destination[] = [
 ];
 const POOL: Record<string, string[]> = { "3001": ["34910000011", "34910000012", "34910000013"], "3002": ["34930000021", "34930000022"], "3003": ["34600000031", "34600000032"] };
 
+/** Usuarios del distribuidor: UNA sola lista compartida por todas las empresas, como en el distribuidor real. */
+export interface SimUser extends ProviderUser { code: string | null; confirmed: boolean }
+export class SimDirectory {
+  readonly users: SimUser[] = [];
+  private nextId = 12000 + Math.floor(Math.random() * 80000);
+  newId() { return String(this.nextId++); }
+}
+
+interface SimGroup { id: string; input: DocumentGroupInput; files: Map<string, { name: string; size: number; verified: boolean }>; issues: Array<{ type: string | null; message: string }> }
+
 export class SimulatedZadarmaClient implements ZadarmaApi {
   readonly scenario: SimScenario = defaultScenario();
   /** Registro de lo que «se haría» en el proveedor (para comprobar que no hay compras duplicadas). */
   readonly ledger: Array<{ op: string; detail: Record<string, unknown> }> = [];
   private numbers: ProviderNumber[] = [];
-  private users: Array<ProviderUser & { code: string | null; confirmed: boolean }> = [];
+  private readonly users: SimUser[];
+  private groups = new Map<string, SimGroup>();
+  private numberGroup = new Map<string, string>();
   private ext: Array<{ number: string; name: string | null }> = [{ number: "100", name: "Recepción" }];
   private sip: Map<string, string> = new Map();
   balanceValue = 0;
-  constructor(private readonly clock: () => Date = () => new Date(), private readonly idBase = 12000 + Math.floor(Math.random() * 80000)) {}
+  constructor(private readonly clock: () => Date = () => new Date(), readonly directory: SimDirectory = new SimDirectory()) {
+    this.users = directory.users;
+  }
 
   private guard(distributor = false) {
     if (distributor && this.scenario.notDistributor) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.");
@@ -66,7 +80,13 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     this.scenario.nextOrderTimeout = null;
     if (t === "lost") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
     const outcome = this.scenario.orderOutcome;
-    const status = outcome === "reserved" ? "reserved_on" : outcome === "docs" || (dest.restrictions.upload.length && !i.documentsGroupId) ? "checking_upload" : "on";
+    const group = i.documentsGroupId ? this.groups.get(i.documentsGroupId) : undefined;
+    if (i.documentsGroupId && !group) throw new ZadarmaError("bad_request", "Grupo de documentos desconocido.", "Wrong documents group");
+    const needsDocs = dest.restrictions.upload.length > 0;
+    // Con documentos exigidos: sin grupo o sin archivos hay que subirlos; con todo subido, Zadarma los revisa («checking»).
+    const docsState = !needsDocs ? "on" : group && group.files.size >= dest.restrictions.upload.length ? (this.groupVerified(group) ? "on" : "checking") : "checking_upload";
+    const status = outcome === "reserved" ? (needsDocs && docsState !== "on" ? "reserved_checking_upload" : "reserved_on") : outcome === "docs" ? "checking_upload" : docsState;
+    if (group) this.numberGroup.set(toE164(raw), group.id);
     this.numbers.push({
       e164: toE164(raw), status, description: dest.name, monthlyFee: dest.monthlyFee, currency: dest.currency, stopDate: new Date(this.clock().getTime() + 30 * 864e5).toISOString().slice(0, 19).replace("T", " "),
       autorenew: false, receiveSms: dest.receiveSms && !!i.receiveSms, sip: null,
@@ -88,7 +108,54 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     n.receiveSms = on;
   }
   async setNumberSip(number: string, sip: string) { this.sip.set(toE164(number), sip); const n = this.numbers.find((x) => x.e164 === toE164(number)); if (n) n.sip = sip; }
-  async documentIssues() { return []; }
+  async documentIssues(groupId: string) { return [...(this.groups.get(groupId)?.issues ?? [])]; }
+  private groupVerified(g: SimGroup) { return g.files.size > 0 && Array.from(g.files.values()).every((f) => f.verified); }
+  async documentGroupCreate(i: DocumentGroupInput) {
+    const missing = (["email", "firstName", "lastName", "country", "city", "address", "zipCode", "street", "buildingNumber", "phone"] as const).find((k) => !String(i[k] ?? "").trim());
+    if (missing) throw new ZadarmaError("bad_request", `Falta el dato obligatorio ${missing}.`, `${missing} is required`);
+    const id = String(700 + this.groups.size + 1);
+    this.groups.set(id, { id, input: { ...i }, files: new Map(), issues: [] });
+    this.ledger.push({ op: "doc_group_create", detail: { id } });
+    return { groupId: id };
+  }
+  async documentGroupUpdate(groupId: string, i: DocumentGroupInput) {
+    const g = this.groups.get(groupId);
+    if (!g) throw new ZadarmaError("bad_request", "Grupo de documentos desconocido.", "No such group");
+    g.input = { ...i };
+  }
+  async documentUpload(groupId: string, documentType: string, file: UploadFile) {
+    const g = this.groups.get(groupId);
+    if (!g) throw new ZadarmaError("bad_request", "Grupo de documentos desconocido.", "No such group");
+    if (!["certificate", "contract", "company_letter", "inn_ua", "passport", "phone_bill", "photo_with_doc", "photo_with_passport", "receipt", "driver_id_us_ca", "driver_id_other"].includes(documentType)) throw new ZadarmaError("bad_request", "Tipo de documento no válido.", "Wrong document type");
+    g.files.set(documentType, { name: file.name, size: file.data.byteLength, verified: false });
+    g.issues = g.issues.filter((x) => x.type !== documentType);
+    // Con todos los documentos subidos, los números de este grupo que esperaban documentos pasan a revisión.
+    for (const [e164, gid] of Array.from(this.numberGroup.entries())) {
+      const n = this.numbers.find((x) => x.e164 === e164);
+      const need = DEST.find((d) => (POOL[d.id] ?? []).includes(e164.replace(/\D/g, "")))?.restrictions.upload.length ?? 0;
+      if (gid === groupId && n && n.status === "checking_upload" && g.files.size >= need) n.status = "checking";
+    }
+    this.ledger.push({ op: "doc_upload", detail: { groupId, documentType, bytes: file.data.byteLength } });
+    return { docName: file.name };
+  }
+  async documentGroupValid(groupId: string, directionId: string): Promise<DocumentGroupValidity> {
+    const g = this.groups.get(groupId);
+    if (!g) throw new ZadarmaError("bad_request", "Grupo de documentos desconocido.", "No such group");
+    const need = DEST.find((d) => d.id === directionId)?.restrictions.upload.length ?? 0;
+    return { informationMatch: true, documentsUploaded: g.files.size >= need && g.files.size > 0, documentsVerified: this.groupVerified(g), addressMatch: !g.issues.some((x) => x.type === "address") };
+  }
+  async documentFiles(groupId: string) { return Array.from(this.groups.get(groupId)?.files.entries() ?? []).map(([type, f]) => ({ type, verified: f.verified, name: f.name })); }
+  /** Prueba: Zadarma termina de revisar el grupo. Aprobado: los números de ese grupo pasan a activos. Rechazado: queda el motivo y vuelven a pedir documentos. */
+  reviewGroup(groupId: string, verdict: "approve" | "reject", message = "The documents you have uploaded cannot be accepted because of low image quality.", type: string | null = "passport") {
+    const g = this.groups.get(groupId);
+    if (!g) return;
+    for (const [e164, gid] of Array.from(this.numberGroup.entries())) {
+      const n = this.numbers.find((x) => x.e164 === e164);
+      if (gid !== groupId || !n) continue;
+      n.status = verdict === "approve" ? "on" : "checking_upload";
+    }
+    if (verdict === "approve") { g.files.forEach((f) => { f.verified = true; }); g.issues = []; } else g.issues = [{ type, message }];
+  }
   async listExtensions() { return this.ext.map((e) => e.number); }
   async extensionInfo(ext: string) { const e = this.ext.find((x) => x.number === ext); if (!e) throw new ZadarmaError("bad_request", "Extensión desconocida.", "Extensión desconocida."); return { number: e.number, name: e.name, callerId: null, recording: null }; }
   async createExtensions(start: number | "any", quantity: number) {
@@ -120,7 +187,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     this.guard(true);
     const existing = this.users.find((u) => u.email === i.email);
     if (existing) throw new ZadarmaError("bad_request", "Ya existe una cuenta con este correo.", "Ya existe una cuenta con este correo.");
-    const id = String(this.idBase + this.users.length);
+    const id = this.directory.newId();
     const mode = this.scenario.registration;
     this.users.push({ id, email: i.email, balance: 0, currency: "EUR", active: mode === "created", allowApi: true, code: mode === "code" ? "483920" : null, confirmed: mode === "created" });
     this.ledger.push({ op: "register", detail: { email: i.email, mode } });

@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { zadarmaWebhookHandlers } from "./httpRoute";
 import { NumbersService } from "./numbers";
 import { webhookSignatures } from "./signing";
-import { callEvent, HOLDER, makeKit } from "./testkit";
+import { callEvent, HOLDER, makeKit, orderOk } from "./testkit";
 
 async function company(email: string, number: string, dir: string) {
   const k = makeKit();
   k.sim.scenario.registration = "created";
   const n = new NumbersService(k.deps);
   await n.registerAccount({ ...HOLDER, email });
-  await n.orderNumber({ directionId: dir, numberId: `sim-${number}`, e164: `+${number}`, actor: 1 });
+  await orderOk(k, dir, number);
   return k;
 }
 const res = () => {

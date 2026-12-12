@@ -1,5 +1,6 @@
 /** Dependencias inyectables de los servicios de Zadarma (cada servicio se prueba sin red ni base de datos). */
 import type { ZadarmaApi, ProviderCredentials } from "./client";
+import type { ProviderAccountIndex } from "./accountIndex";
 import type { ZadarmaStore } from "./store";
 
 export class ZadarmaServiceError extends Error {
@@ -23,8 +24,16 @@ export interface ZadarmaDeps {
   hasCredentials: () => Promise<boolean>;
   /** Modo de la integración: simulado (sin credenciales de distribuidor o forzado) o real. */
   mode: () => "simulated" | "live";
-  /** Acciones reales con coste o efecto fuera (comprar números, recargar saldo, enviar SMS, llamar): cerradas salvo orden expresa. En modo simulado no aplica. */
+  /**
+   * Acciones reales con coste o efecto fuera de Elephant (alta de cuentas, compra y renovación de números, documentos del titular,
+   * cambios de centralita, llamadas, claves de teléfono web y SMS). Exige la barrera global (ZADARMA_REAL_ACTIONS=1) Y la
+   * autorización explícita de ESTA empresa en el servidor (ZADARMA_PILOT_TENANTS). En modo simulado no aplica.
+   */
   realActionsOpen: () => boolean;
+  /** Índice global de cuentas: una cuenta de Zadarma (y un correo de titular) pertenece a una sola empresa. */
+  accountIndex: ProviderAccountIndex;
+  /** Identificador de la empresa en curso (para reservar su cuenta en el índice global). */
+  tenantId: () => string;
   /** Dirección pública de avisos de la empresa (`<dominio>/api/zadarma/webhook`); "" si no hay dominio. */
   webhookUrl: () => string;
   /** Secreto con el que se verifican los avisos de la empresa (el de su cuenta). */
@@ -32,4 +41,9 @@ export interface ZadarmaDeps {
   /** Resuelve el cliente de la ficha de contactos por teléfono (null si no existe). */
   contactLookup: (phone: string) => Promise<{ ref: string; name: string } | null>;
   now: () => Date;
+}
+
+/** Corta cualquier operación con efecto real si el modo es real y la empresa no está autorizada para el piloto. Simulado: nunca corta. */
+export function assertRealActions(d: Pick<ZadarmaDeps, "mode" | "realActionsOpen">, what: string): void {
+  if (d.mode() === "live" && !d.realActionsOpen()) throw new ZadarmaServiceError("forbidden", `${what} está cerrado: falta la autorización de esta empresa para el piloto de telefonía.`);
 }

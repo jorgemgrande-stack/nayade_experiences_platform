@@ -116,6 +116,29 @@ export interface IvrScenarioInput {
   queueStrategy: "off" | "random" | "roundrobin" | "leastrecent" | "rrmemory" | "fewestcalls";
   members: Array<{ extension: string; delay: number; duration: number }>;
 }
+/** Datos del titular para el grupo de documentos (POST /v1/documents/groups/create/). Los obligatorios son los del OpenAPI oficial. */
+export interface DocumentGroupInput {
+  email: string;
+  salutation: "MR" | "MS" | "COMPANY";
+  firstName: string;
+  lastName: string;
+  country: string;
+  city: string;
+  address: string;
+  zipCode: string;
+  street: string;
+  buildingNumber: string;
+  phone: string;
+  organization?: string;
+  organizationRegNumber?: string;
+  typeOfId?: "PASSPORT" | "DNI" | "NIE" | "RESIDENCE_PERMIT" | "NATIONAL_ID_CARD" | "BUSINESS_REGISTRATION";
+  idNumber?: string;
+  nationality?: string;
+  /** Si se indica, Zadarma comprueba que los datos cumplen lo que exige ese destino. */
+  directionId?: string;
+}
+export interface DocumentGroupValidity { informationMatch: boolean; documentsUploaded: boolean; documentsVerified: boolean; addressMatch: boolean }
+export interface UploadFile { name: string; mime: string; data: Uint8Array }
 export type RedirectionInput = { extension: string; status: "on" | "off"; type?: "phone" | "voicemail" | "menu" | "sip" | "sip_uri"; destination?: string; condition?: "always" | "noanswer" };
 
 /** Operaciones que Elephant Connect usa de Zadarma. `asUser` solo lo usa el distribuidor para actuar en nombre de un cliente. */
@@ -134,6 +157,12 @@ export interface ZadarmaApi {
   setReceiveSms(number: string, on: boolean, documentsGroupId?: string): Promise<void>;
   setNumberSip(number: string, sipIdOrUri: string): Promise<void>;
   documentIssues(groupId: string): Promise<Array<{ type: string | null; message: string }>>;
+  // Documentación del titular (POST documents/groups/create, documents/upload, GET documents/groups/valid, documents/files)
+  documentGroupCreate(i: DocumentGroupInput): Promise<{ groupId: string }>;
+  documentGroupUpdate(groupId: string, i: DocumentGroupInput): Promise<void>;
+  documentUpload(groupId: string, documentType: string, file: UploadFile): Promise<{ docName: string }>;
+  documentGroupValid(groupId: string, directionId: string): Promise<DocumentGroupValidity>;
+  documentFiles(groupId: string): Promise<Array<{ type: string; verified: boolean; name: string }>>;
   // Centralita
   listExtensions(): Promise<string[]>;
   extensionInfo(ext: string): Promise<ExtensionInfo>;
@@ -166,7 +195,7 @@ export interface ZadarmaApi {
 
 // ── Cliente HTTP real ───────────────────────────────────────────────────────────
 
-export type ZadarmaFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+export type ZadarmaFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string | FormData; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
 
 export interface HttpClientOptions {
   credentials: ProviderCredentials;
@@ -184,6 +213,11 @@ const asBool = (v: unknown) => v === true || v === "true" || v === "on" || v ===
 const digits = (s: string) => s.replace(/\D/g, "");
 export const toE164 = (s: string) => `+${digits(s)}`;
 
+const groupParams = (i: DocumentGroupInput): Params => ({
+  email: i.email, salutation: i.salutation, first_name: i.firstName, last_name: i.lastName, country: i.country, city: i.city, address: i.address, zip_code: i.zipCode, street: i.street,
+  building_number: i.buildingNumber, phone: digits(i.phone), organization: i.organization, organization_reg_number: i.organizationRegNumber, type_of_id: i.typeOfId, id_number: i.idNumber, nationality: i.nationality, direction_id: i.directionId,
+});
+
 export class HttpZadarmaClient implements ZadarmaApi {
   private readonly base: string;
   private readonly doFetch: ZadarmaFetch;
@@ -195,16 +229,22 @@ export class HttpZadarmaClient implements ZadarmaApi {
   }
 
   /** Petición firmada. Las claves no se registran ni se devuelven; el cuerpo del error del proveedor sí se conserva (sin datos de la firma). */
-  async call<T = any>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, params: Params = {}, opts: { user?: boolean } = {}): Promise<T> {
+  async call<T = any>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, params: Params = {}, opts: { user?: boolean; file?: UploadFile & { field: string } } = {}): Promise<T> {
     const { userKey, userSecret } = this.o.credentials;
     if (!userKey || !userSecret) throw new ZadarmaError("no_credentials", "Falta la cuenta de telefonía de la empresa.");
     const all: Params = { ...params, ...(opts.user !== false && this.o.asUser ? { user_id: this.o.asUser } : {}) };
     const { query, sign } = signRequest(path, all, userSecret);
     const headers: Record<string, string> = { Authorization: authorizationHeader(userKey, sign) };
     let url = `${this.base}${path}`;
-    let body: string | undefined;
+    let body: string | FormData | undefined;
     if (method === "GET" || method === "DELETE") {
       if (query) url += `?${query}`;
+    } else if (opts.file) {
+      // Subida de un archivo: multipart. El archivo NO entra en la firma (solo los demás parámetros, ver REFERENCIA_API.md).
+      const form = new FormData();
+      for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== null) form.append(k, String(typeof v === "boolean" ? (v ? 1 : 0) : v));
+      form.append(opts.file.field, new Blob([opts.file.data as BlobPart], { type: opts.file.mime }), opts.file.name);
+      body = form;
     } else {
       headers["Content-Type"] = "application/x-www-form-urlencoded";
       body = query;
@@ -288,6 +328,23 @@ export class HttpZadarmaClient implements ZadarmaApi {
     if (r.info?.wrong_document) out.push({ type: r.info.wrong_document.document_type ?? null, message: String(r.info.wrong_document.message ?? "") });
     if (r.info?.wrong_address) out.push({ type: "address", message: String(r.info.wrong_address.message ?? "") });
     return out;
+  }
+  async documentGroupCreate(i: DocumentGroupInput) {
+    const r = await this.call("POST", "/v1/documents/groups/create/", groupParams(i));
+    return { groupId: String(r.group?.id ?? r.id ?? "") };
+  }
+  async documentGroupUpdate(groupId: string, i: DocumentGroupInput) { await this.call("PUT", `/v1/documents/groups/update/${encodeURIComponent(groupId)}/`, groupParams(i)); }
+  async documentUpload(groupId: string, documentType: string, file: UploadFile) {
+    const r = await this.call("POST", "/v1/documents/upload/", { group_id: groupId, document_type: documentType }, { file: { ...file, field: "file" } });
+    return { docName: String(r.doc_name ?? file.name) };
+  }
+  async documentGroupValid(groupId: string, directionId: string) {
+    const r = await this.call("GET", `/v1/documents/groups/valid/${encodeURIComponent(groupId)}/`, { direction_id: directionId });
+    return { informationMatch: asBool(r.is_information_match), documentsUploaded: asBool(r.is_documents_uploaded), documentsVerified: asBool(r.is_documents_verified), addressMatch: asBool(r.is_address_match) };
+  }
+  async documentFiles(groupId: string) {
+    const r = await this.call("GET", "/v1/documents/files", { group_id: groupId });
+    return (r.documents ?? []).map((d: any) => ({ type: String(d.type), verified: asBool(d.is_verified), name: String(d.name ?? "") }));
   }
   async listExtensions() { return ((await this.call("GET", "/v1/pbx/internal/")).numbers ?? []).map(String); }
   async extensionInfo(ext: string): Promise<ExtensionInfo> {

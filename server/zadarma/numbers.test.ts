@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ZadarmaServiceError } from "./deps";
 import { NumbersService, mapNumberStatus } from "./numbers";
-import { HOLDER, makeKit } from "./testkit";
+import { approvedDocGroup, HOLDER, makeKit } from "./testkit";
 
 async function activeKit(o: Parameters<typeof makeKit>[0] = {}) {
   const k = makeKit(o);
@@ -70,15 +70,12 @@ describe("contratar un número", () => {
   it("número no disponible: error claro y el pedido queda fallido (se puede elegir otro)", async () => {
     const { svc, sim, store } = await activeKit();
     sim.scenario.unavailable.add("34910000011");
-    await expect(order(svc)).rejects.toThrow(/Zadarma indica/);
+    await expect(order(svc)).rejects.toThrow(/ya no está disponible/);
     expect((await store.orders())[0].state).toBe("failed");
     await expect(order(svc, "3001", "34910000012")).resolves.toBeTruthy();
   });
-  it("documentación pendiente y reserva se muestran sin darlos por activos", async () => {
+  it("reserva sin saldo se muestra sin darla por activa y pasa a activo al sincronizar", async () => {
     const { svc, sim, store } = await activeKit();
-    sim.scenario.orderOutcome = "docs";
-    await order(svc, "3002", "34930000021");
-    expect((await store.numberByE164("+34930000021"))!.status).toBe("docs_pending");
     sim.scenario.orderOutcome = "reserved";
     await order(svc, "3001", "34910000012");
     expect((await store.numberByE164("+34910000012"))!.status).toBe("reserved");
@@ -111,9 +108,10 @@ describe("contratar un número", () => {
     await order(svc).catch(() => null);
     expect(sim.ledger.filter((l) => l.op === "order")).toHaveLength(1);
   });
-  it("compras reales cerradas en modo live; sin cuenta activa no se pide", async () => {
-    const live = await activeKit({ mode: "live", realActionsOpen: false });
-    await expect(order(live.svc)).rejects.toThrow(/cerrada/);
+  it("compras reales cerradas en modo live sin autorización de la empresa; sin cuenta activa no se pide", async () => {
+    const live = await activeKit({ mode: "live", realActionsOpen: true });
+    live.flags.open = false;
+    await expect(order(live.svc)).rejects.toThrow(/cerrado/);
     const k = makeKit();
     await expect(order(new NumbersService(k.deps))).rejects.toThrow(/cuenta de telefonía/);
   });

@@ -7,7 +7,7 @@
  * aquí además se descarta lo que se refiera a un número que no es de la empresa.
  */
 import { callRank, isMissed, type CallDirection } from "../../shared/zadarma";
-import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
+import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import { eventHash, type CallPatch, type CallRow } from "./store";
 import { ZadarmaError } from "./client";
 
@@ -34,7 +34,6 @@ export class CallsService {
     const key = s(body.pbx_call_id);
     if (!key) return "ignored";
     const hash = eventHash([ev, key, body.call_start, body.internal, body.destination, body.called_did, body.caller_id, body.duration, body.disposition, body.call_id_with_rec]);
-    if (!(await this.d.store.recordEvent(hash))) return "duplicate";
 
     const mine = (await this.d.store.numbers()).map((n) => digits(n.e164));
     const did = s(body.called_did);
@@ -77,8 +76,9 @@ export class CallsService {
       const c = await this.d.contactLookup(external).catch(() => null);
       if (c) patch.contactRef = c.ref;
     }
-    await this.d.store.applyCall(key, direction, patch);
-    return "applied";
+    // Huella y efecto en UNA transacción: si guardar falla, no queda marcado como procesado y el reintento de Zadarma se aplica.
+    const r = await this.d.store.processCallEvent(hash, key, direction, patch);
+    return r.fresh ? "applied" : "duplicate";
   }
 
   private endPatch(body: Record<string, unknown>, ext: string | null): CallPatch {
@@ -110,7 +110,7 @@ export class CallsService {
 
   /** Llamada saliente desde una extensión (devolución de llamada de Zadarma). Cerrada con dinero real: solo simulada. */
   async place(from: string, to: string) {
-    if (this.d.mode() === "live" && !this.d.realActionsOpen()) throw new ZadarmaServiceError("forbidden", "Las llamadas reales están cerradas en esta fase.");
+    assertRealActions(this.d, "Hacer llamadas reales");
     if (!/^\+?\d{6,15}$/.test(to.replace(/[\s-]/g, ""))) throw new ZadarmaServiceError("invalid_input", "Número de destino no válido.");
     try {
       return await (await this.d.api()).callback(from, to);

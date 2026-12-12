@@ -6,15 +6,18 @@
  *    anterior esté en curso o incierto.
  *  - Tras un timeout NO se repite la compra: se consulta la lista de números de la cuenta y se adopta lo que conste.
  *  - Quitar una asignación a un módulo nunca libera el número ni toca las demás asignaciones.
- *  - Las compras reales están cerradas (realActionsOpen) mientras no haya orden expresa; el modo simulado nunca cobra.
+ *  - Las compras reales están cerradas mientras la barrera global y la autorización de la empresa no estén abiertas; el modo simulado nunca cobra.
+ *  - Una cuenta de Zadarma se vincula a UNA empresa: antes de guardar sus claves se reservan en el índice global el correo del titular y
+ *    el usuario del proveedor. Encontrar un usuario por correo solo sirve si ese correo lo reservó antes esta misma empresa.
  */
 import {
-  canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
-  type AccountState, type NumberCapabilities, type NumberStatus, type ZadarmaHolder, type ZadarmaModule, type ZadarmaNumber,
+  ZADARMA_PROVIDER, canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
+  type AccountState, type DocGroup, type NumberCapabilities, type NumberStatus, type ZadarmaHolder, type ZadarmaModule, type ZadarmaNumber,
 } from "../../shared/zadarma";
+import { ProviderIndexUnavailable, emailRef, type RefKind } from "./accountIndex";
 import { ZadarmaError, type Destination, type ProviderNumber, type RegistrationResult } from "./client";
-import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
-import type { NumberInput, OrderRow } from "./store";
+import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
+import type { DocGroupRow, NumberInput, OrderRow } from "./store";
 
 /** Estado literal de Zadarma → estado de Elephant Connect. */
 export function mapNumberStatus(s: string): { status: NumberStatus; docs: ZadarmaNumber["documents"]["state"] } {
@@ -53,6 +56,9 @@ const validHolder = (h: ZadarmaHolder): string | null => {
   return null;
 };
 
+/** Sin el identificador del proveedor: el panel no necesita verlo. */
+export const sanitizeGroup = (g: DocGroupRow): DocGroup => { const { providerGroupId: _p, ...rest } = g; return rest; };
+
 export class NumbersService {
   constructor(private readonly d: ZadarmaDeps) {}
 
@@ -63,28 +69,49 @@ export class NumbersService {
     return { ...a, mode: this.d.mode(), realActionsOpen: this.d.mode() === "simulated" ? true : this.d.realActionsOpen() };
   }
 
+  /** Reserva global de una referencia (correo del titular o usuario del proveedor) para esta empresa. Falla cerrado. */
+  private async claim(kind: RefKind, ref: string): Promise<void> {
+    try {
+      const r = await this.d.accountIndex.claim(this.d.tenantId(), ZADARMA_PROVIDER, kind, ref);
+      if (r.ok) return;
+      throw new ZadarmaServiceError("conflict", kind === "email" ? "Ese correo de titular ya está vinculado a otra empresa. Usa el correo propio de tu empresa o contacta con soporte." : r.reason === "tenant_has_other" ? "Esta empresa ya tiene otra cuenta de telefonía vinculada. Contacta con soporte." : "Esa cuenta de telefonía ya está vinculada a otra empresa.");
+    } catch (e) {
+      if (e instanceof ProviderIndexUnavailable) throw new ZadarmaServiceError("unavailable", "No se ha podido comprobar la titularidad de la cuenta de telefonía. No se ha guardado nada: inténtalo de nuevo en unos minutos.");
+      throw e;
+    }
+  }
+
   /**
    * Alta de la cuenta de telefonía de la empresa a través del distribuidor. Recorre las tres respuestas documentadas:
    * id inmediato, código al correo (se introduce aquí) o enlace al correo (se refleja tal cual y se comprueba después).
+   *
+   * Titularidad: se reserva primero el correo del titular en el índice global (solo una empresa puede tenerlo); solo entonces
+   * se puede localizar por correo una cuenta ya creada (p. ej. tras un timeout). El usuario del proveedor se reserva antes de
+   * guardar sus claves (finishAccount). Un alta a medias queda en «registering» y se retoma; dos altas simultáneas no se pisan.
    */
   async registerAccount(holder: ZadarmaHolder): Promise<{ state: AccountState; confirmation: "code" | "link" | "unknown" }> {
     const bad = validHolder(holder);
     if (bad) throw new ZadarmaServiceError("invalid_input", bad);
     const cur = await this.d.store.account();
     if (cur.state === "active" || cur.state === "pending_code" || cur.state === "pending_link") throw new ZadarmaServiceError("conflict", "La empresa ya tiene una cuenta de telefonía en curso.");
+    assertRealActions(this.d, "El alta de la cuenta de telefonía");
     const partner = await this.d.partnerApi();
     if (!partner) throw new ZadarmaServiceError("precondition", "El acceso de distribuidor de Zadarma aún no está activo (solicitud #907940). Mientras tanto solo funciona el recorrido de prueba.");
+    await this.claim("email", emailRef(holder.email));
+    if (!(await this.d.store.beginRegistration(holder, this.d.mode(), 120))) throw new ZadarmaServiceError("conflict", "Ya hay un alta de la cuenta de telefonía en curso. Espera un momento y pulsa «Comprobar».");
     let r: RegistrationResult;
     try {
       // Si una petición anterior se perdió por timeout, la cuenta puede existir ya: se consulta antes de registrar otra vez.
+      // El correo está reservado por esta empresa, así que lo que aparezca con él es suyo.
       const existing = await partner.findUser({ email: holder.email });
       if (existing) r = { kind: "created", userId: existing.id };
       else r = await partner.registerUser({ email: holder.email, firstName: holder.name, organization: holder.kind === "company" ? holder.name : undefined, country: holder.country.toUpperCase(), city: holder.city, address: holder.address, phone: holder.phone ?? undefined, language: "es", currency: "EUR" });
     } catch (e) {
+      // Sin respuesta clara: se queda «registering» (la próxima comprobación localiza la cuenta). Un rechazo claro libera el alta.
+      if (!(e instanceof ZadarmaError && e.uncertain)) await this.d.store.saveAccount({ state: "none", holder: null });
       throw this.fail(e);
     }
     if (r.kind === "created") {
-      await this.d.store.saveAccount({ holder, state: "pending_code", confirmation: "unknown", providerUserId: r.userId, mode: this.d.mode() });
       await this.finishAccount(r.userId);
       return { state: "active", confirmation: "unknown" };
     }
@@ -96,8 +123,10 @@ export class NumbersService {
   async confirmAccount(code: string) {
     const a = await this.d.store.account();
     if (a.state !== "pending_code" || !a.holder) throw new ZadarmaServiceError("precondition", "No hay ninguna confirmación por código pendiente.");
+    assertRealActions(this.d, "La confirmación de la cuenta de telefonía");
     const partner = await this.d.partnerApi();
     if (!partner) throw new ZadarmaServiceError("precondition", "El acceso de distribuidor de Zadarma aún no está activo.");
+    await this.claim("email", emailRef(a.holder.email));
     try {
       const r = await partner.confirmRegistration(a.holder.email, code.trim());
       await this.finishAccount(r.userId);
@@ -107,23 +136,42 @@ export class NumbersService {
     return { state: "active" as AccountState };
   }
 
-  /** Cuando Zadarma exige abrir un enlace del correo: comprueba si ya se abrió. */
+  /** Cuando Zadarma exige abrir un enlace del correo (o el alta quedó a medias): comprueba si ya se completó. */
   async refreshAccount() {
     const a = await this.d.store.account();
-    if (a.state === "active" || !a.holder || a.state === "none") return { state: a.state };
+    if (a.state === "active" || !a.holder || a.state === "none" || a.state === "rejected") return { state: a.state };
+    if (a.state === "pending_code") return { state: a.state };
     const partner = await this.d.partnerApi();
     if (!partner) return { state: a.state };
+    await this.claim("email", emailRef(a.holder.email));
     try {
       const u = await partner.findUser({ email: a.holder.email });
       if (u?.active) await this.finishAccount(u.id);
+      else if (u && a.state === "registering") await this.d.store.saveAccount({ state: "pending_link", confirmation: "unknown" });
     } catch (e) {
       throw this.fail(e);
     }
     return { state: (await this.d.store.account()).state };
   }
 
+  /** Último paso del alta: comprueba la titularidad, reserva el usuario y SOLO ENTONCES guarda las claves. */
   private async finishAccount(userId: string) {
     const partner = (await this.d.partnerApi())!;
+    const a = await this.d.store.account();
+    const reject = async (msg: string) => {
+      await this.d.store.saveAccount({ state: "rejected", providerUserId: null });
+      return new ZadarmaServiceError("conflict", msg);
+    };
+    if (a.providerUserId && a.providerUserId !== userId) throw await reject("La cuenta de telefonía que devuelve Zadarma no coincide con la ya vinculada a esta empresa.");
+    // Evidencia de titularidad: el usuario existe y su correo es el del titular que esta empresa reservó.
+    const user = await partner.findUser({ id: userId });
+    if (!user || !a.holder || user.email.trim().toLowerCase() !== a.holder.email.trim().toLowerCase()) throw await reject("La cuenta de Zadarma no corresponde al correo del titular de esta empresa. No se ha vinculado.");
+    try {
+      await this.claim("user", userId);
+    } catch (e) {
+      if (e instanceof ZadarmaServiceError && e.code === "conflict") throw await reject(e.message);
+      throw e;
+    }
     const keys = await partner.userApiKeys(userId);
     if (!keys) throw new ZadarmaServiceError("unavailable", "Zadarma ha activado la cuenta pero no entrega las claves de acceso todavía. Vuelve a comprobar en unos minutos.");
     await this.d.saveCredentials(keys, "system:zadarma");
@@ -170,37 +218,75 @@ export class NumbersService {
       if (p.status === "on") smsOut = (await api.smsSenders(p.e164).catch(() => [])).some((s) => s.replace(/\D/g, "") === p.e164.replace(/\D/g, ""));
       const id = await this.d.store.upsertNumber(toInput(p, capabilitiesOf(p, smsOut), prev));
       updated++;
-      for (const o of await this.d.store.orders()) if (o.e164 === p.e164 && o.numberId == null) await this.d.store.updateOrder(o.id, { numberId: id, state: p.status === "on" ? "active" : "submitted" });
+      // Pedidos de este número: se enlazan y avanzan con el estado real; el módulo elegido al pedir se asigna aunque la persona haya cerrado el panel.
+      for (const o of await this.d.store.orders()) {
+        if (o.e164 !== p.e164 || !["submitting", "uncertain", "submitted", "active"].includes(o.state)) continue;
+        const next = p.status === "on" ? "active" : "submitted";
+        if (o.numberId == null || o.state !== next) await this.d.store.updateOrder(o.id, { numberId: id, state: next, error: null });
+        if (o.module) await this.d.store.assign(id, o.module, null, o.requestedBy);
+      }
     }
     return { updated };
   }
 
   /**
    * Pide un número. Seguro frente a repeticiones y a respuestas inciertas (ver reglas arriba). Con `module`, deja el número
-   * asignado a ese módulo (p. ej. WhatsApp) en cuanto exista, aunque siga reservado o pendiente de documentos.
+   * asignado a ese módulo (p. ej. WhatsApp) en cuanto exista, aunque siga reservado o pendiente de documentos. Si el destino exige
+   * documentación del titular, hace falta un grupo de documentos DE ESTA EMPRESA, de ese destino, subido y no rechazado; el grupo
+   * queda vinculado al pedido (un grupo no sirve para dos pedidos distintos).
    */
-  async orderNumber(i: { directionId: string; numberId: string; e164: string; period?: "month" | "3month"; receiveSms?: boolean; documentsGroupId?: string; module?: ZadarmaModule; actor: number | null }) {
+  async orderNumber(i: { directionId: string; numberId: string; e164: string; country?: string; period?: "month" | "3month"; receiveSms?: boolean; docGroupId?: number; module?: ZadarmaModule; actor: number | null }) {
     if (!/^\+\d{6,15}$/.test(i.e164)) throw new ZadarmaServiceError("invalid_input", "Número no válido.");
     const acc = await this.d.store.account();
     if (acc.state !== "active") throw new ZadarmaServiceError("precondition", "Antes hay que activar la cuenta de telefonía de la empresa.");
-    if (this.d.mode() === "live" && !this.d.realActionsOpen()) throw new ZadarmaServiceError("forbidden", "La contratación real de números está cerrada en esta fase.");
+    assertRealActions(this.d, "La contratación de números");
     const existing = await this.d.store.numberByE164(i.e164);
     if (existing && existing.status !== "released" && existing.status !== "failed") {
       if (i.module) await this.d.store.assign(existing.id, i.module, null, i.actor);
       return { order: null, number: existing, outcome: "already_yours" as const };
     }
-    const dest = (await this.guardApi((api) => api.destinations(acc.holder?.country ?? "ES", i.directionId)))[0] as Destination | undefined;
+    const country = (i.country ?? acc.holder?.country ?? "ES").toUpperCase();
+    const dest = (await this.guardApi((api) => api.destinations(country, i.directionId)))[0] as Destination | undefined;
+    if (!dest) throw new ZadarmaServiceError("invalid_input", "Ese destino no existe en Zadarma.");
+    const needsDocs = dest.restrictions.upload.length > 0;
+    let group: Awaited<ReturnType<ZadarmaDeps["store"]["docGroup"]>> = null;
+    if (i.docGroupId != null) {
+      group = await this.d.store.docGroup(i.docGroupId);
+      if (!group) throw new ZadarmaServiceError("not_found", "Ese grupo de documentos no es de tu empresa.");
+      if (group.directionId !== i.directionId) throw new ZadarmaServiceError("invalid_input", "Ese grupo de documentos es de otro destino.");
+      if (!group.providerGroupId) throw new ZadarmaServiceError("precondition", "El grupo de documentos aún no está creado en Zadarma.");
+    }
+    if (needsDocs) {
+      if (!group) throw new ZadarmaServiceError("precondition", "Este destino exige documentación del titular: súbela antes de pedir el número.");
+      if (group.state === "draft" || group.state === "incomplete") throw new ZadarmaServiceError("precondition", "Faltan documentos o datos del titular. Complétalos antes de pedir el número.");
+      if (group.state === "rejected") throw new ZadarmaServiceError("precondition", "Zadarma ha rechazado la documentación. Corrígela antes de pedir el número.");
+    }
     const { order, created } = await this.d.store.beginOrder({
       key: orderKey(i.e164, i.period === "3month" ? "yearly" : "monthly"), e164: i.e164, period: i.period === "3month" ? "yearly" : "monthly",
-      priceSetup: dest?.setupFee ?? null, pricePeriod: dest?.monthlyFee ?? null, requestedBy: i.actor,
+      country, directionId: i.directionId, module: i.module ?? null, docGroupId: group?.id ?? null,
+      priceSetup: dest.setupFee ?? null, pricePeriod: dest.monthlyFee ?? null, requestedBy: i.actor,
     });
     if (!created) {
       // Pedido ya enviado o dudoso: se comprueba, nunca se repite la compra.
       return { order: await this.reconcileOrder(order.id), number: await this.d.store.numberByE164(i.e164), outcome: "in_progress" as const };
     }
+    if (group) {
+      if (group.orderId != null && group.orderId !== order.id) {
+        await this.d.store.updateOrder(order.id, { state: "failed", error: "El grupo de documentos ya está vinculado a otro pedido." });
+        throw new ZadarmaServiceError("conflict", "Ese grupo de documentos ya está vinculado a otro pedido. Crea otro para este número.");
+      }
+      await this.d.store.updateDocGroup(group.id, { orderId: order.id });
+    }
     const api = await this.d.api();
+    // El número elegido debe seguir libre y ser el que el proveedor ofrece con ese identificador (coste y destino coherentes).
+    const avail = await api.availableNumbers(i.directionId).catch(() => null);
+    if (avail && !avail.some((a) => a.id === i.numberId && a.e164 === i.e164)) {
+      await this.d.store.updateOrder(order.id, { state: "failed", error: "El número ya no está disponible." });
+      if (group) await this.d.store.updateDocGroup(group.id, { orderId: null });
+      throw new ZadarmaServiceError("conflict", "Ese número ya no está disponible. Elige otro.");
+    }
     try {
-      const r = await api.orderNumber({ numberId: i.numberId, directionId: i.directionId, documentsGroupId: i.documentsGroupId, receiveSms: i.receiveSms, period: i.period });
+      const r = await api.orderNumber({ numberId: i.numberId, directionId: i.directionId, documentsGroupId: group?.providerGroupId ?? undefined, receiveSms: i.receiveSms, period: i.period });
       await this.d.store.updateOrder(order.id, { state: r.activated ? "active" : "submitted" });
     } catch (e) {
       if (e instanceof ZadarmaError && e.uncertain) {
@@ -211,6 +297,7 @@ export class NumbersService {
         return { order: o, number: num, outcome: o?.state === "failed" ? ("not_found" as const) : ("uncertain" as const) };
       }
       await this.d.store.updateOrder(order.id, { state: "failed", error: e instanceof ZadarmaError ? e.providerMessage ?? e.message : "Error" });
+      if (group) await this.d.store.updateDocGroup(group.id, { orderId: null });
       throw this.fail(e);
     }
     await this.syncNumbers();
@@ -230,11 +317,15 @@ export class NumbersService {
       await this.syncNumbers();
       return this.d.store.order(orderId);
     }
-    if (o.state === "uncertain") await this.d.store.updateOrder(orderId, { state: "failed", error: "Zadarma no tiene este número en la cuenta: no se ha cobrado. Puedes volver a pedirlo." });
+    if (o.state === "uncertain") {
+      await this.d.store.updateOrder(orderId, { state: "failed", error: "Zadarma no tiene este número en la cuenta: no se ha cobrado. Puedes volver a pedirlo." });
+      if (o.docGroupId != null) await this.d.store.updateDocGroup(o.docGroupId, { orderId: null });
+    }
     return this.d.store.order(orderId);
   }
 
   async setAutorenew(numberId: number, on: boolean) {
+    assertRealActions(this.d, "La renovación de números");
     const n = await this.mustNumber(numberId);
     await this.guardApi((api) => api.setAutorenew(n.e164, on));
     await this.syncNumbers();
@@ -264,9 +355,14 @@ export class NumbersService {
     const mine = nums.find((n) => n.assignments.some((a) => a.module === "whatsapp")) ?? null;
     const sug = reusableNumbers("whatsapp", nums.filter((n) => n.id !== mine?.id));
     const account = await this.d.store.account();
+    // Pedido de un +34 para WhatsApp aún en marcha (o ya completado y sin conectar): sobrevive a cerrar y volver a abrir el panel.
+    const orders = (await this.d.store.orders()).filter((o) => o.module === "whatsapp" && o.state !== "failed" && o.state !== "cancelled");
+    const groups = await this.d.store.docGroups();
+    const pending = orders.find((o) => !mine || o.e164 !== mine.e164) ?? null;
     return {
       mode: this.d.mode(),
       accountState: account.state,
+      order: pending ? { ...pending, docGroup: groups.find((g) => g.id === pending.docGroupId) ? sanitizeGroup(groups.find((g) => g.id === pending.docGroupId)!) : null } : null,
       selected: mine,
       canConnect: mine ? canConnectWhatsapp(mine) : false,
       waiting: mine && !canConnectWhatsapp(mine) ? { reason: eligibleFor("whatsapp", mine) } : null,

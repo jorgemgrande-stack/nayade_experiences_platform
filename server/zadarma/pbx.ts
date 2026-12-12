@@ -11,9 +11,10 @@
  *  - Saludo: solo se puede subir un audio (mp3/wav) al menú de voz; Zadarma no sintetiza texto → «solo en el panel de Zadarma».
  *  - Horarios: el horario del autorespondedor del menú de voz se lee, pero no hay método documentado para crearlo → panel.
  */
+import crypto from "node:crypto";
 import { MODULE_LIMITS } from "../../shared/zadarma";
 import { ZadarmaError } from "./client";
-import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
+import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 
 export const QUEUE_STRATEGIES = ["off", "random", "roundrobin", "leastrecent", "rrmemory", "fewestcalls"] as const;
 export type QueueStrategy = (typeof QUEUE_STRATEGIES)[number];
@@ -63,6 +64,18 @@ export function validatePbx(c: PbxConfig): string[] {
   return out;
 }
 
+/** Recursos que ya se crearon en Zadarma: aplicar la misma configuración otra vez los reutiliza (nada se duplica) y un fallo a medias se retoma. */
+export interface PbxRefs {
+  extensions: string[];
+  ivrMenuId: string | null;
+  scenarios: Record<string, { id: string; sig: string }>;
+  redirects: Record<string, string>;
+}
+export const EMPTY_REFS: PbxRefs = { extensions: [], ivrMenuId: null, scenarios: {}, redirects: {} };
+const sha = (v: unknown) => crypto.createHash("sha1").update(JSON.stringify(v)).digest("hex");
+/** Lo que importa para Zadarma de una configuración (no el texto del saludo ni el destino humano de Voice, que no se aplican allí). */
+export const applySignature = (c: PbxConfig) => sha({ main: c.mainNumber, ext: c.extensions, groups: c.groups, fb: c.fallback });
+
 export type ApplyState = "applied" | "simulated" | "panel_only" | "pending_validation" | "skipped" | "error";
 export interface ApplyItem { item: string; state: ApplyState; note: string }
 
@@ -98,50 +111,82 @@ export class PbxService {
     return next.voiceTransfer;
   }
 
-  /** Aplica lo que la API permite y devuelve, elemento a elemento, qué quedó hecho y qué no. */
+  /**
+   * Aplica lo que la API permite y devuelve, elemento a elemento, qué quedó hecho y qué no. Es REPETIBLE: los recursos creados se
+   * guardan en cuanto existen (menú de voz, escenarios, extensiones) y una segunda aplicación los reutiliza; si una aplicación se
+   * corta a medias, la siguiente continúa donde quedó. Lo que Zadarma no deja crear o editar por la API se dice aparte.
+   */
   async apply(): Promise<ApplyItem[]> {
     const { config } = await this.get();
     if (!config.mainNumber) throw new ZadarmaServiceError("precondition", "Elige primero el número principal.");
+    assertRealActions(this.d, "La aplicación de la centralita en Zadarma");
     const sim = this.d.mode() === "simulated";
     const done: ApplyState = sim ? "simulated" : "applied";
     const out: ApplyItem[] = [];
     const api = await this.d.api().catch((e) => { throw e instanceof ZadarmaError ? new ZadarmaServiceError("precondition", "Falta la cuenta de telefonía activa.") : e; });
+    const stored = await this.d.store.pbxRefs();
+    const refs: PbxRefs = { ...EMPTY_REFS, ...(stored.refs as Partial<PbxRefs> | null), extensions: [...((stored.refs as PbxRefs | null)?.extensions ?? [])], scenarios: { ...((stored.refs as PbxRefs | null)?.scenarios ?? {}) }, redirects: { ...((stored.refs as PbxRefs | null)?.redirects ?? {}) } };
+    const hash = applySignature(config);
+    const save = () => this.d.store.savePbxRefs(refs);
+    let failed = false;
     try {
       const existing = new Set(await api.listExtensions());
       for (const e of config.extensions) {
-        if (!existing.has(e.number)) await api.createExtensions(Number(e.number), 1);
-        out.push({ item: `Extensión ${e.number} (${e.name})`, state: done, note: "Creada en Zadarma. El nombre «" + e.name + "» se muestra en Elephant Connect; Zadarma no permite ponerlo por la API." });
+        const label = `Extensión ${e.number} (${e.name})`;
+        if (existing.has(e.number)) { out.push({ item: label, state: "skipped", note: "Ya existe en Zadarma: se reutiliza." }); continue; }
+        await api.createExtensions(Number(e.number), 1);
+        existing.add(e.number);
+        if (!refs.extensions.includes(e.number)) refs.extensions.push(e.number);
+        await save();
+        out.push({ item: label, state: done, note: "Creada en Zadarma. El nombre «" + e.name + "» se muestra en Elephant Connect; Zadarma no permite ponerlo por la API." });
       }
       if (config.groups.length) {
-        const ivr = await api.createIvr();
+        if (!refs.ivrMenuId) { refs.ivrMenuId = (await api.createIvr()).menuId; await save(); }
         for (const g of config.groups) {
-          await api.createScenario(ivr.menuId, 0, { title: g.name, queueStrategy: g.strategy, members: g.members.map((m, i) => ({ extension: m, delay: g.strategy === "off" ? i * g.ringSeconds : 0, duration: g.ringSeconds })) }, [config.mainNumber]);
-          out.push({ item: `Grupo «${g.name}»`, state: done, note: "Escenario creado con sus extensiones." });
+          const sig = sha({ name: g.name, members: g.members, strategy: g.strategy, ring: g.ringSeconds, main: config.mainNumber });
+          const prev = refs.scenarios[g.id];
+          if (prev && prev.sig === sig) out.push({ item: `Grupo «${g.name}»`, state: "skipped", note: "Ya está creado en Zadarma: se reutiliza el mismo escenario." });
+          else if (prev) out.push({ item: `Grupo «${g.name}»`, state: "pending_validation", note: "El grupo cambió. Editar un escenario ya creado usa un cuerpo JSON cuya firma Zadarma no documenta: se valida con una cuenta real. No se crea otro escenario para no duplicar." });
+          else {
+            const sc = await api.createScenario(refs.ivrMenuId, 0, { title: g.name, queueStrategy: g.strategy, members: g.members.map((m, i) => ({ extension: m, delay: g.strategy === "off" ? i * g.ringSeconds : 0, duration: g.ringSeconds })) }, [config.mainNumber]);
+            refs.scenarios[g.id] = { id: sc.scenarioId, sig };
+            await save();
+            out.push({ item: `Grupo «${g.name}»`, state: done, note: "Escenario creado con sus extensiones." });
+          }
           out.push({ item: `Reparto del grupo «${g.name}» (${g.strategy})`, state: "pending_validation", note: "La estrategia de cola y los retardos se fijan editando el escenario con un cuerpo JSON cuya firma Zadarma no documenta: se valida con una cuenta real." });
         }
+        for (const id of Object.keys(refs.scenarios)) if (!config.groups.some((g) => g.id === id)) out.push({ item: "Grupo retirado de la configuración", state: "pending_validation", note: "El escenario sigue en Zadarma: su borrado por API no está confirmado. Quítalo en el panel de Zadarma si ya no lo quieres." });
       }
       const f = config.fallback;
       const target = config.groups[0]?.members ?? config.extensions.map((e) => e.number);
       if (f.type !== "hangup") {
-        for (const ext of target) await api.setRedirection({ extension: ext, status: "on", type: f.type === "extension" ? "sip" : f.type, destination: f.destination ?? undefined, condition: "noanswer" });
-        out.push({ item: "Si nadie responde", state: done, note: f.type === "voicemail" ? "Buzón de voz de Zadarma." : `Desvío a ${f.destination}.` });
+        const sig = sha({ f, main: config.mainNumber });
+        let applied = 0;
+        for (const ext of target) {
+          if (refs.redirects[ext] === sig) continue;
+          await api.setRedirection({ extension: ext, status: "on", type: f.type === "extension" ? "sip" : f.type, destination: f.destination ?? undefined, condition: "noanswer" });
+          refs.redirects[ext] = sig;
+          applied++;
+          await save();
+        }
+        out.push({ item: "Si nadie responde", state: applied ? done : "skipped", note: applied ? (f.type === "voicemail" ? "Buzón de voz de Zadarma." : `Desvío a ${f.destination}.`) : "Ya estaba aplicado." });
       } else out.push({ item: "Si nadie responde", state: "skipped", note: "Se cuelga: no hay desvío que configurar." });
     } catch (e) {
       if (e instanceof ZadarmaError) {
-        out.push({ item: "Aplicación en Zadarma", state: "error", note: e.providerMessage ?? e.message });
-        return out;
-      }
-      throw e;
+        failed = true;
+        out.push({ item: "Aplicación en Zadarma", state: "error", note: (e.providerMessage ?? e.message) + " Lo ya creado se conserva: al volver a aplicar se continúa sin duplicar." });
+      } else throw e;
     }
     out.push({ item: "Saludo", state: "panel_only", note: "Zadarma solo admite un audio (mp3 o wav) subido al menú de voz; no sintetiza texto. Sube el audio en su panel: «Centralita → Menú de voz»." });
     out.push({ item: "Horarios", state: "panel_only", note: "El horario del menú de voz no tiene método documentado para crearse por la API: se configura en el panel de Zadarma." });
-    await this.d.store.markPbxApplied();
+    if (!failed) await this.d.store.markPbxApplied(hash);
     return out;
   }
 
   /** Clave de 72 h para el widget de teléfono web (WebRTC) de una extensión. */
   async webPhoneKey(extension: string) {
     if (!/^\d{3}$/.test(extension)) throw new ZadarmaServiceError("invalid_input", "Extensión no válida.");
+    assertRealActions(this.d, "La emisión de claves del teléfono web");
     const { config } = await this.get();
     if (!config.extensions.some((e) => e.number === extension)) throw new ZadarmaServiceError("not_found", "Esa extensión no está en tu centralita.");
     try {

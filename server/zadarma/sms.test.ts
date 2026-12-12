@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NumbersService } from "./numbers";
 import { SmsService } from "./sms";
-import { HOLDER, makeKit } from "./testkit";
+import { HOLDER, makeKit, orderOk } from "./testkit";
 
 async function kit(o: Parameters<typeof makeKit>[0] = {}) {
   const k = makeKit(o);
@@ -10,7 +10,7 @@ async function kit(o: Parameters<typeof makeKit>[0] = {}) {
   await n.registerAccount(HOLDER);
   // móvil con SMS entrantes y fijo solo de voz
   k.sim.scenario.orderOutcome = "active";
-  await n.orderNumber({ directionId: "3003", numberId: "sim-34600000031", e164: "+34600000031", actor: 1, receiveSms: true, documentsGroupId: "g1" });
+  await orderOk(k, "3003", "34600000031", { receiveSms: true });
   await n.orderNumber({ directionId: "3001", numberId: "sim-34910000011", e164: "+34910000011", actor: 1 });
   return { ...k, n, sms: new SmsService(k.deps) };
 }

@@ -8,10 +8,11 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
-import { ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
+import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { CallsService } from "./calls";
 import { ZadarmaServiceError } from "./deps";
+import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
 import { moduleAccess, zadarmaDeps, zadarmaMode } from "./runtime";
@@ -43,11 +44,21 @@ const gate = (modules: ZadarmaModule[]) => async ({ type }: { type: string }) =>
 const adminFor = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const staffFor = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const ANY = [...ZADARMA_MODULES] as ZadarmaModule[];
+/**
+ * Los procedimientos comunes de «Mis números» no bastan con tener acceso a ALGÚN módulo: si la petición nombra un módulo
+ * (asignar, quitar, pedir un número para…), se exige la licencia de ESE módulo.
+ */
+const needModule = async (module: ZadarmaModule | undefined, write: boolean) => {
+  if (!module) return;
+  const acc = await moduleAccess(write);
+  if (!acc[module].allowed) throw new TRPCError({ code: "FORBIDDEN", message: acc[module].reason ?? "No está incluido en tu plan." });
+};
 
 const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
+const docs = () => new DocumentsService(zadarmaDeps());
 
 const moduleEnum = z.enum(ZADARMA_MODULES);
 const id = z.number().int().positive();
@@ -55,6 +66,12 @@ const holder = z.object({
   kind: z.enum(["company", "individual"]), name: z.string().min(1).max(160), taxId: z.string().min(3).max(40), email: z.string().email().max(160), phone: z.string().max(30).nullable(),
   address: z.string().min(1).max(200), city: z.string().min(1).max(100), postalCode: z.string().min(1).max(20), country: z.string().length(2),
 });
+const docHolder = z.object({
+  salutation: z.enum(["MR", "MS", "COMPANY"]), firstName: z.string().max(80), lastName: z.string().max(80), organization: z.string().max(160).nullish(), organizationRegNumber: z.string().max(60).nullish(),
+  nationality: z.string().max(2).nullish(), typeOfId: z.enum(["PASSPORT", "DNI", "NIE", "RESIDENCE_PERMIT", "NATIONAL_ID_CARD", "BUSINESS_REGISTRATION"]).nullish(), idNumber: z.string().max(40).nullish(),
+  email: z.string().max(160), phone: z.string().max(30), country: z.string().max(2), city: z.string().max(100), address: z.string().max(200), zipCode: z.string().max(20), street: z.string().max(120), buildingNumber: z.string().max(20),
+});
+
 const pbxConfig = z.object({
   mainNumber: z.string().regex(/^\+\d{8,15}$/).nullable(),
   greeting: z.object({ text: z.string().max(400) }),
@@ -88,7 +105,8 @@ export const zadarmaRouter = router({
   destinations: adminFor(...ANY).input(z.object({ country: z.string().length(2).default("ES") })).query(({ input }) => handle(() => numbers().destinations(input.country))),
   availableNumbers: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), mask: z.string().max(10).optional() })).query(({ input }) => handle(() => numbers().availableNumbers(input.directionId, input.mask))),
   orderNumber: adminFor(...ANY)
-    .input(z.object({ directionId: z.string().max(40), numberId: z.string().max(80), e164: z.string().regex(/^\+\d{6,15}$/), period: z.enum(["month", "3month"]).optional(), receiveSms: z.boolean().optional(), documentsGroupId: z.string().max(40).optional(), module: moduleEnum.optional() }))
+    .input(z.object({ directionId: z.string().max(40), numberId: z.string().max(80), e164: z.string().regex(/^\+\d{6,15}$/), country: z.string().length(2).optional(), period: z.enum(["month", "3month"]).optional(), receiveSms: z.boolean().optional(), docGroupId: id.optional(), module: moduleEnum.optional() }))
+    .use(async ({ input, next }) => { await needModule(input.module, true); return next(); })
     .mutation(({ ctx, input }) => handle(() => numbers().orderNumber({ ...input, actor: ctx.user.id }))),
   reconcileOrder: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(() => numbers().reconcileOrder(input.id))),
   orders: adminFor(...ANY).query(() => handle(() => zadarmaDeps().store.orders())),
@@ -96,10 +114,19 @@ export const zadarmaRouter = router({
   // ── Mis números ──────────────────────────────────────────────────────────────────
   numbers: staffFor(...ANY).query(() => handle(() => numbers().numbers())),
   syncNumbers: adminFor(...ANY).mutation(() => handle(() => numbers().syncNumbers())),
-  assign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum, target: z.string().max(160).nullable().default(null) })).mutation(({ ctx, input }) => handle(() => numbers().assign(input.numberId, input.module, input.target, ctx.user.id))),
-  unassign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum })).mutation(({ input }) => handle(() => numbers().unassign(input.numberId, input.module))),
+  assign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum, target: z.string().max(160).nullable().default(null) })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ ctx, input }) => handle(() => numbers().assign(input.numberId, input.module, input.target, ctx.user.id))),
+  unassign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ input }) => handle(() => numbers().unassign(input.numberId, input.module))),
   setAutorenew: adminFor(...ANY).input(z.object({ numberId: id, on: z.boolean() })).mutation(({ input }) => handle(() => numbers().setAutorenew(input.numberId, input.on))),
-  suggestions: adminFor(...ANY).input(z.object({ module: moduleEnum })).query(({ input }) => handle(() => numbers().suggestionsFor(input.module))),
+  suggestions: adminFor(...ANY).input(z.object({ module: moduleEnum })).use(async ({ input, next }) => { await needModule(input.module, false); return next(); }).query(({ input }) => handle(() => numbers().suggestionsFor(input.module))),
+
+  // ── Documentación del titular (grupos de documentos) ─────────────────────────────
+  docRequirements: adminFor(...ANY).input(z.object({ country: z.string().length(2).default("ES"), directionId: z.string().max(40) })).query(({ input }) => handle(() => docs().requirements(input.country, input.directionId))),
+  docGroups: adminFor(...ANY).query(() => handle(() => docs().list())),
+  createDocGroup: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), holder: docHolder })).mutation(({ ctx, input }) => handle(() => docs().create(input.directionId, input.holder, ctx.user.id))),
+  updateDocGroup: adminFor(...ANY).input(z.object({ id, holder: docHolder })).mutation(({ input }) => handle(() => docs().update(input.id, input.holder))),
+  // El archivo viaja en base64 (hasta 6 MB) y no se guarda en Elephant: se envía a Zadarma.
+  uploadDoc: adminFor(...ANY).input(z.object({ id, type: z.enum(DOC_TYPES), fileName: z.string().min(1).max(200), dataBase64: z.string().min(8).max(8_800_000) })).mutation(({ input }) => handle(() => docs().upload(input.id, input.type, input.fileName, input.dataBase64))),
+  refreshDocGroup: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(() => docs().refresh(input.id))),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
   whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),

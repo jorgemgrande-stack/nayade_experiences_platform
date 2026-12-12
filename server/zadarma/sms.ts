@@ -11,7 +11,7 @@
  */
 import { MODULE_LIMITS, type ZadarmaNumber } from "../../shared/zadarma";
 import { ZadarmaError } from "./client";
-import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
+import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import { eventHash, type SmsRow } from "./store";
 
 const digits = (v: string) => v.replace(/\D/g, "");
@@ -54,7 +54,7 @@ export class SmsService {
     if (bad) throw new ZadarmaServiceError("invalid_input", `El número ${bad} no es válido (formato internacional, p. ej. +34600111222).`);
     const sender = normalize(i.sender);
     if (!(await this.smsNumbers()).some((n) => n.e164 === sender)) throw new ZadarmaServiceError("precondition", "Ese remitente no es un número de tu empresa con envío de SMS.");
-    if (this.d.mode() === "live" && !this.d.realActionsOpen()) throw new ZadarmaServiceError("forbidden", "El envío real de SMS está cerrado en esta fase.");
+    assertRealActions(this.d, "El envío real de SMS");
 
     const rows: SmsRow[] = [];
     for (const r of list) {

@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
 import {
   ACCOUNT_STATES, NO_CAPABILITIES, NUMBER_STATUSES, ORDER_BLOCKS_RESUBMIT, ORDER_STATES, callRank,
-  type AccountState, type CallDirection, type CallState, type ConfirmationMode, type NumberStatus, type OrderState, type ZadarmaAssignment,
+  type AccountState, type CallDirection, type DocFile, type DocGroup, type DocGroupState, type DocIssue, type DocType, DOC_GROUP_STATES, type CallState, type ConfirmationMode, type NumberStatus, type OrderState, type ZadarmaAssignment,
   type ZadarmaHolder, type ZadarmaModule, type ZadarmaNumber, type NumberCapabilities,
 } from "../../shared/zadarma";
 
@@ -27,8 +27,10 @@ export interface AccountRow {
   holder: ZadarmaHolder | null;
   balance: number | null;
   currency: string;
+  /** Inicio del alta en curso (state = registering). */
+  registeringSince: string | null;
 }
-export const EMPTY_ACCOUNT: AccountRow = { mode: "simulated", state: "none", confirmation: "unknown", providerUserId: null, holder: null, balance: null, currency: "EUR" };
+export const EMPTY_ACCOUNT: AccountRow = { mode: "simulated", state: "none", confirmation: "unknown", providerUserId: null, holder: null, balance: null, currency: "EUR", registeringSince: null };
 
 export interface NumberInput {
   e164: string;
@@ -50,6 +52,11 @@ export interface OrderRow {
   key: string;
   e164: string;
   period: "monthly" | "yearly";
+  country: string;
+  directionId: string | null;
+  /** Módulo al que se asigna el número en cuanto exista (p. ej. whatsapp). */
+  module: ZadarmaModule | null;
+  docGroupId: number | null;
   state: OrderState;
   numberId: number | null;
   providerRef: string | null;
@@ -105,6 +112,8 @@ export interface SmsTemplate { id: number; name: string; body: string }
 export interface ZadarmaStore {
   account(): Promise<AccountRow>;
   saveAccount(patch: Partial<AccountRow>): Promise<void>;
+  /** Pasa de none/rejected (o de un alta caducada) a «registering» de forma atómica. false si ya hay un alta o una cuenta en curso. */
+  beginRegistration(holder: ZadarmaHolder, mode: "simulated" | "live", leaseSeconds: number): Promise<boolean>;
   numbers(): Promise<ZadarmaNumber[]>;
   number(id: number): Promise<ZadarmaNumber | null>;
   numberByE164(e164: string): Promise<ZadarmaNumber | null>;
@@ -114,12 +123,15 @@ export interface ZadarmaStore {
   /** Quita SOLO esta asignación: el número y las demás asignaciones no se tocan. */
   unassign(numberId: number, module: ZadarmaModule): Promise<boolean>;
   /** Crea el pedido si no hay uno que bloquee repetirlo; si lo hay, lo devuelve con `created: false`. Atómico por clave. */
-  beginOrder(o: { key: string; e164: string; period: "monthly" | "yearly"; priceSetup: number | null; pricePeriod: number | null; requestedBy: number | null }): Promise<{ order: OrderRow; created: boolean }>;
+  beginOrder(o: { key: string; e164: string; period: "monthly" | "yearly"; country: string; directionId: string | null; module: ZadarmaModule | null; docGroupId: number | null; priceSetup: number | null; pricePeriod: number | null; requestedBy: number | null }): Promise<{ order: OrderRow; created: boolean }>;
   order(id: number): Promise<OrderRow | null>;
   orders(): Promise<OrderRow[]>;
   updateOrder(id: number, p: Partial<Pick<OrderRow, "state" | "numberId" | "providerRef" | "error">>): Promise<void>;
-  /** true si el aviso es nuevo (se aplica); false si ya se procesó. */
-  recordEvent(hash: string): Promise<boolean>;
+  /**
+   * Aviso de llamada: la huella del aviso y su efecto se escriben JUNTOS (una transacción). Si el efecto falla no queda huella y el
+   * reintento de Zadarma se aplica; si la huella ya consta, el aviso es un duplicado. `fresh: false` = duplicado.
+   */
+  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch): Promise<{ fresh: boolean; call: CallRow | null }>;
   /** Crea o completa la llamada: nunca retrocede de estado ni pisa datos ya conocidos con vacíos. */
   applyCall(key: string, direction: CallDirection, p: CallPatch): Promise<CallRow>;
   call(key: string): Promise<CallRow | null>;
@@ -133,8 +145,20 @@ export interface ZadarmaStore {
   deleteTemplate(id: number): Promise<void>;
   pbxConfig(): Promise<{ config: unknown; appliedAt: string | null } | null>;
   savePbxConfig(config: unknown, actor: number | null): Promise<void>;
-  markPbxApplied(): Promise<void>;
+  /** Recursos ya creados en Zadarma (menú de voz, escenarios, extensiones) y huella de lo último aplicado. */
+  pbxRefs(): Promise<{ refs: unknown; appliedHash: string | null }>;
+  savePbxRefs(refs: unknown): Promise<void>;
+  markPbxApplied(hash: string): Promise<void>;
+  // Documentación del titular
+  createDocGroup(g: { providerGroupId: string | null; directionId: string; label: string; createdBy: number | null }): Promise<DocGroupRow>;
+  docGroup(id: number): Promise<DocGroupRow | null>;
+  docGroups(): Promise<DocGroupRow[]>;
+  updateDocGroup(id: number, p: { state?: DocGroupState; issues?: DocIssue[]; orderId?: number | null }): Promise<void>;
+  upsertDocFile(groupId: number, f: { type: DocType; name: string; size: number }): Promise<void>;
+  setDocFilesVerified(groupId: number, verified: Partial<Record<DocType, boolean>>): Promise<void>;
 }
+
+export type DocGroupRow = DocGroup & { providerGroupId: string | null };
 
 const nowIso = () => new Date().toISOString();
 
@@ -148,11 +172,24 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   evs = new Set<string>();
   sms: SmsRow[] = [];
   tpl: SmsTemplate[] = [];
-  pbx: { config: unknown; appliedAt: string | null } | null = null;
+  pbx: { config: unknown; appliedAt: string | null; refs: unknown; appliedHash: string | null } | null = null;
+  groups: DocGroupRow[] = [];
+  /** Prueba: el siguiente efecto de aviso falla (para comprobar que el reintento se aplica). */
+  failNextEffect = false;
   constructor(private clock: () => string = nowIso) {}
 
   async account() { return { ...this.acc }; }
-  async saveAccount(p: Partial<AccountRow>) { this.acc = { ...this.acc, ...p }; }
+  async saveAccount(p: Partial<AccountRow>) {
+    this.acc = { ...this.acc, ...p };
+    if (this.acc.state !== "registering") this.acc.registeringSince = null;
+  }
+  async beginRegistration(holder: ZadarmaHolder, mode: "simulated" | "live", leaseSeconds: number) {
+    const a = this.acc;
+    const stale = a.state === "registering" && a.registeringSince != null && Date.parse(this.clock()) - Date.parse(a.registeringSince) >= leaseSeconds * 1000;
+    if (!(a.state === "none" || a.state === "rejected" || stale)) return false;
+    this.acc = { ...a, state: "registering", holder, mode, confirmation: "unknown", providerUserId: null, registeringSince: this.clock() };
+    return true;
+  }
   async numbers() { return this.nums.map((n) => structuredClone(n)); }
   async number(id: number) { const n = this.nums.find((x) => x.id === id); return n ? structuredClone(n) : null; }
   async numberByE164(e: string) { const n = this.nums.find((x) => x.e164 === e); return n ? structuredClone(n) : null; }
@@ -180,17 +217,30 @@ export class MemoryZadarmaStore implements ZadarmaStore {
     const cur = this.ords.find((x) => x.key === o.key);
     if (cur && ORDER_BLOCKS_RESUBMIT.includes(cur.state)) return { order: { ...cur }, created: false };
     if (cur) {
-      Object.assign(cur, { state: "submitting", error: null, priceSetup: o.priceSetup, pricePeriod: o.pricePeriod, requestedBy: o.requestedBy, updatedAt: this.clock() });
+      Object.assign(cur, { state: "submitting", error: null, country: o.country, directionId: o.directionId, module: o.module, docGroupId: o.docGroupId, priceSetup: o.priceSetup, pricePeriod: o.pricePeriod, requestedBy: o.requestedBy, updatedAt: this.clock() });
       return { order: { ...cur }, created: true };
     }
-    const r: OrderRow = { id: this.ords.length + 1, key: o.key, e164: o.e164, period: o.period, state: "submitting", numberId: null, providerRef: null, priceSetup: o.priceSetup, pricePeriod: o.pricePeriod, error: null, requestedBy: o.requestedBy, createdAt: this.clock(), updatedAt: this.clock() };
+    const r: OrderRow = { id: this.ords.length + 1, key: o.key, e164: o.e164, period: o.period, country: o.country, directionId: o.directionId, module: o.module, docGroupId: o.docGroupId, state: "submitting", numberId: null, providerRef: null, priceSetup: o.priceSetup, pricePeriod: o.pricePeriod, error: null, requestedBy: o.requestedBy, createdAt: this.clock(), updatedAt: this.clock() };
     this.ords.push(r);
     return { order: { ...r }, created: true };
   }
   async order(id: number) { const o = this.ords.find((x) => x.id === id); return o ? { ...o } : null; }
   async orders() { return this.ords.map((o) => ({ ...o })); }
   async updateOrder(id: number, p: Partial<OrderRow>) { const o = this.ords.find((x) => x.id === id); if (o) Object.assign(o, p, { updatedAt: this.clock() }); }
-  async recordEvent(h: string) { if (this.evs.has(h)) return false; this.evs.add(h); return true; }
+  async processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
+    if (this.evs.has(hash)) return { fresh: false, call: null };
+    // Transacción simulada: la huella y el efecto quedan juntos o no queda ninguno.
+    const evs = new Set(this.evs);
+    const cs = structuredClone(this.cs);
+    try {
+      this.evs.add(hash);
+      if (this.failNextEffect) { this.failNextEffect = false; throw new Error("fallo de escritura simulado"); }
+      return { fresh: true, call: await this.applyCall(key, direction, p) };
+    } catch (e) {
+      this.evs = evs; this.cs = cs;
+      throw e;
+    }
+  }
   async applyCall(key: string, direction: CallDirection, p: CallPatch) {
     let c = this.cs.find((x) => x.key === key);
     if (!c) {
@@ -228,9 +278,38 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   async templates() { return this.tpl.map((t) => ({ ...t })); }
   async saveTemplate(name: string, body: string) { const t = this.tpl.find((x) => x.name === name); if (t) t.body = body; else this.tpl.push({ id: this.tpl.length + 1, name, body }); }
   async deleteTemplate(id: number) { this.tpl = this.tpl.filter((t) => t.id !== id); }
-  async pbxConfig() { return this.pbx ? { ...this.pbx } : null; }
-  async savePbxConfig(config: unknown) { this.pbx = { config: structuredClone(config), appliedAt: null }; }
-  async markPbxApplied() { if (this.pbx) this.pbx.appliedAt = this.clock(); }
+  async pbxConfig() { return this.pbx && this.pbx.config != null ? { config: structuredClone(this.pbx.config), appliedAt: this.pbx.appliedAt } : null; }
+  async savePbxConfig(config: unknown) { this.pbx = { config: structuredClone(config), appliedAt: null, refs: this.pbx?.refs ?? null, appliedHash: this.pbx?.appliedHash ?? null }; }
+  async pbxRefs() { return { refs: this.pbx?.refs ? structuredClone(this.pbx.refs) : null, appliedHash: this.pbx?.appliedHash ?? null }; }
+  async savePbxRefs(refs: unknown) { if (this.pbx) this.pbx.refs = structuredClone(refs); else this.pbx = { config: null, appliedAt: null, refs: structuredClone(refs), appliedHash: null }; }
+  async markPbxApplied(hash: string) { if (this.pbx) { this.pbx.appliedAt = this.clock(); this.pbx.appliedHash = hash; } }
+  async createDocGroup(g: { providerGroupId: string | null; directionId: string; label: string; createdBy: number | null }) {
+    const r: DocGroupRow = { id: this.groups.length + 1, providerGroupId: g.providerGroupId, directionId: g.directionId, label: g.label, state: "draft", issues: [], files: [], orderId: null, createdAt: this.clock(), updatedAt: this.clock() };
+    this.groups.push(r);
+    return structuredClone(r);
+  }
+  async docGroup(id: number) { const g = this.groups.find((x) => x.id === id); return g ? structuredClone(g) : null; }
+  async docGroups() { return structuredClone(this.groups); }
+  async updateDocGroup(id: number, p: { state?: DocGroupState; issues?: DocIssue[]; orderId?: number | null }) {
+    const g = this.groups.find((x) => x.id === id);
+    if (!g) return;
+    if (p.state) g.state = p.state;
+    if (p.issues) g.issues = structuredClone(p.issues);
+    if (p.orderId !== undefined) g.orderId = p.orderId;
+    g.updatedAt = this.clock();
+  }
+  async upsertDocFile(groupId: number, f: { type: DocType; name: string; size: number }) {
+    const g = this.groups.find((x) => x.id === groupId);
+    if (!g) return;
+    const cur = g.files.find((x) => x.type === f.type);
+    if (cur) Object.assign(cur, { name: f.name, size: f.size, verified: false, uploadedAt: this.clock() });
+    else g.files.push({ id: g.files.length + 1, type: f.type, name: f.name, size: f.size, verified: false, uploadedAt: this.clock() });
+    g.updatedAt = this.clock();
+  }
+  async setDocFilesVerified(groupId: number, v: Partial<Record<DocType, boolean>>) {
+    const g = this.groups.find((x) => x.id === groupId);
+    if (g) for (const f of g.files) if (v[f.type] !== undefined) f.verified = !!v[f.type];
+  }
 }
 
 /** Fusión de una llamada: el estado solo avanza; los datos ya conocidos no se borran con vacíos; la duración y la disposición del fin mandan. */
@@ -275,7 +354,7 @@ const toNumber = (r: Row, assignments: ZadarmaAssignment[]): ZadarmaNumber => ({
   createdAt: iso(r.created_at)!, assignments,
 });
 const toOrder = (r: Row): OrderRow => ({
-  id: Number(r.id), key: String(r.order_key), e164: String(r.e164), period: r.period === "yearly" ? "yearly" : "monthly", state: pick(r.state, ORDER_STATES, "draft"),
+  id: Number(r.id), key: String(r.order_key), e164: String(r.e164), period: r.period === "yearly" ? "yearly" : "monthly", country: String(r.country ?? "ES"), directionId: str(r.direction_id), module: r.module ? (r.module as ZadarmaModule) : null, docGroupId: num(r.doc_group_id), state: pick(r.state, ORDER_STATES, "draft"),
   numberId: num(r.number_id), providerRef: str(r.provider_ref), priceSetup: num(r.price_setup), pricePeriod: num(r.price_period), error: str(r.error), requestedBy: num(r.requested_by),
   createdAt: iso(r.created_at)!, updatedAt: iso(r.updated_at)!,
 });
@@ -307,7 +386,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       if (!r) return { ...EMPTY_ACCOUNT };
       let holder: ZadarmaHolder | null = null;
       try { holder = r.holder ? (JSON.parse(String(r.holder)) as ZadarmaHolder) : null; } catch { holder = null; }
-      return { mode: r.mode === "live" ? "live" : "simulated", state: pick(r.state, ACCOUNT_STATES, "none"), confirmation: pick(r.confirmation, ["code", "link", "unknown"] as const, "unknown"), providerUserId: str(r.provider_user_id), holder, balance: num(r.balance), currency: String(r.currency ?? "EUR") } as AccountRow;
+      return { mode: r.mode === "live" ? "live" : "simulated", state: pick(r.state, ACCOUNT_STATES, "none"), confirmation: pick(r.confirmation, ["code", "link", "unknown"] as const, "unknown"), providerUserId: str(r.provider_user_id), holder, balance: num(r.balance), currency: String(r.currency ?? "EUR"), registeringSince: iso(r.registering_since) } as AccountRow;
     });
   }
   saveAccount(p: Partial<AccountRow>) {
@@ -317,7 +396,17 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       await db.execute(sql`
         INSERT INTO zadarma_account (id, mode, state, confirmation, provider_user_id, holder, balance, currency)
         VALUES (1, ${a.mode}, ${a.state}, ${a.confirmation}, ${a.providerUserId}, ${a.holder ? JSON.stringify(a.holder) : null}, ${a.balance}, ${a.currency})
-        ON DUPLICATE KEY UPDATE mode = VALUES(mode), state = VALUES(state), confirmation = VALUES(confirmation), provider_user_id = VALUES(provider_user_id), holder = VALUES(holder), balance = VALUES(balance), currency = VALUES(currency)`);
+        ON DUPLICATE KEY UPDATE mode = VALUES(mode), state = VALUES(state), confirmation = VALUES(confirmation), provider_user_id = VALUES(provider_user_id), holder = VALUES(holder), balance = VALUES(balance), currency = VALUES(currency),
+          registering_since = IF(VALUES(state) = 'registering', registering_since, NULL)`);
+    });
+  }
+  beginRegistration(holder: ZadarmaHolder, mode: "simulated" | "live", leaseSeconds: number) {
+    return this.exec(async (db) => {
+      await db.execute(sql`INSERT IGNORE INTO zadarma_account (id, mode, state) VALUES (1, ${mode}, 'none')`);
+      // Atómico: solo una petición pasa de none/rejected (o de un alta caducada) a registering.
+      const res = await db.execute(sql`UPDATE zadarma_account SET state = 'registering', mode = ${mode}, holder = ${JSON.stringify(holder)}, confirmation = 'unknown', provider_user_id = NULL, registering_since = CURRENT_TIMESTAMP(3)
+        WHERE id = 1 AND (state IN ('none','rejected') OR (state = 'registering' AND registering_since < DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL ${leaseSeconds} SECOND)))`);
+      return affected(res) > 0;
     });
   }
   private async withAssignments(db: Db, rows: Row[]): Promise<ZadarmaNumber[]> {
@@ -358,10 +447,10 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
   beginOrder(o: Parameters<ZadarmaStore["beginOrder"]>[0]) {
     return this.exec(async (db) => {
       // Alta atómica por clave única; si ya existía y puede repetirse (falló o se canceló), se reabre solo desde ese estado.
-      const ins = await db.execute(sql`INSERT IGNORE INTO zadarma_orders (order_key, e164, period, state, price_setup, price_period, requested_by) VALUES (${o.key}, ${o.e164}, ${o.period}, 'submitting', ${o.priceSetup}, ${o.pricePeriod}, ${o.requestedBy})`);
+      const ins = await db.execute(sql`INSERT IGNORE INTO zadarma_orders (order_key, e164, period, country, direction_id, module, doc_group_id, state, price_setup, price_period, requested_by) VALUES (${o.key}, ${o.e164}, ${o.period}, ${o.country}, ${o.directionId}, ${o.module}, ${o.docGroupId}, 'submitting', ${o.priceSetup}, ${o.pricePeriod}, ${o.requestedBy})`);
       let created = affected(ins) > 0;
       if (!created) {
-        const re = await db.execute(sql`UPDATE zadarma_orders SET state = 'submitting', error = NULL, price_setup = ${o.priceSetup}, price_period = ${o.pricePeriod}, requested_by = ${o.requestedBy} WHERE order_key = ${o.key} AND state IN ('failed','cancelled','draft')`);
+        const re = await db.execute(sql`UPDATE zadarma_orders SET state = 'submitting', error = NULL, country = ${o.country}, direction_id = ${o.directionId}, module = ${o.module}, doc_group_id = ${o.docGroupId}, price_setup = ${o.priceSetup}, price_period = ${o.pricePeriod}, requested_by = ${o.requestedBy} WHERE order_key = ${o.key} AND state IN ('failed','cancelled','draft')`);
         created = affected(re) > 0;
       }
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_orders WHERE order_key = ${o.key}`));
@@ -375,9 +464,18 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       await db.execute(sql`UPDATE zadarma_orders SET state = COALESCE(${p.state ?? null}, state), number_id = COALESCE(${p.numberId ?? null}, number_id), provider_ref = COALESCE(${p.providerRef ?? null}, provider_ref), error = ${p.error === undefined ? sql`error` : p.error} WHERE id = ${id}`);
     });
   }
-  recordEvent(hash: string) { return this.exec(async (db) => affected(await db.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) > 0); }
+  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
+    // Una sola transacción: huella + efecto. Si algo falla, nada queda y el reintento se aplica.
+    return this.exec((db) => db.transaction(async (tx) => {
+      if (affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) === 0) return { fresh: false, call: null };
+      return { fresh: true, call: await this.applyCallOn(tx, key, direction, p) };
+    }));
+  }
   applyCall(key: string, direction: CallDirection, p: CallPatch) {
-    return this.exec(async (db) => {
+    return this.exec((db) => this.applyCallOn(db, key, direction, p));
+  }
+  private async applyCallOn(db: Pick<Db, "execute">, key: string, direction: CallDirection, p: CallPatch): Promise<CallRow> {
+    {
       await db.execute(sql`INSERT IGNORE INTO zadarma_calls (call_key, direction, state) VALUES (${key}, ${direction}, 'ringing')`);
       // Lectura bloqueante de la fila y fusión en servidor: dos avisos simultáneos de la misma llamada se serializan.
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key} FOR UPDATE`));
@@ -385,7 +483,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       mergeCall(c, p);
       await db.execute(sql`UPDATE zadarma_calls SET direction = ${c.direction}, state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef} WHERE call_key = ${key}`);
       return c;
-    });
+    }
   }
   call(key: string) { return this.exec(async (db) => { const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key}`)); return r ? toCall(r) : null; }); }
   calls(f: { limit: number; missedOnly?: boolean; did?: string }) {
@@ -432,7 +530,54 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
   savePbxConfig(config: unknown, actor: number | null) {
     return this.exec(async (db) => void (await db.execute(sql`INSERT INTO zadarma_pbx_config (id, config, updated_by, applied_at) VALUES (1, ${JSON.stringify(config)}, ${actor}, NULL) ON DUPLICATE KEY UPDATE config = VALUES(config), updated_by = VALUES(updated_by), applied_at = NULL`)));
   }
-  markPbxApplied() { return this.exec(async (db) => void (await db.execute(sql`UPDATE zadarma_pbx_config SET applied_at = CURRENT_TIMESTAMP(3) WHERE id = 1`))); }
+  pbxRefs() {
+    return this.exec(async (db) => {
+      const [r] = rowsOf(await db.execute(sql`SELECT refs, applied_hash FROM zadarma_pbx_config WHERE id = 1`));
+      let refs: unknown = null;
+      try { refs = r?.refs ? JSON.parse(String(r.refs)) : null; } catch { refs = null; }
+      return { refs, appliedHash: str(r?.applied_hash) };
+    });
+  }
+  savePbxRefs(refs: unknown) { return this.exec(async (db) => void (await db.execute(sql`UPDATE zadarma_pbx_config SET refs = ${JSON.stringify(refs)} WHERE id = 1`))); }
+  markPbxApplied(hash: string) { return this.exec(async (db) => void (await db.execute(sql`UPDATE zadarma_pbx_config SET applied_at = CURRENT_TIMESTAMP(3), applied_hash = ${hash} WHERE id = 1`))); }
+  private async groupsWhere(db: Db, id: number | null): Promise<DocGroupRow[]> {
+    const rows = rowsOf(await db.execute(id == null ? sql`SELECT * FROM zadarma_doc_groups ORDER BY id DESC LIMIT 100` : sql`SELECT * FROM zadarma_doc_groups WHERE id = ${id}`));
+    if (!rows.length) return [];
+    const files = rowsOf(await db.execute(sql`SELECT * FROM zadarma_doc_files ORDER BY id`));
+    return rows.map((r): DocGroupRow => {
+      let issues: DocIssue[] = [];
+      try { issues = r.issues ? (JSON.parse(String(r.issues)) as DocIssue[]) : []; } catch { issues = []; }
+      return {
+        id: Number(r.id), providerGroupId: str(r.provider_group_id), directionId: String(r.direction_id), label: String(r.label), state: pick(r.state, DOC_GROUP_STATES, "draft"), issues,
+        orderId: num(r.order_id), createdAt: iso(r.created_at)!, updatedAt: iso(r.updated_at)!,
+        files: files.filter((f) => Number(f.group_id) === Number(r.id)).map((f): DocFile => ({ id: Number(f.id), type: f.doc_type as DocType, name: String(f.file_name), size: Number(f.size_bytes), verified: bool(f.verified), uploadedAt: iso(f.uploaded_at)! })),
+      };
+    });
+  }
+  createDocGroup(g: { providerGroupId: string | null; directionId: string; label: string; createdBy: number | null }) {
+    return this.exec(async (db) => {
+      const res = await db.execute(sql`INSERT INTO zadarma_doc_groups (provider_group_id, direction_id, label, state, created_by) VALUES (${g.providerGroupId}, ${g.directionId}, ${g.label}, 'draft', ${g.createdBy})`);
+      return (await this.groupsWhere(db, insertId(res)))[0];
+    });
+  }
+  docGroup(id: number) { return this.exec(async (db) => (await this.groupsWhere(db, id))[0] ?? null); }
+  docGroups() { return this.exec((db) => this.groupsWhere(db, null)); }
+  updateDocGroup(id: number, p: { state?: DocGroupState; issues?: DocIssue[]; orderId?: number | null }) {
+    return this.exec(async (db) => {
+      await db.execute(sql`UPDATE zadarma_doc_groups SET state = COALESCE(${p.state ?? null}, state), issues = ${p.issues === undefined ? sql`issues` : JSON.stringify(p.issues)}, order_id = ${p.orderId === undefined ? sql`order_id` : p.orderId} WHERE id = ${id}`);
+    });
+  }
+  upsertDocFile(groupId: number, f: { type: DocType; name: string; size: number }) {
+    return this.exec(async (db) => {
+      await db.execute(sql`INSERT INTO zadarma_doc_files (group_id, doc_type, file_name, size_bytes, verified) VALUES (${groupId}, ${f.type}, ${f.name}, ${f.size}, 0)
+        ON DUPLICATE KEY UPDATE file_name = VALUES(file_name), size_bytes = VALUES(size_bytes), verified = 0, uploaded_at = CURRENT_TIMESTAMP(3)`);
+    });
+  }
+  setDocFilesVerified(groupId: number, v: Partial<Record<DocType, boolean>>) {
+    return this.exec(async (db) => {
+      for (const [t, ok] of Object.entries(v)) await db.execute(sql`UPDATE zadarma_doc_files SET verified = ${ok ? 1 : 0} WHERE group_id = ${groupId} AND doc_type = ${t}`);
+    });
+  }
 }
 
 export const eventHash = (parts: unknown[]): string => crypto.createHash("sha1").update(parts.map((p) => String(p ?? "")).join("|")).digest("hex");
