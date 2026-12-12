@@ -1,0 +1,226 @@
+/**
+ * Zadarma en Elephant Connect: modelo común (compartido por servidor y panel) de la numeración y de los cuatro módulos que la
+ * consumen: Elephant Voice, Elephant WhatsApp AI, Elephant Centralita y Elephant SMS. Todo son funciones puras y tipos.
+ *
+ * Una sola gestión de numeración por empresa («Mis números»): un número pertenece a la empresa y puede asignarse a varios
+ * módulos a la vez. Quitar una asignación NUNCA libera el número ni toca las demás asignaciones; liberar el número ante el
+ * proveedor es una acción distinta, explícita y hoy no se ofrece.
+ */
+
+export const ZADARMA_PROVIDER = "zadarma";
+/** Dirección (en el dominio de CADA empresa) a la que Zadarma envía los avisos de llamadas y SMS. */
+export const ZADARMA_WEBHOOK_PATH = "/api/zadarma/webhook";
+export const NUMBERS_PATH = "/admin/atencion-comercial/mis-numeros";
+export const PBX_PATH = "/admin/atencion-comercial/centralita";
+export const SMS_PATH = "/admin/atencion-comercial/sms";
+
+/** Módulos que consumen la integración. `pbx` y `sms` son interfaces nuevas aún sin producto comercial propio. */
+export const ZADARMA_MODULES = ["voice", "whatsapp", "pbx", "sms"] as const;
+export type ZadarmaModule = (typeof ZADARMA_MODULES)[number];
+
+export const MODULE_LABELS: Record<ZadarmaModule, string> = {
+  voice: "Elephant Voice",
+  whatsapp: "Elephant WhatsApp AI",
+  pbx: "Elephant Centralita",
+  sms: "Elephant SMS",
+};
+
+/**
+ * Capacidad de licencia que abre cada módulo. Centralita se apoya en `voice-ai` («Centralita y llamadas IA», ya existente);
+ * SMS no tiene capacidad propia en el catálogo oficial: hasta que Dirección decida su producto, solo se abre con el
+ * interruptor técnico `ZADARMA_SMS_ENABLED` (apagado por defecto) y con `voice-ai`. Ninguno cambia el estado comercial.
+ */
+export const MODULE_CAPABILITY: Record<ZadarmaModule, string> = {
+  voice: "voice-ai",
+  whatsapp: "whatsapp-ai",
+  pbx: "voice-ai",
+  sms: "voice-ai",
+};
+
+// ── Estado del número ──────────────────────────────────────────────────────────────
+
+/**
+ * requested: pedido enviado a Zadarma, sin respuesta definitiva · docs_pending: faltan documentos del titular ·
+ * reserved: reservado, no activo · pending_activation: activación en curso en Zadarma · active: usable ·
+ * suspended: suspendido (impago, documentos caducados…) · failed: el pedido no prosperó · released: dejó de ser de la empresa.
+ */
+export const NUMBER_STATUSES = ["requested", "docs_pending", "reserved", "pending_activation", "active", "suspended", "failed", "released"] as const;
+export type NumberStatus = (typeof NUMBER_STATUSES)[number];
+
+export const NUMBER_STATUS_LABELS: Record<NumberStatus, string> = {
+  requested: "Solicitud enviada",
+  docs_pending: "Faltan documentos del titular",
+  reserved: "Reservado",
+  pending_activation: "Activándose",
+  active: "Activo",
+  suspended: "Suspendido",
+  failed: "No se pudo contratar",
+  released: "Liberado",
+};
+
+/** Qué puede hacer un número (lo declara el proveedor por número; nunca se supone). */
+export interface NumberCapabilities {
+  voiceIn: boolean;
+  voiceOut: boolean;
+  smsOut: boolean;
+  /** Recepción de SMS. Un número puede admitir voz y no SMS entrantes. */
+  smsIn: boolean;
+}
+export const NO_CAPABILITIES: NumberCapabilities = { voiceIn: false, voiceOut: false, smsOut: false, smsIn: false };
+
+export interface ZadarmaNumber {
+  id: number;
+  e164: string;
+  country: string;
+  /** Zona o destino que muestra el catálogo (p. ej. «Madrid (91)»). */
+  destination: string | null;
+  status: NumberStatus;
+  /** Último estado literal de Zadarma (para diagnóstico). */
+  providerStatus: string | null;
+  capabilities: NumberCapabilities;
+  setupFee: number | null;
+  monthlyFee: number | null;
+  currency: string;
+  /** Hasta cuándo está pagado (ISO). */
+  paidUntil: string | null;
+  autoRenew: boolean;
+  /** Documentación del titular exigida por el destino y su estado. */
+  documents: { required: boolean; state: "not_required" | "missing" | "submitted" | "approved" | "rejected"; note: string | null };
+  /** Verificación de Meta de este número: pasos distintos del alta en Zadarma. */
+  createdAt: string;
+  assignments: ZadarmaAssignment[];
+}
+
+export interface ZadarmaAssignment {
+  module: ZadarmaModule;
+  /** Destino dentro del módulo (agente de voz, extensión principal…); opcional. */
+  target: string | null;
+  createdAt: string;
+}
+
+// ── Aptitud de un número para cada módulo ───────────────────────────────────────────
+
+export type Eligibility = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Para WhatsApp, Meta verifica el número recibiendo un código por SMS o por llamada: necesita un número ACTIVO que reciba
+ * voz o SMS. «Reservado» o «activándose» se muestran, pero «Conectar WhatsApp» solo se habilita con el número activo.
+ */
+export function eligibleFor(module: ZadarmaModule, n: Pick<ZadarmaNumber, "status" | "capabilities">): Eligibility {
+  if (n.status !== "active") return { ok: false, reason: `El número aún no está activo (${NUMBER_STATUS_LABELS[n.status].toLowerCase()}).` };
+  const c = n.capabilities;
+  switch (module) {
+    case "voice":
+    case "pbx":
+      return c.voiceIn ? { ok: true } : { ok: false, reason: "Este número no recibe llamadas." };
+    case "whatsapp":
+      return c.voiceIn || c.smsIn ? { ok: true } : { ok: false, reason: "Meta necesita recibir un código por llamada o por SMS y este número no recibe ninguno." };
+    case "sms":
+      return c.smsOut ? { ok: true } : { ok: false, reason: "Este número no puede enviar SMS." };
+  }
+}
+
+/** ¿Puede ya abrirse «Conectar WhatsApp» con este número? (activo y apto). */
+export const canConnectWhatsapp = (n: Pick<ZadarmaNumber, "status" | "capabilities">): boolean => eligibleFor("whatsapp", n).ok;
+
+/** Números que se muestran ANTES de ofrecer contratar otro, para un módulo: los ya aptos o a punto de serlo. */
+export function reusableNumbers<T extends Pick<ZadarmaNumber, "status" | "capabilities">>(module: ZadarmaModule, numbers: T[]): { ready: T[]; coming: T[] } {
+  const ready: T[] = [];
+  const coming: T[] = [];
+  for (const n of numbers) {
+    if (eligibleFor(module, n).ok) ready.push(n);
+    else if (["requested", "docs_pending", "reserved", "pending_activation"].includes(n.status)) coming.push(n);
+  }
+  return { ready, coming };
+}
+
+/**
+ * Efecto de quitar una asignación: solo cambia la lista de asignaciones. El número sigue siendo de la empresa (estado,
+ * renovación y demás módulos intactos).
+ */
+export function withoutAssignment(assignments: ZadarmaAssignment[], module: ZadarmaModule): ZadarmaAssignment[] {
+  return assignments.filter((a) => a.module !== module);
+}
+
+// ── Cuenta del proveedor y pedidos ──────────────────────────────────────────────────
+
+/**
+ * none: sin cuenta · pending_code: Zadarma envió un código al correo que se introduce en el panel · pending_link: Zadarma
+ * exige abrir un enlace del correo (se refleja tal cual) · active · rejected.
+ */
+export const ACCOUNT_STATES = ["none", "pending_code", "pending_link", "active", "rejected"] as const;
+export type AccountState = (typeof ACCOUNT_STATES)[number];
+export type ConfirmationMode = "code" | "link" | "unknown";
+
+export const ACCOUNT_STATE_LABELS: Record<AccountState, string> = {
+  none: "Sin cuenta de telefonía",
+  pending_code: "Falta confirmar el correo con el código",
+  pending_link: "Falta confirmar el correo con el enlace",
+  active: "Cuenta de telefonía activa",
+  rejected: "Cuenta rechazada",
+};
+
+export interface ZadarmaHolder {
+  kind: "company" | "individual";
+  name: string;
+  taxId: string;
+  email: string;
+  phone: string | null;
+  address: string;
+  city: string;
+  postalCode: string;
+  country: string;
+}
+
+/** Pedido de un número: se registra ANTES de llamar al proveedor para no comprar dos veces. */
+export const ORDER_STATES = ["draft", "submitting", "uncertain", "submitted", "active", "failed", "cancelled"] as const;
+export type OrderState = (typeof ORDER_STATES)[number];
+export const ORDER_STATE_LABELS: Record<OrderState, string> = {
+  draft: "Borrador",
+  submitting: "Enviando",
+  uncertain: "Sin respuesta clara: se comprobará antes de repetir",
+  submitted: "Enviado, en tramitación",
+  active: "Completado",
+  failed: "No prosperó",
+  cancelled: "Cancelado",
+};
+
+/** Estados del pedido en los que NO se puede enviar otro igual (ya se envió o puede haberse enviado). */
+export const ORDER_BLOCKS_RESUBMIT: readonly OrderState[] = ["submitting", "uncertain", "submitted", "active"];
+
+/** Clave estable de un pedido: mismo número y mismo periodo de la misma empresa = mismo pedido. */
+export const orderKey = (e164: string, period: "monthly" | "yearly"): string => `${e164.replace(/\D/g, "")}:${period}`;
+
+// ── Llamadas ────────────────────────────────────────────────────────────────────────
+
+export const CALL_DIRECTIONS = ["in", "out", "internal"] as const;
+export type CallDirection = (typeof CALL_DIRECTIONS)[number];
+/** Orden lógico: un estado nunca retrocede aunque los avisos lleguen desordenados o repetidos. */
+export const CALL_STATES = ["ringing", "answered", "ended"] as const;
+export type CallState = (typeof CALL_STATES)[number];
+export const callRank = (s: CallState): number => CALL_STATES.indexOf(s);
+
+export const CALL_DISPOSITIONS = ["answered", "busy", "cancel", "no answer", "failed", "no money", "unallocated number", "no limit", "no day limit", "line limit", "no money, no limit"] as const;
+/** Disposición literal de Zadarma → ¿llamada perdida? (solo las entrantes que nadie contestó). */
+export const isMissed = (direction: CallDirection, disposition: string | null): boolean => direction === "in" && disposition != null && disposition !== "answered";
+
+export const MODULE_LIMITS = {
+  smsMax: 1600,
+  smsRecipientsMax: 50,
+  templateMax: 40,
+  extensionsMax: 50,
+  groupsMax: 10,
+  greetingMax: 400,
+} as const;
+
+// ── Matriz del resto del catálogo de Zadarma ────────────────────────────────────────
+
+export type Readiness = "implemented" | "simulated" | "prepared" | "pending_validation" | "out_of_scope";
+export interface CatalogRow {
+  service: string;
+  methods: string;
+  requirements: string;
+  usefulness: string;
+  readiness: Readiness;
+  note: string;
+}
