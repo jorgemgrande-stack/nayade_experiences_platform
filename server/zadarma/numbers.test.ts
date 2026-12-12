@@ -112,7 +112,7 @@ describe("contratar un número", () => {
     expect(sim.ledger.filter((l) => l.op === "order")).toHaveLength(1);
   });
   it("compras reales cerradas en modo live; sin cuenta activa no se pide", async () => {
-    const live = await activeKit({ mode: "live", purchasesOpen: false });
+    const live = await activeKit({ mode: "live", realActionsOpen: false });
     await expect(order(live.svc)).rejects.toThrow(/cerrada/);
     const k = makeKit();
     await expect(order(new NumbersService(k.deps))).rejects.toThrow(/cuenta de telefonía/);

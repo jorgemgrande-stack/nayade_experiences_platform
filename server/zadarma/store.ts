@@ -235,6 +235,8 @@ export class MemoryZadarmaStore implements ZadarmaStore {
 
 /** Fusión de una llamada: el estado solo avanza; los datos ya conocidos no se borran con vacíos; la duración y la disposición del fin mandan. */
 export function mergeCall(c: CallRow, p: CallPatch): void {
+  // «internal» es el marcador de dirección aún desconocida (un aviso de respuesta llegó antes que el de inicio): el inicio la fija.
+  if (p.direction && p.direction !== "internal" && c.direction === "internal") c.direction = p.direction;
   if (p.state && callRank(p.state) > callRank(c.state)) c.state = p.state;
   for (const k of ["from", "to", "did", "startedAt", "answeredAt", "endedAt", "durationSeconds", "disposition", "recordingRef", "contactRef"] as const) {
     const v = p[k];
@@ -381,7 +383,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key} FOR UPDATE`));
       const c = toCall(r);
       mergeCall(c, p);
-      await db.execute(sql`UPDATE zadarma_calls SET state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef} WHERE call_key = ${key}`);
+      await db.execute(sql`UPDATE zadarma_calls SET direction = ${c.direction}, state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef} WHERE call_key = ${key}`);
       return c;
     });
   }

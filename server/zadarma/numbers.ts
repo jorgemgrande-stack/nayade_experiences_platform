@@ -6,7 +6,7 @@
  *    anterior esté en curso o incierto.
  *  - Tras un timeout NO se repite la compra: se consulta la lista de números de la cuenta y se adopta lo que conste.
  *  - Quitar una asignación a un módulo nunca libera el número ni toca las demás asignaciones.
- *  - Las compras reales están cerradas (purchasesOpen) mientras no haya orden expresa; el modo simulado nunca cobra.
+ *  - Las compras reales están cerradas (realActionsOpen) mientras no haya orden expresa; el modo simulado nunca cobra.
  */
 import {
   canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
@@ -60,7 +60,7 @@ export class NumbersService {
 
   async account() {
     const a = await this.d.store.account();
-    return { ...a, mode: this.d.mode(), purchasesOpen: this.d.mode() === "simulated" ? true : this.d.purchasesOpen() };
+    return { ...a, mode: this.d.mode(), realActionsOpen: this.d.mode() === "simulated" ? true : this.d.realActionsOpen() };
   }
 
   /**
@@ -183,7 +183,7 @@ export class NumbersService {
     if (!/^\+\d{6,15}$/.test(i.e164)) throw new ZadarmaServiceError("invalid_input", "Número no válido.");
     const acc = await this.d.store.account();
     if (acc.state !== "active") throw new ZadarmaServiceError("precondition", "Antes hay que activar la cuenta de telefonía de la empresa.");
-    if (this.d.mode() === "live" && !this.d.purchasesOpen()) throw new ZadarmaServiceError("forbidden", "La contratación real de números está cerrada en esta fase.");
+    if (this.d.mode() === "live" && !this.d.realActionsOpen()) throw new ZadarmaServiceError("forbidden", "La contratación real de números está cerrada en esta fase.");
     const existing = await this.d.store.numberByE164(i.e164);
     if (existing && existing.status !== "released" && existing.status !== "failed") {
       if (i.module) await this.d.store.assign(existing.id, i.module, null, i.actor);

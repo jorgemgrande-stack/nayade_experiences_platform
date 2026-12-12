@@ -23,8 +23,8 @@ export interface ZadarmaDeps {
   hasCredentials: () => Promise<boolean>;
   /** Modo de la integración: simulado (sin credenciales de distribuidor o forzado) o real. */
   mode: () => "simulated" | "live";
-  /** Compras reales (números, saldo): cerradas salvo orden expresa. En modo simulado no aplica. */
-  purchasesOpen: () => boolean;
+  /** Acciones reales con coste o efecto fuera (comprar números, recargar saldo, enviar SMS, llamar): cerradas salvo orden expresa. En modo simulado no aplica. */
+  realActionsOpen: () => boolean;
   /** Dirección pública de avisos de la empresa (`<dominio>/api/zadarma/webhook`); "" si no hay dominio. */
   webhookUrl: () => string;
   /** Secreto con el que se verifican los avisos de la empresa (el de su cuenta). */
