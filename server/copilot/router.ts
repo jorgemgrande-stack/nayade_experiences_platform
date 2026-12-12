@@ -7,7 +7,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, staffProcedure } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { isMultiTenant } from "../_core/tenant";
 import { COPILOT_CAPABILITY, COPILOT_DRAFT_KINDS, COPILOT_LIMITS, COPILOT_TONES, COPILOT_TOOL_NAMES } from "../../shared/copilot";
 import { CopilotError, type CopilotActor } from "./service";
@@ -32,9 +32,9 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const licensed = staffProcedure.use(async ({ ctx, type, next }) => {
+const licensed = staffProcedure.use(async ({ ctx, type, path, next }) => {
   if (!isMultiTenant()) throw new TRPCError({ code: "FORBIDDEN", message: "Copilot no está disponible en esta instalación." });
-  const d = await getCapabilityAccess().check(COPILOT_CAPABILITY, { write: type === "mutation" });
+  const d = await checkConnectLicence(COPILOT_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Elephant Copilot avanzado no está incluido en tu plan" });
   const u = ctx.user as { id: number; role: unknown; name?: string | null };
   const actor: CopilotActor = { userId: u.id, name: u.name ?? null, access: await resolveCopilotAccess(u) };

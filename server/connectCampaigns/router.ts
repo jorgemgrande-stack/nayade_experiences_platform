@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { BREVO_CAPABILITY } from "../brevoMarketing/runtime";
 import { BrevoNotInstalled } from "../brevoMarketing/store";
 import { CampaignError } from "./service";
@@ -35,8 +35,8 @@ const actor = (ctx: { user: { id: number } }) => `user:${ctx.user.id}`;
 const id = z.number().int().positive();
 const svc = () => campaignService();
 
-const licensed = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(BREVO_CAPABILITY, { write: type === "mutation" });
+const licensed = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(BREVO_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Las campañas de correo no están incluidas en tu plan" });
   return next();
 });
