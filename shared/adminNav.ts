@@ -432,6 +432,10 @@ export const TASK_NAV: NavSection[] = [
           { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai"], roles: ADMIN },
         ],
       },
+      // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
+      { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
+      { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },
+      { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },
       { label: "Recepcionista IA", href: "/admin/atencion-comercial/recepcionista", key: "x-recepcion", icon: "bot", roles: SALES, capabilities: ["reception-ai"] },
       { label: "Cupones y plataformas", href: "/admin/marketing/cupones", key: "x-cupones", icon: "tag", roles: ADMIN, capabilities: ["deals-coupons"] },
       // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (basta uno; lo no incluido sale como tal)

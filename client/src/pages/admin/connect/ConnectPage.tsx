@@ -23,6 +23,7 @@ import { fichaPath } from "@/components/connect/LockedFeature";
 import { useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
+import { PilotCards } from "@/components/connect/CommsPilot";
 import type { MarketTone } from "@shared/marketplaceVisual";
 import { useI18n } from "@/i18n/I18nProvider";
 import { panelTextNow as px } from "@/i18n/usePanelText";
@@ -306,6 +307,12 @@ export default function ConnectPage() {
                           )}
                         </div>
                       ))}
+                      {b.id === "connect" && !filtering && (
+                        <div className="space-y-3" data-testid="pilot-segment">
+                          <h3 className="text-base font-semibold text-foreground sm:text-lg">{px("Con tu número de teléfono · en piloto")}</h3>
+                          <PilotCards />
+                        </div>
+                      )}
                     </section>
                   );
                 })}

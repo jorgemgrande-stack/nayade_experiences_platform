@@ -22,6 +22,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
+import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOME_LABELS,
@@ -59,9 +60,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /** Sección de formulario: título, ayuda breve y contenido, con la misma tarjeta en todas las pestañas. */
-function Section({ icon, title, help, children }: { icon?: React.ReactNode; title: string; help?: string; children: React.ReactNode }) {
+function Section({ icon, title, help, children, id }: { icon?: React.ReactNode; title: string; help?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className={sectionClass}>
+    <section id={id} className={sectionClass}>
       <div className="flex items-start gap-3">
         {icon && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>}
         <div className="min-w-0">
@@ -367,8 +368,9 @@ function ConnectionTab() {
   const done = r.steps.filter((s) => s.state === "ok").length;
   return (
     <div className="space-y-4">
+      <WhatsappNumberStep connectStepsId="wa-connect-steps" meta={{ done, total: r.steps.length }} />
       <WhatsAppMetaConnect onChanged={() => void q.refetch()} />
-      <Section icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
+      <Section id="wa-connect-steps" icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
         <ol className="space-y-3">
           {r.steps.map((s, i) => (
             <li key={s.key} className="rounded-lg border border-border p-3">

@@ -1,0 +1,130 @@
+/**
+ * Elephant Connect · comunicaciones con número de teléfono (12/12/2026).
+ *
+ *  - `PilotCards`: Elephant Centralita y Elephant SMS en «Amplía tu empresa» como «En piloto». No son productos del
+ *    catálogo (no tienen precio ni compra): enlazan a su vista simulada si la empresa tiene Elephant Voice y la
+ *    telefonía activada; si no, llevan a la ficha de Elephant Voice, de la que dependen.
+ *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número («Contratar un número» o «Usar mi
+ *    número») y, para quien ya tiene el módulo, el estado por separado: «Número asignado» y conexión con Meta.
+ *
+ * El estado y los botones salen de las licencias reales de la empresa (`usePanelSubscription`) y del estado de la
+ * telefonía (`zadarma.status`); nunca se concede nada desde aquí.
+ */
+import { Link } from "wouter";
+import { CheckCircle2, Circle, FlaskConical, Hash, MessageSquareText, PhoneCall } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
+import { Button } from "@/components/ui/button";
+import { NUMBERS_PATH } from "@shared/zadarma";
+import { PILOT_MODULES, pilotAction } from "@shared/connectPilot";
+import { panelTextNow as px } from "@/i18n/usePanelText";
+import { fichaPath } from "./LockedFeature";
+
+const WHATSAPP_PATH = "/admin/atencion-comercial/whatsapp-business";
+const ICONS = { centralita: PhoneCall, sms: MessageSquareText } as const;
+
+function usePilotSituation() {
+  const sub = usePanelSubscription();
+  const status = trpc.zadarma.status.useQuery(undefined, { retry: false, staleTime: 120_000 });
+  return { hasVoice: sub.can("voice-ai"), hasWhatsapp: sub.can("whatsapp-ai"), telephonyOn: status.data?.enabled === true };
+}
+
+export function PilotCards() {
+  const s = usePilotSituation();
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-5" aria-label={px("Módulos en piloto")} data-testid="pilot-cards">
+      {PILOT_MODULES.map((m) => {
+        const a = pilotAction(m, s, fichaPath);
+        const Icon = ICONS[m.id];
+        return (
+          <li key={m.id}>
+            <article data-pilot-card={m.id} className="flex h-full flex-col gap-3 rounded-2xl border border-dashed border-border bg-card p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-2">
+                <span aria-hidden="true" className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-foreground" data-pilot-state>
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" /> {px("En piloto")}
+                </span>
+              </div>
+              <h3 className="break-words text-lg font-bold leading-tight text-foreground">{px(m.name)}</h3>
+              <p className="text-sm text-muted-foreground">{px(m.lead)}</p>
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {m.can.map((c) => (
+                  <li key={c} className="flex gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span>{px(c)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">{px(a.note)}</p>
+              <p className="text-xs text-muted-foreground">{px("Sin precio publicado mientras esté en piloto.")}</p>
+              <div className="mt-auto pt-1">
+                <Button asChild size="sm" className="h-auto min-h-10 rounded-xl py-2 font-semibold">
+                  <Link href={a.href}>
+                    {px(a.label)}
+                    <span className="sr-only"> · {m.name}</span>
+                  </Link>
+                </Button>
+              </div>
+            </article>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Fichas de Elephant WhatsApp AI y Elephant Voice: cómo conseguir el número y, si ya está contratado, en qué punto va. */
+export function NumberOptions({ productKey }: { productKey: string }) {
+  const s = usePilotSituation();
+  const isWhatsapp = productKey === "connect-whatsapp-ai";
+  const has = isWhatsapp ? s.hasWhatsapp : s.hasVoice;
+  const step = trpc.zadarma.whatsappStep.useQuery(undefined, { enabled: isWhatsapp && has && s.telephonyOn, retry: false });
+  const meta = trpc.whatsappCloud.status.useQuery(undefined, { enabled: isWhatsapp && has, retry: false });
+  const assigned = step.data?.selected?.e164 ?? null;
+  const metaConnected = meta.data?.stage === "connected";
+  const managePath = isWhatsapp ? WHATSAPP_PATH : NUMBERS_PATH;
+  return (
+    <section aria-labelledby="cx-numero" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="number-options">
+      <h2 id="cx-numero" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(isWhatsapp ? "El número de WhatsApp" : "El número de tu agente de voz")}
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-border p-3 text-sm">
+          <p className="font-medium text-foreground">{px("Contratar un número")}</p>
+          <p className="text-muted-foreground">{px("Un +34 nuevo, contratado desde Elephant. Está en piloto: se prueba con Zadarma simulado y no se cobra nada.")}</p>
+        </div>
+        <div className="rounded-xl border border-border p-3 text-sm">
+          <p className="font-medium text-foreground">{px("Usar mi número")}</p>
+          <p className="text-muted-foreground">{px(isWhatsapp ? "Un número de WhatsApp Business o un móvil que ya tienes. La conexión con Meta es un paso aparte." : "Un número que ya tienes y que quieres que atienda tu agente de voz.")}</p>
+        </div>
+      </div>
+      {has && (
+        <>
+          {isWhatsapp && (
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div className="rounded-xl border border-border p-3">
+                <dt className="text-muted-foreground">{px("Número asignado")}</dt>
+                <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-foreground">
+                  {assigned ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                  {assigned ?? px("Todavía ninguno")}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-border p-3">
+                <dt className="text-muted-foreground">{px("WhatsApp conectado")}</dt>
+                <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-foreground">
+                  {metaConnected ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                  {metaConnected ? px("Sí") : px("No todavía: la activación en Meta es un paso aparte")}
+                </dd>
+              </div>
+            </dl>
+          )}
+          <Button asChild size="sm" variant="outline" className="rounded-xl">
+            <Link href={managePath}>{px(isWhatsapp ? "Elegir o cambiar el número" : "Ver mis números")}</Link>
+          </Button>
+        </>
+      )}
+    </section>
+  );
+}

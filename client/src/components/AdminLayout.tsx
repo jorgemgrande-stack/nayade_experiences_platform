@@ -224,9 +224,10 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   // Entradas opt-in: ocultas salvo que el módulo esté activado en la empresa
   const newsletterStatus = trpc.newsletter.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const recurringStatus = trpc.recurringSessions.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
-  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled"]);
+  const telephonyStatus = trpc.zadarma.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
+  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled"]);
   const isFlagVisible = (flagKey?: string) => {
-    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
+    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
     if (!flagKey || !flagsList) return true;
     return flagsMap.get(flagKey) !== false;
   };

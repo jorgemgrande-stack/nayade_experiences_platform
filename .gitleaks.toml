@@ -14,4 +14,7 @@ regexes = [
   '''ci-only-placeholder-not-a-secret[0-9-]*''',
   # Clave pública de pruebas de Redsys, publicada en su documentación
   '''sq7HjrUOBfKmC576ILgskD5srU870gJ7''',
+  # Historial: 4 valores ficticios de server/zadarma/blockers.test.ts en el commit 67283b7a (ya sustituidos por el patrón ci-only-placeholder).
+  # Gitleaks escanea cada commit del rango, así que sin reescribir historial hace falta esta excepción; coincide solo con estos valores exactos.
+  '''(abcd1234efgh|secreto12345|otro-secreto1)''',
 ]

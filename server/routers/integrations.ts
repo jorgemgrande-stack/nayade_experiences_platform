@@ -134,6 +134,8 @@ export const integrationsRouter = router({
   /** WhatsApp se desconecta antes en Meta; si Meta no lo confirma, no se borra nada. `force` borra solo en Elephant. */
   clear: adminProcedure.input(z.object({ provider: providerSchema, force: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
     requireMulti();
+    // Las claves de Zadarma las gestiona Telefonía: borrarlas aquí dejaría la cuenta «activa» sin claves.
+    if (input.provider === "zadarma") throw new TRPCError({ code: "BAD_REQUEST", message: "Las claves de Zadarma se gestionan desde Telefonía › «Desconectar la cuenta»." });
     const whatsapp = input.provider === WHATSAPP_PROVIDER ? await disconnectWhatsapp(disconnectDeps(), { force: input.force }) : null;
     if (!whatsapp) await getVault().clear(input.provider);
     const ok = whatsapp?.ok ?? true;

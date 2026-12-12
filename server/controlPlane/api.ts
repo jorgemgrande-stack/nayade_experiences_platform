@@ -88,6 +88,7 @@ import { createCustomerTicketsRouter } from "../support/customerTickets";
 import { grantActive, type SupportAdmin, type SupportGrantListed } from "../_core/support/grants";
 import { SUPPORT_AUDIT_PATH, verifySupportAudit } from "../_core/support/audit";
 import { PAYMENT_CLAIM_PATH, verifyPaymentClaim, type AccountIndexWriter } from "../paymentsConnect/accountIndex";
+import { PROVIDER_CLAIM_PATH, verifyProviderClaim, type ProviderAccountIndex } from "../zadarma/accountIndex";
 
 /** Roles que pueden abrir un acceso de soporte CON modificación (decisión 13/11/2026); soporte, solo lectura. */
 const SUPPORT_WRITE_ROLES: ReadonlySet<string> = new Set(["admin", "superadmin"]);
@@ -350,6 +351,8 @@ export interface ControlPlaneDeps {
   supportSecret?: string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
   paymentAccounts?: AccountIndexWriter;
+  /** Índice global de cuentas de telefonía (registro 0021): una cuenta de Zadarma pertenece a una sola empresa. */
+  providerAccounts?: ProviderAccountIndex;
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
   tenantAccess?: { client: CoreAccessClient };
   /** Lectura de las integraciones de una empresa (solo proveedor, campo, fecha y autor); por defecto, con su DSN. */
@@ -716,6 +719,32 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const t = await d.reader.getTenant(c.tid);
         if (!t || t.status === "deleted" || t.status === "deleting") return void res.status(404).json({ error: "tenant_not_found" });
         const r = await d.paymentAccounts.claim(c.tid, c.mode, c.acct);
+        if (!r.ok) return void res.status(409).json({ error: "conflict", reason: r.reason });
+        res.status(r.alreadyOwned ? 200 : 201).json({ ok: true });
+      }),
+    );
+  }
+
+  // Reserva de la cuenta de telefonía (Zadarma) de una empresa: la pide el Core, firmada con el secreto compartido. Cada usuario
+  // del proveedor y cada correo de titular pertenecen a UNA sola empresa; ver zadarma/accountIndex.ts
+  if (d.supportSecret) {
+    const secret = d.supportSecret;
+    const seenProviderClaims = new Map<string, number>();
+    app.post(
+      PROVIDER_CLAIM_PATH,
+      rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? "")}` }),
+      wrap(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        if (!d.providerAccounts) return void res.status(501).json({ error: "not_implemented" });
+        const c = await verifyProviderClaim(String((req.body as { token?: unknown } | undefined)?.token ?? ""), secret);
+        if (!c) return void res.status(401).json({ error: "unauthorized" });
+        const nowS = Math.floor(Date.now() / 1000);
+        seenProviderClaims.forEach((exp, k) => exp < nowS && seenProviderClaims.delete(k));
+        if (seenProviderClaims.has(c.jti)) return void res.status(409).json({ error: "replay" });
+        seenProviderClaims.set(c.jti, c.exp);
+        const t = await d.reader.getTenant(c.tid);
+        if (!t || t.status === "deleted" || t.status === "deleting") return void res.status(404).json({ error: "tenant_not_found" });
+        const r = await d.providerAccounts.claim(c.tid, c.provider, c.kind, c.ref);
         if (!r.ok) return void res.status(409).json({ error: "conflict", reason: r.reason });
         res.status(r.alreadyOwned ? 200 : 201).json({ ok: true });
       }),

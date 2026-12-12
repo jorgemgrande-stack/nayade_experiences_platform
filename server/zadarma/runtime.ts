@@ -1,0 +1,126 @@
+/**
+ * Ensamblado de la integración de Zadarma en el proceso.
+ *
+ * ZADARMA_MODE (variable de entorno de la plataforma): ausente = integración APAGADA (no se ofrece a nadie);
+ * `simulated` = recorrido de prueba con Zadarma simulado (no hay red, ni compras, ni envíos); `live` = Zadarma real con las
+ * claves de la empresa en su bóveda. Las acciones reales con coste o efecto fuera (alta de cuentas, comprar números, documentos,
+ * cambios de centralita, claves WebRTC, enviar SMS, llamar) exigen DOS cosas en el servidor: la barrera global ZADARMA_REAL_ACTIONS=1
+ * y que la empresa figure en ZADARMA_PILOT_TENANTS (lista de identificadores separados por comas). Una empresa no puede
+ * autorizarse a sí misma: la lista es de la plataforma. El acceso de distribuidor (alta de cuentas) usa ZADARMA_PARTNER_KEY y ZADARMA_PARTNER_SECRET.
+ */
+import { getCapabilityAccess } from "../_core/capabilities/access";
+import { getVault } from "../_core/credentials/runtime";
+import { publicBaseUrl } from "../_core/productIdentity";
+import { getTenantId, isMultiTenant } from "../_core/tenant";
+import { MODULE_CAPABILITY, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
+import { MemoryProviderAccountIndex, httpProviderIndexClient, type ProviderAccountIndex } from "./accountIndex";
+import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type ZadarmaApi } from "./client";
+import { contactByPhone } from "./contacts";
+import type { ZadarmaDeps } from "./deps";
+import { SimDirectory, SimulatedZadarmaClient } from "./simulated";
+import { TenantDbZadarmaStore } from "./store";
+
+export type ZadarmaMode = "off" | "simulated" | "live";
+export const zadarmaMode = (): ZadarmaMode => {
+  const m = (process.env.ZADARMA_MODE ?? "").trim().toLowerCase();
+  return m === "simulated" || m === "live" ? m : "off";
+};
+/** Empresas autorizadas para el piloto con efectos reales (variable de la plataforma, no editable por la empresa). */
+export const pilotTenants = (): Set<string> => new Set((process.env.ZADARMA_PILOT_TENANTS ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean));
+export const globalRealActionsOpen = () => process.env.ZADARMA_REAL_ACTIONS === "1";
+/** Barrera global + autorización explícita de la empresa. */
+export const realActionsOpen = (tenant: string = getTenantId()) => globalRealActionsOpen() && pilotTenants().has(tenant.toLowerCase());
+export const smsEnabled = () => process.env.ZADARMA_SMS_ENABLED === "1";
+
+/** Estado simulado por empresa (en memoria del proceso: se pierde al reiniciar; solo para el recorrido de prueba). */
+const simulated = new Map<string, { client: SimulatedZadarmaClient; creds: ProviderCredentials | null }>();
+/** Distribuidor simulado e índice global: UNO para todo el proceso (como el distribuidor y el registro reales), no uno por empresa. */
+const simDirectory = new SimDirectory();
+const simIndex = new MemoryProviderAccountIndex();
+const simFor = (tenant: string) => {
+  let s = simulated.get(tenant);
+  if (!s) { s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null }; simulated.set(tenant, s); }
+  return s;
+};
+const liveIndex: ProviderAccountIndex = httpProviderIndexClient({ url: process.env.PROVIDER_ACCOUNT_CLAIM_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
+export const simulatedScenario = (tenant = getTenantId()) => simFor(tenant).client;
+
+const store = new TenantDbZadarmaStore();
+
+async function vaultCreds(): Promise<ProviderCredentials | null> {
+  try {
+    const v = await getVault().resolve(ZADARMA_PROVIDER);
+    return v.userKey && v.userSecret ? { userKey: v.userKey, userSecret: v.userSecret } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function partnerCredentials(): ProviderCredentials | null {
+  const userKey = (process.env.ZADARMA_PARTNER_KEY ?? "").trim();
+  const userSecret = (process.env.ZADARMA_PARTNER_SECRET ?? "").trim();
+  return userKey && userSecret ? { userKey, userSecret } : null;
+}
+
+export function zadarmaDeps(): ZadarmaDeps {
+  const tenant = getTenantId();
+  const mode = zadarmaMode();
+  return {
+    store,
+    mode: () => (mode === "live" ? "live" : "simulated"),
+    realActionsOpen: () => realActionsOpen(tenant),
+    accountIndex: mode === "simulated" ? simIndex : liveIndex,
+    tenantId: () => tenant,
+    api: async (): Promise<ZadarmaApi> => {
+      if (mode === "simulated") {
+        const s = simFor(tenant);
+        if (!s.creds) throw new ZadarmaError("no_credentials", "La empresa aún no tiene cuenta de telefonía activa.");
+        return s.client;
+      }
+      const c = await vaultCreds();
+      if (!c) throw new ZadarmaError("no_credentials", "La empresa aún no tiene cuenta de telefonía activa.");
+      return new HttpZadarmaClient({ credentials: c });
+    },
+    partnerApi: async () => {
+      if (mode === "simulated") return simFor(tenant).client;
+      const c = partnerCredentials();
+      return c ? new HttpZadarmaClient({ credentials: c }) : null;
+    },
+    apiWith: (c) => (mode === "simulated" ? simFor(tenant).client : new HttpZadarmaClient({ credentials: c })),
+    saveCredentials: async (c, actor) => {
+      if (mode === "simulated") { simFor(tenant).creds = c; return; }
+      await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);
+    },
+    clearCredentials: async () => {
+      if (mode === "simulated") { simFor(tenant).creds = null; return; }
+      await getVault().clear(ZADARMA_PROVIDER);
+    },
+    hasCredentials: async () => (mode === "simulated" ? !!simFor(tenant).creds : !!(await vaultCreds())),
+    webhookUrl: () => {
+      const base = publicBaseUrl().replace(/\/+$/, "");
+      return /^https:\/\/[^\s/]+$/.test(base) ? `${base}${ZADARMA_WEBHOOK_PATH}` : "";
+    },
+    webhookSecret: async () => (mode === "simulated" ? simFor(tenant).creds?.userSecret : (await vaultCreds())?.userSecret),
+    contactLookup: contactByPhone,
+    now: () => new Date(),
+  };
+}
+
+export interface ModuleAccess { module: ZadarmaModule; allowed: boolean; reason: string | null }
+
+/** ¿Qué módulos tiene abiertos la empresa en curso? (licencia + interruptor técnico + instalación multiempresa). */
+export async function moduleAccess(write: boolean): Promise<Record<ZadarmaModule, ModuleAccess>> {
+  const out = {} as Record<ZadarmaModule, ModuleAccess>;
+  const off = zadarmaMode() === "off" || !isMultiTenant();
+  for (const m of ZADARMA_MODULES) {
+    if (off) { out[m] = { module: m, allowed: false, reason: "La telefonía no está disponible en esta instalación." }; continue; }
+    if (m === "sms" && !smsEnabled()) { out[m] = { module: m, allowed: false, reason: "Elephant SMS aún no está abierto: su producto comercial está pendiente de decisión." }; continue; }
+    try {
+      const d = await getCapabilityAccess().check(MODULE_CAPABILITY[m], { write });
+      out[m] = { module: m, allowed: d.allowed, reason: d.allowed ? null : d.reason || "No está incluido en tu plan." };
+    } catch {
+      out[m] = { module: m, allowed: false, reason: "No se pudo comprobar la licencia." };
+    }
+  }
+  return out;
+}

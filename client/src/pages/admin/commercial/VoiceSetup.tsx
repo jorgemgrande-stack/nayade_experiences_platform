@@ -20,6 +20,7 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { HeroCard } from "@/components/admin/PanelVisual";
 import { FormSection } from "../accounting/shared/EconomyUi";
 import { ConnectCard, KeyCard, StepList, errMsg } from "./VoiceSetupParts";
+import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
   const { t } = useI18n();
@@ -111,6 +112,8 @@ export default function VoiceSetup() {
               {verifyOn && verify.isError && <p role="alert" className="text-sm text-danger">{verify.error.message}</p>}
               <p className="text-xs text-muted-foreground">{t("voiceSetup.status.cost")}</p>
             </FormSection>
+
+            <VoiceNumberCard assistantName={d.assistant.name} vapiMissing={d.missing} />
 
             {(d.keyMasked || d.secret.set || d.assistant.id) && (
               <FormSection title={t("voiceSetup.disconnect.title")} description={t("voiceSetup.disconnect.help")} className="border-danger/30">
