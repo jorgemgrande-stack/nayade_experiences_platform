@@ -116,3 +116,8 @@ Nada de lo anterior está verificado con Zadarma real. Repetir: conectar con cla
 - WhatsApp a 390 px: `piloto-movil-05`. El fallo de la vez anterior («Failed to fetch dynamically imported module») no era un defecto del panel: ocurría en la primera carga con el servidor de desarrollo frío (Vite compila bajo demanda y el marco se recargaba antes de terminar). Con la caché caliente la página carga sin error ni desbordamiento horizontal (ancho 379/379).
 - Para ver el marketplace en local hace falta un plano de control simulado de solo catálogo: `scripts/zadarma/demo-cp-mock.ts` (puerto 4290) y las variables `CP_COMMERCE_URL` y `CP_COMMERCE_TOKEN` (ficticia) del servidor demo. En esta demo las compras están cerradas, así que la empresa que puede contratar ve el recorrido asistido; con `DEMO_PURCHASES=1` y un plan de autoservicio vería «Contratar» (no probado aquí).
 - Las licencias de Voice y WhatsApp se quitaron y se repusieron en la base local para la captura `mkt-05/06`; la caché de licencias del servidor tarda ~1 minuto en reflejarlo.
+
+### Índice de capturas y guion con cuenta real
+- Capturas agrupadas por pantalla (marketplace, Telefonía, Voice, WhatsApp AI, Centralita, SMS, web): `docs/zadarma/capturas/INDICE.md`.
+- Orden de ejecución, puntos de parada y retroceso para repetirlo con la cuenta real: `docs/zadarma/GUION_CUENTA_REAL.md`.
+- Comprobación del 12/12 en el entorno de pruebas (`mkt-07`): en una empresa con plan de cortesía, «Contratar ahora» aparece y abre el diálogo, pero el servidor responde «La empresa no tiene una suscripción activa» y la prueba se detiene antes de Stripe. La corrección es el PR #1301.
