@@ -422,10 +422,12 @@ jobs:
       - name: Revisión de estados del catálogo
         if: startsWith(inputs.action, 'catalogo-revision')
         run: |
+          # Modo de Stripe de la revisión: live (entorno de pruebas) usa Stripe TEST; production, el real. Explícito, sin depender del valor por defecto
+          SM=""; if [ "${ES_ENV}" = "live" ]; then SM=" --stripe-mode test"; fi
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
-          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-review"
+          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-review${SM}"
           if [ "${ES_ACTION}" = "catalogo-revision-aplicar" ]; then
-            pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-review --apply"
+            pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-review --apply${SM}"
           fi
 
       # Derecho adquirido del TPV (estrategia TPV, opción A del 10/11/2026): restore-drill con ESTE commit y la orden
