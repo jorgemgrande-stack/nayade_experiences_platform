@@ -1062,14 +1062,18 @@ export function commerceChannelPlan(raw: { controlplane: Record<string, string>;
   };
   const plan: CommerceChannelPlan = { status, cpTokens: null, core: [], problems };
   if (problems.length) return plan;
-  // Un token del Core aceptado por OTRA entrada (p. ej. un token de arranque) no se toca: se informa
-  if (accepted && status.acceptedBy !== CORE_COMMERCE_TOKEN_ID) {
-    if (missingScopes.length) problems.push(`el token del Core lo acepta la entrada «${status.acceptedBy}», a la que le faltan ${missingScopes.join(", ")}: se revisa a mano`);
+  // Un token del Core aceptado por OTRA entrada con todos los ámbitos (p. ej. un token de arranque) no se toca. Si a esa
+  // entrada le faltan ámbitos (incidente de live, 12/12/2026: «core-desistimiento» sin commerce:purchase, y el catálogo del
+  // panel devolvía 403), el Core pasa a un token propio «core-commerce» con la unión de los ámbitos que ya tenía y los del
+  // canal; la entrada antigua se conserva entera (otros usuarios de ese token no se ven afectados).
+  if (accepted && status.acceptedBy === CORE_COMMERCE_TOKEN_ID && !missingScopes.length) {
+    // canal correcto: solo puede faltar la URL
   } else if (!accepted || missingScopes.length) {
     if (!/^[a-f0-9]{64}$/.test(o.newTokenSha256)) problems.push("hash del token nuevo no válido");
     else {
       const kept = entries.filter((e) => !(e && e.id === CORE_COMMERCE_TOKEN_ID));
-      plan.cpTokens = JSON.stringify([...kept, { id: CORE_COMMERCE_TOKEN_ID, sha256: o.newTokenSha256, scopes: [...CORE_COMMERCE_SCOPES] }]);
+      const union = Array.from(new Set<string>([...CORE_COMMERCE_SCOPES, ...(accepted && status.acceptedBy !== CORE_COMMERCE_TOKEN_ID ? scopes : [])]));
+      plan.cpTokens = JSON.stringify([...kept, { id: CORE_COMMERCE_TOKEN_ID, sha256: o.newTokenSha256, scopes: union }]);
       plan.core.push({ name: "CP_COMMERCE_TOKEN", generate: true });
     }
   }

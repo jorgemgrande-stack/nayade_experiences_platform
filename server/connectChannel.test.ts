@@ -52,6 +52,19 @@ describe("canal del Core con el plano de control", () => {
     expect(plan.status.acceptedBy).toBe("arranque-live");
   });
 
+  it("un token del Core aceptado por otra entrada a la que le faltan ámbitos pasa a core-commerce con la unión de ámbitos y conserva la entrada antigua", () => {
+    const old = { id: "core-desistimiento", sha256: sha("desistimiento"), scopes: ["commerce:withdrawal", "commerce:domain-search", "commerce:domain-register"] };
+    const plan = commerceChannelPlan({ controlplane: { PORT: "4100", CP_TOKENS: JSON.stringify([OTHER, old]) }, core: { CP_COMMERCE_URL: URL, CP_COMMERCE_TOKEN: "desistimiento" } }, { newTokenSha256: NEW });
+    expect(plan.problems).toEqual([]);
+    const out = JSON.parse(plan.cpTokens!);
+    expect(out).toHaveLength(3);
+    expect(out.slice(0, 2)).toEqual([OTHER, old]);
+    expect(out[2]).toMatchObject({ id: "core-commerce", sha256: NEW });
+    expect([...out[2].scopes].sort()).toEqual(["commerce:domain-register", "commerce:domain-search", "commerce:purchase", "commerce:support", "commerce:withdrawal"]);
+    expect(plan.core).toEqual([{ name: "CP_COMMERCE_TOKEN", generate: true }]);
+    expect(JSON.stringify(plan)).not.toContain('"desistimiento"');
+  });
+
   it("no reescribe un CP_TOKENS ausente, que no sea JSON o que sea una referencia", () => {
     for (const CP_TOKENS of [undefined, "no-json", '{"id":"x"}', "${{shared.CP_TOKENS}}"]) {
       const plan = commerceChannelPlan({ controlplane: CP_TOKENS === undefined ? {} : { CP_TOKENS }, core: {} }, { newTokenSha256: NEW });
