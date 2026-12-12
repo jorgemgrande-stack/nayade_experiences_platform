@@ -78,6 +78,7 @@ import { stripeGateway, stripeWebhookVerifier } from "../stripe/gateway";
 import { MysqlStripeStore } from "../stripe/store";
 import { parsePilotCompanies } from "../stripe/subscriptionSelfService";
 import { MysqlSubscriptionChangeStore } from "../stripe/changes";
+import { MysqlCourtesyModuleStore } from "../courtesyModules/store";
 import { MysqlExternalStore } from "../external/store";
 import { MysqlInvoicingStore } from "../invoicing/store";
 import { MysqlChargeStore } from "../invoicing/charges";
@@ -617,7 +618,7 @@ async function main() {
   };
   // Servicios de clientes externos (CRM 0026): solo con Stripe montado, sus tablas y un origen https del CRM
   let external: { store: MysqlExternalStore; urls: ExternalUrls; ipSalt?: string; liveEnabled?: boolean } | undefined;
-  let stripe: { config: NonNullable<typeof stripeConfig>; store: MysqlStripeStore; gateway: ReturnType<typeof stripeGateway>; urls: ReturnType<typeof checkoutUrlsFromEnv>; checkoutEnabled: boolean; verifyWebhook: ReturnType<typeof stripeWebhookVerifier>; workerEnabled: boolean; publicStatus: boolean; selfService: boolean; publicProducts: ReadonlySet<string>; panelConversion: boolean; termsVersion: string | null; fiscal: typeof fiscal; purchases?: { enabled: boolean; changes: MysqlSubscriptionChangeStore; internalTenants: ReadonlySet<string> }; invoiceLines?: MysqlInvoiceLineStore; vies?: { client: ReturnType<typeof viesClient>; maxAgeDays: number }; billingPortal?: { enabled: boolean; configurationId: string | null }; selfServiceSubscription?: { cancel: boolean; planChange: boolean }; selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } } | undefined;
+  let stripe: { config: NonNullable<typeof stripeConfig>; store: MysqlStripeStore; gateway: ReturnType<typeof stripeGateway>; urls: ReturnType<typeof checkoutUrlsFromEnv>; checkoutEnabled: boolean; verifyWebhook: ReturnType<typeof stripeWebhookVerifier>; workerEnabled: boolean; publicStatus: boolean; selfService: boolean; publicProducts: ReadonlySet<string>; panelConversion: boolean; termsVersion: string | null; fiscal: typeof fiscal; purchases?: { enabled: boolean; changes: MysqlSubscriptionChangeStore; internalTenants: ReadonlySet<string>; courtesyModules?: { store: MysqlCourtesyModuleStore; liveEnabled: boolean } }; invoiceLines?: MysqlInvoiceLineStore; vies?: { client: ReturnType<typeof viesClient>; maxAgeDays: number }; billingPortal?: { enabled: boolean; configurationId: string | null }; selfServiceSubscription?: { cancel: boolean; planChange: boolean }; selfServiceControls?: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } } | undefined;
   if (stripeConfig) {
     const urls = checkoutUrlsFromEnv(process.env);
     // La bandera sigue apagada por defecto; en live sin política fiscal, Checkout queda apagado aunque esté a 1
@@ -681,7 +682,17 @@ async function main() {
         fiscal,
         // VIES (API REST de la Comisión Europea): verificación del NIF-IVA antes de la inversión del sujeto pasivo
         vies: { client: viesClient(), maxAgeDays: viesMaxAgeDaysFromEnv(process.env) },
-        ...(changesReady ? { purchases: { enabled: purchasesEnabled, changes: new MysqlSubscriptionChangeStore(crmPool!, stripeConfig.mode), internalTenants } } : {}),
+        ...(changesReady
+          ? {
+              purchases: {
+                enabled: purchasesEnabled,
+                changes: new MysqlSubscriptionChangeStore(crmPool!, stripeConfig.mode),
+                internalTenants,
+                // Módulos de empresas con plan concedido por cortesía (CRM 0060); en live, solo con CP_COURTESY_MODULES_LIVE=1
+                ...((await hasTable("courtesy_module_purchases")) ? { courtesyModules: { store: new MysqlCourtesyModuleStore(crmPool!, stripeConfig.mode), liveEnabled: process.env.CP_COURTESY_MODULES_LIVE === "1" } } : {}),
+              },
+            }
+          : {}),
         // Portal de facturación (solo facturas y método de pago; apagado salvo CP_BILLING_PORTAL_ENABLED=1)
         billingPortal: {
           enabled: process.env.CP_BILLING_PORTAL_ENABLED === "1",

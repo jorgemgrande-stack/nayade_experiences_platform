@@ -150,7 +150,19 @@ export interface ProcessorDeps {
     handleSubscription(sub: GwSubscription, hint?: GwInvoice): Promise<string>;
     handleCharge(c: GwCharge, inv: GwInvoice, sub: GwSubscription): Promise<string>;
   };
+  /**
+   * Módulos de una empresa con plan concedido por cortesía (server/courtesyModules): su suscripción de Stripe solo de
+   * módulos lleva `metadata.es_courtesy_module` y no es de ningún pedido. Concede o retira las licencias del origen
+   * `module-purchase:<suscripción>`. null en `handleSession`: la sesión no es suya.
+   */
+  courtesyModules?: {
+    handleSession(sessionId: string): Promise<string | null>;
+    handleSubscription(sub: GwSubscription, hint?: GwInvoice): Promise<string>;
+  };
 }
+
+/** ¿Es la suscripción de módulos de una empresa con plan concedido? (marca; nunca la de un pedido ni de un servicio externo). */
+export const isCourtesyModules = (sub: Pick<GwSubscription, "metadata">) => sub.metadata.es_courtesy_module === "1" && !sub.metadata.es_order_id && !sub.metadata.es_external_id;
 
 /** ¿Es la suscripción de unas condiciones personalizadas? (marca de `commercialTerms/stripeGateway.ts`; nunca la de un pedido). */
 export const isNegotiated = (sub: Pick<GwSubscription, "metadata">) => sub.metadata.es_negotiated === "1" && !sub.metadata.es_order_id && !sub.metadata.es_external_id;
@@ -248,6 +260,11 @@ export class StripeEventProcessor {
     if (first.sub.metadata.es_external_id) {
       if (!this.d.external?.handleCharge || first.sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
       return { outcome: "processed", detail: await this.d.external.handleCharge(first.c, first.inv, first.sub) };
+    }
+    // Reembolso o disputa de módulos de una empresa con plan concedido: queda registrado y lo revisa el equipo
+    if (isCourtesyModules(first.sub)) {
+      opsLog("warn", "StripeEvents", "courtesy_modules_charge_review", { chargeId: id, subscriptionId: first.sub.id });
+      return { outcome: "ignored", detail: "Cargo de módulos de un plan concedido: lo revisa el equipo" };
     }
     // Cargo de unas condiciones personalizadas: tampoco es de un pedido; lo aplica su módulo
     if (isNegotiated(first.sub)) {
@@ -447,6 +464,8 @@ export class StripeEventProcessor {
       if (charge !== null) return { outcome: "processed", detail: charge };
       const negotiated = this.d.negotiated ? await this.d.negotiated.handleSession(id) : null;
       if (negotiated !== null) return { outcome: "processed", detail: negotiated };
+      const modules = this.d.courtesyModules ? await this.d.courtesyModules.handleSession(id) : null;
+      if (modules !== null) return { outcome: "processed", detail: modules };
       return { outcome: "ignored", detail: "Sesión no creada por Elephant Source" };
     }
     const s = await this.d.gateway.checkoutSession(id);
@@ -473,6 +492,11 @@ export class StripeEventProcessor {
     if (sub.metadata.es_external_id) {
       if (!this.d.external || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
       return { outcome: "processed", detail: await this.d.external.handleSubscription(sub, hint) };
+    }
+    // Módulos de una empresa con plan concedido: sin pedido ni plan base; solo licencias de módulos
+    if (isCourtesyModules(sub)) {
+      if (!this.d.courtesyModules || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Módulos de otro entorno o sin módulo" };
+      return { outcome: "processed", detail: await this.d.courtesyModules.handleSubscription(sub, hint) };
     }
     // Condiciones personalizadas: precios en línea (no del catálogo enlazado) y sin pedido. Nunca pasan por la
     // comprobación de precios del circuito ordinario (sería una discordancia) ni este toca sus partidas

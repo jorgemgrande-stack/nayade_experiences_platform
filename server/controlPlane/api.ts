@@ -184,6 +184,8 @@ import { StripeEventProcessor } from "../stripe/events";
 import type { SubscriptionChangeStore } from "../stripe/changes";
 import type { InvoiceLineStore } from "../stripe/invoiceLines";
 import { ModulePurchaseService } from "../stripe/purchases";
+import { CourtesyModuleService } from "../courtesyModules/service";
+import type { CourtesyModuleStore } from "../courtesyModules/store";
 import { DeferredItemsService } from "../stripe/deferredItems";
 import { ExternalService, type ExternalUrls } from "../external/service";
 import type { ExternalStore } from "../external/store";
@@ -479,7 +481,7 @@ export interface ControlPlaneDeps {
      * Compra de módulos y ampliaciones desde la plataforma (CRM 0018). `enabled` (CP_COMMERCE_PURCHASES_ENABLED)
      * apagado por defecto; sin `changes`, ni se monta ni se reconocen suscripciones multipartida.
      */
-    purchases?: { enabled: boolean; changes: SubscriptionChangeStore; internalTenants?: ReadonlySet<string>; /** Solo pruebas (ver PurchaseDeps). */ legacyNetSales?: boolean };
+    purchases?: { enabled: boolean; changes: SubscriptionChangeStore; internalTenants?: ReadonlySet<string>; /** Solo pruebas (ver PurchaseDeps). */ legacyNetSales?: boolean; /** Compra de módulos con plan concedido por cortesía (CRM 0060). Sin él, esas empresas no compran. */ courtesyModules?: { store: CourtesyModuleStore; liveEnabled: boolean } };
     /** Portal de facturación (CP_BILLING_PORTAL_ENABLED y CP_BILLING_PORTAL_CONFIGURATION): apagado por defecto. */
     billingPortal?: { enabled: boolean; configurationId: string | null };
     /**
@@ -3062,6 +3064,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Cobro de cargos (server/invoicing/chargePayments): lo crea el bloque de facturación; el procesador de Stripe lo consulta
     const chargePaymentsRef: { svc?: ChargePaymentService } = {};
+    const courtesyModulesRef: { svc?: CourtesyModuleService } = {};
     const atRiskStripe: { deps?: AtRiskDeps["stripe"] } = {};
     if (d.orders && d.capabilities) {
       // El modo sale de la configuración de Stripe aunque Stripe no se monte (p. ej. live sin la 0013)
@@ -3362,7 +3365,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           contractingStageOf = (sid) => nb.stage(sid);
         }
         const negotiated = negotiatedBilling;
-        const processor = new StripeEventProcessor({ store: st.store, gateway: st.gateway, orders: d.orders.store, orchestrator, now: d.subscriptions.now, namespace: st.config.namespace, mode: st.config.mode, taxExpectations: st.fiscal?.taxExpectations, vat, catalog: stripeCatalog, changes: st.purchases?.changes, invoiceLines: st.invoiceLines, contractedItems, deferredItems: deferredItems ? (o, s) => deferredItems.attach(o, s) : undefined, negotiated: negotiated ? { handleSession: (id) => negotiated.handleSession(id), handleSubscription: (sub, hint) => negotiated.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => negotiated.handleCharge(c, inv, sub) } : undefined, external: externalSvc && externalStore ? { handleSetupSession: async (id) => ((await externalStore.bySetupSession(id)) ? externalSvc.handleSetupSession(id) : null), handleSubscription: (sub, hint) => externalSvc.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => externalSvc.handleCharge(c, inv, sub) } : undefined, charges: { handleSession: (id) => (chargePaymentsRef.svc ? chargePaymentsRef.svc.handleSession(id) : Promise.resolve(null)) } });
+        const processor = new StripeEventProcessor({ store: st.store, gateway: st.gateway, orders: d.orders.store, orchestrator, now: d.subscriptions.now, namespace: st.config.namespace, mode: st.config.mode, taxExpectations: st.fiscal?.taxExpectations, vat, catalog: stripeCatalog, changes: st.purchases?.changes, invoiceLines: st.invoiceLines, contractedItems, deferredItems: deferredItems ? (o, s) => deferredItems.attach(o, s) : undefined, negotiated: negotiated ? { handleSession: (id) => negotiated.handleSession(id), handleSubscription: (sub, hint) => negotiated.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => negotiated.handleCharge(c, inv, sub) } : undefined, external: externalSvc && externalStore ? { handleSetupSession: async (id) => ((await externalStore.bySetupSession(id)) ? externalSvc.handleSetupSession(id) : null), handleSubscription: (sub, hint) => externalSvc.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => externalSvc.handleCharge(c, inv, sub) } : undefined, charges: { handleSession: (id) => (chargePaymentsRef.svc ? chargePaymentsRef.svc.handleSession(id) : Promise.resolve(null)) }, courtesyModules: { handleSession: (id) => (courtesyModulesRef.svc ? courtesyModulesRef.svc.handleSession(id) : Promise.resolve(null)), handleSubscription: async (sub, hint) => (courtesyModulesRef.svc ? courtesyModulesRef.svc.handleSubscription(sub, hint) : "Módulos de planes concedidos sin montar") } });
         if (externalSvc) {
           router.use("/external", createExternalRouter(externalSvc));
           publicAcceptance = createContractAcceptanceRouter(externalSvc);
@@ -3424,6 +3427,29 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           publicCheckout = pc;
         }
         if (st.purchases) {
+          const customTermsOfTenant = ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now });
+          // Módulos de empresas con plan concedido por cortesía: suscripción propia de Stripe solo de módulos
+          if (st.purchases.courtesyModules && d.courtesy && d.capabilities && d.platformDomain && webAdmin) {
+            const platformDomain = d.platformDomain;
+            courtesyModulesRef.svc = new CourtesyModuleService({
+              mode: st.config.mode,
+              namespace: st.config.namespace,
+              liveEnabled: st.purchases.courtesyModules.liveEnabled,
+              store: st.purchases.courtesyModules.store,
+              courtesy: d.courtesy,
+              tenantStatus: async (t) => (await d.reader.getTenant(t))?.status ?? null,
+              crmStore: d.crm.store,
+              catalog: stripeCatalog,
+              quoteCatalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")),
+              gateway: st.gateway,
+              stripeStore: st.store,
+              capabilities: d.capabilities,
+              returnUrls: (t) => ({ success: `https://${t}.${platformDomain}/admin/ampliar`, cancel: `https://${t}.${platformDomain}/admin/ampliar` }),
+              customTerms: customTermsOfTenant,
+              internalTenants: st.purchases.internalTenants,
+              now: d.subscriptions.now,
+            });
+          }
           const purchases = new ModulePurchaseService({
             enabled: st.purchases.enabled,
             internalTenants: st.purchases.internalTenants,
@@ -3444,6 +3470,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             customTerms: ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }),
             settle: (subId, inv) => processor.handleSubscription(subId, inv),
             capabilities: d.capabilities,
+            courtesyModules: courtesyModulesRef.svc,
             onPaymentPending: customerNotices
               ? async (i) => {
                   const order = await d.orders!.store.get(i.orderId);
