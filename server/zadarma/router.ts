@@ -1,0 +1,133 @@
+/**
+ * API tRPC de la integración común de Zadarma (namespace `zadarma`): «Mis números», alta de cuenta, y los recorridos de Voice,
+ * WhatsApp AI, Centralita y SMS. Cada procedimiento comprueba la licencia de SU módulo (no hay una capacidad nueva en el
+ * catálogo: Voice y Centralita usan `voice-ai`, WhatsApp usa `whatsapp-ai`, SMS además requiere ZADARMA_SMS_ENABLED) y que la
+ * integración esté encendida (ZADARMA_MODE). Nunca devuelve claves. Un recurso solo se ve y se toca dentro de la empresa en
+ * curso (cada empresa tiene su propia base).
+ */
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
+import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
+import { CallsService } from "./calls";
+import { ZadarmaServiceError } from "./deps";
+import { NumbersService } from "./numbers";
+import { PbxService, QUEUE_STRATEGIES } from "./pbx";
+import { moduleAccess, zadarmaDeps, zadarmaMode } from "./runtime";
+import { SmsService } from "./sms";
+import { ZadarmaNotInstalled } from "./store";
+import { voiceBridgePlan } from "./voiceBridge";
+
+const CODES: Record<ZadarmaServiceError["code"], TRPCError["code"]> = {
+  invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", precondition: "PRECONDITION_FAILED", forbidden: "FORBIDDEN", conflict: "CONFLICT", unavailable: "BAD_GATEWAY",
+};
+
+async function handle<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ZadarmaServiceError) throw new TRPCError({ code: CODES[e.code], message: e.message });
+    if (e instanceof ZadarmaNotInstalled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: e.message });
+    throw e;
+  }
+}
+
+/** Abre el procedimiento si alguno de los módulos indicados está licenciado y la integración encendida. */
+const gate = (modules: ZadarmaModule[]) => async ({ type }: { type: string }) => {
+  if (zadarmaMode() === "off") throw new TRPCError({ code: "FORBIDDEN", message: "La telefonía no está disponible en esta instalación." });
+  const acc = await moduleAccess(type === "mutation");
+  const ok = modules.some((m) => acc[m].allowed);
+  if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: acc[modules[0]].reason ?? "No está incluido en tu plan." });
+};
+const adminFor = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
+const staffFor = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
+const ANY = [...ZADARMA_MODULES] as ZadarmaModule[];
+
+const numbers = () => new NumbersService(zadarmaDeps());
+const calls = () => new CallsService(zadarmaDeps());
+const sms = () => new SmsService(zadarmaDeps());
+const pbx = () => new PbxService(zadarmaDeps());
+
+const moduleEnum = z.enum(ZADARMA_MODULES);
+const id = z.number().int().positive();
+const holder = z.object({
+  kind: z.enum(["company", "individual"]), name: z.string().min(1).max(160), taxId: z.string().min(3).max(40), email: z.string().email().max(160), phone: z.string().max(30).nullable(),
+  address: z.string().min(1).max(200), city: z.string().min(1).max(100), postalCode: z.string().min(1).max(20), country: z.string().length(2),
+});
+const pbxConfig = z.object({
+  mainNumber: z.string().regex(/^\+\d{8,15}$/).nullable(),
+  greeting: z.object({ text: z.string().max(400) }),
+  extensions: z.array(z.object({ number: z.string().max(3), name: z.string().max(60) })).max(50),
+  groups: z.array(z.object({ id: z.string().max(40), name: z.string().max(60), members: z.array(z.string().max(3)).max(50), strategy: z.enum(QUEUE_STRATEGIES), ringSeconds: z.number().int() })).max(10),
+  fallback: z.object({ type: z.enum(["voicemail", "phone", "extension", "hangup"]), destination: z.string().max(30).nullable() }),
+  voiceTransfer: z.object({ destination: z.string().max(30).nullable(), message: z.string().max(200).nullable() }),
+});
+
+export const zadarmaRouter = router({
+  // ── Punto común ──────────────────────────────────────────────────────────────────
+  overview: adminFor(...ANY).query(() =>
+    handle(async () => {
+      const d = zadarmaDeps();
+      const n = numbers();
+      const [account, list, access] = await Promise.all([n.account(), n.numbers(), moduleAccess(false)]);
+      return { mode: d.mode(), account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
+    }),
+  ),
+  matrix: adminFor(...ANY).query(() => ZADARMA_MATRIX),
+
+  // ── Cuenta ───────────────────────────────────────────────────────────────────────
+  registerAccount: adminFor(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
+  confirmAccount: adminFor(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
+  refreshAccount: adminFor(...ANY).mutation(() => handle(() => numbers().refreshAccount())),
+  refreshBalance: adminFor(...ANY).mutation(() => handle(() => numbers().refreshBalance())),
+
+  // ── Catálogo y pedidos ───────────────────────────────────────────────────────────
+  destinations: adminFor(...ANY).input(z.object({ country: z.string().length(2).default("ES") })).query(({ input }) => handle(() => numbers().destinations(input.country))),
+  availableNumbers: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), mask: z.string().max(10).optional() })).query(({ input }) => handle(() => numbers().availableNumbers(input.directionId, input.mask))),
+  orderNumber: adminFor(...ANY)
+    .input(z.object({ directionId: z.string().max(40), numberId: z.string().max(80), e164: z.string().regex(/^\+\d{6,15}$/), period: z.enum(["month", "3month"]).optional(), receiveSms: z.boolean().optional(), documentsGroupId: z.string().max(40).optional(), module: moduleEnum.optional() }))
+    .mutation(({ ctx, input }) => handle(() => numbers().orderNumber({ ...input, actor: ctx.user.id }))),
+  reconcileOrder: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(() => numbers().reconcileOrder(input.id))),
+  orders: adminFor(...ANY).query(() => handle(() => zadarmaDeps().store.orders())),
+
+  // ── Mis números ──────────────────────────────────────────────────────────────────
+  numbers: staffFor(...ANY).query(() => handle(() => numbers().numbers())),
+  syncNumbers: adminFor(...ANY).mutation(() => handle(() => numbers().syncNumbers())),
+  assign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum, target: z.string().max(160).nullable().default(null) })).mutation(({ ctx, input }) => handle(() => numbers().assign(input.numberId, input.module, input.target, ctx.user.id))),
+  unassign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum })).mutation(({ input }) => handle(() => numbers().unassign(input.numberId, input.module))),
+  setAutorenew: adminFor(...ANY).input(z.object({ numberId: id, on: z.boolean() })).mutation(({ input }) => handle(() => numbers().setAutorenew(input.numberId, input.on))),
+  suggestions: adminFor(...ANY).input(z.object({ module: moduleEnum })).query(({ input }) => handle(() => numbers().suggestionsFor(input.module))),
+
+  // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
+  whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),
+
+  // ── Voice ────────────────────────────────────────────────────────────────────────
+  voicePlan: adminFor("voice").input(z.object({ numberId: id, assistantId: z.string().max(80).nullable().default(null) })).query(({ input }) =>
+    handle(async () => {
+      const d = zadarmaDeps();
+      const num = await d.store.number(input.numberId);
+      if (!num) throw new ZadarmaServiceError("not_found", "Número no encontrado.");
+      const cfg = await pbx().get();
+      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: null, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
+    }),
+  ),
+
+  // ── Centralita ───────────────────────────────────────────────────────────────────
+  pbx: adminFor("pbx").query(() => handle(() => pbx().get())),
+  savePbx: adminFor("pbx").input(pbxConfig).mutation(({ ctx, input }) => handle(() => pbx().save(input, ctx.user.id))),
+  applyPbx: adminFor("pbx").mutation(() => handle(() => pbx().apply())),
+  webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
+  calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
+  recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
+  placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
+
+  // ── SMS ──────────────────────────────────────────────────────────────────────────
+  smsSenders: staffFor("sms").query(() => handle(() => sms().senders())),
+  smsInbox: staffFor("sms").query(() => handle(async () => ({ availability: await sms().inboxAvailable(), messages: await sms().history({ direction: "in", limit: 100 }) }))),
+  smsHistory: staffFor("sms").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => sms().history({ limit: input?.limit ?? 50, direction: "out" }))),
+  sendSms: staffFor("sms").input(z.object({ sender: z.string().max(30), recipients: z.array(z.string().max(30)).min(1).max(50), text: z.string().min(1).max(1700) })).mutation(({ ctx, input }) => handle(() => sms().send({ ...input, actor: ctx.user.id }))),
+  smsTemplates: staffFor("sms").query(() => handle(() => sms().templates())),
+  saveSmsTemplate: adminFor("sms").input(z.object({ name: z.string().min(1).max(80), body: z.string().min(1).max(1700) })).mutation(({ input }) => handle(() => sms().saveTemplate(input.name, input.body))),
+  deleteSmsTemplate: adminFor("sms").input(z.object({ id })).mutation(({ input }) => handle(() => sms().deleteTemplate(input.id))),
+});

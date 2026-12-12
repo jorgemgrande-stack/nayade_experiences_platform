@@ -47,7 +47,7 @@ export class SmsService {
     const text = i.text.trim();
     if (!text) throw new ZadarmaServiceError("invalid_input", "Escribe el mensaje.");
     if (text.length > MODULE_LIMITS.smsMax) throw new ZadarmaServiceError("invalid_input", `El mensaje no puede superar ${MODULE_LIMITS.smsMax} caracteres.`);
-    const list = [...new Set(i.recipients.map((r) => r.trim()).filter(Boolean).map(normalize))];
+    const list = Array.from(new Set(i.recipients.map((r) => r.trim()).filter(Boolean).map(normalize)));
     if (!list.length) throw new ZadarmaServiceError("invalid_input", "Indica al menos un destinatario.");
     if (list.length > MODULE_LIMITS.smsRecipientsMax) throw new ZadarmaServiceError("invalid_input", `Como máximo ${MODULE_LIMITS.smsRecipientsMax} destinatarios por envío.`);
     const bad = list.find((r) => !/^\+\d{8,15}$/.test(r));

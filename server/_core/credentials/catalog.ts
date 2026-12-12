@@ -155,6 +155,25 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las genera la
+    // plataforma al dar de alta la cuenta (distribuidor) o las pega la empresa si ya tenía cuenta. El secreto también verifica la
+    // firma de los avisos de llamadas y SMS que llegan al dominio de la empresa.
+    id: "zadarma",
+    name: "Zadarma (telefonía y numeración)",
+    description: "Números de teléfono, centralita, llamadas y SMS de la empresa a través de Zadarma.",
+    capabilities: [
+      "Consultar y contratar números de teléfono de la empresa (la contratación real está cerrada hasta orden expresa)",
+      "Recibir avisos de llamadas y SMS por webhook firmado con el secreto de la cuenta",
+      "Configurar extensiones, grupos de atención y desvíos de la centralita",
+    ],
+    check: null,
+    panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["voice-ai", "whatsapp-ai"] },
+    fields: [
+      { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", help: "La crea la plataforma al activar tu cuenta de telefonía; si ya tenías cuenta de Zadarma, está en Ajustes › Integraciones y API.", formatMessage: "Solo letras, números, guiones." } },
+      { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
+    ],
+  },
+  {
     id: "redsys",
     name: "Redsys (TPV virtual)",
     description: "Cobros con tarjeta en la cuenta de la propia empresa.",
