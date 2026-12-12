@@ -103,6 +103,10 @@ const DE: Record<string, string> = {
   "Asistente conectado": "Verbundener Assistent",
   "Nombre del asistente": "Name des Assistenten",
   "Número conectado": "Verbundene Nummer",
+  "Tipo de conexión": "Verbindungsart",
+  "PIN del número": "PIN der Nummer",
+  "Número registrado": "Registrierte Nummer",
+  "Número pendiente de verificación": "Nummer wartet auf Verifizierung",
   "Número de teléfono": "Telefonnummer",
   "Conectado el": "Verbunden am",
 

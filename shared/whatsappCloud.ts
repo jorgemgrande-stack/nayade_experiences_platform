@@ -12,6 +12,30 @@ export const WHATSAPP_WEBHOOK_PATH = "/api/whatsapp/webhook";
 /** Bandeja de WhatsApp en el panel. */
 export const WHATSAPP_INBOX_PATH = "/admin/atencion-comercial/whatsapp-business";
 export const GRAPH_VERSION = "v27.0";
+/** Ventana intermedia de «Conectar con Meta» y tipo del mensaje que devuelve al panel. */
+export const META_SIGNUP_PATH = "/api/whatsapp/conectar";
+export const META_SIGNUP_MESSAGE = "es-whatsapp-signup";
+
+export interface MetaSignupProgress {
+  stage: "not_started" | "in_progress" | "connected";
+  /** Hay una conexión configurada a mano: el botón no la sobrescribe. */
+  manualInUse: boolean;
+  numberConnected: boolean;
+  /** Meta exige volver a verificar el número con un código antes de activarlo. */
+  needsVerification: boolean;
+  firstMessageReceived: boolean;
+  replyDelivered: boolean;
+  failure: { message: string; fix: string } | null;
+}
+/** Resultado de «Quitar datos» en WhatsApp. Con `ok: false` no se ha borrado nada y se puede reintentar. */
+export interface WhatsappDisconnectResult {
+  ok: boolean;
+  meta: "unsubscribed" | "already_removed" | "shared" | "skipped" | "pending";
+  message: string;
+  /** Lo que queda por hacer. */
+  pending: string[];
+}
+
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 /** off: sin IA · suggest: la IA propone y el agente revisa y envía · auto: además responde sola en su horario y con tope. */

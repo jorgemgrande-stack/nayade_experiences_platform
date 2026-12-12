@@ -152,6 +152,12 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "accessToken", label: "Token de acceso del usuario del sistema", secret: true, required: true, pattern: TOKEN_RE, panel: { label: "Clave de acceso", help: "Créala en la configuración del negocio de Meta con un usuario del sistema que tenga tu cuenta de WhatsApp asignada y los permisos de gestión y mensajes de WhatsApp.", formatMessage: "Cópiala completa, sin espacios." } },
       { key: "appSecret", label: "App Secret", secret: true, required: true, pattern: /^[A-Za-z0-9]{16,128}$/, panel: { label: "Clave secreta de tu app", help: "En tu app de Meta, en Configuración de la app › Básica. Sirve para comprobar que cada mensaje que llega lo envía Meta.", formatMessage: "Solo letras y números, sin espacios." } },
       { key: "verifyToken", label: "Token de verificación del webhook", secret: true, required: true, pattern: /^[\x21-\x7e]{24,256}$/, panel: { label: "Clave de verificación de mensajes", help: "La eliges tú (al menos 24 caracteres) y la escribes igual en tu app de Meta, junto a la dirección que te indica la pantalla de WhatsApp.", formatMessage: "Al menos 24 caracteres, sin espacios." } },
+      // Los gestiona «Conectar con Meta» (server/whatsappCloud/metaSignup.ts); no se editan desde aquí
+      { key: "connectionMode", label: "Tipo de conexión", secret: false, pattern: /^platform$/, panel: { label: "Tipo de conexión", hidden: true } },
+      { key: "signupPin", label: "PIN del número", secret: true, pattern: /^\d{6}$/, panel: { label: "PIN del número", hidden: true } },
+      { key: "registeredPhoneId", label: "Número registrado", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número registrado", hidden: true } },
+      { key: "connectedPhoneId", label: "Número conectado", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número conectado", hidden: true } },
+      { key: "pendingVerificationPhoneId", label: "Número pendiente de verificación", secret: false, pattern: /^\d{5,30}$/, panel: { label: "Número pendiente de verificación", hidden: true } },
     ],
   },
   {

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { WHATSAPP_PROVIDER } from "@shared/whatsappCloud";
 import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import AdminLayout from "@/components/AdminLayout";
@@ -97,6 +98,26 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
   const clear = trpc.integrations.clear.useMutation();
   const test = trpc.integrations.test.useMutation();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  // Desconexión de WhatsApp que Meta no ha confirmado: los datos siguen guardados
+  const [unfinished, setUnfinished] = useState<{ message: string; pending: string[] } | null>(null);
+  const isWhatsapp = p.id === WHATSAPP_PROVIDER;
+  // El aviso sale arriba de la ficha y «Quitar datos» está abajo: se lleva a la vista
+  const unfinishedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => unfinishedRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), [unfinished]);
+
+  const remove = async (force: boolean) => {
+    try {
+      const r = await clear.mutateAsync({ provider: p.id, force });
+      setResult(null);
+      if (!r.ok) return setUnfinished(r.whatsapp);
+      setUnfinished(null);
+      if (r.whatsapp) toast.success([r.whatsapp.message, ...r.whatsapp.pending].join(" "), { duration: 12_000 });
+      else toast.success(t("settingsPayments.integrations.clearedToast", { title: L(p.title) }));
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("settingsPayments.integrations.saveFailed"));
+    }
+  };
 
   // Solo lo que el usuario ha cambiado de verdad (un secreto vacío se conserva)
   const changed: Record<string, string> = {};
@@ -150,6 +171,32 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
         }}
       >
         {p.stateDetail && <p className={`text-xs ${p.state === "failing" ? "text-danger" : "text-muted-foreground"}`}>{L(p.stateDetail)}</p>}
+        {unfinished && (
+          <div ref={unfinishedRef} role="alert" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+            <p className="font-medium">{t("settingsPayments.integrations.disconnectPendingTitle")}</p>
+            <p>{unfinished.message}</p>
+            <ul className="list-disc pl-5">
+              {unfinished.pending.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={clear.isPending} className="h-10 px-4 rounded-lg border border-border/60 bg-card text-sm disabled:opacity-50" onClick={() => void remove(false)}>
+                {t("settingsPayments.integrations.disconnectRetry")}
+              </button>
+              <button
+                type="button"
+                disabled={clear.isPending}
+                className="h-10 px-3 rounded-lg text-sm text-danger hover:bg-danger/10 disabled:opacity-50"
+                onClick={async () => {
+                  if (await confirmAction({ description: t("settingsPayments.integrations.confirmDisconnectForce"), destructive: true })) await remove(true);
+                }}
+              >
+                {t("settingsPayments.integrations.disconnectForce")}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {p.fields.map((f) => (
             <div key={f.key} className={f.control === "text" || f.control === "secret" ? "" : "sm:col-span-2"}>
@@ -165,11 +212,9 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
               type="button"
               className="h-10 px-3 rounded-lg text-sm text-danger hover:bg-danger/10"
               onClick={async () => {
-                if (!(await confirmAction({ description: t("settingsPayments.integrations.confirmClear", { title: L(p.title) }), destructive: true }))) return;
-                await clear.mutateAsync({ provider: p.id });
-                setResult(null);
-                toast.success(t("settingsPayments.integrations.clearedToast", { title: L(p.title) }));
-                onChanged();
+                const question = isWhatsapp ? "settingsPayments.integrations.confirmClearWhatsapp" : "settingsPayments.integrations.confirmClear";
+                if (!(await confirmAction({ description: t(question, { title: L(p.title) }), destructive: true }))) return;
+                await remove(false);
               }}
             >
               {t("settingsPayments.integrations.clear")}

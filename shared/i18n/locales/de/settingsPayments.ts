@@ -65,6 +65,11 @@ export default {
     confirmClear: "Die Daten von „{title}“ entfernen? Die Integration wird deaktiviert.",
     clearedToast: "{title}: deaktiviert",
     clear: "Daten entfernen",
+    confirmClearWhatsapp: "„{title}“ trennen? Elephant empfängt dann keine Nachrichten mehr von Meta und löscht die Verbindungsdaten.",
+    disconnectPendingTitle: "Die Trennung ist noch nicht abgeschlossen",
+    disconnectRetry: "Erneut trennen",
+    disconnectForce: "Nur aus Elephant entfernen",
+    confirmDisconnectForce: "Die Daten werden in Elephant gelöscht, ohne etwas bei Meta zu ändern. Danach kann die Verbindung nicht mehr von hier aus getrennt werden. Fortfahren?",
     noChanges: "Keine ausstehenden Änderungen",
   },
 } satisfies Mirror<typeof es>;

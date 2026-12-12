@@ -9,6 +9,9 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { isMultiTenant } from "../_core/tenant";
 import { getVault } from "../_core/credentials/runtime";
+import { WHATSAPP_PROVIDER } from "../../shared/whatsappCloud";
+import { disconnectWhatsapp } from "../whatsappCloud/disconnect";
+import { disconnectDeps } from "../whatsappCloud/runtime";
 import { getProvider } from "../_core/credentials/catalog";
 import { testProvider } from "../_core/credentials/testers";
 import { POSTMARK_PROVIDER_ID } from "../mail/tenantPostmark";
@@ -128,11 +131,14 @@ export const integrationsRouter = router({
       }
     }),
 
-  clear: adminProcedure.input(z.object({ provider: providerSchema })).mutation(async ({ ctx, input }) => {
+  /** WhatsApp se desconecta antes en Meta; si Meta no lo confirma, no se borra nada. `force` borra solo en Elephant. */
+  clear: adminProcedure.input(z.object({ provider: providerSchema, force: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
     requireMulti();
-    await getVault().clear(input.provider);
-    console.warn(JSON.stringify({ ctx: "Integrations", event: "cleared", provider: input.provider, user: ctx.user.id }));
-    return { ok: true };
+    const whatsapp = input.provider === WHATSAPP_PROVIDER ? await disconnectWhatsapp(disconnectDeps(), { force: input.force }) : null;
+    if (!whatsapp) await getVault().clear(input.provider);
+    const ok = whatsapp?.ok ?? true;
+    console.warn(JSON.stringify({ ctx: "Integrations", event: ok ? "cleared" : "disconnect_pending", provider: input.provider, ...(whatsapp ? { meta: whatsapp.meta } : {}), user: ctx.user.id }));
+    return { ok, whatsapp };
   }),
 
   test: adminProcedure.input(z.object({ provider: providerSchema })).mutation(async ({ ctx, input }) => {

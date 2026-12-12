@@ -16,7 +16,8 @@ import express, { type Request, type RequestHandler, type Response, type Router 
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { withTenantDb } from "../_core/dbRegistry";
 import { getTenantId, getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
-import { WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
+import { META_SIGNUP_PATH, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
+import { metaSignupPageHandler } from "./metaSignupPage";
 import { whatsappCredentials, whatsappLicensed, whatsappService } from "./runtime";
 import type { WhatsappService } from "./service";
 import { WEBHOOK_MAX_BYTES, signatureValid, verifyChallenge } from "./webhook";
@@ -120,6 +121,7 @@ const rateKey = (req: Request) => `wa-webhook:${getTenantIdOrDefault()}:${ipKeyG
 export function createWhatsappWebhookRouter(opts: { perIpMinute?: number } & WebhookDeps = {}): Router {
   const r = express.Router({ caseSensitive: true });
   const limiter = rateLimit({ windowMs: 60_000, limit: opts.perIpMinute ?? 1200, standardHeaders: true, legacyHeaders: false, keyGenerator: rateKey });
+  r.get(META_SIGNUP_PATH, limiter, metaSignupPageHandler());
   r.get(WHATSAPP_WEBHOOK_PATH, limiter, (req, res, next) => void whatsappVerifyHandler(opts)(req, res).catch(next));
   r.post(WHATSAPP_WEBHOOK_PATH, limiter, (req, res, next) => void whatsappEventsHandler(opts)(req, res).catch(next));
   return r;

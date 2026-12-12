@@ -76,6 +76,8 @@ export interface ConnectionStatus {
   ready: boolean;
   /** El webhook acepta mensajes (App Secret y token de verificación de al menos 24 caracteres). */
   webhookReady: boolean;
+  /** Meta exige volver a verificar el número antes de activarlo. */
+  numberPendingVerification: boolean;
   phoneNumberId: string | null;
   webhookUrl: string;
   problems: string[];
@@ -122,6 +124,7 @@ export class WhatsappService {
       hasVerifyToken: has("verifyToken"),
       ready: !!c,
       webhookReady,
+      numberPendingVerification: has("pendingVerificationPhoneId") && v.pendingVerificationPhoneId === v.phoneNumberId,
       phoneNumberId: rx?.phoneNumberId ?? c?.phoneNumberId ?? null,
       webhookUrl: this.d.webhookUrl(),
       problems,
