@@ -38,7 +38,7 @@ export interface ListingChange {
   /** Costes de terceros del producto (texto público fuera de la ficha): de partida y nuevo. */
   thirdPartyCosts?: { from: string | null; to: string | null };
   /** Nivel de implantación (1 activable desde el Core · 2 portable · 3 desarrollo nuevo): de partida y nuevo. */
-  implementationLevel?: { from: 1 | 2 | 3 | undefined; to: 1 | 2 | 3 };
+  implementationLevel?: { from: 1 | 2 | 3 | undefined; to: 1 | 2 | 3; /** Otros niveles de partida admitidos (p. ej. el 3 con que el entorno de pruebas sembró la ficha). */ alsoFrom?: ReadonlyArray<1 | 2 | 3> };
   /** Campos de la ficha: valor publicado de partida y valor nuevo. */
   fields: Partial<Record<Field, { from: unknown; to: unknown }>>;
   /** Textos del producto fuera de la ficha (nombre, frase corta y descripción): de partida y nuevo. */
@@ -283,7 +283,7 @@ const directSaleDone = (d: ProductDraft, c: ListingChange) => !c.inDirectSale &&
 function startProblems(d: ProductDraft, c: ListingChange): string[] {
   const problems: string[] = [];
   if (!d.commercial && Object.keys(c.fields).length) return ["no tiene ficha comercial"];
-  if (c.implementationLevel && d.catalog.implementationLevel !== c.implementationLevel.from && d.catalog.implementationLevel !== c.implementationLevel.to) problems.push(`nivel de implantación «${d.catalog.implementationLevel}» (se esperaba «${c.implementationLevel.from}»)`);
+  if (c.implementationLevel && d.catalog.implementationLevel !== c.implementationLevel.from && d.catalog.implementationLevel !== c.implementationLevel.to && !(d.catalog.implementationLevel !== undefined && c.implementationLevel.alsoFrom?.includes(d.catalog.implementationLevel))) problems.push(`nivel de implantación «${d.catalog.implementationLevel}» (se esperaba «${c.implementationLevel.from}»)`);
   if (c.thirdPartyCosts && d.thirdPartyCosts !== c.thirdPartyCosts.from && d.thirdPartyCosts !== c.thirdPartyCosts.to) problems.push("los costes de terceros ya no son los de partida");
   if (c.stripePrepared !== undefined && d.catalog.stripePrepared !== undefined && d.catalog.stripePrepared !== c.stripePrepared) problems.push(`«stripePrepared» decidido en el CRM (${d.catalog.stripePrepared})`);
   if (c.status && d.catalog.commercialStatus !== c.status.from && d.catalog.commercialStatus !== c.status.to) problems.push(`estado «${d.catalog.commercialStatus}» (se esperaba «${c.status.from}»)`);

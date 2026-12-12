@@ -580,6 +580,22 @@ async function main() {
           const svc = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null } });
           const author = `operacion:${REVIEW_ID}`;
           const apply = flag("--apply");
+          // `--solo whatsapp`: solo las revisiones de Elephant WhatsApp AI (09/11, 11/12 y la venta del 12/12), en este orden. Para un entorno de
+          // pruebas cuyo catálogo sembrado no admite el resto de la cadena (p. ej. el alta de Life); los demás productos no se tocan
+          const only = opt("--solo");
+          if (only !== undefined && only !== "whatsapp") die(`--solo no válido: ${only} (whatsapp)`);
+          if (only === "whatsapp") {
+            const soloModeRaw = (opt("--stripe-mode") ?? "live").trim().toLowerCase();
+            if (soloModeRaw !== "live" && soloModeRaw !== "test") die(`Modo de Stripe no válido: ${soloModeRaw} (live o test)`);
+            const soloStripe = new MysqlStripeStore(crmPool, soloModeRaw);
+            const solo09 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_11_09 });
+            console.log(`WHATSAPP-FICHA-0911 ${JSON.stringify({ revision: REVIEW_ID_2026_11_09_WHATSAPP, ...solo09 })}`);
+            const solo11 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_11_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_12_11 });
+            console.log(`WHATSAPP-FICHA-1211 ${JSON.stringify({ revision: REVIEW_ID_2026_12_11_WHATSAPP, ...solo11 })}`);
+            const soloSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await soloStripe.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
+            console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: soloModeRaw, ...soloSale })}`);
+            break;
+          }
           const rep = await applyStatusReview(svc, webStore, STATUS_REVIEW_2026_10_25, { apply, author });
           const evidence = await fillEvidence(svc, webStore, EVIDENCE_2026_10_25, { apply, author });
           const rep1107 = await applyStatusReview(svc, webStore, STATUS_REVIEW_2026_11_07, { apply, author: `operacion:${REVIEW_ID_2026_11_07}` });
