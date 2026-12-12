@@ -84,21 +84,24 @@ describe("regla de configuración (setupAccess)", () => {
   });
   it("WhatsApp AI: se consulta y se configura la conexión; no se responde, ni se envía plantilla, ni se pide IA", () => {
     expect(setupAllowed(WA, "whatsappCloud.status", "query")).toBe(true);
-    expect(setupAllowed(WA, "whatsappCloud.conversations", "query")).toBe(true);
+    for (const p of ["whatsappCloud.setup", "whatsappCloud.metaRequirements", "whatsappCloud.metaSignup", "whatsappCloud.settings"]) expect(setupAllowed(WA, p, "query"), p).toBe(true);
+    for (const p of ["whatsappCloud.conversations", "whatsappCloud.conversation", "whatsappCloud.templates", "whatsappCloud.aiLog", "whatsappCloud.knowledge"]) expect(setupAllowed(WA, p, "query"), p).toBe(false);
     for (const p of ["whatsappCloud.verify", "whatsappCloud.subscribe", "whatsappCloud.metaStart", "whatsappCloud.metaComplete", "whatsappCloud.metaContinue", "whatsappCloud.saveSettings"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(true);
     for (const p of ["whatsappCloud.reply", "whatsappCloud.sendTemplate", "whatsappCloud.suggest", "whatsappCloud.markRead", "whatsappCloud.setNeedsHuman", "whatsappCloud.addKnowledge"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(false);
   });
   it("Campaigns: se conecta Brevo; no se sincroniza, ni se da consentimiento, ni se crea, prueba o lanza una campaña", () => {
     expect(setupAllowed(CAMPAIGNS, "brevoMarketing.status", "query")).toBe(true);
-    expect(setupAllowed(CAMPAIGNS, "brevoMarketing.campaigns.list", "query")).toBe(true);
-    for (const p of ["brevoMarketing.testConnection", "brevoMarketing.chooseList", "brevoMarketing.setAutoSync", "brevoMarketing.disconnect"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(true);
-    for (const p of ["brevoMarketing.sync", "brevoMarketing.grantConsent", "brevoMarketing.retry", "brevoMarketing.campaigns.create", "brevoMarketing.campaigns.sendTest", "brevoMarketing.campaigns.launch"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(false);
+    for (const p of ["brevoMarketing.lists", "brevoMarketing.campaigns.status"]) expect(setupAllowed(CAMPAIGNS, p, "query"), p).toBe(true);
+    for (const p of ["brevoMarketing.clients", "brevoMarketing.runs", "brevoMarketing.preview", "brevoMarketing.campaigns.list", "brevoMarketing.campaigns.audience", "brevoMarketing.campaigns.tags", "brevoMarketing.campaigns.senders", "brevoMarketing.campaigns.get"]) expect(setupAllowed(CAMPAIGNS, p, "query"), p).toBe(false);
+    for (const p of ["brevoMarketing.testConnection", "brevoMarketing.chooseList", "brevoMarketing.disconnect"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(true);
+    for (const p of ["brevoMarketing.setAutoSync", "brevoMarketing.sync", "brevoMarketing.grantConsent", "brevoMarketing.retry", "brevoMarketing.campaigns.create", "brevoMarketing.campaigns.sendTest", "brevoMarketing.campaigns.launch"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(false);
   });
   it("una mutación solo entra si está declarada, y una capacidad que no es Connect asistido nunca entra", () => {
     expect(setupAllowed(WA, "whatsappCloud.algoNuevo", "mutation")).toBe(false);
     expect(setupAllowed("hotel-net", "hotel.status", "query")).toBe(false);
     expect(setupAllowed(WA, "whatsappCloud.status", "subscription")).toBe(false);
     expect(setupAllowed("copilot-advanced", "copilot.quick", "query")).toBe(false);
+    expect(setupAllowed("copilot-advanced", "copilot.conversations", "query")).toBe(false);
     expect(setupAllowed("copilot-advanced", "copilot.status", "query")).toBe(true);
   });
   it("cada acción de configuración declarada pertenece a un módulo cuya capacidad está cubierta", () => {
@@ -231,13 +234,15 @@ describe("guardián HTTP de tRPC (misma regla)", () => {
     const s = await serve(await accessWith([{ tenantId: "default", capabilityId: WA }, { tenantId: "default", capabilityId: CAMPAIGNS }]));
     try {
       expect(await s.call("GET", "/api/trpc/whatsappCloud.status")).toBe(200);
-      expect(await s.call("GET", "/api/trpc/whatsappCloud.conversations")).toBe(200);
+      expect(await s.call("GET", "/api/trpc/whatsappCloud.conversations")).toBe(403);
       expect(await s.call("POST", "/api/trpc/whatsappCloud.metaStart")).toBe(200);
       expect(await s.call("POST", "/api/trpc/whatsappCloud.reply")).toBe(403);
       expect(await s.call("POST", "/api/trpc/whatsappCloud.metaStart,whatsappCloud.reply")).toBe(403);
       expect(await s.call("POST", "/api/trpc/brevoMarketing.testConnection")).toBe(200);
       expect(await s.call("POST", "/api/trpc/brevoMarketing.sync")).toBe(403);
       expect(await s.call("POST", "/api/trpc/brevoMarketing.chooseList")).toBe(200);
+      expect(await s.call("POST", "/api/trpc/brevoMarketing.setAutoSync")).toBe(403);
+      expect(await s.call("GET", "/api/trpc/brevoMarketing.clients")).toBe(403);
     } finally {
       await s.close();
     }
@@ -281,6 +286,9 @@ describe("routers de Connect: rol y licencia", { timeout: 60_000 }, () => {
       await expect(c.setup()).resolves.toBeTruthy();
       await expect(c.metaRequirements()).resolves.toBeTruthy();
       await expect(c.verify()).resolves.toBeTruthy();
+      await expect(c.settings()).resolves.toBeTruthy();
+      await expect(c.saveSettings({} as never)).rejects.not.toMatchObject({ code: "FORBIDDEN" });
+      await expect(c.conversations()).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(c.reply({ id: 1, text: "Hola", fromSuggestion: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(c.markRead({ id: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     } finally {
@@ -293,9 +301,16 @@ describe("routers de Connect: rol y licencia", { timeout: 60_000 }, () => {
       const b = (await app()).createCaller(ctx(admin)).brevoMarketing;
       await expect(b.status()).resolves.toBeTruthy();
       await expect(b.testConnection()).resolves.toBeTruthy();
+      await expect(b.lists()).resolves.toBeDefined();
+      await expect(b.chooseList({ listId: 1 })).resolves.toBeDefined();
+      await expect(b.setAutoSync({ on: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(b.sync()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(b.clients({ q: "" })).rejects.toMatchObject({ code: "FORBIDDEN" });
       const c = (await app()).createCaller(ctx(admin)).brevoMarketing.campaigns;
       await expect(c.status()).resolves.toBeTruthy();
+      await expect(c.audience({ tagIds: [], tagMode: "any", audienceKind: "tags" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(c.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(c.sendTest({ id: 1, email: "x@example.invalid" })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(c.launch({ id: 1 } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
     } finally {
       _resetCapabilityAccessForTests();

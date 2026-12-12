@@ -7,9 +7,9 @@
  *
  * Regla única (la usan la API, la pantalla de la ruta y el listado de integraciones):
  *  - Solo capacidades de módulos Connect de contratación asistida (se derivan del catálogo oficial, no de una lista a mano).
- *  - Con la licencia `pending_setup` (vigente) se pueden CONSULTAR los datos del módulo y ejecutar sus acciones de
- *    CONFIGURACIÓN (`SETUP_MUTATIONS`: conectar la cuenta, elegir lista, ajustes). Operar (enviar, responder, lanzar,
- *    sincronizar, consumir IA) sigue exigiendo la licencia activa.
+ *  - Con la licencia `pending_setup` (vigente) solo se abren las consultas de `SETUP_QUERIES` y las acciones de
+ *    CONFIGURACIÓN de `SETUP_MUTATIONS` (conectar la cuenta, elegir lista, ajustes). Todo lo demás (bandeja, audiencias,
+ *    envíos, sincronizar, activar la sincronización automática, consumir IA) exige la licencia activa.
  *  - Quien no tiene el derecho (sin fila, suspendida, cancelada, caducada) sigue sin acceso: `decide` no cambia para ellos.
  *  - El rol y el aislamiento entre empresas no se tocan: cada procedimiento conserva su `adminProcedure`/`staffProcedure` y
  *    las licencias se leen siempre de la empresa en curso.
@@ -24,8 +24,31 @@ export const CONNECT_SETUP_CAPABILITIES: ReadonlySet<string> = new Set(
   CONNECT_ASSISTED.flatMap((a) => PRODUCTS.find((p) => p.key === a.key)?.draft.catalog.capabilities ?? []),
 );
 
-/** Consultas que no se abren con la licencia pendiente: gastan recursos del módulo, no sirven para configurarlo. */
-const OPERATING_QUERIES: ReadonlySet<string> = new Set(["copilot.quick"]);
+/**
+ * Consultas de CONFIGURACIÓN (lista cerrada, por procedimiento completo): estado de la conexión y datos mínimos para
+ * completarla. No se abre nada que lea datos de operación (bandeja de conversaciones, audiencias, clientes, campañas,
+ * historiales, estadísticas) ni que gaste recursos del módulo (IA, plantillas de Meta).
+ */
+export const SETUP_QUERIES: ReadonlySet<string> = new Set([
+  "whatsappCloud.status",
+  "whatsappCloud.setup",
+  "whatsappCloud.metaRequirements",
+  "whatsappCloud.metaSignup",
+  "whatsappCloud.settings",
+  "brevoMarketing.status",
+  "brevoMarketing.lists",
+  "brevoMarketing.campaigns.status",
+  "voiceSetup.status",
+  "voiceSetup.resources",
+  "voiceSetup.verify",
+  "receptionAi.overview",
+  "receptionAi.voiceStatus",
+  "adsManager.connections",
+  "adsManager.settings",
+  "seoControl.connectors",
+  "seoControl.webHosts",
+  "copilot.status",
+]);
 
 /** Acciones de CONFIGURACIÓN (procedimiento completo): conexión de la cuenta y ajustes. Nada que envíe, responda o consuma IA. */
 export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
@@ -38,8 +61,9 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "whatsappCloud.saveSettings",
   // Elephant Campaigns: conexión con la cuenta de Brevo y lista de contactos
   "brevoMarketing.testConnection",
+  // «setAutoSync» NO está: activar la sincronización deja armado el job horario, que empezaría a copiar clientes a Brevo
+  // en cuanto la licencia pase a activa, sin que nadie lo confirme en ese momento. Se activa con la licencia activa.
   "brevoMarketing.chooseList",
-  "brevoMarketing.setAutoSync",
   "brevoMarketing.disconnect",
   // Elephant Voice: puesta en marcha con la cuenta de Vapi
   "voiceSetup.saveKey",
@@ -57,7 +81,7 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
 export function setupAllowed(capability: string, procedure: string, type: string): boolean {
   if (!CONNECT_SETUP_CAPABILITIES.has(capability)) return false;
   if (type === "mutation") return SETUP_MUTATIONS.has(procedure);
-  return type === "query" && !OPERATING_QUERIES.has(procedure);
+  return type === "query" && SETUP_QUERIES.has(procedure);
 }
 
 /**
