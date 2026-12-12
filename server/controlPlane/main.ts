@@ -642,7 +642,7 @@ async function main() {
       const st = new MysqlStripeStore(crmPool!, stripeConfig.mode);
       const stateKey = stripeConfig.mode === "live" ? "namespace:live" : "namespace";
       const saved = await st.getState(stateKey);
-      const verdict = saved ? namespaceCheck(stripeConfig.mode, saved.namespace, stripeConfig.namespace) : "replace";
+      const verdict = saved ? namespaceCheck(stripeConfig.mode, typeof saved.namespace === "string" ? saved.namespace : "", stripeConfig.namespace) : "replace";
       if (verdict === "replace") await st.setState(stateKey, { namespace: stripeConfig.namespace }, Date.now());
       else namespaceOk = verdict === "ok";
       if (!namespaceOk) console.log(JSON.stringify({ ctx: "Stripe", event: "namespace_mismatch", mode: stripeConfig.mode, saved: saved?.namespace, configured: stripeConfig.namespace }));
