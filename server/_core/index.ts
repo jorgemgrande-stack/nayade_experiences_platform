@@ -46,6 +46,7 @@ import ghlWebhookRouter from "../ghlWebhookRouter";
 import ghlInboxRouter, { initGhlTables } from "../routes/ghlInboxRouter";
 import vapiWebhookRouter, { initVapiTables } from "../vapiWebhookRouter";
 import { createWhatsappWebhookRouter, whatsappWebhookBodyParser } from "../whatsappCloud/httpRoute";
+import { createZadarmaWebhookRouter } from "../zadarma/httpRoute";
 import { sitemapRouter } from "../sitemapRouter";
 import { startCancellationStaleJob } from "../cancellationStaleJob";
 import { startEmailAutomationJob } from "../emailAutomationJob";
@@ -287,6 +288,8 @@ async function startServer() {
   app.use(vapiWebhookRouter);
   // Elephant WhatsApp AI: webhook de WhatsApp Cloud API de cada empresa (verificación y firma con sus credenciales)
   app.use(createWhatsappWebhookRouter());
+  // Elephant Connect · Zadarma: avisos de llamadas y SMS de cada empresa (firmados con su secreto; apagado salvo ZADARMA_MODE)
+  app.use(createZadarmaWebhookRouter());
   // tRPC API
   app.use(
     "/api/trpc",
