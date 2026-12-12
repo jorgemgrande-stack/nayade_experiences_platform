@@ -70,6 +70,10 @@ describe("órdenes de operación permitidas", () => {
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply --force")).toBe(false);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --stripe-mode test")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply --stripe-mode test --solo whatsapp")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --stripe-mode prod")).toBe(false);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --solo otra")).toBe(false);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights --apply --force")).toBe(false);
