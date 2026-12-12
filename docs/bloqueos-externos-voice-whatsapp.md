@@ -75,9 +75,8 @@ Además, según la documentación de API Voice (no comprobado en Skicenter), las
 
 - Cada empresa conecta **su propio número**. Big Elephant no necesita app ni número propios.
   - Las credenciales van en la bóveda de la empresa, proveedor `whatsapp_cloud`.
-  - La comprobación es de solo lectura contra `https://graph.facebook.com/v21.0`.
-  - La v21.0 de la Graph API se retira el 21/01/2027: hay que actualizar `GRAPH_VERSION` (`shared/whatsappCloud.ts`) antes. Es una tarea del Core, no humana.
-- Bandeja en `/admin/atencion-comercial/whatsapp-business` (capacidad `whatsapp-ai`), con la pestaña «Conexión con Meta» para administradores. Esa pestaña muestra los datos que faltan y la **dirección del webhook** que hay que copiar en Meta: `<dominio de la empresa>/api/whatsapp/webhook`.
+  - La plataforma usa `https://graph.facebook.com/v27.0` (`GRAPH_VERSION` en `shared/whatsappCloud.ts`).
+- Bandeja en `/admin/atencion-comercial/whatsapp-business` (capacidad `whatsapp-ai`), con la pestaña «Conexión con Meta» para administradores. Esa pestaña es un asistente de seis pasos que muestra qué está verificado y cómo retomar lo que falta, y **suscribe la app a la cuenta** con la dirección del webhook de la empresa (`<dominio de la empresa>/api/whatsapp/webhook`).
 - Webhook `GET/POST /api/whatsapp/webhook`:
   - comprueba `hub.verify_token` y la firma `X-Hub-Signature-256` con el App Secret de la empresa;
   - solo acepta su `phone_number_id`;
@@ -86,6 +85,7 @@ Además, según la documentación de API Voice (no comprobado en Skicenter), las
   - texto libre dentro de la ventana de 24 h;
   - fuera de ella, solo **plantillas aprobadas** de la WABA, que se leen de Meta.
 - IA apagada por defecto. El modo automático tiene horario, tope diario y traspaso a una persona.
+- Control humano: en cuanto alguien del equipo responde o pulsa «Pasar a una persona», la IA queda en pausa en esa conversación hasta que se pulse «Reactivar la IA». Si el cliente pide una persona, la conversación se marca y se avisa al equipo (correo y panel), también fuera del horario automático y con la IA apagada.
 - `connect-whatsapp-ai` está «Bajo solicitud» desde el 09/11/2026, sin checkout. Los mensajes de plantilla los factura Meta a la empresa.
 
 ### Pasos humanos (los hace cada empresa cliente, con ayuda del equipo en la implantación)
@@ -120,15 +120,15 @@ Los datos que pide el panel son cinco. Ninguno lo crea la plataforma:
    - Copiar el token y pegarlo directamente en el panel de Big Elephant. **No se envía por chat ni por correo.**
 5. **App Secret:** App → Configuración de la app → Básica → Clave secreta de la app → Mostrar. Pegarla en el panel.
 6. **Guardar los cinco datos** en Configuración › Integraciones › WhatsApp Business (`/admin/configuracion/integraciones`).
-   - Después, en `/admin/atencion-comercial/whatsapp-business` → pestaña «Conexión con Meta», pulsar «Comprobar la conexión con Meta».
-   - Debe mostrar el número, el nombre verificado y el nombre de la cuenta.
+   - Después, en `/admin/atencion-comercial/whatsapp-business` → pestaña «Conexión con Meta».
+   - El paso «Número comprobado en Meta» debe mostrar el número, el nombre verificado y el nombre de la cuenta.
 7. **Webhook en Meta.**
    - App → WhatsApp → Configuración → Webhook → Editar. En las apps creadas con el caso de uso de WhatsApp: Casos de uso → Personalizar → Configuración.
    - URL de devolución de llamada: la «Dirección para Meta» que muestra la pestaña «Conexión con Meta».
    - Token de verificación: la misma clave de verificación del paso 6.
    - «Verificar y guardar»: Meta llama con `GET` y la plataforma responde si la clave coincide.
    - En «Campos del webhook», **suscribirse a `messages`**.
-   - Comprobar que la app está suscrita a la WABA: en WhatsApp Manager → la cuenta → la app debe aparecer como suscrita. Si no aparece, Meta no envía los mensajes. Se corrige con `POST /<wabaId>/subscribed_apps` desde el Explorador de la Graph API con el token del paso 4. La plataforma no lo hace por la empresa.
+   - En el asistente, pulsar **«Suscribir la app»**: suscribe la app a la WABA y dirige sus mensajes a la dirección de la empresa. Si Meta lo rechaza, el asistente muestra el motivo y se reintenta solo ese paso.
 8. **Plantillas.**
    - WhatsApp Manager → Plantillas de mensajes → Crear (categoría Utilidad o Marketing, idioma y variables `{{1}}`…).
    - Meta las aprueba o las rechaza.
@@ -146,7 +146,6 @@ Los datos que pide el panel son cinco. Ninguno lo crea la plataforma:
 | Bloqueo | Quién | Acción |
 |---|---|---|
 | Netelip en Voice | Jorge | Decidir si se integra. Con Vapi, Voice ya funciona sin IP fija |
-| Graph API v21.0 | Core (técnico) | Actualizar `GRAPH_VERSION` antes del 21/01/2027 |
 | IP fija | Jorge (Railway) | Solo si se integra Netelip con filtro por IP: production → `core` → Settings → Networking → Enable Static IPs (plan Pro) → redesplegar → dar las IP a Netelip |
 | API Cloud de Netelip | Jorge (comercial) | Solo si se quiere el listado de grabaciones de la vPBX: pedir a Netelip el alta de Big Elephant como integrador SaaS |
 | WhatsApp: verificación del negocio, app, número, token, webhook y plantillas | Cada empresa cliente | Pasos 1 a 9 del apartado 2. El paso 10 (la licencia) lo hace el equipo |

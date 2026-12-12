@@ -5,8 +5,8 @@
  *  - El token SIEMPRE en la cabecera Authorization: nunca en la URL, en registros, en mensajes de error ni en respuestas
  *    (los textos de Meta se limpian con `scrub`; mismo criterio que la corrección b0696c65 de Ads Manager).
  *  - Solo https://graph.facebook.com, sin redirecciones y con tiempo máximo por petición.
- *  - Lecturas: datos del número y de la cuenta (verificación) y plantillas de la WABA. Escrituras: enviar un mensaje de
- *    texto o una plantilla aprobada al cliente.
+ *  - Lecturas: datos del número y de la cuenta (verificación), apps suscritas y plantillas de la WABA. Escrituras:
+ *    suscribir la app a la cuenta y enviar un mensaje de texto o una plantilla aprobada al cliente.
  */
 import { GRAPH_BASE, templateParamCount, type WhatsappTemplate } from "../../shared/whatsappCloud";
 import { scrub } from "../adsManager/connectors";
@@ -99,6 +99,32 @@ export async function verifyConnection(fetchImpl: GraphFetch, c: Pick<WhatsappCr
   const waba = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}?fields=name`);
   const s = (v: unknown, n = 120) => (typeof v === "string" && v ? v.slice(0, n) : null);
   return { displayPhoneNumber: s(phone?.display_phone_number, 40), verifiedName: s(phone?.verified_name), qualityRating: s(phone?.quality_rating, 20), nameStatus: s(phone?.name_status, 40), accountName: s(waba?.name) };
+}
+
+/** ¿El número pertenece a esa cuenta de WhatsApp Business? (solo lectura). */
+export async function accountHasPhone(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "wabaId" | "accessToken">): Promise<boolean> {
+  const j = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}/phone_numbers?fields=id&limit=100`);
+  return (Array.isArray(j?.data) ? j.data : []).some((n: any) => String(n?.id) === c.phoneNumberId);
+}
+
+/** Apps suscritas a la cuenta: la dirección propia de cada una, o "" si usa la general de la app (solo lectura). */
+export async function subscribedCallbacks(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">): Promise<string[]> {
+  const j = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}/subscribed_apps`);
+  return (Array.isArray(j?.data) ? j.data : []).map((a: any) => String(a?.override_callback_uri ?? ""));
+}
+
+/**
+ * Suscribe la app de la clave de acceso a la cuenta y hace que los mensajes de ESTA cuenta lleguen a la dirección de la
+ * empresa. Meta comprueba la dirección en ese momento con el token de verificación. Repetirlo no duplica nada.
+ */
+export async function subscribeApp(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "wabaId" | "accessToken">, o: { callbackUrl: string; verifyToken: string }): Promise<void> {
+  try {
+    const j = await call(fetchImpl, c.accessToken, "POST", `${encodeURIComponent(c.wabaId)}/subscribed_apps`, { override_callback_uri: o.callbackUrl, verify_token: o.verifyToken });
+    if (j?.success !== true) throw new GraphError("unavailable", "Meta no ha confirmado la suscripción.");
+  } catch (e) {
+    if (e instanceof GraphError) throw new GraphError(e.kind, scrub(e.message, [o.verifyToken]), e.code);
+    throw e;
+  }
 }
 
 /**

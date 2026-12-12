@@ -2,7 +2,7 @@
  * API tRPC de Elephant WhatsApp AI (namespace `whatsappCloud`, licenciado con la capacidad `whatsapp-ai` en
  * server/_core/capabilities/routeGuard.ts y comprobado también aquí: sin licencia, 403; en solo lectura, solo
  * consultas). Bandeja (conversaciones, responder, plantillas, sugerencias de la IA): administración y ventas;
- * verificación de la conexión y configuración de la IA: administración. Solo en la instalación multiempresa (cada
+ * asistente de conexión y configuración de la IA: administración. Solo en la instalación multiempresa (cada
  * empresa con su propio número de WhatsApp Business). Nunca devuelve credenciales.
  */
 import { TRPCError } from "@trpc/server";
@@ -64,6 +64,8 @@ export const whatsappCloudRouter = router({
   // ── Conexión ─────────────────────────────────────────────────────────────────
   status: staff.query(() => handle(() => svc().status())),
   verify: admin.mutation(() => handle(() => svc().verify())),
+  setup: admin.query(() => handle(() => svc().setup())),
+  subscribe: admin.mutation(() => handle(() => svc().setup({ subscribe: true }))),
   templates: staff.query(() => handle(() => svc().templates())),
 
   // ── Configuración de la IA (administración) ──────────────────────────────────

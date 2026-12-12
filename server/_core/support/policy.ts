@@ -34,7 +34,7 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   "multichannel.rotateInboundToken", "multichannel.revokeInboundToken",
   "emailAccounts.create", "emailAccounts.update", "emailAccounts.delete", "emailAccounts.testImap", "emailAccounts.testSmtp",
   "financeSync.setup", "financeSync.saveMailbox", "financeSync.testMailbox",
-  "whatsappCloud.verify", "whatsappCloud.saveSettings", "brevoMarketing.disconnect",
+  "whatsappCloud.verify", "whatsappCloud.subscribe", "whatsappCloud.saveSettings", "brevoMarketing.disconnect",
   "receptionAi.regenerateChatLink", "travel.veturisSaveSettings",
   "hotel.adminIcalIssueExport", "hotel.adminIcalRevokeExport", "hotel.adminSetPmsSettings",
   // Ajustes del sitio y del sistema: mezclan claves sensibles (clave de GHL, IBAN de la empresa, entorno de pagos…)

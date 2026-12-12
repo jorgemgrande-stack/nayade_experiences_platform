@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAuth } from "@/_core/hooks/useAuth";
 import { SupportModeBar, exitSupportMode, isSupportUser } from "@/components/SupportModeBar";
 import { WhatsAppNotification } from "./WhatsAppNotification";
+import { WhatsAppHandoffNotice } from "./WhatsAppHandoffNotice";
 import { cn } from "@/lib/utils";
 import { useLocation as useWouterLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -937,6 +938,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       </div>
       {/* Solo con WhatsApp contratado: si no, consultaría cada 15 s una ruta que el servidor deniega */}
       {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}
+      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppHandoffNotice />}
     </div>
   );
 }

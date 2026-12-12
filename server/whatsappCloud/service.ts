@@ -10,15 +10,20 @@
  *    Reception AI), que el agente revisa y envía; y, si la empresa lo activa, respuesta automática en su horario, con un
  *    tope diario atómico (reception_ai_cupos, tipo `whatsapp_auto`), un máximo por conversación y traspaso a una persona.
  *    Todo lo que propone o envía la IA queda en su registro.
+ *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
+ *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
 import {
+  HANDOFF_NOTICES,
   WHATSAPP_LIMITS,
   WHATSAPP_WEBHOOK_PATH,
+  asksForHuman,
+  handoffNotice,
   renderTemplate,
-  wantsHuman,
   whatsappSettingsProblem,
   windowEndsAt,
   windowOpen,
+  type HandoffReason,
   type WhatsappSettings,
   type WhatsappSettingsInput,
   type WhatsappTemplate,
@@ -27,6 +32,7 @@ import { DEFAULT_TIMEZONE, cleanText, isHumanHoursNow, isValidTimezone, localClo
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { GraphError, listTemplates, receivingCredentials, sendTemplate, sendText, usableCredentials, verifyConnection, type ConnectionInfo, type GraphFetch, type WhatsappCredentials } from "./graph";
 import { QUIET_KINDS, parseWebhook } from "./webhook";
+import { connectionSetup } from "./setup";
 import type { ConversationListFilter, WaConversation, WaMessage, WhatsappStore } from "./store";
 
 export class WhatsappError extends Error {
@@ -55,6 +61,8 @@ export interface WhatsappDeps {
   /** Cupo diario atómico de respuestas automáticas (día AAAA-MM-DD en la zona de la empresa). */
   quota: { reserve: (day: string, limit: number) => Promise<boolean>; release: (day: string) => Promise<void> };
   webhookUrl: () => string;
+  /** Avisa al equipo de que una conversación ha pasado sola a una persona (sin datos del cliente). */
+  notifyTeam?: (h: { conversationId: number; reason: HandoffReason }) => Promise<unknown>;
   now?: () => Date;
 }
 
@@ -75,7 +83,7 @@ export interface ConnectionStatus {
 
 /** Respuesta de la IA cuando debe pasar la conversación a una persona. */
 export const HANDOFF_MARK = "[PERSONA]";
-export const HANDOFF_REPLY = "Gracias por escribirnos. Te paso con una persona del equipo, que te contestará por aquí lo antes posible.";
+export const HANDOFF_REPLY: string = HANDOFF_NOTICES.es;
 
 function graphError(e: unknown): never {
   if (e instanceof GraphError) {
@@ -136,6 +144,11 @@ export class WhatsappService {
     }
   }
 
+  /** Asistente de conexión: estado de cada paso. Con `subscribe`, además suscribe la app a la cuenta si falta. */
+  setup(o: { subscribe?: boolean } = {}) {
+    return connectionSetup({ credentials: this.d.credentials, fetch: this.d.fetch, webhookUrl: this.d.webhookUrl, activity: (id) => this.d.store.activity(id) }, o);
+  }
+
   /** Plantillas aprobadas de la cuenta (solo lectura). */
   async templates(): Promise<WhatsappTemplate[]> {
     const c = await this.creds();
@@ -192,6 +205,7 @@ export class WhatsappService {
     await this.d.store.markRead(id);
   }
 
+  /** true: una persona toma la conversación (la IA en pausa). false: reactivación explícita de la IA. */
   async setNeedsHuman(id: number, value: boolean) {
     await this.conv(id);
     await this.d.store.setNeedsHuman(id, value);
@@ -229,6 +243,8 @@ export class WhatsappService {
     if (!windowOpen(c.lastInboundAt, this.now()))
       throw new WhatsappError("outside_window", "Han pasado más de 24 horas desde el último mensaje del cliente: WhatsApp solo permite escribirle con una plantilla aprobada.");
     const cr = this.sameNumber(c, await this.creds());
+    // Antes de enviar: una respuesta automática en curso ya lo ve y descarta su borrador, aunque este envío falle
+    await this.d.store.setNeedsHuman(id, true);
     const m = await this.deliver(c, { kind: "text", body, templateName: null, origin: fromSuggestion ? "ai_suggested" : "agent", sentBy: actor }, (k) => sendText(this.d.fetch, k, c.waId, body), cr);
     await this.d.store.markRead(id);
     return m;
@@ -243,6 +259,7 @@ export class WhatsappService {
     const params = t.params.map((p) => cleanText(p, WHATSAPP_LIMITS.templateParamMax, false) ?? "");
     if (params.length !== tpl.params || params.some((p) => !p)) throw invalid(`La plantilla necesita ${tpl.params} ${tpl.params === 1 ? "dato" : "datos"} para rellenarla.`);
     const cr = this.sameNumber(c, await this.creds());
+    await this.d.store.setNeedsHuman(id, true);
     return this.deliver(c, { kind: "template", body: renderTemplate(tpl.body || `[Plantilla ${tpl.name}]`, params), templateName: `${tpl.name}:${tpl.language}`, origin: "agent", sentBy: actor }, (k) => sendTemplate(this.d.fetch, k, c.waId, { name: tpl.name, language: tpl.language, params }), cr);
   }
 
@@ -275,6 +292,11 @@ export class WhatsappService {
     return cleanText(await this.d.llm(messages), WHATSAPP_LIMITS.textMax);
   }
 
+  private async customerTexts(conversationId: number): Promise<string[]> {
+    const history = await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax);
+    return history.filter((m) => m.direction === "in" && !QUIET_KINDS.has(m.kind)).map((m) => m.body).reverse();
+  }
+
   /** Sugerencia para el agente (no se envía): queda en el registro de la IA. */
   async suggest(id: number, actor: number | null): Promise<{ reply: string; handoff: boolean }> {
     const settings = await this.d.store.settings();
@@ -289,7 +311,8 @@ export class WhatsappService {
     }
     if (!reply) throw invalid("El cliente aún no ha escrito nada a lo que responder.");
     const handoff = reply.includes(HANDOFF_MARK);
-    const text = handoff ? HANDOFF_REPLY : reply;
+    const text = handoff ? handoffNotice(await this.customerTexts(id)) : reply;
+    if (handoff) await this.d.store.setNeedsHuman(id, true);
     await this.d.store.addAiLog({ conversationId: id, messageId: null, mode: "suggest", outcome: handoff ? "handoff" : "suggested", reply: text, actor });
     return { reply: text, handoff };
   }
@@ -303,49 +326,96 @@ export class WhatsappService {
   }
 
   /**
-   * Respuesta automática a un mensaje entrante nuevo (solo con el modo automático, en su horario, dentro de la ventana,
-   * sin traspaso pendiente, por debajo del máximo por conversación y con cupo diario reservado ANTES de llamar a la IA).
+   * ¿Hay que descartar el borrador? Se pregunta justo antes de enviar: una persona tomó la conversación (o respondió)
+   * mientras la IA escribía, o se apagó la respuesta automática.
+   */
+  private async takenOver(conversationId: number, sinceMessageId: number): Promise<boolean> {
+    if ((await this.d.store.settings()).aiMode !== "auto") return true;
+    const history = await this.d.store.messages(conversationId, 50);
+    if (history.some((m) => m.id > sinceMessageId && (m.origin === "agent" || m.origin === "ai_suggested"))) return true;
+    const c = await this.d.store.conversation(conversationId);
+    return !c || c.needsHuman;
+  }
+
+  private async notify(conversationId: number, reason: HandoffReason) {
+    try {
+      await this.d.notifyTeam?.({ conversationId, reason });
+    } catch {
+      // El aviso no puede deshacer el traspaso: la conversación ya está marcada en la bandeja
+    }
+  }
+
+  /**
+   * Mensajes nuevos de un webhook: de cada conversación se atiende el último, salvo que alguno anterior del mismo lote
+   * pida una persona.
+   */
+  async handleInbound(inbound: ReadonlyArray<{ conversationId: number; messageId: number }>): Promise<void> {
+    const byConversation = new Map<number, number[]>();
+    for (const m of inbound) byConversation.set(m.conversationId, [...(byConversation.get(m.conversationId) ?? []), m.messageId]);
+    const { handoffKeywords } = await this.d.store.settings();
+    for (const [conversationId, ids] of Array.from(byConversation)) {
+      let pick = ids[ids.length - 1];
+      for (const id of ids) {
+        const m = await this.d.store.message(id);
+        if (m && asksForHuman(m.body, handoffKeywords)) {
+          pick = id;
+          break;
+        }
+      }
+      await this.autoReply(conversationId, pick);
+    }
+  }
+
+  /**
+   * Qué hacer con un mensaje entrante nuevo. Si el cliente pide una persona, la conversación pasa a una persona y se
+   * avisa al equipo SIEMPRE (también con la IA apagada o fuera de su horario); al cliente solo se le escribe el aviso
+   * en modo automático y en su horario. La respuesta de la IA exige además ventana abierta, estar por debajo del
+   * máximo por conversación y cupo diario reservado ANTES de llamar a la IA.
    * Devuelve qué pasó (también queda en el registro de la IA). Nunca lanza.
    */
   async autoReply(conversationId: number, messageId: number): Promise<string> {
     try {
       const settings = await this.d.store.settings();
-      if (settings.aiMode !== "auto") return "off";
       const c = await this.d.store.conversation(conversationId);
       const inbound = await this.d.store.message(messageId);
       if (!c || !inbound || inbound.direction !== "in" || QUIET_KINDS.has(inbound.kind)) return "ignored";
+      const auto = settings.aiMode === "auto";
+      const asks = asksForHuman(inbound.body, settings.handoffKeywords);
+      if (!auto && !asks) return "off";
       if (c.needsHuman) return "needs_human";
       const log = (outcome: Parameters<WhatsappStore["addAiLog"]>[0]["outcome"], reply: string | null = null) => this.d.store.addAiLog({ conversationId, messageId, mode: "auto", outcome, reply, actor: null });
+      const inHours = auto && isHumanHoursNow(settings.autoHours, this.now(), settings.timezone);
       const cr = usableCredentials(await this.d.credentials());
-      if (!cr) return "not_configured";
-      if (cr.phoneNumberId !== c.phoneNumberId) return "other_number";
-      const handoff = async () => {
-        await this.d.store.setNeedsHuman(conversationId, true);
-        await log("handoff", HANDOFF_REPLY);
-        if (windowOpen(c.lastInboundAt, this.now())) await this.deliver(c, { kind: "text", body: HANDOFF_REPLY, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, HANDOFF_REPLY), cr).catch(() => undefined);
+      const handoff = async (reason: HandoffReason) => {
+        // Si ya la tiene una persona, no se escribe nada al cliente
+        if (!(await this.d.store.setNeedsHuman(conversationId, true))) return "needs_human";
+        const canWrite = inHours && cr && cr.phoneNumberId === c.phoneNumberId && windowOpen(c.lastInboundAt, this.now());
+        const notice = canWrite ? handoffNotice(await this.customerTexts(conversationId)) : null;
+        await log("handoff", notice);
+        if (notice) await this.deliver(c, { kind: "text", body: notice, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, notice), cr!).catch(() => undefined);
+        await this.notify(conversationId, reason);
         return "handoff";
       };
-      // Fuera de su horario la IA no hace nada (tampoco el traspaso por palabra clave: lo atiende el equipo)
-      if (!isHumanHoursNow(settings.autoHours, this.now(), settings.timezone)) {
+      if (asks) return await handoff("requested");
+      if (!cr) return "not_configured";
+      if (cr.phoneNumberId !== c.phoneNumberId) return "other_number";
+      if (!inHours) {
         await log("skipped_hours");
         return "skipped_hours";
       }
-      if (wantsHuman(inbound.body, settings.handoffKeywords)) return handoff();
       if (!windowOpen(c.lastInboundAt, this.now())) {
         await log("skipped_window");
         return "skipped_window";
       }
       // Reserva atómica en la conversación (máximo por conversación y sin traspaso pendiente) ANTES del cupo diario y la IA
-      if (!(await this.d.store.reserveAutoReply(conversationId, WHATSAPP_LIMITS.autoPerConversation))) {
-        if ((await this.d.store.conversation(conversationId))?.needsHuman) return "needs_human";
-        return handoff();
-      }
+      if (!(await this.d.store.reserveAutoReply(conversationId, WHATSAPP_LIMITS.autoPerConversation))) return await handoff("limit");
       const releaseConv = () => this.d.store.releaseAutoReply(conversationId).catch(() => undefined);
       const day = this.today(settings);
       if (!(await this.d.quota.reserve(day, settings.autoDailyLimit))) {
         await releaseConv();
-        await this.d.store.setNeedsHuman(conversationId, true);
+        const changed = await this.d.store.setNeedsHuman(conversationId, true);
         await log("skipped_quota");
+        if (changed) await this.notify(conversationId, "quota");
         return "skipped_quota";
       }
       const releaseAll = async () => {
@@ -358,16 +428,22 @@ export class WhatsappService {
       } catch {
         reply = null;
       }
+      if (await this.takenOver(conversationId, messageId)) {
+        await releaseAll();
+        await log("discarded", reply);
+        return "discarded";
+      }
       if (!reply) {
         await releaseAll();
-        await this.d.store.setNeedsHuman(conversationId, true);
+        const changed = await this.d.store.setNeedsHuman(conversationId, true);
         await log("error");
+        if (changed) await this.notify(conversationId, "error");
         return "error";
       }
       if (reply.includes(HANDOFF_MARK)) {
         // La IA no sabe responder: no consume cupo; pasa a una persona con el aviso fijo
         await releaseAll();
-        return handoff();
+        return await handoff("ai");
       }
       try {
         await this.deliver(c, { kind: "text", body: reply, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, reply!), cr);
