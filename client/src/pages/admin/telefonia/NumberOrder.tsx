@@ -69,6 +69,7 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
         </div>
       )}
       {d && d.restrictions.upload.length > 0 && <DocsWizard directionId={dir} value={docGroup} onChange={setDocGroup} />}
+      {d && d.restrictions.upload.length > 0 && !docGroup && <p className="text-xs text-muted-foreground">Para poder solicitar este número, primero crea el grupo de documentos del titular y sube lo que se pide.</p>}
       {closedReason && <p role="status" className="rounded-md bg-muted/50 p-2 text-sm text-muted-foreground">{closedReason}</p>}
       <Button disabled={!n || order.isPending || !!closedReason || (!!d && d.restrictions.upload.length > 0 && !docGroup)} onClick={() => n && order.mutate({ directionId: dir, numberId: n.id, e164: n.e164, receiveSms: sms || undefined, docGroupId: docGroup ?? undefined, module })}>
         {order.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PhoneCall className="mr-2 h-4 w-4" />}Solicitar este número

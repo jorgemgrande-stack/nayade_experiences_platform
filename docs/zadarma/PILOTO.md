@@ -1,60 +1,77 @@
 # Zadarma en Elephant Connect — preparación del piloto real
 
-Estado de partida: PR #1293 en borrador, sin fusionar. Todo lo de este documento está **implementado y probado en simulación**; **nada se ha verificado con Zadarma real**.
+PR #1293, en borrador y sin fusionar. Todo lo de este documento está **implementado y probado en simulación**; **nada se ha verificado con Zadarma real**. Los tres estados se mantienen separados: *implementado* (código + pruebas) · *probado en simulación* (recorrido completo contra el simulador) · *verificado con Zadarma real* (ninguno todavía).
 
 ## 1. Entorno de pruebas local (reproducible, datos ficticios)
 
 | Pieza | Cómo |
 |---|---|
-| MySQL de pruebas | contenedor propio (`mysql:8.0`, puerto 33610); bases `registro_demo` (registro) y `es_demo` (empresa) |
-| Empresa y operador | `scripts/zadarma/demo-provision.ts`: crea la empresa `demo`, aplica la migración de registro, licencias `voice-ai` y `whatsapp-ai`, usuario `operador@demo.example` |
-| Servidor | `TENANT_MODE=multi`, `CAPABILITY_ENFORCEMENT=on`, `ZADARMA_MODE=simulated`, `ZADARMA_SMS_ENABLED=1`; `tsx server/_core/index.ts` |
-| Acceso | `scripts/zadarma/demo-proxy.cjs`: el Core rechaza `*.localhost` a propósito, así que el proxy reescribe `Host`/`Origin` a `demo.elephantsource.es` |
+| MySQL de pruebas | contenedor propio `mysql:8.0` en el puerto 33610; bases `registro_demo` (registro) y `es_demo` (empresa) |
+| Empresa y operador | `scripts/zadarma/demo-provision.ts`: aplica las migraciones del registro, aprovisiona la empresa `demo`, abre las licencias `voice-ai` y `whatsapp-ai` y crea el operador `operador@demo.example` (contraseña por `DEMO_PASSWORD`; por defecto, un valor ficticio inequívoco) |
+| Servidor | `TENANT_MODE=multi`, `CAPABILITY_ENFORCEMENT=on`, `ZADARMA_MODE=simulated`, `ZADARMA_SMS_ENABLED=1`; `PORT=3001 pnpm exec tsx server/_core/index.ts` |
+| Acceso | `node scripts/zadarma/demo-proxy.cjs 3001` → `http://localhost:3002` (el Core rechaza `*.localhost` a propósito, así que el proxy reescribe `Host`/`Origin` a `demo.elephantsource.es`) |
 | Avisos ficticios | `scripts/zadarma/demo-webhook.ts llamadas|sms`: avisos firmados con el secreto simulado |
 
-Lo simulado: Zadarma entero (cuenta, números, documentos, centralita, SMS) vive en memoria del proceso; al reiniciar hay que vaciar las tablas `zadarma_*` de la empresa y la tabla `tenant_provider_accounts` del registro. El código de confirmación (483920) y los botones «Zadarma aprueba/rechaza» solo existen en modo simulado.
+Lo simulado: todo Zadarma (cuenta, números, documentos, centralita, SMS) vive en memoria del proceso. Al reiniciar hay que vaciar las tablas `zadarma_*` de la empresa y `tenant_provider_accounts` del registro. El código de confirmación de prueba y los botones «Zadarma aprueba/rechaza» solo existen en modo simulado.
 
 ## 2. Empresa del piloto
 
-- En pruebas: empresa `demo` («Empresa de prueba»).
-- En el piloto real: la elige Dirección; se autoriza únicamente con `ZADARMA_PILOT_TENANTS=<id de empresa>` (variable de la plataforma, la empresa no puede cambiarla).
+- **En pruebas locales:** la empresa `demo` («Empresa de prueba»).
+- **En el piloto real:** la elige Dirección. Se autoriza únicamente con `ZADARMA_PILOT_TENANTS=<id de la empresa>` (variable de la plataforma; la empresa no puede cambiarla). Recomendación: una empresa interna de Big Elephant, con licencias `voice-ai` y `whatsapp-ai`, que ya tenga (o vaya a abrir) una cuenta de Zadarma propia y un +34 de prueba pagado por la propia empresa.
 
-## 3. Orden de activación
+## 3. Orden exacto de activación (entorno aislado)
 
-1. **Migración del registro 0021** (`tenant_provider_accounts`): `scripts/registry-migrate.ts` en plan; después `--execute --confirm-database`. Es aditiva.
-2. **Plano de control** con el endpoint `POST /cp/v1/internal/provider-accounts/claim` y el mismo `SUPPORT_JWT_SECRET` que el Core. Sin él, el Core falla cerrado (no vincula cuentas).
-3. **Core** con la migración de empresa (número que se asigna al fusionar, 0102 libre hoy; nunca en el arranque) y `ZADARMA_MODE=live`, `PROVIDER_ACCOUNT_CLAIM_URL`, `SUPPORT_JWT_SECRET`.
-4. **Autorizar a la empresa**: `ZADARMA_PILOT_TENANTS=<empresa>` y `ZADARMA_REAL_ACTIONS=1`. `ZADARMA_SMS_ENABLED=1` solo cuando se vaya a probar SMS.
-5. Webhook en Zadarma apuntando a `https://<dominio de la empresa>/api/zadarma/webhook`.
+Comprobado contra la base actual: la última migración de empresa es `0101` (la nuestra, `0102_zadarma_numeracion`, está libre) y la última del registro es `0020` (la nuestra, `0021_zadarma_accounts`, está libre). El número definitivo de ambas se asigna al fusionar, y las migraciones **nunca** corren al arrancar.
 
-Sin los pasos 4, el modo real queda cerrado: compra, alta, centralita, llamadas y SMS responden «cerrado: falta la autorización».
+| Paso | Qué | Cómo | Se comprueba con |
+|---|---|---|---|
+| 1 | Migración del registro `0021` (tabla `tenant_provider_accounts`) | `scripts/registry-migrate.ts` en plan; después `--execute --confirm-database`. Aditiva; tiene `down` | `registry_meta.schema_version` ≥ `0021` y la tabla existe |
+| 2 | Plano de control con el endpoint `POST /cp/v1/internal/provider-accounts/claim` | despliegue normal del plano de control, con el mismo `SUPPORT_JWT_SECRET` que el Core | una reserva de prueba con empresa ficticia devuelve `ok` y una segunda empresa recibe «ya vinculada» |
+| 3 | Migración de empresa `0102` | `scripts/db/migrate.ts verify` y después `up --dir db/migrations` sobre la empresa del piloto | las 11 tablas `zadarma_*` existen |
+| 4 | Core con `ZADARMA_MODE=live`, `PROVIDER_ACCOUNT_CLAIM_URL`, `SUPPORT_JWT_SECRET` | despliegue del Core. Sin `ZADARMA_REAL_ACTIONS` y sin empresa autorizada todo efecto real queda cerrado | el panel muestra «cerrado: falta la autorización de esta empresa» al intentar comprar |
+| 5 | Autorizar a la empresa | `ZADARMA_PILOT_TENANTS=<empresa>` y `ZADARMA_REAL_ACTIONS=1`. `ZADARMA_SMS_ENABLED=1` solo cuando vaya a probarse SMS | «Conectar mi cuenta» deja de estar cerrado para esa empresa |
+| 6 | Webhook en Zadarma | `https://<dominio de la empresa>/api/zadarma/webhook` en Ajustes › Integraciones y API (callinfo y webhooks) | prueba E2 |
 
-## 4. Pruebas que pueden empezar YA con una cuenta de Zadarma existente
+Retroceso: quitar la empresa de `ZADARMA_PILOT_TENANTS` cierra otra vez todo efecto real sin tocar datos.
 
-Nueva vía en el panel: **Telefonía › «¿Ya tienes cuenta de Zadarma?» › Conectar mi cuenta** (clave y secreto de Zadarma › Ajustes › Integraciones y API). Se comprueba contra Zadarma (saldo), se reserva la cuenta en el índice global (una cuenta, una empresa) y solo entonces se guardan las claves en la bóveda.
+## 4. Qué garantiza hoy «Conectar mi cuenta» (y qué no)
 
-| Caso | Qué se comprueba | Efecto real |
-|---|---|---|
-| E1 Conexión | claves válidas → activa y saldo; claves erróneas → rechazo claro; misma clave en otra empresa → rechazo | ninguno |
-| E2 Webhook | firma (hex frente a binario), `NOTIFY_START/INTERNAL/END`, DOCUMENT no llega por aviso (se consulta) | llamada de prueba |
-| E3 Centralita | extensiones y grupo/cola (forma del JSON de grupos), aplicar dos veces sin duplicar | cambios en la cuenta |
-| E4 WebRTC | clave de teléfono web, registro y llamada desde navegador | llamada |
-| E5 SIP con Vapi | troncal propio `sip.zadarma.com:5061` TLS; el formato de `transferCall` está sin verificar | llamada |
-| E6 SMS | «aceptado» frente a «entregado», zona horaria de `call_start` | SMS (autorizado) |
-| E7 Compra de un +34 | coste real, documentos reales del titular, estado de la numeración | **compra con saldo real: solo con autorización expresa** |
-| E8 Meta (WhatsApp AI) | verificación del número en Meta; el registro embebido necesita la app de Meta configurada (#1284) | alta en Meta |
+- La cuenta conectada con claves propias se reserva en el índice global con una **huella de la clave de API** (nunca la clave ni el secreto). Una misma clave no puede estar en dos empresas (probado con MySQL, 25 reservas simultáneas y 20 empresas simultáneas: gana una). Una empresa solo puede tener una cuenta, sea por distribuidor o por claves.
+- La documentación de Zadarma que tenemos (`REFERENCIA_API.md`) **no ofrece un identificador de cuenta estable** para quien se autentica con sus propias claves: `info/balance` devuelve saldo y moneda, y el identificador de usuario solo lo da el acceso de distribuidor (`reseller/users/*`). Por eso **no se da por demostrado que una clave equivalga a una cuenta**: si Zadarma permite varias claves por cuenta, o regenerarlas, dos empresas podrían conectar la misma cuenta con claves distintas. La prueba `LIMITACIÓN CONOCIDA` de `connectAccount.mysql.test.ts` fija ese comportamiento.
+- Cambiar las claves: solo se admite la **misma clave de API con otro secreto**. Cualquier otra clave se rechaza («no se puede acreditar que sea la misma cuenta; contacta con soporte») sin tocar lo guardado.
+- Entrada única: los campos `userKey` y `userSecret` ya no se muestran en «Configuración › Integraciones» (campos ocultos), para que las claves no puedan pegarse allí saltándose la reserva global. **Pendiente de comprobar:** si el servicio de credenciales permite guardar campos ocultos por llamada directa; si lo permite, hay que rechazarlo en servidor.
+- **Comprobación que falta con Zadarma (prueba E1b):** con dos claves de la misma cuenta (regenerar la clave en Ajustes › Integraciones y API), comparar un identificador estable que ambas devuelvan: `pbx_id` (`/v1/pbx/internal/…/info/`) o la lista de SIP (`/v1/sip/`), si la cuenta los tiene. Si existe, la reserva debe pasar a ese identificador. Pregunta para el ticket #907940: «¿qué método devuelve el identificador de usuario de la cuenta autenticada, sin ser distribuidor?».
 
-## 5. Pruebas que esperan a la solicitud #907940 (acceso de distribuidor)
+## 5. Tabla de pruebas del piloto
 
-- Alta automática de la cuenta de otra empresa (`reseller/*`) y obtención de sus claves.
-- Confirmación por código/enlace en el alta real y localización por correo tras un timeout.
-- Claves del usuario creado por el distribuidor y comprobación de titularidad.
+«Cuenta existente» = una cuenta de Zadarma que ya tiene la empresa, conectada con «Conectar mi cuenta». «#907940» = depende del acceso de distribuidor que se pidió en https://my.zadarma.com/tickets/907940/.
 
-Hasta entonces `registerAccount` responde que falta el acceso de distribuidor y la única vía real es la sección 4.
+| Id | Prueba | Entorno | Acceso necesario | +34 real | Evidencia esperada |
+|---|---|---|---|---|---|
+| E1 | Conectar una cuenta existente, consultar saldo e inventario («Actualizar desde Zadarma») | empresa del piloto, modo `live` | cuenta existente (clave y secreto) + empresa autorizada | no | estado «activa», saldo real, números de la cuenta listados; segunda empresa con la misma clave rechazada |
+| E1b | Identificador estable de la cuenta (ver sección 4) | cuenta existente con dos claves | cuenta existente | no | dos claves → mismo `pbx_id`/SIP, o constancia de que no existe |
+| E2 | Firma de avisos: hexadecimal frente a binaria, `NOTIFY_START/INTERNAL/END`, zona horaria de `call_start`, DOCUMENT no llega por aviso | empresa del piloto + webhook configurado | cuenta existente | un +34 para recibir una llamada | registro de llamada creado una vez, firma válida con el secreto real, aviso con firma ajena rechazado |
+| E3 | Centralita: extensiones y grupo; forma del JSON de escenarios/colas; aplicar dos veces | empresa del piloto | cuenta existente | no | extensiones y grupo creados en Zadarma una sola vez; la segunda aplicación «sin cambios»; estrategia de cola reflejada o anotada como no soportada |
+| E4 | Teléfono web (WebRTC): clave de teléfono web, registro y llamada desde el navegador | empresa del piloto, navegador con micrófono | cuenta existente + extensión | sí, para el destino | llamada con audio en ambos sentidos; historial con la extensión |
+| E5 | SIP con Vapi: troncal propio `sip.zadarma.com:5061` TLS, llamada entrante con audio y transferencia a una persona (`transferCall`) | empresa del piloto + cuenta de Vapi | cuenta existente + cuenta de Vapi | sí | audio bidireccional con el asistente; transferencia a extensión o teléfono; formato real del `transferCall` anotado |
+| E6 | SMS: remitente, envío, «aceptado» frente a «entregado», SMS entrante | empresa con `ZADARMA_SMS_ENABLED=1` | cuenta existente con saldo + autorización expresa | sí, móvil con recepción | el estado pasa a «aceptado»; «entregado» solo si Zadarma lo informa; el entrante aparece en la bandeja |
+| E7 | Compra de un +34 (con y sin documentación del titular) | empresa del piloto | cuenta existente **con saldo real** + autorización expresa de compra | **sí, es la compra** | pedido registrado antes de llamar; una sola compra al repetir; documentación enviada y estado `checking_upload` → activo; coste igual al mostrado |
+| E8 | Verificación de Meta del +34 y paso de WhatsApp AI | empresa del piloto + app de Meta configurada | cuenta Meta Business de la empresa; app de Meta aprobada (el registro embebido #1284 depende de ello) | sí | Meta acepta el número y el módulo de WhatsApp AI pasa a «conectado»; sin app aprobada, los pasos manuales de «Conectar tu número de WhatsApp Business» |
+| P1 | Alta de la cuenta de **otra** empresa por el distribuidor (`reseller/users/registration/new/`) y confirmación por código o enlace | empresa del piloto | **#907940** (acceso de distribuidor) | no | `user_id` devuelto, claves del usuario (`userApiKeys`) guardadas en la bóveda; mismo correo en otra empresa rechazado |
+| P2 | Localizar por correo una cuenta creada antes de un timeout y comprobar titularidad | empresa del piloto | **#907940** | no | la cuenta no se duplica; solo se adopta si el correo lo reservó antes esa empresa |
 
-## 6. Casos preparados
+Orden recomendado: E1 → E1b → E2 → E3 → E4 → E5 (sin coste de números) → E7 → E8 → E6. Las filas P1 y P2 esperan al ticket.
 
-- **Webhook**: `demo-webhook.ts` reproduce llamada multi-extensión atendida, llamada perdida y SMS entrante; sustituir el secreto simulado por el de la cuenta real y comparar las dos codificaciones de firma.
-- **WebRTC**: tras E1, pedir clave de teléfono web desde Voz y llamar a un móvil propio.
-- **SIP + Vapi**: crear la extensión SIP, registrar el troncal en Vapi y marcar; anotar el formato real de transferencia.
-- **Meta**: con el +34 activo, seguir los pasos de «Conectar WhatsApp» y verificar el código de Meta.
+## 6. Primer paso ejecutable cuando haya acceso
+
+1. Dirección elige la empresa y confirma que tiene una cuenta de Zadarma propia.
+2. Ejecutar los pasos 1–5 de la sección 3 (el 5 solo para esa empresa).
+3. En el panel de esa empresa: **Telefonía › «¿Ya tienes cuenta de Zadarma?» › Conectar mi cuenta** con la clave y el secreto de Zadarma › Ajustes › Integraciones y API. Es una consulta de saldo: no compra ni llama.
+4. Guardar como evidencia de E1 la captura de la cuenta activa, el saldo y el inventario.
+
+## 7. Casos ya preparados con datos ficticios
+
+- **Webhook:** `scripts/zadarma/demo-webhook.ts` reproduce llamada con varias extensiones atendida, llamada perdida y SMS entrante; para E2 se sustituye el secreto simulado por el de la cuenta real y se comparan ambas codificaciones de firma.
+- **WebRTC:** tras E1, pedir la clave de teléfono web desde Centralita › Teléfono web y llamar a un móvil propio.
+- **SIP con Vapi:** crear la extensión SIP, registrar el troncal en Vapi y marcar; anotar el formato real de la transferencia.
+- **Meta:** con el +34 activo, seguir los pasos de «Conectar con Meta» o, mientras la app no esté aprobada, los manuales de «Conectar tu número de WhatsApp Business».

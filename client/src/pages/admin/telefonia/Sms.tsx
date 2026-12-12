@@ -47,7 +47,7 @@ function Compose() {
       <Field label="Mensaje" hint={`${text.length}/${MODULE_LIMITS.smsMax} caracteres`}><textarea className="min-h-[96px] w-full rounded-md border border-input bg-background p-2 text-sm" maxLength={MODULE_LIMITS.smsMax} value={text} onChange={(e) => setText(e.target.value)} /></Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={!sender || !list.length || !text.trim() || send.isPending} onClick={() => send.mutate({ sender, recipients: list, text })}>{send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Enviar a {list.length || 0} destinatario(s)</Button>
-        <Input className="w-48" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de plantilla" maxLength={MODULE_LIMITS.templateMax} />
+        <Input className="w-48" aria-label="Nombre de la plantilla" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de plantilla" maxLength={MODULE_LIMITS.templateMax} />
         <Button variant="outline" disabled={!tplName.trim() || !text.trim() || saveT.isPending} onClick={() => saveT.mutate({ name: tplName, body: text })}>Guardar como plantilla</Button>
       </div>
       {!!templates.data?.length && <ul className="space-y-1 text-sm">{templates.data.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span><span className="font-medium">{t.name}</span> — <span className="text-muted-foreground">{t.body.slice(0, 60)}</span></span><Button size="icon" variant="ghost" aria-label={`Borrar plantilla ${t.name}`} onClick={() => delT.mutate({ id: t.id })}><Trash2 className="h-4 w-4" /></Button></li>)}</ul>}

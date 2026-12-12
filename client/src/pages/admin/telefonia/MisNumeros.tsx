@@ -39,21 +39,24 @@ function NumberCard({ n, allowed, onChange }: { n: ZadarmaNumber; allowed: Recor
         ))}
       </ul>
       <div className="space-y-1.5">
-        <p className="text-sm font-medium text-foreground">Usado en</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="text-sm font-medium text-foreground">Usado en: <span className="font-normal text-muted-foreground">{mine.size ? ZADARMA_MODULES.filter((m) => mine.has(m)).map((m) => MODULE_LABELS[m]).join(", ") : "ningún módulo todavía"}</span></p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={`Módulos de ${n.e164}`}>
           {ZADARMA_MODULES.filter((m) => allowed[m]).map((m) => {
             const el = eligibleFor(m, n);
             const on = mine.has(m);
             const blocked = !on && n.status === "active" && !el.ok;
             return (
-              <Button key={m} size="sm" variant={on ? "default" : "outline"} disabled={blocked || assign.isPending || unassign.isPending} title={blocked && !el.ok ? el.reason : undefined}
+              <Button key={m} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} disabled={blocked || assign.isPending || unassign.isPending} title={blocked && !el.ok ? el.reason : undefined}
+                aria-label={on ? `${MODULE_LABELS[m]}: en uso. Pulsa para quitarlo de este número` : blocked ? `${MODULE_LABELS[m]}: no disponible para este número` : `Asignar este número a ${MODULE_LABELS[m]}`}
                 onClick={() => (on ? unassign.mutate({ numberId: n.id, module: m }) : assign.mutate({ numberId: n.id, module: m, target: null }))}>
-                {on ? "✓ " : ""}{MODULE_LABELS[m]}
+                {on ? "✓ " : blocked ? "— " : "+ "}{MODULE_LABELS[m]}{on ? " (en uso)" : ""}
               </Button>
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">Quitar un módulo no da de baja el número ni afecta a los demás.</p>
+        {ZADARMA_MODULES.filter((m) => allowed[m] && !mine.has(m) && n.status === "active" && !eligibleFor(m, n).ok).map((m) => <p key={m} className="text-xs text-warning">{MODULE_LABELS[m]} no está disponible en este número: {(eligibleFor(m, n) as { reason: string }).reason}</p>)}
+        {n.status !== "active" && <p className="text-xs text-muted-foreground">El número está en trámite. Cuando esté activo podrás ver aquí qué módulos puede usar.</p>}
+        <p className="text-xs text-muted-foreground">«+» = disponible para asignar · «✓» = en uso · «—» = no compatible. Quitar un módulo no da de baja el número ni afecta a los demás.</p>
       </div>
       {n.status === "active" && (
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={n.autoRenew} onChange={(e) => autorenew.mutate({ numberId: n.id, on: e.target.checked })} />Renovar automáticamente</label>

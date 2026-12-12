@@ -20,6 +20,8 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
   const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
   const [code, setCode] = useState("");
   const [own, setOwn] = useState({ userKey: "", userSecret: "" });
+  const [swap, setSwap] = useState({ open: false, userKey: "", userSecret: "" });
+  const replace = trpc.zadarma.replaceCredentials.useMutation({ onSuccess: () => { toast.success("Claves actualizadas"); setSwap({ open: false, userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
   const connect = trpc.zadarma.connectExistingAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de Zadarma conectada"); setOwn({ userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const done = () => { onChange(); };
@@ -37,6 +39,21 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
           <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar</Button>
         </div>
         <p className="text-xs text-muted-foreground">La recarga de saldo no está disponible desde el panel en esta fase.</p>
+        {!swap.open ? (
+          <Button variant="ghost" size="sm" onClick={() => setSwap((s) => ({ ...s, open: true }))}>Cambiar las claves de la cuenta</Button>
+        ) : (
+          <div className="space-y-3 rounded-md border border-border p-3">
+            <p className="text-xs text-muted-foreground">Solo se admite la misma clave de API con un secreto nuevo. Para pasar a otra cuenta de Zadarma contacta con soporte.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Clave de usuario (key)"><Input value={swap.userKey} onChange={(e) => setSwap((s) => ({ ...s, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+              <Field label="Clave secreta nueva (secret)"><Input type="password" value={swap.userSecret} onChange={(e) => setSwap((s) => ({ ...s, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => replace.mutate({ userKey: swap.userKey, userSecret: swap.userSecret })} disabled={swap.userKey.trim().length < 8 || swap.userSecret.trim().length < 8 || replace.isPending}>{replace.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar claves</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSwap({ open: false, userKey: "", userSecret: "" })}>Cancelar</Button>
+            </div>
+          </div>
+        )}
       </Section>
     );
   }
@@ -91,7 +108,7 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
       <Button onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
       <div className="mt-4 space-y-3 border-t pt-4">
         <p className="text-sm font-medium text-foreground">¿Ya tienes cuenta de Zadarma?</p>
-        <p className="text-xs text-muted-foreground">Conéctala con tus claves (Zadarma › Ajustes › Integraciones y API). Una cuenta solo puede estar vinculada a una empresa.</p>
+        <p className="text-xs text-muted-foreground">Conéctala con tus claves: en Zadarma, Ajustes › Integraciones y API. Elephant las comprueba con una consulta de saldo (no se compra ni se llama a nadie) y reserva la cuenta para tu empresa: una cuenta solo puede estar vinculada a una empresa. Los números que ya tengas en esa cuenta aparecerán después de «Actualizar desde Zadarma».</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
           <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>

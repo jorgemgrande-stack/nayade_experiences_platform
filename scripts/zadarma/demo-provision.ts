@@ -13,7 +13,7 @@ import mysql from "mysql2/promise";
 const URL_ = process.env.REGISTRY_DEMO_URL;
 if (!URL_) { console.error("Falta REGISTRY_DEMO_URL"); process.exit(2); }
 const TENANT = process.env.DEMO_TENANT ?? "demo";
-const PASS = process.env.DEMO_PASSWORD ?? "demo-zadarma-2026";
+const PASS = process.env.DEMO_PASSWORD ?? "ci-only-placeholder-not-a-secret-demo";
 const ROOT = process.cwd();
 
 async function main() {

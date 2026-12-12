@@ -177,8 +177,8 @@ export const PROVIDERS: ProviderDef[] = [
     check: null,
     panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["voice-ai", "whatsapp-ai"] },
     fields: [
-      { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", help: "La crea la plataforma al activar tu cuenta de telefonía; si ya tenías cuenta de Zadarma, está en Ajustes › Integraciones y API.", formatMessage: "Solo letras, números, guiones." } },
-      { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
+      { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", hidden: true, help: "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.", formatMessage: "Solo letras, números, guiones." } },
+      { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", hidden: true, help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
     ],
   },
   {

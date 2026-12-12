@@ -60,6 +60,9 @@ const validHolder = (h: ZadarmaHolder): string | null => {
 /** Sin el identificador del proveedor: el panel no necesita verlo. */
 export const sanitizeGroup = (g: DocGroupRow): DocGroup => { const { providerGroupId: _p, ...rest } = g; return rest; };
 
+/** Referencia en el índice global de una cuenta conectada con sus claves: huella de la CLAVE de API (nunca la clave ni el secreto). */
+export const keyRef = (userKey: string): string => `key-${createHash("sha256").update(userKey).digest("hex").slice(0, 40)}`;
+
 export class NumbersService {
   constructor(private readonly d: ZadarmaDeps) {}
 
@@ -140,10 +143,33 @@ export class NumbersService {
       if (e instanceof ZadarmaError && e.kind === "auth") throw new ZadarmaServiceError("invalid_input", "Zadarma no acepta esas claves. Revísalas en Ajustes › Integraciones y API.");
       throw this.fail(e);
     }
-    const ref = `key-${createHash("sha256").update(userKey).digest("hex").slice(0, 40)}`;
+    const ref = keyRef(userKey);
     await this.claim("user", ref);
     await this.d.saveCredentials({ userKey, userSecret }, "system:zadarma");
     await this.d.store.saveAccount({ state: "active", providerUserId: ref, mode: this.d.mode(), balance: bal.balance, currency: bal.currency });
+    return { state: "active" as AccountState };
+  }
+
+  /**
+   * Cambia las claves de la cuenta ya conectada. Solo se admite la MISMA clave de API con otro secreto (la huella de la clave es lo
+   * único que identifica la cuenta sin acceso de distribuidor). Una clave distinta no se puede acreditar como la misma cuenta:
+   * se rechaza y se deriva a soporte, y no se toca nada de lo guardado.
+   */
+  async replaceCredentials(c: { userKey: string; userSecret: string }) {
+    const userKey = (c.userKey ?? "").trim();
+    const userSecret = (c.userSecret ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(userKey) || !/^[A-Za-z0-9_-]{8,128}$/.test(userSecret)) throw new ZadarmaServiceError("invalid_input", "Las claves no tienen el formato de Zadarma. Cópialas de Ajustes › Integraciones y API.");
+    const cur = await this.d.store.account();
+    if (cur.state !== "active") throw new ZadarmaServiceError("precondition", "Primero conecta o activa la cuenta de telefonía.");
+    assertRealActions(this.d, "El cambio de claves de la cuenta de telefonía");
+    if (cur.providerUserId !== keyRef(userKey)) throw new ZadarmaServiceError("conflict", "Esa clave de API no es la de la cuenta conectada y no se puede acreditar que sea la misma cuenta. Contacta con soporte para cambiar de cuenta.");
+    try {
+      await this.d.apiWith({ userKey, userSecret }).balance();
+    } catch (e) {
+      if (e instanceof ZadarmaError && e.kind === "auth") throw new ZadarmaServiceError("invalid_input", "Zadarma no acepta esas claves. No se ha cambiado nada.");
+      throw this.fail(e);
+    }
+    await this.d.saveCredentials({ userKey, userSecret }, "system:zadarma");
     return { state: "active" as AccountState };
   }
 

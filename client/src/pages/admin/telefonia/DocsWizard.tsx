@@ -108,7 +108,7 @@ export function DocsWizard({ directionId, value, onChange, lockedGroupId }: { di
           {sel.state !== "approved" && (
             <div className="flex flex-wrap items-end gap-2">
               <Field label="Documento a subir"><select className={selectClass} value={type} onChange={(e) => setType(e.target.value as DocType)}>{DOC_TYPES.map((t) => <option key={t} value={t}>{DOC_TYPE_LABELS[t]}</option>)}</select></Field>
-              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm focus-within:ring-2 focus-within:ring-ring">
                 {upload.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}Elegir archivo (JPG, PNG o PDF)
                 <input type="file" className="sr-only" accept="image/jpeg,image/png,application/pdf" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
               </label>

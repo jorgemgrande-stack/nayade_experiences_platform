@@ -72,7 +72,14 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
           <p className="text-xs text-muted-foreground">Quitar el número de WhatsApp no lo da de baja: sigue siendo de tu empresa para los demás módulos.</p>
         </div>
       ) : mode === "own" ? (
-        <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">Sigue con los pasos de abajo: guarda los datos de tu cuenta de WhatsApp Business y Elephant comprobará tu número.</p>
+        <div className="space-y-1 rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">Usarás un número que ya tienes. No se contrata nada.</p>
+          <ol className="list-decimal space-y-0.5 pl-5">
+            <li>Ten a mano el identificador del número y el de tu cuenta de WhatsApp Business (están en tu app de Meta).</li>
+            <li>Más abajo, en «Conectar tu número de WhatsApp Business», guárdalos junto con tu clave de acceso.</li>
+            <li>Elephant comprobará el número con Meta y te dirá si falta algo.</li>
+          </ol>
+        </div>
       ) : mode === "buy" ? (
         <div className="space-y-4">
           {d.order && !sel && (

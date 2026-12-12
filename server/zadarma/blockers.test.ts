@@ -463,20 +463,25 @@ describe("D · avisos que se pueden reintentar", () => {
   });
 });
 
+// Valores de prueba inequívocamente ficticios (el patrón ci-only-placeholder ya está en la lista de excepciones de gitleaks).
+const FAKE_KEY = "ci-only-placeholder-not-a-secret-key";
+const FAKE_SECRET = "ci-only-placeholder-not-a-secret-1";
+const FAKE_SECRET_2 = "ci-only-placeholder-not-a-secret-2";
+
 describe("Cuenta de Zadarma que la empresa ya tenía", () => {
   it("se conecta con sus claves sin distribuidor y queda activa con saldo", async () => {
     const k = makeKit({ distributor: false });
     const svc = new NumbersService(k.deps);
-    expect((await svc.connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" })).state).toBe("active");
-    expect(k.creds()?.userKey).toBe("abcd1234efgh");
+    expect((await svc.connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET })).state).toBe("active");
+    expect(k.creds()?.userKey).toBe(FAKE_KEY);
     expect((await k.store.account()).state).toBe("active");
   });
   it("una misma clave no puede vincularse a dos empresas", async () => {
     const world = makeWorld();
     const a = makeKit({ world, tenant: "empresa-a" });
     const b = makeKit({ world, tenant: "empresa-b" });
-    await new NumbersService(a.deps).connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" });
-    await expect(new NumbersService(b.deps).connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "otro-secreto1" })).rejects.toThrow(/otra empresa/);
+    await new NumbersService(a.deps).connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET });
+    await expect(new NumbersService(b.deps).connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET_2 })).rejects.toThrow(/otra empresa/);
     expect(b.creds()).toBeNull();
     expect((await b.store.account()).state).not.toBe("active");
   });
@@ -484,7 +489,27 @@ describe("Cuenta de Zadarma que la empresa ya tenía", () => {
     const k = makeKit({ mode: "live", realActionsOpen: false });
     const svc = new NumbersService(k.deps);
     await expect(svc.connectExistingAccount({ userKey: "x", userSecret: "y" })).rejects.toThrow(/formato/);
-    await expect(svc.connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" })).rejects.toThrow(/cerrado/);
+    await expect(svc.connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET })).rejects.toThrow(/cerrado/);
     expect(k.creds()).toBeNull();
+  });
+});
+
+describe("Cambiar las claves de la cuenta conectada", () => {
+  it("la misma clave con otro secreto se acepta; otra clave de API se rechaza sin tocar las guardadas", async () => {
+    const k = makeKit({ distributor: false });
+    const svc = new NumbersService(k.deps);
+    await svc.connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET });
+    await svc.replaceCredentials({ userKey: FAKE_KEY, userSecret: FAKE_SECRET_2 });
+    expect(k.creds()?.userSecret).toBe(FAKE_SECRET_2);
+    await expect(svc.replaceCredentials({ userKey: "ci-only-placeholder-not-a-secret-otra", userSecret: FAKE_SECRET })).rejects.toThrow(/no se puede acreditar/);
+    expect(k.creds()?.userKey).toBe(FAKE_KEY);
+  });
+  it("sin cuenta conectada no hay nada que sustituir, y en modo real exige la autorización del piloto", async () => {
+    const k = makeKit({ distributor: false });
+    await expect(new NumbersService(k.deps).replaceCredentials({ userKey: FAKE_KEY, userSecret: FAKE_SECRET })).rejects.toThrow(/Primero conecta/);
+    const live = makeKit({ mode: "live", realActionsOpen: true });
+    await new NumbersService(live.deps).connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET });
+    live.flags.open = false;
+    await expect(new NumbersService(live.deps).replaceCredentials({ userKey: FAKE_KEY, userSecret: FAKE_SECRET_2 })).rejects.toThrow(/cerrado/);
   });
 });

@@ -24,6 +24,12 @@ const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const run = crypto.randomBytes(3).toString("hex");
 const A = `zda-${run}`;
 const B = `zdb-${run}`;
+// Empresas sin cuenta para el recorrido «Conectar mi cuenta»
+const C = `zdc-${run}`;
+const D = `zdd-${run}`;
+const E = `zde-${run}`;
+// Claves de prueba inequívocamente ficticias (patrón ci-only-placeholder de la lista de excepciones de gitleaks)
+const FAKE = (n: string) => ({ userKey: `ci-only-placeholder-not-a-secret-key-${n}-${run}`, userSecret: `ci-only-placeholder-not-a-secret-s1-${n}-${run}` });
 const MIGRATIONS_DIR = process.env.SKI_TEST_MIGRATIONS_DIR ?? path.resolve(__dirname, "../../db/migrations");
 const PASS = "clave-zadarma-" + run;
 const HOLDER = (t: string) => ({ kind: "company", name: `Empresa ${t}`, taxId: "B12345678", email: `titular@${t}.example`, phone: "+34600000000", address: "Calle Mayor 1", city: "Madrid", postalCode: "28001", country: "ES" });
@@ -110,7 +116,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       quotas: new QuotaAdmin(admin),
       store: new prov.MysqlProvisioningStore(admin),
     });
-    for (const T of [A, B]) {
+    for (const T of [A, B, C, D, E]) {
       const r = await p.run({ tenantId: T, displayName: T, adminEmail: `admin@${T}.example`, platformDomain: "elephantsource.es" }, { type: "operator", id: "test" });
       expect(r.status).toBe("completed");
       dbs[T] = await mysql.createConnection({ uri: (await svc.getActiveDsn(T))! });
@@ -158,7 +164,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       await rt.close();
       configureSiteDirectory(null);
     };
-    for (const T of [A, B]) expect((await call(T, "POST", "/api/auth/login", { email: `admin@${T}.example`, password: PASS })).status).toBe(200);
+    for (const T of [A, B, C, D, E]) expect((await call(T, "POST", "/api/auth/login", { email: `admin@${T}.example`, password: PASS })).status).toBe(200);
     expect((await call(A, "POST", "/api/auth/login", { email: `sinperm@${A}.example`, password: PASS }, {}, "sinperm")).status).toBe(200);
   }, 300_000);
 
@@ -389,6 +395,59 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     const inbox = ok(await query(A, "zadarma.smsInbox"));
     expect(inbox.availability.available).toBe(true);
     expect(inbox.messages.map((m: any) => m.body)).toEqual(["Confirmo"]);
+  });
+
+  describe("«Conectar mi cuenta» (cuenta de Zadarma que la empresa ya tenía)", () => {
+    const accountRow = async (t: string) => ((await dbs[t].query<mysql.RowDataPacket[]>("SELECT state, provider_user_id FROM zadarma_account"))[0] as any[])[0] ?? null;
+    it("una empresa conecta su cuenta, recupera el estado al recargar y no guarda claves en la base", async () => {
+      await license(C, "voice-ai", "active");
+      await license(C, "whatsapp-ai", "active");
+      expect(ok(await query(C, "zadarma.overview")).account.state).toBe("none");
+      const k = FAKE("c");
+      expect(ok(await mutate(C, "zadarma.connectExistingAccount", k))).toMatchObject({ state: "active" });
+      // «Recargar»: una consulta nueva lee el estado de la base de la empresa
+      expect(ok(await query(C, "zadarma.overview")).account.state).toBe("active");
+      const row = await accountRow(C);
+      expect(row.state).toBe("active");
+      expect(String(row.provider_user_id)).toMatch(/^key-[0-9a-f]{40}$/);
+      expect(JSON.stringify((await dbs[C].query("SELECT * FROM zadarma_account"))[0])).not.toContain(k.userSecret);
+      expect(JSON.stringify((await dbs[C].query("SELECT * FROM zadarma_account"))[0])).not.toContain(k.userKey);
+      // Repetir no duplica nada
+      expect(fail(await mutate(C, "zadarma.connectExistingAccount", k)).status).toBe(409);
+      expect(((await dbs[C].query("SELECT COUNT(*) AS n FROM zadarma_account"))[0] as any[])[0].n).toBe(1);
+    });
+
+    it("dos empresas intentan vincular a la vez la misma cuenta: solo una guarda credenciales y la otra queda sin cuenta", async () => {
+      await license(D, "whatsapp-ai", "active");
+      await license(E, "whatsapp-ai", "active");
+      const k = FAKE("carrera");
+      const [rd, re] = await Promise.all([mutate(D, "zadarma.connectExistingAccount", k), mutate(E, "zadarma.connectExistingAccount", k)]);
+      const wins = [rd, re].filter((r) => r.status === 200);
+      const losses = [rd, re].filter((r) => r.status !== 200);
+      expect(wins).toHaveLength(1);
+      expect(losses).toHaveLength(1);
+      expect(fail(losses[0]).status).toBe(409);
+      expect(fail(losses[0]).message).toMatch(/otra empresa/);
+      const rows = [await accountRow(D), await accountRow(E)];
+      expect(rows.filter((r) => r?.state === "active")).toHaveLength(1);
+      // La perdedora sigue sin cuenta: el panel le ofrece el alta, no un estado engañoso
+      const loser = rd.status === 200 ? E : D;
+      expect(ok(await query(loser, "zadarma.overview")).account.state).not.toBe("active");
+    });
+
+    it("una cuenta dada de alta por el distribuidor y otra conectada con claves respetan la misma regla: una cuenta por empresa", async () => {
+      // C ya tiene una cuenta conectada con claves; se simula que pierde su estado local y la dan de alta por el distribuidor
+      await dbs[C].query("DELETE FROM zadarma_account");
+      (await sim(C)).scenario.registration = "created";
+      const r = await mutate(C, "zadarma.registerAccount", HOLDER(C));
+      expect(fail(r).status).toBe(409);
+      expect((await accountRow(C))?.state).not.toBe("active");
+      // y a la inversa: B (alta por distribuidor) no puede conectar además unas claves
+      await dbs[B].query("UPDATE zadarma_account SET state = 'none', provider_user_id = NULL");
+      expect(fail(await mutate(B, "zadarma.connectExistingAccount", FAKE("b"))).status).toBe(409);
+      expect((await accountRow(B))?.state).toBe("none");
+
+    });
   });
 
   it("la migración 0102 se revierte y se reaplica con las sentencias reales del carril; sin ella, error claro y el resto del panel sigue", async () => {

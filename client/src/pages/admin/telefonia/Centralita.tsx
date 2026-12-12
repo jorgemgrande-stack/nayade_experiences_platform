@@ -102,7 +102,14 @@ function ConfigTab({ mode }: { mode: "simulated" | "live" }) {
         <Button variant="outline" onClick={() => void persist(false)} disabled={save.isPending}>Guardar</Button>
         <Button onClick={() => void persist(true)} disabled={save.isPending || apply.isPending || !cfg.mainNumber}>{(save.isPending || apply.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar y aplicar en Zadarma</Button>
       </div>
-      {mode === "simulated" && <p className="text-sm text-muted-foreground">En modo de prueba, «aplicar» no cambia nada en Zadarma: solo muestra qué se haría.</p>}
+      {mode === "simulated" && <p className="text-sm text-muted-foreground">En modo de prueba, «aplicar» actúa sobre un Zadarma simulado (extensiones y grupos de mentira): no toca ninguna cuenta real.</p>}
+      <Section title="Qué cubre esta pantalla">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+          <li><span className="font-medium text-foreground">Se aplica desde aquí:</span> extensiones, grupo de atención y destino si nadie contesta. Aplicar de nuevo reutiliza lo ya creado, no lo duplica.</li>
+          <li><span className="font-medium text-foreground">Solo en el panel de Zadarma:</span> horarios, menús con teclas y colas avanzadas.</li>
+          <li><span className="font-medium text-foreground">Pendiente de validar con Zadarma real:</span> el audio SIP con Vapi, la llamada desde el navegador (WebRTC) y la transferencia a una persona.</li>
+        </ul>
+      </Section>
       {results.length > 0 && (
         <Section title="Resultado de aplicar">
           <ul className="space-y-1.5 text-sm">{results.map((r, i) => { const l = APPLY_LABELS[r.state] ?? APPLY_LABELS.skipped; return <li key={i} className="flex flex-wrap items-center gap-2"><StatusBadge tone={l.tone}>{l.text}</StatusBadge><span className="font-medium">{r.item}</span><span className="text-muted-foreground">{r.note}</span></li>; })}</ul>
