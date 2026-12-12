@@ -30,7 +30,7 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
   const dest = trpc.zadarma.destinations.useQuery({ country: "ES" }, { retry: false });
   const avail = trpc.zadarma.availableNumbers.useQuery({ directionId: dir }, { enabled: !!dir, retry: false });
   const order = trpc.zadarma.orderNumber.useMutation({
-    onSuccess: (r) => { toast.success(OUTCOME[r.outcome] ?? "Solicitud enviada"); setPick(""); setDocGroup(null); void utils.zadarma.docGroups.invalidate(); void utils.zadarma.overview.invalidate(); void utils.zadarma.whatsappStep.invalidate(); onDone?.(); },
+    onSuccess: (r) => { toast.success(module === "whatsapp" && r.outcome === "ordered" ? "Solicitud enviada. Aquí abajo ves cómo avanza." : OUTCOME[r.outcome] ?? "Solicitud enviada"); setPick(""); setDocGroup(null); void utils.zadarma.docGroups.invalidate(); void utils.zadarma.overview.invalidate(); void utils.zadarma.whatsappStep.invalidate(); onDone?.(); },
     onError: (e) => toastError(e),
   });
   const d = dest.data?.find((x) => x.id === dir);

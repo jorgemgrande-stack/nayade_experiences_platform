@@ -34,19 +34,36 @@ export function DocGroupStatus({ group }: { group: DocGroup }) {
   );
 }
 
-export function DocsWizard({ directionId, value, onChange }: { directionId: string; value: number | null; onChange: (id: number | null) => void }) {
+/** Solo en el recorrido simulado: permite ver qué pasa cuando Zadarma aprueba o rechaza la documentación. */
+export function SimReview({ groupId, onDone }: { groupId: number; onDone?: () => void }) {
+  const utils = trpc.useUtils();
+  const m = trpc.zadarma.simulateReview.useMutation({
+    onSuccess: () => { void utils.zadarma.docGroups.invalidate(); void utils.zadarma.whatsappStep.invalidate(); void utils.zadarma.overview.invalidate(); onDone?.(); },
+    onError: (e) => toastError(e),
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-warning/50 bg-warning/5 p-2 text-sm">
+      <span className="text-muted-foreground">Recorrido de prueba: simula la respuesta de Zadarma.</span>
+      <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate({ id: groupId, verdict: "approve" })}>Zadarma aprueba</Button>
+      <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate({ id: groupId, verdict: "reject" })}>Zadarma rechaza</Button>
+    </div>
+  );
+}
+
+/** `lockedGroupId`: el grupo ya está vinculado a un pedido; solo se puede completar o corregir (subir, comprobar), no elegir otro. */
+export function DocsWizard({ directionId, value, onChange, lockedGroupId }: { directionId: string; value: number | null; onChange: (id: number | null) => void; lockedGroupId?: number }) {
   const utils = trpc.useUtils();
   const req = trpc.zadarma.docRequirements.useQuery({ country: "ES", directionId }, { retry: false });
   const groups = trpc.zadarma.docGroups.useQuery(undefined, { retry: false });
   const [h, setH] = useState({ salutation: "COMPANY" as "MR" | "MS" | "COMPANY", firstName: "", lastName: "", organization: "", organizationRegNumber: "", email: "", phone: "", country: "ES", city: "", address: "", zipCode: "", street: "", buildingNumber: "" });
   const [type, setType] = useState<DocType>("passport");
   const set = (k: keyof typeof h, v: string) => setH((x) => ({ ...x, [k]: v }));
-  const done = () => void utils.zadarma.docGroups.invalidate();
+  const done = () => { void utils.zadarma.docGroups.invalidate(); void utils.zadarma.whatsappStep.invalidate(); void utils.zadarma.overview.invalidate(); };
   const create = trpc.zadarma.createDocGroup.useMutation({ onSuccess: (g) => { toast.success("Grupo de documentos creado"); onChange(g.id); done(); }, onError: (e) => toastError(e) });
   const upload = trpc.zadarma.uploadDoc.useMutation({ onSuccess: () => { toast.success("Documento enviado"); done(); }, onError: (e) => toastError(e) });
   const refresh = trpc.zadarma.refreshDocGroup.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
-  const mine = (groups.data ?? []).filter((g) => g.directionId === directionId && (g.orderId == null || g.id === value));
-  const sel = mine.find((g) => g.id === value) ?? null;
+  const mine = (groups.data ?? []).filter((g) => (lockedGroupId ? g.id === lockedGroupId : g.directionId === directionId && (g.orderId == null || g.id === value)));
+  const sel = mine.find((g) => g.id === (lockedGroupId ?? value)) ?? null;
   const ready = h.firstName.trim() && h.lastName.trim() && h.email.trim() && h.phone.trim() && h.city.trim() && h.address.trim() && h.zipCode.trim() && h.street.trim() && h.buildingNumber.trim() && (h.salutation !== "COMPANY" || h.organization.trim());
   const pick = async (f: File | undefined) => {
     if (!f || !sel) return;
@@ -58,7 +75,7 @@ export function DocsWizard({ directionId, value, onChange }: { directionId: stri
   return (
     <div className="space-y-3 rounded-lg border border-border p-3">
       <p className="text-sm font-medium text-foreground">Documentación del titular (obligatoria para este destino)</p>
-      {mine.length > 0 && (
+      {!lockedGroupId && mine.length > 0 && (
         <Field label="Documentación ya preparada">
           <select className={selectClass} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Crear una nueva…</option>

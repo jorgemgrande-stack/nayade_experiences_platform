@@ -15,7 +15,8 @@ import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
-import { moduleAccess, zadarmaDeps, zadarmaMode } from "./runtime";
+import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
@@ -59,6 +60,8 @@ const calls = () => new CallsService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
+/** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
+const syncAfterDocs = () => numbers().syncNumbers().then(() => undefined, () => undefined);
 
 const moduleEnum = z.enum(ZADARMA_MODULES);
 const id = z.number().int().positive();
@@ -90,7 +93,7 @@ export const zadarmaRouter = router({
       const d = zadarmaDeps();
       const n = numbers();
       const [account, list, access] = await Promise.all([n.account(), n.numbers(), moduleAccess(false)]);
-      return { mode: d.mode(), account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
+      return { mode: d.mode(), account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null, simulatedCode: d.mode() === "simulated" && account.state === "pending_code" ? SIM_CONFIRM_CODE : null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
     }),
   ),
   matrix: adminFor(...ANY).query(() => ZADARMA_MATRIX),
@@ -125,8 +128,19 @@ export const zadarmaRouter = router({
   createDocGroup: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), holder: docHolder })).mutation(({ ctx, input }) => handle(() => docs().create(input.directionId, input.holder, ctx.user.id))),
   updateDocGroup: adminFor(...ANY).input(z.object({ id, holder: docHolder })).mutation(({ input }) => handle(() => docs().update(input.id, input.holder))),
   // El archivo viaja en base64 (hasta 6 MB) y no se guarda en Elephant: se envía a Zadarma.
-  uploadDoc: adminFor(...ANY).input(z.object({ id, type: z.enum(DOC_TYPES), fileName: z.string().min(1).max(200), dataBase64: z.string().min(8).max(8_800_000) })).mutation(({ input }) => handle(() => docs().upload(input.id, input.type, input.fileName, input.dataBase64))),
-  refreshDocGroup: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(() => docs().refresh(input.id))),
+  uploadDoc: adminFor(...ANY).input(z.object({ id, type: z.enum(DOC_TYPES), fileName: z.string().min(1).max(200), dataBase64: z.string().min(8).max(8_800_000) })).mutation(({ input }) => handle(async () => { const g = await docs().upload(input.id, input.type, input.fileName, input.dataBase64); await syncAfterDocs(); return g; })),
+  /** Solo en el recorrido simulado: hace que «Zadarma» termine de revisar el grupo (aprobado o rechazado) y refleja el resultado. */
+  simulateReview: adminFor(...ANY).input(z.object({ id, verdict: z.enum(["approve", "reject"]) })).mutation(({ input }) =>
+    handle(async () => {
+      if (zadarmaMode() !== "simulated") throw new TRPCError({ code: "FORBIDDEN", message: "Solo disponible en el recorrido de prueba." });
+      const g = await zadarmaDeps().store.docGroup(input.id);
+      if (!g?.providerGroupId) throw new TRPCError({ code: "NOT_FOUND", message: "Grupo de documentos no encontrado." });
+      simulatedScenario().reviewGroup(g.providerGroupId, input.verdict);
+      const group = await docs().refresh(input.id);
+      await numbers().syncNumbers();
+      return group;
+    })),
+  refreshDocGroup: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(async () => { const g = await docs().refresh(input.id); await syncAfterDocs(); return g; })),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
   whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),

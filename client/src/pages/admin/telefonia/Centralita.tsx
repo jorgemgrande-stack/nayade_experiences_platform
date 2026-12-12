@@ -87,7 +87,7 @@ function ConfigTab({ mode }: { mode: "simulated" | "live" }) {
             <Button size="sm" variant="ghost" onClick={() => set({ groups: cfg.groups.filter((_, j) => j !== i) })}><Trash2 className="mr-2 h-4 w-4" />Quitar grupo</Button>
           </div>
         ))}
-        <Button size="sm" variant="outline" onClick={() => set({ groups: [...cfg.groups, { id: `g${Date.now().toString(36)}`, name: "Atención", members: [], strategy: "roundrobin", ringSeconds: 20 }] })}><Plus className="mr-2 h-4 w-4" />Añadir grupo</Button>
+        <Button size="sm" variant="outline" onClick={() => set({ groups: [...cfg.groups, { id: `g${Date.now().toString(36)}`, name: "Atención", members: cfg.extensions.map((x) => x.number), strategy: "roundrobin", ringSeconds: 20 }] })}><Plus className="mr-2 h-4 w-4" />Añadir grupo</Button>
       </Section>
 
       <Section title="Si nadie responde">

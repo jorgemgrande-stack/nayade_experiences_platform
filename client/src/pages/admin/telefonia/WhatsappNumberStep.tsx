@@ -12,7 +12,7 @@ import { toastError } from "@/lib/errorMessage";
 import { canConnectWhatsapp, eligibleFor } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
-import { DocGroupStatus } from "./DocsWizard";
+import { DocGroupStatus, DocsWizard, SimReview } from "./DocsWizard";
 import { NumberStatusBadge, Section, SimulatedBanner } from "./telefoniaUi";
 
 type Choice = "own" | "buy";
@@ -56,6 +56,8 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
             <div><p className="text-base font-semibold text-foreground">{sel.e164}</p><p className="text-sm text-muted-foreground">{sel.destination ?? ""}</p></div>
             <NumberStatusBadge status={sel.status} />
           </div>
+          {d.mode === "simulated" && d.order?.docGroup && d.order.docGroup.state !== "approved" && <SimReview groupId={d.order.docGroup.id} />}
+          {d.order?.docGroup && d.order.docGroup.state !== "approved" && <DocsWizard directionId={d.order.docGroup.directionId} value={d.order.docGroup.id} onChange={() => undefined} lockedGroupId={d.order.docGroup.id} />}
           <ol className="space-y-2 text-sm">
             <Step done={acc.state === "active"} title="Cuenta de telefonía" detail={acc.state === "active" ? "Correo confirmado y cuenta activa." : "Falta confirmar el correo de Zadarma (código o enlace)."} />
             <Step done={sel.status === "active"} waiting={sel.status !== "active"} title="Número en Zadarma" detail={sel.status === "active" ? "Activo." : sel.status === "docs_pending" ? "Faltan los documentos del titular." : "Zadarma lo está tramitando: puede quedar reservado o pendiente de activación."} />

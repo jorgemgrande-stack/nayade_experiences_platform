@@ -40,6 +40,9 @@ const POOL: Record<string, string[]> = { "3001": ["34910000011", "34910000012", 
 
 /** Usuarios del distribuidor: UNA sola lista compartida por todas las empresas, como en el distribuidor real. */
 export interface SimUser extends ProviderUser { code: string | null; confirmed: boolean }
+/** Código de confirmación del correo en el recorrido simulado (la pantalla lo muestra solo en modo simulado). */
+export const SIM_CONFIRM_CODE = "483920";
+
 export class SimDirectory {
   readonly users: SimUser[] = [];
   private nextId = 12000 + Math.floor(Math.random() * 80000);
@@ -201,7 +204,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     if (existing) throw new ZadarmaError("bad_request", "Ya existe una cuenta con este correo.", "Ya existe una cuenta con este correo.");
     const id = this.directory.newId();
     const mode = this.scenario.registration;
-    this.users.push({ id, email: i.email, balance: 0, currency: "EUR", active: mode === "created", allowApi: true, code: mode === "code" ? "483920" : null, confirmed: mode === "created" });
+    this.users.push({ id, email: i.email, balance: 0, currency: "EUR", active: mode === "created", allowApi: true, code: mode === "code" ? SIM_CONFIRM_CODE : null, confirmed: mode === "created" });
     this.ledger.push({ op: "register", detail: { email: i.email, mode } });
     if (t === "executed") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
     return mode === "created" ? { kind: "created", userId: id } : { kind: mode };

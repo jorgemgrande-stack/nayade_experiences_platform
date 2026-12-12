@@ -14,7 +14,7 @@ import { toastError } from "@/lib/errorMessage";
 import { ACCOUNT_STATE_LABELS, type AccountState } from "@shared/zadarma";
 import { Field, Section, money } from "./telefoniaUi";
 
-type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null };
+type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null; simulatedCode?: string | null };
 
 export function AccountPanel({ account, onChange }: { account: Account; onChange: () => void }) {
   const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
@@ -50,6 +50,7 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
   if (account.state === "pending_code") {
     return (
       <Section icon={<Mail />} title="Confirma el correo con el código" help={`Zadarma ha enviado un código a ${account.holderEmail ?? "el correo del titular"}. Escríbelo aquí para activar la cuenta.`}>
+        {account.simulatedCode && <p role="status" className="rounded-md bg-warning/10 p-2 text-sm text-foreground">Recorrido de prueba: no llega ningún correo real. Usa el código <span className="font-mono font-semibold">{account.simulatedCode}</span>.</p>}
         <div className="flex max-w-sm gap-2">
           <Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Código de 6 cifras" aria-label="Código de confirmación" />
           <Button onClick={() => confirm.mutate({ code })} disabled={confirm.isPending || code.trim().length < 4}>{confirm.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar</Button>
