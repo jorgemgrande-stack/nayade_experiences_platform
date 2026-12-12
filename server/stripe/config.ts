@@ -102,6 +102,18 @@ export function stripeNamespaceFromEnv(env: NodeJS.ProcessEnv = process.env, mod
   return "local";
 }
 
+/**
+ * ¿El prefijo guardado de un modo es compatible con el configurado? Caso heredado: antes de fijar el prefijo POR MODO, un
+ * arranque en live guardaba «live» en la clave del modo de pruebas. En pruebas «live» está reservado y la configuración nunca
+ * lo admite, así que ese valor no puede pertenecer a ningún objeto de pruebas: se sustituye por el configurado (devuelve
+ * "replace"). Cualquier otra diferencia sigue sin montar Stripe ("mismatch").
+ */
+export function namespaceCheck(mode: StripeMode, saved: string | undefined, configured: string): "ok" | "replace" | "mismatch" {
+  if (saved === undefined || saved === configured) return "ok";
+  if (mode === "test" && saved === LIVE_NAMESPACE) return "replace";
+  return "mismatch";
+}
+
 function retentionDaysFromEnv(env: NodeJS.ProcessEnv): number {
   const raw = (env.CP_STRIPE_EVENTS_RETENTION_DAYS ?? "").trim();
   if (!raw) return DEFAULT_EVENTS_RETENTION_DAYS;
