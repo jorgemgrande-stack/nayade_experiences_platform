@@ -1,0 +1,83 @@
+/**
+ * Alta de la cuenta de telefonía de la empresa (Zadarma, a través del distribuidor). Recorre las tres respuestas del proveedor:
+ * activa al instante, confirmación con CÓDIGO que llega al correo del titular (se escribe aquí) o confirmación con ENLACE del
+ * correo (se refleja tal cual y se comprueba). La confirmación del correo, la del teléfono de contacto y la verificación de
+ * Meta son pasos distintos: aquí solo el primero.
+ */
+import { useState } from "react";
+import { CheckCircle2, Loader2, Mail, RefreshCw, UserCheck } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { toastError } from "@/lib/errorMessage";
+import { ACCOUNT_STATE_LABELS, type AccountState } from "@shared/zadarma";
+import { Field, Section, money } from "./telefoniaUi";
+
+type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null };
+
+export function AccountPanel({ account, onChange }: { account: Account; onChange: () => void }) {
+  const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
+  const [code, setCode] = useState("");
+  const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const done = () => { onChange(); };
+  const register = trpc.zadarma.registerAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+  const confirm = trpc.zadarma.confirmAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de telefonía activada"); done(); }, onError: (e) => toastError(e) });
+  const refresh = trpc.zadarma.refreshAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+  const balance = trpc.zadarma.refreshBalance.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+
+  if (account.state === "active") {
+    return (
+      <Section icon={<CheckCircle2 />} title="Cuenta de telefonía activa" help="Tus números, llamadas y SMS se gestionan desde aquí.">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-muted-foreground">Saldo de la cuenta:</span>
+          <span className="font-medium text-foreground">{account.balance == null ? "sin consultar" : money(account.balance, account.currency)}</span>
+          <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">La recarga de saldo no está disponible desde el panel en esta fase.</p>
+      </Section>
+    );
+  }
+
+  if (account.state === "pending_code") {
+    return (
+      <Section icon={<Mail />} title="Confirma el correo con el código" help={`Zadarma ha enviado un código a ${account.holderEmail ?? "el correo del titular"}. Escríbelo aquí para activar la cuenta.`}>
+        <div className="flex max-w-sm gap-2">
+          <Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Código de 6 cifras" aria-label="Código de confirmación" />
+          <Button onClick={() => confirm.mutate({ code })} disabled={confirm.isPending || code.trim().length < 4}>{confirm.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar</Button>
+        </div>
+      </Section>
+    );
+  }
+
+  if (account.state === "pending_link") {
+    return (
+      <Section icon={<Mail />} title="Abre el enlace del correo" help={`Zadarma ha enviado un enlace de confirmación a ${account.holderEmail ?? "el correo del titular"}. Ábrelo y vuelve aquí: la cuenta se activa sola al confirmarse.`}>
+        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Ya lo he abierto: comprobar</Button>
+      </Section>
+    );
+  }
+
+  const ready = form.name.trim() && form.taxId.trim() && form.email.trim() && form.address.trim() && form.city.trim() && form.postalCode.trim();
+  return (
+    <Section icon={<UserCheck />} title="Activa tu cuenta de telefonía" help={`${ACCOUNT_STATE_LABELS[account.state]}. Los datos del titular los exige el proveedor para los números; se envían solo a Zadarma.`}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Tipo de titular">
+          <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.kind} onChange={(e) => set("kind", e.target.value)}>
+            <option value="company">Empresa</option>
+            <option value="individual">Autónomo o particular</option>
+          </select>
+        </Field>
+        <Field label="Nombre o razón social"><Input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={160} /></Field>
+        <Field label="NIF / CIF"><Input value={form.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={40} /></Field>
+        <Field label="Correo del titular" hint="Zadarma enviará aquí la confirmación."><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={160} /></Field>
+        <Field label="Teléfono de contacto (opcional)"><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={30} /></Field>
+        <Field label="País (código de 2 letras)"><Input value={form.country} onChange={(e) => set("country", e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
+        <Field label="Dirección"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} /></Field>
+        <Field label="Ciudad"><Input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
+        <Field label="Código postal"><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
+      </div>
+      <Button onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
+    </Section>
+  );
+}

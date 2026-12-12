@@ -56,3 +56,14 @@ describe("Centralita: caso completo (saludo, dos extensiones, grupo, sin respues
     await expect(pbx.apply()).rejects.toThrow(/número principal/);
   });
 });
+
+describe("destino humano de Voice", () => {
+  it("se guarda como extensión existente o teléfono internacional y no pisa el resto de la centralita", async () => {
+    const { pbx } = await kit();
+    await pbx.save(CASE, 1);
+    expect(await pbx.saveVoiceTransfer("+34600111222", "Te paso con una persona", 1)).toEqual({ destination: "+34600111222", message: "Te paso con una persona" });
+    expect((await pbx.get()).config.groups).toHaveLength(1);
+    await expect(pbx.saveVoiceTransfer("555", null, 1)).rejects.toThrow(/destino humano/);
+    await expect(pbx.saveVoiceTransfer("102", null, 1)).resolves.toMatchObject({ destination: "102" });
+  });
+});

@@ -88,6 +88,16 @@ export class PbxService {
     await this.d.store.savePbxConfig(config, actor);
   }
 
+  /** Destino humano al que Voice transfiere una conversación: una extensión de la centralita o un teléfono internacional. */
+  async saveVoiceTransfer(destination: string | null, message: string | null, actor: number | null) {
+    const { config } = await this.get();
+    const next: PbxConfig = { ...config, voiceTransfer: { destination: destination?.trim() || null, message: message?.trim().slice(0, 200) || null } };
+    const problems = validatePbx(next);
+    if (problems.length) throw new ZadarmaServiceError("invalid_input", problems[0]);
+    await this.d.store.savePbxConfig(next, actor);
+    return next.voiceTransfer;
+  }
+
   /** Aplica lo que la API permite y devuelve, elemento a elemento, qué quedó hecho y qué no. */
   async apply(): Promise<ApplyItem[]> {
     const { config } = await this.get();

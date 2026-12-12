@@ -65,6 +65,8 @@ const pbxConfig = z.object({
 });
 
 export const zadarmaRouter = router({
+  // Menú del panel: ¿está encendida la telefonía en esta instalación? (sin datos; la licencia de cada módulo la comprueba cada procedimiento)
+  status: staffProcedure.query(async () => ({ enabled: zadarmaMode() !== "off" })),
   // ── Punto común ──────────────────────────────────────────────────────────────────
   overview: adminFor(...ANY).query(() =>
     handle(async () => {
@@ -112,6 +114,8 @@ export const zadarmaRouter = router({
       return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: null, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
     }),
   ),
+
+  saveVoiceTransfer: adminFor("voice").input(z.object({ destination: z.string().max(30).nullable(), message: z.string().max(200).nullable() })).mutation(({ ctx, input }) => handle(() => pbx().saveVoiceTransfer(input.destination, input.message, ctx.user.id))),
 
   // ── Centralita ───────────────────────────────────────────────────────────────────
   pbx: adminFor("pbx").query(() => handle(() => pbx().get())),

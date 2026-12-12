@@ -1,0 +1,114 @@
+/**
+ * Elephant WhatsApp AI · «Número» durante la activación: «Usar mi número» o «Contratar un número» (+34 con Zadarma). Si la
+ * empresa ya tiene un número elegible en Elephant Connect, se muestra ANTES de ofrecer contratar otro. El alta en Zadarma
+ * (correo, teléfono de contacto) y la verificación de Meta son pasos distintos y se muestran por separado. El flujo actual de
+ * Meta no cambia: «Conectar WhatsApp» solo se habilita cuando el número está activo y apunta a ese flujo.
+ */
+import { useState } from "react";
+import { CheckCircle2, Circle, Hourglass, Loader2, MessageCircle, PhoneIncoming } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { toastError } from "@/lib/errorMessage";
+import { canConnectWhatsapp, eligibleFor } from "@shared/zadarma";
+import { AccountPanel } from "./AccountPanel";
+import { NumberOrder } from "./NumberOrder";
+import { NumberStatusBadge, Section, SimulatedBanner } from "./telefoniaUi";
+
+type Choice = "own" | "buy";
+
+export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string }) {
+  const utils = trpc.useUtils();
+  const q = trpc.zadarma.whatsappStep.useQuery(undefined, { retry: false, refetchInterval: 30_000 });
+  const overview = trpc.zadarma.overview.useQuery(undefined, { retry: false });
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const assign = trpc.zadarma.assign.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
+  const unassign = trpc.zadarma.unassign.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
+  const sync = trpc.zadarma.syncNumbers.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
+  const refresh = async () => { await Promise.all([utils.zadarma.whatsappStep.invalidate(), utils.zadarma.overview.invalidate()]); };
+  // Sin licencia o con la telefonía apagada, esta pieza no existe para la empresa: el asistente de siempre queda tal cual.
+  if (q.isLoading || q.isError || !q.data || !overview.data) return null;
+  const d = q.data;
+  const acc = overview.data.account;
+  const sel = d.selected;
+  const mode = choice ?? (sel || d.reuse.ready.length || d.reuse.coming.length ? "buy" : null);
+  const goConnect = () => document.getElementById(connectStepsId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  return (
+    <Section icon={<PhoneIncoming />} title="Número de WhatsApp" help="Elige el número con el que tu empresa atenderá en WhatsApp. Puedes usar uno que ya tengas o contratar un +34 sin salir de Elephant.">
+      <SimulatedBanner mode={d.mode} />
+      {!sel && (
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Número de WhatsApp">
+          <button type="button" role="radio" aria-checked={choice === "own"} onClick={() => setChoice("own")} className={`rounded-lg border p-3 text-left text-sm ${choice === "own" ? "border-primary bg-primary/5" : "border-border"}`}>
+            <span className="font-medium text-foreground">Usar mi número</span>
+            <span className="block text-muted-foreground">Ya tengo un número de WhatsApp Business o un móvil que quiero usar.</span>
+          </button>
+          <button type="button" role="radio" aria-checked={choice === "buy" || (choice === null && mode === "buy")} onClick={() => setChoice("buy")} className={`rounded-lg border p-3 text-left text-sm ${choice === "buy" || (choice === null && mode === "buy") ? "border-primary bg-primary/5" : "border-border"}`}>
+            <span className="font-medium text-foreground">Contratar un número</span>
+            <span className="block text-muted-foreground">Un +34 nuevo, contratado y gestionado desde Elephant Connect.</span>
+          </button>
+        </div>
+      )}
+
+      {sel ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+            <div><p className="text-base font-semibold text-foreground">{sel.e164}</p><p className="text-sm text-muted-foreground">{sel.destination ?? ""}</p></div>
+            <NumberStatusBadge status={sel.status} />
+          </div>
+          <ol className="space-y-2 text-sm">
+            <Step done={acc.state === "active"} title="Cuenta de telefonía" detail={acc.state === "active" ? "Correo confirmado y cuenta activa." : "Falta confirmar el correo de Zadarma (código o enlace)."} />
+            <Step done={sel.status === "active"} waiting={sel.status !== "active"} title="Número en Zadarma" detail={sel.status === "active" ? "Activo." : sel.status === "docs_pending" ? "Faltan los documentos del titular." : "Zadarma lo está tramitando: puede quedar reservado o pendiente de activación."} />
+            <Step done={false} waiting={!canConnectWhatsapp(sel)} title="Verificación de Meta" detail={canConnectWhatsapp(sel) ? "Listo para conectar: Meta enviará un código a este número." : "Se habilita cuando el número esté activo y pueda recibir el código."} />
+          </ol>
+          {!canConnectWhatsapp(sel) && !eligibleFor("whatsapp", sel).ok && <p className="text-sm text-muted-foreground">{(eligibleFor("whatsapp", sel) as { reason: string }).reason}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!canConnectWhatsapp(sel)} onClick={goConnect}><MessageCircle className="mr-2 h-4 w-4" />Conectar WhatsApp</Button>
+            <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Comprobar estado</Button>
+            <Button variant="ghost" onClick={() => unassign.mutate({ numberId: sel.id, module: "whatsapp" })} disabled={unassign.isPending}>Elegir otro número</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Quitar el número de WhatsApp no lo da de baja: sigue siendo de tu empresa para los demás módulos.</p>
+        </div>
+      ) : mode === "own" ? (
+        <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">Sigue con los pasos de abajo: guarda los datos de tu cuenta de WhatsApp Business y Elephant comprobará tu número.</p>
+      ) : mode === "buy" ? (
+        <div className="space-y-4">
+          {d.reuse.ready.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Números de tu empresa que ya puedes usar</p>
+              <ul className="space-y-2">
+                {d.reuse.ready.map((n) => (
+                  <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
+                    <span className="font-medium">{n.e164} <span className="font-normal text-muted-foreground">· {n.destination ?? ""}{n.assignments.length ? ` · ya usado en ${n.assignments.length} módulo(s)` : ""}</span></span>
+                    <Button size="sm" onClick={() => assign.mutate({ numberId: n.id, module: "whatsapp", target: null })} disabled={assign.isPending}>Usar este número</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {d.reuse.coming.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">En trámite</p>
+              <ul className="space-y-2">
+                {d.reuse.coming.map((n) => (
+                  <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"><span>{n.e164}</span><span className="flex items-center gap-2"><NumberStatusBadge status={n.status} /><Button size="sm" variant="outline" onClick={() => assign.mutate({ numberId: n.id, module: "whatsapp", target: null })}>Reservar para WhatsApp</Button></span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {acc.state !== "active" ? <AccountPanel account={acc} onChange={() => void refresh()} /> : (
+            <NumberOrder module="whatsapp" closedReason={d.mode === "live" && !acc.realActionsOpen ? "La contratación real de números está cerrada en esta fase." : null} onDone={() => void refresh()} />
+          )}
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+function Step({ done, waiting, title, detail }: { done: boolean; waiting?: boolean; title: string; detail: string }) {
+  return (
+    <li className="flex items-start gap-2">
+      {done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : waiting ? <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      <span><span className="font-medium text-foreground">{title}.</span> <span className="text-muted-foreground">{detail}</span></span>
+    </li>
+  );
+}
