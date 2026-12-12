@@ -12,6 +12,7 @@ import { toastError } from "@/lib/errorMessage";
 import { canConnectWhatsapp, eligibleFor } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
+import { DocGroupStatus } from "./DocsWizard";
 import { NumberStatusBadge, Section, SimulatedBanner } from "./telefoniaUi";
 
 type Choice = "own" | "buy";
@@ -72,6 +73,13 @@ export function WhatsappNumberStep({ connectStepsId }: { connectStepsId: string 
         <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">Sigue con los pasos de abajo: guarda los datos de tu cuenta de WhatsApp Business y Elephant comprobará tu número.</p>
       ) : mode === "buy" ? (
         <div className="space-y-4">
+          {d.order && !sel && (
+            <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">Tu pedido: {d.order.e164} <span className="font-normal text-muted-foreground">· {d.order.state === "active" ? "activo" : d.order.state === "uncertain" ? "pendiente de comprobar con Zadarma" : "en trámite"}</span></p>
+              {d.order.docGroup ? <DocGroupStatus group={d.order.docGroup} /> : <p className="text-muted-foreground">Este destino no requiere documentación del titular.</p>}
+              <Button size="sm" variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Comprobar estado</Button>
+            </div>
+          )}
           {d.reuse.ready.length > 0 && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-foreground">Números de tu empresa que ya puedes usar</p>

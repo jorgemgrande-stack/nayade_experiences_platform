@@ -39,6 +39,14 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
     );
   }
 
+  if (account.state === "registering") {
+    return (
+      <Section icon={<Loader2 className="animate-spin" />} title="Alta en curso" help="Zadarma no respondió a tiempo. No repitas el alta: comprueba el estado y Elephant verificará la cuenta antes de hacer nada más.">
+        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Comprobar estado</Button>
+      </Section>
+    );
+  }
+
   if (account.state === "pending_code") {
     return (
       <Section icon={<Mail />} title="Confirma el correo con el código" help={`Zadarma ha enviado un código a ${account.holderEmail ?? "el correo del titular"}. Escríbelo aquí para activar la cuenta.`}>

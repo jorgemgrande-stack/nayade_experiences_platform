@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/errorMessage";
 import { MODULE_LABELS, type ZadarmaModule } from "@shared/zadarma";
 import { Field, Section, money, selectClass } from "./telefoniaUi";
+import { DocsWizard } from "./DocsWizard";
 
 const OUTCOME: Record<string, string> = {
   ordered: "Solicitud enviada. Mira su estado en «Mis números».",
@@ -25,10 +26,11 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
   const [dir, setDir] = useState("");
   const [pick, setPick] = useState("");
   const [sms, setSms] = useState(false);
+  const [docGroup, setDocGroup] = useState<number | null>(null);
   const dest = trpc.zadarma.destinations.useQuery({ country: "ES" }, { retry: false });
   const avail = trpc.zadarma.availableNumbers.useQuery({ directionId: dir }, { enabled: !!dir, retry: false });
   const order = trpc.zadarma.orderNumber.useMutation({
-    onSuccess: (r) => { toast.success(OUTCOME[r.outcome] ?? "Solicitud enviada"); setPick(""); void utils.zadarma.overview.invalidate(); void utils.zadarma.whatsappStep.invalidate(); onDone?.(); },
+    onSuccess: (r) => { toast.success(OUTCOME[r.outcome] ?? "Solicitud enviada"); setPick(""); setDocGroup(null); void utils.zadarma.docGroups.invalidate(); void utils.zadarma.overview.invalidate(); void utils.zadarma.whatsappStep.invalidate(); onDone?.(); },
     onError: (e) => toastError(e),
   });
   const d = dest.data?.find((x) => x.id === dir);
@@ -37,7 +39,7 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
     <Section icon={<ShoppingBag />} title="Contratar un número" help={module ? `Se asignará a ${MODULE_LABELS[module]} en cuanto exista.` : "Elige la zona y el número. Podrás asignarlo después a cualquier módulo."}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Zona o destino">
-          <select className={selectClass} value={dir} onChange={(e) => { setDir(e.target.value); setPick(""); }}>
+          <select className={selectClass} value={dir} onChange={(e) => { setDir(e.target.value); setPick(""); setDocGroup(null); }}>
             <option value="">Elige una zona…</option>
             {dest.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
@@ -58,7 +60,7 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
               <ul className="list-disc pl-5 text-muted-foreground">
                 {[...d.restrictions.upload, ...d.restrictions.specify].map((r) => <li key={r}>{r}</li>)}
               </ul>
-              <p className="mt-1 text-xs text-muted-foreground">Hasta que Zadarma valide la documentación el número quedará «pendiente» y no se podrá conectar.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Prepara la documentación aquí abajo: se envía a Zadarma y el número quedará «pendiente» hasta que la valide. Hasta entonces no se podrá conectar a Meta.</p>
             </div>
           ) : <p className="text-muted-foreground">Este destino no exige documentación del titular.</p>}
           {d.receiveSms ? (
@@ -66,8 +68,9 @@ export function NumberOrder({ module, closedReason, onDone }: { module?: Zadarma
           ) : <p className="text-xs text-muted-foreground">Este destino no admite recibir SMS.</p>}
         </div>
       )}
+      {d && d.restrictions.upload.length > 0 && <DocsWizard directionId={dir} value={docGroup} onChange={setDocGroup} />}
       {closedReason && <p role="status" className="rounded-md bg-muted/50 p-2 text-sm text-muted-foreground">{closedReason}</p>}
-      <Button disabled={!n || order.isPending || !!closedReason} onClick={() => n && order.mutate({ directionId: dir, numberId: n.id, e164: n.e164, receiveSms: sms || undefined, module })}>
+      <Button disabled={!n || order.isPending || !!closedReason || (!!d && d.restrictions.upload.length > 0 && !docGroup)} onClick={() => n && order.mutate({ directionId: dir, numberId: n.id, e164: n.e164, receiveSms: sms || undefined, docGroupId: docGroup ?? undefined, module })}>
         {order.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PhoneCall className="mr-2 h-4 w-4" />}Solicitar este número
       </Button>
     </Section>
