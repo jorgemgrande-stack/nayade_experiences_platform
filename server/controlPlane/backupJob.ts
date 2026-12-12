@@ -98,6 +98,7 @@ import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from 
 import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
 import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalog/review20261209academyCover";
 import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalog/review20261212whatsappSale";
+import { REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, alignWhatsappSeed } from "../catalog/review20261212whatsappLiveAlign";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
@@ -580,7 +581,7 @@ async function main() {
           const svc = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null } });
           const author = `operacion:${REVIEW_ID}`;
           const apply = flag("--apply");
-          // `--solo whatsapp`: solo las revisiones de Elephant WhatsApp AI (09/11, 11/12 y la venta del 12/12), en este orden. Para un entorno de
+          // `--solo whatsapp`: solo Elephant WhatsApp AI (alineación de su ficha sembrada y venta del 12/12), en este orden. Para un entorno de
           // pruebas cuyo catálogo sembrado no admite el resto de la cadena (p. ej. el alta de Life); los demás productos no se tocan
           const only = opt("--solo");
           if (only !== undefined && only !== "whatsapp") die(`--solo no válido: ${only} (whatsapp)`);
@@ -588,10 +589,9 @@ async function main() {
             const soloModeRaw = (opt("--stripe-mode") ?? "live").trim().toLowerCase();
             if (soloModeRaw !== "live" && soloModeRaw !== "test") die(`Modo de Stripe no válido: ${soloModeRaw} (live o test)`);
             const soloStripe = new MysqlStripeStore(crmPool, soloModeRaw);
-            const solo09 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_11_09 });
-            console.log(`WHATSAPP-FICHA-0911 ${JSON.stringify({ revision: REVIEW_ID_2026_11_09_WHATSAPP, ...solo09 })}`);
-            const solo11 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_11_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_12_11 });
-            console.log(`WHATSAPP-FICHA-1211 ${JSON.stringify({ revision: REVIEW_ID_2026_12_11_WHATSAPP, ...solo11 })}`);
+            // La ficha sembrada de live no es la de partida de las revisiones del 09/11 y del 11/12: se lleva a su estado final y se abre la venta
+            const soloAlign = await alignWhatsappSeed(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_ALIGN}` });
+            console.log(`WHATSAPP-ALINEACION ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, ...soloAlign })}`);
             const soloSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await soloStripe.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
             console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: soloModeRaw, ...soloSale })}`);
             break;
