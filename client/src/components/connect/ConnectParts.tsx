@@ -771,6 +771,9 @@ function StatusMessage({ status, name }: { status: PurchaseStatus | null; name: 
  * Contratación de un módulo: vista previa (importe del plano de control) → confirmación explícita → compra con
  * clave estable por intento (reintentar nunca duplica) → seguimiento hasta que el backend la aplica.
  */
+const WHATSAPP_AI_KEY = "connect-whatsapp-ai";
+const PURCHASE_LEGAL = { terms: "https://www.bigelephant.es/legal/condiciones", privacy: "https://www.bigelephant.es/legal/privacidad" };
+
 export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; onClose: () => void }) {
   const { attempt, begin, record } = useConnectAttempt(item.key);
   const refresh = useRefreshLicences();
@@ -852,6 +855,18 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
                   <span>Confirmo que quiero contratar {item.name} con este importe para mi empresa.</span>
                 </label>
+                {item.key === WHATSAPP_AI_KEY && (
+                  <p role="note" data-testid="whatsapp-meta-limit" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
+                    <strong>Conexión con Meta:</strong> el botón «Conectar con Meta» (autorizar tu número sin crear una app) está pendiente de la aprobación de Meta y aún no está disponible. Hasta entonces, el número se conecta con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business. Las conversaciones de WhatsApp las factura Meta directamente a tu empresa.
+                  </p>
+                )}
+                <p data-testid="purchase-legal" className="text-xs text-muted-foreground">
+                  Al confirmar aceptas las{" "}
+                  <a href={PURCHASE_LEGAL.terms} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">condiciones de contratación</a>
+                  {" "}y la{" "}
+                  <a href={PURCHASE_LEGAL.privacy} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">política de privacidad</a>
+                  {" "}vigentes. El pedido queda registrado con la versión que tengas delante al confirmar.
+                </p>
               </div>
             )}
           </>

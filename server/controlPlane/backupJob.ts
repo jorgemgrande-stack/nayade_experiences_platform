@@ -97,6 +97,7 @@ import { REVIEW_ID_2026_11_10_STN, applyStnScopeReview } from "../catalog/review
 import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from "../catalog/review20261110netheredados";
 import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
 import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalog/review20261209academyCover";
+import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalog/review20261212whatsappSale";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
@@ -653,6 +654,9 @@ async function main() {
           console.log(`ACADEMY-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale })}`);
           const pricesAfterSale = new Map((await webStore.listPrices()).map((p) => [p.id, `${p.status}:${p.amountCents}`]));
           const salePricesIntact = Array.from(pricesFinal).every(([id, v]) => pricesAfterSale.get(id) === v);
+          // 12/12/2026: Elephant WhatsApp AI en venta directa (29 € al mes + IVA). Misma regla que Academy: solo se abre con su Price de Stripe enlazado
+          const repWhatsappSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
+          console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale })}`);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({
@@ -674,6 +678,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_09_TPV, ...repTpv },
                 { revision: REVIEW_ID_2026_11_10_NET_LEGACY, ...repNetLegacy },
                 { revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale, preciosExistentesIntactos: salePricesIntact },
+                { revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale },
               ],
             }),
           );
