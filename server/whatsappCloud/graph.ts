@@ -8,7 +8,7 @@
  *  - Lecturas: datos del número y de la cuenta (verificación), apps suscritas y plantillas de la WABA. Escrituras:
  *    suscribir o desuscribir la app de la cuenta y enviar un mensaje de texto o una plantilla aprobada al cliente.
  */
-import { GRAPH_BASE, templateParamCount, type WhatsappTemplate } from "../../shared/whatsappCloud";
+import { type MetaRequirement, type MetaRequirements, GRAPH_BASE, templateParamCount, type WhatsappTemplate } from "../../shared/whatsappCloud";
 import { scrub } from "../adsManager/connectors";
 
 export type GraphFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: "error" }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
@@ -101,6 +101,29 @@ export async function verifyConnection(fetchImpl: GraphFetch, c: Pick<WhatsappCr
   const waba = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.wabaId)}?fields=name`);
   const s = (v: unknown, n = 120) => (typeof v === "string" && v ? v.slice(0, n) : null);
   return { displayPhoneNumber: s(phone?.display_phone_number, 40), verifiedName: s(phone?.verified_name), qualityRating: s(phone?.quality_rating, 20), nameStatus: s(phone?.name_status, 40), accountName: s(waba?.name) };
+}
+
+const HEALTH_ENTITIES: Record<string, MetaRequirement["entity"]> = { PHONE_NUMBER: "number", WABA: "account", BUSINESS: "business", APP: "app" };
+
+/** Qué impide o limita enviar con este número, según Meta (número, cuenta, negocio y app). */
+export async function messagingHealth(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "accessToken">): Promise<MetaRequirements> {
+  const j = await call(fetchImpl, c.accessToken, "GET", `${encodeURIComponent(c.phoneNumberId)}?fields=health_status`);
+  const h = j?.health_status;
+  const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 400) : null);
+  const items: MetaRequirement[] = [];
+  for (const e of Array.isArray(h?.entities) ? h.entities : []) {
+    const entity = HEALTH_ENTITIES[String(e?.entity_type)] ?? "other";
+    for (const x of Array.isArray(e?.errors) ? e.errors : []) {
+      const text = s(x?.error_description);
+      if (text) items.push({ entity, blocked: true, text, solution: s(x?.possible_solution) });
+    }
+    for (const info of Array.isArray(e?.additional_info) ? e.additional_info : []) {
+      const text = s(info);
+      if (text) items.push({ entity, blocked: false, text, solution: null });
+    }
+  }
+  const v = String(h?.can_send_message ?? "").toLowerCase();
+  return { canSend: v === "available" || v === "limited" || v === "blocked" ? v : "unknown", items };
 }
 
 /** ¿El número pertenece a esa cuenta de WhatsApp Business? (solo lectura). */

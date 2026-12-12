@@ -135,7 +135,7 @@ export class IntegrationVault {
           key: f.key,
           label: f.label,
           secret: f.secret,
-          required: !!f.required,
+          required: !!f.required && !(f.providedWhenSet && all.some((r) => r.provider === p.id && r.field === f.providedWhenSet)),
           options: f.options,
           hint: f.hint,
           set: !!row,

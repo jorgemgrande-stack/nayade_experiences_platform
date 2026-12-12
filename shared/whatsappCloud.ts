@@ -16,6 +16,27 @@ export const GRAPH_VERSION = "v27.0";
 export const META_SIGNUP_PATH = "/api/whatsapp/conectar";
 export const META_SIGNUP_MESSAGE = "es-whatsapp-signup";
 
+/** Dónde está la conexión de la empresa: la ficha del módulo y su pantalla eligen con esto el siguiente paso. */
+export type ConnectionStage = "none" | "partial" | "connected";
+export const WHATSAPP_PAGE_PATH = "/admin/atencion-comercial/whatsapp-business";
+export function whatsappNextStep(stage: ConnectionStage): { label: string; href: string } {
+  if (stage === "connected") return { label: "Abrir la bandeja", href: WHATSAPP_PAGE_PATH };
+  return { label: stage === "partial" ? "Continuar conexión" : "Conectar WhatsApp", href: `${WHATSAPP_PAGE_PATH}?tab=conexion` };
+}
+
+/** Lo que Meta dice que impide o limita el envío de mensajes (consulta `health_status`, solo lectura). */
+export interface MetaRequirement {
+  entity: "number" | "account" | "business" | "app" | "other";
+  blocked: boolean;
+  /** Texto de Meta (llega en inglés). */
+  text: string;
+  solution: string | null;
+}
+export interface MetaRequirements {
+  canSend: "available" | "limited" | "blocked" | "unknown";
+  items: MetaRequirement[];
+}
+
 export interface MetaSignupProgress {
   stage: "not_started" | "in_progress" | "connected";
   /** Hay una conexión configurada a mano: el botón no la sobrescribe. */
