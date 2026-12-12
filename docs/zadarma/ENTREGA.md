@@ -1,6 +1,6 @@
-# Zadarma en Elephant Connect — entrega (12/12/2026, segunda misión)
+# Zadarma en Elephant Connect — entrega (12/12/2026, tercera misión y noche de cierre)
 
-PR #1293 **en borrador, sin fusionar**. Rama `feat/zadarma-connect`, base `integration/elephant-source` (última fusión: `665e1b1d`, incluye #1284 «Conectar con Meta»). SHA final y enlaces de CI: ver el último comentario del PR (se actualizan en cada push). Todo está **apagado** salvo que se defina `ZADARMA_MODE=simulated|live`. No se ha comprado numeración, recargado saldo, enviado SMS ni hecho llamadas; no se tocó el cobro, los interruptores de compra ni el Price de Stripe Live.
+PR #1293 **en borrador, sin fusionar**. Rama `feat/zadarma-connect`, base `integration/elephant-source` (última fusión: `f4d90f58`, incluye #1284 «Conectar con Meta»). SHA final y enlaces de CI: ver el último comentario del PR (se actualizan en cada push). Todo está **apagado** salvo que se defina `ZADARMA_MODE=simulated|live`. No se ha comprado numeración, recargado saldo, enviado SMS ni hecho llamadas; no se tocó el cobro, los interruptores de compra ni el Price de Stripe Live.
 
 **Convención de estados** (aparecen siempre por separado): **Implementado** = el código existe y está cubierto por pruebas · **Probado en simulación** = recorrido completo contra el simulador de Zadarma (no prueba el comportamiento real del proveedor) · **Verificado con Zadarma real** = ninguno todavía.
 
@@ -25,13 +25,16 @@ PR #1293 **en borrador, sin fusionar**. Rama `feat/zadarma-connect`, base `integ
 
 **Voice, lo que falta para una llamada real.** El plan SIP y las respuestas simuladas **no prueban audio ni transferencia con Vapi**. Faltan: (1) un número real asignado a la cuenta Zadarma, (2) el troncal SIP (`sip.zadarma.com:5061`, TLS) dado de alta como *BYO trunk* en Vapi con sus credenciales, (3) una llamada entrante real para comprobar audio bidireccional, (4) el payload de `transferCall` de Vapi hacia la extensión/teléfono humano, que no está validado. Requiere cuenta Zadarma existente + cuenta Vapi (no requiere distribuidor).
 
-## 3. Comprobaciones realizadas (sobre este árbol)
-- **Pruebas unitarias de `server/zadarma`:** 9 archivos, 90 pruebas verdes (+ `panelProcedures.test.ts`).
-- **MySQL real** (contenedor aislado `mysql:8.0` creado para esta tarea): `zadarma.e2e.mysql.test.ts` **11/11** (aplicación Express real con dos empresas aprovisionadas, migración `0102` sobre ambas, licencias, aislamiento, reintento de pedido, aplicar centralita dos veces, avisos firmados por HTTP, fallo de persistencia + reintento, bajada y resubida de la migración) y `providerAccountIndex.mysql.test.ts` **5/5** (migración `0021` con `migrateRegistry` real, 25 reservas simultáneas → un ganador). Corrida conjunta con `paymentAccountIndex`, `controlPlane` y credenciales: 70 archivos / 714 pruebas verdes. *Nota:* `catalog.mysql.test.ts` falló una vez al compartir la misma base `registro_test` en paralelo con estas pruebas; en solitario pasa 4/4 (interferencia de la ejecución, no del código).
-- **Comprobación «procedimientos del panel existen en el servidor»:** `pdf-lib` se resolvió con `pnpm install --frozen-lockfile` en el worktree (el enlace a `node_modules` estaba desfasado). Se añadió `server/zadarma/panelProcedures.test.ts`, que verifica cada `trpc.zadarma.*` del panel contra el router y las rutas; verde. El resto de pruebas de licencia/menú/credenciales seleccionadas: verdes.
-- **Migraciones:** `scripts/db/migrate.ts verify --dir db/migrations` → 102 migraciones válidas (`0102_zadarma_numeracion` sigue libre en la base). Registro: `db/registry/0021_zadarma_accounts` (último de la base: 0020), aplicada con la herramienta real en la prueba MySQL. El número definitivo se asigna al fusionar; las migraciones **no** corren al arrancar.
-- **`tsc`:** sin errores en archivos de Zadarma/telefonía/plano de control (los ~35 existentes son previos).
-- **Navegador:** **no hay capturas** de los cuatro recorridos. Requieren sesión de operador y una empresa aprovisionada; no se montó en esta ventana. Lo equivalente verificado: los recorridos completos por HTTP/tRPC contra la aplicación real y MySQL (arriba) y la comprobación de procedimientos del panel. Falta: revisión visual de las pantallas (incl. asistente de documentos).
+## 3. Comprobaciones realizadas (sobre la revisión entregada)
+- **Unitarias de `server/zadarma`** y **MySQL real** (contenedor aislado `mysql:8.0`, migraciones con las herramientas del repositorio), corrida conjunta con credenciales y plano de control: **72 archivos / 750 pruebas verdes**. De ellas, con MySQL:
+  - `zadarma.e2e.mysql.test.ts` **14/14**: aplicación Express real con empresas aprovisionadas, migración `0102` (aplicar, revertir, reaplicar), licencias, aislamiento, pedido repetido, centralita aplicada dos veces, avisos firmados, fallo de persistencia + reintento, SMS, y tres pruebas nuevas de **«Conectar mi cuenta»** por los routers reales: conectar y recuperar el estado al recargar (sin claves en la base), **carrera entre dos empresas por la misma cuenta** (una gana; la otra queda sin cuenta ni claves) y la misma regla entre alta por distribuidor y cuenta por claves en ambos sentidos.
+  - `connectAccount.mysql.test.ts` **7/7** con el **índice global real** (registro `0021`): carrera de 2 y de 20 empresas, fallo entre la reserva y el guardado de claves (recuperable al repetir, una sola reserva), fallo al marcar activa, claves rechazadas que no reservan nada, cambio de claves y la **limitación conocida** (dos claves de la misma cuenta se ven como dos cuentas).
+  - `providerAccountIndex.mysql.test.ts` **5/5** (25 reservas simultáneas → un ganador).
+- **Procedimientos del panel:** `panelProcedures.test.ts` verifica que cada `trpc.zadarma.*` que usa el panel existe en el router. Verde.
+- **Migraciones:** `0102_zadarma_numeracion` (empresa) y `0021_zadarma_accounts` (registro) siguen libres frente a la base actual (últimas: `0101` y `0020`). El número definitivo se asigna al fusionar; las migraciones **no** corren al arrancar.
+- **`tsc`:** sin errores en archivos de Zadarma, telefonía y credenciales.
+- **Navegador (simulado, empresa ficticia, servidor real y MySQL):** 27 capturas en `docs/zadarma/capturas/` (listado en la sección 7). Con teclado: «Conectar mi cuenta» se completa con Tab/Intro y el botón muestra foco; en móvil (390 px) se revisó el asistente de compra del +34. Los campos de «Conectar mi cuenta» y del cambio de claves tienen nombre accesible (comprobado con el árbol de accesibilidad).
+- **Gitleaks:** ver el comentario del PR (hallazgos y resolución). Se verifica en GitHub Actions sobre el SHA final.
 - CI del SHA final: enlaces en el PR.
 
 ## 4. Despliegue y ficheros sensibles (para quien fusione)
@@ -52,24 +55,32 @@ PR #1293 **en borrador, sin fusionar**. Rama `feat/zadarma-connect`, base `integ
 | Verificación Meta del +34 recién activo | Cuenta Meta Business de la empresa |
 | Teléfono web (WebRTC) | Cuenta existente |
 
-Con una cuenta Zadarma ya existente (sin distribuidor) se validan todas las filas salvo la primera.
+Con una cuenta Zadarma ya existente (sin distribuidor) se validan todas las filas salvo la primera, conectándola desde «Conectar mi cuenta». La tabla completa (entorno, acceso, evidencia esperada, +34 real) y el orden exacto de activación están en [PILOTO.md](PILOTO.md).
 
 ## 6. Decisiones que se mantienen
 Un número por empresa con asignaciones independientes por módulo · pedidos registrados antes de llamar al proveedor · Vapi sigue siendo el motor de Voice · confirmación de correo Zadarma, teléfono de contacto y verificación Meta son pasos distintos · credenciales por empresa en la bóveda, las de distribuidor solo en variables de entorno · lo que solo existe en el panel de Zadarma (horarios, audio del saludo, menús con teclas) se indica sin simular. Matriz del resto del catálogo: `shared/zadarmaMatrix.ts`.
 
-## 7. Tercera misión: recorrido local en simulado y preparación del piloto
+## 7. Tercera misión y noche de cierre: recorrido local, «Conectar mi cuenta» y preparación del piloto
 
-Entorno reproducible y datos ficticios: ver [PILOTO.md](PILOTO.md). Estados: todo lo siguiente está **implementado y probado en simulación**; nada **verificado con Zadarma real**.
+Entorno reproducible y datos ficticios: ver [PILOTO.md](PILOTO.md). Estados: lo siguiente está **implementado y probado en simulación**; nada está **verificado con Zadarma real**.
 
-**Capturas** (`docs/zadarma/capturas/`, 18): WhatsApp AI (`wa-01`…`wa-10`: código de prueba, coste/cuota/requisitos, documento subido, en revisión, pedido recuperado tras recargar, rechazo con motivo, corrección, número activo, paso de Meta, «Usar mi número»), Mis números, Voz (número asignado y destino humano), Centralita (`centralita-00`…`03`: dos extensiones, aplicar dos veces sin duplicar, historial) y SMS (`sms-01` sin numeración compatible, `sms-02` compositor, historial y bandeja).
+**Capturas** (`docs/zadarma/capturas/`): WhatsApp AI `wa-01`…`wa-09` (código de prueba, coste/cuota/requisitos, documento subido, en revisión, pedido recuperado tras recargar, rechazo con motivo, corrección, número activo, paso de Meta) y `wa-11` («Usar mi número» con pasos claros); **Conectar mi cuenta** `conectar-01`…`04` (claves ficticias, cuenta activa tras recargar, cambio de claves a otra cuenta rechazado, teclado con foco); **Mis números** `mis-numeros-02`…`04` (disponible/en uso/no compatible/pendiente, asignado a dos módulos, quitar WhatsApp sin afectar a Voice); Voz (`voice-01`); Centralita `centralita-00`…`04` (la 04 muestra «Qué cubre esta pantalla» y la segunda aplicación sin duplicar); SMS `sms-01`, `sms-02`; móvil `movil-01`, `movil-02`. Sustituidas por obsoletas: `wa-10` y `mis-numeros-01`. Voz y SMS no han cambiado de pantalla: sus capturas siguen vigentes.
 
 **Defectos de fricción corregidos**
 1. El código de confirmación simulado no se veía → se muestra en modo simulado.
 2. Tras pedir el número no había dónde corregir un documento rechazado → subir/corregir con el pedido hecho.
-3. El estado del número seguía en «faltan documentos» tras subirlos → se sincroniza al subir y al comprobar (probado en la prueba MySQL sin sincronización explícita).
+3. El estado del número seguía en «faltan documentos» tras subir documentos → se sincroniza (probado en MySQL sin sincronización explícita).
 4. No se podía ver cómo Zadarma aprueba o rechaza → botones solo en modo simulado.
 5. El grupo nuevo de la centralita nacía sin miembros → por defecto, todas las extensiones.
-6. El aviso al pedir un número desde WhatsApp apuntaba a «Mis números» → ahora explica el seguimiento en el propio paso.
-7. Sin vía para una cuenta de Zadarma existente (solo el alta por distribuidor) → «Conectar mi cuenta» con claves propias, con reserva global por hash de la clave.
+6. El aviso al pedir un número desde WhatsApp apuntaba a «Mis números» → se explica el seguimiento en el propio paso.
+7. Sin vía para una cuenta de Zadarma existente → «Conectar mi cuenta» con claves propias y reserva global por huella de la clave.
+8. «Usar mi número» no decía qué hacer después → tres pasos concretos.
+9. «Mis números» no distinguía asignado/disponible/no compatible/pendiente → texto «Usado en: …», marcas «+», «✓», «—», motivo visible (no solo al pasar el ratón) y nombres accesibles con estado.
+10. La Centralita no separaba lo aplicado, lo que solo está en Zadarma y lo pendiente de Vapi/WebRTC → bloque «Qué cubre esta pantalla»; el texto del modo de prueba ya no dice que «aplicar» no hace nada.
+11. El botón de pedir un +34 con documentación quedaba desactivado sin explicación → mensaje visible.
+12. Campos sin nombre accesible (plantilla de SMS) y selector de archivo sin foco visible → corregidos.
+13. Las claves de Zadarma se podían pegar en «Integraciones» saltándose la reserva global → campos ocultos (el guardado directo ya se rechaza en servidor) y la integración deja de listarse allí; se conectan desde Telefonía.
 
-**Pendientes observados, sin corregir**: texto de «Usar mi número» poco concreto; campos sin nombre accesible; fichas de módulo asignado/no asignado parecidas en «Mis números».
+**Qué garantiza y qué no «Conectar mi cuenta»:** ver [PILOTO.md](PILOTO.md), sección 4. Resumen: una misma **clave** no puede estar en dos empresas y una empresa solo puede tener una cuenta; **no se da por demostrado** que una clave equivalga a una cuenta (la documentación no ofrece un identificador de cuenta estable sin acceso de distribuidor). Cambiar claves solo admite la misma clave de API con otro secreto.
+
+**Pendientes observados:** quitar la integración desde «Integraciones» (`clear`) podría borrar las claves dejando la cuenta «activa» en el panel (sin comprobar; en teoría las llamadas fallarían con «sin credenciales»); falta decidir si se bloquea. Identificador estable de la cuenta: prueba E1b con Zadarma real.
