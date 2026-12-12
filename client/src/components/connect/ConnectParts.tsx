@@ -774,6 +774,15 @@ function StatusMessage({ status, name }: { status: PurchaseStatus | null; name: 
 const WHATSAPP_AI_KEY = "connect-whatsapp-ai";
 const PURCHASE_LEGAL = { terms: "https://www.bigelephant.es/legal/condiciones", privacy: "https://www.bigelephant.es/legal/privacidad" };
 
+/** Aviso de la limitación actual de Meta (ficha y diálogo de compra de Elephant WhatsApp AI). */
+export function WhatsAppMetaLimit({ className = "" }: { className?: string }) {
+  return (
+    <p role="note" data-testid="whatsapp-meta-limit" className={`rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground ${className}`.trim()}>
+      <strong>Conexión con Meta:</strong> el botón «Conectar con Meta» (autorizar tu número sin crear una app) está pendiente de la aprobación de Meta y aún no está disponible. Hasta entonces, el número se conecta con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business. Las conversaciones de WhatsApp las factura Meta directamente a tu empresa.
+    </p>
+  );
+}
+
 export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; onClose: () => void }) {
   const { attempt, begin, record } = useConnectAttempt(item.key);
   const refresh = useRefreshLicences();
@@ -855,11 +864,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
                   <span>Confirmo que quiero contratar {item.name} con este importe para mi empresa.</span>
                 </label>
-                {item.key === WHATSAPP_AI_KEY && (
-                  <p role="note" data-testid="whatsapp-meta-limit" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
-                    <strong>Conexión con Meta:</strong> el botón «Conectar con Meta» (autorizar tu número sin crear una app) está pendiente de la aprobación de Meta y aún no está disponible. Hasta entonces, el número se conecta con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business. Las conversaciones de WhatsApp las factura Meta directamente a tu empresa.
-                  </p>
-                )}
+                {item.key === WHATSAPP_AI_KEY && <WhatsAppMetaLimit />}
                 <p data-testid="purchase-legal" className="text-xs text-muted-foreground">
                   Al confirmar aceptas las{" "}
                   <a href={PURCHASE_LEGAL.terms} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">condiciones de contratación</a>

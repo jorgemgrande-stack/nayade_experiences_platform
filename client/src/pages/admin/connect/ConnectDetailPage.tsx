@@ -24,7 +24,7 @@ import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
 import { trpc } from "@/lib/trpc";
 import { NumberOptions } from "@/components/connect/CommsPilot";
-import { ActivationActionsBar, AssistedFeatures, BigPrice, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
+import { ActivationActionsBar, AssistedFeatures, BigPrice, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
 import { AMPLIAR_PATH } from "@/components/connect/LockedFeature";
 import { useConnectAttempt, useConnectCatalog, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
@@ -390,6 +390,7 @@ function ContractPanel({
         )}
         {item.state === "coming_soon" && action.kind === "none" && <p className="text-sm text-muted-foreground">{t("connect.sheet.notYet")}</p>}
         {showBlock && <p className="text-xs text-muted-foreground">{showBlock}</p>}
+        {item.key === "connect-whatsapp-ai" && !active && <WhatsAppMetaLimit />}
       </div>
       {!contracted && (
         <div className="space-y-2 border-t border-border pt-4">

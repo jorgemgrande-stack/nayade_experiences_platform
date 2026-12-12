@@ -74,7 +74,7 @@ import { MysqlOrganizationStore } from "../organization/service";
 import { MysqlOrderStore } from "../orchestrator/store";
 import { testPaymentsFromEnv, type TestPaymentPort } from "../orchestrator/payments";
 import { orderRecoveryPolicyFromEnv } from "../orchestrator/recovery";
-import { checkoutBlockedReason, describeStripeConfig, liveStartupProblem, stripeConfigFromEnv } from "../stripe/config";
+import { checkoutBlockedReason, describeStripeConfig, liveStartupProblem, namespaceCheck, stripeConfigFromEnv } from "../stripe/config";
 import { stripeGateway, stripeWebhookVerifier } from "../stripe/gateway";
 import { MysqlStripeStore } from "../stripe/store";
 import { parsePilotCompanies } from "../stripe/subscriptionSelfService";
@@ -645,8 +645,9 @@ async function main() {
       const st = new MysqlStripeStore(crmPool!, stripeConfig.mode);
       const stateKey = stripeConfig.mode === "live" ? "namespace:live" : "namespace";
       const saved = await st.getState(stateKey);
-      if (!saved) await st.setState(stateKey, { namespace: stripeConfig.namespace }, Date.now());
-      else namespaceOk = saved.namespace === stripeConfig.namespace;
+      const verdict = saved ? namespaceCheck(stripeConfig.mode, typeof saved.namespace === "string" ? saved.namespace : "", stripeConfig.namespace) : "replace";
+      if (verdict === "replace") await st.setState(stateKey, { namespace: stripeConfig.namespace }, Date.now());
+      else namespaceOk = verdict === "ok";
       if (!namespaceOk) console.log(JSON.stringify({ ctx: "Stripe", event: "namespace_mismatch", mode: stripeConfig.mode, saved: saved?.namespace, configured: stripeConfig.namespace }));
     }
     const ready = migrated && liveMigrated && namespaceOk;

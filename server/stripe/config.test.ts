@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { STRIPE_API_VERSION, StripeConfigError, assertModeObject, assertTestObject, checkoutBlockedReason, describeStripeConfig, liveStartupProblem, livemodeMatches, looksLive, stripeConfigFromEnv } from "./config";
+import { STRIPE_API_VERSION, StripeConfigError, assertModeObject, assertTestObject, checkoutBlockedReason, describeStripeConfig, liveStartupProblem, livemodeMatches, namespaceCheck, looksLive, stripeConfigFromEnv } from "./config";
 
 // Valores ficticios construidos en tiempo de ejecución (no son credenciales y no deben parecerlo en el código)
 const key = (kind: string, mode: string) => [kind, mode, "x".repeat(24)].join("_");
@@ -181,5 +181,21 @@ describe("configuración de Stripe Billing en modo live", () => {
         expect((e as Error).message).not.toContain(k);
       }
     }
+  });
+});
+
+describe("prefijo de entorno guardado (namespaceCheck)", () => {
+  it("sin guardar o igual: correcto", () => {
+    expect(namespaceCheck("test", undefined, "livetest")).toBe("ok");
+    expect(namespaceCheck("test", "livetest", "livetest")).toBe("ok");
+    expect(namespaceCheck("live", "live", "live")).toBe("ok");
+  });
+  it("en pruebas, el «live» heredado se sustituye por el configurado", () => {
+    expect(namespaceCheck("test", "live", "livetest")).toBe("replace");
+  });
+  it("cualquier otra diferencia sigue sin montar Stripe", () => {
+    expect(namespaceCheck("test", "otro", "livetest")).toBe("mismatch");
+    expect(namespaceCheck("live", "otro", "live")).toBe("mismatch");
+    expect(namespaceCheck("live", "livetest", "live")).toBe("mismatch");
   });
 });
