@@ -165,11 +165,11 @@ describe("versiones de la privacidad admitidas al contratar (10/11/2026)", () =>
       }
       expect(buildConsent(7, "business", { ...empresa, privacyVersion: "2026-11-10" }, vs, "web", 1).privacy?.version).toBe("2026-11-10");
     }
-    expect(ACCEPTED_PRIVACY_VERSIONS).toEqual(["2026-10-25", "2026-11-10"]);
+    expect(ACCEPTED_PRIVACY_VERSIONS).toEqual(["2026-10-25", "2026-11-10", "2026-12-11"]);
   });
   it("sin variable no se exige la privacidad (como hasta ahora) y el panel no muestra versión; con ella, la vigente", () => {
     expect(buildConsent(7, "business", { ...empresa, privacyVersion: "cualquiera" }, { ...V, privacy: null }, "web", 1).privacy).toBeNull();
     expect(currentPrivacyVersion(null)).toBeNull();
-    expect(currentPrivacyVersion("2026-10-25")).toBe("2026-11-10");
+    expect(currentPrivacyVersion("2026-10-25")).toBe("2026-12-11");
   });
 });

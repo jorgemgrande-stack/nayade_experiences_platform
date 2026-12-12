@@ -9,9 +9,12 @@
  *  - las versiones válidas son siempre la lista cerrada de abajo. Un valor de la variable fuera de ella no amplía nada.
  * Al publicar otro texto se cambia esta lista (y `VERSIONS.privacy` de la web) a la vez.
  */
-export const PRIVACY_VERSION_CURRENT = "2026-11-10";
-export const PRIVACY_VERSION_PREVIOUS = "2026-10-25";
-export const ACCEPTED_PRIVACY_VERSIONS: readonly string[] = [PRIVACY_VERSION_PREVIOUS, PRIVACY_VERSION_CURRENT];
+/** Texto del 11/12/2026 de la web (WhatsApp Business, proveedores y región de las copias): publicado y vigente. */
+export const PRIVACY_VERSION_CURRENT = "2026-12-11";
+export const PRIVACY_VERSION_PREVIOUS = "2026-11-10";
+/** Anterior al 10/11/2026: se sigue aceptando para quien tenga la página abierta desde entonces. */
+export const PRIVACY_VERSION_LEGACY = "2026-10-25";
+export const ACCEPTED_PRIVACY_VERSIONS: readonly string[] = [PRIVACY_VERSION_LEGACY, PRIVACY_VERSION_PREVIOUS, PRIVACY_VERSION_CURRENT];
 
 /** ¿Es una versión de la privacidad que se puede aceptar hoy? */
 export function isAcceptedPrivacyVersion(v: string | null | undefined): v is string {
