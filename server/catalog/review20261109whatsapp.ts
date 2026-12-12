@@ -27,7 +27,7 @@ export const WHATSAPP_LISTING_2026_11_09: readonly ListingChange[] = [
     status: { from: "in_preparation", to: "on_request" },
     functionalGrade: "in_use",
     stripePrepared: false,
-    implementationLevel: { from: 2, to: 1 },
+    implementationLevel: { from: 2, alsoFrom: [3], to: 1 },
     thirdPartyCosts: {
       from: "Las conversaciones de WhatsApp (Meta) y el consumo de IA se facturan aparte según uso.",
       to: "Las conversaciones de WhatsApp las factura Meta a tu empresa según su tarifa; el consumo de IA, aparte según uso.",

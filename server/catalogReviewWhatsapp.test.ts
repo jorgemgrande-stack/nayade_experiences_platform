@@ -92,4 +92,20 @@ describe("revisión del 09/11/2026: Elephant WhatsApp AI", () => {
     expect(sim.changed).toEqual([]);
     expect(sim.conflicts[0]).toMatch(/benefits/);
   });
+
+  it("el entorno de pruebas sembró la ficha con nivel de implantación 3: se aplica igualmente y deja el nivel 1", async () => {
+    const k = await production();
+    const e = (await k.store.getEntry("product", KEY))!;
+    const d = productDraft.parse(e.draft);
+    // Nivel 3 («desarrollo nuevo») con la ficha «En preparación»: no se puede abrir como «Bajo solicitud» sin pasar al nivel 1
+    const saved = await k.svc.save("product", KEY, { draft: productDraft.parse({ ...d, catalog: { ...d.catalog, implementationLevel: 3 } }), expectedVersion: e.draftVersion }, "operator:1");
+    await k.svc.publish("product", KEY, saved.draftVersion, "operator:1");
+    const sim = await applyListingReview(k.svc, k.store, { author: AUTHOR, changes: WHATSAPP_LISTING_2026_11_09 });
+    expect(sim.conflicts).toEqual([]);
+    expect(sim.changed.length).toBe(1);
+    const r = await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: WHATSAPP_LISTING_2026_11_09 });
+    expect(r.conflicts).toEqual([]);
+    const after = productDraft.parse((await k.store.getEntry("product", KEY))!.draft);
+    expect(after.catalog).toMatchObject({ commercialStatus: "on_request", implementationLevel: 1 });
+  });
 });
