@@ -27,6 +27,14 @@ export const SELF_SERVICE_PLANS = ["essential", "business"] as const;
 export type SelfServicePlan = (typeof SELF_SERVICE_PLANS)[number];
 
 /**
+ * Planes a los que la administración puede añadir módulos en línea (12/12/2026): Essential y Business, y Enterprise.
+ * Solo se amplía la compra de MÓDULOS; la contratación y el cambio del plan Enterprise siguen siendo de su gestor
+ * (SELF_SERVICE_PLANS no cambia), y cada compra sigue exigiendo suscripción activa cobrada en Stripe, sin condiciones
+ * personalizadas y con el producto disponible y su precio enlazado.
+ */
+export const MODULE_PURCHASE_PLANS = [...SELF_SERVICE_PLANS, "enterprise"] as const;
+
+/**
  * Planes PERSONALES con Checkout (shared/personalPlans.ts; decisiones de Jorge del 08/11/2026). No son planes de empresa:
  * no reciben complementos, no se cambian por Essential o Business desde el panel ni entran en la conversión de una prueba
  * de empresa, así que no están en SELF_SERVICE_PLANS. Solo tarifa mensual (exentos de la anual) y solo entran en el

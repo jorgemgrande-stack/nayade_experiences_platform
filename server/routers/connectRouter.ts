@@ -23,7 +23,7 @@ import { PANEL_ROLES } from "../subscriptionDb";
 import { buildSubscriptionOverview, safeUpgradeUrl } from "../subscriptionOverview";
 import { resolveSupportContact } from "../supportContact";
 import { isTrialTenant } from "../trialPayments";
-import { SELF_SERVICE_PLANS } from "../stripe/catalog";
+import { MODULE_PURCHASE_PLANS, SELF_SERVICE_PLANS } from "../stripe/catalog";
 import { buildConnectCatalog, type ChannelCatalogItem, type ConnectItem } from "../connectMarketplace";
 import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
@@ -164,8 +164,8 @@ export const connectRouter = router({
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
-      // La compra en línea solo se suma a Essential y Business (el plano de control rechaza el resto): Enterprise, con su gestor
-      const selfService = (SELF_SERVICE_PLANS as readonly string[]).includes(currentPlan ?? "");
+      // Los módulos se compran en línea con Essential, Business y Enterprise (el plano de control rechaza el resto); el plan Enterprise, con su gestor
+      const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "");
       const purchaseBlock: PurchaseBlock = role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
       // En la prueba (ya implica administración) los módulos se contratan en el alta, con el plan, si el plano de
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
