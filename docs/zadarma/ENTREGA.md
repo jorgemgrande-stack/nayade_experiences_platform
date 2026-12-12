@@ -56,3 +56,20 @@ Con una cuenta Zadarma ya existente (sin distribuidor) se validan todas las fila
 
 ## 6. Decisiones que se mantienen
 Un número por empresa con asignaciones independientes por módulo · pedidos registrados antes de llamar al proveedor · Vapi sigue siendo el motor de Voice · confirmación de correo Zadarma, teléfono de contacto y verificación Meta son pasos distintos · credenciales por empresa en la bóveda, las de distribuidor solo en variables de entorno · lo que solo existe en el panel de Zadarma (horarios, audio del saludo, menús con teclas) se indica sin simular. Matriz del resto del catálogo: `shared/zadarmaMatrix.ts`.
+
+## 7. Tercera misión: recorrido local en simulado y preparación del piloto
+
+Entorno reproducible y datos ficticios: ver [PILOTO.md](PILOTO.md). Estados: todo lo siguiente está **implementado y probado en simulación**; nada **verificado con Zadarma real**.
+
+**Capturas** (`docs/zadarma/capturas/`, 18): WhatsApp AI (`wa-01`…`wa-10`: código de prueba, coste/cuota/requisitos, documento subido, en revisión, pedido recuperado tras recargar, rechazo con motivo, corrección, número activo, paso de Meta, «Usar mi número»), Mis números, Voz (número asignado y destino humano), Centralita (`centralita-00`…`03`: dos extensiones, aplicar dos veces sin duplicar, historial) y SMS (`sms-01` sin numeración compatible, `sms-02` compositor, historial y bandeja).
+
+**Defectos de fricción corregidos**
+1. El código de confirmación simulado no se veía → se muestra en modo simulado.
+2. Tras pedir el número no había dónde corregir un documento rechazado → subir/corregir con el pedido hecho.
+3. El estado del número seguía en «faltan documentos» tras subirlos → se sincroniza al subir y al comprobar (probado en la prueba MySQL sin sincronización explícita).
+4. No se podía ver cómo Zadarma aprueba o rechaza → botones solo en modo simulado.
+5. El grupo nuevo de la centralita nacía sin miembros → por defecto, todas las extensiones.
+6. El aviso al pedir un número desde WhatsApp apuntaba a «Mis números» → ahora explica el seguimiento en el propio paso.
+7. Sin vía para una cuenta de Zadarma existente (solo el alta por distribuidor) → «Conectar mi cuenta» con claves propias, con reserva global por hash de la clave.
+
+**Pendientes observados, sin corregir**: texto de «Usar mi número» poco concreto; campos sin nombre accesible; fichas de módulo asignado/no asignado parecidas en «Mis números».

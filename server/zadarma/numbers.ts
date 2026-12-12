@@ -14,6 +14,7 @@ import {
   ZADARMA_PROVIDER, canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
   type AccountState, type DocGroup, type NumberCapabilities, type NumberStatus, type ZadarmaHolder, type ZadarmaModule, type ZadarmaNumber,
 } from "../../shared/zadarma";
+import { createHash } from "node:crypto";
 import { ProviderIndexUnavailable, emailRef, type RefKind } from "./accountIndex";
 import { ZadarmaError, type Destination, type ProviderNumber, type RegistrationResult } from "./client";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
@@ -117,6 +118,33 @@ export class NumbersService {
     }
     await this.d.store.saveAccount({ holder, state: r.kind === "code" ? "pending_code" : "pending_link", confirmation: r.kind, providerUserId: null, mode: this.d.mode() });
     return { state: r.kind === "code" ? "pending_code" : "pending_link", confirmation: r.kind };
+  }
+
+  /**
+   * Vincula una cuenta de Zadarma que la empresa YA tenía, con sus propias claves (sin pasar por el distribuidor).
+   * Orden: se comprueban las claves contra Zadarma (saldo) → se reserva la cuenta en el índice global (una cuenta, una empresa;
+   * la referencia deriva de un hash de la clave, nunca la clave) → solo entonces se guardan en la bóveda y se activa.
+   */
+  async connectExistingAccount(c: { userKey: string; userSecret: string }) {
+    const userKey = (c.userKey ?? "").trim();
+    const userSecret = (c.userSecret ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(userKey) || !/^[A-Za-z0-9_-]{8,128}$/.test(userSecret)) throw new ZadarmaServiceError("invalid_input", "Las claves no tienen el formato de Zadarma. Cópialas de Ajustes › Integraciones y API.");
+    const cur = await this.d.store.account();
+    if (cur.state === "active") throw new ZadarmaServiceError("conflict", "La empresa ya tiene una cuenta de telefonía activa.");
+    if (cur.state === "pending_code" || cur.state === "pending_link" || cur.state === "registering") throw new ZadarmaServiceError("conflict", "Hay un alta de cuenta en curso: termínala o espera a que se resuelva antes de conectar otra.");
+    assertRealActions(this.d, "La conexión de la cuenta de telefonía");
+    let bal: { balance: number; currency: string };
+    try {
+      bal = await this.d.apiWith({ userKey, userSecret }).balance();
+    } catch (e) {
+      if (e instanceof ZadarmaError && e.kind === "auth") throw new ZadarmaServiceError("invalid_input", "Zadarma no acepta esas claves. Revísalas en Ajustes › Integraciones y API.");
+      throw this.fail(e);
+    }
+    const ref = `key-${createHash("sha256").update(userKey).digest("hex").slice(0, 40)}`;
+    await this.claim("user", ref);
+    await this.d.saveCredentials({ userKey, userSecret }, "system:zadarma");
+    await this.d.store.saveAccount({ state: "active", providerUserId: ref, mode: this.d.mode(), balance: bal.balance, currency: bal.currency });
+    return { state: "active" as AccountState };
   }
 
   /** Confirma el correo con el código que Zadarma envió a la persona titular. */

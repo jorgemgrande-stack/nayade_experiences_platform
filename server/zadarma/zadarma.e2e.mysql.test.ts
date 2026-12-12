@@ -242,7 +242,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     // Zadarma aprueba; la empresa consulta y el número pasa a activo y elegible para Meta
     (await sim(A)).reviewGroup(String((await dbs[A].query<mysql.RowDataPacket[]>("SELECT provider_group_id FROM zadarma_doc_groups"))[0][0].provider_group_id), "approve");
     expect(ok(await mutate(A, "zadarma.refreshDocGroup", { id: groupA })).state).toBe("approved");
-    ok(await mutate(A, "zadarma.syncNumbers", undefined));
+    // Sin llamar a syncNumbers: comprobar los documentos ya refleja el estado del número (antes quedaba desfasado en «documentos pendientes»)
     const done = ok(await query(A, "zadarma.whatsappStep"));
     expect(done.canConnect).toBe(true);
     expect(done.selected.assignments.map((a: any) => a.module)).toEqual(["whatsapp"]);

@@ -19,6 +19,8 @@ type Account = { state: AccountState; confirmation: "code" | "link" | "unknown";
 export function AccountPanel({ account, onChange }: { account: Account; onChange: () => void }) {
   const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
   const [code, setCode] = useState("");
+  const [own, setOwn] = useState({ userKey: "", userSecret: "" });
+  const connect = trpc.zadarma.connectExistingAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de Zadarma conectada"); setOwn({ userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const done = () => { onChange(); };
   const register = trpc.zadarma.registerAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
@@ -87,6 +89,15 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
         <Field label="Código postal"><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
       </div>
       <Button onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
+      <div className="mt-4 space-y-3 border-t pt-4">
+        <p className="text-sm font-medium text-foreground">¿Ya tienes cuenta de Zadarma?</p>
+        <p className="text-xs text-muted-foreground">Conéctala con tus claves (Zadarma › Ajustes › Integraciones y API). Una cuenta solo puede estar vinculada a una empresa.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+        </div>
+        <Button variant="outline" onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Conectar mi cuenta</Button>
+      </div>
     </Section>
   );
 }

@@ -86,6 +86,7 @@ export function zadarmaDeps(): ZadarmaDeps {
       const c = partnerCredentials();
       return c ? new HttpZadarmaClient({ credentials: c }) : null;
     },
+    apiWith: (c) => (mode === "simulated" ? simFor(tenant).client : new HttpZadarmaClient({ credentials: c })),
     saveCredentials: async (c, actor) => {
       if (mode === "simulated") { simFor(tenant).creds = c; return; }
       await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);

@@ -462,3 +462,29 @@ describe("D · avisos que se pueden reintentar", () => {
     expect((await k.store.call("c2"))!.recordingRef).toBe("rec-late");
   });
 });
+
+describe("Cuenta de Zadarma que la empresa ya tenía", () => {
+  it("se conecta con sus claves sin distribuidor y queda activa con saldo", async () => {
+    const k = makeKit({ distributor: false });
+    const svc = new NumbersService(k.deps);
+    expect((await svc.connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" })).state).toBe("active");
+    expect(k.creds()?.userKey).toBe("abcd1234efgh");
+    expect((await k.store.account()).state).toBe("active");
+  });
+  it("una misma clave no puede vincularse a dos empresas", async () => {
+    const world = makeWorld();
+    const a = makeKit({ world, tenant: "empresa-a" });
+    const b = makeKit({ world, tenant: "empresa-b" });
+    await new NumbersService(a.deps).connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" });
+    await expect(new NumbersService(b.deps).connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "otro-secreto1" })).rejects.toThrow(/otra empresa/);
+    expect(b.creds()).toBeNull();
+    expect((await b.store.account()).state).not.toBe("active");
+  });
+  it("rechaza claves con formato inválido y respeta la autorización del piloto en modo real", async () => {
+    const k = makeKit({ mode: "live", realActionsOpen: false });
+    const svc = new NumbersService(k.deps);
+    await expect(svc.connectExistingAccount({ userKey: "x", userSecret: "y" })).rejects.toThrow(/formato/);
+    await expect(svc.connectExistingAccount({ userKey: "abcd1234efgh", userSecret: "secreto12345" })).rejects.toThrow(/cerrado/);
+    expect(k.creds()).toBeNull();
+  });
+});

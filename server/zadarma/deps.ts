@@ -19,6 +19,8 @@ export interface ZadarmaDeps {
   api: () => Promise<ZadarmaApi>;
   /** API del distribuidor de la plataforma (solo alta de cuentas y claves). null si no hay acceso de distribuidor. */
   partnerApi: () => Promise<ZadarmaApi | null>;
+  /** API con unas claves concretas, aún sin guardar (para comprobar una cuenta de Zadarma que la empresa ya tenía). */
+  apiWith: (c: ProviderCredentials) => ZadarmaApi;
   /** Claves de la cuenta de la empresa en su bóveda. */
   saveCredentials: (c: ProviderCredentials, actor: string) => Promise<void>;
   hasCredentials: () => Promise<boolean>;
