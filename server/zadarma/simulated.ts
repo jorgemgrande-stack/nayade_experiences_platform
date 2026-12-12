@@ -43,7 +43,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   private ext: Array<{ number: string; name: string | null }> = [{ number: "100", name: "Recepción" }];
   private sip: Map<string, string> = new Map();
   balanceValue = 0;
-  constructor(private readonly clock: () => Date = () => new Date()) {}
+  constructor(private readonly clock: () => Date = () => new Date(), private readonly idBase = 12000 + Math.floor(Math.random() * 80000)) {}
 
   private guard(distributor = false) {
     if (distributor && this.scenario.notDistributor) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.");
@@ -120,7 +120,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     this.guard(true);
     const existing = this.users.find((u) => u.email === i.email);
     if (existing) throw new ZadarmaError("bad_request", "Ya existe una cuenta con este correo.", "Ya existe una cuenta con este correo.");
-    const id = String(12000 + this.users.length);
+    const id = String(this.idBase + this.users.length);
     const mode = this.scenario.registration;
     this.users.push({ id, email: i.email, balance: 0, currency: "EUR", active: mode === "created", allowApi: true, code: mode === "code" ? "483920" : null, confirmed: mode === "created" });
     this.ledger.push({ op: "register", detail: { email: i.email, mode } });
