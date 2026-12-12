@@ -14,7 +14,7 @@ import { migrateRegistry } from "../_core/tenantRegistry/migrate";
 import { MysqlProviderAccountIndex } from "./accountIndex";
 import { ZadarmaError } from "./client";
 import { keyRef, NumbersService } from "./numbers";
-import { makeKit, makeWorld } from "./testkit";
+import { HOLDER, makeKit, makeWorld, orderOk } from "./testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const run = crypto.randomBytes(3).toString("hex");
@@ -134,6 +134,58 @@ describe.skipIf(!URL_)("«Conectar mi cuenta» con el índice global en MySQL re
     expect(await claims(c.id)).toEqual([keyRef(k)]);
     // Sin cuenta conectada no hay nada que sustituir
     await expect(company().svc.replaceCredentials({ userKey: k, userSecret: secret("r4") })).rejects.toThrow(/conecta o activa/);
+  });
+
+  it("desconectar y reconectar: la cuenta deja de verse activa sin claves y conserva números, asignaciones y la reserva de titularidad", async () => {
+    const c = company();
+    const other = company();
+    const k = key("desc");
+    await c.svc.connectExistingAccount({ userKey: k, userSecret: secret("d1") });
+    await orderOk(c, "3001", "34910000011", { module: "voice" });
+    const n = (await c.svc.numbers())[0];
+    await c.svc.assign(n.id, "whatsapp", null, 1);
+    const before = (await c.svc.numbers())[0].assignments;
+
+    // Desconexión: sin claves, estado «disconnected», nada de lo demás se toca
+    await expect(c.svc.disconnectAccount("user:1")).resolves.toEqual({ state: "disconnected" });
+    expect(c.creds()).toBeNull();
+    expect((await c.store.account()).state).toBe("disconnected");
+    expect(await claims(c.id)).toEqual([keyRef(k)]);
+    const mid = await c.svc.numbers();
+    expect(mid).toHaveLength(1);
+    expect(mid[0].assignments).toEqual(before);
+    // Idempotente, y desconectada ya no permite operar con Zadarma ni darse de alta de nuevo
+    await expect(c.svc.disconnectAccount("user:1")).resolves.toEqual({ state: "disconnected" });
+    await expect(c.svc.refreshBalance()).rejects.toThrow();
+    await expect(c.svc.registerAccount(HOLDER)).rejects.toThrow(/desconectada/);
+    await expect(c.svc.replaceCredentials({ userKey: k, userSecret: secret("d2") })).rejects.toThrow(/conecta o activa/);
+    // La reserva sigue siendo suya: otra empresa no puede quedarse la cuenta mientras está desconectada
+    await expect(other.svc.connectExistingAccount({ userKey: k, userSecret: secret("o1") })).rejects.toThrow(/otra empresa/);
+    // Otra clave de API no se acepta como la misma cuenta
+    await expect(c.svc.connectExistingAccount({ userKey: key("distinta"), userSecret: secret("d3") })).rejects.toThrow(/no se puede acreditar/);
+    expect((await c.store.account()).state).toBe("disconnected");
+    expect(c.creds()).toBeNull();
+
+    // Reconexión con la misma clave: activa de nuevo, sin duplicar la vinculación y con números y asignaciones intactos
+    await expect(c.svc.connectExistingAccount({ userKey: k, userSecret: secret("d4") })).resolves.toEqual({ state: "active" });
+    expect(c.creds()).toEqual({ userKey: k, userSecret: secret("d4") });
+    expect(await claims(c.id)).toEqual([keyRef(k)]);
+    expect((await c.svc.numbers())[0].assignments).toEqual(before);
+    // Una cuenta que no está conectada no se puede «desconectar»
+    await expect(company().svc.disconnectAccount("user:1")).rejects.toThrow(/No hay una cuenta/);
+  });
+
+  it("si falla el borrado de claves al desconectar, la cuenta ya no se muestra activa y repetir la desconexión lo completa", async () => {
+    const c = company();
+    const k = key("desc-fallo");
+    await c.svc.connectExistingAccount({ userKey: k, userSecret: secret("f1") });
+    const ok = c.deps.clearCredentials;
+    c.deps.clearCredentials = async () => { throw new Error("bóveda no disponible"); };
+    await expect(c.svc.disconnectAccount("user:1")).rejects.toThrow(/bóveda/);
+    expect((await c.store.account()).state).toBe("disconnected"); // nunca «activa» con claves a medias
+    c.deps.clearCredentials = ok;
+    await expect(c.svc.disconnectAccount("user:1")).resolves.toEqual({ state: "disconnected" });
+    expect(c.creds()).toBeNull();
   });
 
   it("LIMITACIÓN CONOCIDA: dos claves distintas de la MISMA cuenta de Zadarma se ven como dos cuentas (sin id de cuenta estable no se puede evitar)", async () => {

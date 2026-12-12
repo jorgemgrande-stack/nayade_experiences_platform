@@ -28,6 +28,8 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
   const register = trpc.zadarma.registerAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
   const confirm = trpc.zadarma.confirmAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de telefonía activada"); done(); }, onError: (e) => toastError(e) });
   const refresh = trpc.zadarma.refreshAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+  const disconnect = trpc.zadarma.disconnectAccount.useMutation({ onSuccess: () => { toast.success("Cuenta desconectada. Tus números y sus asignaciones se conservan."); setConfirmOff(false); onChange(); }, onError: (e) => toastError(e) });
+  const [confirmOff, setConfirmOff] = useState(false);
   const balance = trpc.zadarma.refreshBalance.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
 
   if (account.state === "active") {
@@ -39,6 +41,19 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
           <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar</Button>
         </div>
         <p className="text-xs text-muted-foreground">La recarga de saldo no está disponible desde el panel en esta fase.</p>
+        <div className="border-t pt-3">
+          {!confirmOff ? (
+            <Button variant="ghost" size="sm" onClick={() => setConfirmOff(true)}>Desconectar la cuenta</Button>
+          ) : (
+            <div role="alert" className="space-y-2 rounded-md border border-border p-3 text-sm">
+              <p>Se borrarán las claves guardadas y la telefonía dejará de funcionar hasta que reconectes. <strong>No se borra nada en Zadarma</strong>: tus números, sus asignaciones y la reserva de la cuenta para tu empresa se conservan. Para reconectar bastará la misma clave de API.</p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>{disconnect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Sí, desconectar</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmOff(false)}>Cancelar</Button>
+              </div>
+            </div>
+          )}
+        </div>
         {!swap.open ? (
           <Button variant="ghost" size="sm" onClick={() => setSwap((s) => ({ ...s, open: true }))}>Cambiar las claves de la cuenta</Button>
         ) : (
@@ -54,6 +69,18 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
             </div>
           </div>
         )}
+      </Section>
+    );
+  }
+
+  if (account.state === "disconnected") {
+    return (
+      <Section icon={<UserCheck />} title="Cuenta de telefonía desconectada" help="No hay claves guardadas, así que la telefonía está parada. Tus números, sus asignaciones y la reserva de la cuenta se conservan. Para reconectar, usa la misma clave de API de antes.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+        </div>
+        <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Reconectar la cuenta</Button>
       </Section>
     );
   }

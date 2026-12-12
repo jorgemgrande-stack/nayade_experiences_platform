@@ -98,6 +98,7 @@ export class NumbersService {
     if (bad) throw new ZadarmaServiceError("invalid_input", bad);
     const cur = await this.d.store.account();
     if (cur.state === "active" || cur.state === "pending_code" || cur.state === "pending_link") throw new ZadarmaServiceError("conflict", "La empresa ya tiene una cuenta de telefonía en curso.");
+    if (cur.state === "disconnected") throw new ZadarmaServiceError("conflict", "La cuenta de telefonía está desconectada: reconéctala con la misma clave de API (sigue reservada para esta empresa).");
     assertRealActions(this.d, "El alta de la cuenta de telefonía");
     const partner = await this.d.partnerApi();
     if (!partner) throw new ZadarmaServiceError("precondition", "El acceso de distribuidor de Zadarma aún no está activo (solicitud #907940). Mientras tanto solo funciona el recorrido de prueba.");
@@ -134,6 +135,8 @@ export class NumbersService {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(userKey) || !/^[A-Za-z0-9_-]{8,128}$/.test(userSecret)) throw new ZadarmaServiceError("invalid_input", "Las claves no tienen el formato de Zadarma. Cópialas de Ajustes › Integraciones y API.");
     const cur = await this.d.store.account();
     if (cur.state === "active") throw new ZadarmaServiceError("conflict", "La empresa ya tiene una cuenta de telefonía activa.");
+    // Reconexión: la cuenta sigue reservada; solo vale la MISMA clave de API (lo único que la identifica sin acceso de distribuidor).
+    if (cur.state === "disconnected" && cur.providerUserId !== keyRef(userKey)) throw new ZadarmaServiceError("conflict", "Esa clave de API no es la de la cuenta que había conectada y no se puede acreditar que sea la misma cuenta. Contacta con soporte para cambiar de cuenta.");
     if (cur.state === "pending_code" || cur.state === "pending_link" || cur.state === "registering") throw new ZadarmaServiceError("conflict", "Hay un alta de cuenta en curso: termínala o espera a que se resuelva antes de conectar otra.");
     assertRealActions(this.d, "La conexión de la cuenta de telefonía");
     let bal: { balance: number; currency: string };
@@ -148,6 +151,19 @@ export class NumbersService {
     await this.d.saveCredentials({ userKey, userSecret }, "system:zadarma");
     await this.d.store.saveAccount({ state: "active", providerUserId: ref, mode: this.d.mode(), balance: bal.balance, currency: bal.currency });
     return { state: "active" as AccountState };
+  }
+
+  /**
+   * Desconecta la cuenta: retira las claves de la bóveda y la deja «desconectada». NO toca la cuenta de Zadarma, los números, sus
+   * asignaciones a módulos ni la reserva de titularidad en el índice global. Primero se marca el estado y después se borran las claves:
+   * si el borrado fallara, la cuenta ya no se muestra activa y repetir la desconexión lo completa (es idempotente).
+   */
+  async disconnectAccount(actor: string) {
+    const cur = await this.d.store.account();
+    if (cur.state !== "active" && cur.state !== "disconnected") throw new ZadarmaServiceError("precondition", "No hay una cuenta de telefonía conectada.");
+    if (cur.state === "active") await this.d.store.saveAccount({ state: "disconnected" });
+    await this.d.clearCredentials(actor);
+    return { state: "disconnected" as AccountState };
   }
 
   /**
@@ -193,7 +209,7 @@ export class NumbersService {
   /** Cuando Zadarma exige abrir un enlace del correo (o el alta quedó a medias): comprueba si ya se completó. */
   async refreshAccount() {
     const a = await this.d.store.account();
-    if (a.state === "active" || !a.holder || a.state === "none" || a.state === "rejected") return { state: a.state };
+    if (a.state === "active" || !a.holder || a.state === "none" || a.state === "rejected" || a.state === "disconnected") return { state: a.state };
     if (a.state === "pending_code") return { state: a.state };
     const partner = await this.d.partnerApi();
     if (!partner) return { state: a.state };

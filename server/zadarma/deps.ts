@@ -23,6 +23,8 @@ export interface ZadarmaDeps {
   apiWith: (c: ProviderCredentials) => ZadarmaApi;
   /** Claves de la cuenta de la empresa en su bóveda. */
   saveCredentials: (c: ProviderCredentials, actor: string) => Promise<void>;
+  /** Borra las claves de la cuenta de la empresa de su bóveda (no toca la cuenta de Zadarma ni sus números). Idempotente. */
+  clearCredentials: (actor: string) => Promise<void>;
   hasCredentials: () => Promise<boolean>;
   /** Modo de la integración: simulado (sin credenciales de distribuidor o forzado) o real. */
   mode: () => "simulated" | "live";

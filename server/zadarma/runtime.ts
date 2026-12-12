@@ -91,6 +91,10 @@ export function zadarmaDeps(): ZadarmaDeps {
       if (mode === "simulated") { simFor(tenant).creds = c; return; }
       await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);
     },
+    clearCredentials: async () => {
+      if (mode === "simulated") { simFor(tenant).creds = null; return; }
+      await getVault().clear(ZADARMA_PROVIDER);
+    },
     hasCredentials: async () => (mode === "simulated" ? !!simFor(tenant).creds : !!(await vaultCreds())),
     webhookUrl: () => {
       const base = publicBaseUrl().replace(/\/+$/, "");

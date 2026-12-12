@@ -146,9 +146,9 @@ export function withoutAssignment(assignments: ZadarmaAssignment[], module: Zada
 
 /**
  * none: sin cuenta · registering: alta enviada a Zadarma, aún sin respuesta clara (se comprueba antes de repetir) · pending_code: Zadarma envió un código al correo que se introduce en el panel · pending_link: Zadarma
- * exige abrir un enlace del correo (se refleja tal cual) · active · rejected.
+ * exige abrir un enlace del correo (se refleja tal cual) · active · disconnected: la empresa retiró las claves desde Telefonía (conserva números, asignaciones y la reserva de la cuenta; se reconecta con la misma clave) · rejected.
  */
-export const ACCOUNT_STATES = ["none", "registering", "pending_code", "pending_link", "active", "rejected"] as const;
+export const ACCOUNT_STATES = ["none", "registering", "pending_code", "pending_link", "active", "disconnected", "rejected"] as const;
 export type AccountState = (typeof ACCOUNT_STATES)[number];
 export type ConfirmationMode = "code" | "link" | "unknown";
 
@@ -158,6 +158,7 @@ export const ACCOUNT_STATE_LABELS: Record<AccountState, string> = {
   pending_code: "Falta confirmar el correo con el código",
   pending_link: "Falta confirmar el correo con el enlace",
   active: "Cuenta de telefonía activa",
+  disconnected: "Cuenta desconectada: sin claves guardadas",
   rejected: "Cuenta rechazada",
 };
 

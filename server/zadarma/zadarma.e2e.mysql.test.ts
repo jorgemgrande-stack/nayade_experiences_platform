@@ -417,6 +417,21 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       expect(((await dbs[C].query("SELECT COUNT(*) AS n FROM zadarma_account"))[0] as any[])[0].n).toBe(1);
     });
 
+    it("desconectar desde Telefonía: la cuenta deja de verse activa, Integraciones no puede borrarla y se reconecta con la misma clave", async () => {
+      const k = FAKE("c");
+      // El borrado genérico de Integraciones no gestiona las claves de Zadarma (dejaría la cuenta «activa» sin claves)
+      expect(fail(await mutate(C, "integrations.clear", { provider: "zadarma" })).status).toBe(400);
+      expect((await accountRow(C)).state).toBe("active");
+      expect(ok(await mutate(C, "zadarma.disconnectAccount"))).toMatchObject({ state: "disconnected" });
+      expect(ok(await query(C, "zadarma.overview")).account.state).toBe("disconnected"); // «recargar»
+      expect((await accountRow(C)).state).toBe("disconnected");
+      expect(String((await accountRow(C)).provider_user_id)).toMatch(/^key-[0-9a-f]{40}$/); // la reserva se conserva
+      expect(fail(await mutate(C, "zadarma.refreshBalance")).status).toBeGreaterThanOrEqual(400);
+      expect(fail(await mutate(C, "zadarma.connectExistingAccount", FAKE("otra"))).status).toBe(409);
+      expect(ok(await mutate(C, "zadarma.connectExistingAccount", k))).toMatchObject({ state: "active" });
+      expect(ok(await query(C, "zadarma.overview")).account.state).toBe("active");
+    });
+
     it("dos empresas intentan vincular a la vez la misma cuenta: solo una guarda credenciales y la otra queda sin cuenta", async () => {
       await license(D, "whatsapp-ai", "active");
       await license(E, "whatsapp-ai", "active");

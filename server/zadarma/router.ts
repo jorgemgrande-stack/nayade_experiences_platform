@@ -102,6 +102,7 @@ export const zadarmaRouter = router({
   registerAccount: adminFor(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
   connectExistingAccount: adminFor(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().connectExistingAccount(input))),
   replaceCredentials: adminFor(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
+  disconnectAccount: adminFor(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
   confirmAccount: adminFor(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
   refreshAccount: adminFor(...ANY).mutation(() => handle(() => numbers().refreshAccount())),
   refreshBalance: adminFor(...ANY).mutation(() => handle(() => numbers().refreshBalance())),

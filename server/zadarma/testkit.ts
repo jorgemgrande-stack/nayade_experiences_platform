@@ -29,6 +29,7 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
     partnerApi: async () => (o.distributor === false ? null : sim),
     apiWith: () => sim,
     saveCredentials: async (c) => { creds = c; },
+    clearCredentials: async () => { creds = null; },
     hasCredentials: async () => !!creds,
     mode: () => o.mode ?? "simulated",
     realActionsOpen: () => flags.open,

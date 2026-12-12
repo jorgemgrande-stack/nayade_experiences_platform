@@ -513,3 +513,20 @@ describe("Cambiar las claves de la cuenta conectada", () => {
     await expect(new NumbersService(live.deps).replaceCredentials({ userKey: FAKE_KEY, userSecret: FAKE_SECRET_2 })).rejects.toThrow(/cerrado/);
   });
 });
+
+describe("Desconexión de la cuenta (sin base de datos)", () => {
+  it("desconectar deja la cuenta sin claves y conserva números, asignaciones y reserva; reconectar exige la misma clave", async () => {
+    const k = makeKit({ distributor: false });
+    const svc = new NumbersService(k.deps);
+    await svc.connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET });
+    await orderOk(k, "3001", "34910000011", { module: "voice" });
+    const before = (await svc.numbers())[0].assignments;
+    await svc.disconnectAccount("user:1");
+    expect(k.creds()).toBeNull();
+    expect((await k.store.account()).state).toBe("disconnected");
+    expect((await svc.numbers())[0].assignments).toEqual(before);
+    await expect(svc.connectExistingAccount({ userKey: FAKE_KEY + "-x", userSecret: FAKE_SECRET })).rejects.toThrow(/no se puede acreditar/);
+    await expect(svc.connectExistingAccount({ userKey: FAKE_KEY, userSecret: FAKE_SECRET_2 })).resolves.toEqual({ state: "active" });
+    expect(k.creds()?.userSecret).toBe(FAKE_SECRET_2);
+  });
+});
