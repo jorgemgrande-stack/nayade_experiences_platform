@@ -39,6 +39,7 @@ import { MemoryTenantLimitStore } from "./_core/limits/store";
 import { MemoryInvoiceLineStore } from "./stripe/invoiceLines";
 import { setLogSink } from "./_core/ops/log";
 import { MemoryImplementationStore } from "./implementation/store";
+import { applyWhatsappSale, WHATSAPP_KEY } from "./catalog/review20261212whatsappSale";
 import { applyAcademySale } from "./catalog/review20261210academySale";
 import { BUSINESS_POLICIES } from "./_core/erm/policy";
 import { businessLimit } from "./quotaPolicyCatalog";
@@ -180,6 +181,24 @@ beforeAll(async () => {
   const academy2 = await applyAcademySale(web, webStore, academyLinked, { apply: true, author: "operacion:test-academy" });
   expect(academy2.conflicts).toEqual([]);
   expect(academy2.stripePending).toEqual([]);
+  // Elephant WhatsApp AI (12/12/2026): Price mensual de 29,00 € enlazado y SOLO entonces venta directa (como hará la revisión real)
+  {
+    const { entry: e } = await web.get("product", WHATSAPP_KEY);
+    const draft = structuredClone(e.draft) as { catalog?: Record<string, unknown> };
+    draft.catalog = { ...(draft.catalog ?? {}), commercialStatus: "on_request" };
+    const saved = await web.save("product", WHATSAPP_KEY, { draft, expectedVersion: e.draftVersion }, "operator:test");
+    await web.publish("product", WHATSAPP_KEY, saved.draftVersion, "operator:test");
+  }
+  const waLinked = async (id: number) => !!(await stripeStore.priceForWebPrice(id));
+  await applyWhatsappSale(web, webStore, waLinked, { apply: true, author: "operacion:test-wa" });
+  const waDesired = await desiredCatalog(catalogFromWebStore(webStore), { includeInternal: true });
+  for (const op of (await planCatalogWrites(waDesired, gw)).operations) {
+    if (op.op === "create_product") gw.addProduct({ id: `prod_test_${op.productKey}`, name: op.params.name, metadata: op.params.metadata });
+    else gw.addPrice({ id: `price_test_${op.params.metadata.es_web_price_id}`, productId: `prod_test_${op.productKey}`, lookupKey: op.params.lookup_key, unitAmount: op.params.unit_amount, interval: op.params.recurring.interval, metadata: op.params.metadata });
+  }
+  JSON.stringify((await syncCatalog(waDesired, gw, stripeStore, clock)).linked.filter((l) => l.productKey === WHATSAPP_KEY));
+  const waRep = await applyWhatsappSale(web, webStore, waLinked, { apply: true, author: "operacion:test-wa" });
+  expect(waRep).toMatchObject({ stripePending: [], conflicts: [] });
   crm = new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: "elephant.test", actor: { type: "operator", id: "test" } }), now: () => clock });
   const all = ["crm:read", "crm:write", "web:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "tenants:read", "orders:read", "orders:write", "orders:approve", "billing:write", "ops:read"] as const;
   const app = createControlPlaneApp({
@@ -367,5 +386,39 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     expect(r.purchase.status).toBe("applied");
     expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(2);
     expect(await cmStore.liveOf(a.tenantId)).toBeNull();
+  });
+
+  it("WhatsApp AI (29 €/mes): compra, activación tras el pago, segundo módulo y baja del primero a fin de periodo con Enterprise intacto", async () => {
+    const c = await courtesyCompany("Cortesía WhatsApp SL");
+    gw.now = Math.floor(clock / 1000);
+    const p = (await ok(preview(c.tenantId, { add: [WHATSAPP_KEY] }))).preview;
+    expect(p).toMatchObject({ amountDueCents: 2900, recurringDeltaCents: 2900 });
+    const r = await ok(buy(c.tenantId, { add: [WHATSAPP_KEY] }), [200, 201]);
+    expect(r.purchase.status).toBe("payment_pending");
+    expect(await capsOf(c.tenantId)).not.toContain("whatsapp-ai");
+    const sid = Array.from(gw.sessions.keys()).pop()!;
+    const item = gw.sessions.get(sid)!.input.lineItems![0] as { priceId: string };
+    expect(gw.prices.find((x) => x.id === item.priceId)).toMatchObject({ unitAmount: 2900, interval: "month" });
+    const mark = gw.events.length;
+    const subId = gw.completeSession(sid);
+    await deliverSince(mark);
+    await settled();
+    expect(await capsOf(c.tenantId)).toContain("whatsapp-ai");
+    // Segundo módulo en la misma suscripción
+    const second = await ok(buy(c.tenantId, { add: ["connect-people"] }), [200, 201]);
+    expect(second.purchase.status).toBe("applied");
+    expect(gw.subscriptions.get(subId)!.priceIds).toHaveLength(2);
+    expect(gw.subscriptions.size).toBeGreaterThan(0);
+    // Baja del primero: programada a fin de periodo, sin abonos; el segundo sigue activo y el plan, intacto
+    await ok(call("POST", `/commerce/tenants/${c.tenantId}/reductions`, { token: CORE, body: { idempotencyKey: key(), buyer: "user:7", remove: [WHATSAPP_KEY] } }), [200, 201]);
+    const sub = gw.subscriptions.get(subId)!;
+    expect(sub.priceIds).toHaveLength(1);
+    const wa = (await caps.list(c.tenantId)).filter((g) => g.capabilityId === "whatsapp-ai");
+    expect(wa.length).toBeGreaterThan(0);
+    expect(wa.every((g) => g.status === "active" && g.validUntil === sub.currentPeriodEnd * 1000)).toBe(true);
+    expect(await capsOf(c.tenantId)).toContain("people-hr");
+    const plans = (await courtesy.list(c.tenantId)).filter((g) => g.family === "core_plan");
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({ productKey: "enterprise", status: "active", endsAt: null });
   });
 });
