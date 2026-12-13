@@ -8,6 +8,7 @@
  */
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { groupRun } from "@shared/studio/groups";
+import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -2596,6 +2597,19 @@ function GroupEdge({ label, end }: { label: string; end?: boolean }) {
   );
 }
 
+/** Bloques a los que apunta un botón de la misma página: solo ellos llevan `id`. */
+const LinkedCtx = createContext<ReadonlySet<string>>(new Set());
+/** El destino del salto, con margen para que la cabecera fija no tape su título. */
+function LinkedTarget({ id, children }: { id: string; children: ReactNode }) {
+  return useContext(LinkedCtx).has(id) ? (
+    <div id={`bloque-${id}`} className="scroll-mt-24">
+      {children}
+    </div>
+  ) : (
+    <>{children}</>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -2603,6 +2617,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
       {blocks.map((b, i) => {
         const content = (
           <BlockCtx.Provider value={b}>
+            <LinkedTarget id={b.id}>
             {/* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */}
             {b.type === "modal" ? (
               renderBlock(b, false, preview || !!ed, pageTitle)
@@ -2611,6 +2626,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                 {renderBlock(b, i === firstTitled, preview || !!ed, pageTitle)}
               </StyleFrame>
             )}
+            </LinkedTarget>
           </BlockCtx.Provider>
         );
         const run = ed && parent === null ? groupRun(blocks, i) : null;
@@ -2644,7 +2660,9 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const firstTitled = ownH1 ? -1 : blocks.findIndex(hasTitle);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
+  const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
   return (
+    <LinkedCtx.Provider value={linked}>
     <HoverCtx.Provider value={hover}>
       <div
         className={blocks[blocks.length - 1]?.style?.background === "color" ? undefined : "pb-8"}
@@ -2656,5 +2674,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>
+    </LinkedCtx.Provider>
   );
 }

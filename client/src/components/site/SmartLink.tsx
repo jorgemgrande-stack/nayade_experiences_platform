@@ -13,7 +13,16 @@ const isExternal = (u: string) => /^(https?:|mailto:|tel:)/i.test(u);
 export function SmartLink({ href, preview, className, children }: { href: string; preview?: boolean; className?: string; children: ReactNode }) {
   if (preview) {
     return (
-      <a href={href} className={className} onClick={(e) => e.preventDefault()}>
+      <a
+        href={href}
+        className={className}
+        onClick={(e) => {
+          e.preventDefault();
+          // En la Vista previa se puede probar el salto dentro de la página (en el lienzo, el clic sigue siendo editar).
+          // Ventanas emergentes, envíos y enlaces hacia fuera siguen bloqueados.
+          if (href.startsWith("#") && !href.startsWith("#modal-") && !e.currentTarget.closest("[data-studio-block]")) scrollToHash(href);
+        }}
+      >
         {children}
       </a>
     );

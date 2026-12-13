@@ -38,6 +38,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
@@ -295,6 +296,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (modules.some((m) => m.type === "products")) list.push({ label: tx("Tienda"), url: "/tienda" });
     // Las ventanas emergentes de esta página, para abrirlas desde cualquier botón, tarjeta o enlace eligiéndolas por su nombre
     for (const m of pageModals(blocks)) list.push({ label: tx("Abrir la ventana «{title}»", { title: m.title.trim() || m.slug }), url: modalHref(m.slug) });
+    for (const s of sectionTargets(blocks, tx)) list.push({ label: s.label, url: s.url, section: true } as LinkTarget);
     return list;
   }, [localized, pages, modules, blocks]);
 
