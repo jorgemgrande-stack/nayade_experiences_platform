@@ -21,6 +21,9 @@ import { SUBSCRIPTION_EXTRAS, type ExtraRequestView } from "../../shared/subscri
 import { isCompanyOwnerUser } from "../_core/companyOwner";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { panelModules, type PanelCatalogItemView } from "../panelModules";
+import { buildConnectCatalog, type ChannelCatalogItem } from "../connectMarketplace";
+import { getModuleAccess } from "../_core/modules/runtime";
+import { moduleOpenPath } from "./connectRouter";
 import { getLimitAccess } from "../_core/limits/access";
 import { LIMIT_METRICS } from "../_core/limits/store";
 import type { PanelUsage } from "../commerce/panelUsage";
@@ -39,6 +42,9 @@ const purchaseInput = z
     users: z.number().int().min(0).max(100_000).optional(),
     sites: z.number().int().min(0).max(10_000).optional(),
     storageGb: z.number().int().min(0).max(1_000_000).optional(),
+    // Primera compra suelta de módulos: los valida el plano de control (mismas reglas que el Checkout ordinario)
+    billing: z.record(z.string(), z.unknown()).optional(),
+    consents: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 const reductionInput = z
@@ -173,7 +179,12 @@ export const subscriptionRouter = router({
     try {
       const [catalog, grants] = await Promise.all([client.catalog(getTenantId()) as Promise<{ purchasesEnabled: boolean; items: PanelCatalogItemView[]; plans?: unknown }>, access.list()]);
       // Solo la administración compra: al resto se le muestra el catálogo sin el botón
-      const out = panelModules(catalog, grants, access.currentTime());
+      const now = access.currentTime();
+      // Mismo estado de licencia que Elephant Connect (mismo cálculo y mismos datos)
+      const plan = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now }).plan?.key ?? null;
+      const licensedModules = (await getModuleAccess().isModuleAvailable("learning", getTenantId()).catch(() => false)) ? ["learning"] : [];
+      const connect = buildConnectCatalog(catalog as unknown as { items: ChannelCatalogItem[] }, grants, now, plan, moduleOpenPath(String(ctx.user.role)), { enforcing: access.enforcing(), licensedModules });
+      const out = panelModules(catalog, grants, now, new Map(connect.map((i) => [i.key, i])));
       // Totales contratados hoy (plan + ampliaciones): la compra de unidades pide el NUEVO total. null = sin tope.
       const limitAccess = getLimitAccess();
       const totals: Record<string, number | null> = {};
@@ -182,7 +193,9 @@ export const subscriptionRouter = router({
         if (v !== undefined) totals[m] = v;
       }
       // Planes publicados (comparador de «Suscripción»): solo lectura; un plano de control anterior no los envía → []
-      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null), canPurchase: String(ctx.user.role) === "admin" && out.purchasesEnabled && !(await isTrialTenant()) };
+      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null),
+        // El soporte no compra en nombre de la empresa (vetado en el servidor): tampoco se le ofrece
+        canPurchase: String(ctx.user.role) === "admin" && (ctx.user as { loginMethod?: string }).loginMethod !== "support" && out.purchasesEnabled && !(await isTrialTenant()) };
     } catch {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar el catálogo de módulos. Inténtalo de nuevo en unos minutos." });
     }

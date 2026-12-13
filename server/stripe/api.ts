@@ -89,6 +89,8 @@ export interface StripeRouterDeps {
   fiscalSinkName?: string;
   /** Pedidos (perfil fiscal del comprador). Sin ellos, las rutas del perfil no se montan. */
   orders?: Pick<OrderStore, "get">;
+  /** Estado efectivo de la compra suelta de módulos (qué falta para cobrar en live). Sin secretos. */
+  modulePurchases?: () => { liveMissing: string[] };
   /** Escenarios fiscales aprobados y versiones de consentimiento vigentes. */
   fiscal?: { scenarios: Set<FiscalScenario>; consent: ConsentVersions; taxExpectations?: Map<FiscalScenario, TaxTreatment> };
 }
@@ -111,6 +113,7 @@ export function createStripeRouter(d: StripeRouterDeps): Router {
       ...(checkoutBlockedReason(d.config) ? { checkoutBlocked: checkoutBlockedReason(d.config) } : {}),
       fiscal: { approved, pending: FISCAL_SCENARIOS.filter((s) => !approved.includes(s)), consumerWithdrawal: d.fiscal?.consent.withdrawal ?? "pending", taxExpectations: Object.fromEntries(d.fiscal?.taxExpectations ?? new Map()) },
       prices: await d.store.listPrices(),
+      ...(d.modulePurchases ? { modulePurchases: d.modulePurchases() } : {}),
     });
   }));
   if (d.orders) {
