@@ -7,12 +7,11 @@
  * la aplica el servidor. Las pestañas están en SeoControlParts.tsx.
  */
 import { useState } from "react";
-import { Search } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { tabFromUrl } from "@/lib/tabFromUrl";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { ConnectorModulePage } from "@/components/admin/connect/ConnectorModulePage";
 import { Audit, Dashboard, Keywords, Reviews, SearchConsole } from "./SeoControlParts";
 
 const TAB_OF: Record<string, string> = { keywords: "palabras", audit: "auditoria", reviews: "resenas" };
@@ -22,10 +21,20 @@ export default function SeoControl() {
   const [tab, setTab] = useState<string>(() => tabFromUrl(["panel", "palabras", "gsc", "auditoria", "resenas"], "panel"));
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader icon={<Search />} title={t("seoControl.title")} description={t("seoControl.description")} />
+      <ConnectorModulePage
+        module="seo-control"
+        back="seo"
+        providers={["google_search_console", "google_business_profile", "tripadvisor"]}
+        title={t("seoControl.title")}
+        description={t("seoControl.description")}
+        setupTitle={t("connectSetup.seo.title")}
+        setupDescription={t("connectSetup.seo.description")}
+        stepLabel={t("connectSetup.seo.step")}
+        intro={t("connectSetup.seo.intro")}
+        optional
+      >
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-auto flex-wrap">
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="panel">{t("seoControl.tabs.panel")}</TabsTrigger>
             <TabsTrigger value="palabras">{t("seoControl.tabs.keywords")}</TabsTrigger>
             <TabsTrigger value="gsc">{t("seoControl.tabs.gsc")}</TabsTrigger>
@@ -38,7 +47,7 @@ export default function SeoControl() {
           <TabsContent value="auditoria" className="pt-4"><Audit /></TabsContent>
           <TabsContent value="resenas" className="pt-4"><Reviews /></TabsContent>
         </Tabs>
-      </div>
+      </ConnectorModulePage>
     </AdminLayout>
   );
 }
