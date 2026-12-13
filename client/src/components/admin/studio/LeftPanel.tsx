@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ChevronRight, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -55,6 +55,8 @@ export function LeftPanel(props: {
   onOpenPage: (slug: string) => void;
   onGlobalStyle: () => void;
   onSiteChrome: () => void;
+  /** Botón flotante de WhatsApp (configuración de todo el sitio) */
+  onWhatsapp: () => void;
   /** Guía de primeros pasos, encima de la biblioteca */
   guide?: React.ReactNode;
 }) {
@@ -82,9 +84,9 @@ export function LeftPanel(props: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} />}
         {props.tab === "structure" && <Structure {...props} />}
-        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} />}
+        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
       </div>
     </div>
   );
@@ -170,8 +172,9 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty,
+  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp,
 }: {
+  onWhatsapp: () => void;
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
@@ -228,7 +231,8 @@ function Library({
     elements: elements.length,
     saved: savedList.length,
   };
-  const nothing = searching && Object.values(counts).every((n) => n === 0);
+  const whatsapp = libraryMatch(q, tx("Botón flotante de WhatsApp"), tx("Contacto directo en una esquina de toda la web"), "whatsapp chat globo burbuja contacto telefono mensaje flotante", "Botón flotante de WhatsApp");
+  const nothing = searching && !whatsapp && Object.values(counts).every((n) => n === 0);
 
   const sectionTile = (key: string, label: string, blocks: PageBlock[], payload: string, description: string, sub?: string) => (
     <Preview key={key} blocks={blocks} title={label} description={tx("{description}. Arrástrala a la página o haz clic para añadirla.", { description: description })}>
@@ -248,6 +252,19 @@ function Library({
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar: foto, precios, contacto…")} aria-label={tx("Buscar en la biblioteca")} className="h-10 pl-8" />
         </div>
       </div>
+      {whatsapp && (
+        <div className="border-b border-border p-3">
+          <button type="button" onClick={onWhatsapp} className={cn(tileClass, "w-full flex-row items-center gap-2.5 p-2.5")}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: "#25d366" }} aria-hidden>
+              <MessageCircle className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{tx("Botón flotante de WhatsApp")}</span>
+              <span className="block text-xs text-muted-foreground">{tx("Contacto directo en una esquina de toda la web")}</span>
+            </span>
+          </button>
+        </div>
+      )}
       {nothing && <p className="p-4 text-sm text-muted-foreground">{tx("Nada coincide con «{q}». Prueba con otra palabra, como «foto», «precio» o «contacto».", { q: q })}</p>}
       {GROUPS.map((g) => {
         if (searching && counts[g.key] === 0) return null;
@@ -502,7 +519,7 @@ function PageRow({ p, current, onOpen }: { p: SitePage; current: boolean; onOpen
   );
 }
 
-function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void }) {
+function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void }) {
   const tx = useStudioText();
   const byTitle = (a: SitePage, b: SitePage) => a.title.localeCompare(b.title, "es");
   const home = pages.filter((p) => p.isHome);
@@ -546,6 +563,13 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome }: {
           <span>
             <span className="block text-sm font-medium">{tx("Cabecera y pie")}</span>
             <span className="block text-xs text-muted-foreground">{tx("Botón principal, menús que muestran y estilo")}</span>
+          </span>
+        </button>
+        <button type="button" onClick={onWhatsapp} className={settingClass}>
+          <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span>
+            <span className="block text-sm font-medium">{tx("Botón de WhatsApp")}</span>
+            <span className="block text-xs text-muted-foreground">{tx("Botón flotante de contacto en toda la web")}</span>
           </span>
         </button>
         {SITE_SETTINGS.map((l) => (

@@ -68,12 +68,21 @@ export default function ImageUploader({ value, onChange, label, className = "" }
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const utils = trpc.useUtils();
+  // Quitar, elegir de la biblioteca o subir otra anula la subida anterior: su respuesta tardía ya no se aplica
+  const attempt = useRef(0);
+  const apply = (url: string) => {
+    attempt.current++;
+    setUploading(false);
+    onChangeRef.current(url);
+  };
 
   useEffect(() => setPreviewBroken(false), [value]);
 
   const uploadAndApply = async (file: File) => {
+    const mine = ++attempt.current;
     setUploading(true);
     const url = await uploadImage(file);
+    if (mine !== attempt.current) return void utils.cms.getMediaFiles.invalidate();
     setUploading(false);
     if (!url) return;
     onChangeRef.current(url);
@@ -115,7 +124,7 @@ export default function ImageUploader({ value, onChange, label, className = "" }
             <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => fileRef.current?.click()} disabled={uploading}>
               <Upload className="mr-1 h-3.5 w-3.5" /> {t("imageUploaderShared.uploadAnother")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" className="h-8 text-xs text-destructive hover:text-destructive" onClick={() => onChangeRef.current("")}>
+            <Button type="button" size="sm" variant="ghost" className="h-8 text-xs text-destructive hover:text-destructive" onClick={() => apply("")}>
               <X className="mr-1 h-3.5 w-3.5" /> {t("imageUploaderShared.remove")}
             </Button>
           </div>
@@ -172,7 +181,7 @@ export default function ImageUploader({ value, onChange, label, className = "" }
         current={value ?? ""}
         onClose={() => setLibraryOpen(false)}
         onConfirm={(url) => {
-          onChangeRef.current(url);
+          apply(url);
           setLibraryOpen(false);
           toast.success(t("imageUploaderShared.applied"));
         }}

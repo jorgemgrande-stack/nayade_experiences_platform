@@ -7,6 +7,7 @@
  * ventana esperada (el marco o su editor).
  */
 import type { Device, PageBlock } from "@shared/pageBlocks";
+import type { WhatsappButtonConfig } from "@shared/whatsappButton";
 import type { SiteTokens } from "./tokens";
 
 export const STUDIO_CANVAS_PATH = "/admin/studio-lienzo";
@@ -25,6 +26,11 @@ export type ToCanvas = {
   tokens: SiteTokens;
   pageTitle: string;
   readOnly: boolean;
+  /** Elemento del bloque en el que se trabaja (diapositiva, imagen, tarjeta…) */
+  itemFocus: { blockId: string; index: number } | null;
+  /** Ruta pública de la página (alcance del botón de WhatsApp) y su configuración aún sin guardar, si se edita */
+  pagePath: string;
+  whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
 };
 
 /** Del lienzo al editor */
@@ -32,6 +38,9 @@ export type FromCanvas =
   | { kind: "ready" }
   | { kind: "select"; id: string | null }
   | { kind: "text"; id: string; key: string; value: string }
+  /** Se ha navegado sobre la página hasta ese elemento del bloque */
+  | { kind: "item"; id: string; index: number }
+  | { kind: "whatsapp" }
   /** Elegir una imagen de la biblioteca multimedia para el campo `key` del bloque (pulsando la imagen o su hueco) */
   | { kind: "pickImage"; id: string; key: string }
   | { kind: "action"; id: string; action: BlockAction }

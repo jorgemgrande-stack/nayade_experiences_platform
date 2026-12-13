@@ -50,7 +50,8 @@ import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
-import { WhatsAppButtonEditor } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
 import { BrandIdentityEditor } from "@/components/brand/BrandIdentityEditor";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -137,6 +138,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const presets = useMemo(() => SECTION_PRESETS.filter((p) => !p.capability || (subReady && subscription.can(p.capability))), [subReady, subscription.mode, subscription.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
+  // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
+  const [waOpen, setWaOpen] = useState(false);
+  const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
+  const openWhatsapp = () => {
+    setChromeOpen(false);
+    setWaOpen(true);
+    setSelectedId(null);
+    if (typeof window !== "undefined" && window.innerWidth < 1024) setLeftOpenRaw(false);
+  };
+  const pagePath = (lang ? version?.path : page && !page.isHome ? `/${page.slug}` : "/") ?? "/";
+  const waPages = useMemo(
+    () =>
+      localized.map((p) => {
+        const versions = (overview.data?.pages ?? []).find((o) => o.slug === p.slug)?.versions ?? [];
+        const paths = [p.isHome ? "/" : `/${p.slug}`, ...versions.map((v) => v.path).filter((x): x is string => !!x)];
+        return { title: p.title, paths: Array.from(new Set(paths)) };
+      }),
+    [localized, overview.data],
+  );
+  // Página vigente: un cambio que termina tarde (una subida) no se aplica a otra página
+  const slugNow = useRef(slug);
+  slugNow.current = slug;
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
@@ -472,10 +496,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         setCanvasReady(true);
         break;
       case "select":
+        if (m.id) setWaOpen(false);
         if (!viewing) select(m.id);
         break;
       case "text":
         if (!viewing) setText(m.id, m.key, m.value);
+        break;
+      case "whatsapp":
+        openWhatsapp();
+        break;
+      case "item":
+        if (!viewing) {
+          setSelectedId(m.id);
+          setItemFocus({ blockId: m.id, index: m.index });
+        }
         break;
       case "pickImage":
         if (!viewing && doc.loaded) setPickImage({ id: m.id, key: m.key });
@@ -569,9 +603,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
       pageTitle,
       readOnly: !!viewing,
+      itemFocus: viewing ? null : itemFocus,
+      pagePath,
+      whatsapp: waDraft,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waDraft]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -978,6 +1015,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               currentSlug={slug ?? ""}
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
+              onWhatsapp={openWhatsapp}
               onSiteChrome={() => setChromeOpen(true)}
               guide={
                 !viewing && (
@@ -1092,7 +1130,23 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </main>
 
         {/* ── Inspector ── */}
-        {rightOpen && (
+        {waOpen && (
+          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[300px] lg:shadow-none 2xl:w-[340px]" aria-label={tx("Botón flotante de WhatsApp")}>
+            <div className="flex shrink-0 items-start gap-2 border-b border-border px-4 py-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold">{tx("Botón flotante de WhatsApp")}</h2>
+                <p className="text-xs text-muted-foreground">{tx("Uno para toda la web. El visitante decide si envía el mensaje.")}</p>
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => setWaOpen(false)} aria-label={tx("Cerrar el panel de WhatsApp")}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
+              <WhatsAppButtonEditor pages={waPages} onDraft={setWaDraft} pro={pro} />
+            </div>
+          </aside>
+        )}
+        {rightOpen && !waOpen && (
           <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")}>
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
               {selected && ModuleIcon ? (
@@ -1151,10 +1205,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 {selected.type === "products" && content.multilingual && (
                   <p role="note" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("Precio, inventario y reserva pertenecen al producto y son los mismos en todos los idiomas.")}</p>
                 )}
+                <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
                 <BlockInspector
                   key={selected.id}
                   block={selected}
-                  update={(fn, k) => doc.updateBlock(selected.id, fn, k)}
+                  update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
                   targets={targets}
                   pro={pro}
                   tab={inspTab}
@@ -1164,6 +1219,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </ItemFocusContext.Provider>
                 </>
               ) : page && !missingVersion ? (
                 <div className="space-y-5">
@@ -1366,7 +1422,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 setCanvasKey((k) => k + 1);
               }}
             />
-            <WhatsAppButtonEditor />
+            <div className="border-t border-border py-4">
+              <p className="mb-2 text-sm font-semibold">{tx("Botón de WhatsApp")}</p>
+              <p className="mb-2 text-xs text-muted-foreground">{tx("Destino, modelo, color, posición y en qué páginas se ve.")}</p>
+              <Button type="button" variant="outline" size="sm" onClick={openWhatsapp}>{tx("Configurar el botón de WhatsApp")}</Button>
+            </div>
           </div>
         </SheetContent>
       </Sheet>

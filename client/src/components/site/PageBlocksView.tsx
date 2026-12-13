@@ -71,6 +71,9 @@ export interface StudioEdit {
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
   onText: (id: string, key: string, value: string) => void;
+  /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
+  itemFocus?: { blockId: string; index: number } | null;
+  onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
   onAction: (id: string, action: StudioBlockAction) => void;
@@ -583,7 +586,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
           ))}
         </div>
       ) : layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {images.map((g, i) => thumb(g, i, "aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"))}
         </Carousel>
       ) : (
@@ -608,7 +611,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
       {d.images.length ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} autoplay={d.autoplay === "on" && !ed}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed}>
           {d.images.map((g, i) => (
             <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(i) : undefined} />
           ))}
@@ -642,6 +645,8 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
       editing={!!ed}
+      activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+      onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
       renderContent={(s, i) => {
         const Title = first && i === 0 ? "h1" : "h2";
         return (
@@ -750,7 +755,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : (
@@ -1208,7 +1213,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : editorial ? (

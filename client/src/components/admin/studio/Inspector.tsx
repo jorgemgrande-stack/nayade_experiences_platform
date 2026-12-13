@@ -4,9 +4,11 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
+import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
+import { carryKey, itemKey, patchByKey } from "@shared/studio/itemKeys";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -307,7 +309,7 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
     case "product":
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
-      return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} />;
+      return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
     case "list":
       return <ListEditor field={f} value={Array.isArray(value) ? (value as Array<Record<string, string>>) : []} set={set} targets={targets} blockId={blockId} pro={pro} />;
   }
@@ -417,23 +419,29 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
 type Img = { url: string; alt: string };
 const asImages = (v: unknown): Img[] => (Array.isArray(v) ? (v as Img[]) : []);
 
-function ImagesEditor({ field, value, set }: { field: Extract<FieldDef, { kind: "images" }>; value: Img[]; set: SetField }) {
+function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "images" }>; value: Img[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
-  const update = (i: number, patch: Partial<Img>) => set(field.key, (cur: unknown) => asImages(cur).map((g, j) => (j === i ? { ...g, ...patch } : g)), !("url" in patch));
+  // Por identidad del elemento, no por posición: una subida tardía no cae en la imagen que ahora ocupa su sitio
+  const update = (key: string, patch: Partial<Img>) => set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, () => patch), !("url" in patch));
+  const { setFocus } = useContext(ItemFocusContext);
   return (
     <div className="space-y-3">
       <span className="text-sm font-medium">{tx(field.label)}</span>
-      {value.map((g, i) => (
-        <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+      {value.map((g, i) => {
+        const key = itemKey(g);
+        const show = () => blockId && setFocus({ blockId, index: i });
+        return (
+        <div key={key} className="space-y-2 rounded-lg border border-border p-3" onPointerDownCapture={show} onFocusCapture={show}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">{tx("Imagen {v}", { v: i + 1 })}</span>
-            <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((_, j) => j !== i), false)}>
+            <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((it) => itemKey(it) !== key), false)}>
               <Trash2 className="mr-1 h-3.5 w-3.5" />{" "}{tx("Quitar")}</Button>
           </div>
-          <ImageUploader value={g.url} onChange={(url) => update(i, { url: siteRelativeFileUrl(url) })} />
-          <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(i, { alt: e.target.value })} />
+          <ImageUploader value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+          <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
         </div>
-      ))}
+        );
+      })}
       {value.length < field.max && (
         <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => set(field.key, (cur: unknown) => [...asImages(cur), { url: "", alt: "" }], false)}>
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir imagen")}</Button>
@@ -444,7 +452,21 @@ function ImagesEditor({ field, value, set }: { field: Extract<FieldDef, { kind: 
 
 function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extract<FieldDef, { kind: "list" }>; value: Array<Record<string, string>>; set: SetField; targets: LinkTarget[]; blockId: string; pro: boolean }) {
   const tx = useStudioText();
-  const [open, setOpen] = useState<number | null>(null);
+  const { focus, setFocus } = useContext(ItemFocusContext);
+  // Abierto por identidad: al reordenar o deshacer sigue abierto el mismo elemento
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const openAt = value.findIndex((it) => itemKey(it) === openKey);
+  const open = openAt < 0 ? null : openAt;
+  const setOpen = (i: number | null) => setOpenKey(i === null || !value[i] ? null : itemKey(value[i]));
+  // Lo que se navega en el lienzo se abre aquí…
+  const focused = focus?.blockId === blockId ? focus.index : null;
+  useEffect(() => {
+    if (focused !== null && value[focused]) setOpenKey(itemKey(value[focused]));
+  }, [focused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // …y lo que se abre (o cambia de posición) aquí se ve en el lienzo
+  useEffect(() => {
+    if (open !== null && open !== focused) setFocus({ blockId, index: open });
+  }, [openKey, open]); // eslint-disable-line react-hooks/exhaustive-deps
   type Items = Array<Record<string, string>>;
   const asItems = (v: unknown): Items => (Array.isArray(v) ? (v as Items) : []);
   const write = (fn: (cur: Items) => Items, coalesce = false) => set(field.key, (cur: unknown) => fn(asItems(cur)), coalesce);
@@ -456,7 +478,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
-    setOpen(j);
+    setOpenKey(itemKey(value[i]));
   };
   // Nombre de cada elemento en la lista: su titular, pregunta, nombre… (no la descripción de la imagen)
   const textKeys = field.fields.filter((f) => f.kind === "text").map((f) => f.key);
@@ -467,8 +489,9 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
       <span className="text-sm font-medium">{tx(field.label)}</span>
       {value.map((item, i) => {
         const expanded = open === i;
+        const key = itemKey(item);
         return (
-          <div key={i} className="overflow-hidden rounded-lg border border-border bg-background">
+          <div key={key} className="overflow-hidden rounded-lg border border-border bg-background">
             <div className="flex items-center gap-1 px-2 py-1.5">
               <button type="button" className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : i)}>
                 <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} />
@@ -480,7 +503,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Bajar")} disabled={i === value.length - 1} onClick={() => move(i, 1)}>
                 <ArrowDown className="h-3.5 w-3.5" />
               </Button>
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => write((cur) => cur.filter((_, j) => j !== i))}>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => write((cur) => cur.filter((it) => itemKey(it) !== key))}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -492,10 +515,10 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                     field={sub}
                     value={item[sub.key]}
                     targets={targets}
-                    blockId={`${blockId}-${i}`}
+                    blockId={`${blockId}-${key}`}
                     ctx={{ items: value, index: i }}
                     set={(k, v, coalesce = true) =>
-                      write((cur) => cur.map((it, j) => (j === i ? { ...it, [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string } : it)), coalesce)
+                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
                     }
                   />
                 ))}
@@ -511,8 +534,9 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
           size="sm"
           className="w-full border-dashed"
           onClick={() => {
-            write((cur) => [...cur, { ...field.newItem }]);
-            setOpen(value.length);
+            const added = { ...field.newItem };
+            write((cur) => [...cur, added]);
+            setOpenKey(itemKey(added));
           }}
         >
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir {item}", { item: tx.lower(tx(field.itemLabel)) })}
