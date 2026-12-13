@@ -216,6 +216,16 @@ export const subscriptionRouter = router({
       const { idempotencyKey, ...what } = input;
       return commerce(String(ctx.user.role), async (c, t) => appliedRefresh(t, await c.purchase(t, what, { idempotencyKey, buyer: `user:${ctx.user.id}` })));
     }),
+  /**
+   * Vuelta del pago: descarta las licencias en memoria de la empresa. La licencia la concede el plano de control (a
+   * menudo antes de que el navegador vuelva) y sin esto el catálogo puede seguir ofreciendo «Contratar» hasta que caduquen.
+   */
+  refreshAccess: protectedProcedure.mutation(({ ctx }) =>
+    commerce(String(ctx.user.role), async (_c, t) => {
+      getCapabilityAccess().invalidate(t);
+      return { ok: true as const };
+    }),
+  ),
   purchaseStatus: protectedProcedure.input(z.object({ orderId: z.number().int().positive() })).query(({ ctx, input }) => commerce(String(ctx.user.role), async (c, t) => appliedRefresh(t, await c.status(t, input.orderId)))),
   /** Bajas y reducciones a fin de periodo: qué cambiaría (sin abonos; nunca por debajo del uso real). */
   reductionPreview: protectedProcedure.input(reductionInput).mutation(async ({ ctx, input }) => {
