@@ -50,7 +50,8 @@ import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
-import { WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { normalizeWhatsapp } from "@shared/whatsappButton";
 import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
 import { BrandIdentityEditor } from "@/components/brand/BrandIdentityEditor";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
@@ -142,6 +143,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
+  // Lo guardado del botón (borrador o, si no hay, lo publicado) es lo que pinta el lienzo; el borrador lo publica «Publicar»
+  const waSaved = trpc.whatsappButton.get.useQuery(undefined, { retry: false, refetchOnWindowFocus: false }).data;
+  const waPending = !!waSaved?.pending;
+  const waShown = useMemo<WhatsappDraft | null>(() => {
+    if (waDraft || !waSaved) return waDraft;
+    const { whatsapp, ...config } = fromServer(waSaved);
+    return { config, whatsapp: normalizeWhatsapp(whatsapp) ?? "" };
+  }, [waDraft, waSaved]);
+  const publishWhatsapp = trpc.whatsappButton.publish.useMutation();
   const openWhatsapp = () => {
     setChromeOpen(false);
     setWaOpen(true);
@@ -154,7 +164,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       localized.map((p) => {
         const versions = (overview.data?.pages ?? []).find((o) => o.slug === p.slug)?.versions ?? [];
         const paths = [p.isHome ? "/" : `/${p.slug}`, ...versions.map((v) => v.path).filter((x): x is string => !!x)];
-        return { title: p.title, paths: Array.from(new Set(paths)) };
+        return { id: p.id, title: p.title, paths: Array.from(new Set(paths)) };
       }),
     [localized, overview.data],
   );
@@ -605,10 +615,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       readOnly: !!viewing,
       itemFocus: viewing ? null : itemFocus,
       pagePath,
-      whatsapp: waDraft,
+      whatsapp: waShown,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waDraft]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -631,10 +641,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       setConfirmPublish(false);
       return void toast.error(tx("Guarda antes los ajustes de la página que has cambiado."));
     }
+    if (waDraft) {
+      setConfirmPublish(false);
+      return void toast.error(tx("Guarda o descarta antes los cambios del botón de WhatsApp."));
+    }
     try {
-      if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
-      else await publish.mutateAsync({ slug, blocks });
-      doc.markSaved(false);
+      if (pagePending) {
+        if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
+        else await publish.mutateAsync({ slug, blocks });
+        doc.markSaved(false);
+      }
+      if (waPending) {
+        utils.whatsappButton.get.setData(undefined, await publishWhatsapp.mutateAsync());
+        await utils.public.getTheme.invalidate();
+      }
       setConfirmPublish(false);
       markGuide("publish");
       let url: string | null = page?.isHome ? "/" : `/${slug}`;
@@ -712,7 +732,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const source = doc.editor.data?.source;
   const isPublished = lang ? !!version?.hasPublished && version.state !== "draft" : !!page?.isPublished;
   const editable = !!page && !missingVersion;
-  const pendingPublish = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
+  const pagePending = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
+  // El botón de WhatsApp es de todo el sitio: su borrador se publica aunque la página no haya cambiado
+  const pendingPublish = pagePending || (editable && waPending);
   const status = !editable
     ? null
     : doc.status === "saving"
@@ -794,7 +816,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </Button>
         <div className="hidden shrink-0 items-center gap-2 pr-1 lg:flex">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[13px] font-bold text-primary-foreground" style={{ background: `linear-gradient(135deg, ${ACCENT}, color-mix(in oklab, ${ACCENT} 60%, white))` }} aria-hidden>S</span>
-          <span className="hidden text-sm font-semibold tracking-tight xl:inline">{tx("Elephant Studio")}</span>
+          <span className="hidden text-sm font-semibold tracking-tight min-[1800px]:inline">{tx("Elephant Studio")}</span>
         </div>
         <span className="hidden h-6 w-px bg-border lg:block" aria-hidden />
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", leftOpen && "bg-muted")} onClick={() => setLeftOpen((v) => !v)} aria-label={leftOpen ? tx("Ocultar panel izquierdo") : tx("Mostrar panel izquierdo")} title={tx("Panel izquierdo")}>
@@ -802,7 +824,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-9 min-w-0 max-w-[112px] gap-1.5 px-2 sm:max-w-[150px] sm:px-2.5 lg:max-w-[220px]">
+            <Button variant="ghost" className="h-9 min-w-0 max-w-[112px] shrink gap-1.5 px-2 sm:max-w-[150px] sm:px-2.5 lg:max-w-[220px]">
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{langName ? `${pageTitle} · ${langName}` : pageTitle}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </Button>
@@ -823,7 +845,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ContentLanguageSelect compact languages={content.languages} value={content.locale} onChange={requestLanguage} />
+        <ContentLanguageSelect compact className="lg:[&_select]:max-w-[9rem] 2xl:[&_select]:max-w-[13rem]" languages={content.languages} value={content.locale} onChange={requestLanguage} />
         {status && (
           <span
             className={cn(
@@ -836,15 +858,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             title={doc.error ?? (doc.savedAt ? tx("Borrador guardado a las {time}", { time: format.time(doc.savedAt) }) : undefined)}
             role={status.tone === "error" ? "alert" : "status"}
           >
-            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden" aria-hidden />}
-            <span className="sr-only md:not-sr-only">{status.label}</span>
+            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden lg:inline-block xl:hidden" aria-hidden />}
+            <span className="sr-only md:not-sr-only lg:sr-only xl:not-sr-only">{status.label}</span>
           </span>
         )}
         {doc.status === "error" && (
           <Button variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado")))} title={doc.error ?? undefined}>{tx("Reintentar")}</Button>
         )}
 
-        <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:basis-auto lg:flex-1">
+        <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:min-w-max lg:basis-auto lg:flex-1">
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.undo} disabled={!doc.canUndo || !!viewing} aria-label={tx("Deshacer")} title={tx("Deshacer (Ctrl+Z)")}>
             <Undo2 className="h-4 w-4" />
           </Button>
@@ -891,7 +913,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <Button
             variant="ghost"
             size="icon"
-            className="hidden h-9 w-9 md:inline-flex"
+            className="hidden h-9 w-9 md:inline-flex lg:hidden xl:inline-flex"
             onClick={toggleFocus}
             aria-pressed={focusMode}
             aria-label={focusMode ? tx("Salir del modo concentrado y mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: ampliar el lienzo ocultando los paneles (Ctrl + .)")}
@@ -901,7 +923,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </Button>
         </div>
 
-        <div className="hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="radiogroup" aria-label={tx("Modo de edición")}>
+        <div className="hidden items-center rounded-lg bg-muted p-0.5 min-[1800px]:flex" role="radiogroup" aria-label={tx("Modo de edición")}>
           {[
             { v: false, label: tx("Sencillo") },
             { v: true, label: tx("Profesional") },
@@ -944,7 +966,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               <DropdownMenuItem onSelect={() => window.open(publicUrl, "_blank", "noopener")}>
                 <ExternalLink className="mr-2 h-4 w-4" />{" "}{tx("Ver la página publicada")}</DropdownMenuItem>
             )}
-            <DropdownMenuItem className="2xl:hidden" onSelect={() => setPro(!pro)}>
+            <DropdownMenuItem className="min-[1800px]:hidden" onSelect={() => setPro(!pro)}>
               {pro ? tx("Pasar al modo sencillo") : tx("Pasar al modo profesional")}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -967,21 +989,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </DropdownMenu>
         <span className="mx-0.5 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
         <Button variant="ghost" size="sm" className="hidden h-9 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!editable || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
-          <Save className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Guardar")}</span>
+          <Save className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Guardar")}</span>
         </Button>
         <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={openPreview} disabled={!editable} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
-          <Eye className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Vista previa")}</span>
+          <Eye className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Vista previa")}</span>
         </Button>
         <Button
           size="sm"
           className="h-9 text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending}
+          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
           aria-label={tx("Publicar")}
         >
-          <Upload className="h-4 w-4 sm:mr-1.5" />{" "}<span className="hidden sm:inline">{tx("Publicar")}</span></Button>
+          <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{tx("Publicar")}</span></Button>
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", rightOpen && "bg-muted")} onClick={() => setRightOpen((v) => !v)} aria-label={rightOpen ? tx("Ocultar inspector") : tx("Mostrar inspector")} title={tx("Inspector")}>
           <PanelRight className="h-4 w-4" />
         </Button>
@@ -1322,12 +1344,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <AlertDialogDescription>
               {tx("Los cambios se verán en tu web en cuanto publiques. Guardamos esta publicación en el historial para que puedas volver a cualquier versión anterior.")}
               {content.multilingual ? ` ${tx("Solo se publica la versión en {language}; las demás no cambian.", { language: langName })}` : ""}
+              {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending}
+              disabled={publish.isPending || publishWhatsapp.isPending}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {

@@ -22,6 +22,7 @@ import { isLegalPageSlug } from "@shared/tenantNav";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
 export type SitePage = {
+  id: number;
   slug: string; title: string; isPublished: boolean; metaTitle: string | null; metaDescription: string | null; hasDraft: boolean; isHome: boolean; isLegal: boolean; inHeader: boolean; inFooter: boolean;
 };
 

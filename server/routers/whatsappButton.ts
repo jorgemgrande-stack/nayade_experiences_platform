@@ -1,20 +1,19 @@
 /**
  * whatsappButton.* — botón flotante de WhatsApp de la web pública de la empresa (17/11/2026): activo o no, número
  * (el WhatsApp de la empresa, `brand_whatsapp`, el mismo de «Primeros pasos»), posición y mensaje inicial por idioma.
+ * «Guardar» deja un borrador; la web cambia con «Publicar» (server/whatsappButtonDb.ts).
  * Solo enlaza con wa.me: no envía nada ni usa servicios de chat de terceros. Sin claves ni secretos: se puede
  * gestionar también desde una sesión de soporte con modificación (queda registrada).
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
-import { readSettings, upsertSettings } from "../setupWizardDb";
+import { discardWhatsappDraft, publishWhatsappDraft, readWhatsappState, saveWhatsappDraft, withWhatsappPaths } from "../whatsappButtonDb";
 import {
-  normalizeWhatsapp, normalizeWhatsappLink, parseWhatsappButtonConfig, WHATSAPP_BUTTON_SETTING, WHATSAPP_CORNERS, WHATSAPP_DEVICES, WHATSAPP_GREETING_MAX,
+  normalizeWhatsapp, normalizeWhatsappLink, parseWhatsappButtonConfig, WHATSAPP_CORNERS, WHATSAPP_DEVICES, WHATSAPP_GREETING_MAX,
   WHATSAPP_LABEL_MAX, WHATSAPP_LINK_MAX, WHATSAPP_LOCALE_RE, WHATSAPP_MESSAGE_MAX, WHATSAPP_MODES, WHATSAPP_OFFSET_MAX, WHATSAPP_PAGES_MAX,
   WHATSAPP_POSITIONS, WHATSAPP_SCOPES, WHATSAPP_SHAPES, WHATSAPP_SIZES,
 } from "../../shared/whatsappButton";
-
-const WHATSAPP_SETTING = "brand_whatsapp";
 
 const texts = (max: number) => z.record(z.string().regex(WHATSAPP_LOCALE_RE), z.string().trim().max(max));
 const offset = z.number().int().min(0).max(WHATSAPP_OFFSET_MAX);
@@ -40,20 +39,22 @@ export const whatsappButtonInput = z
     mobileOffsetX: offset.optional(),
     mobileOffsetY: offset.optional(),
     scope: z.enum(WHATSAPP_SCOPES).optional(),
-    pages: z.array(z.string().max(200).startsWith("/")).max(WHATSAPP_PAGES_MAX).optional(),
+    pageIds: z.array(z.number().int().positive()).max(WHATSAPP_PAGES_MAX).optional(),
     hideOn: z.array(z.enum(WHATSAPP_DEVICES)).max(3).optional(),
   })
   .strict();
 
+/** Lo que edita Studio: el borrador si lo hay, con las rutas de sus páginas para pintarlo en el lienzo y la vista previa. */
+async function current() {
+  const state = await readWhatsappState();
+  return { whatsapp: state.whatsapp, valid: normalizeWhatsapp(state.whatsapp) !== null, pending: state.pending, ...(await withWhatsappPaths(state.config)) };
+}
+
 export const whatsappButtonRouter = router({
-  get: adminProcedure.query(async () => {
-    const s = await readSettings([WHATSAPP_SETTING, WHATSAPP_BUTTON_SETTING]);
-    const whatsapp = (s[WHATSAPP_SETTING] ?? "").trim();
-    return { whatsapp, valid: normalizeWhatsapp(whatsapp) !== null, ...parseWhatsappButtonConfig(s[WHATSAPP_BUTTON_SETTING]) };
-  }),
+  get: adminProcedure.query(current),
 
   save: adminProcedure.input(whatsappButtonInput).mutation(async ({ input }) => {
-    const before = parseWhatsappButtonConfig((await readSettings([WHATSAPP_BUTTON_SETTING]))[WHATSAPP_BUTTON_SETTING]);
+    const before = (await readWhatsappState()).config;
     const { whatsapp, ...fields } = input;
     const next = { ...before, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) } as typeof before;
     const phone = whatsapp ? normalizeWhatsapp(whatsapp) : null;
@@ -62,13 +63,15 @@ export const whatsappButtonRouter = router({
     if (next.link && !link) throw new TRPCError({ code: "BAD_REQUEST", message: "El enlace tiene que ser un enlace oficial de WhatsApp (https://wa.me/… o https://api.whatsapp.com/send?phone=…)" });
     if (next.enabled && next.mode === "number" && !phone) throw new TRPCError({ code: "BAD_REQUEST", message: "Para mostrar el botón hace falta el número de WhatsApp de la empresa" });
     if (next.enabled && next.mode === "link" && !link) throw new TRPCError({ code: "BAD_REQUEST", message: "Para mostrar el botón hace falta el enlace de WhatsApp" });
-    // La lectura defensiva también limpia lo que se guarda (textos vacíos, idiomas raros, repetidos)
-    const stored = parseWhatsappButtonConfig(JSON.stringify({ ...next, link: link ?? "" }));
-    await upsertSettings([
-      { key: WHATSAPP_SETTING, value: whatsapp, label: "WhatsApp de la empresa", category: "negocio" },
-      { key: WHATSAPP_BUTTON_SETTING, value: JSON.stringify(stored), label: "Botón flotante de WhatsApp de la web", category: "web", valueType: "json" },
-    ]);
-    const s = await readSettings([WHATSAPP_SETTING, WHATSAPP_BUTTON_SETTING]);
-    return { whatsapp: (s[WHATSAPP_SETTING] ?? "").trim(), valid: phone !== null, ...parseWhatsappButtonConfig(s[WHATSAPP_BUTTON_SETTING]) };
+    await saveWhatsappDraft({ ...next, link: link ?? "" }, whatsapp);
+    return current();
+  }),
+
+  /** Lo llama «Publicar» de Studio. */
+  publish: adminProcedure.mutation(async () => ({ published: await publishWhatsappDraft(), ...(await current()) })),
+
+  discard: adminProcedure.mutation(async () => {
+    await discardWhatsappDraft();
+    return current();
   }),
 });

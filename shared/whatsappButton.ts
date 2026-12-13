@@ -79,6 +79,9 @@ export interface WhatsappButtonConfig {
   mobileOffsetY: number;
   /** En qué páginas: todas, solo las de `pages` o todas menos esas (rutas públicas, p. ej. `/contacto`). */
   scope: (typeof WHATSAPP_SCOPES)[number];
+  /** Páginas elegidas, por su id (estable aunque cambie la dirección). */
+  pageIds: number[];
+  /** Rutas vigentes de esas páginas: las calcula el servidor al servir la web; no se guardan. */
   pages: string[];
   /** Dispositivos en los que no se muestra. */
   hideOn: Array<(typeof WHATSAPP_DEVICES)[number]>;
@@ -86,7 +89,7 @@ export interface WhatsappButtonConfig {
 export const DEFAULT_WHATSAPP_BUTTON: WhatsappButtonConfig = {
   enabled: true, position: "right", messages: {},
   mode: "number", link: "", shape: "circle", size: "m", corners: "round", color: "", labels: {}, greetings: {},
-  offsetX: 24, offsetY: 24, mobileOffsetX: 18, mobileOffsetY: 18, scope: "all", pages: [], hideOn: [],
+  offsetX: 24, offsetY: 24, mobileOffsetX: 18, mobileOffsetY: 18, scope: "all", pageIds: [], pages: [], hideOn: [],
 };
 
 /**
@@ -169,7 +172,7 @@ export function parseWhatsappButtonConfig(raw: string | null | undefined): Whats
     v = null;
   }
   const d = DEFAULT_WHATSAPP_BUTTON;
-  if (!v || typeof v !== "object") return { ...d, messages: {}, labels: {}, greetings: {}, pages: [], hideOn: [] };
+  if (!v || typeof v !== "object") return { ...d, messages: {}, labels: {}, greetings: {}, pageIds: [], pages: [], hideOn: [] };
   const o = v as Record<string, unknown>;
   const offset = (x: unknown, dflt: number) => (typeof x === "number" && Number.isFinite(x) ? Math.round(Math.min(WHATSAPP_OFFSET_MAX, Math.max(0, x))) : dflt);
   const link = typeof o.link === "string" ? (normalizeWhatsappLink(o.link) ?? "") : "";
@@ -190,6 +193,7 @@ export function parseWhatsappButtonConfig(raw: string | null | undefined): Whats
     mobileOffsetX: offset(o.mobileOffsetX, d.mobileOffsetX),
     mobileOffsetY: offset(o.mobileOffsetY, d.mobileOffsetY),
     scope: oneOf(WHATSAPP_SCOPES, o.scope, "all"),
+    pageIds: Array.isArray(o.pageIds) ? Array.from(new Set(o.pageIds.filter((p): p is number => Number.isInteger(p) && (p as number) > 0))).slice(0, WHATSAPP_PAGES_MAX) : [],
     pages: Array.isArray(o.pages) ? o.pages.filter((p): p is string => typeof p === "string" && p.startsWith("/") && p.length <= 200).slice(0, WHATSAPP_PAGES_MAX) : [],
     hideOn: Array.isArray(o.hideOn) ? WHATSAPP_DEVICES.filter((x) => (o.hideOn as unknown[]).includes(x)) : [],
   };

@@ -9,6 +9,7 @@ import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { trpc } from "@/lib/trpc";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { localeAutonym } from "@/hooks/useSiteLocale";
+import { normalizeWhatsapp } from "@shared/whatsappButton";
 
 export default function PagePreview({ slug }: { slug: string }) {
   const tx = useStudioText();
@@ -17,9 +18,17 @@ export default function PagePreview({ slug }: { slug: string }) {
   const q = trpc.cms.pagePreview.useQuery({ slug, ...(locale ? { locale } : {}) }, { retry: false, refetchOnWindowFocus: true });
   const sitePages = trpc.cms.sitePages.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const isHome = !!(sitePages.data as Array<{ slug: string; isHome: boolean }> | undefined)?.find((p) => p.slug === slug)?.isHome;
-  const path = `${locale ? `/${locale}` : ""}${isHome ? "" : `/${slug}`}` || "/";
+  // La ruta principal identifica a la página en cualquier idioma (el alcance del botón las trae todas)
+  const path = isHome ? "/" : `/${slug}`;
+  // Vista previa: el botón de WhatsApp tal y como quedará al publicar (su borrador guardado)
+  const wa = trpc.whatsappButton.get.useQuery(undefined, { retry: false, refetchOnWindowFocus: true }).data;
+  let draft = null;
+  if (wa?.pending) {
+    const { whatsapp, valid: _valid, pending: _pending, ...config } = wa;
+    draft = { config, whatsapp: normalizeWhatsapp(whatsapp) ?? "" };
+  }
   return (
-    <WhatsappPreviewContext.Provider value={{ path }}>
+    <WhatsappPreviewContext.Provider value={{ path, draft }}>
     <PublicLayout>
       <div role="note" className="sticky top-20 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Vista previa: así se verá esta página cuando la publiques. Los enlaces y el formulario no funcionan aquí.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>
       {q.isLoading ? (

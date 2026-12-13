@@ -3,7 +3,8 @@
  * el sitio. Destino por número o enlace directo oficial, modelo, colores, posición, páginas y dispositivos. Solo enlaza
  * con wa.me (el visitante decide si envía el mensaje); sin servicios de chat de terceros.
  *
- * Mientras se edita, el lienzo muestra el borrador (`onDraft`); la web publicada solo cambia al pulsar «Guardar».
+ * Mientras se edita, el lienzo muestra los cambios (`onDraft`). «Guardar» deja un borrador, que se ve en el lienzo y en
+ * Vista previa; la web publicada solo cambia al pulsar «Publicar» en Studio.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
@@ -17,19 +18,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/admin/studio/Inspector";
 import { localeAutonym } from "@/hooks/useSiteLocale";
 import {
-  DEFAULT_WHATSAPP_BUTTON, normalizeWhatsapp, normalizeWhatsappLink, whatsappLinkAcceptsText, whatsappPath, whatsappTarget, WHATSAPP_GREEN,
+  DEFAULT_WHATSAPP_BUTTON, normalizeWhatsapp, normalizeWhatsappLink, whatsappLinkAcceptsText, whatsappTarget, WHATSAPP_GREEN,
   WHATSAPP_GREETING_MAX, WHATSAPP_LABEL_MAX, WHATSAPP_LINK_MAX, WHATSAPP_MESSAGE_MAX, WHATSAPP_OFFSET_MAX, type WhatsappButtonConfig,
 } from "@shared/whatsappButton";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
 export type WhatsappDraft = { config: WhatsappButtonConfig; whatsapp: string };
-/** Una página de la web y sus rutas públicas (una por idioma). */
-export type WhatsappPageChoice = { title: string; paths: string[] };
+/** Una página de la web, con su id estable y sus rutas públicas (una por idioma). */
+export type WhatsappPageChoice = { id: number; title: string; paths: string[] };
 
 type Form = WhatsappButtonConfig & { whatsapp: string };
 
-const fromServer = (d: WhatsappButtonConfig & { whatsapp: string; valid: boolean }): Form => {
-  const { valid, ...rest } = d;
+export const fromServer = (d: WhatsappButtonConfig & { whatsapp: string; valid: boolean; pending?: boolean }): Form => {
+  const { valid, pending: _pending, ...rest } = d;
   // Sin destino válido el botón no se ve: el interruptor lo dice así
   const usable = rest.mode === "link" ? !!normalizeWhatsappLink(rest.link) : valid;
   return { ...rest, enabled: rest.enabled && usable };
@@ -59,16 +60,26 @@ export function WhatsAppButtonEditor({ pages = [], onDraft, pro = false }: { pag
   useEffect(() => {
     if (!v) return;
     const { whatsapp, ...config } = v;
-    draftRef.current?.(dirty ? { config, whatsapp: normalizeWhatsapp(whatsapp) ?? "" } : null);
-  }, [v, dirty]);
+    const paths = pages.filter((p) => config.pageIds.includes(p.id)).flatMap((p) => p.paths);
+    draftRef.current?.(dirty ? { config: { ...config, pages: paths }, whatsapp: normalizeWhatsapp(whatsapp) ?? "" } : null);
+  }, [v, dirty, pages]);
   useEffect(() => () => draftRef.current?.(null), []);
 
   const save = trpc.whatsappButton.save.useMutation({
     onSuccess: async (d) => {
       setV(fromServer(d));
-      await Promise.all([utils.whatsappButton.get.invalidate(), utils.public.getTheme.invalidate()]);
+      utils.whatsappButton.get.setData(undefined, d);
       setDirty(false);
-      toast.success(tx("Botón de WhatsApp guardado"));
+      toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques."));
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const discard = trpc.whatsappButton.discard.useMutation({
+    onSuccess: (d) => {
+      setV(fromServer(d));
+      utils.whatsappButton.get.setData(undefined, d);
+      setDirty(false);
+      toast.success(tx("Cambios descartados: vuelves a ver lo que está publicado."));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -99,12 +110,8 @@ export function WhatsAppButtonEditor({ pages = [], onDraft, pro = false }: { pag
       <Input id={`wa-${key}`} type="number" min={0} max={WHATSAPP_OFFSET_MAX} value={v[key]} onChange={(e) => patch({ [key]: Math.round(Math.min(WHATSAPP_OFFSET_MAX, Math.max(0, Number(e.target.value) || 0))) } as Partial<Form>)} />
     </div>
   );
-  const listed = v.pages.map(whatsappPath);
-  const pageChecked = (p: WhatsappPageChoice) => p.paths.some((x) => listed.includes(whatsappPath(x)));
-  const togglePage = (p: WhatsappPageChoice, on: boolean) => {
-    const mine = p.paths.map(whatsappPath);
-    patch({ pages: [...v.pages.filter((x) => !mine.includes(whatsappPath(x))), ...(on ? p.paths : [])] });
-  };
+  const pageChecked = (p: WhatsappPageChoice) => v.pageIds.includes(p.id);
+  const togglePage = (p: WhatsappPageChoice, on: boolean) => patch({ pageIds: [...v.pageIds.filter((x) => x !== p.id), ...(on ? [p.id] : [])] });
   const check = "flex min-h-9 items-center gap-2 text-sm";
 
   return (
@@ -201,7 +208,7 @@ export function WhatsAppButtonEditor({ pages = [], onDraft, pro = false }: { pag
             <fieldset className="max-h-56 overflow-y-auto rounded-lg border border-border p-2">
               <legend className="sr-only">{tx("Páginas elegidas")}</legend>
               {pages.map((p) => (
-                <label key={p.paths[0]} className={check}>
+                <label key={p.id} className={check}>
                   <input type="checkbox" className="h-4 w-4" checked={pageChecked(p)} onChange={(e) => togglePage(p, e.target.checked)} />
                   <span className="min-w-0 break-words">{p.title} <span className="text-xs text-muted-foreground">{p.paths[0]}</span></span>
                 </label>
@@ -226,12 +233,14 @@ export function WhatsAppButtonEditor({ pages = [], onDraft, pro = false }: { pag
       </div>
 
       <div className="sticky bottom-0 space-y-2 border-t border-border bg-background py-3">
-        {dirty && <p role="status" className="text-xs text-warning">{tx("Cambios sin guardar: solo se ven en este editor. Al guardar se aplican en tu web publicada.")}</p>}
+        {dirty && <p role="status" className="text-xs text-warning">{tx("Cambios sin guardar: solo se ven en este editor.")}</p>}
+        {!dirty && q.data?.pending && <p role="status" className="text-xs text-warning">{tx("Guardado en borrador: se ve en el lienzo y en Vista previa. Pulsa «Publicar» para verlo en tu web.")}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={save.isPending || !dirty} onClick={() => save.mutate(v)}>
+          <Button type="button" size="sm" disabled={save.isPending || !dirty} onClick={() => { const { pages: _paths, ...input } = v; save.mutate(input); }}>
             {save.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}{tx("Guardar botón de WhatsApp")}
           </Button>
           <Button type="button" size="sm" variant="ghost" disabled={!dirty || save.isPending} onClick={() => { setV(q.data ? fromServer(q.data) : { ...DEFAULT_WHATSAPP_BUTTON, whatsapp: "" }); setDirty(false); }}>{tx("Descartar")}</Button>
+          {!dirty && q.data?.pending && <Button type="button" size="sm" variant="ghost" disabled={discard.isPending} onClick={() => discard.mutate()}>{tx("Descartar cambios sin publicar")}</Button>}
         </div>
       </div>
     </section>
