@@ -17,8 +17,12 @@
  *    abre otro cobro. Un módulo que ya tiene licencia vigente por cualquier origen no se vende dos veces.
  *  - Quitar un módulo es a fin de periodo y sin abonos: la licencia sigue hasta `currentPeriodEnd`. Quitar el último
  *    programa el fin de la suscripción. El plan base y las demás licencias no se tocan.
- *  - En modo live no se abre ningún pago hasta habilitarlo (`liveEnabled`): faltan los controles fiscales del Checkout
- *    ordinario (perfil del comprador, VIES, desistimiento) y nunca se cobra de verdad por accidente.
+ *  - En modo live no se abre ningún pago sin TODOS los controles (`liveMissing`): interruptor (`liveEnabled`), política
+ *    fiscal con Stripe Tax, migración 0061 y condiciones publicadas. Nunca se cobra de verdad por accidente.
+ *  - La primera compra exige el perfil fiscal de una empresa o profesional y sus consentimientos (./fiscal.ts). Los
+ *    particulares no compran por esta vía (no hay desistimiento que gestionar).
+ *  - Condiciones personalizadas: solo con una autorización EXPRESA por producto (./authorizations.ts). El acuerdo, su
+ *    suscripción y el bloqueo de las demás empresas no cambian.
  *  - Si la concesión del plan termina con módulos pagados: los módulos siguen mientras se paguen (su origen es la
  *    suscripción, no la concesión) y no se pueden añadir más; ver docs/elephant-source/COMPRA_MODULOS_CORTESIA.md.
  */
@@ -41,6 +45,8 @@ import type { PurchaseInput, PurchasePreview, PurchaseResult, ReductionInput } f
 import { PurchaseError } from "../stripe/purchases";
 import type { StripeStore } from "../stripe/store";
 import { CourtesyPurchaseError, type CourtesyModulePurchase, type CourtesyModuleStore } from "./store";
+import { isLiveAuthorization, type ModuleAuthorizationStore } from "./authorizations";
+import type { BuyerCheckout, ModuleFiscalControls } from "./fiscal";
 
 export const MODULE_SOURCE_PREFIX = "module-purchase:";
 export const isModulePurchaseSource = (s: string) => s.startsWith(MODULE_SOURCE_PREFIX);
@@ -74,10 +80,16 @@ export interface CourtesyModuleDeps {
   /** ¿Tiene la empresa condiciones personalizadas vigentes? Esos contratos no admiten partidas sueltas. */
   customTerms?: (tenantId: string) => Promise<boolean>;
   internalTenants?: ReadonlySet<string>;
+  /** Autorizaciones expresas de empresas con condiciones personalizadas (CRM 0061). Sin él, ninguna compra. */
+  authorizations?: Pick<ModuleAuthorizationStore, "list">;
+  /** Controles fiscales del comprador. Sin él, en live no se abre ningún pago. */
+  fiscal?: ModuleFiscalControls;
   now?: () => number;
 }
 
 export type BaseState = { state: "ok"; plan: string; endsAt: number | null } | { state: "expired" | "revoked"; plan: string } | { state: "none" };
+
+const addedKeys = (input: PurchaseInput) => Array.from(new Set((input.add ?? []).map((k) => String(k).trim()).filter(Boolean)));
 
 const addMonth = (t: number) => {
   const d = new Date(t);
@@ -104,6 +116,37 @@ export class CourtesyModuleService {
     return { state: courtesyState(last, now) === "revoked" ? "revoked" : "expired", plan: last.productKey };
   }
 
+  /** Productos que la empresa con condiciones personalizadas tiene autorizados ahora. */
+  async authorizedKeys(tenantId: string): Promise<Set<string>> {
+    const now = this.now();
+    return new Set((await this.d.authorizations?.list(tenantId) ?? []).filter((a) => isLiveAuthorization(a, now)).map((a) => a.productKey));
+  }
+
+  /**
+   * Empresa con condiciones personalizadas que usa esta vía: tiene una autorización vigente o módulos ya contratados
+   * aquí (para poder gestionarlos y quitarlos aunque se revoque). No depende de que tenga o no un pedido.
+   */
+  async appliesCustom(tenantId: string): Promise<boolean> {
+    if (!(await this.d.customTerms?.(tenantId))) return false;
+    return (await this.authorizedKeys(tenantId)).size > 0 || !!(await this.d.store.liveOf(tenantId));
+  }
+
+  /** Qué falta para cobrar de verdad (vacío: nada). En pruebas no falta nada. */
+  liveMissing(): string[] {
+    if (this.d.mode !== "live") return [];
+    return [...(this.d.liveEnabled ? [] : ["CP_COURTESY_MODULES_LIVE"]), ...(this.d.fiscal ? this.d.fiscal.liveMissing() : ["fiscal_controls"])];
+  }
+
+  /**
+   * Lo que el catálogo del panel debe ofrecer a esta empresa, con las MISMAS reglas que la compra:
+   * `closed`: el servidor no abriría el pago · `keys`: solo esos productos (null: los del catálogo).
+   */
+  async offer(tenantId: string): Promise<{ closed: boolean; keys: Set<string> | null }> {
+    const custom = !!(await this.d.customTerms?.(tenantId));
+    const closed = this.liveMissing().length > 0;
+    return { closed, keys: custom ? await this.authorizedKeys(tenantId) : null };
+  }
+
   /** ¿Es esta la vía de la empresa? (tiene o tuvo un plan concedido, o ya compra módulos por aquí). El llamador comprueba antes que no haya pedido activo. */
   async applies(tenantId: string): Promise<boolean> {
     if ((await this.baseOf(tenantId)).state !== "none") return true;
@@ -111,9 +154,15 @@ export class CourtesyModuleService {
   }
 
   /** Vuelve a mirar permisos, vigencia y estado de la empresa. Lanza el mensaje que corresponde. */
-  private async guard(tenantId: string, opts: { forPurchase: boolean }) {
+  private async guard(tenantId: string, opts: { forPurchase: boolean; keys?: string[] }) {
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) throw new PurchaseError("invalid_input", "Empresa no válida");
-    if (await this.d.customTerms?.(tenantId)) throw new PurchaseError("unavailable", "Tu suscripción tiene condiciones personalizadas: contacta con tu gestor para añadir módulos");
+    const custom = !!(await this.d.customTerms?.(tenantId));
+    if (custom) {
+      const allowed = await this.authorizedKeys(tenantId);
+      // Comprar: cada producto pedido necesita su autorización. Quitar o consultar lo ya contratado aquí, no
+      const denied = opts.forPurchase ? !allowed.size || (opts.keys ?? []).some((k) => !allowed.has(k)) : !allowed.size && !(await this.d.store.liveOf(tenantId));
+      if (denied) throw new PurchaseError("unavailable", "Tu suscripción tiene condiciones personalizadas: contacta con tu gestor para añadir módulos");
+    }
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0] as { id: number; name?: string } | undefined;
     if (!company) throw new PurchaseError("not_found", "Empresa no encontrada");
     const status = await this.d.tenantStatus(tenantId);
@@ -121,12 +170,13 @@ export class CourtesyModuleService {
       throw new PurchaseError("invalid_state", status === "suspended" ? "La empresa está suspendida: regulariza su situación con tu gestor antes de contratar o gestionar módulos" : "La empresa no puede contratar módulos en este momento");
     }
     const base = await this.baseOf(tenantId);
-    if (opts.forPurchase) {
+    // Con condiciones personalizadas la base es su acuerdo: no hace falta un plan concedido
+    if (opts.forPurchase && !custom) {
       if (base.state === "expired") throw new PurchaseError("invalid_state", "El plan concedido a tu empresa ha vencido: contacta con tu gestor para renovarlo o contratar un plan antes de añadir módulos");
       if (base.state === "revoked") throw new PurchaseError("invalid_state", "El plan concedido a tu empresa se ha retirado: contacta con tu gestor antes de añadir módulos");
       if (base.state === "none") throw new PurchaseError("invalid_state", "La empresa no tiene una suscripción activa");
     }
-    if (this.d.mode === "live" && !this.d.liveEnabled) throw new PurchaseError("unavailable", "La contratación de módulos con un plan concedido todavía no está disponible: contacta con tu gestor");
+    if (this.liveMissing().length) throw new PurchaseError("unavailable", "La contratación en línea de este módulo todavía no está disponible: contacta con tu gestor");
     return { company, base };
   }
 
@@ -183,7 +233,7 @@ export class CourtesyModuleService {
 
   /** Importe y fechas del propio módulo (sin base contra la que prorratear) o prorrateo de Stripe (módulo adicional). */
   async preview(tenantId: string, input: PurchaseInput): Promise<PurchasePreview> {
-    await this.guard(tenantId, { forPurchase: true });
+    await this.guard(tenantId, { forPurchase: true, keys: addedKeys(input) });
     const live = await this.liveSubscription(tenantId);
     const lines = await this.lines(tenantId, input, live?.sub ?? null);
     const recurring = lines.reduce((a, l) => a + l.unitAmountCents, 0);
@@ -201,7 +251,7 @@ export class CourtesyModuleService {
         recurringDeltaCents: recurring,
         recurringDelta: { monthlyCents: recurring, yearlyCents: 0 },
         interval: "month",
-        standalone: { periodStart: now, periodEnd: addMonth(now), firstChargeCents: recurring },
+        standalone: { periodStart: now, periodEnd: addMonth(now), firstChargeCents: recurring, ...(this.d.fiscal ? { buyer: this.d.fiscal.requirements() } : {}) },
       };
     }
     const items = [...(live.sub.items ?? []).map((i) => ({ id: i.id, priceId: i.priceId, quantity: i.quantity })), ...lines.map((l) => ({ priceId: l.stripePriceId, quantity: 1 }))];
@@ -225,20 +275,20 @@ export class CourtesyModuleService {
     };
   }
 
-  private async customerOf(companyId: number, name: string, tenantId: string): Promise<string> {
+  private async customerOf(companyId: number, name: string, tenantId: string, buyer: BuyerCheckout | null): Promise<{ id: string; created: boolean }> {
     const cur = await this.d.stripeStore.customerByCompany(companyId);
     if (cur) {
       const c = await this.d.gateway.customer(cur.stripeCustomerId);
       if (!c || c.deleted) throw new PurchaseError("conflict", "El cliente de Stripe de esta empresa ya no existe: requiere revisión");
-      return cur.stripeCustomerId;
+      return { id: cur.stripeCustomerId, created: false };
     }
     const contacts = (await this.d.crmStore.list("contacts", { companyId })) as Array<{ email?: string | null; status?: string; isPrimary?: boolean }>;
     const active = contacts.filter((c) => c.status !== "inactive" && c.email);
-    const email = (active.find((c) => c.isPrimary) ?? active[0])?.email ?? null;
+    const email = buyer?.email ?? (active.find((c) => c.isPrimary) ?? active[0])?.email ?? null;
     const idem = `es-${this.d.namespace}-customer-${companyId}-${crypto.createHash("sha256").update(`${this.d.namespace}:${companyId}`).digest("hex").slice(0, 8)}`;
-    const created = await this.d.gateway.createCustomer({ name, email, metadata: { es_company_id: String(companyId), es_env: this.d.namespace, es_tenant_id: tenantId } }, idem);
+    const created = await this.d.gateway.createCustomer({ name: buyer?.name ?? name, email, metadata: { es_company_id: String(companyId), es_env: this.d.namespace, es_tenant_id: tenantId }, ...(buyer ? buyer.customer : {}) }, idem);
     const { link } = await this.d.stripeStore.linkCustomer({ companyId, tenantId, stripeCustomerId: created.id, now: this.now() });
-    return link.stripeCustomerId;
+    return { id: link.stripeCustomerId, created: link.stripeCustomerId === created.id };
   }
 
   /**
@@ -250,14 +300,17 @@ export class CourtesyModuleService {
     const key = `cmp-${tenantId}-${opts.idempotencyKey}`.slice(0, 100);
     const prev = await this.d.store.byKey(key);
     if (prev) return this.status(tenantId, prev.id);
-    const { company } = await this.guard(tenantId, { forPurchase: true });
+    const { company } = await this.guard(tenantId, { forPurchase: true, keys: addedKeys(input) });
     const live = await this.liveSubscription(tenantId);
     const lines = await this.lines(tenantId, input, live?.sub ?? null);
     if (live) return this.addToSubscription(live, lines, key);
     const urls = this.d.returnUrls(tenantId);
     if (!urls) throw new PurchaseError("unavailable", "No hay dirección de vuelta del pago para esta empresa: lo revisa el equipo");
     const now = this.now();
-    const customerId = await this.customerOf(company.id, company.name ?? tenantId, tenantId);
+    // Perfil fiscal y consentimientos completos (y, en live, elegibilidad) ANTES de crear nada en Stripe
+    const buyer = this.d.fiscal ? await this.d.fiscal.check(input) : null;
+    const customer = await this.customerOf(company.id, company.name ?? tenantId, tenantId, buyer);
+    const customerId = customer.id;
     let purchase: CourtesyModulePurchase;
     try {
       const r = await this.d.store.insert({ tenantId, companyId: company.id, stripeCustomerId: customerId, idempotencyKey: key, productKeys: lines.map((l) => l.productKey), createdBy: opts.actor, createdAt: now });
@@ -267,9 +320,11 @@ export class CourtesyModuleService {
       if (e instanceof CourtesyPurchaseError) throw new PurchaseError("conflict", "Ya hay un pago de módulos en curso para tu empresa");
       throw e;
     }
-    const metadata: Record<string, string> = { [MODULE_MARK]: "1", es_courtesy_module_id: String(purchase.id), es_company_id: String(company.id), es_tenant_id: tenantId, es_env: this.d.namespace };
+    const metadata: Record<string, string> = { ...(buyer ? buyer.metadata : {}), [MODULE_MARK]: "1", es_courtesy_module_id: String(purchase.id), es_company_id: String(company.id), es_tenant_id: tenantId, es_env: this.d.namespace };
     let session: Awaited<ReturnType<StripeGateway["createCheckoutSession"]>> | null = null;
     try {
+      // El perfil va con el id del alta: es el que usará su factura
+      if (buyer) await this.d.fiscal!.save(purchase.id, buyer, opts.actor);
       session = await this.d.gateway.createCheckoutSession(
       {
         customerId,
@@ -281,6 +336,7 @@ export class CourtesyModuleService {
         cancelUrl: `${urls.cancel}${urls.cancel.includes("?") ? "&" : "?"}compra=cancelada`,
         expiresAt: Math.floor((now + SESSION_TTL_MS) / 1000),
         integrationIdentifier: "elephant-source-courtesy-modules",
+        ...(buyer ? buyer.session(customer.created) : {}),
         ...(this.d.mode === "test" ? { notice: "Entorno de pruebas de Elephant Source: el importe se cobra sin IVA y no se emite factura fiscal." } : {}),
       },
       `es-${this.d.namespace}-cmodule-${purchase.id}-1`,
