@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
@@ -15,8 +15,8 @@ function mapError(e: unknown): never {
   throw e;
 }
 
-const admin = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(VOICE_CAPABILITY, { write: type === "mutation" });
+const admin = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(VOICE_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Llamadas IA no está incluida en tu plan" });
   return next();
 });

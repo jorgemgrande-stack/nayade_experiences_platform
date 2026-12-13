@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { ADS_PLATFORMS, isDay } from "../../shared/adsManager";
 import { ADS_CAPABILITY, type AdsActor } from "./service";
 import { adsManagerService } from "./runtime";
@@ -19,8 +19,8 @@ const csvText = z.string().min(1).max(6_000_000);
 const tagField = (n: number) => z.string().max(n).nullish().transform((v) => v ?? null);
 const actorOf = (ctx: { user: { id: number; role: unknown } }): AdsActor => ({ userId: ctx.user.id, role: String(ctx.user.role) });
 
-const licensed = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(ADS_CAPABILITY, { write: type === "mutation" });
+const licensed = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(ADS_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Ads Manager no está incluido en tu plan" });
   return next();
 });
