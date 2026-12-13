@@ -79,7 +79,8 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
   const fade = transition === "fade";
   return (
     <section
-      className={cn("relative overflow-hidden bg-slate-900 text-white", HEIGHT[height] ?? HEIGHT.l, height === "full" && "hero-full")}
+      data-qr-height
+      className={cn("relative overflow-hidden bg-slate-900 text-white", height === "custom" ? "" : HEIGHT[height] ?? HEIGHT.l, height === "full" && "hero-full")}
       role="region"
       aria-roledescription="presentación"
       aria-label="Presentación de diapositivas"
@@ -128,6 +129,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
                 <picture>
                   {s.mobileImageUrl && <source media="(max-width: 767px)" srcSet={s.mobileImageUrl} />}
                   <img
+                    data-qs-frame={i}
                     src={s.imageUrl}
                     alt={s.imageAlt}
                     className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && `slide-zoom-active slide-zoom-t${zs.tick % 2}`, zoom && !active && i === zs.prev && `slide-zoom-active slide-zoom-t${(zs.tick + 1) % 2}`)}
@@ -142,7 +144,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
               )}
               {s.imageUrl && OVERLAY[overlay] && <div className={cn("absolute inset-0", OVERLAY[overlay])} aria-hidden />}
               <div className={cn("container relative flex h-full flex-col py-16 md:py-20", V_ALIGN[s.valign] ?? V_ALIGN.center)}>
-                <div className={cn("flex max-w-2xl flex-col gap-4", H_ALIGN[s.align] ?? H_ALIGN.left)}>{renderContent(s, i)}</div>
+                <div data-qr-box className={cn("flex max-w-2xl flex-col gap-4", H_ALIGN[s.align] ?? H_ALIGN.left)}>{renderContent(s, i)}</div>
               </div>
             </div>
           );

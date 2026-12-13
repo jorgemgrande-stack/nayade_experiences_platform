@@ -6,6 +6,7 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -464,10 +465,15 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
   return (
     <section className={cn("relative overflow-hidden", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "bg-primary")}>
-      {d.imageUrl && <img src={d.imageUrl} alt={d.imageAlt} className="absolute inset-0 h-full w-full object-cover" />}
+      {d.imageUrl && (
+        <picture>
+          {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
+          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" className="absolute inset-0 h-full w-full object-cover" />
+        </picture>
+      )}
       {d.imageUrl && <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
       <BackgroundImageButton blockId={b.id} k="imageUrl" />
-      <div className={cn("relative container flex flex-col justify-center gap-4 py-16 md:py-24 text-white", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground")}>
+      <div data-qr-height data-qr-box className={cn("relative container flex flex-col justify-center gap-4 py-16 md:py-24 text-white", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground")}>
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="max-w-3xl break-words font-heading text-3xl md:text-5xl font-bold leading-tight" placeholder="Tu titular" />
         <Txt k="subtitle" value={d.subtitle} as="p" multiline className="max-w-2xl text-lg md:text-xl opacity-90" placeholder="Subtítulo" />
         {showButton && (
@@ -546,7 +552,10 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
           ) : showBroken ? (
             <EmptyMedia>No se puede mostrar la imagen elegida. Haz clic para elegir otra.</EmptyMedia>
           ) : (
-            <img src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
+            <picture>
+              {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
+              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
+            </picture>
           )}
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
@@ -635,7 +644,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
   return (
     <Slideshow
       slides={d.slides}
-      height={d.height}
+      height={isCustomized(b, "height") ? "custom" : d.height}
       transition={d.transition}
       autoplay={d.autoplay === "on"}
       intervalMs={(Number(d.interval) || 6) * 1000}
@@ -1881,6 +1890,12 @@ function ImageLayers({ s }: { s: BlockStyle }) {
 const CONTENT_WIDTH: Record<BlockStyle["contentWidth"], string> = { auto: "", narrow: "max-w-xl", medium: "max-w-3xl", wide: "max-w-5xl" };
 const CONTENT_Y: Record<BlockStyle["contentY"], string> = { top: "justify-start", center: "justify-center", bottom: "justify-end" };
 
+/**
+ * En una portada o presentación, la altura mínima del bloque es la de la foto: cada capa hasta ella crece y la llena
+ * (si no, el contenedor crece y la diapositiva se queda con su altura, dejando un hueco). Solo con `coverFill`.
+ */
+const FILL_COVER = "[&_:has([data-qr-height])]:flex [&_:has([data-qr-height])]:flex-col [&_:has([data-qr-height])]:flex-1 [&_[data-qr-height]]:flex-1";
+
 /** Composición del bloque: altura mínima, colocación vertical y ancho del contenido. */
 function compositionOf(s: BlockStyle): { outerStyle?: CSSProperties; outerCls?: string; wrapCls: string } {
   const tall = s.minHeight !== "auto" || s.minHeightM > 0;
@@ -1947,9 +1962,27 @@ function hiddenClasses(s: BlockStyle): string {
   return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
 }
 
-function StyleFrame({ style, edit, children }: { style?: BlockStyle; edit: boolean; children: ReactNode }) {
-  if (!style) return <>{children}</>;
-  const s = { ...DEFAULT_BLOCK_STYLE, ...style };
+/** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
+function DeviceCss({ block, css, children }: { block: PageBlock; css: string; children: ReactNode }) {
+  if (!css) return <>{children}</>;
+  return (
+    <div data-qr={block.id}>
+      <style>{css}</style>
+      {children}
+    </div>
+  );
+}
+
+function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const css = blockDeviceCss(block);
+  if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
+  // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
+  if (isCustomized(block, "headingSize")) s.headingSize = "auto";
+  if (isCustomized(block, "textSize")) s.textSize = "auto";
+  if (isCustomized(block, "align")) { s.align = "auto"; s.mobileAlign = "auto"; }
+  if (isCustomized(block, "padTop")) s.padTop = "0";
+  if (isCustomized(block, "padBottom")) s.padBottom = "0";
   const bg = backgroundOf(s);
   const less = s.mobileSpacing === "less";
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom]);
@@ -1957,20 +1990,23 @@ function StyleFrame({ style, edit, children }: { style?: BlockStyle; edit: boole
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const comp = compositionOf(s);
-  const boxCls = cn(bg.cls, comp.outerCls, pads, typographyClasses(s));
+  const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;
+  const boxCls = cn(bg.cls, comp.outerCls, cover && FILL_COVER, pads, typographyClasses(s));
   const boxStyle = comp.outerStyle ? { ...bg.outer, ...comp.outerStyle } : bg.outer;
   // El contenido va en su propia capa sobre la foto, y se acota cuando hay ancho máximo o altura mínima
   const body = bg.layers || comp.outerStyle || s.contentWidth !== "auto" ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
-      <div id={s.anchor || undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+        {css && <style>{css}</style>}
         {body}
       </div>
     );
   }
   // Caja: dentro del ancho de la página, con su borde, esquinas y sombra (el fondo va dentro de la caja)
   return (
-    <div id={s.anchor || undefined} className={cn(outerCls, "container")}>
+    <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
+      {css && <style>{css}</style>}
       <div className={cn("overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
         {body}
       </div>
@@ -2561,7 +2597,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             {b.type === "modal" ? (
               renderBlock(b, false, preview || !!ed, pageTitle)
             ) : (
-              <StyleFrame style={b.style} edit={!!ed}>
+              <StyleFrame block={b} edit={!!ed}>
                 {renderBlock(b, i === firstTitled, preview || !!ed, pageTitle)}
               </StyleFrame>
             )}
