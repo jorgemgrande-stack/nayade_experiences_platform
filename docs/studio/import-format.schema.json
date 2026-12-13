@@ -154,7 +154,11 @@
                     "podcast",
                     "tabs",
                     "timeline",
-                    "comparison"
+                    "comparison",
+                    "icon",
+                    "spacer",
+                    "button_group",
+                    "accordion"
                   ]
                 },
                 "data": {

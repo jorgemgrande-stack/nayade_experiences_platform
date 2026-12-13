@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { createBlock, BLOCK_TYPES, type PageBlock } from "../shared/pageBlocks";
-import { moduleDef, LIBRARY_SECTIONS } from "../shared/studio/modules";
+import { moduleDef, LIBRARY_ELEMENTS } from "../shared/studio/modules";
 import { normalizeBlocks } from "./_core/pageBlocks";
 
 describe("bloque newsletter", () => {
@@ -14,7 +14,7 @@ describe("bloque newsletter", () => {
     const def = moduleDef("newsletter")!;
     expect(def.family).toBe("marketing");
     for (const k of ["title", "intro", "buttonLabel", "consentText", "privacyLabel", "successMessage", "invalidEmailMessage", "noConsentMessage", "errorMessage", "emailLabel", "emailPlaceholder", "tone"]) expect(def.fields.some((f) => f.key === k)).toBe(true);
-    expect(LIBRARY_SECTIONS.some((c) => c.types.includes("newsletter"))).toBe(true);
+    expect(LIBRARY_ELEMENTS.some((c) => c.types.includes("newsletter"))).toBe(true);
   });
   it("nace con los textos sugeridos por la dirección y es editable (todo son campos de texto del bloque)", () => {
     const b = createBlock("newsletter");

@@ -121,6 +121,14 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Línea temporal";
     case "comparison":
       return b.data.title || "Comparativa de planes";
+    case "icon":
+      return b.data.label || b.data.alt || "Icono";
+    case "spacer":
+      return "Espacio vertical";
+    case "button_group":
+      return b.data.items.map((i) => i.label).filter(Boolean).join(" · ") || "Grupo de botones";
+    case "accordion":
+      return b.data.title || b.data.items.map((i) => i.title).join(" · ");
     case "logos":
       return b.data.title || t("{n} logos", { n: b.data.logos.length });
     case "section": {

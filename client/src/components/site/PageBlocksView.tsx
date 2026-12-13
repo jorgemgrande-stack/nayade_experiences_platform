@@ -1084,6 +1084,104 @@ function SeparatorBlock({ b }: { b: BlockOf<"separator"> }) {
   );
 }
 
+const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-12 w-12", icon: "h-6 w-6" }, m: { box: "h-16 w-16", icon: "h-9 w-9" }, l: { box: "h-24 w-24", icon: "h-14 w-14" } };
+
+function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check;
+  const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
+  const body = (
+    <>
+      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))}>
+        <Icon className={size.icon} aria-hidden />
+      </span>
+      <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
+    </>
+  );
+  const box = cn("inline-flex flex-col items-center gap-2", d.linkUrl && "min-h-11 min-w-11");
+  return (
+    <section className={cn("container py-4", d.align === "center" && "text-center")}>
+      {d.linkUrl && !ed ? (
+        <SmartLink href={d.linkUrl} preview={preview} className={box}>
+          {body}
+          {!d.label && <span className="sr-only">{d.alt || "Ver más"}</span>}
+        </SmartLink>
+      ) : (
+        <span className={box} {...(!d.label && d.alt ? { role: "img", "aria-label": d.alt } : {})}>{body}</span>
+      )}
+    </section>
+  );
+}
+
+const SPACER: Record<string, { full: string; half: string }> = {
+  s: { full: "h-4 md:h-6", half: "h-2 md:h-6" },
+  m: { full: "h-8 md:h-12", half: "h-4 md:h-12" },
+  l: { full: "h-16 md:h-24", half: "h-8 md:h-24" },
+  xl: { full: "h-24 md:h-40", half: "h-12 md:h-40" },
+};
+
+function SpacerBlock({ b }: { b: BlockOf<"spacer"> }) {
+  const ed = useContext(StudioEditContext);
+  const size = SPACER[b.data.size] ?? SPACER.m;
+  const height = b.data.mobileSize === "half" ? size.half : size.full;
+  // En el lienzo se marca el hueco, para poder verlo y seleccionarlo
+  return <div className={cn(height, !!ed && "mx-4 flex items-center justify-center rounded border border-dashed border-border text-xs text-muted-foreground")} aria-hidden>{ed ? "Espaciador" : null}</div>;
+}
+
+function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const shown = d.items.map((it, i) => ({ it, i })).filter(({ it }) => itemButton(ed, b.id, it.label, it.url));
+  if (!shown.length && !ed) return null;
+  return (
+    <section className="container py-6">
+      <div className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+        {shown.map(({ it, i }) => {
+          const link = (
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+              <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
+            </SmartLink>
+          );
+          return it.variant === "link" ? (
+            <Fragment key={i}>{link}</Fragment>
+          ) : (
+            <Button key={i} asChild size="lg" variant={it.variant === "outline" ? "outline" : "default"} className="h-12 rounded-[5px] px-8 text-base max-sm:w-full">
+              {link}
+            </Button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AccordionBlock({ b, first }: { b: BlockOf<"accordion">; first: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const selected = ed?.selectedId === b.id;
+  if (!d.items.length && !ed) return null;
+  return (
+    <section className="container py-8 md:py-10">
+      <div className="mx-auto max-w-3xl">
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
+        <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
+          {d.items.map((it, i) => (
+            // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
+            <details key={`${i}-${d.firstOpen}`} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || (i === 0 && d.firstOpen === "on")}>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
+                <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
 function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
@@ -2289,6 +2387,14 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
     case "timeline":
     case "comparison":
       return <ExtraBlock b={b} first={first} preview={preview} />;
+    case "icon":
+      return <IconBlock b={b} preview={preview} />;
+    case "spacer":
+      return <SpacerBlock b={b} />;
+    case "button_group":
+      return <ButtonGroupBlock b={b} preview={preview} />;
+    case "accordion":
+      return <AccordionBlock b={b} first={first} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":

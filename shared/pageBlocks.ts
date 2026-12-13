@@ -30,6 +30,8 @@ export const BLOCK_TYPES = [
   "newsletter",
   // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
+  // Elementos básicos de diseño
+  "icon", "spacer", "button_group", "accordion",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -79,6 +81,14 @@ export interface BlockDataMap {
   tabs: { title: string; items: Array<{ label: string; text: string }> };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
+  /** Icono suelto, con texto y enlace opcionales */
+  icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
+  /** Hueco vertical con altura a elegir */
+  spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
+  /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
+  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
+  /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
+  accordion: { title: string; items: Array<{ title: string; text: string }>; firstOpen: OnOff; exclusive: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -466,7 +476,7 @@ export const PAGE_LIMITS = { blocks: 60, galleryImages: 24, html: 50_000, title:
 /** Nombre y descripción de cada bloque en el editor (sin términos técnicos). */
 export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; description: string }> = [
   { type: "hero", label: "Cabecera con imagen", description: "Imagen grande con título, subtítulo y botón" },
-  { type: "text", label: "Título y texto", description: "Párrafos con negrita, listas y enlaces" },
+  { type: "text", label: "Texto enriquecido", description: "Título opcional y párrafos con negrita, listas y enlaces" },
   { type: "image", label: "Imagen", description: "Una imagen con su descripción" },
   { type: "gallery", label: "Galería", description: "Varias imágenes en cuadrícula" },
   { type: "button", label: "Botón", description: "Un botón que lleva a otra página" },
@@ -486,6 +496,10 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "tabs", label: "Pestañas", description: "Varios contenidos en el mismo sitio, uno cada vez" },
   { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
   { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara hasta tres opciones" },
+  { type: "icon", label: "Icono", description: "Un icono suelto, con texto y enlace si quieres" },
+  { type: "spacer", label: "Espaciador", description: "Un hueco entre bloques con la altura que elijas" },
+  { type: "button_group", label: "Grupo de botones", description: "Varios botones juntos en la misma fila" },
+  { type: "accordion", label: "Acordeón", description: "Apartados que se despliegan al pulsarlos" },
   { type: "products", label: "Productos de tu tienda", description: "Tus productos reales, con su foto y su precio" },
   { type: "blog_posts", label: "Entradas del blog", description: "Tus últimas entradas publicadas, con su imagen y su fecha" },
   { type: "slideshow", label: "Presentación de diapositivas", description: "Portada a todo lo ancho con varias diapositivas, botones y transiciones" },
@@ -495,7 +509,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
   { type: "stats", label: "Cifras", description: "Números destacados que se cuentan al aparecer" },
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
-  { type: "section", label: "Sección con columnas", description: "De una a cuatro columnas con módulos dentro" },
+  { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
@@ -558,6 +572,10 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     tabs: { title: "", items: [{ label: "Primera pestaña", text: "Escribe aquí su contenido." }, { label: "Segunda pestaña", text: "Y aquí el de la segunda." }] },
     timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
     comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", rows: [{ feature: "Primera característica", a: "sí", b: "sí", c: "" }, { feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
+    icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
+    spacer: { size: "m", mobileSize: "same" },
+    button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
+    accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
     products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
