@@ -467,6 +467,9 @@ export default function ModulesPage() {
     ) : null;
   };
 
+  /** Paquete sin contratar del que la empresa ya tiene algún componente. */
+  const partialBundle = (m: PanelModule) => m.family === "connect_bundle" && !OWNED.has(m.state) && !!connectOf(m)?.reasons.some((r) => r.startsWith("Ya tienes"));
+
   return (
     <AdminLayout>
       <div className="max-w-5xl space-y-6">
@@ -508,7 +511,7 @@ export default function ModulesPage() {
                         {meta.label}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {m.state === "active" && <span className="text-xs text-muted-foreground">{t("subscription.modules.partOf")}</span>}
                       {m.manageHref && (
                         <Button asChild size="sm" variant={m.state === "pending_setup" ? "default" : "outline"}>
@@ -519,11 +522,11 @@ export default function ModulesPage() {
                       {connect && connectOf(m) && showsCustomTermsNote(connectOf(m)!, connect.purchaseBlock) && (
                         <p className="w-full break-words text-xs text-muted-foreground">{px(customTermsText(m.name))}</p>
                       )}
-                      {m.family === "connect_bundle" && !OWNED.has(m.state) && connectOf(m)?.reasons.filter((r) => r.startsWith("Ya tienes")).map((r) => (
+                      {partialBundle(m) && connectOf(m)!.reasons.filter((r) => r.startsWith("Ya tienes")).map((r) => (
                         <p key={r} className="w-full break-words text-xs text-muted-foreground">{px(r)}</p>
                       ))}
-                      {(m.state === "coming_soon" || m.state === "in_preparation") && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
-                      {m.state === "on_request" && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
+                      {(m.state === "coming_soon" || m.state === "in_preparation") && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
+                      {m.state === "on_request" && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
                       {buyable(m) && (
                         <Button type="button" size="sm" onClick={() => setBuying(m)}>
                           <PackagePlus className="w-4 h-4 mr-1.5" aria-hidden="true" /> {m.kind === "quantity" ? t("subscription.modules.expand") : t("subscription.modules.add")}
