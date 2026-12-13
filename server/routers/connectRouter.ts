@@ -62,7 +62,7 @@ export interface ConnectCatalogView {
 }
 
 /** Ruta real de cada módulo instalado (portada de su entrada de menú). Si algo falla, sin «Abrir módulo». */
-function moduleOpenPath(role: string): (capabilities: string[]) => string | null {
+export function moduleOpenPath(role: string): (capabilities: string[]) => string | null {
   try {
     const byManifest = openPathResolver(panelExtensionSources().map((s) => ({ capability: s.capability, panel: s.manifest.panel ?? null })));
     const byNav = navOpenPathResolver(TASK_NAV, role);
