@@ -41,7 +41,7 @@ export default {
   paymentReturn: {
     check: "Jetzt prüfen",
     activating: { title: "Modul wird aktiviert", text: "Du bist von der Zahlung zurück. Sobald sie bestätigt ist, erscheint das Modul als gebucht, ohne neu zu laden. Buche es nicht erneut." },
-    unconfirmed: { title: "Noch keine Bestätigung", text: "Die Zahlung ist noch nicht bestätigt. Buche nicht erneut: das Modul wird aktiviert, sobald sie bestätigt ist." },
+    unconfirmed: { title: "Noch keine Bestätigung", text: "Falls das Modul noch nicht als gebucht erscheint, buche es nicht erneut: es wird aktiviert, sobald die Zahlung bestätigt ist." },
     notCompleted: { title: "Die Zahlung wurde nicht abgeschlossen", text: "Das Modul wurde nicht aktiviert. Du kannst es auf seiner Detailseite erneut buchen." },
     cancelled: { title: "Zahlung nicht abgeschlossen", text: "Es wurde nichts berechnet. Du kannst sie über deine laufende Bestellung fortsetzen." },
   },
