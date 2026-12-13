@@ -1279,7 +1279,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     ) : ed ? (
       <div className="mx-auto max-w-xl space-y-3 text-center">
         {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
-        <EmptyMedia>Añade la dirección del audio de al menos un episodio</EmptyMedia>
+        <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
       </div>
     ) : null;
   }
@@ -1549,7 +1549,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <ShoppingBag className="h-7 w-7" aria-hidden />
-          Aquí aparecerán tus productos publicados en la tienda. Ahora mismo no hay ninguno {d.categorySlug ? "en esta categoría" : "publicado"}.
+          Aquí aparecerán tus productos publicados en la tienda. Ahora mismo no hay ninguno {d.categorySlug ? "en esta categoría" : "publicado"}. Créalo o publícalo en Productos{d.categorySlug ? ", o elige otra categoría en el panel de la derecha" : ""}; mientras tanto este módulo no se verá en la web.
         </div>
       ) : offerCards ? (
         <ul className={cn("grid grid-cols-1 gap-6", items.length > 1 && "sm:grid-cols-2", items.length > 2 && "lg:grid-cols-3")}>
@@ -1722,7 +1722,7 @@ function BlogPostsBlock({ b, first, preview }: { b: BlockOf<"blog_posts">; first
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <Newspaper className="h-7 w-7" aria-hidden />
-          {posts.error ? "Tu plan no incluye el blog: este módulo no se mostrará en la web." : "Aquí aparecerán tus últimas entradas del blog. Escríbelas en Web › Blog; ahora mismo no hay ninguna publicada."}
+          {posts.error ? "Tu plan no incluye el blog: este módulo no se mostrará en la web." : "Aquí aparecerán tus últimas entradas del blog. Escríbelas en Web › Blog; ahora mismo no hay ninguna publicada, así que este módulo no se verá en la web."}
         </div>
       ) : d.layout === "carousel" ? (
         <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Entradas del blog"}>

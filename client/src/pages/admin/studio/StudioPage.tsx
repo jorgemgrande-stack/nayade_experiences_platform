@@ -38,6 +38,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { prePublishIssues } from "@shared/studio/prePublish";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
@@ -692,6 +693,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   useEffect(() => () => void saveRef.current(), []);
 
   // ── Publicación e historial ──
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks) : []), [confirmPublish, blocks]);
   const doPublish = async () => {
     if (!slug) return;
     if (settingsPending.current) {
@@ -1411,6 +1413,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmPublish && publishIssues.length > 0 && (
+            <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
+              <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
+              <ul className="max-h-56 space-y-1 overflow-y-auto">
+                {publishIssues.map((i, n) => (
+                  <li key={n}>
+                    <button type="button" className="w-full rounded-lg border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setConfirmPublish(false); openInspector(i.blockId, "content"); }}>
+                      <span className="block text-xs font-semibold text-muted-foreground">{tx(i.block)}</span>
+                      {tx(i.message, i.params)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
