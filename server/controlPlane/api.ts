@@ -3246,6 +3246,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const crmForHeld = d.crm.store;
         const heldForSale = saleGuard({
           capabilities: d.capabilities,
+          courtesy: d.courtesy,
           catalog: stripeCatalog,
           companyOfTenant: async (t) => ((await crmForHeld.list("companies", { tenantId: t }, { limit: 2 })) as Array<{ id: number }>)[0]?.id ?? null,
           subscriptions: d.subscriptions.store,
@@ -3451,6 +3452,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             });
           }
           const purchases = new ModulePurchaseService({
+            courtesy: d.courtesy,
             enabled: st.purchases.enabled,
             internalTenants: st.purchases.internalTenants,
             legacyNetSales: st.purchases.legacyNetSales,

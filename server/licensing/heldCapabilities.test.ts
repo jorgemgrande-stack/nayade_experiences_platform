@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MemoryCapabilityStore } from "../_core/capabilities/store";
+import { MemoryCourtesyStore } from "../_core/courtesy/store";
 import { alreadyHeld, heldMessage, saleGuard, sourceLabel } from "./heldCapabilities";
 
 const NOW = Date.UTC(2026, 10, 11, 12);
@@ -70,6 +71,31 @@ describe("doble cobro: capacidades que la empresa ya tiene", () => {
     expect(await alreadyHeld({ capabilities: store, catalog }, "t1-demo", ["social-token-net-complete"], { now: NOW })).toEqual([]);
     await grant(store, ["social-token-net-tokens"], { source: "subscription:40" });
     expect(await alreadyHeld({ capabilities: store, catalog }, "t1-demo", ["social-token-net-complete"], { now: NOW })).toEqual([{ key: "social-token-net-complete", name: "Social Token Net", sources: ["operator", "subscription:40"] }]);
+  });
+
+  it("una concesión sin cargo vigente, operativa o pendiente de configurar, cuenta; retirada o vencida, no", async () => {
+    const give = async (o: { setupPending?: boolean; endsAt?: number | null }) => {
+      const courtesy = new MemoryCourtesyStore();
+      const g = await courtesy.create({ tenantId: "t1-demo", companyId: 3, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending: o.setupPending ?? false, capabilities: ["people-hr"], limits: [], endsAt: o.endsAt ?? null, reason: "prueba", createdBy: "t", createdAt: NOW - 1000 });
+      return { courtesy, id: g!.id };
+    };
+    const held = async (courtesy: MemoryCourtesyStore) => alreadyHeld({ capabilities: new MemoryCapabilityStore(), courtesy, catalog }, "t1-demo", ["connect-people"], { now: NOW });
+    for (const setupPending of [false, true]) {
+      const { courtesy, id } = await give({ setupPending });
+      expect(await held(courtesy)).toEqual([{ key: "connect-people", name: "People", sources: [`courtesy:${id}`] }]);
+      await courtesy.update(id, { status: "revoked" }, { action: "revoked", actor: "t", reason: null, at: NOW });
+      expect(await held(courtesy)).toEqual([]);
+    }
+    expect(await held((await give({ endsAt: NOW - 1 })).courtesy)).toEqual([]);
+  });
+
+  it("la licencia de la prueba que la conversión sustituye no oculta una concesión sin cargo del mismo módulo", async () => {
+    const store = new MemoryCapabilityStore();
+    await grant(store, ["people-hr"], { source: "subscription:11" });
+    const courtesy = new MemoryCourtesyStore();
+    await courtesy.create({ tenantId: "t1-demo", companyId: 3, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending: false, capabilities: ["people-hr"], limits: [], endsAt: null, reason: "prueba", createdBy: "t", createdAt: NOW - 1000 });
+    const guard = saleGuard({ capabilities: store, courtesy, catalog, companyOfTenant: async () => 3, subscriptions: { list: async () => [{ id: 11, status: "trialing" }] }, now: () => NOW });
+    expect((await guard("t1-demo", ["connect-people"])).map((h) => h.key)).toEqual(["connect-people"]);
   });
 
   it("textos de cada origen", () => {

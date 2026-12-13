@@ -12,7 +12,7 @@ mostrase el botón activo. Afectaba a todos los módulos de Connect y a la gesti
 - **Elegibilidad**: la misma del catálogo (plan concedido vigente y en `MODULE_PURCHASE_PLANS`, empresa no suspendida, sin condiciones
   personalizadas, módulo disponible con precio mensual aprobado enlazado en Stripe). Los clientes que pagan el plan siguen su recorrido (no hay cambios).
 - **Licencia** (origen `module-purchase:<suscripción>`): solo tras el pago verificado por el procesador de eventos.
-- **Segundo módulo**: partida nueva en la misma suscripción, con prorrateo; un módulo con licencia vigente no se vende dos veces.
+- **Segundo módulo**: partida nueva en la misma suscripción, con prorrateo; un módulo con licencia vigente, o concedido sin cargo y vigente (operativo o pendiente de configurar), no se vende dos veces. Para comprarlo antes de que venza la concesión, el equipo tiene que retirarla.
 - **Cancelar un módulo**: a fin de periodo y sin abonos; la licencia dura hasta `currentPeriodEnd`. El último programa el fin de la suscripción.
 - **Cortesía vencida o retirada / empresa suspendida**: no se abre ningún cobro ni se añaden módulos (mensajes propios).
 
