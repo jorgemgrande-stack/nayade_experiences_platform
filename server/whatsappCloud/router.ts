@@ -118,7 +118,14 @@ export const whatsappCloudRouter = router({
         timezone: z.string().max(40).default("Europe/Madrid"),
       }),
     )
-    .mutation(({ ctx, input }) => handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id))),
+    .mutation(async ({ ctx, input }) => {
+      // Pendiente de configuración: se preparan los ajustes, pero la respuesta automática no se deja armada para que
+      // empiece sola al activar la licencia (mismo criterio que la sincronización automática de Brevo)
+      if (input.aiMode === "auto" && !(await checkConnectLicence(WHATSAPP_CAPABILITY, { type: "mutation", path: "whatsappCloud.reply" })).allowed) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Podrás activar la respuesta automática cuando el módulo esté activo." });
+      }
+      return handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id));
+    }),
 
   // ── Bandeja (administración y ventas) ────────────────────────────────────────
   conversations: staff

@@ -7,7 +7,10 @@ import { PanelLoading, PanelError, PanelEmpty } from "@/components/admin/PanelSt
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Circle, CircleDashed, Loader2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, CircleDashed, Loader2, ShieldCheck } from "lucide-react";
+import { Link, useSearch } from "wouter";
+import { Button } from "@/components/ui/button";
+import { integrationReturnFrom } from "@shared/connectModuleState";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { fieldFormatProblem, groupIntegrations, type PanelField, type PanelIntegration } from "@shared/integrationsPanel";
@@ -87,6 +90,27 @@ export function FieldInput({ p, f, value, onChange, error }: { p: PanelIntegrati
         </p>
       )}
     </div>
+  );
+}
+
+/** Vuelta al asistente de un módulo (solo destinos de la lista cerrada) y salto a la ficha pedida. */
+function ModuleReturn({ ready }: { ready: boolean }) {
+  const { t } = useI18n();
+  const search = useSearch();
+  const back = integrationReturnFrom(search);
+  const service = new URLSearchParams(search).get("servicio");
+  useEffect(() => {
+    if (ready && service && /^[a-z_]{2,32}$/.test(service)) document.getElementById(`${service}-title`)?.scrollIntoView({ block: "start" });
+  }, [ready, service]);
+  if (!back) return null;
+  const label = back.key === "whatsapp" ? "backWhatsapp" : back.key === "campanas" ? "backCampanas" : "backBrevo";
+  return (
+    <Button asChild variant="outline" className="sticky top-20 z-10 bg-card">
+      <Link href={back.href}>
+        <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
+        {t(`panelStates.module.${label}`)}
+      </Link>
+    </Button>
   );
 }
 
@@ -268,6 +292,7 @@ export default function Integrations() {
     <AdminLayout>
       <div className="max-w-3xl space-y-6">
         <PanelPageHeader title={t("settingsPayments.integrations.title")} description={t("settingsPayments.integrations.intro")} />
+        <ModuleReturn ready={groups.length > 0} />
 
         {avail.isLoading || (avail.data?.available && list.isLoading) ? (
           <PanelLoading />

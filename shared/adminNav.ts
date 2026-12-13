@@ -50,6 +50,10 @@ export interface NavItem extends NavLeaf {
   /** Módulo del registro de módulos (licencia de módulo + dependencias + flag). */
   moduleKey?: string;
   children?: NavLeaf[];
+  /** A dónde lleva la entrada mientras el módulo está pendiente de configurar (por defecto, `href`). */
+  setupHref?: string;
+  /** Pantalla secundaria: no aparece en el menú mientras el módulo está pendiente. */
+  hideWhenPending?: boolean;
   /** Aportada por una extensión contratada (no por el Core). */
   extension?: NavExtension;
 }
@@ -75,6 +79,8 @@ export interface NavContext {
   isModuleVisible: (moduleKey?: string) => boolean;
   /** Estado de una capacidad para el menú: activa, solo lectura o no visible. */
   capabilityState: (capabilityId: string) => "active" | "read_only" | null;
+  /** Módulo Connect contratado y pendiente de configurar: la administración lo ve en el menú, marcado como tal. */
+  setupPending?: (capabilityId: string) => boolean;
 }
 
 export interface ResolvedLeaf extends NavLeaf {
@@ -82,6 +88,8 @@ export interface ResolvedLeaf extends NavLeaf {
 }
 export interface ResolvedItem extends Omit<NavItem, "children"> {
   readOnly: boolean;
+  /** Contratado y pendiente de configurar. */
+  pendingSetup?: boolean;
   children?: ResolvedLeaf[];
 }
 export interface ResolvedSection {
@@ -425,7 +433,7 @@ export const TASK_NAV: NavSection[] = [
         ],
       },
       {
-        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai"],
+        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai"],
         children: [
           { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai"] },
           // Asistente de alta de Vapi (solo administración): clave, asistente, número, webhook y llamada de prueba
@@ -438,7 +446,7 @@ export const TASK_NAV: NavSection[] = [
       { label: "Marketing · Puesta en marcha", href: "/admin/marketing/resumen", key: "x-marketing-resumen", icon: "rocket", roles: ADMIN, capabilities: ["ads-manager", "email-campaigns", "seo-control", "geo-control"] },
       { label: "Venta multicanal", href: "/admin/multicanal", key: "x-multicanal", icon: "globe", roles: ADMIN, capabilities: ["multichannel"] },
       { label: "Campañas de correo", href: "/admin/marketing/campanas", key: "x-campanas", icon: "mail", roles: ADMIN, capabilities: ["email-campaigns"] },
-      { label: "Email marketing (Brevo)", href: "/admin/marketing/brevo", key: "x-brevo", icon: "mail", roles: ADMIN, capabilities: ["email-campaigns"] },
+      { label: "Email marketing (Brevo)", href: "/admin/marketing/brevo", key: "x-brevo", icon: "mail", roles: ADMIN, capabilities: ["email-campaigns"], hideWhenPending: true },
       // Newsletter (opt-in por empresa: solo aparece si el módulo está activado; ver AdminLayout)
       { label: "Visibilidad en IA (GEO)", href: "/admin/marketing/geo", key: "x-geo", icon: "sparkles", roles: ADMIN, capabilities: ["geo-control"] },
       { label: "SEO y reseñas", href: "/admin/marketing/seo", key: "x-seo", icon: "chart", roles: ADMIN, capabilities: ["seo-control"] },
@@ -632,7 +640,14 @@ export function resolveNav(sections: NavSection[], ctx: NavContext, extensions?:
       if (!ctx.isFlagVisible(item.flagKey)) continue;
       if (!ctx.isModuleVisible(item.moduleKey)) continue;
       const state = capsState(item.capabilities, ctx);
-      if (!state) continue;
+      if (!state) {
+        // Contratado y sin configurar: una sola entrada que lleva a su configuración (sin las pantallas de operación)
+        const cap = item.capabilities?.length === 1 ? item.capabilities[0] : null;
+        if (role === "admin" && !forceReadOnly && cap && ctx.setupPending?.(cap) && !item.hideWhenPending) {
+          items.push({ ...item, href: item.setupHref ?? item.href, readOnly: false, pendingSetup: true, children: undefined });
+        }
+        continue;
+      }
       let children: ResolvedLeaf[] | undefined;
       if (item.children) {
         children = [];
@@ -825,6 +840,15 @@ export function routeAccess(
   }
   return readOnly ? "read_only" : pending ? "pending_setup" : "not_included";
 }
+
+/**
+ * Módulos Connect con pantalla propia de configuración (tienen consultas en SETUP_QUERIES del servidor). El resto,
+ * pendientes, muestran «Pendiente de activación» en lugar de abrir una pantalla que solo recibiría rechazos.
+ */
+export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
+
+/** Pantallas que ya enseñan su estado de configuración en la cabecera del módulo (sin banda del panel). */
+export const MODULE_HEADER_ROUTES: ReadonlySet<string> = new Set(["/admin/atencion-comercial/whatsapp-business", "/admin/marketing/campanas", "/admin/marketing/brevo"]);
 
 /** Página para ampliar la empresa con módulos y extras. */
 export const UPGRADE_PATH = "/admin/ampliar";

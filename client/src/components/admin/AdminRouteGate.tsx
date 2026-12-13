@@ -13,9 +13,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
-import { Settings2 } from "lucide-react";
-import { routeAccess, routeCapabilities } from "@shared/adminNav";
-import { useI18n } from "@/i18n/I18nProvider";
+import { CONNECT_SETUP_SCREENS, routeAccess, routeCapabilities } from "@shared/adminNav";
 
 const AdminGateScreen = lazy(() => import("./AdminGateScreen"));
 
@@ -31,39 +29,22 @@ export default function AdminRouteGate({ children }: { children: ReactNode }) {
   return <PanelGate location={location}>{children}</PanelGate>;
 }
 
-/** Aviso de un módulo contratado y pendiente de configurar: flota sobre la pantalla (que lleva su propia estructura). */
-function PendingSetupNotice() {
-  const { t } = useI18n();
-  return (
-    <div
-      role="status"
-      data-testid="pending-setup-notice"
-      className="fixed bottom-4 left-1/2 z-40 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-3 rounded-xl border bg-card p-3 text-sm shadow-lg"
-    >
-      <Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-      <div>
-        <p className="font-medium">{t("panelStates.pendingSetup.title")}</p>
-        <p className="text-muted-foreground">{t("panelStates.pendingSetup.body")}</p>
-      </div>
-    </div>
-  );
-}
-
 function PanelGate({ location, children }: { location: string; children: ReactNode }) {
   const { user, isAuthenticated, loading } = useAuth();
   const sub = usePanelSubscription();
   // Sin sesión o comprobándola: la propia pantalla (su AdminLayout) lleva al inicio de sesión
   if (loading || !isAuthenticated) return <>{children}</>;
   const role = (user as { role?: string } | null)?.role ?? "user";
-  let screen: "error" | "not_included" | null = null;
-  let pendingSetup = false;
+  let screen: "error" | "not_included" | "pending_activation" | null = null;
   if (sub.mode === "error") screen = "error";
   else if (sub.mode === "tasks") {
     const access = routeAccess(location, sub.capabilityState, sub.extensionRoutes, sub.setupPending);
     if (access === "not_included") screen = "not_included";
-    else pendingSetup = access === "pending_setup";
+    // Pendiente y sin pantalla propia de configuración: se explica, sin abrir una pantalla que solo recibiría rechazos.
+    // Las que sí la tienen se abren, y su estado va dentro de la página (cabecera del módulo o banda del panel)
+    else if (access === "pending_setup" && !routeCapabilities(location, sub.extensionRoutes)?.some((c) => CONNECT_SETUP_SCREENS.has(c))) screen = "pending_activation";
   }
-  if (!screen) return pendingSetup ? <>{children}<PendingSetupNotice /></> : <>{children}</>;
+  if (!screen) return <>{children}</>;
   return (
     <Suspense fallback={null}>
       <AdminGateScreen kind={screen} error={sub.error} onRetry={sub.retry} canUpgrade={role === "admin"} capabilities={routeCapabilities(location, sub.extensionRoutes) ?? []} />

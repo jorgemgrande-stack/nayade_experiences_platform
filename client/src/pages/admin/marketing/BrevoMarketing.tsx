@@ -18,7 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { BREVO_INTEGRATION, CampaignsModuleHeader } from "@/components/admin/connect/CampaignsSetup";
+import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
+import { integrationsHref } from "@shared/connectModuleState";
 import { toastError } from "@/lib/errorMessage";
 
 const SOURCES: Record<string, string> = {
@@ -38,7 +40,7 @@ const TRIGGER: Record<string, string> = { manual: "Manual", job: "Automática", 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-ES") : "—");
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function Connection() {
+function Connection({ pending }: { pending: boolean }) {
   const utils = trpc.useUtils();
   const status = trpc.brevoMarketing.status.useQuery(undefined, { retry: false });
   const connected = !!status.data?.connected;
@@ -58,7 +60,7 @@ function Connection() {
     return (
       <PanelEmpty icon={<Mail className="h-5 w-5" />} title="Conecta tu cuenta de Brevo" description="Pega la clave API de tu cuenta de Brevo en Ajustes → Integraciones y pulsa «Probar conexión». Después vuelve aquí para elegir la lista.">
         <Button asChild>
-          <Link href="/admin/configuracion/integraciones">Ir a Integraciones</Link>
+          <Link href={integrationsHref(BREVO_INTEGRATION, "brevo")}>Ir a Integraciones</Link>
         </Button>
       </PanelEmpty>
     );
@@ -98,9 +100,10 @@ function Connection() {
       </div>
       {lists.error && <p className="text-sm text-destructive">No se han podido leer las listas de Brevo. Comprueba la clave en Integraciones.</p>}
       <label className="flex flex-wrap items-center gap-3 text-sm text-foreground">
-        <Switch checked={s.autoSync} disabled={!s.listId || auto.isPending} onCheckedChange={(on) => auto.mutate({ on })} aria-label="Sincronización automática" />
+        <Switch checked={s.autoSync} disabled={pending || !s.listId || auto.isPending} onCheckedChange={(on) => auto.mutate({ on })} aria-label="Sincronización automática" />
         Sincronización automática (cada hora)
       </label>
+      {pending && <p className="text-xs text-muted-foreground">La sincronización se activa con el módulo ya activo, para que ningún cliente se copie a Brevo sin que lo confirmes.</p>}
       <p className="text-xs text-muted-foreground">
         Consentimientos registrados: {s.consents.granted} concedidos · {s.consents.withdrawn} retirados. Solo se envían a Brevo los concedidos; las bajas de la lista de Brevo retiran el consentimiento aquí.
       </p>
@@ -326,13 +329,27 @@ function Consents() {
 }
 
 export default function BrevoMarketing() {
+  const licence = useModuleLicence("email-campaigns");
+  const pending = licence === "pending_setup";
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader icon={<Mail />} title="Email marketing con Brevo" description="Envía tus campañas desde tu propia cuenta de Brevo a los clientes que han aceptado recibirlas. Las bajas que se produzcan en Brevo se respetan aquí." actions={<Link href="/admin/marketing/campanas" className="text-sm font-medium text-primary underline-offset-4 hover:underline"> Redactar y enviar campañas desde el panel </Link>} />
-        <Connection />
-        <Runs />
-        <Consents />
+        <CampaignsModuleHeader back="brevo" title="Email marketing con Brevo" description="Envía tus campañas desde tu propia cuenta de Brevo a los clientes que han aceptado recibirlas. Las bajas que se produzcan en Brevo se respetan aquí." extra={{ label: "Redactar campañas", href: "/admin/marketing/campanas" }} />
+        {licence === "loading" ? (
+          <PanelLoading />
+        ) : (
+          <>
+            <Connection pending={pending} />
+            {pending ? (
+              <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">La sincronización y el registro de consentimientos se abren cuando el módulo esté activo.</p>
+            ) : (
+              <>
+                <Runs />
+                <Consents />
+              </>
+            )}
+          </>
+        )}
       </div>
     </AdminLayout>
   );

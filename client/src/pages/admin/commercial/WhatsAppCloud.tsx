@@ -19,7 +19,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
+import { StatusBadge } from "@/components/admin/PanelUi";
+import { ModuleSetupHeader, type ModuleAction } from "@/components/admin/connect/ModuleSetupHeader";
+import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
+import { integrationsHref, modulePhase, nextStep, type ModuleLicence, type ModuleStep } from "@shared/connectModuleState";
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
 import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
@@ -27,6 +30,7 @@ import {
   AI_LOG_OUTCOME_LABELS,
   MESSAGE_ORIGIN_LABELS,
   MESSAGE_STATUS_LABELS,
+  WHATSAPP_PROVIDER,
   WHATSAPP_AI_MODES,
   WHATSAPP_AI_MODE_LABELS,
   WHATSAPP_LIMITS,
@@ -350,8 +354,55 @@ function MetaRequirementsSection() {
   );
 }
 
+/** Dónde se consigue cada dato y cómo se comprueba cada paso. */
+const STEP_GUIDE: Record<SetupStep["key"], { where: string; check: string }> = {
+  account: {
+    where: "En developers.facebook.com, abre tu app › WhatsApp › Configuración de la API: ahí están el identificador del número y el de la cuenta de WhatsApp Business. La clave de acceso es la de un usuario del sistema (Configuración del negocio en Meta).",
+    check: "Guárdalos en Integraciones y vuelve aquí: el paso pasa a «Verificado».",
+  },
+  webhook: {
+    where: "La clave secreta está en tu app de Meta › Configuración › Básica. La clave de verificación la inventas tú (al menos 24 caracteres).",
+    check: "Guárdalas en Integraciones y vuelve aquí.",
+  },
+  number: { where: "No hace falta ningún dato más: Elephant pregunta a Meta con lo que has guardado.", check: "Pulsa «Comprobar la conexión»: debe salir el número y su nombre visible." },
+  subscription: { where: "Lo hace Elephant con el botón «Suscribir la app».", check: "El paso pasa a «Verificado» cuando Meta confirma la dirección de tu empresa." },
+  inbound: { where: "Desde un móvil, escribe «hola» a tu número.", check: "Pulsa «Comprobar la conexión»." },
+  outbound: { where: "Responde a esa conversación desde la Bandeja.", check: "El mensaje pasa a «Entregado»." },
+};
+
+function ConnectionStep({ s, n, later, children }: { s: SetupStep; n: number; later?: boolean; children?: React.ReactNode }) {
+  const guide = STEP_GUIDE[s.key];
+  const badge = later ? { text: "Con el módulo activo", tone: "neutral" as const } : STEP_LABELS[s.state];
+  return (
+    <li id={`paso-${s.key}`} tabIndex={-1} className="scroll-mt-4 rounded-lg border border-border p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+          {s.state === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-muted-foreground" aria-hidden="true">{n}</span>}
+          {s.title}
+        </span>
+        <StatusBadge tone={badge.tone} icon={s.state === "ok" ? <CheckCircle2 /> : s.state === "error" && !later ? <AlertTriangle /> : <Clock />}>{badge.text}</StatusBadge>
+      </div>
+      {later ? (
+        <p className="mt-1 text-sm text-muted-foreground">{guide.where} {guide.check}</p>
+      ) : (
+        <>
+          <p className="mt-1 break-words text-sm text-muted-foreground">{s.detail}</p>
+          {s.fix && (s.state === "error" || s.key === "subscription") && <p className="mt-2 break-words rounded-md bg-muted/40 p-2 text-sm text-foreground"><span className="font-medium">Cómo seguir: </span>{s.fix}</p>}
+          {s.state !== "ok" && (
+            <dl className="mt-2 space-y-1 text-sm">
+              <div><dt className="inline font-medium text-foreground">Dónde conseguirlo: </dt><dd className="inline text-muted-foreground">{guide.where}</dd></div>
+              <div><dt className="inline font-medium text-foreground">Cómo comprobarlo: </dt><dd className="inline text-muted-foreground">{guide.check}</dd></div>
+            </dl>
+          )}
+        </>
+      )}
+      {children}
+    </li>
+  );
+}
+
 /** Asistente de conexión: cada paso con su estado real y, si no está verificado, cómo retomarlo. */
-function ConnectionTab() {
+function ConnectionTab({ pending }: { pending: boolean }) {
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.setup.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const subscribe = trpc.whatsappCloud.subscribe.useMutation({
@@ -364,42 +415,44 @@ function ConnectionTab() {
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const r = q.data!;
-  const done = r.steps.filter((s) => s.state === "ok").length;
+  const essential = r.steps.slice(0, 4);
+  const first = r.steps.slice(4);
   return (
     <div className="space-y-4">
-      <WhatsAppMetaConnect onChanged={() => void q.refetch()} />
-      <Section icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help={`${done} de ${r.steps.length} pasos verificados. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.`}>
+      <WhatsAppMetaConnect pending={pending} onChanged={() => void q.refetch()} />
+      <Section icon={<Wifi />} title="Conectar tu número de WhatsApp Business" help="Cuatro pasos imprescindibles. Puedes dejarlo a medias: al volver, lo verificado sigue hecho.">
         <ol className="space-y-3">
-          {r.steps.map((s, i) => (
-            <li key={s.key} className="rounded-lg border border-border p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-                  {s.state === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-muted-foreground" aria-hidden="true">{i + 1}</span>}
-                  {s.title}
-                </span>
-                <StatusBadge tone={STEP_LABELS[s.state].tone}>{STEP_LABELS[s.state].text}</StatusBadge>
-              </div>
-              <p className="mt-1 break-words text-sm text-muted-foreground">{s.detail}</p>
-              {s.fix && <p className="mt-2 break-words rounded-md bg-muted/40 p-2 text-sm text-foreground"><span className="font-medium">Cómo seguir: </span>{s.fix}</p>}
+          {essential.map((s, i) => (
+            <ConnectionStep key={s.key} s={s} n={i + 1}>
               {(s.key === "account" || s.key === "webhook") && s.state !== "ok" && (
-                <Button asChild variant="outline" size="sm" className="mt-2"><Link href="/admin/configuracion/integraciones">Abrir Integraciones</Link></Button>
+                <Button asChild size="sm" className="mt-2"><Link href={integrationsHref(WHATSAPP_PROVIDER, "whatsapp")}>Abrir Integraciones</Link></Button>
               )}
               {s.key === "subscription" && r.canSubscribe && s.state !== "ok" && (
                 <Button size="sm" className="mt-2" onClick={() => subscribe.mutate()} disabled={subscribe.isPending}>
                   {subscribe.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Suscribir la app
                 </Button>
               )}
-            </li>
+            </ConnectionStep>
           ))}
         </ol>
-        <Button variant="outline" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Reintentar la comprobación</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Comprobar la conexión</Button>
+          {essential.every((s) => s.state === "ok") && <Button asChild variant="ghost"><Link href={integrationsHref(WHATSAPP_PROVIDER, "whatsapp")}>Cambiar los datos en Integraciones</Link></Button>}
+        </div>
+      </Section>
+      <Section icon={<MessageSquare />} title="Primeras pruebas" help={pending ? "Se hacen cuando el módulo esté activo. Los mensajes que lleguen antes no se guardan." : "Comprueban que los mensajes entran y salen."}>
+        <ol className="space-y-3" start={5}>
+          {first.map((s, i) => <ConnectionStep key={s.key} s={s} n={i + 5} later={pending} />)}
+        </ol>
       </Section>
       {r.steps.some((s) => s.key === "number" && s.state === "ok") && <MetaRequirementsSection />}
-      <Section icon={<Link2 />} title="Dirección de tu empresa para Meta" help="Elephant la configura al suscribir la app. Solo la necesitas si prefieres escribirla a mano en Meta.">
+      <details className="rounded-xl border border-border bg-card p-4">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">Ajustes avanzados: dirección para escribirla a mano en Meta</summary>
+        <p className="mt-2 text-sm text-muted-foreground">Elephant la configura al suscribir la app. Solo la necesitas si prefieres escribirla tú.</p>
         <Field label="Dirección para Meta">
           <div className="flex gap-2"><Input readOnly value={r.webhookUrl} /><Button variant="outline" onClick={() => copy(r.webhookUrl)}><Copy className="mr-2 h-4 w-4" />Copiar</Button></div>
         </Field>
-      </Section>
+      </details>
       <p className="text-xs text-muted-foreground">Las conversaciones de WhatsApp las factura Meta a tu empresa según su tarifa; las plantillas las aprueba Meta.</p>
     </div>
   );
@@ -434,11 +487,11 @@ function HoursEditor({ value, onChange }: { value: HoursRange[]; onChange: (v: H
   );
 }
 
-function AiTab() {
+function AiTab({ pending }: { pending: boolean }) {
   const fmt = useFmt();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.settings.useQuery(undefined, { retry: false });
-  const log = trpc.whatsappCloud.aiLog.useQuery({ limit: 50 }, { retry: false });
+  const log = trpc.whatsappCloud.aiLog.useQuery({ limit: 50 }, { retry: false, enabled: !pending });
   const [f, setF] = useState<null | { aiMode: WhatsappAiMode; autoHours: HoursRange[]; autoDailyLimit: number; handoffKeywords: string; extraRules: string; timezone: string }>(null);
   useEffect(() => {
     if (q.data && !f) setF({ aiMode: q.data.aiMode, autoHours: q.data.autoHours, autoDailyLimit: q.data.autoDailyLimit, handoffKeywords: q.data.handoffKeywords ?? "", extraRules: q.data.extraRules ?? "", timezone: q.data.timezone });
@@ -466,9 +519,10 @@ function AiTab() {
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">
             <select className={selectClass} value={form.aiMode} onChange={(e) => set("aiMode", e.target.value as WhatsappAiMode)}>
-              {modes.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              {modes.map((m) => <option key={m.value} value={m.value} disabled={pending && m.value === "auto"}>{m.label}</option>)}
             </select>
           </Field>
+          {pending && <p className="text-sm text-muted-foreground">Puedes dejar preparada la configuración. «Automática» se puede elegir cuando el módulo esté activo, para que nada empiece a responder solo.</p>}
           {form.aiMode === "auto" && (
             <>
               <Field label="Horario en el que la IA responde sola" hint="Por ejemplo, fuera del horario de tu equipo. Fuera de estos tramos los mensajes esperan a una persona.">
@@ -480,21 +534,26 @@ function AiTab() {
             </>
           )}
         </Section>
-        <Section icon={<UserRound />} title="Traspaso a una persona y reglas" help="Cuándo debe dejar de responder la IA y qué más debe tener en cuenta.">
-          <Field label="Palabras que pasan la conversación a una persona" hint="Separadas por comas. Si el cliente las escribe, la IA deja de responder y la conversación espera a tu equipo.">
-            <Input value={form.handoffKeywords} maxLength={WHATSAPP_LIMITS.keywordsMax} onChange={(e) => set("handoffKeywords", e.target.value)} />
-          </Field>
-          <Field label="Indicaciones para la IA (opcional)">
-            <Textarea rows={3} value={form.extraRules} maxLength={WHATSAPP_LIMITS.extraRulesMax} onChange={(e) => set("extraRules", e.target.value)} placeholder="Por ejemplo: trata de usted; no ofrezcas descuentos." />
-          </Field>
-        </Section>
+        <details className="rounded-xl border border-border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">Ajustes avanzados: traspaso a una persona y reglas</summary>
+          <div className="mt-3 space-y-4">
+            <Field label="Palabras que pasan la conversación a una persona" hint="Separadas por comas. Si el cliente las escribe, la IA deja de responder y la conversación espera a tu equipo.">
+              <Input value={form.handoffKeywords} maxLength={WHATSAPP_LIMITS.keywordsMax} onChange={(e) => set("handoffKeywords", e.target.value)} />
+            </Field>
+            <Field label="Indicaciones para la IA (opcional)">
+              <Textarea rows={3} value={form.extraRules} maxLength={WHATSAPP_LIMITS.extraRulesMax} onChange={(e) => set("extraRules", e.target.value)} placeholder="Por ejemplo: trata de usted; no ofrezcas descuentos." />
+            </Field>
+          </div>
+        </details>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={save.isPending}>{save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{save.isPending ? "Guardando…" : "Guardar configuración"}</Button>
           <span role="status" className="text-xs text-muted-foreground">{save.isSuccess && !save.isPending ? "Configuración guardada." : ""}</span>
         </div>
       </form>
       <Section icon={<Bot />} title="Registro de la IA" help="Cada sugerencia y cada respuesta automática, con su resultado.">
-        {log.isLoading ? (
+        {pending ? (
+          <p className="text-sm text-muted-foreground">Empezará a llenarse cuando el módulo esté activo y la IA sugiera o responda.</p>
+        ) : log.isLoading ? (
           <PanelLoading />
         ) : log.error ? (
           <PanelError error={log.error} onRetry={() => log.refetch()} />
@@ -603,38 +662,124 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   );
 }
 
-export default function WhatsAppCloud() {
+const PAGE = {
+  title: "WhatsApp Business con IA",
+  description: "El WhatsApp de tu empresa con tu propio número: responde desde el panel, usa plantillas aprobadas y deja que la IA te sugiera respuestas o conteste en el horario que elijas.",
+};
+
+const STEP_NAMES: Record<SetupStep["key"], string> = {
+  account: "Datos de la cuenta",
+  webhook: "Claves para recibir",
+  number: "Número comprobado",
+  subscription: "Meta conectado con tu empresa",
+  inbound: "Primer mensaje recibido",
+  outbound: "Primera respuesta entregada",
+};
+
+/** Pasos de la cabecera: la conexión (4), la activación y la primera prueba. */
+function headerSteps(licence: ModuleLicence, report: { steps: SetupStep[] } | undefined): ModuleStep[] {
+  if (!report) return [];
+  const of = (s: SetupStep): ModuleStep => ({ id: s.key, label: STEP_NAMES[s.key], state: s.state === "ok" ? "done" : s.state === "error" ? "error" : "todo" });
+  const pending = licence === "pending_setup";
+  return [
+    ...report.steps.slice(0, 4).map(of),
+    { id: "activation", label: "Activación del módulo", state: pending ? "todo" : "done" },
+    ...report.steps.filter((s) => s.key === "inbound").map((s) => (pending ? { id: s.key, label: STEP_NAMES[s.key], state: "later" as const } : of(s))),
+  ];
+}
+
+function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
   const { user } = useAuth();
   const isAdmin = (user as { role?: string } | null)?.role === "admin";
-  // Sin la conexión terminada, el administrador entra directamente en ella (p. ej. recién contratado el módulo)
+  const pending = licence === "pending_setup";
   const search = useSearch();
   const status = trpc.whatsappCloud.status.useQuery(undefined, { retry: false });
   const [picked, setTab] = useState<string | null>(new URLSearchParams(search).get("tab"));
-  const pending = !!status.data && status.data.stage !== "connected";
-  const tab = isAdmin ? (picked ?? (pending ? "conexion" : "bandeja")) : "bandeja";
+  const connected = !!status.data && status.data.stage === "connected" && !status.data.numberPendingVerification;
+  // El detalle paso a paso solo hace falta mientras falta algo (y lo comparte con la pestaña de conexión)
+  const setup = trpc.whatsappCloud.setup.useQuery(undefined, { retry: false, refetchOnWindowFocus: false, enabled: isAdmin && !!status.data && (pending || !connected) });
+  const configured = pending ? !!setup.data?.ready : connected;
+  const known = !!status.data && (!pending || !isAdmin || !!setup.data || !!setup.error);
+  const phase = known ? modulePhase(licence, configured) : null;
+  const steps = headerSteps(licence, setup.data);
+  const tab = picked ?? (pending || !connected ? "conexion" : "bandeja");
+  const next = nextStep(steps);
+
+  const goToStep = (id: string) => {
+    setTab("conexion");
+    // La pestaña se monta en este mismo ciclo: el foco va después
+    setTimeout(() => {
+      const el = document.getElementById(`paso-${id}`);
+      el?.scrollIntoView({ block: "start", behavior: "smooth" });
+      el?.focus({ preventScroll: true });
+    }, 50);
+  };
+
+  let action: ModuleAction | null = null;
+  let note: string | null = null;
+  if (!isAdmin) {
+    note = phase === "operational" ? null : "La configuración la hace una persona con permiso de administración. Pídele que la complete.";
+  } else if (phase === "awaiting_activation") {
+    note = "La conexión está verificada. El equipo de Elephant activa el módulo al iniciar la puesta en marcha; hasta entonces no se envía ni se recibe nada.";
+    action = { label: "Pedir la activación", href: "/admin/soporte" };
+  } else if (phase === "setup") {
+    note = pending ? "Hasta que el módulo esté activo no se envía ni se recibe nada." : null;
+    if (next && next.id !== "activation") action = { label: `Continuar: ${next.label}`, onClick: () => goToStep(next.id) };
+  } else if (phase === "operational" && tab !== "bandeja") {
+    action = { label: "Abrir la Bandeja", onClick: () => setTab("bandeja") };
+  } else if (phase === "read_only") {
+    note = "Puedes consultar las conversaciones; para volver a responder, reactiva la suscripción.";
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      <ModuleSetupHeader module="whatsapp-ai" title={PAGE.title} description={PAGE.description} phase={phase} steps={isAdmin ? steps : undefined} action={action} note={note} />
+      {status.error ? (
+        <PanelError error={status.error} onRetry={() => status.refetch()} />
+      ) : !status.data ? (
+        <PanelLoading />
+      ) : !isAdmin && pending ? (
+        <PanelEmpty icon={<UserRound className="h-5 w-5" />} title="Aún no puedes usar la bandeja" description="El módulo está contratado y pendiente de configurar. Cuando esté activo verás aquí las conversaciones." />
+      ) : !isAdmin ? (
+        <>
+          <Summary />
+          <Inbox />
+        </>
+      ) : (
+        <>
+          {!pending && <Summary onGoToConnection={() => setTab("conexion")} />}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+              <TabsTrigger value="bandeja">Bandeja</TabsTrigger>
+              <TabsTrigger value="ia">Configuración de la IA</TabsTrigger>
+              <TabsTrigger value="conocimiento">Conocimiento</TabsTrigger>
+              <TabsTrigger value="conexion">Conexión con Meta</TabsTrigger>
+            </TabsList>
+            <TabsContent value="bandeja" className="pt-4">
+              {pending ? (
+                <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="La bandeja se abre al activar el módulo" description="Antes conecta tu número con Meta. Cuando Elephant active el módulo, verás aquí las conversaciones de tus clientes.">
+                  <Button onClick={() => setTab("conexion")}>Ir a la conexión</Button>
+                </PanelEmpty>
+              ) : (
+                <Inbox />
+              )}
+            </TabsContent>
+            <TabsContent value="ia" className="pt-4"><AiTab pending={pending} /></TabsContent>
+            <TabsContent value="conocimiento" className="pt-4"><KnowledgeTab /></TabsContent>
+            <TabsContent value="conexion" className="pt-4"><ConnectionTab pending={pending} /></TabsContent>
+          </Tabs>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function WhatsAppCloud() {
+  // Hasta saber la licencia no se consulta nada: pendiente, el servidor rechazaría bandeja e historial
+  const licence = useModuleLicence("whatsapp-ai");
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        <PanelPageHeader
-          className="mb-0"
-          icon={<MessageSquare />}
-          title="WhatsApp Business con IA"
-          description="Elephant Connect: el WhatsApp de tu empresa con tu propio número. Responde desde el panel, usa plantillas aprobadas cuando han pasado más de 24 horas y deja que la IA te sugiera respuestas o conteste sola en el horario que elijas."
-        />
-        <Summary onGoToConnection={isAdmin ? () => setTab("conexion") : undefined} />
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
-            <TabsTrigger value="bandeja">Bandeja</TabsTrigger>
-            {isAdmin && <TabsTrigger value="ia">Configuración de la IA</TabsTrigger>}
-            {isAdmin && <TabsTrigger value="conocimiento">Conocimiento</TabsTrigger>}
-            {isAdmin && <TabsTrigger value="conexion">Conexión con Meta</TabsTrigger>}
-          </TabsList>
-          <TabsContent value="bandeja" className="pt-4"><Inbox /></TabsContent>
-          {isAdmin && <TabsContent value="ia" className="pt-4"><AiTab /></TabsContent>}
-          {isAdmin && <TabsContent value="conocimiento" className="pt-4"><KnowledgeTab /></TabsContent>}
-          {isAdmin && <TabsContent value="conexion" className="pt-4"><ConnectionTab /></TabsContent>}
-        </Tabs>
-      </div>
+      {licence === "loading" ? <PanelLoading /> : <WhatsAppModule licence={licence} />}
     </AdminLayout>
   );
 }
