@@ -1151,8 +1151,29 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   if (b.type === "countdown") return <Countdown d={b.data} editing={!!ed} renderLink={renderLink} heading={title} />;
   const empty = (text: string) => (ed ? <EmptyMedia>{text}</EmptyMedia> : null);
   let body: ReactNode = null;
-  if (b.type === "before_after") body = b.data.beforeImageUrl && b.data.afterImageUrl ? <BeforeAfter d={b.data} /> : empty("Elige la imagen de antes y la de después en el panel de la derecha");
-  if (b.type === "podcast") body = b.data.episodes.some((e) => e.audioUrl) ? <Podcast d={b.data} /> : empty("Añade la dirección del audio de al menos un episodio");
+  if (b.type === "before_after") {
+    const imgs = [b.data.beforeImageUrl, b.data.afterImageUrl].filter(Boolean);
+    body = imgs.length === 2 ? (
+      <BeforeAfter d={b.data} />
+    ) : ed ? (
+      // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
+      <div className="mx-auto max-w-xl space-y-3">
+        {imgs[0] && <img src={imgs[0]} alt="" className="aspect-video w-full rounded-2xl object-cover" />}
+        <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
+      </div>
+    ) : null;
+  }
+  if (b.type === "podcast") {
+    const playable = b.data.episodes.some((e) => e.audioUrl);
+    body = playable ? (
+      <Podcast d={b.data} />
+    ) : ed ? (
+      <div className="mx-auto max-w-xl space-y-3 text-center">
+        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        <EmptyMedia>Añade la dirección del audio de al menos un episodio</EmptyMedia>
+      </div>
+    ) : null;
+  }
   if (b.type === "tabs") body = b.data.items.length ? <Tabs items={b.data.items} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
