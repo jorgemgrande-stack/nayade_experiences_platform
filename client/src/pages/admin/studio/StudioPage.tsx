@@ -38,6 +38,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
@@ -47,6 +48,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
@@ -214,6 +216,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [globalOpen, setGlobalOpen] = useState(false);
   const [pickImage, setPickImage] = useState<{ id: string; key: string } | null>(null);
   const [saveName, setSaveName] = useState<string | null>(null);
+  const [saveIds, setSaveIds] = useState<string[]>([]);
   const [addAt, setAddAt] = useState<Place | null>(null);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
@@ -226,6 +229,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     },
     onError: (e) => toast.error(e.message),
   });
+  const renameSaved = trpc.cms.renameSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
@@ -344,7 +348,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       return at;
     }
     if (!found) return { parent: null, col: 0, index: blocks.length };
-    const after: Place = { parent: found.parent, col: found.col, index: found.index + 1 };
+    const after = clickPlace;
     return placeProblem(blocks, after, added) ? { parent: null, col: 0, index: topIndex(found.block.id) + 1 } : after;
   };
 
@@ -353,6 +357,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     const text = blockSummary(b, tx);
     return text ? `${tx(blockLabel(b.type))} · ${text.length > 28 ? text.slice(0, 27) + "…" : text}` : tx(blockLabel(b.type));
   };
+  /** Lo que se guardaría en «Mis diseños»: los marcados (en el orden de la página) o el bloque de dentro de una columna. */
+  const saveChosen = !selected ? [] : found?.parent === null && blocks.length > 1 ? blocks.filter((b) => saveIds.includes(b.id)) : [selected];
+  // Al abrir el diálogo vienen marcados el bloque o, si es de un conjunto, todas sus piezas
+  const saving = saveName !== null;
+  useEffect(() => {
+    if (!saving || !found) return;
+    const run = found.parent === null ? groupRun(blocks, found.index) : null;
+    setSaveIds(run ? blocks.slice(run.from, run.to + 1).map((b) => b.id) : [found.block.id]);
+  }, [saving]);
   const destinationText = (d: Destination) => {
     if (d.kind === "end") return tx("al final de la página");
     if (d.kind === "start") return tx("al principio de la página");
@@ -361,8 +374,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       ? tx("dentro de «{section}», columna {col}, después de «{name}»", { section: tx(blockLabel(d.section.type)), col: d.col + 1, name: nameOf(d.after) })
       : tx("dentro de «{section}», columna {col}", { section: tx(blockLabel(d.section.type)), col: d.col + 1 });
   };
+  /** Con un bloque de un conjunto seleccionado, lo nuevo va antes, dentro (tras el bloque) o después del conjunto. */
+  const [groupSide, setGroupSide] = useState<GroupSide>("after");
+  useEffect(() => setGroupSide("after"), [selectedId]);
+  const selectedRun = found && found.parent === null ? groupRun(blocks, found.index) : null;
   /** Sitio de lo que se añade con un clic, con el bloque seleccionado de ahora. */
-  const clickPlace: Place = found ? { parent: found.parent, col: found.col, index: found.index + 1 } : { parent: null, col: 0, index: blocks.length };
+  const clickPlace: Place = !found
+    ? { parent: null, col: 0, index: blocks.length }
+    : selectedRun && groupSide !== "inside"
+      ? { parent: null, col: 0, index: groupSide === "before" ? selectedRun.from : selectedRun.to + 1 }
+      : { parent: found.parent, col: found.col, index: found.index + 1 };
+  const clickDestination =
+    selectedRun && groupSide !== "inside"
+      ? tx(groupSide === "before" ? "antes del conjunto «{name}»" : "después del conjunto «{name}»", { name: selectedRun.name })
+      : selectedRun
+        ? tx("dentro del conjunto «{name}», después de «{block}»", { name: selectedRun.name, block: nameOf(found!.block) })
+        : destinationText(destinationOf(blocks, clickPlace));
 
   const insert = (payload: string, at?: Place) => {
     const p = parseDragPayload(payload);
@@ -374,24 +401,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     } else if (p.what === "preset") {
       const preset = presets.find((x) => x.key === p.value);
       if (!preset) return;
-      added = preset.build();
+      added = asGroup(preset.build(), tx(preset.label));
     } else if (p.what === "saved") {
       const s = savedBlocks.find((x) => x.id === p.value);
       if (!s) return;
       // Todo lo que lleva dentro tiene que estar disponible en el plan (p. ej. productos sin tienda)
       const types = new Set<string>();
-      walk([s.block], (f) => types.add(f.block.type));
+      walk(s.blocks, (f) => types.add(f.block.type));
       if (Array.from(types).some((t) => !modules.some((m) => m.type === t))) return toast.error(tx("Ese bloque usa un módulo que no está disponible en tu plan."));
-      added = [duplicateBlock(s.block)];
+      added = asGroup(copyBlocks(s.blocks, blocks), s.name);
     } else return;
     added = withUniqueModalSlugs(added, blocks);
     if (tooMany(countBlocks(added))) return;
     const place = placeFor(added, at);
     if (!place) return;
+    // Los conjuntos son de la página: dentro de una columna las piezas van sueltas, y en medio de un conjunto se suman a él
+    added = place.parent ? added.map(ungrouped) : joinGroupAt(blocks, place.index, added);
     doc.change(insertBlocks(blocks, place, added));
     select(added[0].id);
     markGuide("start");
-    toast.success(tx("«{type}» añadido {where}.", { type: added.length > 1 ? tx("{blocksN} bloques", { blocksN: added.length }) : tx(blockLabel(added[0].type)), where: destinationText(destinationOf(blocks, place)) }), { id: "studio-insercion", action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    const where = at ? destinationText(destinationOf(blocks, place)) : clickDestination;
+    toast.success(added.length > 1 ? tx("{blocksN} bloques añadidos {where}.", { blocksN: added.length, where }) : tx("«{type}» añadido {where}.", { type: tx(blockLabel(added[0].type)), where }), { id: "studio-insercion", action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   /** Plantilla de página completa: sustituye el contenido o se añade al final (un solo paso de deshacer). */
@@ -1048,10 +1078,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               modules={modules}
               presets={presets}
               onInsert={(p) => insert(p)}
-              destination={tx("Se añadirá {where}.", { where: destinationText(destinationOf(blocks, clickPlace)) })}
+              destination={tx("Se añadirá {where}.", { where: clickDestination })}
+              groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
+              onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
+              onRenameSaved={(id, name) => renameSaved.mutate({ id, name })}
               onTemplate={(key) => setTemplateKey(key)}
               blocks={blocks}
               selectedId={selectedId}
@@ -1506,14 +1539,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!selected || !saveName?.trim()) return;
-              saveBlock.mutate({ name: saveName.trim(), block: selected });
+              if (!selected || !saveName?.trim() || !saveChosen.length) return;
+              saveBlock.mutate({ name: saveName.trim(), blocks: saveChosen });
             }}
           >
             <Input value={saveName ?? ""} maxLength={60} onChange={(e) => setSaveName(e.target.value)} aria-label={tx("Nombre del bloque")} autoFocus />
+            {found?.parent === null && blocks.length > 1 && (
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">{tx("Bloques que incluye este diseño")}</legend>
+                <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1.5">
+                  {blocks.map((b) => (
+                    <label key={b.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
+                      <input type="checkbox" checked={saveIds.includes(b.id)} onChange={(e) => setSaveIds((ids) => (e.target.checked ? [...ids, b.id] : ids.filter((id) => id !== b.id)))} />
+                      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{nameOf(b)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setSaveName(null)}>{tx("Cancelar")}</Button>
-              <Button type="submit" disabled={!saveName?.trim() || saveBlock.isPending}>
+              <Button type="submit" disabled={!saveName?.trim() || !saveChosen.length || saveBlock.isPending}>
                 {saveBlock.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{" "}{tx("Guardar")}</Button>
             </div>
           </form>
