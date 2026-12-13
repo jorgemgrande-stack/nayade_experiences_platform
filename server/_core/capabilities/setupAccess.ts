@@ -35,6 +35,8 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "whatsappCloud.metaRequirements",
   "whatsappCloud.metaSignup",
   "whatsappCloud.settings",
+  // Base de conocimiento: preparación (texto de la empresa en su base de datos); no envía ni consume IA
+  "whatsappCloud.knowledge",
   "brevoMarketing.status",
   "brevoMarketing.lists",
   "brevoMarketing.campaigns.status",
@@ -59,6 +61,9 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "whatsappCloud.metaComplete",
   "whatsappCloud.metaContinue",
   "whatsappCloud.saveSettings",
+  "whatsappCloud.addKnowledge",
+  "whatsappCloud.updateKnowledge",
+  "whatsappCloud.archiveKnowledge",
   // Elephant Campaigns: conexión con la cuenta de Brevo y lista de contactos
   "brevoMarketing.testConnection",
   // «setAutoSync» NO está: activar la sincronización deja armado el job horario, que empezaría a copiar clientes a Brevo

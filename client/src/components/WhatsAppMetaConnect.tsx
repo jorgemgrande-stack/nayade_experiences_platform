@@ -20,7 +20,7 @@ function Milestone({ done, label }: { done: boolean; label: string }) {
   );
 }
 
-export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
+export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged: () => void; pending?: boolean }) {
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.metaSignup.useQuery(undefined, { retry: false, refetchInterval: 15_000 });
   const [notice, setNotice] = useState<string | null>(null);
@@ -112,6 +112,8 @@ export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
 
       {d.manualInUse ? (
         <p className="text-sm text-muted-foreground">Tu número está conectado a mano y sigue funcionando. Para usar este botón, quita antes esos datos en Configuración › Integraciones › WhatsApp Business.</p>
+      ) : d.stage === "connected" && pending ? (
+        <p className="text-sm text-muted-foreground">Tu número está conectado. Los mensajes se reciben y se envían cuando el módulo esté activo.</p>
       ) : d.stage === "connected" ? (
         <p className="text-sm text-muted-foreground">
           {d.firstMessageReceived ? "Responde desde la Bandeja y comprueba que el mensaje llega." : "Escribe «hola» a tu número desde un móvil y míralo llegar a la Bandeja."} Para enviar mensajes, Meta necesita un método de pago en tu Administrador de WhatsApp.

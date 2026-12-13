@@ -34,10 +34,10 @@ function textOf(content: unknown): string {
 }
 
 /** ¿Licencia `whatsapp-ai` en la empresa en curso? (`write`: activa; si no, también en solo lectura). */
-export async function whatsappLicensed(write: boolean): Promise<boolean> {
+export async function whatsappLicensed(write: boolean, o: { setup?: boolean } = {}): Promise<boolean> {
   if (!isMultiTenant()) return false;
   try {
-    return (await getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write })).allowed;
+    return (await getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write, setup: o.setup })).allowed;
   } catch {
     return false;
   }

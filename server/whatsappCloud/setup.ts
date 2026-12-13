@@ -33,8 +33,8 @@ const message = (e: unknown) => (e instanceof GraphError ? e.message : "No se ha
 /** Qué hacer cuando Meta no deja leer o suscribir. */
 const metaFix = (e: unknown) =>
   e instanceof GraphError && e.kind === "unavailable"
-    ? "Meta no responde ahora. Pulsa «Reintentar» en unos minutos: lo ya verificado se conserva."
-    : `En Meta Business, genera una clave de un usuario del sistema con los permisos whatsapp_business_management y whatsapp_business_messaging y acceso a esta cuenta; guárdala en ${SAVE_IN} y pulsa «Reintentar». No hace falta repetir los demás pasos.`;
+    ? "Meta no responde ahora. Pulsa «Comprobar la conexión» en unos minutos: lo ya verificado se conserva."
+    : `En Meta Business, genera una clave de un usuario del sistema con los permisos whatsapp_business_management y whatsapp_business_messaging y acceso a esta cuenta; guárdala en ${SAVE_IN} y pulsa «Comprobar la conexión». No hace falta repetir los demás pasos.`;
 
 export async function connectionSetup(d: SetupDeps, o: { subscribe?: boolean } = {}): Promise<SetupReport> {
   const v = await d.credentials();
@@ -100,7 +100,7 @@ export async function connectionSetup(d: SetupDeps, o: { subscribe?: boolean } =
   steps.push(
     activity.lastInboundAt
       ? step("inbound", "ok", "Tu empresa ya ha recibido mensajes en este número.")
-      : step("inbound", "pending", "Aún no ha llegado ningún mensaje.", "Escribe «hola» a tu número desde un móvil y pulsa «Reintentar». Con un número de prueba de Meta, ese móvil debe estar en su lista de destinatarios."),
+      : step("inbound", "pending", "Aún no ha llegado ningún mensaje.", "Escribe «hola» a tu número desde un móvil y pulsa «Comprobar la conexión». Con un número de prueba de Meta, ese móvil debe estar en su lista de destinatarios."),
   );
   steps.push(
     activity.lastDeliveredAt
