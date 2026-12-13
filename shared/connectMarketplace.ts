@@ -383,11 +383,14 @@ export function filterConnectItems<T extends { name: string; tagline?: string | 
 }
 
 /** Superpone los pedidos propios en curso (del navegador) al estado que da el servidor. */
-export function withPendingOrders<T extends { key: string; state: ConnectState; reasons: string[]; purchasable?: boolean }>(items: T[], pendingKeys: ReadonlySet<string>): T[] {
+export function withPendingOrders<T extends { key: string; state: ConnectState; reasons: string[]; purchasable?: boolean }>(items: T[], pendingKeys: ReadonlySet<string>, unpaidKeys: ReadonlySet<string> = new Set()): Array<T & { unpaid?: boolean }> {
   return items.map((i) => {
     if (!pendingKeys.has(i.key)) return i;
     // Solo cambia lo que aún no está contratado: si las licencias ya dicen algo, mandan ellas
     if (i.state !== "available" && i.state !== "not_eligible" && i.state !== "on_request") return i;
-    return { ...i, state: "activating", purchasable: false, reasons: ["Estamos confirmando tu pedido. Se activará en cuanto el cobro quede verificado."] };
+    // Sin pagar (p. ej. se salió de la página de pago): no se anuncia una activación que no está en marcha
+    const unpaid = unpaidKeys.has(i.key);
+    const reason = unpaid ? "El pago aún no está confirmado. Si no lo completaste, retómalo desde tus pedidos en curso." : "Estamos confirmando tu pedido. Se activará en cuanto el cobro quede verificado.";
+    return { ...i, state: "activating", purchasable: false, reasons: [reason], ...(unpaid ? { unpaid: true } : {}) };
   });
 }

@@ -40,7 +40,7 @@ function PendingSetupNotice() {
       data-testid="pending-setup-notice"
       className="fixed bottom-4 left-1/2 z-40 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-3 rounded-xl border bg-card p-3 text-sm shadow-lg"
     >
-      <Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+      <Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       <div>
         <p className="font-medium">{t("panelStates.pendingSetup.title")}</p>
         <p className="text-muted-foreground">{t("panelStates.pendingSetup.body")}</p>

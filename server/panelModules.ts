@@ -22,7 +22,12 @@ export interface PanelCatalogItemView {
 
 export interface PanelModule extends PanelCatalogItemView {
   state: PanelModuleState;
+  /** Módulo contratado aparte (suscripción de módulos) y sin baja programada: se puede dar de baja desde el panel. */
+  removable?: boolean;
 }
+
+/** Origen de las licencias de un módulo comprado junto a un plan concedido (server/courtesyModules). */
+const MODULE_PURCHASE_SOURCE = "module-purchase:";
 
 export interface PanelModules {
   purchasesEnabled: boolean;
@@ -39,7 +44,10 @@ export function panelModules(catalog: { purchasesEnabled: boolean; items: PanelC
   const modules = catalog.items.map((item): PanelModule => {
     if (item.kind === "module" && item.capabilities.length > 0) {
       const states = item.capabilities.map((c) => effectiveStatus(grants, c, now));
-      if (states.every((s) => s === "active")) return { ...item, state: "active", purchasable: false };
+      if (states.every((s) => s === "active")) {
+        const removable = item.capabilities.every((c) => grants.some((g) => g.capabilityId === c && g.status === "active" && g.validUntil === null && g.source.startsWith(MODULE_PURCHASE_SOURCE)));
+        return { ...item, state: "active", purchasable: false, ...(removable ? { removable: true } : {}) };
+      }
       if (states.every((s) => s === "active" || s === "read_only")) return { ...item, state: "read_only", purchasable: false };
     }
     return { ...item, state: item.commercialStatus };
