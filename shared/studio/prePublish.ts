@@ -1,0 +1,73 @@
+/**
+ * Elephant Studio: revisión antes de publicar. Señala lo que casi siempre se queda por descuido (una foto sin elegir,
+ * un botón sin destino o a una sección que ya no está, un audio que no se va a oír, un texto de ejemplo). Solo avisa:
+ * quien publica decide.
+ */
+import { blockLabel, type PageBlock } from "../pageBlocks";
+import { modalHref, pageModals } from "./modal";
+import { BLOCK_HASH } from "./groups";
+import { findBlock, walk } from "./tree";
+
+export interface PublishIssue {
+  blockId: string;
+  /** Nombre del bloque (sin traducir) */
+  block: string;
+  /** Frase en español con {parámetros}, para traducirla en el editor */
+  message: string;
+  params?: Record<string, string | number>;
+}
+
+/** Arranques de los textos de ejemplo con los que nacen los bloques y las plantillas. */
+const SAMPLE = /^(Escribe aquí|Escribe tu|Tu titular|Nombre del cliente|(Primera|Segunda|Tercera) ventaja|Explica en una frase|Explica cómo|Cuenta (aquí|qué|quiénes|en una frase|cómo)|Destaca (otro motivo|un servicio)|Describe este servicio|Una frase que explique|Y aquí (su respuesta|el de)|Otra pregunta habitual|Nuev[oa] (botón|diapositiva|episodio|plan|apartado|hito|ventaja|pestaña))/;
+
+/** Botón o enlace: el texto que se ve y la clave de su destino. */
+const LINKS: ReadonlyArray<[string, string]> = [["buttonLabel", "buttonUrl"], ["button2Label", "button2Url"], ["secondaryLabel", "secondaryUrl"], ["linkLabel", "linkUrl"], ["label", "url"]];
+
+const AUDIO_OK = /^(https:\/\/|\/(?![/\\]))/i;
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []);
+
+export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
+  const issues: PublishIssue[] = [];
+  const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
+  walk(blocks, ({ block }) => {
+    const add = (message: string, params?: PublishIssue["params"]) => {
+      if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
+    };
+    const d = block.data as unknown as Record<string, unknown>;
+
+    if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
+    if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
+    if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
+    if (block.type === "before_after" && !(str(d.beforeImageUrl) && str(d.afterImageUrl))) add("Faltan las dos fotos de antes y después: no se verá.");
+    if (block.type === "video" && !str(d.url)) add("El vídeo no tiene dirección: no se verá.");
+    if (block.type === "podcast") {
+      const episodes = list(d.episodes);
+      if (!episodes.some((e) => AUDIO_OK.test(str(e.audioUrl)))) add("Ningún episodio tiene un audio que se pueda oír: el módulo no se verá. Pega la dirección https del archivo.");
+      else episodes.forEach((e, i) => !AUDIO_OK.test(str(e.audioUrl)) && add("El episodio {n} no tiene una dirección de audio válida (tiene que empezar por https://).", { n: i + 1 }));
+    }
+
+    // Botones y enlaces del bloque y de sus elementos (la columna de una sección se revisa bloque a bloque)
+    const visit = (o: Record<string, unknown>) => {
+      for (const [labelKey, urlKey] of LINKS) {
+        if (!(urlKey in o)) continue;
+        const label = str(o[labelKey]);
+        const url = str(o[urlKey]);
+        if (urlKey === "url" && !(labelKey in o)) continue;
+        if (label && (!url || url === "#" || url === "https://")) add("El botón «{label}» no tiene destino.", { label });
+        else if (url.startsWith(BLOCK_HASH) && !findBlock(blocks, url.slice(BLOCK_HASH.length))) add("El botón «{label}» lleva a una sección que ya no está en la página.", { label: label || "…" });
+        else if (url.startsWith("#modal-") && !modals.has(url)) add("El botón «{label}» abre una ventana que ya no está en la página.", { label: label || "…" });
+      }
+      for (const [k, v] of Object.entries(o)) {
+        if (k === "columns") continue;
+        if (Array.isArray(v)) v.forEach((x) => x && typeof x === "object" && visit(x as Record<string, unknown>));
+        else if (typeof v === "string") {
+          const text = v.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          if (SAMPLE.test(text)) add("Queda el texto de ejemplo «{text}».", { text: text.length > 40 ? `${text.slice(0, 39)}…` : text });
+        }
+      }
+    };
+    visit(d);
+  });
+  return issues;
+}
