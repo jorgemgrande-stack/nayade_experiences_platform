@@ -1,14 +1,14 @@
 /**
  * Elephant Studio: selector rápido para añadir un módulo en un sitio concreto de la página (el «+» entre bloques, una
  * columna vacía o el final de la página). Los mismos módulos que la biblioteca (solo los de la licencia), con su
- * miniatura, buscador y «Mis diseños», agrupados igual que la biblioteca (elementos y secciones por categoría).
+ * miniatura, buscador y «Mis diseños», agrupados igual que los elementos de la biblioteca.
  */
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { blockLabel, createBlock, type PageBlock } from "@shared/pageBlocks";
-import { LIBRARY_ELEMENTS, LIBRARY_SECTIONS, searchModules, type ModuleDef } from "@shared/studio/modules";
+import { LIBRARY_ELEMENTS, searchModules, type ModuleDef } from "@shared/studio/modules";
 import { BlockThumb } from "./BlockThumb";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
@@ -68,7 +68,7 @@ export function QuickInsert({
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{saved.map((s) => tile(s.id, s.name, [s.block], `saved:${s.id}`, tx(blockLabel(s.block.type))))}</div>
             </section>
           )}
-          {[{ key: "elementos", label: "Elementos", types: LIBRARY_ELEMENTS }, ...LIBRARY_SECTIONS].map((group) => {
+          {LIBRARY_ELEMENTS.map((group) => {
             const list = group.types.map((t) => found.find((m) => m.type === t)).filter((m): m is ModuleDef => !!m);
             if (!list.length) return null;
             return (

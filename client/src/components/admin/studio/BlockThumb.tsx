@@ -214,6 +214,32 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           )}
         </Grid>
       );
+    case "icon":
+      return (
+        <span className="flex flex-col items-center gap-[3px] py-[2px]">
+          <span className="rounded-full" style={{ width: 16, height: 16, background: C.accent }} />
+          <Bar w="30%" h={3} />
+        </span>
+      );
+    case "spacer":
+      return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }} />;
+    case "button_group":
+      return (
+        <span className="flex justify-center gap-[4px] py-[3px]">
+          <Bar w="28%" h={8} color={C.accent} />
+          <Bar w="28%" h={8} color={C.border} />
+        </span>
+      );
+    case "accordion":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          {times(3, (i) => (
+            <Box key={i} className="px-[3px] py-[3px]">
+              <Bar w={i === 0 ? "70%" : "55%"} h={3} color={i === 0 ? title : C.border} />
+            </Box>
+          ))}
+        </span>
+      );
     case "before_after":
       return (
         <span className="flex gap-[1px]">

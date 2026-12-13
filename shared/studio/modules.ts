@@ -119,7 +119,7 @@ const FOCUS_Y_OPTIONS = [
 ] as const;
 
 export const MODULES: readonly ModuleDef[] = [
-  mod("section", "estructura", "section", "seccion columnas contenedor rejilla grid estructura dos tres cuatro maquetacion", [
+  mod("section", "estructura", "section", "contenedor composicion seccion columnas rejilla grid estructura dos tres cuatro maquetacion agrupar", [
     {
       key: "layout", label: "Columnas", kind: "select",
       options: [
@@ -164,7 +164,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
   ]),
-  mod("text", "basicos", "text", "texto parrafo contenido", [
+  mod("text", "basicos", "text", "texto enriquecido titulo y texto parrafo contenido negrita cursiva lista enlace editor", [
     { key: "title", label: "Título de la sección (opcional)", kind: "text", max: 200, inline: true },
     { key: "html", label: "Texto", kind: "rich", inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
@@ -184,6 +184,43 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "url", label: "A dónde lleva", kind: "link" },
     { key: "variant", label: "Estilo", kind: "select", options: [{ value: "primary", label: "Relleno" }, { value: "outline", label: "Solo borde" }, { value: "link", label: "Enlace de texto" }] },
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
+  ]),
+  mod("icon", "basicos", "icon", "icono simbolo pictograma dibujo estrella corazon telefono", [
+    { key: "icon", label: "Icono", kind: "icon" },
+    { key: "label", label: "Texto bajo el icono (opcional)", kind: "text", max: 80, inline: true },
+    { key: "linkUrl", label: "A dónde lleva (opcional)", kind: "link" },
+    { key: "alt", label: "Descripción para lectores de pantalla", kind: "text", max: 120, hint: "Solo hace falta si el icono no lleva texto y significa algo o enlaza a algún sitio." },
+    { key: "size", label: "Tamaño", kind: "select", options: [{ value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },
+    { key: "align", label: "Posición", kind: "select", options: ALIGN },
+    { key: "shape", label: "Fondo del icono", kind: "select", options: [{ value: "none", label: "Sin fondo" }, { value: "circle", label: "Círculo" }] },
+    { key: "color", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "text", label: "Texto" }] },
+  ]),
+  mod("spacer", "basicos", "spacer", "espaciador espacio hueco separacion margen aire altura", [
+    { key: "size", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
+    { key: "mobileSize", label: "En el móvil", kind: "select", options: [{ value: "same", label: "Igual" }, { value: "half", label: "La mitad" }] },
+  ]),
+  mod("button_group", "basicos", "button-group", "grupo de botones boton varios enlaces fila llamada accion", [
+    {
+      key: "items", label: "Botones", kind: "list", max: 4, itemLabel: "Botón", newItem: { label: "Nuevo botón", url: "/contacto", variant: "outline" },
+      fields: [
+        { key: "label", label: "Texto del botón", kind: "text", max: 80 },
+        { key: "url", label: "A dónde lleva", kind: "link" },
+        { key: "variant", label: "Estilo", kind: "select", options: [{ value: "primary", label: "Relleno" }, { value: "outline", label: "Solo borde" }, { value: "link", label: "Enlace de texto" }] },
+      ],
+    },
+    { key: "align", label: "Posición", kind: "select", options: ALIGN },
+  ]),
+  mod("accordion", "estructura", "accordion", "acordeon desplegable plegable apartados secciones contenido ocultar mostrar", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    {
+      key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
+      fields: [
+        { key: "title", label: "Nombre del apartado", kind: "text", max: 200 },
+        { key: "text", label: "Contenido", kind: "text", max: 2000, multiline: true },
+      ],
+    },
+    { key: "firstOpen", label: "El primero empieza abierto", kind: "select", options: ON_OFF },
+    { key: "exclusive", label: "Solo uno abierto a la vez", kind: "select", options: ON_OFF },
   ]),
   mod("video", "basicos", "video", "video youtube vimeo", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -671,29 +708,41 @@ export const SECTION_PRESETS: readonly SectionPreset[] = [
 
 // ─── Biblioteca: cómo se agrupa para el cliente ───────────────────────────────
 
+export interface LibraryElementGroup {
+  key: string;
+  label: string;
+  types: readonly BlockType[];
+}
+
 /**
- * Elementos sueltos (grupo «Elementos» de la biblioteca), en el orden en que se ofrecen. Todo lo demás es una sección
- * y aparece en una de las categorías de LIBRARY_SECTIONS: cada módulo y cada sección prediseñada, en un solo sitio.
+ * «Elementos»: todo bloque que se inserta por sí solo, por categorías y en el orden en que se ofrecen. Cada módulo está
+ * en una y solo una.
  */
-export const LIBRARY_ELEMENTS: readonly BlockType[] = ["heading", "text", "image", "button", "separator"];
+export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer"] },
+  { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
+  { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast"] },
+  { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
+  { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"] },
+  { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"] },
+  { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "cta", "announcement", "countdown"] },
+  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison"] },
+];
 
 export interface LibraryCategory {
   key: string;
   label: string;
-  /** Módulos que son una sección completa */
-  types: readonly BlockType[];
   /** Claves de SECTION_PRESETS */
   presets: readonly string[];
 }
 
+/** «Secciones prediseñadas»: solo composiciones listas para usar (los bloques sueltos están en «Elementos»). */
 export const LIBRARY_SECTIONS: readonly LibraryCategory[] = [
-  { key: "portadas", label: "Portadas", types: ["hero", "slideshow"], presets: ["portada", "portada-presentacion"] },
-  { key: "estructura", label: "Estructura", types: ["section", "columns", "tabs", "modal"], presets: [] },
-  { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"], presets: ["servicios", "equipo", "servicios-profesionales"] },
-  { key: "medios", label: "Medios", types: ["gallery", "carousel", "video", "before_after", "podcast"], presets: ["podcast-inicio"] },
-  { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"], presets: ["opiniones-carrusel", "confianza"] },
-  { key: "conversion", label: "Conversión", types: ["cta", "contact_form", "form", "newsletter", "announcement", "countdown"], presets: ["contacto", "reservas"] },
-  { key: "comercio", label: "Comercio", types: ["pricing", "comparison", "products", "upcoming_dates"], presets: ["tienda"] },
+  { key: "portadas", label: "Portadas", presets: ["portada", "portada-presentacion"] },
+  { key: "contenido", label: "Contenido", presets: ["servicios", "equipo", "servicios-profesionales", "podcast-inicio"] },
+  { key: "confianza", label: "Confianza", presets: ["opiniones-carrusel", "confianza"] },
+  { key: "conversion", label: "Formularios y captación", presets: ["contacto", "reservas"] },
+  { key: "comercio", label: "Tienda y precios", presets: ["tienda"] },
 ];
 
 /** Buscador común de la biblioteca (sin tildes ni mayúsculas). */
@@ -709,9 +758,9 @@ export function libraryMatch(q: string, ...texts: string[]): boolean {
 export type InspectorTab = "content" | "design" | "behavior" | "advanced";
 
 /** Opciones de aspecto y distribución (pestaña Diseño). */
-const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY"]);
+const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY", "color", "shape", "mobileSize"]);
 /** Lo que pasa al usarlo: avance, intervalos, interacciones y opciones funcionales (pestaña Comportamiento). */
-const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays"]);
+const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays", "firstOpen", "exclusive"]);
 /** Ajustes técnicos, solo en el modo profesional (pestaña Avanzado). */
 const ADVANCED_KEYS = new Set(["mobile", "tablet", "level"]);
 

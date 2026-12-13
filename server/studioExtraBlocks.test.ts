@@ -4,7 +4,7 @@ import { SECTION_PRESETS, searchModules, MODULES } from "../shared/studio/module
 import { normalizeLocalDateTime, remaining, zonedTime } from "../shared/studio/countdown";
 import { blocksToHtml, normalizeBlocks } from "./_core/pageBlocks";
 
-const NEW = ["before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison"] as const;
+const NEW = ["before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison", "icon", "spacer", "button_group", "accordion"] as const;
 const one = (type: string, data: Record<string, unknown>) => normalizeBlocks([{ id: "b1", type, data }])[0] as any;
 
 describe("cuenta atrás: fecha real y zona horaria", () => {
@@ -38,6 +38,11 @@ describe("bloques nuevos: el servidor no se fía de lo que llega", () => {
     const saved = one("podcast", { episodes: urls.map((audioUrl) => ({ title: "x", audioUrl })) });
     expect(saved.data.episodes.map((e: { audioUrl: string }) => e.audioUrl)).toEqual([urls[0], urls[1], "", "", "", ""]);
   });
+  it("elementos básicos: valores de lista cerrada, enlaces peligrosos fuera y límite de botones", () => {
+    expect(one("icon", { icon: "<svg>", size: "xxl", shape: "x", linkUrl: "javascript:alert(1)" }).data).toMatchObject({ icon: "check", size: "m", shape: "circle", linkUrl: "" });
+    expect(one("button_group", { items: [{ label: "Ir", url: "javascript:alert(1)", variant: "x" }] }).data.items).toEqual([{ label: "Ir", url: "", variant: "outline" }]);
+    expect(() => one("button_group", { items: Array.from({ length: 5 }, () => ({ label: "a" })) })).toThrow();
+  });
   it("enlaces peligrosos fuera y texto sin HTML ejecutable", () => {
     const saved = one("announcement", { text: "<img src=x onerror=alert(1)>", linkUrl: "javascript:alert(1)", linkLabel: "Ir" });
     expect(saved.data.linkUrl).toBe("");
@@ -50,6 +55,7 @@ describe("«Añadir»: se encuentran por las palabras que usa la gente", () => {
     ["antes", "before_after"], ["reforma", "before_after"], ["franja", "announcement"], ["oferta", "announcement"],
     ["reloj", "countdown"], ["mp3", "podcast"], ["entrevista", "podcast"], ["pestañas", "tabs"], ["cronologia", "timeline"],
     ["tarifas", "comparison"], ["lista con iconos", "features"],
+    ["texto enriquecido", "text"], ["contenedor", "section"], ["espaciador", "spacer"], ["grupo de botones", "button_group"], ["acordeon", "accordion"], ["icono", "icon"],
   ])("«%s» encuentra %s", (q, type) => {
     expect(searchModules(MODULES, q).map((m) => m.type)).toContain(type);
   });
