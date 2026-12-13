@@ -18,6 +18,7 @@ import {
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
+import { normalizeLocalDateTime } from "../../shared/studio/countdown";
 
 export class PageBlocksError extends Error {}
 
@@ -110,6 +111,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Solo una dirección web: el reproductor se elige al pintar (YouTube o Vimeo)
       return { ...v, url: /^https:\/\//i.test(safeLink(v.url)) ? safeLink(v.url) : "" };
     }
+    case "podcast": {
+      const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
+      // El audio, solo por https o desde la propia web
+      return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
+    }
     default:
       // Módulos de Elephant Studio: validados con el esquema de campos del registro (shared/studio/modules.ts)
       return normalizeBySchema(type, d) as PageBlock["data"];
@@ -142,6 +148,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     }
     case "icon":
       return oneOf(v, FEATURE_ICON_KEYS, "check");
+    case "datetime":
+      return normalizeLocalDateTime(v);
     case "category":
       return typeof v === "string" && /^[a-z0-9-]{1,64}$/.test(v) ? v : "";
     case "product":
@@ -394,6 +402,27 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "video":
         parts.push(h(2, b.data.title), link(b.data.url, b.data.caption || b.data.title || "Ver el vídeo"));
+        break;
+      case "before_after":
+        parts.push(h(2, b.data.title), img(b.data.beforeImageUrl, b.data.beforeAlt), img(b.data.afterImageUrl, b.data.afterAlt), b.data.caption ? `<p>${esc(b.data.caption)}</p>` : "");
+        break;
+      case "announcement":
+        parts.push(b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel));
+        break;
+      case "countdown":
+        parts.push(h(2, b.data.title), link(b.data.buttonUrl, b.data.buttonLabel));
+        break;
+      case "podcast":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.episodes.map((e) => `${h(3, e.title)}<p>${esc(e.text)}</p>`));
+        break;
+      case "tabs":
+        parts.push(h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
+        break;
+      case "timeline":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.items.map((t) => `${h(3, [t.date, t.title].filter(Boolean).join(" · "))}<p>${esc(t.text)}</p>`));
+        break;
+      case "comparison":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
         break;
       case "products":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", link("/tienda", b.data.buttonLabel));

@@ -292,6 +292,13 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
           <RichTextEditor key={blockId} value={str} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
         </div>
       );
+    case "datetime":
+      return (
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium">{tx(f.label)}</span>
+          <Input type="datetime-local" value={str} onChange={(e) => set(f.key, e.target.value, false)} />
+        </label>
+      );
     case "image":
       return <ImageUploader label={tx(f.label)} value={str} onChange={(url) => set(f.key, siteRelativeFileUrl(url), false)} />;
     case "link":

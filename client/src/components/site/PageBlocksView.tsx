@@ -23,6 +23,7 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
+import { AnnouncementBar, BeforeAfter, Comparison, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
@@ -1099,7 +1100,7 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   );
 }
 
-const FEATURE_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
+const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
@@ -1131,6 +1132,38 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           );
         })}
       </div>
+    </section>
+  );
+}
+
+function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announcement" | "countdown" | "podcast" | "tabs" | "timeline" | "comparison">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>
+      {children}
+    </SmartLink>
+  );
+  if (b.type === "announcement") {
+    if (!b.data.text && !ed) return null;
+    return <AnnouncementBar d={b.data} editing={!!ed || !!preview} renderLink={renderLink} text={<Txt k="text" value={b.data.text} as="span" placeholder="Texto del aviso" />} />;
+  }
+  const title = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
+  if (b.type === "countdown") return <Countdown d={b.data} editing={!!ed} renderLink={renderLink} heading={title} />;
+  const empty = (text: string) => (ed ? <EmptyMedia>{text}</EmptyMedia> : null);
+  let body: ReactNode = null;
+  if (b.type === "before_after") body = b.data.beforeImageUrl && b.data.afterImageUrl ? <BeforeAfter d={b.data} /> : empty("Elige la imagen de antes y la de después en el panel de la derecha");
+  if (b.type === "podcast") body = b.data.episodes.some((e) => e.audioUrl) ? <Podcast d={b.data} /> : empty("Añade la dirección del audio de al menos un episodio");
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs items={b.data.items} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  // Sin contenido, en la web publicada no queda un hueco con solo el título
+  if (!body) return null;
+  const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : null;
+  return (
+    <section className="container py-8 text-center md:py-10">
+      {title}
+      {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
+      <div className="text-left">{body}</div>
     </section>
   );
 }
@@ -2227,6 +2260,14 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <StatsBlock b={b} first={first} />;
     case "logos":
       return <LogosBlock b={b} first={first} />;
+    case "before_after":
+    case "announcement":
+    case "countdown":
+    case "podcast":
+    case "tabs":
+    case "timeline":
+    case "comparison":
+      return <ExtraBlock b={b} first={first} preview={preview} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":
