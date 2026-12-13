@@ -1890,6 +1890,12 @@ function ImageLayers({ s }: { s: BlockStyle }) {
 const CONTENT_WIDTH: Record<BlockStyle["contentWidth"], string> = { auto: "", narrow: "max-w-xl", medium: "max-w-3xl", wide: "max-w-5xl" };
 const CONTENT_Y: Record<BlockStyle["contentY"], string> = { top: "justify-start", center: "justify-center", bottom: "justify-end" };
 
+/**
+ * En una portada o presentación, la altura mínima del bloque es la de la foto: cada capa hasta ella crece y la llena
+ * (si no, el contenedor crece y la diapositiva se queda con su altura, dejando un hueco).
+ */
+const FILL_COVER = "[&_:has([data-qr-height])]:flex [&_:has([data-qr-height])]:flex-col [&_:has([data-qr-height])]:flex-1 [&_[data-qr-height]]:flex-1";
+
 /** Composición del bloque: altura mínima, colocación vertical y ancho del contenido. */
 function compositionOf(s: BlockStyle): { outerStyle?: CSSProperties; outerCls?: string; wrapCls: string } {
   const tall = s.minHeight !== "auto" || s.minHeightM > 0;
@@ -1984,7 +1990,8 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const comp = compositionOf(s);
-  const boxCls = cn(bg.cls, comp.outerCls, pads, typographyClasses(s));
+  const cover = (block.type === "hero" || block.type === "slideshow") && !!comp.outerStyle;
+  const boxCls = cn(bg.cls, comp.outerCls, cover && FILL_COVER, pads, typographyClasses(s));
   const boxStyle = comp.outerStyle ? { ...bg.outer, ...comp.outerStyle } : bg.outer;
   // El contenido va en su propia capa sobre la foto, y se acota cuando hay ancho máximo o altura mínima
   const body = bg.layers || comp.outerStyle || s.contentWidth !== "auto" ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
