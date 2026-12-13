@@ -657,6 +657,8 @@ export interface NavLicensing {
   licensing: "legacy" | "capabilities";
   visible: string[];
   readOnly: string[];
+  /** Módulos Connect contratados y pendientes de configurar: su pantalla se abre para configurarlos. */
+  setupPending?: string[];
 }
 
 /** Modo de instalación: una sola empresa (Náyade) o multiempresa. */
@@ -688,6 +690,12 @@ export function navMode(o: { data?: NavLicensing | null; isLoading: boolean; isE
   if (o.install === "single") return "legacy";
   if (o.isError) return "error";
   return "loading";
+}
+
+/** ¿La capacidad es de un módulo Connect contratado y pendiente de configurar? (la misma lista que aplica el servidor) */
+export function setupPendingFrom(lic: NavLicensing | null | undefined): (id: string) => boolean {
+  const pending = new Set(lic?.setupPending ?? []);
+  return (id) => pending.has(id);
 }
 
 export function capabilityStateFrom(lic: NavLicensing | null | undefined): (id: string) => "active" | "read_only" | null {
@@ -795,23 +803,27 @@ export function routeCapabilities(pathname: string, extensionRoutes?: readonly P
 
 /**
  * Acceso a una ruta del panel con el menú por tareas: "allowed" (contratada o sin capacidad),
- * "read_only" (se ve sin poder modificar) o "not_included" (no contratada: se muestra
- * «No incluido en tu plan»). Solo presentación: el servidor sigue autorizando cada operación.
+ * "read_only" (se ve sin poder modificar), "pending_setup" (contratada y pendiente de configurar: se abre para
+ * configurarla) o "not_included" (no contratada: se muestra «No incluido en tu plan»). Solo presentación: el servidor
+ * sigue autorizando cada operación.
  */
 export function routeAccess(
   pathname: string,
   capabilityState: (id: string) => "active" | "read_only" | null,
   extensionRoutes?: readonly PanelRoute[],
-): "allowed" | "read_only" | "not_included" {
+  setupPending?: (id: string) => boolean,
+): "allowed" | "read_only" | "pending_setup" | "not_included" {
   const caps = routeCapabilities(pathname, extensionRoutes);
   if (!caps) return "allowed";
   let readOnly = false;
+  let pending = false;
   for (const c of caps) {
     const s = capabilityState(c);
     if (s === "active") return "allowed";
     if (s === "read_only") readOnly = true;
+    else if (setupPending?.(c)) pending = true;
   }
-  return readOnly ? "read_only" : "not_included";
+  return readOnly ? "read_only" : pending ? "pending_setup" : "not_included";
 }
 
 /** Página para ampliar la empresa con módulos y extras. */

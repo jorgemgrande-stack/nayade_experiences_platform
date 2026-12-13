@@ -46,7 +46,7 @@ export type Decision = { allowed: true; status: CapabilityStatus } | { allowed: 
  *  - `write`: la operación modifica datos (mutación).
  *  - `siteId`: sede de la operación (si la hay); una licencia de empresa cubre cualquier sede.
  */
-export function decide(grants: CapabilityGrant[], capabilityId: string, o: { write: boolean; siteId?: string | null; now: number }): Decision {
+export function decide(grants: CapabilityGrant[], capabilityId: string, o: { write: boolean; siteId?: string | null; now: number; setup?: boolean }): Decision {
   const candidates = grants.filter((g) => g.capabilityId === capabilityId && (g.siteId === COMPANY_WIDE || (o.siteId ? g.siteId === o.siteId : false)));
   if (!candidates.length) return { allowed: false, status: "not_contracted", reason: `Capacidad no contratada: ${capabilityId}` };
   // La más favorable: activa > solo lectura > el resto
@@ -66,6 +66,9 @@ export function decide(grants: CapabilityGrant[], capabilityId: string, o: { wri
     if (best.validUntil !== null && best.validUntil <= o.now) return { allowed: false, status: "expired", reason: `El periodo de solo lectura de ${capabilityId} ha terminado` };
     return o.write ? { allowed: false, status: "read_only", reason: `${capabilityId} está en solo lectura` } : { allowed: true, status: "read_only" };
   }
+  // Contratada y pendiente de configuración: solo se abre lo que sirve para configurarla (`setup`, lo decide setupAccess.ts);
+  // operar con ella sigue cerrado hasta que se active
+  if (o.setup && best.status === "pending_setup" && (best.validUntil === null || best.validUntil > o.now)) return { allowed: true, status: "pending_setup" };
   const label: Record<string, string> = { contracted: "contratada, pendiente de activar", pending_setup: "pendiente de configuración", suspended: "suspendida", cancelled: "cancelada" };
   return { allowed: false, status: best.status, reason: `Capacidad ${capabilityId} ${label[best.status] ?? best.status}` };
 }

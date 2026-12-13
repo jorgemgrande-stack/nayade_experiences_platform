@@ -85,11 +85,13 @@ export async function checkoutStatus(d: StatusDeps, sessionId: string): Promise<
   }
   const fresh = await d.store.session(sessionId);
   const view = (state: CheckoutStatus, accessUrl?: string): CheckoutStatusView => ({ state, message: MESSAGES[state], ...(accessUrl ? { accessUrl } : {}), ...(RETRY[state] ? { retryAfterSeconds: RETRY[state] } : {}) });
-  if (o.state === "active" || o.state === "past_due" || o.state === "cancel_scheduled") {
+  // «superseded» solo se alcanza desde un pedido ya vivo (pagado y activado): un cambio de plan o una compra
+  // posterior toma el relevo. Para quien vuelve de Checkout el alta sí se completó.
+  if (o.state === "active" || o.state === "past_due" || o.state === "cancel_scheduled" || o.state === "superseded") {
     return o.tenantId && d.platformDomain ? view("ready", `https://${o.tenantId}.${d.platformDomain}`) : view("ready");
   }
   if (o.state === "confirmed" || o.state === "subscribed" || o.state === "licensed") return view("provisioning");
-  if (o.state === "rejected" || o.state === "cancelled" || o.state === "superseded" || o.state === "suspended") return view("failed");
+  if (o.state === "rejected" || o.state === "cancelled" || o.state === "suspended") return view("failed");
   // contracted: depende de la sesión
   if (fresh?.status === "complete") return view("payment_processing");
   if (fresh?.status === "expired") return view("expired");

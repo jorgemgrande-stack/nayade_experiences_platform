@@ -13,6 +13,7 @@ import type { CapabilityAccess } from "./access";
 import { opsLog } from "../ops/log";
 import { recordFailure } from "../ops/failureAlerts";
 import { extensionCapabilityRoutes } from "../modules/panelNavigation";
+import { setupAllowed } from "./setupAccess";
 
 /** procedimiento, sub-router o namespace tRPC → capacidad (ids de server/catalog/capabilities.ts). */
 export const TRPC_ROUTER_CAPABILITIES: Record<string, string> = {
@@ -163,18 +164,19 @@ export function capabilityRouteGuard(getAccess: () => CapabilityAccess, map?: Re
   let routes: Record<string, string> | null = map ?? null;
   return async (req: Request, res: Response, next: NextFunction) => {
     routes ??= { ...extensionCapabilityRoutes(), ...TRPC_ROUTER_CAPABILITIES };
-    const needed = new Set<string>();
-    for (const proc of procedureNames(req.url ?? "")) {
-      const cap = capabilityForProcedure(proc, routes);
-      if (cap) needed.add(cap);
-    }
-    if (needed.size === 0) return next();
+    // capacidad → ¿todos los procedimientos de la llamada que la necesitan se abren con la licencia pendiente de configurar?
+    const needed = new Map<string, boolean>();
     // tRPC por HTTP: las consultas van por GET y las mutaciones por POST
     const write = req.method !== "GET" && req.method !== "HEAD";
+    for (const proc of procedureNames(req.url ?? "")) {
+      const cap = capabilityForProcedure(proc, routes);
+      if (cap) needed.set(cap, (needed.get(cap) ?? true) && setupAllowed(cap, proc, write ? "mutation" : "query"));
+    }
+    if (needed.size === 0) return next();
     try {
       const access = getAccess();
-      for (const cap of Array.from(needed)) {
-        const d = await access.check(cap, { write });
+      for (const [cap, setup] of Array.from(needed)) {
+        const d = await access.check(cap, { write, setup });
         if (!d.allowed) {
           opsLog("warn", "Licensing", "capability_denied", { capability: cap, status: d.status ?? null, write });
           res.status(403).json({ error: { json: { message: d.reason, code: -32003, data: { code: "FORBIDDEN", httpStatus: 403, capability: cap, status: d.status } } } });
