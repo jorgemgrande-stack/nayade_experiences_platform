@@ -1,7 +1,7 @@
 /**
  * Elephant Studio — panel izquierdo:
- *   - Añadir: la biblioteca en cuatro grupos plegables (plantillas completas, secciones prediseñadas por categoría,
- *     elementos y Mis diseños) con un buscador común; solo lo que permite la licencia. Se arrastra al lienzo o se añade
+ *   - Añadir: la biblioteca en cuatro grupos plegables (elementos sueltos por categoría, secciones ya compuestas,
+ *     plantillas de página completa y Mis diseños) con un buscador común; solo lo que permite la licencia. Se arrastra al lienzo o se añade
  *     con un clic (detrás del bloque seleccionado).
  *   - Estructura: los bloques de la página en orden; se seleccionan, se reordenan arrastrando, se duplican y se quitan.
  *     Lo que va dentro de una sección con columnas se ve debajo de ella, columna a columna.
@@ -118,9 +118,9 @@ const FULL_TEMPLATES = PAGE_TEMPLATES.filter((t) => t.key !== "blank");
 
 export type GroupKey = "templates" | "sections" | "elements" | "saved";
 const GROUPS: ReadonlyArray<{ key: GroupKey; label: string; hint: string }> = [
+  { key: "elements", label: "Elementos", hint: "Texto, imagen, icono, botones, formularios, galerías…" },
+  { key: "sections", label: "Secciones prediseñadas", hint: "Varios bloques ya compuestos y listos para usar" },
   { key: "templates", label: "Plantillas completas", hint: "Páginas enteras listas para adaptar" },
-  { key: "sections", label: "Secciones prediseñadas", hint: "Portadas, servicios, galerías, opiniones, precios…" },
-  { key: "elements", label: "Elementos", hint: "Texto, imagen, botón, vídeo, formulario…" },
   { key: "saved", label: "Mis diseños", hint: "Lo que has guardado para reutilizar" },
 ];
 const REVEAL_EVENT = "elephant-studio-biblioteca-mostrar";
@@ -199,7 +199,7 @@ function Library({
     window.addEventListener(REVEAL_EVENT, onReveal);
     return () => window.removeEventListener(REVEAL_EVENT, onReveal);
   }, []);
-  const isOpen = (k: GroupKey) => searching || (openState[k] ?? (k === "templates" ? pageEmpty : true));
+  const isOpen = (k: GroupKey) => searching || (openState[k] ?? (k === "templates" ? pageEmpty : k !== "sections"));
   const toggle = (k: GroupKey) => {
     const next = { ...openState, [k]: !isOpen(k) };
     setOpenState(next);
@@ -221,14 +221,16 @@ function Library({
   const categories = LIBRARY_SECTIONS.map((c) => ({
     ...c,
     presetList: c.presets.map((k) => byPreset.get(k)).filter((p): p is SectionPreset => !!p && libraryMatch(q, tx(p.label), tx(p.description), tx(c.label), p.label)),
-    moduleList: c.types.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && (matchModule(m) || libraryMatch(q, tx(c.label), c.label))),
-  })).filter((c) => c.presetList.length + c.moduleList.length > 0);
-  const elements = LIBRARY_ELEMENTS.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && matchModule(m));
+  })).filter((c) => c.presetList.length > 0);
+  const elements = LIBRARY_ELEMENTS.map((g) => ({
+    ...g,
+    list: g.types.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && (matchModule(m) || libraryMatch(q, tx(g.label), g.label))),
+  })).filter((g) => g.list.length > 0);
   const savedList = saved.filter((s) => libraryMatch(q, s.name, tx(blockLabel(s.block.type))));
   const counts: Record<GroupKey, number> = {
     templates: templates.length,
-    sections: categories.reduce((n, c) => n + c.presetList.length + c.moduleList.length, 0),
-    elements: elements.length,
+    sections: categories.reduce((n, c) => n + c.presetList.length, 0),
+    elements: elements.reduce((n, g) => n + g.list.length, 0),
     saved: savedList.length,
   };
   const whatsapp = libraryMatch(q, tx("Botón flotante de WhatsApp"), tx("Contacto directo en una esquina de toda la web"), "whatsapp chat globo burbuja contacto telefono mensaje flotante", "Botón flotante de WhatsApp");
@@ -294,13 +296,15 @@ function Library({
                       const blocks = presetSamples.get(p.key) ?? [];
                       return sectionTile(p.key, tx(p.label), blocks, `preset:${p.key}`, tx(p.description), blocks.length > 1 ? tx("{blocksN} bloques combinados", { blocksN: blocks.length }) : undefined);
                     })}
-                    {c.moduleList.map((m) => sectionTile(m.type, tx(m.label), moduleSamples.get(m.type) ?? [], `module:${m.type}`, tx(m.description)))}
                   </div>
                 </div>
               ))}
-            {g.key === "elements" && (
-              <div className="grid grid-cols-3 gap-1.5">
-                {elements.map((m) => {
+            {g.key === "elements" &&
+              elements.map((cat) => (
+                <div key={cat.key} className="space-y-2">
+                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
+                  <div className="grid grid-cols-3 gap-1.5">
+                {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
                   return (
                     <Preview key={m.type} blocks={moduleSamples.get(m.type) ?? []} title={tx(m.label)} description={tx("{description}. Arrástralo a la página o haz clic para añadirlo.", { description: tx(m.description) })}>
@@ -320,8 +324,9 @@ function Library({
                     </Preview>
                   );
                 })}
-              </div>
-            )}
+                  </div>
+                </div>
+              ))}
             {g.key === "saved" &&
               (saved.length === 0 ? (
                 <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Guarda aquí un bloque o una sección con su diseño para reutilizarlo en cualquier página: selecciónalo y pulsa «Guardar en Mis diseños» en el panel derecho.")}</p>

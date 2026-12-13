@@ -64,8 +64,8 @@ describe("registro de módulos", () => {
 });
 
 describe("biblioteca agrupada", () => {
-  it("cada módulo y cada sección prediseñada aparece una sola vez (elementos o una categoría de secciones)", () => {
-    const types = [...LIBRARY_ELEMENTS, ...LIBRARY_SECTIONS.flatMap((c) => c.types)];
+  it("cada módulo aparece una sola vez en «Elementos» y cada composición en una categoría de secciones", () => {
+    const types = LIBRARY_ELEMENTS.flatMap((c) => c.types);
     expect([...types].sort()).toEqual(MODULES.map((m) => m.type).sort());
     const presets = LIBRARY_SECTIONS.flatMap((c) => c.presets);
     expect([...presets].sort()).toEqual(SECTION_PRESETS.map((p) => p.key).sort());

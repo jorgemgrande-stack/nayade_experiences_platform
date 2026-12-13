@@ -424,6 +424,17 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "comparison":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
         break;
+      case "icon":
+        parts.push(b.data.linkUrl ? link(b.data.linkUrl, b.data.label || b.data.alt) : b.data.label ? `<p>${esc(b.data.label)}</p>` : "");
+        break;
+      case "spacer":
+        break;
+      case "button_group":
+        parts.push(...b.data.items.map((it) => link(it.url, it.label)));
+        break;
+      case "accordion":
+        parts.push(h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.title)}<p>${esc(it.text)}</p>`));
+        break;
       case "products":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", link("/tienda", b.data.buttonLabel));
         break;
