@@ -214,6 +214,79 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           )}
         </Grid>
       );
+    case "before_after":
+      return (
+        <span className="flex gap-[1px]">
+          <Bar w="50%" h={28} color={C.media} />
+          <Bar w="50%" h={28} color={C.accent} />
+        </span>
+      );
+    case "announcement":
+      return (
+        <span className="flex justify-center py-[4px]" style={{ background: C.accent }}>
+          <Bar w="60%" h={3} color="#fff" />
+        </span>
+      );
+    case "countdown":
+      return (
+        <span className="flex flex-col items-center gap-[3px]">
+          <Bar w="45%" h={4} color={title} />
+          <span className="flex gap-[3px]">
+            {times(4, (i) => (
+              <Box key={i} className="flex justify-center px-[4px] py-[4px]">
+                <Bar w="8px" h={6} color={C.accent} />
+              </Box>
+            ))}
+          </span>
+        </span>
+      );
+    case "podcast":
+      return (
+        <span className="flex gap-[4px]">
+          <Bar w="28%" h={24} color={C.media} />
+          <span className="flex flex-1 flex-col justify-center gap-[3px]">
+            <Bar w="70%" h={3} color={title} />
+            <Bar w="100%" h={6} color={C.border} />
+            <Bar w="100%" h={6} color={C.border} />
+          </span>
+        </span>
+      );
+    case "tabs":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          <span className="flex gap-[3px]">
+            <Bar w="25%" h={4} color={C.accent} />
+            <Bar w="25%" h={4} color={C.border} />
+            <Bar w="25%" h={4} color={C.border} />
+          </span>
+          <Bar w="100%" h={2} />
+          <Bar w="80%" h={2} />
+        </span>
+      );
+    case "timeline":
+      return (
+        <span className="flex flex-col gap-[4px] pl-[4px]">
+          {times(3, (i) => (
+            <span key={i} className="flex items-center gap-[4px]">
+              <Bar w="5px" h={5} color={C.accent} />
+              <Bar w="55%" h={3} />
+            </span>
+          ))}
+        </span>
+      );
+    case "comparison":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          {times(4, (i) => (
+            <span key={i} className="flex gap-[3px]">
+              <Bar w="40%" h={4} color={C.border} />
+              <Bar w="18%" h={4} color={i ? C.media : C.accent} />
+              <Bar w="18%" h={4} color={i ? C.media : C.accent} />
+              <Bar w="18%" h={4} color={i ? C.media : C.accent} />
+            </span>
+          ))}
+        </span>
+      );
     case "logos":
       return (
         <span className="flex justify-center gap-[4px]">

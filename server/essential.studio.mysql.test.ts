@@ -143,4 +143,43 @@ describe.skipIf(!URL_)("Elephant Studio (aplicación real, dos empresas nuevas)"
     expect((await ess.m("a", "cms.deleteSavedBlock", { id: saved.id }, admA)).status).toBe(200);
     expect(data(await ess.q("a", "cms.savedBlocks", undefined, admA))).toEqual([]);
   });
+  it("botón de WhatsApp: un sitio ya configurado sigue igual; guardar deja borrador, publicar lo lleva a la web y las páginas elegidas sobreviven al renombrado", async () => {
+    const live = async () => data(await ess.q("a", "public.getTheme"));
+    // Un sitio configurado antes de este cambio: solo número, posición y mensajes
+    await ess.sql("a", "INSERT INTO system_settings (`key`, value, label, category) VALUES ('brand_whatsapp', '+4915100000001', 'w', 'negocio'), ('whatsapp_button', ?, 'b', 'web') ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify({ enabled: true, position: "left", messages: { es: "Hola" } })]);
+    data(await ess.m("a", "config.updateSystemSetting", { key: "brand_primary_color", value: "#123456" }, admA));
+    const before = data(await ess.q("a", "whatsappButton.get", undefined, admA));
+    expect(before).toMatchObject({ enabled: true, position: "left", pending: false, shape: "circle", scope: "all", pageIds: [], whatsapp: "+4915100000001" });
+    expect((await live()).whatsappButton).toMatchObject({ position: "left", messages: { es: "Hola" }, scope: "all" });
+
+    expect((await ess.m("a", "cms.createSitePage", { title: "Contacto WA", slug: "contacto-wa", template: "blank", addToMenu: false }, admA)).status).toBe(200);
+    const id = data(await ess.q("a", "cms.sitePages", undefined, admA)).find((p: any) => p.slug === "contacto-wa").id;
+    const form = { enabled: true, whatsapp: "+4915100000001", position: "right", messages: { es: "Hola" }, shape: "pill", scope: "include", pageIds: [id] };
+    const saved = data(await ess.m("a", "whatsappButton.save", form, admA));
+    expect(saved).toMatchObject({ pending: true, position: "right", shape: "pill", pageIds: [id] });
+    expect(saved.pages).toContain("/contacto-wa");
+    // Guardado, pero la web sigue como estaba
+    expect((await live()).whatsappButton).toMatchObject({ position: "left", shape: "circle", scope: "all" });
+
+    expect(data(await ess.m("a", "whatsappButton.publish", undefined, admA))).toMatchObject({ published: true, pending: false });
+    expect((await live()).whatsappButton).toMatchObject({ position: "right", shape: "pill", scope: "include", pageIds: [id] });
+    expect((await live()).whatsappButton.pages).toContain("/contacto-wa");
+
+    expect((await ess.m("a", "cms.updatePageSettings", { slug: "contacto-wa", newSlug: "hablamos", title: "Hablamos" }, admA)).status).toBe(200);
+    const renamed = (await live()).whatsappButton;
+    expect(renamed.pageIds).toEqual([id]);
+    expect(renamed.pages).toContain("/hablamos");
+    expect(renamed.pages).not.toContain("/contacto-wa");
+    expect(data(await ess.q("a", "whatsappButton.get", undefined, admA)).pages).toContain("/hablamos");
+
+    // Descartar vuelve a lo publicado; guardar lo mismo que hay publicado no deja nada pendiente
+    expect(data(await ess.m("a", "whatsappButton.save", { ...form, position: "left" }, admA)).pending).toBe(true);
+    expect(data(await ess.m("a", "whatsappButton.discard", undefined, admA))).toMatchObject({ pending: false, position: "right" });
+    expect(data(await ess.m("a", "whatsappButton.save", form, admA)).pending).toBe(false);
+    expect(data(await ess.m("a", "whatsappButton.publish", undefined, admA)).published).toBe(false);
+    // Permisos y aislamiento
+    expect((await ess.m("a", "whatsappButton.publish", undefined, agA)).status).toBe(403);
+    expect((await ess.m("a", "whatsappButton.discard", undefined, agA)).status).toBe(403);
+    expect(data(await ess.q("b", "whatsappButton.get", undefined, admB))).toMatchObject({ pageIds: [], pending: false });
+  });
 });

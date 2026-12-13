@@ -13,6 +13,7 @@
  * entrada aquí y su componente en PageBlocksView. Nada más: ni el editor ni el servidor cambian.
  */
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
+import { COUNTDOWN_ZONES } from "./countdown";
 
 export type FieldDef =
   | { key: string; label: string; kind: "text"; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
@@ -21,6 +22,8 @@ export type FieldDef =
   | { key: string; label: string; kind: "link"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "select"; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
   | { key: string; label: string; kind: "icon"; advanced?: boolean }
+  /** Fecha y hora sin zona (la zona va en otro campo) */
+  | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
@@ -276,6 +279,85 @@ export const MODULES: readonly ModuleDef[] = [
     },
     { key: "animate", label: "Contar al aparecer", kind: "select", options: ON_OFF },
   ]),
+  mod("before_after", "contenido", "before-after", "antes despues comparar comparador reforma resultado transformacion deslizar foto imagen", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "beforeImageUrl", label: "Imagen de antes", kind: "image", altKey: "beforeAlt" },
+    { key: "beforeAlt", label: ALT, kind: "text", max: 300 },
+    { key: "beforeLabel", label: "Rótulo de antes", kind: "text", max: 40 },
+    { key: "afterImageUrl", label: "Imagen de después", kind: "image", altKey: "afterAlt" },
+    { key: "afterAlt", label: ALT, kind: "text", max: 300 },
+    { key: "afterLabel", label: "Rótulo de después", kind: "text", max: 40 },
+    { key: "start", label: "Posición inicial", kind: "select", options: [{ value: "25", label: "25 %" }, { value: "50", label: "Mitad" }, { value: "75", label: "75 %" }] },
+    { key: "caption", label: "Pie de foto (opcional)", kind: "text", max: 300 },
+  ]),
+  mod("announcement", "marketing", "announcement", "aviso anuncio barra franja promocion oferta novedad banner cabecera", [
+    { key: "text", label: "Texto del aviso", kind: "text", max: 200, inline: true },
+    { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
+    { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link" },
+    { key: "tone", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "dark", label: "Oscuro" }, { value: "soft", label: "Suave" }] },
+    { key: "dismissible", label: "El visitante puede cerrarlo", kind: "select", options: ON_OFF },
+  ], { note: "Para que se muestre solo entre dos fechas, usa «Comportamiento › Mostrar desde / hasta»." }),
+  mod("countdown", "marketing", "countdown", "cuenta atras contador plazo oferta lanzamiento evento fecha limite reloj", [
+    { key: "title", label: "Título", kind: "text", max: 200, inline: true },
+    { key: "endsAt", label: "Fecha y hora en que termina", kind: "datetime" },
+    { key: "timeZone", label: "Zona horaria", kind: "select", options: COUNTDOWN_ZONES },
+    { key: "afterEnd", label: "Al terminar", kind: "select", options: [{ value: "message", label: "Mostrar un mensaje" }, { value: "hide", label: "Ocultar el bloque" }] },
+    { key: "endMessage", label: "Mensaje al terminar", kind: "text", max: 200 },
+    { key: "buttonLabel", label: "Texto del botón (opcional)", kind: "text", max: 60 },
+    { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
+  ]),
+  mod("podcast", "contenido", "podcast", "audio podcast episodio escuchar reproductor mp3 sonido musica entrevista radio", [
+    { key: "title", label: "Título", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "coverUrl", label: "Portada (opcional)", kind: "image", altKey: "coverAlt" },
+    { key: "coverAlt", label: ALT, kind: "text", max: 300 },
+    {
+      key: "episodes", label: "Episodios", kind: "list", max: 20, itemLabel: "Episodio", newItem: { title: "Nuevo episodio", text: "", audioUrl: "" },
+      fields: [
+        { key: "title", label: "Título del episodio", kind: "text", max: 200 },
+        { key: "text", label: "Descripción (opcional)", kind: "text", max: 500, multiline: true },
+        { key: "audioUrl", label: "Dirección del audio", kind: "text", max: 1000, placeholder: "https://…/episodio.mp3", hint: "Dirección https de un archivo MP3, M4A u OGG alojado por ti o por tu plataforma de podcast." },
+      ],
+    },
+  ]),
+  mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    {
+      key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "" },
+      fields: [
+        { key: "label", label: "Nombre de la pestaña", kind: "text", max: 60 },
+        { key: "text", label: "Contenido", kind: "text", max: 2000, multiline: true },
+      ],
+    },
+  ]),
+  mod("timeline", "contenido", "timeline", "linea temporal cronologia historia hitos pasos proceso como trabajamos", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    {
+      key: "items", label: "Hitos", kind: "list", max: 20, itemLabel: "Hito", newItem: { date: "", title: "Nuevo hito", text: "" },
+      fields: [
+        { key: "date", label: "Fecha o paso (opcional)", kind: "text", max: 60 },
+        { key: "title", label: "Título", kind: "text", max: 200 },
+        { key: "text", label: "Texto (opcional)", kind: "text", max: 1000, multiline: true },
+      ],
+    },
+  ]),
+  mod("comparison", "marketing", "comparison", "comparativa comparar planes tabla tarifas precios diferencias caracteristicas opciones", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "plan1", label: "Nombre de la opción 1", kind: "text", max: 40 },
+    { key: "plan2", label: "Nombre de la opción 2", kind: "text", max: 40 },
+    { key: "plan3", label: "Nombre de la opción 3 (opcional)", kind: "text", max: 40 },
+    {
+      key: "rows", label: "Características", kind: "list", max: 30, itemLabel: "Característica", newItem: { feature: "Nueva característica", a: "sí", b: "sí", c: "" },
+      fields: [
+        { key: "feature", label: "Característica", kind: "text", max: 120 },
+        { key: "a", label: "Opción 1", kind: "text", max: 60, hint: "Escribe «sí», «no» o un texto corto." },
+        { key: "b", label: "Opción 2", kind: "text", max: 60 },
+        { key: "c", label: "Opción 3", kind: "text", max: 60 },
+      ],
+    },
+  ]),
   mod("logos", "marketing", "logos", "logos clientes marcas partners confian", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "logos", label: "Logos", kind: "images", max: 24 },
@@ -365,10 +447,10 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
   ]),
-  mod("features", "contenido", "features", "ventajas servicios iconos rejilla caracteristicas", [
+  mod("features", "contenido", "features", "ventajas servicios iconos rejilla caracteristicas lista con iconos beneficios", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
-    { key: "columns", label: "Columnas", kind: "select", options: [{ value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }] },
+    { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }] },
     {
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
@@ -542,6 +624,49 @@ export const SECTION_PRESETS: readonly SectionPreset[] = [
     capability: "shop-catalog",
     build: () => [createBlock("products", { limit: "8" }), createBlock("cta", { title: "¿Buscas algo concreto?", buttonLabel: "Ver toda la tienda", buttonUrl: "/tienda" })],
   },
+  {
+    key: "equipo",
+    label: "Equipo",
+    description: "Las personas de tu equipo, con foto, nombre y puesto",
+    build: () => {
+      const block = createBlock("cards", { title: "Nuestro equipo", intro: "Las personas que te van a atender." });
+      if (block.type === "cards") block.data.items = block.data.items.map((it, i) => ({ ...it, title: `Persona ${i + 1}`, text: "Puesto y una frase sobre su experiencia." }));
+      return [block];
+    },
+  },
+  {
+    key: "servicios-profesionales",
+    label: "Servicios profesionales",
+    description: "Presentación, servicios, forma de trabajar, preguntas y contacto",
+    build: () => [
+      createBlock("hero", { title: "Asesoramiento para decidir con tranquilidad", subtitle: "Cuenta en una frase a quién ayudas y con qué", buttonLabel: "Pide una primera reunión", buttonUrl: "/contacto" }),
+      createBlock("features", { title: "En qué te ayudamos" }),
+      createBlock("timeline"),
+      createBlock("faq"),
+      createBlock("contact_form"),
+    ],
+  },
+  {
+    key: "reservas",
+    label: "Captar reservas",
+    description: "Qué incluye la cita, opiniones y formulario que llega a tu CRM",
+    build: () => [
+      createBlock("heading", { eyebrow: "Reservas", title: "Reserva tu cita", subtitle: "Elige el día que te venga bien y te lo confirmamos" }),
+      createBlock("features", { title: "Qué incluye", columns: "3" }),
+      createBlock("testimonials"),
+      createBlock("contact_form", { title: "Pide tu cita", intro: "Dinos qué día y a qué hora te viene bien.", buttonLabel: "Solicitar cita" }),
+    ],
+  },
+  {
+    key: "podcast-inicio",
+    label: "Página de podcast",
+    description: "Presentación del programa, episodios y suscripción",
+    build: () => [
+      createBlock("heading", { eyebrow: "Podcast", title: "El nombre de tu programa", subtitle: "De qué hablas y cada cuánto publicas" }),
+      createBlock("podcast", { title: "Últimos episodios" }),
+      createBlock("newsletter"),
+    ],
+  },
 ];
 
 // ─── Biblioteca: cómo se agrupa para el cliente ───────────────────────────────
@@ -550,7 +675,7 @@ export const SECTION_PRESETS: readonly SectionPreset[] = [
  * Elementos sueltos (grupo «Elementos» de la biblioteca), en el orden en que se ofrecen. Todo lo demás es una sección
  * y aparece en una de las categorías de LIBRARY_SECTIONS: cada módulo y cada sección prediseñada, en un solo sitio.
  */
-export const LIBRARY_ELEMENTS: readonly BlockType[] = ["heading", "text", "image", "button", "video", "form", "contact_form", "separator", "section", "modal"];
+export const LIBRARY_ELEMENTS: readonly BlockType[] = ["heading", "text", "image", "button", "separator"];
 
 export interface LibraryCategory {
   key: string;
@@ -563,12 +688,12 @@ export interface LibraryCategory {
 
 export const LIBRARY_SECTIONS: readonly LibraryCategory[] = [
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"], presets: ["portada", "portada-presentacion"] },
-  { key: "servicios", label: "Servicios", types: ["features", "cards", "columns"], presets: ["servicios"] },
-  { key: "galerias", label: "Galerías", types: ["gallery", "carousel"], presets: [] },
-  { key: "opiniones", label: "Opiniones y confianza", types: ["testimonials", "logos", "stats"], presets: ["opiniones-carrusel", "confianza"] },
-  { key: "precios", label: "Precios y tienda", types: ["pricing", "products", "upcoming_dates"], presets: ["tienda"] },
-  { key: "contacto", label: "Contacto", types: ["cta", "newsletter"], presets: ["contacto"] },
-  { key: "otras", label: "Otras secciones", types: ["faq", "blog_posts"], presets: [] },
+  { key: "estructura", label: "Estructura", types: ["section", "columns", "tabs", "modal"], presets: [] },
+  { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"], presets: ["servicios", "equipo", "servicios-profesionales"] },
+  { key: "medios", label: "Medios", types: ["gallery", "carousel", "video", "before_after", "podcast"], presets: ["podcast-inicio"] },
+  { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"], presets: ["opiniones-carrusel", "confianza"] },
+  { key: "conversion", label: "Conversión", types: ["cta", "contact_form", "form", "newsletter", "announcement", "countdown"], presets: ["contacto", "reservas"] },
+  { key: "comercio", label: "Comercio", types: ["pricing", "comparison", "products", "upcoming_dates"], presets: ["tienda"] },
 ];
 
 /** Buscador común de la biblioteca (sin tildes ni mayúsculas). */
