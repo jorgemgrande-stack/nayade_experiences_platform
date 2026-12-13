@@ -52,6 +52,7 @@ import { SWAP_SUFFIX, cleanupSwapZeros } from "./swapCleanup";
 import type { CapabilityReader } from "../_core/capabilities/store";
 import type { CourtesyReader } from "../_core/courtesy/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
+import type { BuyerProfileInput, ConsentInput } from "./buyerProfile";
 import { customTermsText } from "../../shared/connectMarketplace";
 import type { CourtesyModuleService } from "../courtesyModules/service";
 import { isCourtesyPurchaseId } from "../courtesyModules/store";
@@ -109,6 +110,9 @@ export interface PurchaseInput {
   users?: number;
   sites?: number;
   storageGb?: number;
+  /** Solo la primera compra suelta de módulos (cortesía o autorización): perfil fiscal y consentimientos. */
+  billing?: BuyerProfileInput;
+  consents?: ConsentInput;
 }
 
 /** Lo que se quita a fin de periodo: módulos y totales deseados (menores) de usuarios, sedes y almacenamiento. */
@@ -146,7 +150,7 @@ export interface PurchasePreview {
   recurringDelta: { monthlyCents: number; yearlyCents: number };
   interval: "month" | "year";
   /** Compra por la vía de un plan concedido por cortesía (sin suscripción base): importe y fechas del propio módulo. */
-  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number };
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; /** Presente en la primera compra: hay que pedir los datos de facturación y la aceptación. */ buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
 
 export type PurchaseStatus = "applied" | "payment_pending" | "processing" | "expired" | "failed";
@@ -211,7 +215,7 @@ export interface PurchaseDeps {
    * Compra de módulos de empresas con un plan CONCEDIDO por cortesía (sin pedido ni suscripción base): su propia
    * suscripción de Stripe solo de módulos. Sin él, esas empresas siguen sin poder comprar.
    */
-  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending">;
+  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending" | "appliesCustom" | "offer">;
   now?: () => number;
 }
 
@@ -252,11 +256,21 @@ export class ModulePurchaseService {
   private async viaCourtesy(tenantId: string): Promise<boolean> {
     const cm = this.d.courtesyModules;
     if (!cm || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) return false;
+    // Condiciones personalizadas con autorización expresa: suscripción propia del módulo, haya o no pedido del plan
+    if (await cm.appliesCustom(tenantId)) return true;
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0];
     if (!company) return false;
     const orders = await this.d.orchestrator.list({ companyId: company.id });
     if (orders.some((o) => o.tenantId === tenantId && ["active", "past_due", "suspended", "cancel_scheduled"].includes(o.state))) return false;
     return cm.applies(tenantId);
+  }
+
+  /**
+   * Corrección del catálogo del panel para ESTA empresa, con las reglas de la compra (nunca ofrece lo que se
+   * rechazaría). null: la empresa sigue el recorrido de siempre.
+   */
+  async tenantOffer(tenantId: string): Promise<{ closed: boolean; keys: Set<string> | null } | null> {
+    return (await this.viaCourtesy(tenantId)) ? this.d.courtesyModules!.offer(tenantId) : null;
   }
 
   private assertEnabled() {

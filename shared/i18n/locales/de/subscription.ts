@@ -417,6 +417,22 @@ export default {
     seeModules: "Module und Erweiterungen ansehen",
     myInMarketplace: "Meine Module im Marketplace",
   },
+  moduleBilling: {
+    title: "Rechnungsdaten",
+    intro: "Nur für Unternehmen und Selbstständige. Mit diesen Angaben wird die Steuer berechnet und die Rechnung erstellt.",
+    legalName: "Firmenname oder Name",
+    taxId: "Steuernummer oder USt-IdNr.",
+    line1: "Anschrift",
+    postalCode: "Postleitzahl",
+    city: "Ort",
+    country: "Land (zweistelliger Code)",
+    billingEmail: "Rechnungs-E-Mail (optional)",
+    acceptTerms: "Ich akzeptiere die",
+    termsLink: "Vertragsbedingungen",
+    acceptPrivacy: "Ich habe gelesen:",
+    privacyLink: "die Datenschutzerklärung",
+    noTerms: "Die Online-Buchung ist noch nicht verfügbar: Wenden Sie sich an Ihre Ansprechperson.",
+  },
   modules: {
     family: {
       sector: "Branchenmodule",

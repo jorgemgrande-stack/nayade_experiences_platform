@@ -78,7 +78,8 @@ import { stripeGateway, stripeWebhookVerifier } from "../stripe/gateway";
 import { MysqlStripeStore } from "../stripe/store";
 import { parsePilotCompanies } from "../stripe/subscriptionSelfService";
 import { MysqlSubscriptionChangeStore } from "../stripe/changes";
-import { MysqlCourtesyModuleStore } from "../courtesyModules/store";
+import { MysqlCourtesyModuleStore, isCourtesyPurchaseId } from "../courtesyModules/store";
+import { MysqlModuleAuthorizationStore } from "../courtesyModules/authorizations";
 import { MysqlExternalStore } from "../external/store";
 import { MysqlInvoicingStore } from "../invoicing/store";
 import { MysqlChargeStore } from "../invoicing/charges";
@@ -689,7 +690,7 @@ async function main() {
                 changes: new MysqlSubscriptionChangeStore(crmPool!, stripeConfig.mode),
                 internalTenants,
                 // Módulos de empresas con plan concedido por cortesía (CRM 0060); en live, solo con CP_COURTESY_MODULES_LIVE=1
-                ...((await hasTable("courtesy_module_purchases")) ? { courtesyModules: { store: new MysqlCourtesyModuleStore(crmPool!, stripeConfig.mode), liveEnabled: process.env.CP_COURTESY_MODULES_LIVE === "1" } } : {}),
+                ...((await hasTable("courtesy_module_purchases")) ? { courtesyModules: { store: new MysqlCourtesyModuleStore(crmPool!, stripeConfig.mode), liveEnabled: process.env.CP_COURTESY_MODULES_LIVE === "1", ...((await hasTable("module_purchase_authorizations")) ? { authorizations: new MysqlModuleAuthorizationStore(crmPool!, stripeConfig.mode) } : {}) } } : {}),
               },
             }
           : {}),
@@ -874,7 +875,7 @@ async function main() {
   const invoicingFiscalCases = fiscalCasesFromEnv();
   const stripeSales =
     invoicing && stripe && salesOrders && crmStore && stripe.store.mode === salesMode
-      ? new StripeSalesInvoicing({ stripe: stripe.store, lines: stripe.invoiceLines ?? null, orderCompany: async (id) => (await salesOrders.get(id))?.companyId ?? null, company: async (id) => (await crmStore.get("companies", id)) as CompanyFiscal | null, fiscalCases: invoicingFiscalCases })
+      ? new StripeSalesInvoicing({ stripe: stripe.store, lines: stripe.invoiceLines ?? null, orderCompany: async (id) => (isCourtesyPurchaseId(id) ? ((await stripe!.purchases?.courtesyModules?.store.byId(id))?.companyId ?? null) : ((await salesOrders.get(id))?.companyId ?? null)), company: async (id) => (await crmStore.get("companies", id)) as CompanyFiscal | null, fiscalCases: invoicingFiscalCases })
       : null;
   if (invoicing && stripeSales) invoicing.stripeSales = stripeSales;
   const stripeSalesReason = stripeSales ? null : !stripe ? "stripe_not_mounted" : !salesOrders ? "orders_not_mounted" : stripe.store.mode !== salesMode ? "mode_mismatch" : "crm_not_mounted";
