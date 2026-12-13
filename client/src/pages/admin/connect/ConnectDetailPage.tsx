@@ -19,6 +19,8 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
 import { brandHeaders, brandOf, conversionPlanText, conversionSupportText, customTermsText, PURCHASE_BLOCK_TEXT, showsCustomTermsNote } from "@shared/connectMarketplace";
 import { periodLabel, sortPrices, taxLabel, formatMoney } from "@shared/connectCard";
+import { AcademySeats } from "@/components/subscription/AcademyTiers";
+import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation, type PrimaryAction } from "@shared/connectShowcase";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
@@ -116,7 +118,7 @@ export default function ConnectDetailPage() {
                   {item.net && <NetFeatureAreas areas={item.net.areas} />}
                   <SheetBlocks item={item} items={catalog.items} view={view} onAction={(it, kind) => setRelated({ item: it, kind })} />
                 </div>
-                <ContractPanel item={item} action={action} currentPlan={data.plan?.key ?? null} currentPlanName={data.plan?.name ?? null} canRetryActivation={!!view.canRetryActivation} attemptOrdered={attemptOrdered} showBlock={showBlock} onRun={run} onOpenOrder={() => setDialog("purchase")} />
+                <ContractPanel item={item} action={action} currentPlan={data.plan?.key ?? null} currentPlanName={data.plan?.name ?? null} canRetryActivation={!!view.canRetryActivation} attemptOrdered={attemptOrdered} showBlock={showBlock} onRun={run} onOpenOrder={() => setDialog("purchase")} canUpgrade={view.canPurchase} onUpgrade={() => setDialog("purchase")} />
               </div>
             </article>
           )}
@@ -298,6 +300,8 @@ function ActivationSteps({ productKey, activation, canRetry, canRetryActivation 
 
 /** Panel de contratación: precio real, periodicidad, IVA, estado, qué se contrata, condiciones y la acción. */
 function ContractPanel({
+  canUpgrade,
+  onUpgrade,
   item,
   action,
   currentPlan,
@@ -308,6 +312,8 @@ function ContractPanel({
   onRun,
   onOpenOrder,
 }: {
+  canUpgrade: boolean;
+  onUpgrade: () => void;
   item: ConnectCatalogItem;
   action: PrimaryAction;
   /** Plan de la empresa (para explicar si el alta pide otro). */
@@ -350,6 +356,8 @@ function ContractPanel({
           ))}
         </ul>
       )}
+      {item.blockedReason && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-foreground" data-testid="purchase-blocked">{px(item.blockedReason)}</p>}
+      {active && item.key === ACADEMY_PRODUCT_KEY && <AcademySeats tiers={item.tiers} onUpgrade={canUpgrade ? onUpgrade : null} />}
       {item.reasons.length > 0 && (
         <ul className="space-y-1 text-sm text-foreground">
           {item.reasons.map((r) => (

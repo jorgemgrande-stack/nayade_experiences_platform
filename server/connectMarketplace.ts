@@ -44,6 +44,10 @@ export interface ConnectItem {
   monthly: PanelCatalogItemView["monthly"];
   /** El catálogo lo permite comprar en línea hoy (no dice nada de esta persona: ver `canPurchase`). */
   purchasable: boolean;
+  /** Cupos de alumnos entre los que se elige al contratar o ampliar (Elephant Academy). */
+  tiers?: PanelCatalogItemView["tiers"];
+  /** Por qué no se puede contratar en línea (se muestra en la ficha, antes de abrir nada). */
+  blockedReason?: string;
   tagline: string | null;
   description: string | null;
   includes: string[];
@@ -331,6 +335,8 @@ export function buildConnectCatalog(
       // Con un componente tenido por licencia y sin pedido, el paquete no se compra en línea: la compra no vería esa
       // licencia y cobraría el paquete entero (lo gestiona el equipo comercial)
       purchasable: item.purchasable && state === "available" && !isLegacy(item) && !heldLoose,
+      ...(item.tiers?.length && !includedInPlan ? { tiers: item.tiers } : {}),
+      ...(item.blockedReason && state === "available" && !includedInPlan ? { blockedReason: item.blockedReason } : {}),
       tagline: card?.tagline ?? (d?.tagline || null),
       // Net: la descripción y lo incluido son los del producto unificado (no los de los antiguos submódulos)
       description: np ? np.summary : (card?.description ?? (d?.description || null)),

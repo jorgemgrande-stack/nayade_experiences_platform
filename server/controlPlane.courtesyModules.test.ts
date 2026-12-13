@@ -43,6 +43,8 @@ import { MemoryImplementationStore } from "./implementation/store";
 import { applyWhatsappSale, WHATSAPP_KEY } from "./catalog/review20261212whatsappSale";
 import { applyAcademySale } from "./catalog/review20261210academySale";
 import { BUSINESS_POLICIES } from "./_core/erm/policy";
+import { applyAcademyTiers } from "./catalog/review20261214academyTiers";
+import { ACADEMY_TIERS, studentLimit } from "../shared/academyTiers";
 import { businessLimit } from "./quotaPolicyCatalog";
 
 const ADMIN = "purchase-admin-token-aaaaaaaaaaaaaaaaaaa";
@@ -646,5 +648,128 @@ describe("condiciones personalizadas con autorización expresa", () => {
     const r = await call("POST", `/module-authorizations/${a.tenantId}`, { token: ADMIN, body: { productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba" } });
     expect(r.status).toBe(403);
     expect(await authorizations.list(a.tenantId)).toEqual([]);
+  });
+});
+
+describe("Elephant Academy por cupo de alumnos: elegir tramo, pagar, ampliar y conservar lo anterior", () => {
+  const limitOf = async (tenantId: string) => studentLimit(await caps.list(tenantId), clock);
+  const catalogOf = async (tenantId: string) => (await ok(call("GET", `/commerce/tenants/${tenantId}/catalog`, { token: CORE }))).catalog;
+  const academyItem = async (tenantId: string) => (await catalogOf(tenantId)).items.find((i: { key: string }) => i.key === ACADEMY);
+  let web: WebAdminService;
+  const linked = async (id: number) => !!(await stripeStore.priceForWebPrice(id));
+
+  beforeAll(async () => {
+    web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => clock });
+  });
+
+  it("sin los tramos a la venta, la cortesía no ofrece «Contratar» y explica por qué", async () => {
+    const c = await courtesyCompany("Academy Sin Tramos SL", { plan: "essential" });
+    expect(await academyItem(c.tenantId)).toMatchObject({ purchasable: false, blockedReason: expect.stringContaining("todavía no están a la venta") });
+  });
+
+  it("la revisión crea los tramos sin aprobar precios ni abrir la venta", async () => {
+    const first = await applyAcademyTiers(web, webStore, linked, { apply: true, author: "operacion:test-tramos" });
+    expect(first.conflicts).toEqual([]);
+    expect(first.pricePending).toHaveLength(3);
+    // Dirección aprueba cada precio; sin su Price de Stripe tampoco se abre
+    for (const t of ACADEMY_TIERS) {
+      const entry = (await webStore.getEntry("product", t.key))!;
+      const draft = (await webStore.listPrices(entry.id)).find((p) => p.status === "draft")!;
+      await web.approvePrice(draft.id, "operator:test");
+    }
+    const second = await applyAcademyTiers(web, webStore, linked, { apply: true, author: "operacion:test-tramos" });
+    expect(second.stripePending.map((p) => p.amountCents)).toEqual([2900, 5900, 11900]);
+    const desired = (await desiredCatalog(catalogFromWebStore(webStore), { includeInternal: true })).filter((d) => d.productKey.startsWith("connect-academy-"));
+    expect(desired).toHaveLength(3);
+    for (const op of (await planCatalogWrites(desired, gw)).operations) {
+      if (op.op === "create_product") gw.addProduct({ id: `prod_test_${op.productKey}`, name: op.params.name, metadata: op.params.metadata });
+      else gw.addPrice({ id: `price_test_${op.params.metadata.es_web_price_id}`, productId: `prod_test_${op.productKey}`, lookupKey: op.params.lookup_key, unitAmount: op.params.unit_amount, interval: op.params.recurring.interval, metadata: op.params.metadata });
+    }
+    await syncCatalog(desired, gw, stripeStore, clock);
+    const third = await applyAcademyTiers(web, webStore, linked, { apply: true, author: "operacion:test-tramos" });
+    expect(third).toMatchObject({ conflicts: [], stripePending: [], pricePending: [] });
+    const again = await applyAcademyTiers(web, webStore, linked, { apply: true, author: "operacion:test-tramos" });
+    expect(again.changed).toEqual([]);
+    // Los tramos no salen como productos sueltos: van dentro de la ficha de Academy
+    const pub = (await web.publicSite()).catalog.products.map((p) => p.key);
+    expect(pub).toContain(ACADEMY);
+    expect(pub.filter((k) => k.startsWith("connect-academy-"))).toEqual([]);
+  });
+
+  it("Enterprise de cortesía: elige cupo, ve importe, IVA y renovación; el pago concede el tramo una sola vez y ampliar cobra la diferencia", async () => {
+    const c = await courtesyCompany("Academy Cortesía SL");
+    gw.now = Math.floor(clock / 1000);
+    const item = await academyItem(c.tenantId);
+    expect((await catalogOf(c.tenantId)).items.filter((i: { key: string }) => i.key.startsWith("connect-academy-"))).toEqual([]);
+    // Enterprise incluye de verdad lo que incluya su plan; los tramos se ofrecen con su precio del catálogo
+    expect(item.tiers.map((t: { students: number; monthly: { amountCents: number } }) => [t.students, t.monthly.amountCents])).toEqual([[50, 2900], [150, 5900], [500, 11900]]);
+    expect((await preview(c.tenantId, { add: [ACADEMY] })).status).toBeGreaterThanOrEqual(400);
+
+    const p = (await ok(preview(c.tenantId, { add: ["connect-academy-50"] }))).preview;
+    expect(p).toMatchObject({ amountDueCents: 2900, renewal: { netCents: 2900, taxCents: 609, totalCents: 3509 } });
+    const r = await ok(buy(c.tenantId, { add: ["connect-academy-50"] }), [200, 201]);
+    expect(await capsOf(c.tenantId)).not.toContain("learning");
+    const sid = Array.from(gw.sessions.keys()).pop()!;
+    const mark = gw.events.length;
+    const subId = gw.completeSession(sid);
+    await deliverSince(mark);
+    await until(async () => (await capsOf(c.tenantId)).includes("learning"));
+    expect(await limitOf(c.tenantId)).toBe(50);
+    expect((await learningQuota(c.tenantId)).limit).toBe(10);
+    // Stripe reenvía los mismos eventos: nada se duplica
+    const before = JSON.stringify(await caps.list(c.tenantId));
+    await deliverSince(mark);
+    await settled();
+    expect(JSON.stringify(await caps.list(c.tenantId))).toBe(before);
+    expect(r.purchase.orderId).toBeGreaterThan(0);
+
+    // Ampliación: sustituye la partida (nunca dos cobros de Academy) y sube el cupo
+    const up = (await ok(preview(c.tenantId, { add: ["connect-academy-150"] }))).preview;
+    expect(up).toMatchObject({ recurringDeltaCents: 3000, renewal: { netCents: 5900, totalCents: 7139 } });
+    const m2 = gw.events.length;
+    const done = await ok(buy(c.tenantId, { add: ["connect-academy-150"] }), [200, 201]);
+    expect(done.purchase.status).toBe("applied");
+    await deliverSince(m2);
+    await settled();
+    expect(await limitOf(c.tenantId)).toBe(150);
+    expect((await learningQuota(c.tenantId)).limit).toBe(10);
+    expect(gw.subscriptions.get(subId)!.items!.filter((i) => i.quantity > 0)).toHaveLength(1);
+    // No se baja de tramo comprando
+    expect((await preview(c.tenantId, { add: ["connect-academy-50"] })).status).toBeGreaterThanOrEqual(400);
+    // El plan concedido, intacto
+    expect((await courtesy.list(c.tenantId)).map((g) => g.productKey)).toEqual(["enterprise"]);
+    // «Dar de baja Academy» desde Módulos quita el tramo contratado, a fin de periodo
+    const down = (await ok(call("POST", `/commerce/tenants/${c.tenantId}/reductions/preview`, { token: CORE, body: { remove: [ACADEMY] } }))).preview;
+    expect(down).toMatchObject({ recurringDeltaCents: -5900, lines: [{ productKey: "connect-academy-150" }] });
+  });
+
+  it("plan pagado: elige cupo, se cobra la diferencia al ampliar y la suscripción base no se toca", async () => {
+    const a = await activeCompany("Academy Plan Pagado SL");
+    const basePrices = gw.subscriptions.get(a.subId)!.items!.map((i) => i.priceId);
+    const p = (await ok(preview(a.tenantId, { add: ["connect-academy-50"] }))).preview;
+    expect(p.recurringDeltaCents).toBe(2900);
+    expect(p.renewal.totalCents).toBeGreaterThan(p.renewal.netCents);
+    const mark = gw.events.length;
+    await ok(buy(a.tenantId, { add: ["connect-academy-50"] }), [200, 201]);
+    await deliverSince(mark);
+    await until(async () => (await limitOf(a.tenantId)) === 50);
+    await settled();
+    const up = (await ok(preview(a.tenantId, { add: ["connect-academy-500"] }))).preview;
+    expect(up.recurringDeltaCents).toBe(9000);
+    const m2 = gw.events.length;
+    await ok(buy(a.tenantId, { add: ["connect-academy-500"] }), [200, 201]);
+    await deliverSince(m2);
+    await until(async () => (await limitOf(a.tenantId)) === 500);
+    await settled();
+    const now = gw.subscriptions.get(a.subId)!.items!.filter((i) => i.quantity > 0).map((i) => i.priceId);
+    expect(now).toHaveLength(basePrices.length + 1);
+    for (const id of basePrices) expect(now).toContain(id);
+  });
+
+  it("quien ya tenía Academy sin cupo lo conserva sin límite y no se le vende otra vez", async () => {
+    const c = await courtesyCompany("Academy Anterior SL", { plan: "essential" });
+    await caps.apply(c.tenantId, [{ capabilityId: "learning", siteId: "", status: "active", validUntil: null, source: "operator" }], { actor: "test", reason: "activación anterior", now: clock });
+    expect(await limitOf(c.tenantId)).toBeNull();
+    expect((await preview(c.tenantId, { add: ["connect-academy-50"] })).status).toBe(409);
   });
 });

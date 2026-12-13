@@ -39,6 +39,8 @@ interface PanelModule {
   step: number | null;
   state: ModuleState;
   purchasable: boolean;
+  tiers?: Array<{ key: string }>;
+  blockedReason?: string;
   removable?: boolean;
   manageHref?: string;
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
@@ -535,7 +537,13 @@ export default function ModulesPage() {
                       ))}
                       {(m.state === "coming_soon" || m.state === "in_preparation") && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
                       {m.state === "on_request" && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
-                      {buyable(m) && (
+                      {m.blockedReason && m.state === "available" && <p className="w-full break-words text-xs text-muted-foreground">{px(m.blockedReason)}</p>}
+                      {buyable(m) && !!m.tiers?.length && (
+                        <Button asChild size="sm">
+                          <Link href={`/admin/ampliar/${m.key}?contratar=1`}><PackagePlus className="w-4 h-4 mr-1.5" aria-hidden="true" /> {px("Elegir cupo y contratar")}</Link>
+                        </Button>
+                      )}
+                      {buyable(m) && !m.tiers?.length && (
                         <Button type="button" size="sm" onClick={() => setBuying(m)}>
                           <PackagePlus className="w-4 h-4 mr-1.5" aria-hidden="true" /> {m.kind === "quantity" ? t("subscription.modules.expand") : t("subscription.modules.add")}
                         </Button>
