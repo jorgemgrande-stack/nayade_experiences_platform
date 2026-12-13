@@ -6,6 +6,8 @@
  * Ningún texto comercial vive aquí: nombres, lemas, beneficios y precios salen del catálogo (`connect.catalog`).
  * Colores solo por significado (`@/lib/panelTones`) o de la marca (`primary`).
  */
+import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
+import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
 import { Link, useLocation } from "wouter";
@@ -747,7 +749,7 @@ interface Preview {
   recurringDeltaCents: number;
   interval: "month" | "year";
   /** Plan concedido sin suscripción base: el módulo se cobra aparte, con sus propias fechas. */
-  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number };
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
 interface PurchaseResult {
@@ -792,6 +794,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   const tracking = useOrderTracking(attempt);
   const [accepted, setAccepted] = useState(false);
   const [last, setLast] = useState<PurchaseResult | null>(null);
+  const [billing, setBilling] = useState(emptyModuleBilling);
   // Un pedido ya aceptado (p. ej. al volver de la página de pago) se sigue; no se pide otra vista previa
   const ordered = !!attempt && attempt.orderId !== null;
   const preview = trpc.subscription.purchasePreview.useMutation();
@@ -821,9 +824,12 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   const rawPaymentUrl = attempt?.paymentUrl ?? last?.paymentUrl ?? null;
   // Solo se lleva a una página de pago de Stripe (nunca a otra dirección)
   const paymentUrl = rawPaymentUrl && /^https:\/\/(invoice|pay|checkout)\.stripe\.com\//.test(rawPaymentUrl) ? rawPaymentUrl : null;
+  // Primera compra suelta: facturación y condiciones antes de pagar
+  const needs = p?.standalone?.buyer;
+  const buyerData = needs ? moduleBillingPayload(billing, needs) : undefined;
   const confirm = () => {
     const a = begin();
-    buy.mutate({ add: [item.key], idempotencyKey: a.idempotencyKey });
+    buy.mutate({ add: [item.key], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
   };
   const per = p?.interval === "year" ? "año" : "mes";
   useEffect(() => {
@@ -833,7 +839,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="cx-stage cx-market">
+      <DialogContent className="cx-stage cx-market max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Contratar {item.name}</DialogTitle>
           <DialogDescription>
@@ -872,6 +878,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                     Después, {money(Math.abs(p.recurringDeltaCents), p.currency)} {p.recurringDeltaCents < 0 ? "menos" : "más"} por {per} en cada renovación{p.taxCents === null ? " (IVA aparte)" : ""}.
                   </p>
                 </div>
+                {needs && <ModuleBillingFields value={billing} onChange={setBilling} requirements={needs} />}
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
                   <span>Confirmo que quiero contratar {item.name} con este importe para mi empresa.</span>
@@ -897,7 +904,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
             {status || ordered ? "Cerrar" : "Cancelar"}
           </Button>
           {!ordered && !status && (
-            <Button type="button" disabled={!p || !accepted || buy.isPending} onClick={confirm}>
+            <Button type="button" disabled={!p || !accepted || buy.isPending || buyerData === null} onClick={confirm}>
               {buy.isPending ? "Procesando…" : buy.isError ? "Reintentar" : "Confirmar y contratar"}
             </Button>
           )}

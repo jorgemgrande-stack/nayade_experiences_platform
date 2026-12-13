@@ -8,6 +8,8 @@
  * Dar de baja un módulo o reducir una ampliación usa la reducción que ya existe (subscription.reductionPreview →
  * reduce): a fin de periodo, sin abonos y nunca por debajo del uso real (lo comprueba el plano de control).
  */
+import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
+import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { randomId } from "@shared/randomId";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
@@ -49,6 +51,7 @@ interface PreviewLine {
   toQuantity: number;
 }
 interface Preview {
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
   currency: string;
   amountDueCents: number;
   taxCents: number | null;
@@ -123,6 +126,7 @@ function PurchaseDialog({ module, current, onClose }: { module: PanelModule; cur
   const step = module.step ?? 1;
   const [total, setTotal] = useState(quantity ? current! + step : 0);
   const [result, setResult] = useState<PurchaseResult | null>(null);
+  const [billing, setBilling] = useState(emptyModuleBilling);
   const what = quantity ? { [METRIC_FIELD[module.metric!]]: total } : { add: [module.key] };
   const preview = trpc.subscription.purchasePreview.useMutation();
   const buy = trpc.subscription.purchase.useMutation({
@@ -145,10 +149,13 @@ function PurchaseDialog({ module, current, onClose }: { module: PanelModule; cur
   }, [requestPreview, module.key, quantity]);
   const p = preview.data as Preview | undefined;
   const valid = !quantity || (Number.isInteger(total) && total >= current! + step && (total - current!) % step === 0);
+  // Primera compra suelta: facturación y condiciones antes de pagar
+  const needs = p?.standalone?.buyer;
+  const buyerData = needs ? moduleBillingPayload(billing, needs) : undefined;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{quantity ? t("subscription.modules.expandTitle", { what: metricLabel(t)[module.metric!] ?? module.name }) : t("subscription.modules.addTitle", { name: module.name })}</DialogTitle>
           <DialogDescription>{t("subscription.modules.dialogDesc")}</DialogDescription>
@@ -215,6 +222,7 @@ function PurchaseDialog({ module, current, onClose }: { module: PanelModule; cur
                 {p.recurringDeltaCents < 0 ? t("subscription.modules.afterLess", { amount: money(Math.abs(p.recurringDeltaCents), p.currency), per: p.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth"), tax: p.taxCents === null ? t("subscription.change.taxAside") : "" }) : t("subscription.modules.afterMore", { amount: money(Math.abs(p.recurringDeltaCents), p.currency), per: p.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth"), tax: p.taxCents === null ? t("subscription.change.taxAside") : "" })}
               </p>
             </div>
+            {needs && <ModuleBillingFields value={billing} onChange={setBilling} requirements={needs} />}
           </div>
         )}
 
@@ -237,7 +245,7 @@ function PurchaseDialog({ module, current, onClose }: { module: PanelModule; cur
               <Button type="button" variant="outline" onClick={onClose}>
                 {t("subscription.common.cancel")}
               </Button>
-              <Button type="button" disabled={!p || !valid || buy.isPending} onClick={() => buy.mutate({ ...what, idempotencyKey: key })}>
+              <Button type="button" disabled={!p || !valid || buy.isPending || buyerData === null} onClick={() => buy.mutate({ ...what, ...(buyerData ?? {}), idempotencyKey: key })}>
                 {buy.isPending ? t("subscription.change.processing") : t("subscription.change.confirmPay")}
               </Button>
             </>

@@ -25,6 +25,7 @@ import { getAuth, requireScope } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
 import { recordFailure } from "../_core/ops/failureAlerts";
 import { StripeGatewayError } from "./gateway";
+import { buyerProfileInput, consentInput } from "./buyerProfile";
 import { PurchaseError, type ModulePurchaseService } from "./purchases";
 import { BillingPortalError, type BillingPortalService } from "./billingPortal";
 
@@ -36,6 +37,9 @@ const body = z
     users: z.number().int().min(0).max(100_000).optional(),
     sites: z.number().int().min(0).max(10_000).optional(),
     storageGb: z.number().int().min(0).max(1_000_000).optional(),
+    // Primera compra suelta de módulos: perfil fiscal y consentimientos
+    billing: buyerProfileInput.optional(),
+    consents: consentInput.optional(),
   })
   .strict();
 const reductionBody = z

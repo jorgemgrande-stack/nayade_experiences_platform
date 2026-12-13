@@ -17,6 +17,9 @@ export interface CommerceInput {
   users?: number;
   sites?: number;
   storageGb?: number;
+  /** Primera compra suelta de módulos: perfil fiscal y consentimientos (los valida el plano de control). */
+  billing?: Record<string, unknown>;
+  consents?: Record<string, unknown>;
 }
 
 export interface ReductionInput {

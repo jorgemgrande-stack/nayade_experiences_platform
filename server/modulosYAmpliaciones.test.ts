@@ -158,6 +158,20 @@ describe("Módulos y ampliaciones frente a Elephant Connect", () => {
     expect(card("Elephant People")).not.toContain("Añadir");
   });
 
+  it("en una sesión de soporte no se ofrece contratar: el servidor veta la compra", async () => {
+    const user = ctx.user as unknown as { loginMethod: string; supportGrantId?: string };
+    Object.assign(user, { loginMethod: "support", supportGrantId: "g1" });
+    try {
+      const { connect, card } = await view(STANDARD);
+      expect(connect.purchaseBlock).toBe("support");
+      expect(connect.canPurchase).toBe(false);
+      expect(card("Elephant People")).not.toContain("Añadir");
+    } finally {
+      user.loginMethod = "local";
+      delete user.supportGrantId;
+    }
+  });
+
   it("sin contratar: «Añadir» con condiciones estándar; «Solicitar información» con condiciones personalizadas", async () => {
     const standard = await view(STANDARD);
     expect(standard.connect.purchaseBlock).toBeNull();

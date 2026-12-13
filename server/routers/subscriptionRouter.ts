@@ -42,6 +42,9 @@ const purchaseInput = z
     users: z.number().int().min(0).max(100_000).optional(),
     sites: z.number().int().min(0).max(10_000).optional(),
     storageGb: z.number().int().min(0).max(1_000_000).optional(),
+    // Primera compra suelta de módulos: los valida el plano de control (mismas reglas que el Checkout ordinario)
+    billing: z.record(z.string(), z.unknown()).optional(),
+    consents: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 const reductionInput = z
@@ -190,7 +193,9 @@ export const subscriptionRouter = router({
         if (v !== undefined) totals[m] = v;
       }
       // Planes publicados (comparador de «Suscripción»): solo lectura; un plano de control anterior no los envía → []
-      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null), canPurchase: String(ctx.user.role) === "admin" && out.purchasesEnabled && !(await isTrialTenant()) };
+      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null),
+        // El soporte no compra en nombre de la empresa (vetado en el servidor): tampoco se le ofrece
+        canPurchase: String(ctx.user.role) === "admin" && (ctx.user as { loginMethod?: string }).loginMethod !== "support" && out.purchasesEnabled && !(await isTrialTenant()) };
     } catch {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar el catálogo de módulos. Inténtalo de nuevo en unos minutos." });
     }

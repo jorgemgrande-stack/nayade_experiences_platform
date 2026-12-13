@@ -231,6 +231,7 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Contacta con tu gestor para modificar tu contratación": "Wende dich an deine Ansprechperson, um deine Buchung zu ändern",
   "La contratación en línea no está abierta todavía.": "Die Online-Buchung ist noch nicht geöffnet.",
   "La contratación en línea no está disponible en este momento.": "Die Online-Buchung ist im Moment nicht verfügbar.",
+  "En una sesión de soporte no se contrata: lo hace la persona administradora de la empresa desde su cuenta.": "In einer Support-Sitzung wird nichts gebucht: Das übernimmt die Administration des Unternehmens über ihr eigenes Konto.",
   "Durante la prueba gratuita, los módulos se contratan junto con tu plan en un solo pago.": "Während der kostenlosen Testphase werden Module zusammen mit deinem Tarif in einer einzigen Zahlung gebucht.",
   "La licencia está suspendida.": "Die Lizenz ist gesperrt.",
   "Escríbenos y lo revisamos contigo.": "Schreib uns und wir prüfen es gemeinsam mit dir.",
