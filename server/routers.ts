@@ -1582,10 +1582,18 @@ export const appRouter = router({
     }),
 
     saveReusableBlock: adminProcedure
-      .input(z.object({ name: z.string().max(200), block: z.unknown() }))
+      // `block` lo sigue enviando una pestaña abierta antes de actualizar
+      .input(z.object({ name: z.string().max(200), block: z.unknown().optional(), blocks: z.array(z.unknown()).max(20).optional() }))
       .mutation(async ({ input }) => {
         const { saveReusableBlock } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => saveReusableBlock(input.name, input.block));
+        return pageBuilderCall(() => saveReusableBlock(input.name, input.blocks ?? [input.block]));
+      }),
+
+    renameSavedBlock: adminProcedure
+      .input(z.object({ id: z.string().regex(/^[a-z0-9_-]{1,64}$/i), name: z.string().max(200) }))
+      .mutation(async ({ input }) => {
+        const { renameSavedBlock } = await import("./pageBuilderDb");
+        return pageBuilderCall(() => renameSavedBlock(input.id, input.name));
       }),
 
     deleteSavedBlock: adminProcedure

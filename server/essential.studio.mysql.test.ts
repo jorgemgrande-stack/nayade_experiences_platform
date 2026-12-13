@@ -142,6 +142,26 @@ describe.skipIf(!URL_)("Elephant Studio (aplicación real, dos empresas nuevas)"
     expect((await ess.m("a", "cms.deleteSavedBlock", { id: saved.id }, agA)).status).toBe(403);
     expect((await ess.m("a", "cms.deleteSavedBlock", { id: saved.id }, admA)).status).toBe(200);
     expect(data(await ess.q("a", "cms.savedBlocks", undefined, admA))).toEqual([]);
+
+    // Varios bloques como un diseño: orden, textos, renombrado y aislamiento entre empresas
+    const pieces = [
+      { id: "h", type: "heading", data: { title: "¿Hablamos?" }, group: { id: "g1", name: "Contacto" } },
+      { id: "p", type: "text", data: { html: "<p>Escríbenos</p>" }, responsive: { mobile: { textSize: "s" } } },
+      { id: "f", type: "contact_form", data: {} },
+    ];
+    const design = data(await ess.m("a", "cms.saveReusableBlock", { name: "Contacto", blocks: pieces }, admA));
+    expect(design.blocks.map((b: any) => b.type)).toEqual(["heading", "text", "contact_form"]);
+    expect(design.blocks[1].responsive).toEqual({ mobile: { textSize: "s" } });
+    expect(design.blocks[0].group).toBeUndefined();
+    expect(errCode(await ess.m("b", "cms.renameSavedBlock", { id: design.id, name: "Ajeno" }, admB))).toBe("BAD_REQUEST");
+    expect((await ess.m("a", "cms.renameSavedBlock", { id: design.id, name: "x" }, agA)).status).toBe(403);
+    data(await ess.m("a", "cms.renameSavedBlock", { id: design.id, name: "Contacto del podcast" }, admA));
+    expect(data(await ess.q("a", "cms.savedBlocks", undefined, admA)).map((b: any) => b.name)).toEqual(["Contacto del podcast"]);
+    expect(data(await ess.q("b", "cms.savedBlocks", undefined, admB))).toEqual([]);
+    // Un diseño guardado antes (un solo bloque, sin lista) se sigue leyendo
+    await ess.sql("a", "UPDATE system_settings SET value = ? WHERE `key` = 'studio_saved_blocks'", [JSON.stringify([{ id: "viejo", name: "De antes", block: pieces[0], savedAt: "" }])]);
+    expect(data(await ess.q("a", "cms.savedBlocks", undefined, admA))).toMatchObject([{ name: "De antes", blocks: [{ type: "heading" }] }]);
+    data(await ess.m("a", "cms.deleteSavedBlock", { id: "viejo" }, admA));
   });
   it("botón de WhatsApp: un sitio ya configurado sigue igual; guardar deja borrador, publicar lo lleva a la web y las páginas elegidas sobreviven al renombrado", async () => {
     const live = async () => data(await ess.q("a", "public.getTheme"));

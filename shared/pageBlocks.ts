@@ -474,7 +474,12 @@ export function cssUrl(url: string): string {
   return url.replace(/["'()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
 }
 
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive } }[BlockType];
+/** Conjunto al que pertenece un bloque de la página (sección prediseñada o diseño de varias piezas). */
+export interface BlockGroup {
+  id: string;
+  name: string;
+}
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */

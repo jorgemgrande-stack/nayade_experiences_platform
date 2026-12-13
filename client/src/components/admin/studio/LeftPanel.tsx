@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -19,6 +19,7 @@ import { LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type Module
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { moduleIcon } from "./icons";
 import { libraryElements, wasClick } from "@shared/studio/insertion";
+import { groupRun } from "@shared/studio/groups";
 import { BlockThumb } from "./BlockThumb";
 import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
@@ -33,6 +34,9 @@ function startDrag(e: React.DragEvent, payload: string) {
   e.dataTransfer.setData("text/plain", payload);
 }
 
+export type GroupSide = "before" | "inside" | "after";
+type GroupChoice = { value: GroupSide; onChange: (v: GroupSide) => void };
+
 export function LeftPanel(props: {
   tab: LeftTab;
   onTab: (t: LeftTab) => void;
@@ -42,8 +46,12 @@ export function LeftPanel(props: {
   /** Dónde caerá lo que se añada con un clic, y cómo mandarlo al final si hay un bloque seleccionado */
   destination: string;
   onAtEnd?: () => void;
+  /** Con un bloque de un conjunto seleccionado: antes, dentro o después del conjunto */
+  groupSide?: GroupChoice;
+  onUngroup: (groupId: string) => void;
+  onRenameSaved: (id: string, name: string) => void;
   /** Mis diseños: bloques guardados para reutilizar (se inserta una copia) */
-  savedBlocks: Array<{ id: string; name: string; block: PageBlock }>;
+  savedBlocks: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onDeleteSaved: (id: string) => void;
   /** Elegir una plantilla de página completa (el editor pregunta si sustituye o añade) */
   onTemplate: (key: PageTemplateKey) => void;
@@ -88,7 +96,7 @@ export function LeftPanel(props: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} destination={props.destination} onAtEnd={props.onAtEnd} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
         {props.tab === "structure" && <Structure {...props} />}
         {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
       </div>
@@ -192,7 +200,7 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, destination, onAtEnd,
+  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, destination, onAtEnd, groupSide, onRenameSaved,
 }: {
   onWhatsapp: () => void;
   modules: ModuleDef[];
@@ -200,8 +208,10 @@ function Library({
   onInsert: (payload: string) => void;
   destination: string;
   onAtEnd?: () => void;
+  groupSide?: GroupChoice;
+  onRenameSaved: (id: string, name: string) => void;
   onTemplate: (key: PageTemplateKey) => void;
-  saved: Array<{ id: string; name: string; block: PageBlock }>;
+  saved: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onDeleteSaved: (id: string) => void;
   /** Con la página vacía, las plantillas se ofrecen desplegadas */
   pageEmpty: boolean;
@@ -209,6 +219,7 @@ function Library({
   const tx = useStudioText();
   const [q, setQ] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [openState, setOpenState] = useState(readOpen);
   const searching = !!q.trim();
   const [columns, setColumns] = useState(readColumns);
@@ -302,6 +313,13 @@ function Library({
             <button type="button" onClick={onAtEnd} className="shrink-0 rounded font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{tx("Al final")}</button>
           )}
         </p>
+        {groupSide && (
+          <div className="mt-2 flex rounded-lg border border-border bg-muted/40 p-0.5" role="radiogroup" aria-label={tx("Dónde añadir respecto al conjunto")}>
+            {([["before", "Antes"], ["inside", "Dentro"], ["after", "Después"]] as const).map(([side, label]) => (
+              <button key={side} type="button" role="radio" aria-checked={groupSide.value === side} onClick={() => groupSide.onChange(side)} className={cn("flex-1 rounded-md px-2 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", groupSide.value === side ? "bg-primary/20 text-foreground ring-1 ring-inset ring-primary/50" : "text-muted-foreground")}>{tx(label)}</button>
+            ))}
+          </div>
+        )}
       </div>
       {whatsapp && (
         <div className="border-b border-border p-3">
@@ -394,19 +412,38 @@ function Library({
                 <div className="space-y-1.5">
                   {savedList.map((s) => (
                     <div key={s.id} className="flex items-center gap-1 rounded-lg border border-border bg-background pr-1 transition-colors hover:border-primary/60">
-                      <Preview blocks={[s.block]} title={s.name} description={tx("{type} con su diseño. Arrástralo a la página o haz clic para añadir una copia.", { type: tx(blockLabel(s.block.type)) })}>
+                      {renaming?.id === s.id ? (
+                        <form
+                          className="flex min-w-0 flex-1 items-center gap-1 p-1.5"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (renaming.name.trim()) onRenameSaved(s.id, renaming.name.trim());
+                            setRenaming(null);
+                          }}
+                        >
+                          <Input autoFocus value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} aria-label={tx("Nuevo nombre de «{name}»", { name: s.name })} className="h-8" />
+                          <Button type="submit" size="sm" className="h-8 px-2 text-xs">{tx("Guardar")}</Button>
+                        </form>
+                      ) : (
+                      <Preview blocks={s.blocks} title={s.name} description={tx("{type} con su diseño. Arrástralo a la página o haz clic para añadir una copia.", { type: tx(blockLabel(s.block.type)) })}>
                         <button
                           type="button"
                           {...insertable(`saved:${s.id}`)}
                           className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                         >
-                          <BlockThumb blocks={[s.block]} width={56} ratio={16 / 10} />
+                          <BlockThumb blocks={s.blocks} width={56} ratio={16 / 10} />
                           <span className="min-w-0">
                             <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{s.name}</span>
-                            <span className="block text-xs text-muted-foreground">{tx(blockLabel(s.block.type))}</span>
+                            <span className="block text-xs text-muted-foreground">{s.blocks.length > 1 ? tx("Sección · {blocksN} bloques", { blocksN: s.blocks.length }) : tx("Bloque · {type}", { type: tx(blockLabel(s.block.type)) })}</span>
                           </span>
                         </button>
                       </Preview>
+                      )}
+                      {renaming?.id !== s.id && (
+                        <button type="button" onClick={() => setRenaming({ id: s.id, name: s.name })} className="rounded p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={tx("Renombrar «{name}»", { name: s.name })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {confirmDelete === s.id ? (
                         <Button type="button" size="sm" variant="destructive" className="h-7 px-2 text-xs" onClick={() => (onDeleteSaved(s.id), setConfirmDelete(null))}>{tx("Quitar")}</Button>
                       ) : (
@@ -425,7 +462,7 @@ function Library({
   );
 }
 
-function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete }: { blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete, onUngroup }: { onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
@@ -472,9 +509,15 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
             }}
             className={cn("group relative", dragId === b.id && "opacity-40")}
           >
+            {groupRun(blocks, i)?.from === i && (
+              <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{tx("Conjunto «{name}»", { name: b.group!.name })}</span>
+                <button type="button" onClick={() => onUngroup(b.group!.id)} className="shrink-0 rounded normal-case text-muted-foreground underline underline-offset-2 hover:text-foreground">{tx("Separar")}</button>
+              </div>
+            )}
             {over?.index === i && <span className="absolute inset-x-1 -top-px h-0.5 rounded bg-primary" aria-hidden />}
             {over?.index === i + 1 && i === blocks.length - 1 && <span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-primary" aria-hidden />}
-            <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
+            <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", b.group && "border-l-2 border-primary/50", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
               <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/60" aria-hidden />
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />

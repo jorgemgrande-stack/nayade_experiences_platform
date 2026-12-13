@@ -20,7 +20,7 @@ export function QuickInsert({
   /** Dónde se va a añadir, en palabras («al final de la página», «en la columna 2»…) */
   where: string;
   modules: ModuleDef[];
-  saved: Array<{ id: string; name: string; block: PageBlock }>;
+  saved: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onPick: (payload: string) => void;
   onClose: () => void;
 }) {
@@ -67,7 +67,7 @@ export function QuickInsert({
           {!q.trim() && saved.length > 0 && (
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Mis diseños")}</h3>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{saved.map((s) => tile(s.id, s.name, [s.block], `saved:${s.id}`, tx(blockLabel(s.block.type))))}</div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{saved.map((s) => tile(s.id, s.name, s.blocks, `saved:${s.id}`, s.blocks.length > 1 ? tx("Sección · {blocksN} bloques", { blocksN: s.blocks.length }) : tx("Bloque · {type}", { type: tx(blockLabel(s.block.type)) })))}</div>
             </section>
           )}
           {groups.map((group) => (

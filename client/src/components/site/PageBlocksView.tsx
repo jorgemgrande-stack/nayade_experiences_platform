@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
+import { groupRun } from "@shared/studio/groups";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -2586,6 +2587,15 @@ function ModalBlockView({ b, preview, pageTitle }: { b: BlockOf<"modal">; previe
 }
 
 /** Una lista de bloques: la página o una columna de una sección. */
+/** Principio o fin de un conjunto de bloques, en el lienzo. */
+function GroupEdge({ label, end }: { label: string; end?: boolean }) {
+  return (
+    <div data-studio-group-edge={end ? "end" : "start"} aria-hidden className={cn("pointer-events-none flex select-none items-center justify-center gap-2 border-primary/50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary", end ? "border-b-2" : "border-t-2", "border-dashed")}>
+      {label}
+    </div>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -2603,10 +2613,18 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             )}
           </BlockCtx.Provider>
         );
+        const run = ed && parent === null ? groupRun(blocks, i) : null;
         return ed ? (
-          <EditFrame key={b.id} ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
-            {content}
-          </EditFrame>
+          <Fragment key={b.id}>
+            {/* Límites de un conjunto (solo en el editor) */}
+            {run?.from === i && <GroupEdge label={`Conjunto «${run.name}»`} />}
+            <div className={run ? "border-x-2 border-dashed border-primary/50" : "contents"}>
+              <EditFrame ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
+                {content}
+              </EditFrame>
+            </div>
+            {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
+          </Fragment>
         ) : (
           <Fragment key={b.id}>{content}</Fragment>
         );
