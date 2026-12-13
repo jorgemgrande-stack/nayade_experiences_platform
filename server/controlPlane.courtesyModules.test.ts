@@ -363,6 +363,30 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     expect((await courtesy.list(c.tenantId)).filter((g) => g.family === "core_plan" && g.status === "active")).toHaveLength(1);
   });
 
+  it("módulo ya concedido (pendiente o activo, por concesión o por licencia): ni vista previa ni compra, sin abrir pago", async () => {
+    gw.now = Math.floor(clock / 1000);
+    const rejected = async (tenantId: string, label: string) => {
+      const sessions = gw.sessions.size;
+      const subs = gw.subscriptions.size;
+      expect((await preview(tenantId, { add: ["connect-people"] })).status, label).toBe(409);
+      const r = await buy(tenantId, { add: ["connect-people"] });
+      expect(r.status, label).toBe(409);
+      expect(r.json.message, label).toMatch(/no se cobra dos veces/);
+      expect([gw.sessions.size, gw.subscriptions.size], label).toEqual([sessions, subs]);
+      expect(await cmStore.liveOf(tenantId), label).toBeNull();
+    };
+    for (const setupPending of [true, false]) {
+      const c = await courtesyCompany(`Cortesía Módulo ${setupPending ? "Pendiente" : "Activo"} SL`);
+      await courtesy.create({ tenantId: c.tenantId, companyId: c.companyId, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending, capabilities: ["people-hr"], limits: [], endsAt: null, reason: "cortesía de prueba", createdBy: "operator:test", createdAt: clock });
+      await rejected(c.tenantId, `concesión ${setupPending}`);
+    }
+    for (const status of ["pending_setup", "active"] as const) {
+      const c = await courtesyCompany(`Licencia Módulo ${status} SL`);
+      await caps.apply(c.tenantId, [{ capabilityId: "people-hr", siteId: "", status, validUntil: null, source: "operator" }], { actor: "t", reason: null, now: clock });
+      await rejected(c.tenantId, `licencia ${status}`);
+    }
+  });
+
   it("cortesía vencida o retirada: bloqueo con su mensaje, sin tocar Stripe", async () => {
     const expired = await courtesyCompany("Cortesía Vencida SL", { endsAt: clock + DAY });
     gw.now = Math.floor(clock / 1000);
@@ -377,6 +401,18 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     const r2 = await buy(retired.tenantId, { add: ["connect-people"] });
     expect(r2.json.message).toMatch(/se ha retirado/);
     expect(gw.sessions.size).toBe(before);
+  });
+
+  it("cliente con plan pagado y el módulo concedido sin cargo (pendiente o activo): no se le vende", async () => {
+    for (const setupPending of [true, false]) {
+      const a = await activeCompany(`Plan Pagado Concedido ${setupPending} SL`);
+      gw.now = Math.floor(clock / 1000);
+      await courtesy.create({ tenantId: a.tenantId, companyId: a.companyId, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending, capabilities: ["people-hr"], limits: [], endsAt: null, reason: "cortesía de prueba", createdBy: "operator:test", createdAt: clock });
+      const r = await buy(a.tenantId, { add: ["connect-people"] });
+      expect(r.status).toBe(409);
+      expect(r.json.message).toMatch(/concesión sin cargo/);
+      expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(1);
+    }
   });
 
   it("cliente con plan pagado: sigue el recorrido de siempre", async () => {

@@ -21,6 +21,9 @@ import { SUBSCRIPTION_EXTRAS, type ExtraRequestView } from "../../shared/subscri
 import { isCompanyOwnerUser } from "../_core/companyOwner";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { panelModules, type PanelCatalogItemView } from "../panelModules";
+import { buildConnectCatalog, type ChannelCatalogItem } from "../connectMarketplace";
+import { getModuleAccess } from "../_core/modules/runtime";
+import { moduleOpenPath } from "./connectRouter";
 import { getLimitAccess } from "../_core/limits/access";
 import { LIMIT_METRICS } from "../_core/limits/store";
 import type { PanelUsage } from "../commerce/panelUsage";
@@ -173,7 +176,12 @@ export const subscriptionRouter = router({
     try {
       const [catalog, grants] = await Promise.all([client.catalog(getTenantId()) as Promise<{ purchasesEnabled: boolean; items: PanelCatalogItemView[]; plans?: unknown }>, access.list()]);
       // Solo la administración compra: al resto se le muestra el catálogo sin el botón
-      const out = panelModules(catalog, grants, access.currentTime());
+      const now = access.currentTime();
+      // Mismo estado de licencia que Elephant Connect (mismo cálculo y mismos datos)
+      const plan = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now }).plan?.key ?? null;
+      const licensedModules = (await getModuleAccess().isModuleAvailable("learning", getTenantId()).catch(() => false)) ? ["learning"] : [];
+      const connect = buildConnectCatalog(catalog as unknown as { items: ChannelCatalogItem[] }, grants, now, plan, moduleOpenPath(String(ctx.user.role)), { enforcing: access.enforcing(), licensedModules });
+      const out = panelModules(catalog, grants, now, new Map(connect.map((i) => [i.key, i])));
       // Totales contratados hoy (plan + ampliaciones): la compra de unidades pide el NUEVO total. null = sin tope.
       const limitAccess = getLimitAccess();
       const totals: Record<string, number | null> = {};

@@ -156,9 +156,8 @@ export class CourtesyModuleService {
     const byKey = new Map(catalog.products.map((p) => [p.key, p]));
     const out: Line[] = [];
     for (const key of add) out.push(await this.line(tenantId, key, byKey));
-    // Doble cobro: lo que la empresa ya tiene vigente por un origen CONTRATADO no se vende dos veces (las concesiones
-    // sin cargo no están en este lector: un módulo concedido y uno pagado se superponen y, al terminar la concesión, el pagado sigue)
-    const held = await alreadyHeld({ capabilities: this.d.capabilities, catalog: this.d.catalog }, tenantId, add, { now: this.now() });
+    // Doble cobro: lo que la empresa ya tiene vigente, contratado o concedido sin cargo, no se vende otra vez
+    const held = await alreadyHeld({ capabilities: this.d.capabilities, courtesy: this.d.courtesy, catalog: this.d.catalog }, tenantId, add, { now: this.now() });
     if (held.length) throw new PurchaseError("conflict", heldMessage(held[0]));
     const have = new Set((sub?.items ?? []).map((i) => i.priceId));
     for (const l of out) if (have.has(l.stripePriceId)) throw new PurchaseError("invalid_input", `«${l.name}» ya está contratado`);

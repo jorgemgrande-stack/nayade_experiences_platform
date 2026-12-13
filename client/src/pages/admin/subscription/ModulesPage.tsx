@@ -11,7 +11,7 @@
 import { randomId } from "@shared/randomId";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Clock, Eye, PackageMinus, PackagePlus, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, CheckCircle2, Clock, Eye, PackageMinus, PackagePlus, Settings2, Sparkles } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@shared/i18n/core";
 
-type ModuleState = "active" | "read_only" | "available" | "on_request" | "in_preparation" | "coming_soon";
+type ModuleState = "active" | "pending_setup" | "activating" | "incident" | "read_only" | "available" | "on_request" | "in_preparation" | "coming_soon";
 interface PanelModule {
   key: string;
   name: string;
@@ -34,6 +34,7 @@ interface PanelModule {
   state: ModuleState;
   purchasable: boolean;
   removable?: boolean;
+  manageHref?: string;
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
 }
 interface PreviewLine {
@@ -69,12 +70,18 @@ const familyLabels = (t: Translate): Record<string, string> => ({
 
 const stateMeta = (t: Translate): Record<ModuleState, { label: string; icon: typeof CheckCircle2; tone: string }> => ({
   active: { label: t("subscription.modules.state.active"), icon: CheckCircle2, tone: "bg-success/10 text-success" },
+  pending_setup: { label: t("subscription.modules.state.pendingSetup"), icon: Settings2, tone: "bg-warning/10 text-warning" },
+  activating: { label: t("subscription.modules.state.activating"), icon: Clock, tone: "bg-info/10 text-info" },
+  incident: { label: t("subscription.modules.state.incident"), icon: AlertTriangle, tone: "bg-warning/10 text-warning" },
   read_only: { label: t("subscription.modules.state.readOnly"), icon: Eye, tone: "bg-warning/10 text-warning" },
   available: { label: t("subscription.modules.state.available"), icon: Sparkles, tone: "bg-info/10 text-info" },
   on_request: { label: t("subscription.modules.state.onRequest"), icon: PackagePlus, tone: "bg-muted text-foreground" },
   in_preparation: { label: t("subscription.modules.state.inPreparation"), icon: Clock, tone: "bg-muted text-muted-foreground" },
   coming_soon: { label: t("subscription.modules.state.comingSoon"), icon: Clock, tone: "bg-muted text-muted-foreground" },
 });
+
+/** Estados de lo que la empresa ya tiene: sin precio ni oferta. */
+const OWNED: ReadonlySet<ModuleState> = new Set<ModuleState>(["active", "pending_setup", "activating", "incident", "read_only"]);
 
 const newKey = () => randomId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64).padEnd(16, "0");
 
@@ -454,7 +461,7 @@ export default function ModulesPage() {
                     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                       <div className="min-w-[10rem] flex-1">
                         <h3 className="break-words font-semibold text-foreground">{m.name}</h3>
-                        {m.state !== "active" && m.state !== "read_only" && <Price m={m} />}
+                        {!OWNED.has(m.state) && <Price m={m} />}
                       </div>
                       <Badge variant="outline" className={cn("gap-1 border-0", meta.tone)}>
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -463,6 +470,11 @@ export default function ModulesPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {m.state === "active" && <span className="text-xs text-muted-foreground">{t("subscription.modules.partOf")}</span>}
+                      {m.manageHref && (
+                        <Button asChild size="sm" variant={m.state === "pending_setup" ? "default" : "outline"}>
+                          <Link href={m.manageHref} aria-label={`${t("subscription.modules.manage")} · ${m.name}`}>{t("subscription.modules.manage")}</Link>
+                        </Button>
+                      )}
                       {m.state === "read_only" && <span className="text-xs text-muted-foreground">{t("subscription.modules.readOnlyHint")}</span>}
                       {(m.state === "coming_soon" || m.state === "in_preparation") && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
                       {m.state === "on_request" && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
