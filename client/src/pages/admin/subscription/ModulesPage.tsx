@@ -33,6 +33,7 @@ interface PanelModule {
   step: number | null;
   state: ModuleState;
   purchasable: boolean;
+  removable?: boolean;
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
 }
 interface PreviewLine {
@@ -395,7 +396,7 @@ export default function ModulesPage() {
   /** ¿Se puede comprar desde aquí? Un módulo entero, o una ampliación con su total actual conocido. */
   const buyable = (m: PanelModule) => m.state === "available" && m.purchasable && canPurchase && (m.kind === "module" || currentOf(m) !== null);
   /** ¿Se puede dar de baja (módulo contratado aparte) o reducir (ampliación con unidades contratadas) desde aquí? */
-  const reducible = (m: PanelModule) => canPurchase && m.purchasable && (m.kind === "module" ? m.state === "active" : (currentOf(m) ?? 0) > 0);
+  const reducible = (m: PanelModule) => canPurchase && (m.removable === true || m.purchasable) && (m.kind === "module" ? m.state === "active" : (currentOf(m) ?? 0) > 0);
 
   const groups = useMemo(() => {
     const out = new Map<string, PanelModule[]>();
