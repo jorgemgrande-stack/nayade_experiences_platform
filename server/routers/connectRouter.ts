@@ -166,7 +166,8 @@ export const connectRouter = router({
       const currentPlan = overview.plan?.key ?? null;
       // Los módulos se compran en línea con Essential, Business y Enterprise (el plano de control rechaza el resto); el plan Enterprise, con su gestor
       const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "");
-      const purchaseBlock: PurchaseBlock = role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
+      // Soporte: el servidor veta la compra (server/_core/support/policy.ts), así que tampoco se ofrece
+      const purchaseBlock: PurchaseBlock = supportAssist(ctx.user) ? "support" : role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
       // En la prueba (ya implica administración) los módulos se contratan en el alta, con el plan, si el plano de
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
       const conversion: ConnectConversionView | null =

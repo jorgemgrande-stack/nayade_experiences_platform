@@ -211,7 +211,7 @@ export interface PurchaseDeps {
    * Compra de módulos de empresas con un plan CONCEDIDO por cortesía (sin pedido ni suscripción base): su propia
    * suscripción de Stripe solo de módulos. Sin él, esas empresas siguen sin poder comprar.
    */
-  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending">;
+  courtesyModules?: Pick<CourtesyModuleService, "applies" | "closed" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending">;
   now?: () => number;
 }
 
@@ -249,6 +249,11 @@ export class ModulePurchaseService {
    * ¿Va la empresa por la vía de la cortesía? Solo si no tiene un pedido vivo (activo, en impago, suspendido o con baja
    * programada: esos siguen el recorrido de siempre y su mensaje) y tiene o tuvo un plan concedido.
    */
+  /** ¿Tiene la empresa cerrada la compra por la vía de plan concedido? */
+  async courtesyClosed(tenantId: string): Promise<boolean> {
+    return (await this.viaCourtesy(tenantId)) && (await this.d.courtesyModules!.closed(tenantId));
+  }
+
   private async viaCourtesy(tenantId: string): Promise<boolean> {
     const cm = this.d.courtesyModules;
     if (!cm || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) return false;

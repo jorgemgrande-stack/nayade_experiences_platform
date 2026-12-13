@@ -110,6 +110,11 @@ export class CourtesyModuleService {
     return !!(await this.d.store.liveOf(tenantId));
   }
 
+  /** ¿Está cerrada la compra por esta vía para la empresa? El panel no debe ofrecer lo que `guard` va a rechazar. */
+  async closed(tenantId: string): Promise<boolean> {
+    return this.d.mode === "live" && !this.d.liveEnabled && (await this.applies(tenantId));
+  }
+
   /** Vuelve a mirar permisos, vigencia y estado de la empresa. Lanza el mensaje que corresponde. */
   private async guard(tenantId: string, opts: { forPurchase: boolean }) {
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) throw new PurchaseError("invalid_input", "Empresa no válida");

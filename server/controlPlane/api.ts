@@ -3065,6 +3065,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     // Cobro de cargos (server/invoicing/chargePayments): lo crea el bloque de facturación; el procesador de Stripe lo consulta
     const chargePaymentsRef: { svc?: ChargePaymentService } = {};
     const courtesyModulesRef: { svc?: CourtesyModuleService } = {};
+    const purchasesRef: { svc?: ModulePurchaseService } = {};
     const atRiskStripe: { deps?: AtRiskDeps["stripe"] } = {};
     if (d.orders && d.capabilities) {
       // El modo sale de la configuración de Stripe aunque Stripe no se monte (p. ej. live sin la 0013)
@@ -3206,7 +3207,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               return null;
             }
           : undefined;
-        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined, customTermsOf: d.crm && d.subscriptions ? ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }) : undefined }));
+        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, closedFor: async (t) => (purchasesRef.svc ? purchasesRef.svc.courtesyClosed(t) : false), internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined, customTermsOf: d.crm && d.subscriptions ? ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }) : undefined }));
         // Botón «Reintentar» del panel: reanuda la activación tras el cobro (solo de esa empresa; nunca cobra)
         router.use("/commerce", createPanelRetryRouter({ retry: (t, b, who) => orchestrator.retryActivation(t, b, who), now: d.subscriptions.now }));
         // Solicitudes del marketplace del panel («Solicitar información» y «Me interesa») como solicitudes del CRM
@@ -3480,6 +3481,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                   const key = order.request?.items?.[0]?.key ?? null;
                   const productName = key ? ((await stripeCatalog.product(key).catch(() => null))?.name ?? key) : null;
                   await purchasePendingNotice(customerNotices, { orderId: order.id, companyId: order.companyId, tenantId: order.tenantId, productName, paymentUrl: i.paymentUrl });
+          purchasesRef.svc = purchases;
                 }
               : undefined,
             now: d.subscriptions.now,

@@ -337,7 +337,7 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 /** Rutas del Core (montar bajo /commerce), con el mismo token de servicio que la compra. */
-export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean> }): Router {
+export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; closedFor?: (tenantId: string) => Promise<boolean> }): Router {
   const r = express.Router();
   r.get("/tenants/:tenantId/catalog", requireScope("commerce:purchase"), (req: Request, res: Response, _next: NextFunction) => {
     const parsed = tenant.safeParse(req.params.tenantId);
@@ -359,12 +359,19 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
     const plan = soft(d.planOf?.(parsed.data), "panel_plan_failed");
     // Si no se puede leer, el catálogo llega sin el aviso y la compra se rechaza igualmente en el servidor con el mismo texto
     const custom = soft(d.customTermsOf?.(parsed.data), "panel_custom_terms_failed");
-    Promise.all([d.site(), activation, market, plan, custom])
-      .then(([site, act, doc, planKey, customTerms]) => {
+    // Lo que la compra va a rechazar para esta empresa; si no se puede comprobar, no se ofrece contratar
+    const closed = d.closedFor
+      ? d.closedFor(parsed.data).catch((e) => {
+          opsLog("warn", "Commerce", "panel_closed_check_failed", { error: e instanceof Error ? e.name : "error" });
+          return true;
+        })
+      : Promise.resolve(false);
+    Promise.all([d.site(), activation, market, plan, custom, closed])
+      .then(([site, act, doc, planKey, customTerms, closedForTenant]) => {
         const visible = d.internalTenants?.has(parsed.data) ? site : withoutInternal(site);
         const c = quoteCatalogFromSite(visible);
         res.setHeader("Cache-Control", "no-store");
-        res.json({ catalog: panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled, customTerms: customTerms === true, site: visible, activation: act, marketplace: { doc, plan: planKey } }) });
+        res.json({ catalog: panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !closedForTenant, customTerms: customTerms === true, site: visible, activation: act, marketplace: { doc, plan: planKey } }) });
       })
       .catch((e) => {
         opsLog("error", "Commerce", "panel_catalog_failed", { error: e instanceof Error ? e.name : "error" });
