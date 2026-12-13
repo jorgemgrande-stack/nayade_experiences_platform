@@ -266,7 +266,7 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "Ver sitio": "Website ansehen",
   "Ver «{title}» en la web": "«{title}» auf der Website ansehen",
   "Visible en la galería pública": "In der öffentlichen Galerie sichtbar",
-  "Vista previa: así se verá esta página cuando la publiques. Los enlaces y el formulario no funcionan aquí.": "Vorschau: So sieht diese Seite aus, wenn du sie veröffentlichst. Links und Formular funktionieren hier nicht.",
+  "Puedes probar los enlaces a secciones de esta página. Los enlaces a otras páginas y el envío de formularios están desactivados en la vista previa.": "Du kannst die Links zu Abschnitten dieser Seite ausprobieren. Links zu anderen Seiten und das Absenden von Formularen sind in der Vorschau deaktiviert.",
   '"{name}" subido correctamente': "„{name}“ erfolgreich hochgeladen",
   creó: "hat erstellt",
   "el original ha cambiado": "das Original hat sich geändert",
