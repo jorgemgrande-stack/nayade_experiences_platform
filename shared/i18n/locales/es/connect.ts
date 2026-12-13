@@ -36,8 +36,16 @@ export default {
     mine: "Contratados",
   },
   tiles: { bundles: "Paquetes", mine: "Mis módulos" },
+  paymentReturn: {
+    check: "Comprobar ahora",
+    activating: { title: "Activando el módulo", text: "Has vuelto del pago. En cuanto se confirme aparecerá como contratado, sin recargar. No lo contrates otra vez." },
+    unconfirmed: { title: "Todavía sin confirmación", text: "Si el módulo aún no figura como contratado, no lo contrates otra vez: se activará cuando se confirme el pago." },
+    notCompleted: { title: "El pago no se ha completado", text: "El módulo no se ha activado. Puedes volver a contratarlo desde su ficha." },
+    cancelled: { title: "Has salido sin completar el pago", text: "No se ha cobrado nada. Puedes retomarlo desde tu pedido en curso." },
+  },
   order: {
     paymentPending: "Falta completar el pago",
+    pendingBadge: "Pago pendiente",
     applied: "Activada",
     confirming: "Confirmando el cobro…",
   },

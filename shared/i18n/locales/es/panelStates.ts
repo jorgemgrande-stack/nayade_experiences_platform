@@ -8,6 +8,10 @@ export default {
     upgrade: "Amplía tu empresa",
     home: "Volver al inicio",
   },
+  pendingSetup: {
+    title: "Pendiente de configuración",
+    body: "Ya tienes este módulo contratado. Completa su configuración (por ejemplo, conectar tu cuenta) para empezar a usarlo; hasta entonces no se puede enviar ni operar con él.",
+  },
   errorTitle: "Algo no ha ido bien",
   retry: "Reintentar",
   kpiVsPrevious: "{change} vs mes anterior",

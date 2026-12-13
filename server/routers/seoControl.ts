@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import * as seo from "../seoControlDb";
 import { SEO_REVIEW_SOURCES, isDay } from "../../shared/seoControl";
 
@@ -14,8 +14,8 @@ const id = z.number().int().positive();
 const actorOf = (ctx: { user: { id: number; role: unknown } }): seo.SeoActor => ({ userId: ctx.user.id, role: String(ctx.user.role) });
 
 /** Además del guardián de rutas: licencia `seo-control` (consultas en solo lectura; operar exige la licencia activa). */
-const licensed = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(seo.SEO_CAPABILITY, { write: type === "mutation" });
+const licensed = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(seo.SEO_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "SEO Control no está incluido en tu plan" });
   return next();
 });

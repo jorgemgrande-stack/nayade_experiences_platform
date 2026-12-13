@@ -5,7 +5,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { CONSENT_SOURCES } from "./plan";
 import { BrevoMarketingError } from "./service";
 import { BREVO_CAPABILITY, brevoMarketingService } from "./runtime";
@@ -37,8 +37,8 @@ const id = z.number().int().positive();
 const svc = () => brevoMarketingService();
 
 /** Además del guardián de rutas: licencia `email-campaigns` (consultas en solo lectura; operar exige la licencia activa). */
-const licensed = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(BREVO_CAPABILITY, { write: type === "mutation" });
+const licensed = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(BREVO_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "El email marketing no está incluido en tu plan" });
   return next();
 });

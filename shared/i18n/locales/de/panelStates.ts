@@ -10,6 +10,10 @@ export default {
     upgrade: "Dein Unternehmen erweitern",
     home: "Zurück zur Startseite",
   },
+  pendingSetup: {
+    title: "Einrichtung ausstehend",
+    body: "Du hast dieses Modul bereits gebucht. Schließe die Einrichtung ab (zum Beispiel dein Konto verbinden), um es zu nutzen; bis dahin kannst du damit nichts senden oder bearbeiten.",
+  },
   errorTitle: "Etwas ist schiefgelaufen",
   retry: "Erneut versuchen",
   kpiVsPrevious: "{change} ggü. Vormonat",

@@ -14,6 +14,7 @@
 import { CAPABILITIES, capability, type CapabilityGroup, type CapabilityTier } from "./catalog/capabilities";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import { COMPANY_WIDE, decide, type CapabilityGrant } from "./_core/capabilities/model";
+import { CONNECT_SETUP_CAPABILITIES } from "./_core/capabilities/setupAccess";
 import { LIFE_CAPABILITIES, LIFE_PLAN } from "../shared/personalPlans";
 
 export type EffectiveCapabilityStatus = "active" | "read_only" | "expired" | "contracted" | "pending_setup" | "suspended" | "cancelled";
@@ -63,6 +64,8 @@ export interface SubscriptionOverview {
   visible: string[];
   /** Ids de solo lectura (se muestran con aviso). */
   readOnly: string[];
+  /** Ids de módulos Connect contratados y pendientes de configurar: la pantalla se abre para configurarlos (setupAccess.ts). */
+  setupPending: string[];
   limits: SubscriptionLimit[];
   /** Enlace a la web comercial para ampliar o contratar (configurable); null si no está configurado. */
   upgradeUrl: string | null;
@@ -136,7 +139,7 @@ export function buildSubscriptionOverview(o: {
 }): SubscriptionOverview {
   const mode = o.mode === "multi" ? "multi" : "single";
   const upgradeUrl = safeUpgradeUrl(o.upgradeUrl);
-  const base: SubscriptionOverview = { mode, licensing: "legacy", plan: null, state: "none", trial: null, capabilities: [], visible: [], readOnly: [], limits: [], upgradeUrl, consultation: { available: true, until: null, endedAt: null } };
+  const base: SubscriptionOverview = { mode, licensing: "legacy", plan: null, state: "none", trial: null, capabilities: [], visible: [], readOnly: [], setupPending: [], limits: [], upgradeUrl, consultation: { available: true, until: null, endedAt: null } };
   if (mode === "single") return base;
   if (o.grants.length === 0 && !o.enforcing) return base;
 
@@ -149,6 +152,7 @@ export function buildSubscriptionOverview(o: {
   }
   const visible = caps.filter((c) => c.status === "active" || c.status === "read_only" || c.status === "expired").map((c) => c.id);
   const readOnly = caps.filter((c) => c.status === "read_only" || c.status === "expired").map((c) => c.id);
+  const setupPending = caps.filter((c) => c.status === "pending_setup" && CONNECT_SETUP_CAPABILITIES.has(c.id)).map((c) => c.id);
 
   // Plan: el nivel más alto con alguna capacidad propia viva (los planes son acumulativos)
   const live = caps.filter((c) => c.status !== "cancelled");
@@ -186,5 +190,5 @@ export function buildSubscriptionOverview(o: {
 
   // Sin aplicación de licencias (CAPABILITY_ENFORCEMENT apagado) el acceso lo permite todo: la consulta también
   const consultation = o.enforcing ? consultationOf(o.grants, caps.map((c) => c.id), o.now) : { available: true, until: null, endedAt: null };
-  return { mode, licensing: "capabilities", plan, state, trial, capabilities: caps, visible, readOnly, limits: plan ? limits : [], upgradeUrl, consultation };
+  return { mode, licensing: "capabilities", plan, state, trial, capabilities: caps, visible, readOnly, setupPending, limits: plan ? limits : [], upgradeUrl, consultation };
 }

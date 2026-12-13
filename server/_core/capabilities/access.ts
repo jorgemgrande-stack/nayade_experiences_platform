@@ -73,10 +73,10 @@ export class CapabilityAccess {
     return this.now();
   }
   /** Decisión para el tenant actual. Lanza si no puede verificarse (quien llama falla cerrado). */
-  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string }): Promise<Decision> {
+  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string; setup?: boolean }): Promise<Decision> {
     if (!this.enforcing()) return { allowed: true, status: "active" };
     const list = await this.load(o.tenantId ?? getTenantId());
-    return decide(list, capabilityId, { write: o.write, siteId: o.siteId ?? null, now: this.now() });
+    return decide(list, capabilityId, { write: o.write, siteId: o.siteId ?? null, now: this.now(), setup: o.setup });
   }
 }
 

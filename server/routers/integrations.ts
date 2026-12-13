@@ -60,7 +60,8 @@ async function integrationVisibility(): Promise<VisibilityInput> {
     const access = getCapabilityAccess();
     const o = buildSubscriptionOverview({ mode: getTenantMode(), enforcing: access.enforcing(), grants: await access.list(), now: access.currentTime() });
     if (o.licensing !== "capabilities") return { licensed: false, can: () => true };
-    const visible = new Set(o.visible);
+    // Un módulo Connect contratado y pendiente de configurar enseña su conexión: es justo donde se configura
+    const visible = new Set([...o.visible, ...o.setupPending]);
     return { licensed: true, can: (id) => visible.has(id) };
   } catch {
     return { licensed: false, can: () => true };

@@ -279,7 +279,7 @@ export class CourtesyModuleService {
         clientReferenceId: `es-cmodule-${purchase.id}`,
         metadata,
         successUrl: `${urls.success}${urls.success.includes("?") ? "&" : "?"}compra=ok&session_id={CHECKOUT_SESSION_ID}`,
-        cancelUrl: urls.cancel,
+        cancelUrl: `${urls.cancel}${urls.cancel.includes("?") ? "&" : "?"}compra=cancelada`,
         expiresAt: Math.floor((now + SESSION_TTL_MS) / 1000),
         integrationIdentifier: "elephant-source-courtesy-modules",
         ...(this.d.mode === "test" ? { notice: "Entorno de pruebas de Elephant Source: el importe se cobra sin IVA y no se emite factura fiscal." } : {}),

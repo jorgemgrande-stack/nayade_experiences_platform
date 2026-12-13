@@ -1,6 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { capabilityStateFrom, installModeFrom, navMode } from "@shared/adminNav";
+import { capabilityStateFrom, installModeFrom, navMode, setupPendingFrom } from "@shared/adminNav";
 
 // `readonly` (solo lectura) entra en el panel y ve lo mismo que el equipo, sin poder modificar nada
 const PANEL_ROLES = ["admin", "agente", "monitor", "adminrest", "controler", "readonly"];
@@ -35,6 +35,8 @@ export function usePanelSubscription() {
   const install = installModeFrom(publicSettings.data);
   const mode = navMode({ data: query.data, isLoading: query.isLoading && query.fetchStatus !== "idle", isError: query.isError, install });
   const capabilityState = capabilityStateFrom(query.data);
+  /** true si el módulo está contratado y pendiente de configurar (se abre su pantalla para configurarlo; operar exige activarlo). */
+  const setupPending = setupPendingFrom(query.data);
   // Aportaciones de las extensiones contratadas (menú) y rutas de todas (guardián): mismo refresco que la suscripción
   const navigation = trpc.panel.navigation.useQuery(undefined, {
     enabled: mode === "tasks",
@@ -56,5 +58,5 @@ export function usePanelSubscription() {
     void query.refetch();
     if (!install) void publicSettings.refetch();
   };
-  return { ...query, mode, install, capabilityState, can, canWrite, retry, isLicensed: mode === "tasks", extensions, extensionRoutes };
+  return { ...query, mode, install, capabilityState, setupPending, can, canWrite, retry, isLicensed: mode === "tasks", extensions, extensionRoutes };
 }

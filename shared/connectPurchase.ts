@@ -100,6 +100,38 @@ export function openOrders(s: AttemptStorage, scope: string): PurchaseAttempt[] 
     .filter((a): a is PurchaseAttempt => !!a && a.orderId !== null && a.status !== "draft" && phaseOf(a.status) === "waiting");
 }
 
+export type ReturnOutcome = "ok" | "cancelled" | null;
+
+/** ¿Se vuelve de la página de pago, pagando o sin completar? Devuelve también la búsqueda sin las marcas del pago. */
+export function checkoutReturn(search: string): { outcome: ReturnOutcome; rest: string } {
+  const p = new URLSearchParams(search);
+  const mark = p.get("compra");
+  const outcome: ReturnOutcome = mark === "ok" ? "ok" : mark === "cancelada" ? "cancelled" : null;
+  if (outcome) {
+    p.delete("compra");
+    p.delete("session_id");
+  }
+  const rest = p.toString();
+  return { outcome, rest: rest ? `?${rest}` : "" };
+}
+
+export type ReturnView = "activating" | "unconfirmed" | "notCompleted" | "cancelled" | null;
+
+/**
+ * Qué se cuenta al volver del pago. `active`: el módulo ya figura contratado (null si no se sabe cuál era).
+ * La espera es finita: agotado el plazo se deja de anunciar la activación.
+ */
+export function returnView(r: { outcome: ReturnOutcome; orderStatus: PurchaseStatus | null; active: boolean | null; timedOut: boolean }): ReturnView {
+  if (!r.outcome || r.active) return null;
+  if (r.outcome === "cancelled") return "cancelled";
+  if (r.orderStatus === "expired" || r.orderStatus === "failed") return "notCompleted";
+  return r.timedOut ? "unconfirmed" : "activating";
+}
+
+/** Tras volver del pago, se consulta cada pocos segundos, como mucho un minuto. */
+export const RETURN_REFRESH_MS = 3_000;
+export const RETURN_REFRESH_TIMES = 20;
+
 /** Cada cuánto se vuelve a consultar un pedido en espera (sin martillear al backend). */
 export function pollDelayMs(status: PurchaseStatus | "draft", attempt: number): number | false {
   if (status !== "processing" && status !== "payment_pending") return false;
