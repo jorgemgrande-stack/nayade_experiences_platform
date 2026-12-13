@@ -52,8 +52,8 @@ export function RealPreview({ blocks, width, maxHeight }: { blocks: PageBlock[];
         <div
           ref={inner}
           inert
-          className="force-light bg-background text-foreground"
-          style={{ ...(brand ?? {}), width: DESKTOP, transform: `scale(${scale})`, transformOrigin: "top left" }}
+          className="studio-site-preview force-light bg-background text-foreground"
+          style={{ ...(brand ?? {}), ...(theme?.fontFamily ? ({ "--studio-site-font": theme.fontFamily } as React.CSSProperties) : {}), width: DESKTOP, transform: `scale(${scale})`, transformOrigin: "top left" }}
         >
           <PageBlocksView blocks={shown} preview />
         </div>
