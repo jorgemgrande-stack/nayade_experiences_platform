@@ -97,13 +97,13 @@ export async function getPublishedBlocks(slug: string): Promise<PageBlock[] | nu
 }
 
 export function rowToBlock(r: Record<string, unknown>): unknown {
-  const { id, type, _style, ...data } = r;
-  return { id, type, data, style: _style };
+  const { id, type, _style, _responsive, ...data } = r;
+  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}) };
 }
 
 /** Fila publicada de un bloque: sus datos con el identificador y, si lo tiene, su diseño. */
 export function blockToRowData(b: PageBlock): Record<string, unknown> {
-  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}) };
+  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}) };
 }
 
 async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null } | null> {

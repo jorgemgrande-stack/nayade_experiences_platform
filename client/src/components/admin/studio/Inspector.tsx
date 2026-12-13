@@ -8,6 +8,8 @@ import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
+import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
+import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, patchByKey } from "@shared/studio/itemKeys";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,9 @@ type SetField = (key: string, value: FieldValue, coalesce?: boolean) => void;
  */
 export type { InspectorTab };
 const TAB_LABEL: Record<InspectorTab, string> = { content: "Contenido", design: "Diseño", behavior: "Comportamiento", advanced: "Avanzado" };
+
+/** El punto focal de la imagen se ajusta ahora con «Encuadre». */
+const LEGACY_FOCUS = new Set(["focusX", "focusY"]);
 
 export function BlockInspector({
   block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null,
@@ -127,11 +132,24 @@ export function BlockInspector({
         </div>
       ) : current === "content" ? (
         <div className="space-y-4">
+          <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
               <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              )}
+              {((block.type === "hero" && f.key === "imageUrl") || (block.type === "image" && f.key === "url")) && !!data[f.key] && (
+                <FramingField
+                  blockId={block.id}
+                  frame={0}
+                  imageUrl={String(data[f.key])}
+                  mobileImageUrl={data.mobileImageUrl as string | undefined}
+                  framing={data.framing as Framing | undefined}
+                  legacy={block.type === "image" ? { x: Number(data.focusX ?? 50), y: Number(data.focusY ?? 50) } : SLIDE_FOCUS.center}
+                  onChange={(v) => set("framing", v)}
+                  onMobileImage={(url) => set("mobileImageUrl", url || undefined, false)}
+                />
               )}
             </div>
           ))}
@@ -142,7 +160,9 @@ export function BlockInspector({
         </div>
       ) : (
         <div className="space-y-5">
-          {designFields.length > 0 && <StyleGroup title={tx("Distribución")}>{designFields.map(control)}</StyleGroup>}
+          <DeviceDesign block={block} update={update} />
+          <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
+          {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
           <StyleEditor style={style} setStyle={setStyle} pro={pro} part="design" />
         </div>
       )}
@@ -516,7 +536,19 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => (pro || !sub.advanced) && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                  sub.key === "focus" ? (
+                    <FramingField
+                      key={sub.key}
+                      blockId={blockId}
+                      frame={i}
+                      imageUrl={item.imageUrl ?? ""}
+                      mobileImageUrl={item.mobileImageUrl}
+                      framing={(item as unknown as { framing?: Framing }).framing}
+                      legacy={SLIDE_FOCUS[item.focus ?? "center"] ?? SLIDE_FOCUS.center}
+                      onChange={(v) => write((cur) => patchByKey(cur, key, () => ({ framing: v as unknown as string })), true)}
+                    />
+                  ) : (
                   <FieldControl
                     key={sub.key}
                     field={sub}
@@ -528,6 +560,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                       write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
                     }
                   />
+                  )
                 ))}
               </div>
             )}
@@ -807,44 +840,10 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
         {style.contentWidth !== "auto" && <p className="text-xs text-muted-foreground">{tx("El contenido se coloca según la alineación del texto: a la izquierda, centrado o a la derecha.")}</p>}
       </StyleGroup>
 
-      <StyleGroup title={tx("Texto")}>
-        <Segmented
-          label={tx("Alineación")}
-          value={style.align}
-          options={[
-            { value: "auto", label: tx("La de serie") },
-            { value: "left", label: tx("Izquierda") },
-            { value: "center", label: tx("Centro") },
-            { value: "right", label: tx("Derecha") },
-          ]}
-          onChange={(v) => setStyle({ align: v as BlockStyle["align"] })}
-        />
-        <SelectField
-          label={tx("Tamaño de los títulos")}
-          value={style.headingSize}
-          options={[
-            { value: "auto", label: tx("El de serie") },
-            { value: "s", label: tx("Pequeño") },
-            { value: "m", label: tx("Mediano") },
-            { value: "l", label: tx("Grande") },
-            { value: "xl", label: tx("Muy grande") },
-          ]}
-          onChange={(v) => setStyle({ headingSize: v as BlockStyle["headingSize"] })}
-        />
-        {pro && (
+      {pro && <StyleGroup title={tx("Texto")}>
           <>
             <SelectField label={tx("Tipo de letra de los títulos")} value={style.headingFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ headingFont: v as BlockStyle["headingFont"] })} />
             <SelectField label={tx("Tipo de letra del texto")} value={style.textFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ textFont: v as BlockStyle["textFont"] })} />
-            <Segmented
-              label={tx("Tamaño del texto")}
-              value={style.textSize}
-              options={[
-                { value: "s", label: tx("Pequeño") },
-                { value: "auto", label: tx("Normal") },
-                { value: "l", label: tx("Grande") },
-              ]}
-              onChange={(v) => setStyle({ textSize: v as BlockStyle["textSize"] })}
-            />
             <Segmented
               label={tx("Color de los títulos")}
               value={style.headingColor}
@@ -856,8 +855,7 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
               onChange={(v) => setStyle({ headingColor: v as BlockStyle["headingColor"] })}
             />
           </>
-        )}
-      </StyleGroup>
+      </StyleGroup>}
 
       {pro && (
         <StyleGroup title={tx("Caja")}>
@@ -901,8 +899,6 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
 
       {pro && (
         <StyleGroup title={tx("Espacios")}>
-          <SelectField label={tx("Espacio interior arriba")} value={style.padTop} options={SPACINGS} onChange={(v) => setStyle({ padTop: v as BlockStyle["padTop"] })} />
-          <SelectField label={tx("Espacio interior abajo")} value={style.padBottom} options={SPACINGS} onChange={(v) => setStyle({ padBottom: v as BlockStyle["padBottom"] })} />
           <Segmented label={tx("Separación con el bloque de arriba")} value={style.marginTop} options={MARGINS} onChange={(v) => setStyle({ marginTop: v as BlockStyle["marginTop"] })} />
           <Segmented label={tx("Separación con el bloque de abajo")} value={style.marginBottom} options={MARGINS} onChange={(v) => setStyle({ marginBottom: v as BlockStyle["marginBottom"] })} />
         </StyleGroup>
@@ -966,25 +962,6 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
                 </div>
               </div>
             </div>
-            <Segmented
-              label={tx("Alineación en el móvil")}
-              value={style.mobileAlign}
-              options={[
-                { value: "auto", label: tx("Como en el ordenador") },
-                { value: "left", label: tx("Izquierda") },
-                { value: "center", label: tx("Centro") },
-              ]}
-              onChange={(v) => setStyle({ mobileAlign: v as BlockStyle["mobileAlign"] })}
-            />
-            <Segmented
-              label={tx("Espacios en el móvil")}
-              value={style.mobileSpacing}
-              options={[
-                { value: "same", label: tx("Iguales") },
-                { value: "less", label: tx("La mitad") },
-              ]}
-              onChange={(v) => setStyle({ mobileSpacing: v as BlockStyle["mobileSpacing"] })}
-            />
           </StyleGroup>
           <StyleGroup title={tx("Enlace")}>
             <div className="space-y-1.5">
