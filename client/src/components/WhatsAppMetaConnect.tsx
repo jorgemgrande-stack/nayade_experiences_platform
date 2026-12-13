@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Circle, Link2, Loader2 } from "lucide-react";
+import { SetupNotice } from "@/components/admin/connect/ModuleSetupFlow";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/errorMessage";
 import { trpc } from "@/lib/trpc";
@@ -74,12 +75,9 @@ export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged:
   // Sin el alta de Meta activada para esta empresa (Meta aún no ha aprobado la app): se explica, no se esconde
   if (!d?.available)
     return (
-      <section className="space-y-1 rounded-xl border border-border bg-card p-4" data-testid="meta-signup-unavailable">
-        <h2 className="text-base font-semibold text-foreground">Conectar con Meta</h2>
-        <p className="text-sm text-muted-foreground">
-          La conexión con un clic todavía no está disponible: depende de que Meta apruebe la aplicación de Elephant. Mientras tanto, conecta tu número con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business, o escríbenos y lo hacemos contigo.
-        </p>
-      </section>
+      <SetupNotice data-testid="meta-signup-unavailable" title="La conexión en un clic está pendiente de aprobación de Meta.">
+        Puedes continuar con tu propia app de Meta, o escribirnos y lo hacemos contigo.
+      </SetupNotice>
     );
   const busy = start.isPending || complete.isPending || resume.isPending;
   const failure = complete.data?.failure ?? resume.data?.failure ?? null;
