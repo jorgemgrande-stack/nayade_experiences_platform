@@ -74,8 +74,11 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "voiceSetup.saveKey",
   "voiceSetup.connect",
   "voiceSetup.disconnect",
-  // Elephant Reception AI: ajustes del asistente y enlaces
+  // Elephant Reception AI: ajustes del asistente, su conocimiento (texto de la empresa; no envía ni consume IA) y enlaces
   "receptionAi.saveSettings",
+  "receptionAi.addKnowledge",
+  "receptionAi.updateKnowledge",
+  "receptionAi.archiveKnowledge",
   "receptionAi.syncVoice",
   "receptionAi.regenerateChatLink",
   // Elephant Ads Manager: ajustes

@@ -1,57 +1,24 @@
 /**
- * Piezas de «Llamadas IA: puesta en marcha»: lista de pasos, clave privada y conexión con asistente y número.
- * Solo presentación; las llamadas tRPC y los avisos son los de siempre. La clave nunca se muestra una vez guardada.
+ * Formularios de «Llamadas IA: puesta en marcha»: clave privada y conexión con asistente y número.
+ * Solo presentación; las llamadas tRPC son las de siempre y el resultado se enseña junto al formulario. La clave nunca se muestra una vez guardada.
  */
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Circle, Loader2, Lock, Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { serviceSecretProps } from "@/lib/credentialFields";
-import type { VoiceStep, VoiceStepStatus } from "@shared/voiceSetup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
+import { SetupNotice } from "@/components/admin/connect/ModuleSetupFlow";
 import { FormField, FormSection } from "../accounting/shared/EconomyUi";
 
-const STEP: Record<VoiceStepStatus, { icon: typeof Circle; tone: Tone; iconClass: string }> = {
-  done: { icon: CheckCircle2, tone: "success", iconClass: "text-success" },
-  todo: { icon: Circle, tone: "neutral", iconClass: "text-muted-foreground" },
-  blocked: { icon: Lock, tone: "neutral", iconClass: "text-muted-foreground" },
-  attention: { icon: AlertTriangle, tone: "danger", iconClass: "text-danger" },
-};
-
 export const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-
-export function StepList({ steps }: { steps: VoiceStep[] }) {
-  const { t } = useI18n();
-  return (
-    <ol aria-label={t("voiceSetup.step.list")} className="grid gap-3 md:grid-cols-2">
-      {steps.map((s, i) => {
-        const st = STEP[s.status];
-        const Icon = st.icon;
-        return (
-          <li key={s.id} className="flex gap-3 rounded-xl border border-border bg-card p-4">
-            <span className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted ${st.iconClass}`} aria-hidden="true"><Icon className="h-4 w-4" /></span>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">{i + 1}. {s.title}</h3>
-                <StatusBadge tone={st.tone}>{t(`voiceSetup.step.${s.status}`)}</StatusBadge>
-              </div>
-              <p className="text-sm text-muted-foreground">{s.description}</p>
-              <p className="break-words text-xs text-foreground/80">{s.detail}</p>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 export function KeyCard({ masked, onChanged }: { masked: string | null; onChanged: () => void }) {
   const { t } = useI18n();
   const [key, setKey] = useState("");
   const save = trpc.voiceSetup.saveKey.useMutation();
+  const [result, setResult] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   return (
     <form
       noValidate
@@ -59,12 +26,13 @@ export function KeyCard({ masked, onChanged }: { masked: string | null; onChange
       onSubmit={async (e) => {
         e.preventDefault();
         try {
+          setResult(null);
           const r = await save.mutateAsync({ apiKey: key });
           setKey("");
-          toast.success(r.selectionReset ? t("voiceSetup.key.okReset") : t("voiceSetup.key.ok"));
+          setResult({ tone: "success", text: r.selectionReset ? t("voiceSetup.key.okReset") : t("voiceSetup.key.ok") });
           onChanged();
         } catch (err) {
-          toast.error(errMsg(err, t("voiceSetup.key.error")));
+          setResult({ tone: "danger", text: errMsg(err, t("voiceSetup.key.error")) });
         }
       }}
     >
@@ -81,6 +49,7 @@ export function KeyCard({ masked, onChanged }: { masked: string | null; onChange
             placeholder={t("voiceSetup.key.placeholder")}
           />
         </FormField>
+        {result && <SetupNotice tone={result.tone}>{result.text}</SetupNotice>}
         <Button type="submit" disabled={!key.trim() || save.isPending} className="gap-1.5">
           {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
           {save.isPending ? t("voiceSetup.key.checking") : t("voiceSetup.key.submit")}
@@ -100,6 +69,7 @@ export function ConnectCard({ ready, current, onChanged }: { ready: boolean; cur
   const [confirm, setConfirm] = useState(false);
   const res = trpc.voiceSetup.resources.useQuery(undefined, { enabled: ready && load, retry: false, refetchOnWindowFocus: false });
   const connect = trpc.voiceSetup.connect.useMutation();
+  const [result, setResult] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const a = res.data?.assistants ?? [];
   const p = res.data?.phoneNumbers ?? [];
   const selA = a.find((x) => x.id === (assistantId || current.assistantId));
@@ -128,23 +98,24 @@ export function ConnectCard({ ready, current, onChanged }: { ready: boolean; cur
           onSubmit={async (e) => {
             e.preventDefault();
             if (!selA || !selP) {
-              toast.error(t("voiceSetup.connect.choose"));
+              setResult({ tone: "danger", text: t("voiceSetup.connect.choose") });
               return;
             }
             try {
+              setResult(null);
               const r = await connect.mutateAsync({ assistantId: selA.id, phoneNumberId: selP.id, replaceExisting: confirm });
-              toast.success(
+              setResult(
                 r.secretGenerated === "too_short"
-                  ? t("voiceSetup.connect.okShort")
+                  ? { tone: "warning", text: t("voiceSetup.connect.okShort") }
                   : r.secretGenerated === "missing"
-                    ? t("voiceSetup.connect.okMissing")
-                    : t("voiceSetup.connect.ok"),
+                    ? { tone: "warning", text: t("voiceSetup.connect.okMissing") }
+                    : { tone: "success", text: t("voiceSetup.connect.ok") },
               );
               setConfirm(false);
               res.refetch();
               onChanged();
             } catch (err) {
-              toast.error(errMsg(err, t("voiceSetup.connect.error")));
+              setResult({ tone: "danger", text: errMsg(err, t("voiceSetup.connect.error")) });
             }
           }}
         >
@@ -189,6 +160,7 @@ export function ConnectCard({ ready, current, onChanged }: { ready: boolean; cur
               </label>
             </div>
           )}
+          {result && <SetupNotice tone={result.tone}>{result.text}</SetupNotice>}
           <Button type="submit" disabled={!selA || !selP || connect.isPending || (warnings.length > 0 && !confirm)}>
             {connect.isPending ? t("voiceSetup.connect.submitting") : t("voiceSetup.connect.submit")}
           </Button>

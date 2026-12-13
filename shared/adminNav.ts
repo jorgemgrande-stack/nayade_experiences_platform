@@ -848,7 +848,15 @@ export function routeAccess(
 export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
 
 /** Pantallas que ya enseñan su estado de configuración en la cabecera del módulo (sin banda del panel). */
-export const MODULE_HEADER_ROUTES: ReadonlySet<string> = new Set(["/admin/atencion-comercial/whatsapp-business", "/admin/marketing/campanas", "/admin/marketing/brevo"]);
+export const MODULE_HEADER_ROUTES: ReadonlySet<string> = new Set([
+  "/admin/atencion-comercial/whatsapp-business",
+  "/admin/marketing/campanas",
+  "/admin/marketing/brevo",
+  "/admin/atencion-comercial/recepcionista",
+  "/admin/atencion-comercial/agente-ia/puesta-en-marcha",
+  "/admin/marketing/ads",
+  "/admin/marketing/seo",
+]);
 
 /** Página para ampliar la empresa con módulos y extras. */
 export const UPGRADE_PATH = "/admin/ampliar";

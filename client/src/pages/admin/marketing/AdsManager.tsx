@@ -9,6 +9,8 @@ import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Info, Megaphone, RefreshCw, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { useI18n } from "@/i18n/I18nProvider";
+import { ConnectorModulePage } from "@/components/admin/connect/ConnectorModulePage";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { tabFromUrl } from "@/lib/tabFromUrl";
@@ -18,7 +20,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { toastError } from "@/lib/errorMessage";
 import { ADS_ERROR_LABELS, ADS_PLATFORMS, ADS_PLATFORM_LABELS, ADS_PLATFORM_SHORT, type AdsErrorKind, type AdsPlatform } from "@shared/adsManager";
 
@@ -589,14 +590,26 @@ function Settings() {
 }
 
 export default function AdsManager() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<string>(() => tabFromUrl(["panel", "campanas", "importar", "presupuestos", "medicion", "ajustes"], "panel"));
   const [days, setDays] = useState(30);
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        <PanelPageHeader icon={<Megaphone />} title="Publicidad (Ads Manager)" description="Tus campañas de Meta y de Google en un solo panel: lo que inviertes, lo que consiguen según cada plataforma y lo que de verdad vendes gracias a ellas." />
+      <ConnectorModulePage
+        module="ads-manager"
+        back="ads"
+        providers={["meta", "google_ads"]}
+        title="Publicidad (Ads Manager)"
+        description="Tus campañas de Meta y de Google en un solo panel: lo que inviertes, lo que consiguen según cada plataforma y lo que de verdad vendes gracias a ellas."
+        setupTitle={t("connectSetup.ads.title")}
+        setupDescription={t("connectSetup.ads.description")}
+        stepLabel={t("connectSetup.ads.step")}
+        intro={t("connectSetup.ads.intro")}
+        askAnyway={t("connectSetup.ads.csv")}
+        prepare={{ label: t("connectSetup.ads.prepareSettings"), content: <Settings /> }}
+      >
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex-wrap">
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="panel">Panel</TabsTrigger>
             <TabsTrigger value="campanas">Campañas</TabsTrigger>
             <TabsTrigger value="importar">Importar</TabsTrigger>
@@ -611,7 +624,7 @@ export default function AdsManager() {
           <TabsContent value="medicion" className="pt-4"><Tracking /></TabsContent>
           <TabsContent value="ajustes" className="pt-4"><Settings /></TabsContent>
         </Tabs>
-      </div>
+      </ConnectorModulePage>
     </AdminLayout>
   );
 }
