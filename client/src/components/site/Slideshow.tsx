@@ -39,12 +39,15 @@ export interface SlideshowProps {
   zoomAmount?: number;
   zoomSeconds?: number;
   editing?: boolean;
+  /** En el editor: la diapositiva en la que se está trabajando, y aviso cuando se navega sobre la página */
+  activeIndex?: number;
+  onIndexChange?: (index: number) => void;
   /** Contenido de cada diapositiva (títulos y botones), lo pinta quien la usa */
   renderContent: (slide: SlideItem, index: number) => ReactNode;
 }
 
-export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, renderContent }: SlideshowProps) {
-  const [index, setIndex] = useState(0);
+export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
+  const [index, setIndex] = useState(activeIndex ?? 0);
   const [paused, setPaused] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const n = slides.length;
@@ -52,7 +55,15 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
   const zoomState = useRef({ index, prev: -1, tick: 0 });
   if (zoomState.current.index !== index) zoomState.current = { index, prev: zoomState.current.index, tick: zoomState.current.tick + 1 };
   const zs = zoomState.current;
-  const go = useCallback((i: number) => setIndex(((i % n) + n) % n), [n]);
+  const go = useCallback((i: number) => {
+    const to = ((i % n) + n) % n;
+    setIndex(to);
+    onIndexChange?.(to);
+  }, [n, onIndexChange]);
+
+  useEffect(() => {
+    if (activeIndex !== undefined && activeIndex < n) setIndex(activeIndex);
+  }, [activeIndex, n]);
 
   useEffect(() => {
     if (index >= n) setIndex(0);

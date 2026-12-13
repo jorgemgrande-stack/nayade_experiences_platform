@@ -28,6 +28,8 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
+  "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -70,6 +72,13 @@ export interface BlockDataMap {
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
   /** Vídeo de YouTube o Vimeo */
   video: { title: string; url: string; caption: string };
+  before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
+  announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
+  countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
+  podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
+  tabs: { title: string; items: Array<{ label: string; text: string }> };
+  timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -470,6 +479,13 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "faq", label: "Preguntas frecuentes", description: "Preguntas que se despliegan al pulsarlas" },
   { type: "cta", label: "Llamada a la acción", description: "Un mensaje destacado con uno o dos botones" },
   { type: "video", label: "Vídeo", description: "Un vídeo de YouTube o Vimeo" },
+  { type: "before_after", label: "Comparador antes y después", description: "Dos imágenes superpuestas que se comparan deslizando" },
+  { type: "announcement", label: "Barra de anuncio", description: "Una franja con un aviso y, si quieres, un enlace" },
+  { type: "countdown", label: "Cuenta atrás", description: "Los días y horas que faltan para una fecha real" },
+  { type: "podcast", label: "Audio y podcast", description: "Portada y episodios con reproductor" },
+  { type: "tabs", label: "Pestañas", description: "Varios contenidos en el mismo sitio, uno cada vez" },
+  { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
+  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara hasta tres opciones" },
   { type: "products", label: "Productos de tu tienda", description: "Tus productos reales, con su foto y su precio" },
   { type: "blog_posts", label: "Entradas del blog", description: "Tus últimas entradas publicadas, con su imagen y su fecha" },
   { type: "slideshow", label: "Presentación de diapositivas", description: "Portada a todo lo ancho con varias diapositivas, botones y transiciones" },
@@ -535,6 +551,13 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     cta: { title: "¿Hablamos?", text: "Cuéntanos qué necesitas y te respondemos lo antes posible.", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto", secondaryLabel: "", secondaryUrl: "" },
     video: { title: "", url: "", caption: "" },
+    before_after: { title: "", beforeImageUrl: "", beforeAlt: "", beforeLabel: "Antes", afterImageUrl: "", afterAlt: "", afterLabel: "Después", start: "50", caption: "" },
+    announcement: { text: "Escribe aquí tu aviso", linkLabel: "", linkUrl: "", tone: "brand", dismissible: "off" },
+    countdown: { title: "La oferta termina en", endsAt: "", timeZone: "Europe/Madrid", afterEnd: "message", endMessage: "El plazo ha terminado.", buttonLabel: "", buttonUrl: "" },
+    podcast: { title: "Escucha nuestro podcast", intro: "", coverUrl: "", coverAlt: "", episodes: [{ title: "Episodio 1", text: "De qué trata este episodio.", audioUrl: "" }] },
+    tabs: { title: "", items: [{ label: "Primera pestaña", text: "Escribe aquí su contenido." }, { label: "Segunda pestaña", text: "Y aquí el de la segunda." }] },
+    timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
+    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", rows: [{ feature: "Primera característica", a: "sí", b: "sí", c: "" }, { feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
     products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {

@@ -23,6 +23,7 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
+import { AnnouncementBar, BeforeAfter, Comparison, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
@@ -71,6 +72,9 @@ export interface StudioEdit {
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
   onText: (id: string, key: string, value: string) => void;
+  /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
+  itemFocus?: { blockId: string; index: number } | null;
+  onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
   onAction: (id: string, action: StudioBlockAction) => void;
@@ -583,7 +587,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
           ))}
         </div>
       ) : layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {images.map((g, i) => thumb(g, i, "aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"))}
         </Carousel>
       ) : (
@@ -608,7 +612,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
       {d.images.length ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} autoplay={d.autoplay === "on" && !ed}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed}>
           {d.images.map((g, i) => (
             <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(i) : undefined} />
           ))}
@@ -642,6 +646,8 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
       editing={!!ed}
+      activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+      onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
       renderContent={(s, i) => {
         const Title = first && i === 0 ? "h1" : "h2";
         return (
@@ -750,7 +756,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : (
@@ -1094,7 +1100,7 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   );
 }
 
-const FEATURE_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
+const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
@@ -1126,6 +1132,59 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           );
         })}
       </div>
+    </section>
+  );
+}
+
+function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announcement" | "countdown" | "podcast" | "tabs" | "timeline" | "comparison">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>
+      {children}
+    </SmartLink>
+  );
+  if (b.type === "announcement") {
+    if (!b.data.text && !ed) return null;
+    return <AnnouncementBar d={b.data} editing={!!ed || !!preview} renderLink={renderLink} text={<Txt k="text" value={b.data.text} as="span" placeholder="Texto del aviso" />} />;
+  }
+  const title = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
+  if (b.type === "countdown") return <Countdown d={b.data} editing={!!ed} renderLink={renderLink} heading={title} />;
+  const empty = (text: string) => (ed ? <EmptyMedia>{text}</EmptyMedia> : null);
+  let body: ReactNode = null;
+  if (b.type === "before_after") {
+    const imgs = [b.data.beforeImageUrl, b.data.afterImageUrl].filter(Boolean);
+    body = imgs.length === 2 ? (
+      <BeforeAfter d={b.data} />
+    ) : ed ? (
+      // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
+      <div className="mx-auto max-w-xl space-y-3">
+        {imgs[0] && <img src={imgs[0]} alt="" className="aspect-video w-full rounded-2xl object-cover" />}
+        <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
+      </div>
+    ) : null;
+  }
+  if (b.type === "podcast") {
+    const playable = b.data.episodes.some((e) => e.audioUrl);
+    body = playable ? (
+      <Podcast d={b.data} />
+    ) : ed ? (
+      <div className="mx-auto max-w-xl space-y-3 text-center">
+        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        <EmptyMedia>Añade la dirección del audio de al menos un episodio</EmptyMedia>
+      </div>
+    ) : null;
+  }
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs items={b.data.items} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  // Sin contenido, en la web publicada no queda un hueco con solo el título
+  if (!body) return null;
+  const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : null;
+  return (
+    <section className="container py-8 text-center md:py-10">
+      {title}
+      {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
+      <div className="text-left">{body}</div>
     </section>
   );
 }
@@ -1208,7 +1267,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : editorial ? (
@@ -2222,6 +2281,14 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <StatsBlock b={b} first={first} />;
     case "logos":
       return <LogosBlock b={b} first={first} />;
+    case "before_after":
+    case "announcement":
+    case "countdown":
+    case "podcast":
+    case "tabs":
+    case "timeline":
+    case "comparison":
+      return <ExtraBlock b={b} first={first} preview={preview} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":

@@ -559,6 +559,7 @@ export const appRouter = router({
       await Promise.all(PUBLIC_THEME_KEYS.map(async (k) => { vals[k] = await getSystemSetting(k, ""); }));
       const { getStorefront } = await import("./storefront");
       const theme = buildTheme((k) => vals[k] || undefined, { multi: isMultiTenant() });
+      if (theme.whatsappButton) theme.whatsappButton = await (await import("./whatsappButtonDb")).withWhatsappPaths(theme.whatsappButton);
       // Secciones de la web según lo contratado (tienda, presupuesto, cupones) para su menú, sus textos y sus rutas
       const { readPublicSiteFeatures } = await import("./publicSite");
       // Con los correos a compradores bloqueados (prueba gratuita) la tienda no promete la confirmación por correo

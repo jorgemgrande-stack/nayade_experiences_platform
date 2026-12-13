@@ -1,0 +1,264 @@
+/**
+ * Bloques de Elephant Studio con interacción propia: antes/después, barra de anuncio, cuenta atrás, audio/podcast,
+ * pestañas, línea temporal y comparativa. Solo presentan datos: los títulos editables los pinta PageBlocksView y los
+ * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
+ */
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, Minus, X } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { BlockDataMap } from "@shared/pageBlocks";
+import { remaining, zonedTime } from "@shared/studio/countdown";
+
+type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
+
+/** Textos fijos de estos bloques, según el idioma de la página (los demás los escribe la empresa en cada idioma). */
+const WORDS = {
+  es: { compare: "Comparar", notice: "Aviso", close: "Cerrar el aviso", left: "Quedan", ended: "El plazo ha terminado.", download: "Descargar el audio", tab: "Pestaña", yes: "Incluido", no: "No incluido", feature: "Característica" },
+  de: { compare: "Vergleichen", notice: "Hinweis", close: "Hinweis schließen", left: "Noch", ended: "Die Frist ist abgelaufen.", download: "Audio herunterladen", tab: "Reiter", yes: "Enthalten", no: "Nicht enthalten", feature: "Merkmal" },
+  en: { compare: "Compare", notice: "Notice", close: "Close notice", left: "Remaining", ended: "This offer has ended.", download: "Download audio", tab: "Tab", yes: "Included", no: "Not included", feature: "Feature" },
+};
+const pageLang = () => (typeof document === "undefined" ? "es" : document.documentElement.lang.slice(0, 2)) || "es";
+const words = () => WORDS[pageLang() as keyof typeof WORDS] ?? WORDS.es;
+/** «días», «Stunden»… en el idioma de la página, sin diccionario propio. */
+const unitName = (n: number, unit: "day" | "hour" | "minute" | "second") =>
+  new Intl.NumberFormat(pageLang(), { style: "unit", unit, unitDisplay: "long" }).formatToParts(n).find((p) => p.type === "unit")?.value ?? unit;
+
+export function BeforeAfter({ d }: { d: BlockDataMap["before_after"] }) {
+  const [pos, setPos] = useState(Number(d.start) || 50);
+  useEffect(() => setPos(Number(d.start) || 50), [d.start]);
+  const before = d.beforeLabel || "Antes";
+  const after = d.afterLabel || "Después";
+  const tag = "pointer-events-none absolute top-3 rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white";
+  return (
+    <figure className="mx-auto max-w-4xl">
+      <div className="relative aspect-[4/3] w-full select-none overflow-hidden rounded-2xl bg-muted sm:aspect-video">
+        <img src={d.afterImageUrl} alt={d.afterAlt || after} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
+        <img src={d.beforeImageUrl} alt={d.beforeAlt || before} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} loading="lazy" decoding="async" />
+        <span className={cn(tag, "left-3")} aria-hidden="true">{before}</span>
+        <span className={cn(tag, "right-3")} aria-hidden="true">{after}</span>
+        {/* El control nativo cubre la imagen: funciona con dedo, ratón y teclado (flechas, Inicio y Fin) */}
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={pos}
+          onChange={(e) => setPos(Number(e.target.value))}
+          aria-label={`${words().compare}: ${before} / ${after}`}
+          aria-valuetext={`${pos} % ${before}, ${100 - pos} % ${after}`}
+          className="peer absolute inset-0 h-full w-full cursor-ew-resize touch-pan-y appearance-none bg-transparent opacity-0"
+        />
+        <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow" style={{ left: `${pos}%` }} aria-hidden="true" />
+        <div className="pointer-events-none absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-lg font-bold text-slate-900 shadow-lg peer-focus-visible:ring-4 peer-focus-visible:ring-primary" style={{ left: `${pos}%` }} aria-hidden="true">
+          ⇆
+        </div>
+      </div>
+      {d.caption && <figcaption className="mt-3 text-center text-sm text-muted-foreground">{d.caption}</figcaption>}
+    </figure>
+  );
+}
+
+const TONE: Record<string, string> = { brand: "bg-primary text-primary-foreground", dark: "bg-slate-900 text-white", soft: "bg-muted text-foreground" };
+
+export function AnnouncementBar({ d, text, renderLink, editing }: { d: BlockDataMap["announcement"]; text: ReactNode; renderLink: RenderLink; editing: boolean }) {
+  const key = `elephant-aviso:${d.text}`;
+  const [closed, setClosed] = useState(() => {
+    try {
+      return !editing && d.dismissible === "on" && sessionStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (closed) return null;
+  return (
+    <div className={cn("relative flex min-h-12 flex-wrap items-center justify-center gap-x-4 gap-y-1 px-12 py-2.5 text-center text-sm font-medium", TONE[d.tone] ?? TONE.brand)} role="region" aria-label={words().notice}>
+      {text}
+      {d.linkLabel && d.linkUrl && renderLink(d.linkUrl, d.linkLabel, "font-semibold underline underline-offset-4")}
+      {d.dismissible === "on" && (
+        <button
+          type="button"
+          aria-label={words().close}
+          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          onClick={() => {
+            if (editing) return;
+            setClosed(true);
+            try {
+              sessionStorage.setItem(key, "1");
+            } catch {
+              /* sin almacenamiento: se cierra solo en esta página */
+            }
+          }}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Countdown({ d, heading, renderLink, editing }: { d: BlockDataMap["countdown"]; heading: ReactNode; renderLink: RenderLink; editing: boolean }) {
+  const target = zonedTime(d.endsAt, d.timeZone);
+  const [now, setNow] = useState(() => Date.now());
+  const done = target !== null && target <= now;
+  useEffect(() => {
+    setNow(Date.now());
+    if (target === null || target <= Date.now()) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [target]);
+  // Al caducar: desaparece o deja el mensaje final. En el editor nunca desaparece (hay que poder cambiarlo)
+  if (done && d.afterEnd === "hide" && !editing) return null;
+  const r = target === null ? null : remaining(target, now);
+  const units: Array<[number, string]> = r ? [[r.days, unitName(r.days, "day")], [r.hours, unitName(r.hours, "hour")], [r.minutes, unitName(r.minutes, "minute")], [r.seconds, unitName(r.seconds, "second")]] : [];
+  return (
+    <section className="container py-8 text-center md:py-10">
+      {heading}
+      {target === null ? (
+        editing ? <p className="mx-auto max-w-xl rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">Elige la fecha y la hora en el panel de la derecha</p> : null
+      ) : done ? (
+        <p className="text-lg font-semibold">
+          {d.endMessage || words().ended}
+          {editing && d.afterEnd === "hide" && <span className="block text-sm font-normal text-muted-foreground">(Caducada: en tu web publicada no se muestra)</span>}
+        </p>
+      ) : (
+        <>
+          <div role="timer" aria-label={`${words().left}: ${units.slice(0, 3).map(([n, u]) => `${n} ${u}`).join(", ")}`} className="mt-4 flex justify-center gap-2 sm:gap-4">
+            {units.map(([n, label]) => (
+              <div key={label} className="min-w-[4.25rem] rounded-xl border border-border bg-background px-2 py-3 sm:min-w-24" aria-hidden="true">
+                <span className="block text-2xl font-bold tabular-nums sm:text-4xl">{String(n).padStart(2, "0")}</span>
+                <span className="block text-xs text-muted-foreground">{label}</span>
+              </div>
+            ))}
+          </div>
+          {d.buttonLabel && d.buttonUrl && <div className="mt-5">{renderLink(d.buttonUrl, d.buttonLabel, buttonVariants({ size: "lg" }))}</div>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
+  const episodes = d.episodes.filter((e) => e.audioUrl);
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-5 rounded-2xl border border-border bg-background p-4 sm:flex-row sm:p-6">
+      {d.coverUrl && <img src={d.coverUrl} alt={d.coverAlt} className="aspect-square w-40 shrink-0 self-center rounded-xl object-cover sm:self-start" loading="lazy" decoding="async" />}
+      <ol className="min-w-0 flex-1 space-y-4">
+        {episodes.map((e, i) => (
+          <li key={i} className={cn(i > 0 && "border-t border-border pt-4")}>
+            <p className="font-semibold">{e.title}</p>
+            {e.text && <p className="mt-0.5 text-sm text-muted-foreground">{e.text}</p>}
+            {/* preload="none": el audio no se descarga hasta que alguien pulsa reproducir */}
+            <audio controls preload="none" src={e.audioUrl} className="mt-2 w-full" aria-label={e.title || "Audio"}>
+              <a href={e.audioUrl}>{words().download}</a>
+            </audio>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+export function Tabs({ items }: { items: BlockDataMap["tabs"]["items"] }) {
+  const [active, setActive] = useState(0);
+  const id = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const current = Math.min(active, items.length - 1);
+  const onKey = (e: KeyboardEvent) => {
+    const to = e.key === "ArrowRight" ? current + 1 : e.key === "ArrowLeft" ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = (to + items.length) % items.length;
+    setActive(next);
+    list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  };
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div ref={list} role="tablist" className="flex flex-wrap gap-1 border-b border-border" onKeyDown={onKey}>
+        {items.map((t, i) => (
+          <button
+            key={i}
+            type="button"
+            role="tab"
+            id={`${id}-t${i}`}
+            aria-controls={`${id}-p${i}`}
+            aria-selected={i === current}
+            tabIndex={i === current ? 0 : -1}
+            onClick={() => setActive(i)}
+            className={cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", i === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
+          >
+            {t.label || `${words().tab} ${i + 1}`}
+          </button>
+        ))}
+      </div>
+      {items.map((t, i) => (
+        <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className="whitespace-pre-line py-5 text-muted-foreground">
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Timeline({ items }: { items: BlockDataMap["timeline"]["items"] }) {
+  return (
+    <ol className="mx-auto max-w-2xl border-l-2 border-primary/30 pl-6">
+      {items.map((it, i) => (
+        <li key={i} className="relative pb-7 last:pb-0">
+          <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full bg-primary" aria-hidden="true" />
+          {it.date && <p className="text-sm font-semibold text-primary">{it.date}</p>}
+          <p className="font-semibold">{it.title}</p>
+          {it.text && <p className="whitespace-pre-line text-muted-foreground">{it.text}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** «sí», «x» o «✓» pintan una marca; «no» o «-», una raya; lo demás, el texto tal cual. */
+function Cell({ value }: { value: string }) {
+  const v = value.trim().toLowerCase();
+  if (["sí", "si", "x", "✓", "ja", "yes"].includes(v))
+    return (
+      <>
+        <Check className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />
+        <span className="sr-only">{words().yes}</span>
+      </>
+    );
+  if (["no", "-", "–", "nein"].includes(v))
+    return (
+      <>
+        <Minus className="mx-auto h-5 w-5 text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">{words().no}</span>
+      </>
+    );
+  return <>{value}</>;
+}
+
+export function Comparison({ d }: { d: BlockDataMap["comparison"] }) {
+  const plans = [d.plan1, d.plan2, d.plan3].map((name, i) => ({ name, key: (["a", "b", "c"] as const)[i] })).filter((p) => p.name);
+  return (
+    // La tabla desborda dentro de su caja, nunca la página; con foco, se desplaza con el teclado
+    <div className="mx-auto max-w-4xl overflow-x-auto rounded-xl border border-border" tabIndex={0} role="group" aria-label={d.title || "Comparativa"}>
+      <table className="w-full min-w-[20rem] border-collapse text-sm">
+        <thead>
+          <tr className="bg-muted">
+            <th scope="col" className="p-3 text-left"><span className="sr-only">{words().feature}</span></th>
+            {plans.map((p) => (
+              <th key={p.key} scope="col" className="p-3 text-center font-semibold">{p.name}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {d.rows.map((r, i) => (
+            <tr key={i} className="border-t border-border">
+              <th scope="row" className="p-3 text-left font-medium">{r.feature}</th>
+              {plans.map((p) => (
+                <td key={p.key} className="p-3 text-center"><Cell value={r[p.key]} /></td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -19,7 +19,7 @@ export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function Carousel({ children, perView, label, autoplay = false, intervalMs = 5000, className }: { children: ReactNode; perView: PerView; label: string; autoplay?: boolean; intervalMs?: number; className?: string }) {
+export function Carousel({ children, perView, label, autoplay = false, intervalMs = 5000, className, activeIndex }: { children: ReactNode; perView: PerView; label: string; autoplay?: boolean; intervalMs?: number; className?: string; activeIndex?: number }) {
   const items = Children.toArray(children);
   const track = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
@@ -49,6 +49,13 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
     const target = ((p % pages) + pages) % pages;
     el.scrollTo({ left: target * el.clientWidth, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [pages]);
+
+  // En el editor: el elemento en el que se trabaja se trae a la vista (solo en horizontal, sin mover la página)
+  useEffect(() => {
+    const el = track.current;
+    const item = activeIndex === undefined ? null : (el?.children[activeIndex] as HTMLElement | undefined);
+    if (el && item) el.scrollTo({ left: item.offsetLeft - el.offsetLeft, behavior: "auto" });
+  }, [activeIndex, items.length]);
 
   useEffect(() => {
     if (!autoplay || paused || pages < 2 || prefersReducedMotion()) return;

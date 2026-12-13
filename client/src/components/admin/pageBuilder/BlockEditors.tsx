@@ -107,6 +107,20 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("{n} planes", { n: b.data.plans.length });
     case "stats":
       return b.data.title || b.data.items.map((i) => i.value + i.suffix).join(" · ");
+    case "before_after":
+      return b.data.title || "Comparador antes y después";
+    case "announcement":
+      return b.data.text || "Barra de anuncio";
+    case "countdown":
+      return b.data.title || "Cuenta atrás";
+    case "podcast":
+      return b.data.title || "Audio y podcast";
+    case "tabs":
+      return b.data.title || b.data.items.map((i) => i.label).join(" · ");
+    case "timeline":
+      return b.data.title || "Línea temporal";
+    case "comparison":
+      return b.data.title || "Comparativa de planes";
     case "logos":
       return b.data.title || t("{n} logos", { n: b.data.logos.length });
     case "section": {

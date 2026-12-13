@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import PublicLayout from "@/components/PublicLayout";
+import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView, StudioEditContext, type StudioEdit, type StudioEditA11y } from "@/components/site/PageBlocksView";
 import { DRAG_MIME, isToCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { renderTokens } from "@/components/admin/studio/tokens";
@@ -148,6 +149,12 @@ export default function StudioCanvas() {
       const a = (e.target as Element | null)?.closest?.("a[href]");
       if (!a) return;
       e.preventDefault();
+      // El botón flotante de WhatsApp: en el lienzo abre su configuración, no WhatsApp
+      if (a.hasAttribute("data-wa-button")) {
+        e.stopPropagation();
+        post({ kind: "whatsapp" });
+        return;
+      }
       if (a.closest("[data-studio-block]")) return;
       e.stopPropagation();
       post({ kind: "navigate", href: a.getAttribute("href") ?? "" });
@@ -291,6 +298,8 @@ export default function StudioCanvas() {
       raw: rawMap(state.blocks),
       onSelect: select,
       onText: (id, key, value) => post({ kind: "text", id, key, value }),
+      itemFocus: state.itemFocus,
+      onItemFocus: (id, index) => post({ kind: "item", id, index }),
       onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
       onAction: (id, action) => post({ kind: "action", id, action }),
       onAddAt: (index, parent, col) => post({ kind: "addAt", index, parent, col }),
@@ -334,6 +343,7 @@ export default function StudioCanvas() {
         {announcement.text}
         {announcement.n % 2 ? " " : ""}
       </div>
+      <WhatsappPreviewContext.Provider value={{ path: state?.pagePath ?? "/", draft: state?.whatsapp ?? null }}>
       <PublicLayout>
         {!state || !edit ? (
           <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label={tx("Cargando")}>
@@ -345,6 +355,7 @@ export default function StudioCanvas() {
           </StudioEditContext.Provider>
         )}
       </PublicLayout>
+      </WhatsappPreviewContext.Provider>
     </div>
   );
 }
