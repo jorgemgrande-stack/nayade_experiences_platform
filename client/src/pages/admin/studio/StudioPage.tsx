@@ -37,7 +37,9 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { destinationOf, type Destination } from "@shared/studio/insertion";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
+import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
@@ -345,6 +347,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     return placeProblem(blocks, after, added) ? { parent: null, col: 0, index: topIndex(found.block.id) + 1 } : after;
   };
 
+  /** Nombre de un bloque para hablar de él: su tipo y, si lo tiene, su texto. */
+  const nameOf = (b: PageBlock) => {
+    const text = blockSummary(b, tx);
+    return text ? `${tx(blockLabel(b.type))} · ${text.length > 28 ? text.slice(0, 27) + "…" : text}` : tx(blockLabel(b.type));
+  };
+  const destinationText = (d: Destination) => {
+    if (d.kind === "end") return tx("al final de la página");
+    if (d.kind === "start") return tx("al principio de la página");
+    if (d.kind === "after") return tx("después de «{name}»", { name: nameOf(d.block) });
+    return d.after
+      ? tx("dentro de «{section}», columna {col}, después de «{name}»", { section: tx(blockLabel(d.section.type)), col: d.col + 1, name: nameOf(d.after) })
+      : tx("dentro de «{section}», columna {col}", { section: tx(blockLabel(d.section.type)), col: d.col + 1 });
+  };
+  /** Sitio de lo que se añade con un clic, con el bloque seleccionado de ahora. */
+  const clickPlace: Place = found ? { parent: found.parent, col: found.col, index: found.index + 1 } : { parent: null, col: 0, index: blocks.length };
+
   const insert = (payload: string, at?: Place) => {
     const p = parseDragPayload(payload);
     if (!p || viewing || !doc.loaded) return;
@@ -372,6 +390,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     doc.change(insertBlocks(blocks, place, added));
     select(added[0].id);
     markGuide("start");
+    toast.success(tx("«{type}» añadido {where}.", { type: added.length > 1 ? tx("{blocksN} bloques", { blocksN: added.length }) : tx(blockLabel(added[0].type)), where: destinationText(destinationOf(blocks, place)) }), { id: "studio-insercion", action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   /** Plantilla de página completa: sustituye el contenido o se añade al final (un solo paso de deshacer). */
@@ -1028,6 +1047,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               modules={modules}
               presets={presets}
               onInsert={(p) => insert(p)}
+              destination={tx("Se añadirá {where}.", { where: destinationText(destinationOf(blocks, clickPlace)) })}
+              onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
               onTemplate={(key) => setTemplateKey(key)}
@@ -1461,7 +1482,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
       <QuickInsert
         open={!!addAt}
-        where={!addAt ? "" : addAt.parent ? tx("en la columna {v}", { v: addAt.col + 1 }) : addAt.index >= blocks.length ? tx("al final de la página") : tx("en la página")}
+        where={addAt ? destinationText(destinationOf(blocks, addAt)) : ""}
         modules={addAt?.parent ? modules.filter((m) => !NOT_NESTABLE.includes(m.type) && m.type !== "section") : modules}
         saved={savedBlocks}
         onClose={() => setAddAt(null)}

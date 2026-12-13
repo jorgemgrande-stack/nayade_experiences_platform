@@ -15,9 +15,10 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
 import { blockLabel, createBlock, PAGE_TEMPLATES, templateBlocks, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
-import { LIBRARY_ELEMENTS, LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
+import { LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { moduleIcon } from "./icons";
+import { libraryElements, wasClick } from "@shared/studio/insertion";
 import { BlockThumb } from "./BlockThumb";
 import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
@@ -38,6 +39,9 @@ export function LeftPanel(props: {
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
+  /** Dónde caerá lo que se añada con un clic, y cómo mandarlo al final si hay un bloque seleccionado */
+  destination: string;
+  onAtEnd?: () => void;
   /** Mis diseños: bloques guardados para reutilizar (se inserta una copia) */
   savedBlocks: Array<{ id: string; name: string; block: PageBlock }>;
   onDeleteSaved: (id: string) => void;
@@ -67,7 +71,7 @@ export function LeftPanel(props: {
     { key: "site", label: tx("Sitio") },
   ];
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-studio-library className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-3 gap-1 border-b border-border p-2" role="tablist" aria-label={tx("Panel")}>
         {tabs.map((t) => (
           <button
@@ -84,7 +88,7 @@ export function LeftPanel(props: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} destination={props.destination} onAtEnd={props.onAtEnd} />}
         {props.tab === "structure" && <Structure {...props} />}
         {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
       </div>
@@ -99,12 +103,19 @@ export function LeftPanel(props: {
 function Preview({ blocks, title, description, children }: { blocks: PageBlock[]; title: string; description?: string; children: React.ReactElement }) {
   // Se cierra al pulsar o empezar a arrastrar: no debe quedar encima del diálogo ni de la página
   const [open, setOpen] = useState(false);
+  // Sale más allá del borde del panel: a la derecha de la tarjeta taparía las vecinas y se quedaría con su clic
+  const [offset, setOffset] = useState(12);
+  const place = (e: React.SyntheticEvent<HTMLElement>) => {
+    const tile = e.currentTarget.getBoundingClientRect();
+    const panel = e.currentTarget.closest("[data-studio-library]")?.getBoundingClientRect();
+    if (panel) setOffset(Math.max(12, panel.right - tile.right + 12));
+  };
   return (
     <HoverCard openDelay={300} closeDelay={60} open={open} onOpenChange={setOpen}>
-      <HoverCardTrigger asChild onClickCapture={() => setOpen(false)} onDragStartCapture={() => setOpen(false)}>
+      <HoverCardTrigger asChild onPointerEnter={place} onFocus={place} onClickCapture={() => setOpen(false)} onDragStartCapture={() => setOpen(false)}>
         {children}
       </HoverCardTrigger>
-      <HoverCardContent side="right" align="start" sideOffset={12} collisionPadding={12} className="w-96 space-y-2 p-3">
+      <HoverCardContent side="right" align="start" sideOffset={offset} collisionPadding={12} className="pointer-events-none w-96 space-y-2 p-3">
         <RealPreview blocks={blocks} width={358} maxHeight={blocks.length > 1 ? 460 : 300} />
         <p className="text-sm font-medium">{title}</p>
         {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
@@ -181,12 +192,14 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp,
+  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, destination, onAtEnd,
 }: {
   onWhatsapp: () => void;
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
+  destination: string;
+  onAtEnd?: () => void;
   onTemplate: (key: PageTemplateKey) => void;
   saved: Array<{ id: string; name: string; block: PageBlock }>;
   onDeleteSaved: (id: string) => void;
@@ -232,18 +245,13 @@ function Library({
   const presetSamples = useMemo(() => new Map(presets.map((p) => [p.key, p.build()])), [presets]);
   const templateSamples = useMemo(() => new Map(FULL_TEMPLATES.map((t) => [t.key, templateBlocks(t.key, t.label)])), []);
 
-  const byType = useMemo(() => new Map(modules.map((m) => [m.type, m])), [modules]);
   const byPreset = useMemo(() => new Map(presets.map((p) => [p.key, p])), [presets]);
-  const matchModule = (m: ModuleDef) => libraryMatch(q, tx(m.label), tx(m.description), m.keywords, m.label);
   const templates = FULL_TEMPLATES.filter((t) => libraryMatch(q, tx(t.label), tx(t.description), "plantilla pagina", t.label));
   const categories = LIBRARY_SECTIONS.map((c) => ({
     ...c,
     presetList: c.presets.map((k) => byPreset.get(k)).filter((p): p is SectionPreset => !!p && libraryMatch(q, tx(p.label), tx(p.description), tx(c.label), p.label)),
   })).filter((c) => c.presetList.length > 0);
-  const elements = LIBRARY_ELEMENTS.map((g) => ({
-    ...g,
-    list: g.types.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && (matchModule(m) || libraryMatch(q, tx(g.label), g.label))),
-  })).filter((g) => g.list.length > 0);
+  const elements = libraryElements(modules, q, tx);
   const savedList = saved.filter((s) => libraryMatch(q, s.name, tx(blockLabel(s.block.type))));
   const counts: Record<GroupKey, number> = {
     templates: templates.length,
@@ -254,9 +262,26 @@ function Library({
   const whatsapp = libraryMatch(q, tx("Botón flotante de WhatsApp"), tx("Contacto directo en una esquina de toda la web"), "whatsapp chat globo burbuja contacto telefono mensaje flotante", "Botón flotante de WhatsApp");
   const nothing = searching && !whatsapp && Object.values(counts).every((n) => n === 0);
 
+  // Un clic, una copia (un doble clic no añade dos); y un arrastre que no se ha movido cuenta como clic
+  const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const insertable = (payload: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      dragFrom.current = { x: e.clientX, y: e.clientY };
+      startDrag(e, payload);
+    },
+    onDragEnd: (e: React.DragEvent) => {
+      if (wasClick(dragFrom.current, { x: e.clientX, y: e.clientY }, e.dataTransfer.dropEffect)) onInsert(payload);
+      dragFrom.current = null;
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail <= 1) onInsert(payload);
+    },
+  });
+
   const sectionTile = (key: string, label: string, blocks: PageBlock[], payload: string, description: string, sub?: string) => (
     <Preview key={key} blocks={blocks} title={label} description={tx("{description}. Arrástrala a la página o haz clic para añadirla.", { description: description })}>
-      <button type="button" draggable onDragStart={(e) => startDrag(e, payload)} onClick={() => onInsert(payload)} aria-label={tx("{label}: {description}", { label: label, description: description })} className={cn(tileClass, "cursor-grab active:cursor-grabbing")}>
+      <button type="button" {...insertable(payload)} aria-label={tx("{label}: {description}", { label: label, description: description })} className={cn(tileClass, "cursor-grab active:cursor-grabbing")}>
         <BlockThumb blocks={blocks} width={106} ratio={16 / 10} />
         <span className="px-0.5 text-xs font-medium leading-tight">{label}</span>
         {sub && <span className="-mt-1 px-0.5 text-xs leading-tight text-muted-foreground">{sub}</span>}
@@ -271,6 +296,12 @@ function Library({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar: foto, precios, contacto…")} aria-label={tx("Buscar en la biblioteca")} className="h-10 pl-8" />
         </div>
+        <p className="mt-2 flex items-start justify-between gap-2 text-xs leading-snug text-muted-foreground" data-studio-destination>
+          <span>{destination}</span>
+          {onAtEnd && (
+            <button type="button" onClick={onAtEnd} className="shrink-0 rounded font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{tx("Al final")}</button>
+          )}
+        </p>
       </div>
       {whatsapp && (
         <div className="border-b border-border p-3">
@@ -341,9 +372,7 @@ function Library({
                     <Preview key={m.type} blocks={moduleSamples.get(m.type) ?? []} title={tx(m.label)} description={tx("{description}. Arrástralo a la página o haz clic para añadirlo.", { description: tx(m.description) })}>
                       <button
                         type="button"
-                        draggable
-                        onDragStart={(e) => startDrag(e, `module:${m.type}`)}
-                        onClick={() => onInsert(`module:${m.type}`)}
+                        {...insertable(`module:${m.type}`)}
                         aria-label={tx("{label}: {description}", { label: tx(m.label), description: tx(m.description) })}
                         className={cn(tileClass, "w-full min-w-0 cursor-grab items-center gap-1.5 py-2.5 text-center active:cursor-grabbing", columns === 3 ? "px-0.5" : "px-1.5")}
                       >
@@ -368,9 +397,7 @@ function Library({
                       <Preview blocks={[s.block]} title={s.name} description={tx("{type} con su diseño. Arrástralo a la página o haz clic para añadir una copia.", { type: tx(blockLabel(s.block.type)) })}>
                         <button
                           type="button"
-                          draggable
-                          onDragStart={(e) => startDrag(e, `saved:${s.id}`)}
-                          onClick={() => onInsert(`saved:${s.id}`)}
+                          {...insertable(`saved:${s.id}`)}
                           className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                         >
                           <BlockThumb blocks={[s.block]} width={56} ratio={16 / 10} />
