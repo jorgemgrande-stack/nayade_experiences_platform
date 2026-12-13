@@ -155,7 +155,7 @@ export const showsCustomTermsNote = (item: { state: ConnectState; purchasable: b
   block === "custom_terms" && item.state === "available" && item.purchasable;
 
 /** Por qué no se puede contratar en línea aunque esté a la venta. */
-export type PurchaseBlock = "role" | "trial" | "plan" | "custom_terms" | "closed" | "unavailable" | null;
+export type PurchaseBlock = "support" | "role" | "trial" | "plan" | "custom_terms" | "closed" | "unavailable" | null;
 
 /**
  * Texto de una empresa con un contrato de condiciones personalizadas: sus cambios los tramita su gestor desde el
@@ -165,6 +165,7 @@ export const customTermsText = (product?: string | null) =>
   `Tu suscripción tiene condiciones personalizadas. Contacta con tu gestor para ${product ? `añadir ${product}` : "modificar tu contratación"}`;
 
 export const PURCHASE_BLOCK_TEXT: Record<Exclude<PurchaseBlock, null>, string> = {
+  support: "En una sesión de soporte no se contrata: lo hace la persona administradora de la empresa desde su cuenta.",
   role: "Solo la persona administradora de la empresa puede contratar. Pídeselo o envíanos una solicitud.",
   trial: "Durante la prueba gratuita no se contratan módulos sueltos: elige tu plan y los módulos al contratar.",
   plan: "Con tu plan, los módulos se contratan con tu gestor de Big Elephant. Envíanos una solicitud y te contactamos.",

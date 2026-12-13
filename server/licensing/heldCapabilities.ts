@@ -10,6 +10,8 @@
  *    Solo lectura (prueba vencida), suspendida o cancelada no cuentan: no es un servicio que la empresa tenga.
  *  - El llamante excluye los orígenes que son legítimamente el mismo contrato (la suscripción del pedido vigente en
  *    una ampliación, la propia prueba en su conversión): esos los gobierna su circuito.
+ *  - Cuentan también las concesiones sin cargo vigentes (operativas o pendientes de configurar): lo que la empresa ya
+ *    tiene concedido no se le vende. Se leen aparte de las licencias, para que `ignoreSource` no las oculte.
  *  - Un producto sin capacidades no se puede comprobar así (y no se bloquea).
  *  - Riesgo aceptado: solo bloquea si la empresa tiene TODAS las capacidades del producto. Un paquete que se solapa solo
  *    en parte con lo que ya tiene (p. ej. un paquete Connect con una extensión de unas condiciones personalizadas) se
@@ -17,6 +19,8 @@
  *  - Solo lee: nunca cambia una licencia.
  */
 import type { CapabilityReader } from "../_core/capabilities/store";
+import { mergeCapabilities } from "../_core/courtesy/model";
+import type { CourtesyReader } from "../_core/courtesy/store";
 import type { CatalogPort } from "../subscriptions/ports";
 
 const HELD = new Set(["contracted", "pending_setup", "active"]);
@@ -61,13 +65,14 @@ export function heldMessage(h: HeldProduct): string {
  * Sin plataforma o sin lector de licencias: ninguno.
  */
 export async function alreadyHeld(
-  d: { capabilities?: CapabilityReader | null; catalog: Pick<CatalogPort, "product"> },
+  d: { capabilities?: CapabilityReader | null; courtesy?: CourtesyReader | null; catalog: Pick<CatalogPort, "product"> },
   tenantId: string | null | undefined,
   keys: readonly string[],
   opts: { ignoreSource?: (source: string) => boolean; now: number },
 ): Promise<HeldProduct[]> {
   if (!tenantId || !d.capabilities || !keys.length) return [];
-  const grants = (await d.capabilities.list(tenantId)).filter((g) => g.siteId === "" && HELD.has(g.status) && (g.validUntil === null || g.validUntil > opts.now) && !(opts.ignoreSource?.(g.source) ?? false));
+  const granted = d.courtesy ? mergeCapabilities([], await d.courtesy.list(tenantId), opts.now) : [];
+  const grants = [...(await d.capabilities.list(tenantId)), ...granted].filter((g) => g.siteId === "" && HELD.has(g.status) && (g.validUntil === null || g.validUntil > opts.now) && !(opts.ignoreSource?.(g.source) ?? false));
   if (!grants.length) return [];
   const byCap = new Map<string, string[]>();
   for (const g of grants) byCap.set(g.capabilityId, [...(byCap.get(g.capabilityId) ?? []), g.source]);
@@ -87,6 +92,7 @@ export async function alreadyHeld(
  */
 export function saleGuard(d: {
   capabilities?: CapabilityReader | null;
+  courtesy?: CourtesyReader | null;
   catalog: Pick<CatalogPort, "product">;
   companyOfTenant: (tenantId: string) => Promise<number | null>;
   subscriptions: { list(f: { companyId: number }): Promise<Array<{ id: number; status: string }>> };

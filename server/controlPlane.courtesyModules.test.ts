@@ -35,6 +35,7 @@ import { StripeGatewayError } from "./stripe/gateway";
 import { MemorySubscriptionChangeStore, SubscriptionChangeError } from "./stripe/changes";
 import { MemoryCourtesyStore } from "./_core/courtesy/store";
 import { MemoryCourtesyModuleStore } from "./courtesyModules/store";
+import { MemoryModuleAuthorizationStore } from "./courtesyModules/authorizations";
 import { MemoryTenantLimitStore } from "./_core/limits/store";
 import { MemoryInvoiceLineStore } from "./stripe/invoiceLines";
 import { setLogSink } from "./_core/ops/log";
@@ -80,6 +81,12 @@ const internalTenants = new Set<string>();
 const stripeStore = new MemoryStripeStore();
 const courtesy = new MemoryCourtesyStore();
 const cmStore = new MemoryCourtesyModuleStore();
+const authorizations = new MemoryModuleAuthorizationStore();
+/** Datos de la primera compra suelta: empresa con domicilio y condiciones aceptadas. */
+const BILLING = {
+  billing: { type: "business", legalName: "Cliente Ficticio SL", taxId: "B12345674", line1: "Calle Inventada 1", city: "Ciudad", postalCode: "28001", country: "ES" },
+  consents: { terms: true, termsVersion: "test-v1" },
+};
 const outbox: Array<{ kind: string; to: string; data: Record<string, unknown> }> = [];
 const notify: TrialNotifier = {
   verification: async (to, l) => void outbox.push({ kind: "verification", to, data: l }),
@@ -237,9 +244,8 @@ beforeAll(async () => {
       workerEnabled: false,
       publicStatus: true,
       selfService: true,
-      // Condiciones legales SIN publicar (situación real hoy)
-      termsVersion: null,
-      purchases: { enabled: true, changes, internalTenants, courtesyModules: { store: cmStore, liveEnabled: false } },
+      termsVersion: "test-v1",
+      purchases: { enabled: true, changes, internalTenants, courtesyModules: { store: cmStore, liveEnabled: false, authorizations } },
       invoiceLines,
     },
   });
@@ -273,7 +279,7 @@ async function activeCompany(name: string) {
   const subId = gw.sessions.get(s.sessionId)!.subscriptionId!;
   return { orderId, companyId, tenantId, subId, customerId: gw.subscriptions.get(subId)!.customerId };
 }
-const buy = (tenantId: string, body: Record<string, unknown>, token: string | null = CORE) => call("POST", `/commerce/tenants/${tenantId}/purchases`, { token, body: { idempotencyKey: key(), buyer: "user:7", ...body } });
+const buy = (tenantId: string, body: Record<string, unknown>, token: string | null = CORE) => call("POST", `/commerce/tenants/${tenantId}/purchases`, { token, body: { idempotencyKey: key(), buyer: "user:7", ...(body.add ? BILLING : {}), ...body } });
 /** Entrega por webhook (firma real) los eventos que el doble emitió desde `mark`, en orden. */
 async function deliverSince(mark: number) {
   for (const ev of gw.events.slice(0, gw.events.length - mark).reverse()) await ok(stripeWebhook(ev));
@@ -363,6 +369,30 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     expect((await courtesy.list(c.tenantId)).filter((g) => g.family === "core_plan" && g.status === "active")).toHaveLength(1);
   });
 
+  it("módulo ya concedido (pendiente o activo, por concesión o por licencia): ni vista previa ni compra, sin abrir pago", async () => {
+    gw.now = Math.floor(clock / 1000);
+    const rejected = async (tenantId: string, label: string) => {
+      const sessions = gw.sessions.size;
+      const subs = gw.subscriptions.size;
+      expect((await preview(tenantId, { add: ["connect-people"] })).status, label).toBe(409);
+      const r = await buy(tenantId, { add: ["connect-people"] });
+      expect(r.status, label).toBe(409);
+      expect(r.json.message, label).toMatch(/no se cobra dos veces/);
+      expect([gw.sessions.size, gw.subscriptions.size], label).toEqual([sessions, subs]);
+      expect(await cmStore.liveOf(tenantId), label).toBeNull();
+    };
+    for (const setupPending of [true, false]) {
+      const c = await courtesyCompany(`Cortesía Módulo ${setupPending ? "Pendiente" : "Activo"} SL`);
+      await courtesy.create({ tenantId: c.tenantId, companyId: c.companyId, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending, capabilities: ["people-hr"], limits: [], endsAt: null, reason: "cortesía de prueba", createdBy: "operator:test", createdAt: clock });
+      await rejected(c.tenantId, `concesión ${setupPending}`);
+    }
+    for (const status of ["pending_setup", "active"] as const) {
+      const c = await courtesyCompany(`Licencia Módulo ${status} SL`);
+      await caps.apply(c.tenantId, [{ capabilityId: "people-hr", siteId: "", status, validUntil: null, source: "operator" }], { actor: "t", reason: null, now: clock });
+      await rejected(c.tenantId, `licencia ${status}`);
+    }
+  });
+
   it("cortesía vencida o retirada: bloqueo con su mensaje, sin tocar Stripe", async () => {
     const expired = await courtesyCompany("Cortesía Vencida SL", { endsAt: clock + DAY });
     gw.now = Math.floor(clock / 1000);
@@ -377,6 +407,18 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     const r2 = await buy(retired.tenantId, { add: ["connect-people"] });
     expect(r2.json.message).toMatch(/se ha retirado/);
     expect(gw.sessions.size).toBe(before);
+  });
+
+  it("cliente con plan pagado y el módulo concedido sin cargo (pendiente o activo): no se le vende", async () => {
+    for (const setupPending of [true, false]) {
+      const a = await activeCompany(`Plan Pagado Concedido ${setupPending} SL`);
+      gw.now = Math.floor(clock / 1000);
+      await courtesy.create({ tenantId: a.tenantId, companyId: a.companyId, productKey: "connect-people", productName: "People", family: "connect", quantity: 1, setupPending, capabilities: ["people-hr"], limits: [], endsAt: null, reason: "cortesía de prueba", createdBy: "operator:test", createdAt: clock });
+      const r = await buy(a.tenantId, { add: ["connect-people"] });
+      expect(r.status).toBe(409);
+      expect(r.json.message).toMatch(/concesión sin cargo/);
+      expect(gw.subscriptions.get(a.subId)!.priceIds).toHaveLength(1);
+    }
   });
 
   it("cliente con plan pagado: sigue el recorrido de siempre", async () => {
@@ -433,7 +475,7 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     expect(bad.json.message).toMatch(/No se pudo abrir el pago/);
     expect(await cmStore.liveOf(c.tenantId)).toBeNull();
     // Repetir la misma clave nunca dice «aplicado»
-    const replay = await call("POST", `/commerce/tenants/${c.tenantId}/purchases`, { token: CORE, body: { idempotencyKey: failedKey, buyer: "user:7", add: [WHATSAPP_KEY] } });
+    const replay = await call("POST", `/commerce/tenants/${c.tenantId}/purchases`, { token: CORE, body: { idempotencyKey: failedKey, buyer: "user:7", add: [WHATSAPP_KEY], ...BILLING } });
     expect(replay.json.purchase?.status).toBe("expired");
     // Reintento con clave nueva: una sola sesión y, al pagar, una sola suscripción
     const subsBefore = gw.subscriptions.size;
@@ -494,5 +536,115 @@ describe("compra de módulos con un plan concedido por cortesía", () => {
     expect(await capsOf(c.tenantId)).toContain("people-hr");
     expect((await statusOf()).status).toBe("applied");
     expect(gw.subscriptions.get(subId)!.priceIds).toHaveLength(2);
+  });
+});
+
+const catalogOf = async (t: string) => (await ok(call("GET", `/commerce/tenants/${t}/catalog`, { token: CORE }))).catalog as { purchasesEnabled: boolean; customTerms: boolean; authorized?: boolean; items: Array<{ key: string; purchasable: boolean }> };
+const pay = async () => {
+  const mark = gw.events.length;
+  const subId = gw.completeSession(Array.from(gw.sessions.keys()).pop()!);
+  await deliverSince(mark);
+  await settled();
+  return subId;
+};
+
+describe("controles fiscales de la compra suelta", () => {
+  it("sin datos de facturación o como particular no se abre nada en Stripe", async () => {
+    const c = await courtesyCompany("Cortesía Sin Datos SL");
+    gw.now = Math.floor(clock / 1000);
+    const before = gw.sessions.size;
+    const none = await call("POST", `/commerce/tenants/${c.tenantId}/purchases`, { token: CORE, body: { idempotencyKey: key(), buyer: "user:7", add: ["connect-people"] } });
+    expect(none.status).toBe(400);
+    expect(none.json.message).toMatch(/datos de facturación/);
+    const consumer = await buy(c.tenantId, { add: ["connect-people"], billing: { type: "consumer", firstName: "Ana", lastName: "Beta", country: "ES", postalCode: "28001", line1: "Calle Inventada 1", city: "Ciudad" } });
+    expect(consumer.json.message).toMatch(/solo para empresas/);
+    const stale = await buy(c.tenantId, { add: ["connect-people"], consents: { terms: true, termsVersion: "anterior" } });
+    expect(stale.status).toBe(400);
+    expect(gw.sessions.size).toBe(before);
+    expect(await cmStore.liveOf(c.tenantId)).toBeNull();
+  });
+
+  it("guarda el perfil con el id del alta y el cobro deja UNA factura con su documento fiscal", async () => {
+    const c = await courtesyCompany("Cortesía Factura SL");
+    gw.now = Math.floor(clock / 1000);
+    const p = (await ok(preview(c.tenantId, { add: ["connect-people"] }))).preview;
+    expect(p.standalone.buyer).toEqual({ termsVersion: "test-v1", privacyVersion: null });
+    const r = await ok(buy(c.tenantId, { add: ["connect-people"] }), 201);
+    const id = r.purchase.orderId as number;
+    expect(await stripeStore.buyerProfile(id)).toMatchObject({ type: "business", taxId: "B12345674", scenario: "business:es_mainland" });
+    await pay();
+    const docs = (await stripeStore.listFiscalDocuments({ orderId: id, limit: 10 })).filter((d) => d.kind === "invoice");
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ status: "pending", totalCents: 1900 });
+  });
+});
+
+describe("condiciones personalizadas con autorización expresa", () => {
+  const custom = new Set<number>();
+  const restore: Array<() => void> = [];
+  beforeAll(() => {
+    const list = subsStore.list.bind(subsStore);
+    const items = subsStore.items.bind(subsStore);
+    const a = vi.spyOn(subsStore, "list").mockImplementation(async (f) => {
+      const id = (f as { companyId?: number } | undefined)?.companyId;
+      return id && custom.has(id) ? ([{ id: 900_000 + id, companyId: id, tenantId: null, status: "active" }] as never) : list(f as never);
+    });
+    const b = vi.spyOn(subsStore, "items").mockImplementation(async (id) => (id >= 900_000 ? ([{ termsId: 1, priceKind: "monthly", effectiveFrom: 0, effectiveTo: null }] as never) : items(id)));
+    restore.push(() => a.mockRestore(), () => b.mockRestore());
+  });
+  afterAll(() => restore.forEach((f) => f()));
+  const customCompany = async (name: string) => {
+    const c = await courtesyCompany(name);
+    custom.add(c.companyId);
+    return c;
+  };
+
+  it("sin autorización sigue bloqueada; autorizar un producto no abre los demás ni a otras empresas", async () => {
+    gw.now = Math.floor(clock / 1000);
+    const a = await customCompany("Acuerdo Autorizado SL");
+    const b = await customCompany("Acuerdo Sin Autorizar SL");
+    for (const t of [a.tenantId, b.tenantId]) {
+      expect((await buy(t, { add: [WHATSAPP_KEY] })).json.message).toMatch(/condiciones personalizadas/);
+      expect((await catalogOf(t)).customTerms).toBe(true);
+    }
+    await authorizations.grant({ tenantId: a.tenantId, productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba", grantedBy: "operator:test", grantedAt: clock, expiresAt: null });
+    // El catálogo ofrece exactamente lo que el servidor admite
+    const cat = await catalogOf(a.tenantId);
+    expect(cat).toMatchObject({ customTerms: false, authorized: true, purchasesEnabled: true });
+    expect(cat.items.filter((i) => i.purchasable).map((i) => i.key)).toEqual([WHATSAPP_KEY]);
+    expect((await catalogOf(b.tenantId)).customTerms).toBe(true);
+    expect((await buy(a.tenantId, { add: ["connect-people"] })).status).toBe(409);
+    expect((await buy(b.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
+  });
+
+  it("compra por su propia suscripción: 29 €, una sola licencia, acuerdo y plan intactos; revocar impide repetir", async () => {
+    gw.now = Math.floor(clock / 1000);
+    const a = await customCompany("Acuerdo Compra SL");
+    await authorizations.grant({ tenantId: a.tenantId, productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba", grantedBy: "operator:test", grantedAt: clock, expiresAt: null });
+    const planBefore = await courtesy.list(a.tenantId);
+    const subsBefore = gw.subscriptions.size;
+    expect((await ok(preview(a.tenantId, { add: [WHATSAPP_KEY] }))).preview).toMatchObject({ amountDueCents: 2900, recurringDeltaCents: 2900 });
+    await ok(buy(a.tenantId, { add: [WHATSAPP_KEY] }), 201);
+    expect(await capsOf(a.tenantId)).not.toContain("whatsapp-ai");
+    const subId = await pay();
+    expect(gw.subscriptions.size).toBe(subsBefore + 1);
+    expect(gw.subscriptions.get(subId)!.priceIds).toHaveLength(1);
+    const wa = (await caps.list(a.tenantId)).filter((g) => g.capabilityId === "whatsapp-ai");
+    expect(wa).toHaveLength(1);
+    expect(wa[0].source).toBe(`module-purchase:${subId}`);
+    expect(await courtesy.list(a.tenantId)).toEqual(planBefore);
+    expect((await buy(a.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
+    // Revocada: no compra más, pero puede quitar lo que ya contrató
+    await authorizations.revoke(a.tenantId, WHATSAPP_KEY, "operator:test", clock);
+    expect((await buy(a.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
+    await ok(call("POST", `/commerce/tenants/${a.tenantId}/reductions`, { token: CORE, body: { idempotencyKey: key(), buyer: "user:7", remove: [WHATSAPP_KEY] } }), [200, 201]);
+    expect(gw.subscriptions.get(subId)!.cancelAtPeriodEnd).toBe(true);
+  });
+
+  it("la API de autorizaciones no admite un token de servicio", async () => {
+    const a = await customCompany("Acuerdo Token SL");
+    const r = await call("POST", `/module-authorizations/${a.tenantId}`, { token: ADMIN, body: { productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba" } });
+    expect(r.status).toBe(403);
+    expect(await authorizations.list(a.tenantId)).toEqual([]);
   });
 });
