@@ -6,6 +6,7 @@
  * El texto con formato pasa por la misma lista blanca que el resto de páginas (`sanitizeRichHtml`). Las direcciones de
  * enlaces e imágenes solo admiten rutas de la propia web, http(s), correo y teléfono.
  */
+import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
@@ -214,6 +215,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     animation: oneOf(v.animation, BLOCK_ANIMATIONS, "none"),
     minHeight: oneOf(v.minHeight, BLOCK_MIN_HEIGHTS, "auto"),
     minHeightPx: clampInt(v.minHeightPx, 120, 1600, 600),
+    coverFill: v.coverFill === "on" ? "on" : "off",
     minHeightM: v.minHeightM === 0 || v.minHeightM === "0" ? 0 : clampInt(v.minHeightM, 240, 2000, 0),
     contentY: oneOf(v.contentY, BLOCK_CONTENT_YS, "center"),
     contentWidth: oneOf(v.contentWidth, BLOCK_CONTENT_WIDTHS, "auto"),
@@ -320,7 +322,23 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const style = normalizeStyle(b.style);
   const d = isObj(b.data) ? b.data : {};
   const data = type === "section" ? normalizeSection(d, ctx, depth) : type === "modal" ? normalizeModal(d, ctx, depth) : normalizeData(type, d);
-  return { id, type, data, ...(style ? { style } : {}) } as PageBlock;
+  const responsive = normalizeResponsive(b.responsive);
+  return { id, type, data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}) } as PageBlock;
+}
+
+/** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */
+function withFraming(type: BlockType, raw: Record<string, unknown>, data: Record<string, unknown>): PageBlock["data"] {
+  const extra = (r: Record<string, unknown>, mobileImage: boolean) => {
+    const framing = normalizeFraming(r.framing);
+    const mobileImageUrl = mobileImage ? safeImage(r.mobileImageUrl) : "";
+    return { ...(framing ? { framing } : {}), ...(mobileImageUrl ? { mobileImageUrl } : {}) };
+  };
+  if (type === "hero" || type === "image") return { ...data, ...extra(raw, true) } as unknown as PageBlock["data"];
+  if (type === "slideshow" && Array.isArray(data.slides)) {
+    const sent = (Array.isArray(raw.slides) ? raw.slides : []).filter(isObj);
+    return { ...data, slides: (data.slides as Record<string, unknown>[]).map((s, i) => ({ ...s, ...extra(sent[i] ?? {}, false) })) } as unknown as PageBlock["data"];
+  }
+  return data as unknown as PageBlock["data"];
 }
 
 /** Sección con columnas: tantas columnas como pide su reparto; lo que sobre pasa a la última (no se pierde). */

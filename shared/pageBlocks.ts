@@ -8,6 +8,8 @@
  * Aquí solo hay tipos, valores iniciales, plantillas y reglas de la dirección de la página: nada de servidor.
  */
 
+import type { Framing, Responsive } from "./studio/responsive";
+
 export const BLOCK_TYPES = [
   "hero", "text", "image", "gallery", "button", "columns", "contact_form", "separator",
   // Elephant Studio (shared/studio/modules.ts): módulos registrados con su esquema de campos
@@ -47,13 +49,14 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
 export interface BlockDataMap {
   /** Cabecera con imagen de fondo, título, subtítulo y botón */
-  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string };
+  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
   image: {
     url: string; alt: string; caption: string; size: "medium" | "wide";
     /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
+    mobileImageUrl?: string; framing?: Framing;
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
@@ -256,6 +259,8 @@ export interface SlideItem {
   valign: "top" | "center" | "bottom";
   /** Punto focal de la imagen (encuadre y origen del zoom); ausente = centro */
   focus?: "center" | "top" | "bottom" | "left" | "right";
+  /** Punto focal propio por dispositivo (ausente = `focus`) */
+  framing?: Framing;
 }
 export interface CardItem {
   imageUrl: string;
@@ -379,6 +384,8 @@ export interface BlockStyle {
   minHeightPx: number;
   /** Altura mínima propia del móvil en píxeles (0 = la misma que en ordenador) */
   minHeightM: number;
+  /** Portada y presentación: la foto llena la altura mínima del bloque. Apagado, se ven como siempre (lo ya publicado no cambia). */
+  coverFill: "off" | "on";
   contentY: (typeof BLOCK_CONTENT_YS)[number];
   contentWidth: (typeof BLOCK_CONTENT_WIDTHS)[number];
   /** Capa sobre la foto: dirección y fuerza (0 = la de la capa elegida) */
@@ -402,7 +409,7 @@ export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
-  minHeight: "auto", minHeightPx: 600, minHeightM: 0, contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
+  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
   bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
 };
@@ -467,7 +474,7 @@ export function cssUrl(url: string): string {
   return url.replace(/["'()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
 }
 
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
