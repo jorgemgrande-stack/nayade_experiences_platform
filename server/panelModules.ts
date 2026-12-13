@@ -74,6 +74,8 @@ export function panelModules(
     const mine = own(item);
     const c = item.kind === "module" ? connect.get(item.key) : undefined;
     if (!c || mine.state === "read_only") return mine;
+    // Contratación asistida: Connect la ofrece «bajo solicitud» aunque el catálogo diga «en preparación»
+    if (c.state === "on_request" && mine.state !== "active") return { ...mine, state: "on_request", purchasable: false };
     if (c.state !== "active" && c.state !== "pending_setup" && c.state !== "activating" && c.state !== "incident") return mine;
     const manage = c.state === "active" || c.state === "pending_setup" ? { manageHref: c.openPath ?? `/admin/ampliar/${item.key}` } : {};
     return { ...mine, state: c.state, purchasable: false, ...manage };

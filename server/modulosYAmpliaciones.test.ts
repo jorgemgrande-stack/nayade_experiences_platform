@@ -14,20 +14,27 @@ import type { CommerceClient } from "./commerceClient";
 
 (globalThis as { React?: unknown }).React = React;
 
-const screen = vi.hoisted(() => ({ catalog: undefined as unknown }));
+const screen = vi.hoisted(() => ({ catalog: undefined as unknown, connect: undefined as unknown }));
 
 vi.mock("./commerceClient", async (orig) => {
   const real = await orig<typeof import("./commerceClient")>();
   const monthly = { amountCents: 2900, currency: "EUR", taxIncluded: false, unit: null };
-  const mod = (key: string, name: string, capabilities: string[], o: Record<string, unknown> = {}) => ({ key, name, family: "connect", kind: "module", metric: null, step: null, commercialStatus: "available", capabilities, monthly, purchasable: true, ...o });
+  const mod = (key: string, name: string, capabilities: string[], o: Record<string, unknown> = {}) => ({ key, name, family: "connect", kind: "module", metric: null, step: null, commercialStatus: "available", capabilities, monthly, purchasable: true, activation: { state: "none" }, ...o });
   const items = [
     mod("connect-whatsapp-ai", "Elephant WhatsApp AI", ["whatsapp-ai"]),
     mod("connect-campaigns", "Elephant Campaigns", ["email-campaigns"], { commercialStatus: "on_request", purchasable: false }),
     mod("connect-people", "Elephant People", ["people-hr"]),
     mod("connect-deals", "Elephant Deals", ["deals-cap"]),
+    mod("connect-ads-manager", "Elephant Ads Manager", ["ads-manager"], { commercialStatus: "on_request", purchasable: false }),
+    mod("connect-seo-control", "Elephant SEO Control", ["seo-control"], { commercialStatus: "on_request", purchasable: false }),
+    mod("connect-geo-control", "Elephant GEO Control", ["geo-control"], { commercialStatus: "available", purchasable: true }),
+    mod("connect-reception-ai", "Elephant Reception AI", ["reception-ai"], { commercialStatus: "on_request", purchasable: false }),
+    mod("connect-voice", "Elephant Voice", ["voice-ai"], { commercialStatus: "on_request", purchasable: false }),
     mod("connect-pack-marketing", "Paquete Marketing", [], { family: "connect_bundle", commercialStatus: "on_request", purchasable: false }),
+    mod("connect-pack-communications", "Paquete Communications", [], { family: "connect_bundle", commercialStatus: "in_preparation", purchasable: false }),
   ];
-  const client: Partial<CommerceClient> = { catalog: async () => ({ purchasesEnabled: true, items }) };
+  // «empresa-quantum»: condiciones personalizadas; las demás, estándar
+  const client: Partial<CommerceClient> = { catalog: async (t) => ({ purchasesEnabled: true, customTerms: t === "empresa-quantum", items }) };
   return { ...real, commerceClientFromEnv: () => client as CommerceClient };
 });
 vi.mock("./subscriptionDb", async (orig) => ({ ...(await orig<typeof import("./subscriptionDb")>()), countPanelUsers: async () => 1 }));
@@ -37,6 +44,8 @@ vi.mock("@/lib/trpc", () => {
   return {
     trpc: {
       useUtils: () => ({}),
+      auth: { me: { useQuery: () => ({ data: undefined }) } },
+      connect: { catalog: { useQuery: () => ({ data: screen.connect }) }, request: { useMutation: idle } },
       subscription: {
         catalog: { useQuery: () => ({ data: screen.catalog, isLoading: false, isError: false }) },
         overview: { useQuery: () => ({ data: { upgradeUrl: "https://precios.example" } }) },
@@ -65,63 +74,106 @@ const ctx: TrpcContext = {
   req: { protocol: "https", headers: {} } as TrpcContext["req"],
   res: {} as TrpcContext["res"],
 };
-const TENANT = "empresa-connect";
 const clock = Date.UTC(2026, 11, 13, 10);
 const store = new MemoryCapabilityStore();
 const env = { ...process.env };
 type Panel = { modules: Array<{ key: string; state: string; purchasable: boolean; manageHref?: string }> };
-let panel: Panel;
+/** Quantum (13/12): condiciones personalizadas y solo WhatsApp AI y Campaigns, pendientes de configurar. */
+const QUANTUM = "empresa-quantum";
+/** La misma situación con condiciones estándar. */
+const STANDARD = "empresa-estandar";
+/** Con todos los componentes del paquete Marketing (pendientes) y People activo. */
+const FULL = "empresa-completa";
 
 beforeAll(async () => {
   process.env.TENANT_MODE = "multi";
   configureCapabilityAccess(store, { now: () => clock, enforce: true, ttlMs: 0 });
   const grant = (capabilityId: string, status: "active" | "pending_setup") => ({ capabilityId, siteId: "", status, validUntil: null, source: "subscription:2" });
-  await store.apply(TENANT, [
-    ...capabilitiesOfTier("enterprise").map((c) => grant(c, "active")),
-    grant("whatsapp-ai", "pending_setup"),
-    grant("email-campaigns", "pending_setup"),
-    grant("ads-manager", "pending_setup"),
-    grant("seo-control", "pending_setup"),
-    grant("geo-control", "pending_setup"),
-    grant("people-hr", "active"),
-  ], { actor: "test", reason: null, now: clock });
-  panel = (await runWithTenant(TENANT, () => app.createCaller(ctx).subscription.catalog())) as unknown as Panel;
+  const base = capabilitiesOfTier("business").map((c) => grant(c, "active"));
+  const quantum = [...base, grant("whatsapp-ai", "pending_setup"), grant("email-campaigns", "pending_setup")];
+  const meta = { actor: "test", reason: null, now: clock };
+  await store.apply(QUANTUM, quantum, meta);
+  await store.apply(STANDARD, quantum, meta);
+  await store.apply(FULL, [...quantum, grant("ads-manager", "pending_setup"), grant("seo-control", "pending_setup"), grant("geo-control", "pending_setup"), grant("people-hr", "active")], meta);
 });
 afterAll(() => {
   process.env = env;
   _resetCapabilityAccessForTests();
 });
 
-const by = (key: string) => panel.modules.find((m) => m.key === key)!;
+/** Las dos consultas de una empresa y la pantalla pintada con ellas. */
+async function view(tenant: string) {
+  const call = () => app.createCaller(ctx);
+  const panel = (await runWithTenant(tenant, () => call().subscription.catalog())) as unknown as Panel;
+  const connect = await runWithTenant(tenant, () => call().connect.catalog());
+  screen.catalog = panel;
+  screen.connect = connect;
+  const html = renderToStaticMarkup(React.createElement(Router, { ssrPath: "/admin/suscripcion/modulos" }, React.createElement(ModulesPage)));
+  const cards = new Map(Array.from(html.matchAll(/<h3[^>]*>([^<]+)<\/h3>([\s\S]*?)(?=<h3|<\/section>|$)/g), (m) => [m[1], m[2]]));
+  const card = (name: string) => {
+    const c = cards.get(name);
+    expect(c, `tarjeta ${name}`).toBeDefined();
+    return c!;
+  };
+  return { panel, connect, card, by: (key: string) => panel.modules.find((m) => m.key === key)! };
+}
+const PENDING = "Contratado · pendiente de configuración";
 
 describe("Módulos y ampliaciones frente a Elephant Connect", () => {
-  it("pendiente, activo y no contratado: el mismo estado de licencia en las dos pantallas", async () => {
-    const connect = await runWithTenant(TENANT, () => app.createCaller(ctx).connect.catalog());
-    for (const m of panel.modules) expect(connect.items.find((i) => i.key === m.key)?.state, m.key).toBe(m.state);
-    expect(by("connect-whatsapp-ai")).toMatchObject({ state: "pending_setup", purchasable: false });
-    expect(by("connect-campaigns")).toMatchObject({ state: "pending_setup", purchasable: false });
-    expect(by("connect-people")).toMatchObject({ state: "active", purchasable: false });
-    expect(by("connect-deals")).toMatchObject({ state: "available", purchasable: true });
-    expect(by("connect-deals").manageHref).toBeUndefined();
+  it("el mismo estado de licencia en las dos pantallas, en las tres empresas", async () => {
+    for (const tenant of [QUANTUM, STANDARD, FULL]) {
+      const { panel, connect } = await view(tenant);
+      for (const m of panel.modules) if (["active", "pending_setup"].includes(m.state)) expect(connect.items.find((i) => i.key === m.key)?.state, `${tenant} ${m.key}`).toBe(m.state);
+      for (const i of connect.items) if (i.state === "pending_setup") expect(panel.modules.find((m) => m.key === i.key)?.state, `${tenant} ${i.key}`).toBe("pending_setup");
+    }
   });
 
-  it("la pantalla: «Contratado · pendiente de configuración» y «Gestionar»; «Añadir» solo para lo que no tiene", async () => {
-    screen.catalog = panel;
-    const html = renderToStaticMarkup(React.createElement(Router, { ssrPath: "/admin/suscripcion/modulos" }, React.createElement(ModulesPage)));
-    const cards = new Map(Array.from(html.matchAll(/<h3[^>]*>([^<]+)<\/h3>([\s\S]*?)(?=<h3|<\/section>|$)/g), (m) => [m[1], m[2]]));
-    const card = (name: string) => {
-      const c = cards.get(name);
-      expect(c, `tarjeta ${name}`).toBeDefined();
-      return c!;
-    };
-    for (const name of ["Elephant WhatsApp AI", "Elephant Campaigns", "Paquete Marketing"]) {
-      expect(card(name), name).toContain("Contratado · pendiente de configuración");
+  it("Quantum: WhatsApp AI y Campaigns pendientes, con «Gestionar» a su configuración", async () => {
+    const { card, by } = await view(QUANTUM);
+    expect(by("connect-whatsapp-ai")).toMatchObject({ state: "pending_setup", manageHref: "/admin/atencion-comercial/whatsapp-business" });
+    expect(by("connect-campaigns")).toMatchObject({ state: "pending_setup", manageHref: "/admin/marketing/campanas" });
+    for (const name of ["Elephant WhatsApp AI", "Elephant Campaigns"]) {
+      expect(card(name), name).toContain(PENDING);
       expect(card(name), name).toContain(">Gestionar</a>");
-      expect(card(name), name).not.toMatch(/Añadir|Disponible|Implantación acompañada|29,00/);
+      expect(card(name), name).not.toMatch(/Añadir|Solicitar información|29,00/);
     }
+  });
+
+  it("Quantum: con un solo componente, los paquetes NO constan como contratados", async () => {
+    const { card, by, connect } = await view(QUANTUM);
+    for (const [key, name, has] of [["connect-pack-marketing", "Paquete Marketing", "Elephant Campaigns"], ["connect-pack-communications", "Paquete Communications", "Elephant WhatsApp AI"]]) {
+      expect(by(key).state, key).not.toBe("pending_setup");
+      expect(connect.items.find((i) => i.key === key)?.state, key).toBe(by(key).state);
+      expect(card(name), name).not.toMatch(/Contratado|Gestionar|Añadir/);
+      expect(card(name), name).toContain(`Ya tienes ${has}. Para ampliar a este paquete`);
+    }
+    expect(card("Paquete Marketing")).toContain("Solicitar información");
+  });
+
+  it("con todos sus componentes, el paquete sí es «Contratado» y ofrece «Gestionar»", async () => {
+    const { card } = await view(FULL);
+    expect(card("Paquete Marketing")).toContain(PENDING);
+    expect(card("Paquete Marketing")).toContain(">Gestionar</a>");
     expect(card("Elephant People")).toContain(">Gestionar</a>");
     expect(card("Elephant People")).not.toContain("Añadir");
-    expect(card("Elephant Deals")).toContain("Añadir");
-    expect(card("Elephant Deals")).not.toContain("Gestionar");
+  });
+
+  it("sin contratar: «Añadir» con condiciones estándar; «Solicitar información» con condiciones personalizadas", async () => {
+    const standard = await view(STANDARD);
+    expect(standard.connect.purchaseBlock).toBeNull();
+    for (const name of ["Elephant People", "Elephant Deals"]) {
+      expect(standard.card(name), name).toContain("Añadir");
+      expect(standard.card(name), name).not.toContain("Solicitar información");
+    }
+    // Contratación asistida (sin cobro): la misma acción que Elephant Connect
+    expect(standard.card("Elephant Voice")).toContain("Contratar e iniciar implantación");
+    const custom = await view(QUANTUM);
+    expect(custom.connect.purchaseBlock).toBe("custom_terms");
+    expect(custom.card("Elephant Voice")).toContain("Contratar e iniciar implantación");
+    for (const name of ["Elephant People", "Elephant Deals"]) {
+      expect(custom.card(name), name).toContain("Solicitar información");
+      expect(custom.card(name), name).not.toContain("Añadir");
+    }
+    expect(custom.card("Elephant People")).toContain("condiciones personalizadas");
   });
 });

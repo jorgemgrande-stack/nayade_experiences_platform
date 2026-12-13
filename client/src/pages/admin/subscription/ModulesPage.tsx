@@ -21,6 +21,10 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useI18n } from "@/i18n/I18nProvider";
+import { panelTextNow as px } from "@/i18n/usePanelText";
+import { RequestDialog, type RequestKind } from "@/components/connect/ConnectParts";
+import { customTermsText, showsCustomTermsNote } from "@shared/connectMarketplace";
+import { primaryAction } from "@shared/connectShowcase";
 import type { Translate } from "@shared/i18n/core";
 
 type ModuleState = "active" | "pending_setup" | "activating" | "incident" | "read_only" | "available" | "on_request" | "in_preparation" | "coming_soon";
@@ -79,6 +83,9 @@ const stateMeta = (t: Translate): Record<ModuleState, { label: string; icon: typ
   in_preparation: { label: t("subscription.modules.state.inPreparation"), icon: Clock, tone: "bg-muted text-muted-foreground" },
   coming_soon: { label: t("subscription.modules.state.comingSoon"), icon: Clock, tone: "bg-muted text-muted-foreground" },
 });
+
+/** Acciones de Elephant Connect que abren su diálogo de solicitud. */
+const DIALOG_KIND: Partial<Record<string, RequestKind>> = { request: "info", assisted: "implementation", interest: "waitlist", contact: "contact" };
 
 /** Estados de lo que la empresa ya tiene: sin precio ni oferta. */
 const OWNED: ReadonlySet<ModuleState> = new Set<ModuleState>(["active", "pending_setup", "activating", "incident", "read_only"]);
@@ -395,13 +402,25 @@ export default function ModulesPage() {
   const overview = trpc.subscription.overview.useQuery(undefined, { retry: false, staleTime: 120_000 });
   const [buying, setBuying] = useState<PanelModule | null>(null);
   const [reducing, setReducing] = useState<PanelModule | null>(null);
+  // Elegibilidad de compra y acción de cada producto: las MISMAS de Elephant Connect (mismo cálculo del servidor)
+  const connect = trpc.connect.catalog.useQuery(undefined, { retry: false, staleTime: 60_000 }).data;
+  const [dialog, setDialog] = useState<{ item: NonNullable<typeof connect>["items"][number]; kind: RequestKind } | null>(null);
+  const connectOf = (m: PanelModule) => connect?.items.find((i) => i.key === m.key);
+  const actionOf = (m: PanelModule) => {
+    const item = connectOf(m);
+    return item && connect ? primaryAction(item, connect) : null;
+  };
   const data = catalog.data as { canPurchase: boolean; modules: PanelModule[]; totals?: Record<string, number | null> } | null | undefined;
   const upgradeUrl = overview.data?.upgradeUrl ?? null;
   const canPurchase = data?.canPurchase ?? false;
   /** Total contratado hoy de una métrica (número), o null si no se conoce o no tiene tope. */
   const currentOf = (m: PanelModule) => (m.metric && typeof data?.totals?.[m.metric] === "number" ? (data.totals[m.metric] as number) : null);
   /** ¿Se puede comprar desde aquí? Un módulo entero, o una ampliación con su total actual conocido. */
-  const buyable = (m: PanelModule) => m.state === "available" && m.purchasable && canPurchase && (m.kind === "module" || currentOf(m) !== null);
+  // Sin respuesta de Connect no se ofrece comprar: no se sabe si la empresa puede
+  const buyable = (m: PanelModule) => {
+    const a = actionOf(m);
+    return m.state === "available" && m.purchasable && canPurchase && connect?.canPurchase === true && (!a || a.kind === "purchase" || a.kind === "expand") && (m.kind === "module" || currentOf(m) !== null);
+  };
   /** ¿Se puede dar de baja (módulo contratado aparte) o reducir (ampliación con unidades contratadas) desde aquí? */
   const reducible = (m: PanelModule) => canPurchase && (m.removable === true || m.purchasable) && (m.kind === "module" ? m.state === "active" : (currentOf(m) ?? 0) > 0);
 
@@ -426,6 +445,27 @@ export default function ModulesPage() {
     ) : (
       <span className="text-xs text-muted-foreground">{t("subscription.modules.askCommercial")}</span>
     );
+
+  /** Lo que no se compra aquí: la acción de Elephant Connect; si Connect no conoce el producto, el enlace de siempre. */
+  const offer = (m: PanelModule) => {
+    const item = connectOf(m);
+    const action = actionOf(m);
+    if (!item || !action) return (m.state === "available" && !buyable(m)) || m.state === "on_request" ? ask(m) : null;
+    if (buyable(m) || (OWNED.has(m.state) && m.state !== "incident")) return null;
+    if (action.kind === "convert" && action.href) {
+      return (
+        <Button asChild size="sm">
+          <Link href={action.href}>{px(action.label)}<span className="sr-only"> · {m.name}</span></Link>
+        </Button>
+      );
+    }
+    const kind = DIALOG_KIND[action.kind];
+    return kind ? (
+      <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ item, kind })}>
+        {px(action.label)}<span className="sr-only"> · {m.name}</span>
+      </Button>
+    ) : null;
+  };
 
   return (
     <AdminLayout>
@@ -476,6 +516,12 @@ export default function ModulesPage() {
                         </Button>
                       )}
                       {m.state === "read_only" && <span className="text-xs text-muted-foreground">{t("subscription.modules.readOnlyHint")}</span>}
+                      {connect && connectOf(m) && showsCustomTermsNote(connectOf(m)!, connect.purchaseBlock) && (
+                        <p className="w-full break-words text-xs text-muted-foreground">{px(customTermsText(m.name))}</p>
+                      )}
+                      {m.family === "connect_bundle" && !OWNED.has(m.state) && connectOf(m)?.reasons.filter((r) => r.startsWith("Ya tienes")).map((r) => (
+                        <p key={r} className="w-full break-words text-xs text-muted-foreground">{px(r)}</p>
+                      ))}
                       {(m.state === "coming_soon" || m.state === "in_preparation") && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
                       {m.state === "on_request" && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
                       {buyable(m) && (
@@ -489,7 +535,7 @@ export default function ModulesPage() {
                         </Button>
                       )}
                       {m.kind === "quantity" && currentOf(m) !== null && <span className="text-xs text-muted-foreground">{t("subscription.modules.youHave", { n: currentOf(m) })}</span>}
-                      {((m.state === "available" && !buyable(m)) || m.state === "on_request") && ask(m)}
+                      {offer(m)}
                     </div>
                   </li>
                 );
@@ -504,6 +550,9 @@ export default function ModulesPage() {
       </div>
       {buying && <PurchaseDialog module={buying} current={currentOf(buying)} onClose={() => setBuying(null)} />}
       {reducing && <ReductionDialog module={reducing} current={currentOf(reducing)} onClose={() => setReducing(null)} />}
+      {dialog && connect && (
+        <RequestDialog item={dialog.item} kind={dialog.kind} supportEmail={connect.supportEmail} upgradeUrl={connect.upgradeUrl} requestsEnabled={connect.requestsEnabled} planName={connect.plan?.name ?? null} onClose={() => setDialog(null)} />
+      )}
     </AdminLayout>
   );
 }
