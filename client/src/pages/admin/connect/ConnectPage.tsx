@@ -177,7 +177,7 @@ export default function ConnectPage() {
           )}
 
           {back.view && (
-            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-card p-4 text-sm text-foreground">
+            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm text-foreground">
               <div className="min-w-[14rem] flex-1">
                 <p className="font-semibold">{t(`connect.paymentReturn.${back.view}.title`)}</p>
                 <p className="text-muted-foreground">{t(`connect.paymentReturn.${back.view}.text`)}</p>
