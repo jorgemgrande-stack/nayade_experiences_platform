@@ -69,7 +69,11 @@ export function BlockInspector({
     }, coalesce ? `${block.id}:${key}` : undefined);
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
-      const next = { ...DEFAULT_BLOCK_STYLE, ...b.style, ...patch };
+      const cur = { ...DEFAULT_BLOCK_STYLE, ...b.style };
+      const next = { ...cur, ...patch };
+      // Poner altura a una portada que no la tenía ya es pedir que la foto la llene; si ya la tenía, se decide en su control
+      const tall = (s: BlockStyle) => s.minHeight !== "auto" || s.minHeightM > 0;
+      if ((b.type === "hero" || b.type === "slideshow") && tall(cur) !== tall(next)) next.coverFill = tall(next) ? "on" : "off";
       const { style: _old, ...rest } = b;
       return (isDefaultStyle(next) ? rest : { ...rest, style: next }) as PageBlock;
     }, `${block.id}:style:${Object.keys(patch).join()}`);
@@ -119,7 +123,7 @@ export function BlockInspector({
       {current === "advanced" ? (
         <div className="space-y-4">
           {advancedFields.map(control)}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="advanced" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="advanced" />
         </div>
       ) : current === "behavior" ? (
         <div className="space-y-5">
@@ -128,7 +132,7 @@ export function BlockInspector({
               {behaviorFields.map(control)}
             </StyleGroup>
           )}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="behavior" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="behavior" />
         </div>
       ) : current === "content" ? (
         <div className="space-y-4">
@@ -163,7 +167,7 @@ export function BlockInspector({
           <DeviceDesign block={block} update={update} />
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="design" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="design" />
         </div>
       )}
     </div>
@@ -655,7 +659,7 @@ const DEVICE_OPTIONS: ReadonlyArray<{ value: Device; label: string; icon: typeof
 ];
 
 /** Diseño (fondo, texto, caja, espacios), Comportamiento (animación) o Avanzado (dispositivos y móvil, ancla). */
-function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced" }) {
+function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced"; cover?: boolean }) {
   const tx = useStudioText();
   const anchorId = useId();
   const [anchor, setAnchor] = useState(style.anchor);
@@ -814,6 +818,20 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
         />
         {style.minHeight === "custom" && <RangeField label={tx("Altura")} value={style.minHeightPx} min={120} max={1600} step={20} unit=" px" onChange={(n) => setStyle({ minHeightPx: n })} />}
         <RangeField label={tx("Altura mínima en el móvil")} value={style.minHeightM} min={0} max={2000} step={50} unit=" px" zeroLabel={tx("La misma que en ordenador")} onChange={(n) => setStyle({ minHeightM: n === 0 ? 0 : Math.max(240, n) })} />
+        {cover && (style.minHeight !== "auto" || style.minHeightM > 0) && (
+          <>
+            <Segmented
+              label={tx("La foto llena la altura")}
+              value={style.coverFill}
+              options={[
+                { value: "on", label: tx("Sí") },
+                { value: "off", label: tx("No") },
+              ]}
+              onChange={(v) => setStyle({ coverFill: v as BlockStyle["coverFill"] })}
+            />
+            {style.coverFill !== "on" && <p className="text-xs text-muted-foreground">{tx("La portada conserva su propia altura y puede quedar un hueco. Elige «Sí» para que la foto ocupe toda la altura mínima.")}</p>}
+          </>
+        )}
         {(style.minHeight !== "auto" || style.minHeightM > 0) && (
           <Segmented
             label={tx("Posición vertical del contenido")}

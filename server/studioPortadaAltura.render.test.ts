@@ -11,6 +11,7 @@ import { Router } from "wouter";
 
 vi.mock("@/lib/trpc", () => ({ trpc: new Proxy({}, { get: () => new Proxy({}, { get: () => ({ useQuery: () => ({ data: undefined, isLoading: true }), useMutation: () => ({ mutate: () => {}, isPending: false }) }) }) }) }));
 
+import { normalizeBlocks } from "./_core/pageBlocks";
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 import { createBlock, DEFAULT_BLOCK_STYLE, type PageBlock } from "../shared/pageBlocks";
 
@@ -21,19 +22,29 @@ const html = (type: "hero" | "slideshow" | "text", style?: Record<string, unknow
 const FILL = "[&amp;_[data-qr-height]]:flex-1";
 
 describe("portada y presentación con altura mínima", () => {
-  it("la foto llena la altura elegida, también si solo se fija la del móvil", () => {
+  it("lo ya publicado no cambia: sin activarlo, la foto conserva su propia altura aunque el bloque tenga altura mínima", () => {
     for (const type of ["hero", "slideshow"] as const) {
-      expect(html(type, { minHeightM: 700 })).toContain(FILL);
-      expect(html(type, { minHeight: "custom", minHeightPx: 900 })).toContain(FILL);
+      expect(html(type, { minHeightM: 700 })).not.toContain(FILL);
+      expect(html(type, { minHeight: "custom", minHeightPx: 900 })).not.toContain(FILL);
     }
   });
 
-  it("sin altura mínima, la portada conserva su altura propia", () => {
-    expect(html("hero")).not.toContain(FILL);
-    expect(html("slideshow")).not.toContain(FILL);
+  it("activado, la foto llena la altura elegida, también si solo se fija la del móvil", () => {
+    for (const type of ["hero", "slideshow"] as const) {
+      expect(html(type, { coverFill: "on", minHeightM: 700 })).toContain(FILL);
+      expect(html(type, { coverFill: "on", minHeight: "custom", minHeightPx: 900 })).toContain(FILL);
+    }
   });
 
-  it("los demás bloques no cambian", () => {
-    expect(html("text", { minHeight: "custom", minHeightPx: 900 })).not.toContain(FILL);
+  it("sin altura mínima, o en otros bloques, no hace nada", () => {
+    expect(html("hero", { coverFill: "on" })).not.toContain(FILL);
+    expect(html("slideshow")).not.toContain(FILL);
+    expect(html("text", { coverFill: "on", minHeight: "custom", minHeightPx: 900 })).not.toContain(FILL);
+  });
+
+  it("se guarda al publicar y solo cuando está activado", () => {
+    const saved = (style: Record<string, unknown>) => normalizeBlocks([{ ...createBlock("hero"), id: "p1", style }])[0].style;
+    expect(saved({ minHeightM: 700, coverFill: "on" })).toMatchObject({ coverFill: "on" });
+    expect(saved({ minHeightM: 700 })).toMatchObject({ coverFill: "off" });
   });
 });
