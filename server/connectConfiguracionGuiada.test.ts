@@ -57,6 +57,12 @@ describe("fases y pasos", () => {
     expect(nextStep(steps)?.id).toBe("c");
     expect(progressOf(steps)).toEqual({ done: 1, total: 3 });
   });
+  it("desde Integraciones se vuelve al mismo paso, y un paso raro se descarta", () => {
+    const back = (q: string) => integrationReturnFrom(q)?.href;
+    expect(back(integrationsHref("brevo_marketing", "campanas", "cuenta").split("?")[1])).toBe("/admin/marketing/campanas?paso=cuenta");
+    expect(back("volver=whatsapp&paso=claves")).toBe("/admin/atencion-comercial/whatsapp-business?tab=conexion&paso=claves");
+    for (const bad of ["paso=a%26tab%3Dia", "paso=https://malo.example", "paso=" + "a".repeat(40)]) expect(back("volver=campanas&" + bad), bad).toBe("/admin/marketing/campanas");
+  });
   it("desde Integraciones solo se vuelve a pantallas de la lista cerrada", () => {
     const href = integrationsHref("whatsapp_cloud", "whatsapp");
     expect(integrationReturnFrom(href.split("?")[1])?.href).toBe("/admin/atencion-comercial/whatsapp-business?tab=conexion");

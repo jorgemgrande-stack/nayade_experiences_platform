@@ -39,9 +39,16 @@ export const INTEGRATION_RETURNS = {
 } as const;
 export type IntegrationReturn = keyof typeof INTEGRATION_RETURNS;
 
-export const integrationsHref = (provider: string, back: IntegrationReturn) => `/admin/configuracion/integraciones?servicio=${provider}&volver=${back}`;
+const STEP_ID = /^[a-z]{2,16}$/;
+/** `paso`: paso de la configuración al que volver. */
+export const integrationsHref = (provider: string, back: IntegrationReturn, paso?: string) => `/admin/configuracion/integraciones?servicio=${provider}&volver=${back}${paso ? `&paso=${paso}` : ""}`;
 
 export function integrationReturnFrom(search: string): { key: IntegrationReturn; href: string } | null {
-  const key = new URLSearchParams(search).get("volver");
-  return key && Object.prototype.hasOwnProperty.call(INTEGRATION_RETURNS, key) ? { key: key as IntegrationReturn, href: INTEGRATION_RETURNS[key as IntegrationReturn] } : null;
+  const params = new URLSearchParams(search);
+  const key = params.get("volver");
+  if (!key || !Object.prototype.hasOwnProperty.call(INTEGRATION_RETURNS, key)) return null;
+  const base: string = INTEGRATION_RETURNS[key as IntegrationReturn];
+  const paso = params.get("paso");
+  const href = paso && STEP_ID.test(paso) ? `${base}${base.includes("?") ? "&" : "?"}paso=${paso}` : base;
+  return { key: key as IntegrationReturn, href };
 }

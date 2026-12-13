@@ -1,90 +1,128 @@
 /**
- * Configuración de Elephant Campaigns con la cuenta de Brevo propia: cabecera común del módulo y sus pasos. La usan
- * «Campañas de correo» y «Email marketing con Brevo». Solo lee el estado de la conexión (permitido con la licencia
- * pendiente): no consulta campañas, clientes ni historial.
+ * Configuración de Elephant Campaigns con la cuenta de Brevo propia: cabecera común del módulo y su recorrido. La usan
+ * «Campañas de correo» y «Email marketing con Brevo». Solo consulta el estado de la conexión y las listas de Brevo
+ * (permitido con la licencia pendiente): no consulta campañas, clientes ni historial.
  */
-import { CheckCircle2, Circle } from "lucide-react";
-import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { KeyRound, ListChecks, Mail, RefreshCw, Rocket, UserRound } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { PanelError } from "@/components/admin/PanelStates";
 import { trpc } from "@/lib/trpc";
-import { integrationsHref, modulePhase, nextStep, type IntegrationReturn, type ModuleStep } from "@shared/connectModuleState";
+import { integrationsHref, modulePhase, type IntegrationReturn, type ModuleStep } from "@shared/connectModuleState";
+import { ModuleSetupFlow, SetupNotice, type FlowStep } from "./ModuleSetupFlow";
 import { ModuleSetupHeader, type ModuleAction } from "./ModuleSetupHeader";
 import { useModuleLicence } from "./useModuleLicence";
 
 export const BREVO_INTEGRATION = "brevo_marketing";
+type Back = Extract<IntegrationReturn, "campanas" | "brevo">;
 
+/**
+ * Se llama UNA vez por página y se reparte a la cabecera y al recorrido: con dos consultas de las listas, una clave que
+ * Brevo rechaza hace que cada montaje relance la consulta y la pantalla entre en bucle.
+ */
 export function useCampaignsSetup() {
   const licence = useModuleLicence("email-campaigns");
-  const status = trpc.brevoMarketing.status.useQuery(undefined, { retry: false, enabled: licence !== "loading" });
+  const { user } = useAuth();
+  // Todo `brevoMarketing.*` es de administración: sin ese permiso no se consulta nada
+  const isAdmin = (user as { role?: string } | null)?.role === "admin";
+  const status = trpc.brevoMarketing.status.useQuery(undefined, { retry: false, enabled: licence !== "loading" && isAdmin });
   const pending = licence === "pending_setup";
   const connected = !!status.data?.connected;
+  // «Conectada» solo dice que hay una clave guardada. La cuenta se da por verificada cuando Brevo responde con sus listas.
+  const lists = trpc.brevoMarketing.lists.useQuery(undefined, { enabled: connected, retry: false, refetchOnWindowFocus: false });
+  const verified = connected && !!lists.data && !lists.error;
   const hasList = !!status.data?.listId;
-  const phase = licence === "loading" || !status.data ? null : modulePhase(licence, pending ? connected && hasList : connected);
-  const steps: ModuleStep[] = status.data
+  const known = licence !== "loading" && !!status.data && (!connected || !!lists.data || !!lists.error);
+  const phase = known ? modulePhase(licence, verified && hasList) : !isAdmin && pending ? "setup" : null;
+  const steps: ModuleStep[] = known
     ? [
-        { id: "account", label: "Cuenta de Brevo conectada", state: connected ? "done" : "todo" },
-        { id: "list", label: "Lista de contactos elegida", state: hasList ? "done" : "todo" },
-        { id: "activation", label: "Activación del módulo", state: pending ? "todo" : "done" },
+        { id: "cuenta", label: "Cuenta de Brevo", state: verified ? "done" : lists.error ? "error" : "todo" },
+        { id: "lista", label: "Lista de contactos", state: verified && hasList ? "done" : "todo" },
+        { id: "activacion", label: "Activación", state: pending ? "todo" : "done" },
       ]
     : [];
-  return { licence, status, pending, connected, hasList, phase, steps };
+  const configuring = phase === "setup" || phase === "awaiting_activation";
+  return { isAdmin, licence, status, lists, pending, connected, verified, hasList, phase, steps, configuring };
 }
 
-export function CampaignsModuleHeader({ title, description, back, extra }: { title: string; description: string; back: Extract<IntegrationReturn, "campanas" | "brevo">; extra?: ModuleAction | null }) {
-  const s = useCampaignsSetup();
-  const next = nextStep(s.steps);
-  let action: ModuleAction | null = extra ?? null;
-  let note: string | null = null;
-  if (s.phase === "setup" || s.phase === "awaiting_activation") {
-    note = s.pending ? "Hasta que el módulo esté activo no se envían campañas ni se copian clientes a Brevo." : null;
-    if (next?.id === "account") action = { label: "Conectar la cuenta de Brevo", href: integrationsHref(BREVO_INTEGRATION, back) };
-    else if (next?.id === "list" && back === "campanas") action = { label: "Elegir la lista de contactos", href: "/admin/marketing/brevo" };
-    else if (s.phase === "awaiting_activation") action = { label: "Pedir la activación", href: "/admin/soporte" };
-    else action = null;
-  }
+export type CampaignsSetupState = ReturnType<typeof useCampaignsSetup>;
+
+export function CampaignsModuleHeader({ setup: s, title, description, extra }: { setup: CampaignsSetupState; title: string; description: string; extra?: ModuleAction | null }) {
   return (
     <>
-      <ModuleSetupHeader module="email-campaigns" title={title} description={description} phase={s.phase} steps={s.steps} action={action} note={note} />
+      <ModuleSetupHeader
+        module="email-campaigns"
+        title={s.configuring ? "Conecta tu cuenta de Brevo" : title}
+        description={s.configuring ? "Envía tus campañas desde tu propia cuenta de Brevo." : description}
+        phase={s.phase}
+        steps={s.steps}
+        action={s.phase === "operational" || s.phase === "read_only" ? (extra ?? null) : null}
+        note={!s.isAdmin && s.phase !== "operational" ? "La configuración la hace una persona con permiso de administración. Pídele que la complete." : null}
+      />
       {s.status.error && <PanelError error={s.status.error} onRetry={() => s.status.refetch()} />}
     </>
   );
 }
 
-/** Con el módulo pendiente: qué falta, dónde conseguirlo y cómo comprobarlo (sin consultar nada de operación). */
-export function CampaignsPendingSteps() {
-  const s = useCampaignsSetup();
-  if (!s.status.data) return null;
-  const item = (done: boolean, title: string, where: string, check: string, button: React.ReactNode) => (
-    <li className="rounded-lg border border-border p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-foreground">
-        {done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : <Circle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-        {title}
-        <span className="text-xs font-normal text-muted-foreground">{done ? "· Hecho" : "· Falta"}</span>
-      </p>
-      <p className="mt-2 text-muted-foreground"><span className="font-medium text-foreground">Dónde conseguirlo: </span>{where}</p>
-      <p className="text-muted-foreground"><span className="font-medium text-foreground">Cómo comprobarlo: </span>{check}</p>
-      {button}
-    </li>
-  );
-  return (
-    <section className="rounded-xl border border-border bg-card p-4" aria-label="Pasos de configuración">
-      <ol className="space-y-3">
-        {item(
-          s.connected,
-          "Conectar tu cuenta de Brevo",
-          "En Brevo, en SMTP y API › Claves API, crea una clave y pégala en Integraciones (Brevo · email marketing).",
-          "En Integraciones pulsa «Probar conexión».",
-          !s.connected && <Button asChild size="sm" className="mt-2"><Link href={integrationsHref(BREVO_INTEGRATION, "campanas")}>Abrir Integraciones</Link></Button>,
-        )}
-        {item(
-          s.hasList,
-          "Elegir la lista de contactos",
-          "Es una lista de tu cuenta de Brevo. Si no tienes ninguna, créala en Brevo › Contactos › Listas.",
-          "Al elegirla queda indicada como «Actual».",
-          s.connected && !s.hasList && <Button asChild size="sm" variant="outline" className="mt-2"><Link href="/admin/marketing/brevo">Elegir la lista</Link></Button>,
-        )}
-      </ol>
-    </section>
-  );
+/** El recorrido: cuenta de Brevo, lista de contactos y activación. La prueba de envío se hace después, desde la campaña. */
+export function CampaignsSetupFlow({ setup: s, back }: { setup: CampaignsSetupState; back: Back }) {
+  const utils = trpc.useUtils();
+  const [listId, setListId] = useState("");
+  const test = trpc.brevoMarketing.testConnection.useMutation({ onSuccess: () => utils.brevoMarketing.lists.invalidate() });
+  const choose = trpc.brevoMarketing.chooseList.useMutation({ onSuccess: () => utils.brevoMarketing.invalidate() });
+  if (!s.status.data || !s.steps.length) return null;
+  const chosen = listId || String(s.status.data.listId ?? "");
+  const flow: FlowStep[] = s.steps.map((step): FlowStep => {
+    if (step.id === "cuenta")
+      return {
+        ...step,
+        icon: <Mail />,
+        intro: "Necesitas una cuenta de Brevo y una clave API.",
+        error: s.lists.error ? `Brevo no acepta la conexión: ${s.lists.error.message} Revisa la clave en Integraciones.` : (test.error?.message ?? null),
+        data: [{ icon: <KeyRound />, label: "Clave API de Brevo", where: "En Brevo, en SMTP y API › Claves API, crea una clave y cópiala." }],
+        check: s.verified ? "Brevo ha respondido con tu cuenta." : "Pega la clave en Integraciones, pulsa «Probar conexión» y vuelve aquí.",
+        primary: { label: s.verified ? "Cambiar en Integraciones" : "Abrir Integraciones", href: integrationsHref(BREVO_INTEGRATION, back, step.id) },
+        secondary: s.connected ? { label: "Probar conexión", onClick: () => test.mutate(), busy: test.isPending, icon: <RefreshCw className="mr-2 h-4 w-4 shrink-0" /> } : null,
+        body: test.data && !test.error ? <SetupNotice tone="success">Conexión correcta{test.data.account ? ` con ${test.data.account}` : ""}.</SetupNotice> : null,
+      };
+    if (step.id === "lista")
+      return {
+        ...step,
+        icon: <ListChecks />,
+        intro: "La lista de tu cuenta a la que Elephant copiará los clientes con consentimiento.",
+        error: choose.error?.message ?? null,
+        check: s.hasList ? `Lista actual: ${s.status.data!.listName}.` : "Al elegirla queda guardada como lista actual.",
+        body: s.verified ? (
+          <label className="block space-y-1.5 text-sm font-medium text-foreground">
+            <span>Lista de Brevo</span>
+            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={chosen} onChange={(e) => setListId(e.target.value)}>
+              <option value="">Elige una lista</option>
+              {(s.lists.data ?? []).map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                  {l.subscribers != null ? ` (${l.subscribers})` : ""}
+                </option>
+              ))}
+            </select>
+            <span className="block text-xs font-normal text-muted-foreground">Si no tienes ninguna, créala en Brevo › Contactos › Listas y recarga esta página.</span>
+          </label>
+        ) : (
+          <SetupNotice>Primero conecta tu cuenta de Brevo: las listas salen de ella.</SetupNotice>
+        ),
+        primary: s.verified ? { label: "Usar esta lista", onClick: () => choose.mutate({ listId: Number(chosen) }), busy: choose.isPending, disabled: !chosen || chosen === String(s.status.data!.listId ?? "") } : null,
+      };
+    const ready = s.verified && s.hasList;
+    return {
+      ...step,
+      icon: <Rocket />,
+      intro: !s.pending
+        ? "El módulo está activado."
+        : ready
+          ? "La conexión está verificada. El equipo de Elephant activa el módulo al iniciar la puesta en marcha."
+          : "El equipo de Elephant activa el módulo cuando la cuenta y la lista están listas. Termina antes los pasos anteriores.",
+      body: s.pending ? <p className="text-sm text-muted-foreground">Hasta entonces no se envían campañas ni se copian clientes a Brevo. Después podrás enviarte un correo de prueba desde cualquier campaña.</p> : null,
+      primary: s.pending && ready ? { label: "Pedir la activación", href: "/admin/soporte", icon: <UserRound className="mr-2 h-4 w-4 shrink-0" /> } : null,
+    };
+  });
+  return <ModuleSetupFlow steps={flow} />;
 }
