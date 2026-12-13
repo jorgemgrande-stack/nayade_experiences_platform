@@ -102,6 +102,11 @@ function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
   const tx = useStudioText();
+  // Tipografía propia del editor; va en body para que llegue a los diálogos. El lienzo es otro documento
+  useEffect(() => {
+    document.body.classList.add("studio-ui");
+    return () => document.body.classList.remove("studio-ui");
+  }, []);
   /** Idioma adicional que se edita (null: versión principal). */
   const lang = content.translation;
   const langName = content.multilingual ? localeAutonym(content.locale) : "";

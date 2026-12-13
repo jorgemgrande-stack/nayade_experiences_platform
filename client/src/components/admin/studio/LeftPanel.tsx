@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -139,6 +139,15 @@ function readOpen(): Partial<Record<GroupKey, boolean>> {
   }
 }
 
+const COLUMNS_KEY = "elephant-studio-elementos-columnas";
+function readColumns(): 2 | 3 {
+  try {
+    return localStorage.getItem(COLUMNS_KEY) === "3" ? 3 : 2;
+  } catch {
+    return 2;
+  }
+}
+
 const tileClass =
   "group flex flex-col items-stretch gap-1.5 rounded-lg border border-border bg-background p-1.5 text-left transition-all hover:-translate-y-px hover:border-primary/60 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -189,6 +198,15 @@ function Library({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [openState, setOpenState] = useState(readOpen);
   const searching = !!q.trim();
+  const [columns, setColumns] = useState(readColumns);
+  const chooseColumns = (n: 2 | 3) => {
+    setColumns(n);
+    try {
+      localStorage.setItem(COLUMNS_KEY, String(n));
+    } catch {
+      /* sin almacenamiento: vale para esta sesión */
+    }
+  };
   useEffect(() => {
     const onReveal = (e: Event) => {
       const k = (e as CustomEvent<GroupKey>).detail;
@@ -299,11 +317,24 @@ function Library({
                   </div>
                 </div>
               ))}
+            {g.key === "elements" && (
+              <div className="flex items-center justify-end gap-1" role="group" aria-label={tx("Columnas")}>
+                {([2, 3] as const).map((n) => {
+                  const Icon = n === 2 ? Columns2 : Columns3;
+                  const label = n === 2 ? tx("Vista de dos columnas") : tx("Vista compacta de tres columnas");
+                  return (
+                    <button key={n} type="button" onClick={() => chooseColumns(n)} aria-pressed={columns === n} aria-label={label} title={label} className={cn("flex h-8 w-8 items-center justify-center rounded-md border text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", columns === n ? "border-primary/60 bg-muted text-foreground" : "border-border hover:bg-muted")}>
+                      <Icon className="h-4 w-4" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {g.key === "elements" &&
               elements.map((cat) => (
                 <div key={cat.key} className="space-y-2">
                   <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className={cn("grid", columns === 3 ? "grid-cols-3 gap-1" : "grid-cols-2 gap-2")}>
                 {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
                   return (
@@ -314,12 +345,12 @@ function Library({
                         onDragStart={(e) => startDrag(e, `module:${m.type}`)}
                         onClick={() => onInsert(`module:${m.type}`)}
                         aria-label={tx("{label}: {description}", { label: tx(m.label), description: tx(m.description) })}
-                        className={cn(tileClass, "cursor-grab items-center gap-1 px-1 py-2 text-center active:cursor-grabbing")}
+                        className={cn(tileClass, "w-full min-w-0 cursor-grab items-center gap-1.5 py-2.5 text-center active:cursor-grabbing", columns === 3 ? "px-0.5" : "px-1.5")}
                       >
                         <span className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
                           <Icon className="h-4 w-4" />
                         </span>
-                        <span className="text-xs font-medium leading-tight">{tx(m.label)}</span>
+                        <span className="max-w-full hyphens-auto break-words text-[15px] font-medium leading-tight">{tx(m.label)}</span>
                       </button>
                     </Preview>
                   );
