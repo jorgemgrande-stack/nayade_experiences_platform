@@ -50,6 +50,7 @@ import { bundleReplaces, legacyProductText } from "../catalog/quote";
 import { legacyExtensionText } from "../../shared/netProducts";
 import { SWAP_SUFFIX, cleanupSwapZeros } from "./swapCleanup";
 import type { CapabilityReader } from "../_core/capabilities/store";
+import type { CourtesyReader } from "../_core/courtesy/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import { customTermsText } from "../../shared/connectMarketplace";
 import type { CourtesyModuleService } from "../courtesyModules/service";
@@ -198,6 +199,8 @@ export interface PurchaseDeps {
    * origen (otra suscripción o condiciones personalizadas, activación del equipo, derechos adquiridos) no se vende.
    */
   capabilities?: CapabilityReader | null;
+  /** Concesiones sin cargo: lo ya concedido tampoco se vende. */
+  courtesy?: CourtesyReader | null;
   /**
    * ¿La empresa tiene un contrato con condiciones personalizadas vigente? Se mira ANTES que el pedido: esos contratos no
    * tienen un pedido activo ni admiten partidas sueltas (el acuerdo las retiraría de Stripe), así que se rechaza con el
@@ -330,7 +333,7 @@ export class ModulePurchaseService {
       if (!p || p.commercialStatus !== "available" || !PURCHASABLE_FAMILIES.has(p.family) || p.addonFor || (p.internalOnly && !this.internalAllowed(current.tenantId))) throw new PurchaseError("unavailable", `«${key}» no está disponible para compra en línea`);
     }
     // Doble cobro: lo que la empresa ya tiene activo por OTRO origen (no la suscripción de este pedido) no se vende
-    const held = await alreadyHeld({ capabilities: this.d.capabilities, catalog: this.d.catalog }, current.tenantId, add, { now: this.now(), ignoreSource: (s) => current.subscriptionId !== null && s === `subscription:${current.subscriptionId}` });
+    const held = await alreadyHeld({ capabilities: this.d.capabilities, courtesy: this.d.courtesy, catalog: this.d.catalog }, current.tenantId, add, { now: this.now(), ignoreSource: (s) => current.subscriptionId !== null && s === `subscription:${current.subscriptionId}` });
     if (held.length) throw new PurchaseError("conflict", heldMessage(held[0]));
     // Paquetes y componentes: nunca los dos a la vez. Un paquete que sustituye componentes ya contratados los quita
     // de la configuración (y de Stripe, en la misma operación)

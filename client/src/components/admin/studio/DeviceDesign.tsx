@@ -1,0 +1,224 @@
+/**
+ * Elephant Studio: ajustes por dispositivo en el inspector.
+ *   - «Por dispositivo»: tamaño e interlineado del texto, alineación, espaciado y altura de la vista activa, con lo que
+ *     se hereda, lo personalizado, «Restablecer» y «Aplicar a todos».
+ *   - «Encuadre»: la foto entera, un punto focal arrastrable y lo que quedará visible en la vista activa.
+ */
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Monitor, Smartphone, Tablet } from "lucide-react";
+import ImageUploader from "@/components/ImageUploader";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { siteRelativeFileUrl } from "@shared/imageUpload";
+import type { Device, PageBlock } from "@shared/pageBlocks";
+import {
+  applyToAll, effectiveValue, ownValue, propsFor, setDeviceValue, visibleArea, DEVICE_VALUES,
+  type DeviceProp, type Framing, type Point,
+} from "@shared/studio/responsive";
+
+/** La vista activa del lienzo: a ella se aplican los ajustes. */
+export const StudioDeviceContext = createContext<Device>("desktop");
+
+const SCOPE: Record<Device, string> = { desktop: "Solo escritorio", tablet: "Solo tableta", mobile: "Solo móvil" };
+const ICON = { desktop: Monitor, tablet: Tablet, mobile: Smartphone };
+const PROP_LABEL: Record<DeviceProp, string> = {
+  headingSize: "Tamaño de los títulos", headingLeading: "Interlineado de los títulos", textSize: "Tamaño del texto", textLeading: "Interlineado del texto",
+  align: "Alineación", padTop: "Espacio interior arriba", padBottom: "Espacio interior abajo", height: "Altura de la portada",
+};
+const SIZE: Record<string, string> = { auto: "El de serie", s: "Pequeño", m: "Mediano", l: "Grande", xl: "Muy grande" };
+const LEADING: Record<string, string> = { auto: "El de serie", tight: "Ajustado", normal: "Normal", relaxed: "Amplio" };
+const ALIGN: Record<string, string> = { auto: "La de serie", left: "Izquierda", center: "Centro", right: "Derecha" };
+const SPACE: Record<string, string> = { "0": "Ninguno", s: "Pequeño", m: "Medio", l: "Grande", xl: "Muy grande" };
+const HEIGHT: Record<string, string> = { auto: "La de serie", s: "Baja", m: "Media", l: "Alta", full: "Pantalla completa" };
+const VALUE_LABEL: Record<DeviceProp, Record<string, string>> = {
+  headingSize: SIZE, textSize: SIZE, headingLeading: LEADING, textLeading: LEADING, align: ALIGN, padTop: SPACE, padBottom: SPACE, height: HEIGHT,
+};
+
+export function ScopeBadge({ device }: { device: Device }) {
+  const tx = useStudioText();
+  const Icon = ICON[device];
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-foreground">
+      <Icon className="h-3 w-3" aria-hidden /> {tx(SCOPE[device])}
+    </span>
+  );
+}
+
+const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
+
+function Actions({ custom, onReset, onAll }: { custom: boolean; onReset: () => void; onAll: () => void }) {
+  const tx = useStudioText();
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className={cn("text-xs", custom ? "font-semibold text-foreground" : "text-muted-foreground")}>{custom ? tx("Personalizado") : tx("Heredado")}</span>
+      <button type="button" className={linkClass} disabled={!custom} onClick={onReset}>{tx("Restablecer")}</button>
+      <button type="button" className={linkClass} onClick={onAll}>{tx("Aplicar a todos")}</button>
+    </div>
+  );
+}
+
+export function DeviceDesign({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+  const tx = useStudioText();
+  const device = useContext(StudioDeviceContext);
+  return (
+    <section className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-3" aria-label={tx("Por dispositivo")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Por dispositivo")}</h3>
+        <ScopeBadge device={device} />
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar otro tamaño. Lo que no personalices hereda el valor base.")}</p>
+      {propsFor(block.type).map((prop) => {
+        const value = effectiveValue(block, prop, device);
+        const half = value.endsWith("-half");
+        const options = half ? [...DEVICE_VALUES[prop], value] : DEVICE_VALUES[prop];
+        const label = (v: string) => (v.endsWith("-half") ? tx("{valor} (la mitad)", { valor: tx(VALUE_LABEL[prop][v.replace("-half", "")] ?? v) }) : tx(VALUE_LABEL[prop][v] ?? v));
+        return (
+          <div key={prop} className="space-y-1" data-device-prop={prop}>
+            <span className="text-sm font-medium">{tx(PROP_LABEL[prop])}</span>
+            <Select value={value} onValueChange={(v) => update((b) => setDeviceValue(b, prop, device, v), `${block.id}:${device}:${prop}`)}>
+              <SelectTrigger className="h-9" aria-label={`${tx(PROP_LABEL[prop])} · ${tx(SCOPE[device])}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((v) => (
+                  <SelectItem key={v} value={v}>{label(v)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Actions
+              custom={ownValue(block, prop, device) !== undefined}
+              onReset={() => update((b) => setDeviceValue(b, prop, device, undefined))}
+              onAll={() => update((b) => applyToAll(b, prop, value))}
+            />
+          </div>
+        );
+      })}
+      <p className="border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground">{tx("Todavía iguales en los tres tamaños: fondo y capa, tipo y color de letra, caja, separación entre bloques, animación, reparto en columnas y las opciones propias de cada módulo.")}</p>
+    </section>
+  );
+}
+
+// ─── Encuadre ────────────────────────────────────────────────────────────────
+
+/** Tamaño de la caja de la foto en el lienzo (la vista activa): de ahí sale lo que quedará visible. */
+function useCanvasBox(blockId: string, frame: number, device: Device): { w: number; h: number } | null {
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const read = () => {
+      for (const f of Array.from(document.querySelectorAll("iframe"))) {
+        const el = f.contentDocument?.querySelector<HTMLElement>(`[data-studio-block="${blockId}"] [data-qs-frame="${frame}"]`);
+        if (el && el.offsetWidth && el.offsetHeight) {
+          setBox((cur) => (cur && cur.w === el.offsetWidth && cur.h === el.offsetHeight ? cur : { w: el.offsetWidth, h: el.offsetHeight }));
+          return;
+        }
+      }
+    };
+    setBox(null);
+    read();
+    const t = setInterval(read, 500);
+    return () => clearInterval(t);
+  }, [blockId, frame, device]);
+  return box;
+}
+
+export function FramingField({
+  blockId, frame, imageUrl, mobileImageUrl, framing, legacy, onChange, onMobileImage,
+}: {
+  blockId: string;
+  /** Número de la foto dentro del bloque (la diapositiva) */
+  frame: number;
+  imageUrl: string;
+  mobileImageUrl?: string;
+  framing: Framing | undefined;
+  /** Encuadre que ya tenía la foto: el que se hereda */
+  legacy: Point;
+  onChange: (framing: Framing | undefined) => void;
+  /** Portada e Imagen: elegir otra foto para el móvil (la presentación ya tiene su campo) */
+  onMobileImage?: (url: string) => void;
+}) {
+  const tx = useStudioText();
+  const device = useContext(StudioDeviceContext);
+  const box = useCanvasBox(blockId, frame, device);
+  const [natural, setNatural] = useState({ w: 0, h: 0 });
+  const stage = useRef<HTMLDivElement>(null);
+  const src = device === "mobile" && mobileImageUrl ? mobileImageUrl : imageUrl;
+  const own = framing?.[device];
+  const point = own ?? legacy;
+
+  const put = (p: Point) => onChange({ ...framing, [device]: { x: Math.min(100, Math.max(0, Math.round(p.x))), y: Math.min(100, Math.max(0, Math.round(p.y))) } });
+  const fromEvent = (e: React.PointerEvent) => {
+    const r = stage.current!.getBoundingClientRect();
+    put({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+  };
+  const area = box ? visibleArea(natural, box, point) : null;
+  const whole = !!area && area.width > 0.995 && area.height > 0.995;
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-2.5" data-framing={frame}>
+      {imageUrl && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium">{tx("Encuadre")}</span>
+            <ScopeBadge device={device} />
+          </div>
+          <div
+            ref={stage}
+            className="relative cursor-crosshair touch-none select-none overflow-hidden rounded-md"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              fromEvent(e);
+            }}
+            onPointerMove={(e) => e.buttons === 1 && fromEvent(e)}
+          >
+            <img src={src} alt="" draggable={false} className="block h-auto w-full" onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+            {area && !whole && (
+              <div
+                aria-hidden
+                data-visible-area
+                className="pointer-events-none absolute border-2 border-white shadow-[0_0_0_999px_rgba(0,0,0,0.55)]"
+                style={{ left: `${area.left * 100}%`, top: `${area.top * 100}%`, width: `${area.width * 100}%`, height: `${area.height * 100}%` }}
+              />
+            )}
+            <button
+              type="button"
+              aria-label={tx("Punto focal: {x} % horizontal y {y} % vertical. Muévelo con las flechas.", { x: point.x, y: point.y })}
+              className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              style={{ left: `${point.x}%`, top: `${point.y}%` }}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 10 : 1;
+                const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+                if (!d[e.key]) return;
+                e.preventDefault();
+                e.stopPropagation();
+                put({ x: point.x + d[e.key][0], y: point.y + d[e.key][1] });
+              }}
+            />
+          </div>
+          {box && (
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground">{whole ? tx("En este tamaño la foto se ve entera. Para recortarla, elige una proporción.") : tx("Así quedará visible:")}</span>
+              {!whole && (
+                <div className="overflow-hidden rounded-md border border-border" style={{ aspectRatio: `${box.w} / ${box.h}`, width: box.w >= box.h ? "100%" : `${Math.max(40, (box.w / box.h) * 100)}%` }}>
+                  <img src={src} alt="" data-framing-preview className="h-full w-full object-cover" style={{ objectPosition: `${point.x}% ${point.y}%` }} />
+                </div>
+              )}
+            </div>
+          )}
+          <Actions
+            custom={!!own}
+            onReset={() => {
+              const next = { ...framing };
+              delete next[device];
+              onChange(Object.keys(next).length ? next : undefined);
+            }}
+            onAll={() => onChange({ desktop: point, tablet: point, mobile: point })}
+          />
+        </>
+      )}
+      {onMobileImage && (
+        <ImageUploader label={tx("Imagen para móvil (opcional)")} value={mobileImageUrl ?? ""} onChange={(url) => onMobileImage(siteRelativeFileUrl(url))} />
+      )}
+    </div>
+  );
+}

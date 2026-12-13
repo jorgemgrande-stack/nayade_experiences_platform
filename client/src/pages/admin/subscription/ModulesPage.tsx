@@ -11,7 +11,7 @@
 import { randomId } from "@shared/randomId";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Clock, Eye, PackageMinus, PackagePlus, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, CheckCircle2, Clock, Eye, PackageMinus, PackagePlus, Settings2, Sparkles } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,9 +21,13 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useI18n } from "@/i18n/I18nProvider";
+import { panelTextNow as px } from "@/i18n/usePanelText";
+import { RequestDialog, type RequestKind } from "@/components/connect/ConnectParts";
+import { customTermsText, showsCustomTermsNote } from "@shared/connectMarketplace";
+import { primaryAction } from "@shared/connectShowcase";
 import type { Translate } from "@shared/i18n/core";
 
-type ModuleState = "active" | "read_only" | "available" | "on_request" | "in_preparation" | "coming_soon";
+type ModuleState = "active" | "pending_setup" | "activating" | "incident" | "read_only" | "available" | "on_request" | "in_preparation" | "coming_soon";
 interface PanelModule {
   key: string;
   name: string;
@@ -34,6 +38,7 @@ interface PanelModule {
   state: ModuleState;
   purchasable: boolean;
   removable?: boolean;
+  manageHref?: string;
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
 }
 interface PreviewLine {
@@ -69,12 +74,21 @@ const familyLabels = (t: Translate): Record<string, string> => ({
 
 const stateMeta = (t: Translate): Record<ModuleState, { label: string; icon: typeof CheckCircle2; tone: string }> => ({
   active: { label: t("subscription.modules.state.active"), icon: CheckCircle2, tone: "bg-success/10 text-success" },
+  pending_setup: { label: t("subscription.modules.state.pendingSetup"), icon: Settings2, tone: "bg-warning/10 text-warning" },
+  activating: { label: t("subscription.modules.state.activating"), icon: Clock, tone: "bg-info/10 text-info" },
+  incident: { label: t("subscription.modules.state.incident"), icon: AlertTriangle, tone: "bg-warning/10 text-warning" },
   read_only: { label: t("subscription.modules.state.readOnly"), icon: Eye, tone: "bg-warning/10 text-warning" },
   available: { label: t("subscription.modules.state.available"), icon: Sparkles, tone: "bg-info/10 text-info" },
   on_request: { label: t("subscription.modules.state.onRequest"), icon: PackagePlus, tone: "bg-muted text-foreground" },
   in_preparation: { label: t("subscription.modules.state.inPreparation"), icon: Clock, tone: "bg-muted text-muted-foreground" },
   coming_soon: { label: t("subscription.modules.state.comingSoon"), icon: Clock, tone: "bg-muted text-muted-foreground" },
 });
+
+/** Acciones de Elephant Connect que abren su diálogo de solicitud. */
+const DIALOG_KIND: Partial<Record<string, RequestKind>> = { request: "info", assisted: "implementation", interest: "waitlist", contact: "contact" };
+
+/** Estados de lo que la empresa ya tiene: sin precio ni oferta. */
+const OWNED: ReadonlySet<ModuleState> = new Set<ModuleState>(["active", "pending_setup", "activating", "incident", "read_only"]);
 
 const newKey = () => randomId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64).padEnd(16, "0");
 
@@ -388,13 +402,25 @@ export default function ModulesPage() {
   const overview = trpc.subscription.overview.useQuery(undefined, { retry: false, staleTime: 120_000 });
   const [buying, setBuying] = useState<PanelModule | null>(null);
   const [reducing, setReducing] = useState<PanelModule | null>(null);
+  // Elegibilidad de compra y acción de cada producto: las MISMAS de Elephant Connect (mismo cálculo del servidor)
+  const connect = trpc.connect.catalog.useQuery(undefined, { retry: false, staleTime: 60_000 }).data;
+  const [dialog, setDialog] = useState<{ item: NonNullable<typeof connect>["items"][number]; kind: RequestKind } | null>(null);
+  const connectOf = (m: PanelModule) => connect?.items.find((i) => i.key === m.key);
+  const actionOf = (m: PanelModule) => {
+    const item = connectOf(m);
+    return item && connect ? primaryAction(item, connect) : null;
+  };
   const data = catalog.data as { canPurchase: boolean; modules: PanelModule[]; totals?: Record<string, number | null> } | null | undefined;
   const upgradeUrl = overview.data?.upgradeUrl ?? null;
   const canPurchase = data?.canPurchase ?? false;
   /** Total contratado hoy de una métrica (número), o null si no se conoce o no tiene tope. */
   const currentOf = (m: PanelModule) => (m.metric && typeof data?.totals?.[m.metric] === "number" ? (data.totals[m.metric] as number) : null);
   /** ¿Se puede comprar desde aquí? Un módulo entero, o una ampliación con su total actual conocido. */
-  const buyable = (m: PanelModule) => m.state === "available" && m.purchasable && canPurchase && (m.kind === "module" || currentOf(m) !== null);
+  // Sin respuesta de Connect no se ofrece comprar: no se sabe si la empresa puede
+  const buyable = (m: PanelModule) => {
+    const a = actionOf(m);
+    return m.state === "available" && m.purchasable && canPurchase && connect?.canPurchase === true && (!a || a.kind === "purchase" || a.kind === "expand") && (m.kind === "module" || currentOf(m) !== null);
+  };
   /** ¿Se puede dar de baja (módulo contratado aparte) o reducir (ampliación con unidades contratadas) desde aquí? */
   const reducible = (m: PanelModule) => canPurchase && (m.removable === true || m.purchasable) && (m.kind === "module" ? m.state === "active" : (currentOf(m) ?? 0) > 0);
 
@@ -419,6 +445,30 @@ export default function ModulesPage() {
     ) : (
       <span className="text-xs text-muted-foreground">{t("subscription.modules.askCommercial")}</span>
     );
+
+  /** Lo que no se compra aquí: la acción de Elephant Connect; si Connect no conoce el producto, el enlace de siempre. */
+  const offer = (m: PanelModule) => {
+    const item = connectOf(m);
+    const action = actionOf(m);
+    if (!item || !action) return (m.state === "available" && !buyable(m)) || m.state === "on_request" ? ask(m) : null;
+    if (buyable(m) || (OWNED.has(m.state) && m.state !== "incident")) return null;
+    if (action.kind === "convert" && action.href) {
+      return (
+        <Button asChild size="sm">
+          <Link href={action.href}>{px(action.label)}<span className="sr-only"> · {m.name}</span></Link>
+        </Button>
+      );
+    }
+    const kind = DIALOG_KIND[action.kind];
+    return kind ? (
+      <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ item, kind })}>
+        {px(action.label)}<span className="sr-only"> · {m.name}</span>
+      </Button>
+    ) : null;
+  };
+
+  /** Paquete sin contratar del que la empresa ya tiene algún componente. */
+  const partialBundle = (m: PanelModule) => m.family === "connect_bundle" && !OWNED.has(m.state) && !!connectOf(m)?.reasons.some((r) => r.startsWith("Ya tienes"));
 
   return (
     <AdminLayout>
@@ -454,18 +504,29 @@ export default function ModulesPage() {
                     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                       <div className="min-w-[10rem] flex-1">
                         <h3 className="break-words font-semibold text-foreground">{m.name}</h3>
-                        {m.state !== "active" && m.state !== "read_only" && <Price m={m} />}
+                        {!OWNED.has(m.state) && <Price m={m} />}
                       </div>
                       <Badge variant="outline" className={cn("gap-1 border-0", meta.tone)}>
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         {meta.label}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {m.state === "active" && <span className="text-xs text-muted-foreground">{t("subscription.modules.partOf")}</span>}
+                      {m.manageHref && (
+                        <Button asChild size="sm" variant={m.state === "pending_setup" ? "default" : "outline"}>
+                          <Link href={m.manageHref} aria-label={`${t("subscription.modules.manage")} · ${m.name}`}>{t("subscription.modules.manage")}</Link>
+                        </Button>
+                      )}
                       {m.state === "read_only" && <span className="text-xs text-muted-foreground">{t("subscription.modules.readOnlyHint")}</span>}
-                      {(m.state === "coming_soon" || m.state === "in_preparation") && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
-                      {m.state === "on_request" && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
+                      {connect && connectOf(m) && showsCustomTermsNote(connectOf(m)!, connect.purchaseBlock) && (
+                        <p className="w-full break-words text-xs text-muted-foreground">{px(customTermsText(m.name))}</p>
+                      )}
+                      {partialBundle(m) && connectOf(m)!.reasons.filter((r) => r.startsWith("Ya tienes")).map((r) => (
+                        <p key={r} className="w-full break-words text-xs text-muted-foreground">{px(r)}</p>
+                      ))}
+                      {(m.state === "coming_soon" || m.state === "in_preparation") && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.notifyHint")}</span>}
+                      {m.state === "on_request" && !partialBundle(m) && <span className="text-xs text-muted-foreground">{t("subscription.modules.teamHint")}</span>}
                       {buyable(m) && (
                         <Button type="button" size="sm" onClick={() => setBuying(m)}>
                           <PackagePlus className="w-4 h-4 mr-1.5" aria-hidden="true" /> {m.kind === "quantity" ? t("subscription.modules.expand") : t("subscription.modules.add")}
@@ -477,7 +538,7 @@ export default function ModulesPage() {
                         </Button>
                       )}
                       {m.kind === "quantity" && currentOf(m) !== null && <span className="text-xs text-muted-foreground">{t("subscription.modules.youHave", { n: currentOf(m) })}</span>}
-                      {((m.state === "available" && !buyable(m)) || m.state === "on_request") && ask(m)}
+                      {offer(m)}
                     </div>
                   </li>
                 );
@@ -492,6 +553,9 @@ export default function ModulesPage() {
       </div>
       {buying && <PurchaseDialog module={buying} current={currentOf(buying)} onClose={() => setBuying(null)} />}
       {reducing && <ReductionDialog module={reducing} current={currentOf(reducing)} onClose={() => setReducing(null)} />}
+      {dialog && connect && (
+        <RequestDialog item={dialog.item} kind={dialog.kind} supportEmail={connect.supportEmail} upgradeUrl={connect.upgradeUrl} requestsEnabled={connect.requestsEnabled} planName={connect.plan?.name ?? null} onClose={() => setDialog(null)} />
+      )}
     </AdminLayout>
   );
 }
