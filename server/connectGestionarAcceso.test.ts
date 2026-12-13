@@ -85,9 +85,12 @@ describe("regla de configuración (setupAccess)", () => {
   it("WhatsApp AI: se consulta y se configura la conexión; no se responde, ni se envía plantilla, ni se pide IA", () => {
     expect(setupAllowed(WA, "whatsappCloud.status", "query")).toBe(true);
     for (const p of ["whatsappCloud.setup", "whatsappCloud.metaRequirements", "whatsappCloud.metaSignup", "whatsappCloud.settings"]) expect(setupAllowed(WA, p, "query"), p).toBe(true);
-    for (const p of ["whatsappCloud.conversations", "whatsappCloud.conversation", "whatsappCloud.templates", "whatsappCloud.aiLog", "whatsappCloud.knowledge"]) expect(setupAllowed(WA, p, "query"), p).toBe(false);
+    for (const p of ["whatsappCloud.conversations", "whatsappCloud.conversation", "whatsappCloud.templates", "whatsappCloud.aiLog"]) expect(setupAllowed(WA, p, "query"), p).toBe(false);
     for (const p of ["whatsappCloud.verify", "whatsappCloud.subscribe", "whatsappCloud.metaStart", "whatsappCloud.metaComplete", "whatsappCloud.metaContinue", "whatsappCloud.saveSettings"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(true);
-    for (const p of ["whatsappCloud.reply", "whatsappCloud.sendTemplate", "whatsappCloud.suggest", "whatsappCloud.markRead", "whatsappCloud.setNeedsHuman", "whatsappCloud.addKnowledge"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(false);
+    for (const p of ["whatsappCloud.reply", "whatsappCloud.sendTemplate", "whatsappCloud.suggest", "whatsappCloud.markRead", "whatsappCloud.setNeedsHuman"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(false);
+    // Preparar el conocimiento es configuración: texto propio, sin envíos ni IA
+    expect(setupAllowed(WA, "whatsappCloud.knowledge", "query")).toBe(true);
+    for (const p of ["whatsappCloud.addKnowledge", "whatsappCloud.updateKnowledge", "whatsappCloud.archiveKnowledge"]) expect(setupAllowed(WA, p, "mutation"), p).toBe(true);
   });
   it("Campaigns: se conecta Brevo; no se sincroniza, ni se da consentimiento, ni se crea, prueba o lanza una campaña", () => {
     expect(setupAllowed(CAMPAIGNS, "brevoMarketing.status", "query")).toBe(true);
@@ -291,6 +294,19 @@ describe("routers de Connect: rol y licencia", { timeout: 60_000 }, () => {
       await expect(c.conversations()).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(c.reply({ id: 1, text: "Hola", fromSuggestion: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(c.markRead({ id: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      _resetCapabilityAccessForTests();
+    }
+  });
+  it("WhatsApp AI pendiente: se prepara el conocimiento y los ajustes, pero la respuesta automática no se deja armada", async () => {
+    await withLicence(WA, "pending_setup");
+    try {
+      const c = (await app()).createCaller(ctx(admin)).whatsappCloud;
+      const base = { autoHours: [], autoDailyLimit: 50, handoffKeywords: null, extraRules: null, timezone: "Europe/Madrid" };
+      await expect(c.saveSettings({ ...base, aiMode: "suggest" })).resolves.toBeTruthy();
+      await expect(c.saveSettings({ ...base, aiMode: "auto" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      await withLicence(WA, "active");
+      await expect(c.saveSettings({ ...base, aiMode: "auto" })).resolves.toBeTruthy();
     } finally {
       _resetCapabilityAccessForTests();
     }

@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Circle, Link2, Loader2 } from "lucide-react";
+import { SetupNotice } from "@/components/admin/connect/ModuleSetupFlow";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/errorMessage";
 import { trpc } from "@/lib/trpc";
@@ -20,7 +21,7 @@ function Milestone({ done, label }: { done: boolean; label: string }) {
   );
 }
 
-export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
+export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged: () => void; pending?: boolean }) {
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.metaSignup.useQuery(undefined, { retry: false, refetchInterval: 15_000 });
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,12 +75,9 @@ export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
   // Sin el alta de Meta activada para esta empresa (Meta aún no ha aprobado la app): se explica, no se esconde
   if (!d?.available)
     return (
-      <section className="space-y-1 rounded-xl border border-border bg-card p-4" data-testid="meta-signup-unavailable">
-        <h2 className="text-base font-semibold text-foreground">Conectar con Meta</h2>
-        <p className="text-sm text-muted-foreground">
-          La conexión con un clic todavía no está disponible: depende de que Meta apruebe la aplicación de Elephant. Mientras tanto, conecta tu número con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business, o escríbenos y lo hacemos contigo.
-        </p>
-      </section>
+      <SetupNotice data-testid="meta-signup-unavailable" title="La conexión en un clic está pendiente de aprobación de Meta.">
+        Puedes continuar con tu propia app de Meta, o escribirnos y lo hacemos contigo.
+      </SetupNotice>
     );
   const busy = start.isPending || complete.isPending || resume.isPending;
   const failure = complete.data?.failure ?? resume.data?.failure ?? null;
@@ -112,6 +110,8 @@ export function WhatsAppMetaConnect({ onChanged }: { onChanged: () => void }) {
 
       {d.manualInUse ? (
         <p className="text-sm text-muted-foreground">Tu número está conectado a mano y sigue funcionando. Para usar este botón, quita antes esos datos en Configuración › Integraciones › WhatsApp Business.</p>
+      ) : d.stage === "connected" && pending ? (
+        <p className="text-sm text-muted-foreground">Tu número está conectado. Los mensajes se reciben y se envían cuando el módulo esté activo.</p>
       ) : d.stage === "connected" ? (
         <p className="text-sm text-muted-foreground">
           {d.firstMessageReceived ? "Responde desde la Bandeja y comprueba que el mensaje llega." : "Escribe «hola» a tu número desde un móvil y míralo llegar a la Bandeja."} Para enviar mensajes, Meta necesita un método de pago en tu Administrador de WhatsApp.

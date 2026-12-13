@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowDown, ArrowUp, Copy, Eye, Mail, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, Mail, Plus, RefreshCw, Send, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
@@ -18,7 +18,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { CampaignsModuleHeader, CampaignsSetupFlow, useCampaignsSetup } from "@/components/admin/connect/CampaignsSetup";
+import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
 import { toastError } from "@/lib/errorMessage";
 import { AUDIENCE_KIND_LABEL, CAMPAIGN_STATUS_LABEL, type AudienceKind, type CampaignBlock, type CampaignStatus } from "@shared/connectCampaigns";
 
@@ -435,7 +436,7 @@ function Campaigns() {
       <PanelEmpty icon={<Mail className="h-5 w-5" />} title="Conecta la cuenta de Brevo de tu empresa" description="Las campañas se envían con tu propia cuenta de Brevo. Pega su clave API en Ajustes → Integraciones (Brevo · email marketing) y pulsa «Probar conexión»; después registra los consentimientos de tus clientes.">
         <div className="flex flex-wrap justify-center gap-2">
           <Button asChild>
-            <Link href="/admin/configuracion/integraciones">Ir a Integraciones</Link>
+            <Link href="/admin/configuracion/integraciones?servicio=brevo_marketing&volver=campanas">Ir a Integraciones</Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/admin/marketing/brevo">Consentimientos y sincronización</Link>
@@ -485,11 +486,22 @@ function Campaigns() {
 }
 
 export default function Campanas() {
+  const licence = useModuleLicence("email-campaigns");
+  const setup = useCampaignsSetup();
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader icon={<Mail />} title="Campañas de correo" description="Redacta campañas con la marca de tu empresa y envíalas desde tu propia cuenta de Brevo solo a los clientes que han aceptado recibirlas. Las bajas se respetan siempre." />
-        <Campaigns />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        <CampaignsModuleHeader setup={setup} extra={{ label: "Revisar la conexión", href: "/admin/marketing/brevo" }} title="Campañas de correo" description="Redacta campañas con la marca de tu empresa y envíalas desde tu propia cuenta de Brevo solo a los clientes que han aceptado recibirlas. Las bajas se respetan siempre." />
+        {licence === "loading" ? (
+          <PanelLoading />
+        ) : !setup.isAdmin ? (
+          <PanelEmpty icon={<UserRound className="h-5 w-5" />} title="No tienes permiso para las campañas" description="Las gestiona una persona con permiso de administración." />
+        ) : (
+          <>
+            {setup.configuring && <CampaignsSetupFlow setup={setup} back="campanas" />}
+            {licence !== "pending_setup" && <Campaigns />}
+          </>
+        )}
       </div>
     </AdminLayout>
   );

@@ -6,7 +6,8 @@
  *  - La empresa sale del dominio de la petición (resolución de empresas del arranque), nunca del cuerpo. Además, solo se
  *    aceptan cambios del número de la empresa (`phone_number_id` de su credencial): nada entra en otra empresa.
  *  - GET (alta de la suscripción en Meta): `hub.verify_token` igual al token de la empresa (≥ 24 caracteres, tiempo
- *    constante) y licencia `whatsapp-ai` activa → `hub.challenge`; si no, 403.
+ *    constante) y licencia `whatsapp-ai` activa o pendiente de configuración → `hub.challenge`; si no, 403. Meta hace
+ *    esta comprobación al suscribir la app, que es un paso de la conexión; no guarda ni envía nada.
  *  - POST: firma `X-Hub-Signature-256` del cuerpo EXACTO con el App Secret de la empresa (tiempo constante). Sin App
  *    Secret o con otra firma, 401 y nada cambia. Cuerpo como mucho de 512 KB, leído aquí ANTES del lector general.
  *  - Idempotente por id de mensaje (wamid). Sin licencia activa (o sin las tablas) responde 200 sin guardar nada, para
@@ -41,7 +42,7 @@ const log = (event: string, extra: Record<string, unknown> = {}) => console.warn
 
 export interface WebhookDeps {
   credentials?: () => Promise<Record<string, string>>;
-  licensed?: (write: boolean) => Promise<boolean>;
+  licensed?: (write: boolean, o?: { setup?: boolean }) => Promise<boolean>;
   service?: () => WhatsappService;
   /** Ejecuta la respuesta automática tras responder a Meta (las pruebas pueden esperarla). */
   defer?: (fn: () => Promise<unknown>) => void;
@@ -52,7 +53,7 @@ export function whatsappVerifyHandler(d: WebhookDeps = {}) {
     if (!isMultiTenant()) return void res.status(404).json({ error: "not_found" });
     const creds = await (d.credentials ?? whatsappCredentials)();
     const challenge = verifyChallenge(req.query as Record<string, unknown>, creds.verifyToken);
-    if (!challenge || !(await (d.licensed ?? whatsappLicensed)(true))) {
+    if (!challenge || !(await (d.licensed ?? whatsappLicensed)(true, { setup: true }))) {
       log("verify_rejected");
       return void res.status(403).type("text/plain").send("Forbidden");
     }

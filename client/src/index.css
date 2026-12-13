@@ -115,6 +115,8 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-module-whatsapp: var(--module-whatsapp);
+  --color-module-campaigns: var(--module-campaigns);
 }
 
 :root {
@@ -165,6 +167,9 @@
   --warning: #92400e;
   --danger: #b91c1c;
   --info: #0369a1;
+  /* Identidad de los módulos Connect (cabecera de su pantalla y su marca) */
+  --module-whatsapp: #047857;
+  --module-campaigns: #6d28d9;
 }
 
 .dark {
@@ -207,6 +212,8 @@
   --warning: #fcd34d;
   --danger: #fca5a5;
   --info: #7dd3fc;
+  --module-whatsapp: #34d399;
+  --module-campaigns: #c4b5fd;
 }
 
 @layer base {
