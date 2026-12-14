@@ -174,11 +174,11 @@ describe("bloque «Gestionar suscripción»: presentación, permisos y enlaces",
     expect(sub).toMatch(/\{!managed && <CancellationSection \/>\}/);
   });
 
-  it("la baja solo la pide la persona propietaria y el cambio de plan la administración (también en el servidor)", () => {
-    expect(router).toMatch(/input\.kind === "cancel" && !\(await isCompanyOwnerUser\(ctx\.user\)\)/);
+  it("cualquier administrador pide la baja y cambia de plan; el panel no programa bajas sin autorización", () => {
+    expect(router).not.toMatch(/input\.kind === "cancel" && !\(await isCompanyOwnerUser/);
+    expect(router).not.toMatch(/\n  cancel: protectedProcedure/);
     expect(router).toMatch(/Solo la administración de la empresa puede solicitar cambios en la suscripción/);
-    expect(router).toMatch(/cancel: protectedProcedure[\s\S]*?isCompanyOwnerUser\(ctx\.user\)/);
-    expect(self).toMatch(/owner === false/);
+    expect(self).not.toMatch(/owner === false|subscription\.cancel\.useMutation/);
     expect(manage).toMatch(/access\.data && !access\.data\.admin/);
   });
 

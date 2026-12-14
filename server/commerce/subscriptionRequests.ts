@@ -67,13 +67,17 @@ export interface ManagementRequestDeps {
   store: Pick<CrmStore, "list">;
   context?: (tenantId: string) => Promise<ManagementContext | null>;
   now?: () => number;
+  /** Solicitud de baja nueva: aviso al equipo (está por autorizar). */
+  onCancelRequest?: (x: { reference: string; companyId: number; company: string; createdAt: number }) => Promise<unknown>;
 }
 
 const OPEN: ReadonlySet<OpportunityStage> = new Set<OpportunityStage>(["prospecting", "contacted", "qualification", "demo", "proposal", "negotiation"]);
-const statusOf = (s: OpportunityStage): ManagementRequestStatus => (s === "prospecting" ? "received" : s === "won" ? "completed" : s === "lost" ? "closed" : "in_progress");
+export const statusOf = (s: OpportunityStage): ManagementRequestStatus => (s === "prospecting" ? "received" : s === "won" ? "completed" : s === "lost" ? "closed" : "in_progress");
 const titleOf = (kind: ManagementRequestKind) => `${MANAGEMENT_ORIGIN}: ${MANAGEMENT_REQUEST_LABEL[kind]}`;
 const kindOf = (o: Opportunity): ManagementRequestKind | null => (o.title === titleOf("cancel") ? "cancel" : o.title === titleOf("plan_change") ? "plan_change" : null);
 export const managementReference = (id: number) => `OP-${id}`;
+export const cancellationTitle = () => titleOf("cancel");
+export const isOpenStage = (s: OpportunityStage) => OPEN.has(s);
 const view = (kind: ManagementRequestKind, o: Opportunity): ManagementRequestView => ({ kind, reference: managementReference(o.id), status: statusOf(o.stage), createdAt: o.createdAt, updatedAt: o.updatedAt });
 
 const companyOf = async (store: Pick<CrmStore, "list">, tenantId: string) => (await store.list("companies", { tenantId }, { limit: 2 })).filter((c) => c.tenantId === tenantId)[0] ?? null;
@@ -145,6 +149,8 @@ export async function receiveManagementRequest(d: ManagementRequestDeps, tenantI
     // El aviso cruzado queda también en la solicitud que ya estaba abierta (el gestor la verá al abrirla)
     if (relatedOpen) await d.crm.log("opportunity", relatedOpen.o.id, "note", `Nueva solicitud de ${MANAGEMENT_REQUEST_LABEL[b.kind].toLowerCase()} (${managementReference(o.id)}) de la misma empresa: se tramitan de forma independiente.`, AUTHOR);
     opsLog("info", "Commerce", "management_request_created", { tenantId, kind: b.kind });
+    // El aviso nunca hace fallar la solicitud: ya está registrada
+    if (b.kind === "cancel") await d.onCancelRequest?.({ reference: managementReference(o.id), companyId: company.id, company: company.name ?? tenantId, createdAt: now }).catch(() => opsLog("warn", "Commerce", "cancel_request_alert_failed", { tenantId }));
     return { outcome: "created" as const, request: view(b.kind, o), related };
   });
 }
