@@ -305,24 +305,17 @@ export const subscriptionRouter = router({
     return { url: r.url, expiresAt: r.expiresAt };
   }),
   /**
-   * Baja de la suscripción cobrada en Stripe (al final del periodo pagado) y su reactivación: solo la persona
-   * propietaria, fuera de la prueba. `null` si no aplica (sin canal, fuera de multiempresa, en prueba o sin permiso):
+   * Baja programada y su reactivación: la administración de la empresa, fuera de la prueba. La baja no se programa desde
+   * el panel (se solicita con `manageRequest` y la autoriza Big Elephant). `null` si no aplica:
    * la sección no se muestra. El cambio en Elephant llega por el webhook de Stripe; nunca se borran datos.
    */
   cancellationStatus: protectedProcedure.query(async ({ ctx }) => {
-    if (getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isTrialTenant().catch(() => true)) || !(await isCompanyOwnerUser(ctx.user).catch(() => false))) return null;
+    if (getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isTrialTenant().catch(() => true)) || String(ctx.user.role) !== "admin") return null;
     return reach((c, t) => c.cancellationStatus(t)).catch(() => null) as Promise<SelfServiceCancellation | null>;
   }),
-  cancel: protectedProcedure
-    .input(z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/), reason: z.string().trim().max(500).optional() }).strict())
-    .mutation(async ({ ctx, input }) => {
-      await notInTrial();
-      if (!(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede dar de baja la suscripción" });
-      return reach((c, t) => c.cancel(t, { idempotencyKey: input.idempotencyKey, user: `user:${ctx.user.id}`, ...(input.reason ? { reason: input.reason } : {}) }));
-    }),
   undoCancel: protectedProcedure.input(z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).strict()).mutation(async ({ ctx, input }) => {
     await notInTrial();
-    if (!(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede mantener la suscripción" });
+    if (String(ctx.user.role) !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Solo la administración de la empresa puede mantener la suscripción" });
     return reach((c, t) => c.undoCancel(t, { idempotencyKey: input.idempotencyKey, user: `user:${ctx.user.id}` }));
   }),
   /**
@@ -411,7 +404,6 @@ export const subscriptionRouter = router({
     .input(z.object({ kind: z.enum(["cancel", "plan_change"]), message: z.string().trim().max(2000).optional() }).strict())
     .mutation(async ({ ctx, input }) => {
       await notInTrial();
-      if (input.kind === "cancel" && !(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede solicitar la baja de la suscripción" });
       const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
       if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
       const name = ((typeof ctx.user.name === "string" && ctx.user.name.trim()) || email).slice(0, 160);

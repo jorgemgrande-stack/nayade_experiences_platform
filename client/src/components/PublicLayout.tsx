@@ -8,6 +8,8 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 import { useTenantTheme } from "./TenantTheme";
 import { brandTokens } from "@shared/loginBrand";
+import { siteAccentVars } from "@shared/siteAppearance";
+import { useSiteAppearance } from "@/lib/useSiteAppearance";
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -79,7 +81,9 @@ export default function PublicLayout({
   const { theme } = useTenantTheme();
   const neutral = !!theme?.neutralSite;
   // Marca de la empresa también dentro del modo claro forzado (force-light redefine los colores de la instalación propia)
-  const brand = neutral ? brandTokens(theme) : null;
+  // Apariencia propia de la web (paleta y modo); sin ella, como hasta ahora
+  const look = useSiteAppearance(theme?.appearance ?? null);
+  const brand = neutral || look ? { ...(neutral ? brandTokens(theme) : null), ...(theme?.appearance ? siteAccentVars(theme.appearance) : null) } as React.CSSProperties : null;
   const centered = neutral && theme?.header?.style === "centered" && !!theme.logoUrl;
   const hdr = useHeaderOverlay(centered);
   // Acabado editorial: la barra compacta es más alta (logo legible) y el contenido empieza debajo de ella
@@ -100,9 +104,9 @@ export default function PublicLayout({
   }, [forcePublicLight]);
 
   // admin oscuro + public claro → forzar variables de light mode en la sección pública
-  const forceLight = !forcePublicLight && adminTheme === "dark" && publicTheme === "light";
+  const forceLight = !look && !forcePublicLight && adminTheme === "dark" && publicTheme === "light";
   // admin claro + public oscuro → añadir clase dark al wrapper para que dark: active
-  const addDark = !forcePublicLight && adminTheme === "light" && publicTheme === "dark";
+  const addDark = !look && !forcePublicLight && adminTheme === "light" && publicTheme === "dark";
 
   return (
     <div className={cn(addDark && "dark")}>

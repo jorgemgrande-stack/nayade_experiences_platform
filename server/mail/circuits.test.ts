@@ -3,8 +3,8 @@ import { allTestEmails, CIRCUIT, TEMPLATES } from "./testCatalog";
 
 describe("circuito de cada plantilla", () => {
   const all = allTestEmails();
-  it("las 124 plantillas (113 + cuatro alertas de dominios + verificación del correo nuevo + recordatorio de la gracia + entorno disponible de la implantación asistida + vencimiento fiscal de las finanzas + nota de cobro de servicios externos + traza de las altas de pago + contrato de condiciones personalizadas) tienen circuito y los ids son únicos", () => {
-    expect(all.length).toBe(124);
+  it("las 125 plantillas (113 + baja de suscripción por autorizar + cuatro alertas de dominios + verificación del correo nuevo + recordatorio de la gracia + entorno disponible de la implantación asistida + vencimiento fiscal de las finanzas + nota de cobro de servicios externos + traza de las altas de pago + contrato de condiciones personalizadas) tienen circuito y los ids son únicos", () => {
+    expect(all.length).toBe(125);
     expect(new Set(all.map((t) => t.id)).size).toBe(all.length);
     for (const t of all) expect(["automatica", "manual", "programada", "externa", "pendiente"]).toContain(t.circuit);
   });

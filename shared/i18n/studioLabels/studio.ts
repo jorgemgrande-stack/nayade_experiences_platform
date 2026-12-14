@@ -772,4 +772,11 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Color de la capa sobre la foto": "Farbe der Ebene über dem Foto",
   "Solo en el diseño «Texto sobre la foto». Sin elegir, negro.": "Nur im Design «Text auf dem Foto». Ohne Auswahl schwarz.",
   "Intensidad de la capa": "Deckkraft der Ebene",
+  "Solo el logotipo (ya incluye el nombre)": "Nur das Logo (enthält bereits den Namen)",
+  "Mostrar el teléfono en la cabecera": "Telefonnummer in der Kopfzeile zeigen",
+  "Añadir «Contacto» si el menú no lo tiene": "«Kontakt» ergänzen, wenn das Menü ihn nicht hat",
+  "Fondo de la cabecera": "Hintergrund der Kopfzeile",
+  "Texto de la cabecera": "Text der Kopfzeile",
+  "Fondo del pie": "Hintergrund der Fußzeile",
+  "Color del texto del pie": "Textfarbe der Fußzeile",
 };
