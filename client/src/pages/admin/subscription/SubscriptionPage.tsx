@@ -161,7 +161,8 @@ export default function SubscriptionPage() {
   const bc = center.data ?? null;
   const managed = !!bc && bc.stage !== "no_contract";
   const centerPending = licensed && center.isLoading;
-  const planChangeAllowed = !managed || !!bc?.actions.selfServicePlanChange;
+  // Con condiciones personalizadas, el plano de control también puede ofrecer el cambio en línea (a precio de catálogo)
+  const planChangeAllowed = !managed || !!bc?.actions.selfServicePlanChange || !!(planChange.data as PlanChangeInfo | null | undefined)?.available;
   const [manageOpen, setManageOpen] = useState(false);
   const [requested, setRequested] = useState<ConversionRequest | null>(null);
   const [tab, setTab] = useState<DetailTab>("features");

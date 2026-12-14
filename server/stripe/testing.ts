@@ -734,11 +734,39 @@ export class FakeStripeGateway implements StripeGateway {
     if (new Set(items.map((i) => i.interval)).size > 1) throw new StripeGatewayError("invalid_request_error", "Stripe respondió 400 (periodicidades distintas)", false);
     this.idemParams.set(key, params);
     this.idem.set(`neg:${key}`, c.subscriptionId);
+    if (c.prorate) {
+      const net = this.negotiatedDelta(n.items, c);
+      if (net > 0 && (this.paymentOutcome.get(s.customerId) ?? "succeed") !== "succeed") {
+        this.idemParams.delete(key);
+        this.idem.delete(`neg:${key}`);
+        throw new StripeGatewayError("card_declined", "Stripe respondió 402 (card_declined)", false);
+      }
+      const invId = this.addInvoice(s.id, s.customerId, "subscription_update", "paid", net, []);
+      this.emit("invoice.paid", "invoice", invId);
+    }
     this.negotiated.set(c.subscriptionId, { ...n, items });
     // Sin prorrateo: ni factura ni cargo; solo cambian las partidas
     this.subscriptions.set(c.subscriptionId, { ...s, metadata: { ...s.metadata, ...c.metadata }, priceIds: items.map((i) => `price_inline_${i.id}`), items: items.map((i) => ({ id: i.id, priceId: `price_inline_${i.id}`, quantity: 1 })) });
     this.emit("customer.subscription.updated", "subscription", c.subscriptionId);
     return (await this.negotiatedSubscription(c.subscriptionId))!;
+  }
+  /** Prorrateo del periodo en curso de sustituir esas partidas (base sin impuestos; negativo = abono). */
+  private negotiatedDelta(current: Array<{ id: string; unitAmount: number; quantity: number }>, c: NegotiatedItemsChange): number {
+    const s = this.subscriptions.get(c.subscriptionId)!;
+    const at = this.nowSec();
+    const start = s.currentPeriodStart ?? at;
+    const end = s.currentPeriodEnd ?? at;
+    const left = end > start ? Math.max(0, Math.min(1, (end - at) / (end - start))) : 1;
+    const removed = current.filter((i) => c.remove.includes(i.id)).reduce((a, i) => a + i.unitAmount * i.quantity, 0);
+    return Math.round((c.add.reduce((a, i) => a + i.unitAmount, 0) - removed) * left);
+  }
+  async previewNegotiatedItems(c: NegotiatedItemsChange) {
+    this.guard();
+    this.calls.push({ op: "invoices.createPreview(negotiated)", input: c });
+    const n = this.negotiated.get(c.subscriptionId);
+    if (!n || !this.subscriptions.get(c.subscriptionId)) throw new StripeGatewayError("resource_missing", "Stripe respondió 404 (resource_missing)", false);
+    const subtotal = this.negotiatedDelta(n.items, c);
+    return { currency: "EUR", subtotal, taxCents: this.invoiceTaxBp === null ? null : Math.round((subtotal * this.invoiceTaxBp) / 10_000) };
   }
   /** Solo metadatos de una partida: ni factura, ni evento de cambio de precio. */
   async tagSubscriptionItem(itemId: string, metadata: Record<string, string>, key: string) {

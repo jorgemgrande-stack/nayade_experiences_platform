@@ -319,7 +319,7 @@ export const subscriptionRouter = router({
     return reach((c, t) => c.undoCancel(t, { idempotencyKey: input.idempotencyKey, user: `user:${ctx.user.id}` }));
   }),
   /**
-   * Cambio de plan o periodicidad (subida inmediata con prorrateo; bajada como solicitud para el fin del periodo):
+   * Cambio de plan o periodicidad, inmediato (la subida cobra la diferencia; la bajada deja un abono):
    * solo la administración, fuera de la prueba. `null` si no aplica: la sección no se muestra.
    */
   planChangeStatus: protectedProcedure.query(async ({ ctx }) => {
@@ -328,12 +328,19 @@ export const subscriptionRouter = router({
   }),
   planChangePreview: protectedProcedure.input(planTarget).mutation(async ({ ctx, input }) => {
     await notInTrial();
-    return commerce(String(ctx.user.role), (c, t) => c.planChangePreview(t, input), "Solo la administración de la empresa puede cambiar de plan");
+    const preview = (await commerce(String(ctx.user.role), (c, t) => c.planChangePreview(t, input), "Solo la administración de la empresa puede cambiar de plan")) as { userLimit?: number | null };
+    return { ...preview, usedUsers: await countPanelUsers() };
   }),
   changePlan: protectedProcedure
     .input(planTarget.extend({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).strict())
     .mutation(async ({ ctx, input }) => {
       await notInTrial();
+      // Una bajada no puede dejar a la empresa con más usuarios de los que permite el plan nuevo (nunca se borra nada)
+      const preview = (await reach((c, t) => c.planChangePreview(t, { plan: input.plan, interval: input.interval })).catch(() => null)) as { direction?: string; userLimit?: number | null } | null;
+      if (preview?.direction === "downgrade" && typeof preview.userLimit === "number") {
+        const used = await countPanelUsers();
+        if (used !== null && used > preview.userLimit) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Tienes ${used} usuarios y el plan nuevo permite ${preview.userLimit}. Da de baja ${used - preview.userLimit} antes de cambiar.` });
+      }
       const r = (await commerce(String(ctx.user.role), (c, t) => c.changePlan(t, { ...input, user: `user:${ctx.user.id}` }), "Solo la administración de la empresa puede cambiar de plan")) as { paymentUrl?: string | null };
       // Solo se devuelve una página de pago de Stripe (nunca otra dirección que devolviera el canal)
       if (r.paymentUrl && !/^https:\/\/(invoice\.stripe\.com|pay\.stripe\.com)\//.test(r.paymentUrl)) return { ...r, paymentUrl: null };

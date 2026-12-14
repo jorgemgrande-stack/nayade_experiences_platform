@@ -302,6 +302,8 @@ export interface StripeGateway {
    * ni modifica un Price público. Sin prorrateo (`proration_behavior=none`) y con Idempotency-Key.
    */
   replaceNegotiatedItems?(change: NegotiatedItemsChange, idempotencyKey: string): Promise<GwNegotiatedSubscription>;
+  /** Vista previa del prorrateo de ese mismo cambio (base sin impuestos; negativa = abono). No cambia nada. */
+  previewNegotiatedItems?(change: NegotiatedItemsChange): Promise<{ currency: string; subtotal: number; taxCents: number | null }>;
   /** Facturas de una suscripción, de cualquier estado (también anuladas), las más recientes primero, hasta `max`. Solo lectura. */
   invoicesOfSubscription?(subscriptionId: string, max?: number): Promise<GwInvoice[]>;
   /** Importes (sin impuestos) de TODAS las líneas de una factura, paginado. Solo lectura. */
@@ -385,6 +387,11 @@ export interface NegotiatedItemsChange {
   /** Partidas nuevas: precio en línea sobre un Product existente, cantidad 1, importe sin impuestos. */
   add: Array<{ productId: string; unitAmount: number; currency: string; interval: "month" | "year"; metadata: Record<string, string> }>;
   metadata: Record<string, string>;
+  /**
+   * Cambio de plan pedido por la empresa: se factura el prorrateo AHORA (cargo, o abono en el saldo del cliente para la
+   * siguiente factura) y, si el cobro falla, no cambia nada. Sin indicarlo, el cambio rige desde la próxima factura.
+   */
+  prorate?: boolean;
 }
 export interface InvoiceItemInput {
   customerId: string;
@@ -987,10 +994,24 @@ export function stripeGateway(
             ...c.add.map((a) => ({ price_data: { currency: a.currency.toLowerCase(), product: a.productId, unit_amount: a.unitAmount, recurring: { interval: a.interval }, tax_behavior: "exclusive" as const }, quantity: 1, metadata: a.metadata })),
           ],
           // Sin efectos retroactivos: el cambio rige desde la próxima factura, sin cargos ni abonos por lo ya facturado
-          proration_behavior: "none" as const,
+          proration_behavior: c.prorate ? ("always_invoice" as const) : ("none" as const),
+          ...(c.prorate ? { payment_behavior: "error_if_incomplete" as const } : {}),
           metadata: c.metadata,
         };
         return toNegotiatedSubscription(await client.subscriptions.update(c.subscriptionId, params as Stripe.SubscriptionUpdateParams, { idempotencyKey }), mode);
+      } catch (e) {
+        wrapError(e);
+      }
+    },
+    async previewNegotiatedItems(c) {
+      try {
+        const items = [
+          ...c.remove.map((id) => ({ id, deleted: true })),
+          ...c.add.map((a) => ({ price_data: { currency: a.currency.toLowerCase(), product: a.productId, unit_amount: a.unitAmount, recurring: { interval: a.interval }, tax_behavior: "exclusive" as const }, quantity: 1 })),
+        ];
+        const inv = await client.invoices.createPreview({ subscription: c.subscriptionId, subscription_details: { items, proration_behavior: "always_invoice" } } as Stripe.InvoiceCreatePreviewParams);
+        const g = toInvoice(inv as Stripe.Invoice, mode);
+        return { currency: g.currency, subtotal: g.subtotal ?? 0, taxCents: g.taxCents ?? null };
       } catch (e) {
         wrapError(e);
       }
