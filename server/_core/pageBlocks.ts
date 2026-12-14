@@ -160,6 +160,11 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
+    case "checks": {
+      const picked = typeof v === "string" ? v.split(",") : [];
+      const out = f.options.map((o) => o.value).filter((o) => picked.includes(o));
+      return out.length ? out.join(",") : typeof initial === "string" ? initial : "";
+    }
     case "images": {
       const raw = Array.isArray(v) ? v : [];
       if (raw.length > f.max) throw new PageBlocksError(`Una galería admite hasta ${f.max} imágenes.`);

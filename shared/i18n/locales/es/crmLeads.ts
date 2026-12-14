@@ -22,6 +22,10 @@ export default {
   emailsProgramados: "Emails programados",
   notasInternas: "Notas internas",
   sinNotasAun: "Sin notas aún",
+
+  archivosAdjuntos: "Archivos adjuntos",
+
+  abrirArchivo: "Abrir",
   anadirNotaInterna: "Añadir nota interna...",
   cambiarEstado: "Cambiar estado",
   marcarPerdido: "Marcar perdido",

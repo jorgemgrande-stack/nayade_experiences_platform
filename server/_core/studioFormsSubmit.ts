@@ -12,7 +12,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { type BlockDataMap } from "../../shared/pageBlocks";
 import type { CaptchaConfig } from "./studioFormsCaptcha";
-import { evaluateFormSubmission, FormSubmitError, formRedirect, type FormConsent, type FormSubmission } from "./studioForms";
+import { evaluateFormSubmission, FormSubmitError, formRedirect, type FormAttachment, type FormConsent, type FormSubmission } from "./studioForms";
 
 /** Dos envíos del mismo correo al mismo formulario en esta ventana no crean otra oportunidad: se anotan en la primera. */
 export const FORM_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
@@ -24,7 +24,9 @@ export interface FormMeta {
   utm?: Partial<Record<"source" | "medium" | "campaign" | "term" | "content", string>>;
 }
 
-export interface StudioSubmitInput extends FormSubmission {
+export interface StudioSubmitInput extends Omit<FormSubmission, "files"> {
+  /** Archivos en base64 */
+  files?: Array<{ key: string; name: string; data: string }>;
   slug: string;
   blockId: string;
   meta?: FormMeta;
@@ -63,6 +65,10 @@ export interface SubmitDeps {
   recordSubmission: (r: SubmissionRecord) => Promise<void>;
   /** Aviso al propietario: nunca lanza ni retrasa la respuesta */
   notifyOwner: (n: OwnerNotice) => Promise<void>;
+  /** Guarda los adjuntos en el almacén privado de la empresa; devuelve sus ids. Si falla uno, no deja ninguno. */
+  saveFiles?: (files: FormAttachment[]) => Promise<string[]>;
+  attachFiles?: (ids: string[], leadId: number) => Promise<void>;
+  discardFiles?: (ids: string[]) => Promise<void>;
   /** Serializa los envíos del mismo correo y formulario (dos a la vez no crean dos oportunidades) */
   lock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   ipSecret: string;
@@ -159,7 +165,8 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
   }
   let result;
   try {
-    result = evaluateFormSubmission(form, input, { slug: found.slug, localized: found.localized ?? null });
+    const files = input.files?.map((f) => ({ key: f.key, name: f.name, data: Buffer.from(f.data, "base64") }));
+    result = evaluateFormSubmission(form, { ...input, files }, { slug: found.slug, localized: found.localized ?? null });
   } catch (e) {
     if (e instanceof FormSubmitError) throw new StudioSubmitError("BAD_REQUEST", e.message);
     throw e;
@@ -215,16 +222,36 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     if (form.notifyOwner === "on") void deps.notifyOwner({ leadId, duplicate, formTitle: title, page, name: lead.name, email: lead.email, phone: lead.phone, message }).catch(() => {});
   };
 
+  // Los archivos se guardan ANTES de crear la oportunidad: si el almacén falla, no queda una solicitud sin sus documentos
+  let stored: string[] = [];
+  if (result.files.length) {
+    try {
+      if (!deps.saveFiles) throw new Error("sin almacén de adjuntos");
+      stored = await deps.saveFiles(result.files);
+    } catch (e) {
+      console.error("[studioForms] no se pudieron guardar los adjuntos:", (e as Error).message);
+      return { ok: false, errors: { files: "No hemos podido guardar tus archivos. Inténtalo de nuevo en unos minutos." } };
+    }
+  }
+
   const id = await deps.lock(`${deps.tenantId}:${found.slug}:${input.blockId}:${createHash("sha256").update(lead.email).digest("hex").slice(0, 32)}`, async () => {
     const prev = await deps.findRecent(lead.email, found.slug, input.blockId, now - FORM_DEDUPE_WINDOW_MS);
     if (prev) {
       // Mismo correo y formulario hace un momento: no se crea otra oportunidad, se anota en la que ya existe
       await deps.addLeadNote(prev.leadId, `Nuevo envío del mismo formulario (${new Date(now).toISOString()}):\n${message}`);
+      await deps.attachFiles?.(stored, prev.leadId);
       await deps.recordSubmission(record(prev.leadId, true));
       notify(prev.leadId, true);
       return prev.leadId;
     }
-    const leadId = await deps.createLead(lead);
+    let leadId: number;
+    try {
+      leadId = await deps.createLead(lead);
+    } catch (e) {
+      await deps.discardFiles?.(stored);
+      throw e;
+    }
+    await deps.attachFiles?.(stored, leadId);
     await deps.recordSubmission(record(leadId, false));
     notify(leadId, false);
     return leadId;

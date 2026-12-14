@@ -24,6 +24,10 @@ export default {
   emailsProgramados: "Geplante E-Mails",
   notasInternas: "Interne Notizen",
   sinNotasAun: "Noch keine Notizen",
+
+  archivosAdjuntos: "Angehängte Dateien",
+
+  abrirArchivo: "Öffnen",
   anadirNotaInterna: "Interne Notiz hinzufügen...",
   cambiarEstado: "Status ändern",
   marcarPerdido: "Als verloren markieren",
