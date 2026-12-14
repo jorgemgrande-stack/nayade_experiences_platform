@@ -17,6 +17,7 @@ import { HOME_PAGE_SLUG, resolveHome } from "@/lib/homeRoute";
 import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
+import { siteFontsCss, SITE_FONT_STYLE_ID } from "@shared/siteFonts";
 import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
@@ -56,6 +57,17 @@ export function TenantThemeLoader() {
       delete root.dataset.siteMode;
     }
   }, [location]);
+  useEffect(() => {
+    if (!theme) return;
+    let style = document.getElementById(SITE_FONT_STYLE_ID);
+    if (!theme.fonts) return void style?.remove();
+    if (!style) {
+      style = document.createElement("style");
+      style.id = SITE_FONT_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = siteFontsCss(theme.fonts);
+  }, [theme]);
   useEffect(() => {
     if (!theme) return;
     let style = document.getElementById(SITE_STYLE_ID);
