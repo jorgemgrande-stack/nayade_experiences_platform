@@ -12,8 +12,7 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
-import { currentStudentLimit, occupiedSeats, seatsFullMessage } from "./academySeats";
-import { opsLog } from "./_core/ops/log";
+import { currentStudentLimit, occupiedSeats, seatsFullMessage, warnSeats } from "./academySeats";
 import {
   DAY_MS, DEMO_MS, LearningRuleError, adminKey, assertPaymentConfirmed, assertReason, computeWindow, demoKey, evaluateAny, matchRules,
   courseOpensFor, isTechnicalGrant, mergeModules, activationWindow, matchExactRules, mimeMatchesKind, paymentKey, progressPercent, technicalReason, TECHNICAL_MAX_DAYS, type AccessRule, type EnrollmentView, type PaymentEvidence, type StartMode,
@@ -364,11 +363,9 @@ export async function grantFromPayment(input: PaymentGrantInput): Promise<{ gran
   const now = input.now ?? Date.now();
   const d = await db();
   const limit = await currentStudentLimit();
-  if (limit !== null) {
-    const taken = await occupiedSeats(d, now);
-    if (!taken.has(input.userId) && taken.size >= limit) opsLog("warn", "AcademySeats", "paid_over_limit", { limit, used: taken.size });
-  }
-  return withRetry(() => d.transaction(async (tx) => {
+  // Plaza nueva (no la tenía antes): solo entonces puede llenar o superar el cupo
+  const taken = limit === null ? null : await occupiedSeats(d, now);
+  const result = await withRetry(() => d.transaction(async (tx) => {
     const all = await listRules(tx);
     const matched = input.exactVariantOnly ? matchExactRules(all, input.experienceId, input.variantId) : matchRules(all, input.experienceId, input.variantId);
     // Duración variable (p. ej. «5–6 días»): nunca se concede por una duración no confirmada o insuficiente
@@ -406,6 +403,8 @@ export async function grantFromPayment(input: PaymentGrantInput): Promise<{ gran
     }
     return { granted, rules: rules.length, blockedByTerms, skipped };
   }));
+  if (limit !== null && taken && !taken.has(input.userId) && taken.size + 1 >= limit && result.granted.some((g) => g.created)) warnSeats(limit, taken.size + 1);
+  return result;
 }
 
 export interface AdminGrantInput {

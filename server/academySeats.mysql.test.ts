@@ -4,9 +4,10 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startEssentialApp, data, errCode, type EssentialApp } from "./essentialApp.testkit";
+import * as notification from "./adapters/notification";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 120_000 });
 const DAY = 86_400_000;
 
 describe.skipIf(!URL_)("Academy: cupo de alumnos aplicado por el Core", () => {
@@ -60,5 +61,18 @@ describe.skipIf(!URL_)("Academy: cupo de alumnos aplicado por el Core", () => {
     await ess.setCapability("a", "learning-students-2", "active");
     ok(await ess.m("a", "learning.admin.extend", { enrollmentId: e1.id, newEndsAt: Date.now() + DAY, reason: "Con el cupo ampliado" }, adm), "ampliado");
     expect(await seats()).toMatchObject({ limit: 2, used: 2 });
+  });
+
+  it("una compra pagada con el cupo completo se concede y avisa al administrador una sola vez", async () => {
+    const notice = vi.spyOn(notification, "notifyOwner").mockResolvedValue(true);
+    const s3 = await ess.userId("a", "controler");
+    ok(await ess.m("a", "learning.admin.saveRule", { experienceId: 7001, variantId: null, courseId: course, moduleIds: [mod], durationDays: 30, startMode: "on_grant", fixedStart: null, active: true }, adm), "regla");
+    const buy = () => ess.m("a", "learning.admin.grantFromPayment", { userId: s3, experienceId: 7001, variantId: null, operation: { kind: "order", id: 9001 }, payment: { status: "paid", reference: "pi_cupo_1", amountCents: 1000 } }, adm);
+    ok(await buy(), "compra pagada por encima del cupo");
+    ok(await buy(), "repetida");
+    expect(await seats()).toMatchObject({ limit: 2, used: 3 });
+    expect(notice).toHaveBeenCalledTimes(1);
+    expect(notice.mock.calls[0][0].title).toBe("Academy: cupo de alumnos superado");
+    notice.mockRestore();
   });
 });
