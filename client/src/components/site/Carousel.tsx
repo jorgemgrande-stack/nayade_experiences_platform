@@ -7,6 +7,7 @@
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { railOffset, railPage, railPages } from "@shared/railPagination";
 
 /** Elementos a la vista por tamaño de pantalla (móvil, tableta, ordenador). */
 export type PerView = { mobile: number; tablet: number; desktop: number };
@@ -29,9 +30,9 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   const measure = useCallback(() => {
     const el = track.current;
     if (!el) return;
-    const n = Math.max(1, Math.ceil(el.scrollWidth / Math.max(1, el.clientWidth) - 0.01));
-    setPages(n);
-    setPage(Math.min(n - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setPages(railPages(scrollWidth, clientWidth));
+    setPage(railPage(scrollLeft, scrollWidth, clientWidth));
   }, []);
 
   useEffect(() => {
@@ -47,7 +48,10 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
     const el = track.current;
     if (!el) return;
     const target = ((p % pages) + pages) % pages;
-    el.scrollTo({ left: target * el.clientWidth, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    el.scrollTo({
+      left: railOffset(target, el.scrollWidth, el.clientWidth),
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
   }, [pages]);
 
   // En el editor: el elemento en el que se trabaja se trae a la vista (solo en horizontal, sin mover la página)
