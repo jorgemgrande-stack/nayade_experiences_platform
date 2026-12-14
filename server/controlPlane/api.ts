@@ -3457,7 +3457,6 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               returnUrls: (t) => ({ success: `https://${t}.${platformDomain}/admin/ampliar`, cancel: `https://${t}.${platformDomain}/admin/ampliar` }),
               customTerms: customTermsOfTenant,
               internalTenants: st.purchases.internalTenants,
-              authorizations: st.purchases.courtesyModules.authorizations,
               // Sin la 0061 no se puede guardar el perfil ni facturar: sin controles (en live, cerrado)
               fiscal: !st.purchases.courtesyModules.authorizations ? undefined : moduleFiscalControls({
                 mode: st.config.mode,
