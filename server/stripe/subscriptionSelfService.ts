@@ -370,6 +370,11 @@ export class SubscriptionSelfService {
   /** Programa el fin al final del periodo pagado. Repetirla no vuelve a llamar a Stripe. */
   async cancel(tenantId: string, input: { reason?: string }, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
     await this.assertCancel(tenantId);
+    return this.authorizedCancel(tenantId, input, opts);
+  }
+
+  /** La misma baja, autorizada por un operador desde el CRM: no depende de que el panel la ofrezca. */
+  async authorizedCancel(tenantId: string, input: { reason?: string }, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
     const neg = await this.negotiatedOf(tenantId);
     if (neg) return this.cancelNegotiated(tenantId, input, opts, neg);

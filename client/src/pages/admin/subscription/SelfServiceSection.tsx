@@ -15,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/admin/PanelUi";
 import type { ManagementRequestView } from "@shared/subscriptionManagement";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { PanelLoading } from "@/components/admin/PanelStates";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -232,8 +231,6 @@ export function PlanChangeSection({ embedded = false }: { embedded?: boolean } =
 }
 
 export interface CancellationCardProps {
-  /** La persona de la sesión es la propietaria (solo ella da de baja). undefined: aún cargando. */
-  owner: boolean | undefined;
   /** El centro de suscripción ya muestra una baja programada (con su fecha), aunque el autoservicio esté apagado. */
   centerScheduled: boolean;
   centerEnd: number | null;
@@ -245,44 +242,26 @@ export interface CancellationCardProps {
 }
 
 /**
- * Baja de la suscripción dentro del bloque «Gestionar suscripción» (ancla #sub-cancel). Misma lógica que
- * `CancellationSection`: `subscription.cancellationStatus`, `cancel` y `undoCancel`; la fecha efectiva y la política de acceso
- * las calcula el servidor (también en contratos personalizados). Sin autoservicio (interruptor apagado, gestión manual,
- * cambio programado o cobro pendiente) se ofrece «Solicitar baja», que registra una solicitud con acuse.
+ * Baja de la suscripción dentro del bloque «Gestionar suscripción» (ancla #sub-cancel). Cualquier administrador la
+ * SOLICITA (acuse con referencia) y la autoriza Big Elephant desde su CRM; aquí no se programa ninguna baja. Una baja ya
+ * programada muestra su fecha (la calcula el servidor) y se puede deshacer con «Mantener mi suscripción».
  */
-export function CancellationCard({ owner, centerScheduled, centerEnd, request, onRequest, assisted }: CancellationCardProps) {
+export function CancellationCard({ centerScheduled, centerEnd, request, onRequest, assisted }: CancellationCardProps) {
   const { t, format: f } = useI18n();
   const fmtDate = (ms: number) => f.date(ms, { day: "numeric", month: "long", year: "numeric" });
   const utils = trpc.useUtils();
   const q = trpc.subscription.cancellationStatus.useQuery(undefined, { retry: false, staleTime: 30_000 });
-  const [reason, setReason] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const [keeping, setKeeping] = useState(false);
   // Una clave por intento: repetir el envío (doble clic, reintento) no hace nada nuevo
   const [key, setKey] = useState(newKey);
   const refresh = () => {
     setKey(newKey());
-    setReason("");
     void utils.subscription.cancellationStatus.invalidate();
     void utils.subscription.billingCenter.invalidate();
     void utils.subscription.plan.invalidate();
     void utils.subscription.planChangeStatus.invalidate();
     void utils.subscription.manageRequests.invalidate();
   };
-  const cancel = trpc.subscription.cancel.useMutation({
-    onSuccess: (r) => {
-      const end = (r as { cancelAt?: number | null; periodEnd?: number | null }).cancelAt ?? (r as { periodEnd?: number | null }).periodEnd ?? null;
-      toast.success(end ? t("subscription.manage.confirm.done", { date: fmtDate(end) }) : t("subscription.manage.confirm.doneNoDate"));
-      setConfirming(false);
-      refresh();
-    },
-    onError: (e) => {
-      toast.error(e.message);
-      // Un fallo (parcial o de red) no deja el diálogo bloqueado: se relee el estado real y se puede reintentar con otra clave
-      setKey(newKey());
-      void utils.subscription.cancellationStatus.invalidate();
-    },
-  });
   const undo = trpc.subscription.undoCancel.useMutation({
     onSuccess: () => {
       toast.success(t("subscription.manage.confirm.keptToast"));
@@ -295,7 +274,6 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
   const days = s?.readOnlyDays ?? 30;
   const scheduled = !!s?.scheduled || centerScheduled;
   const end = s?.cancelAt ?? s?.periodEnd ?? centerEnd ?? null;
-  const selfServe = !!s && s.enabled && s.available && s.canCancel;
   const open = request && (request.status === "received" || request.status === "in_progress") ? request : null;
 
   return (
@@ -319,7 +297,7 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
           {s?.canUndo ? (
             <AlertDialog open={keeping} onOpenChange={setKeeping}>
               <AlertDialogTrigger asChild>
-                <Button type="button" variant="outline" disabled={undo.isPending || owner === false}>
+                <Button type="button" variant="outline" disabled={undo.isPending}>
                   {t("subscription.manage.cancel.keepBtn")}
                 </Button>
               </AlertDialogTrigger>
@@ -346,80 +324,11 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
             <p className="text-xs text-muted-foreground">{t("subscription.manage.cancel.scheduledFixed")}</p>
           )}
         </div>
-      ) : owner === false ? (
-        <>
-          <p className="text-sm text-muted-foreground" id="cancel-owner-note">
-            {t("subscription.manage.cancel.ownerOnly")}
-          </p>
-          <div>
-            <Button type="button" variant="outline" disabled aria-describedby="cancel-owner-note">
-              {t("subscription.manage.cancel.btn")}
-            </Button>
-          </div>
-        </>
-      ) : selfServe ? (
-        <>
-          <p className="text-sm text-muted-foreground">{t("subscription.manage.cancel.textSelf")}</p>
-          <div>
-            <AlertDialog open={confirming} onOpenChange={setConfirming}>
-              <AlertDialogTrigger asChild>
-                <Button type="button" variant="outline" className="border-danger/40 text-danger hover:bg-danger/10 hover:text-danger">
-                  {t("subscription.manage.cancel.btn")}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent className="max-h-[90vh] overflow-y-auto">
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("subscription.manage.confirm.title")}</AlertDialogTitle>
-                  <AlertDialogDescription>{t("subscription.manage.confirm.intro")}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="space-y-4 text-sm">
-                  <div className="rounded-xl bg-muted/50 p-3">
-                    <p className="text-xs text-muted-foreground">{t("subscription.manage.confirm.effective")}</p>
-                    <p className="text-lg font-bold text-foreground">{s?.periodEnd ? fmtDate(s.periodEnd) : t("subscription.manage.confirm.effectiveFallback")}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{t("subscription.manage.confirm.noRefund")}</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-foreground">{t("subscription.manage.confirm.untilTitle")}</p>
-                    <p className="text-muted-foreground">{t("subscription.manage.confirm.untilText")}</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-foreground">{t("subscription.manage.confirm.afterTitle")}</p>
-                    <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                      <li>{t("subscription.manage.confirm.afterPanel", { days })}</li>
-                      <li>{t("subscription.manage.confirm.afterWeb")}</li>
-                      <li>{t("subscription.manage.confirm.afterData")}</li>
-                    </ul>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t("subscription.manage.confirm.undoNote")}</p>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium" htmlFor="cancel-reason">
-                      {t("subscription.manage.confirm.reason")}
-                    </label>
-                    <Textarea id="cancel-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("subscription.manage.confirm.reasonPlaceholder")} />
-                  </div>
-                </div>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={cancel.isPending}>{t("subscription.manage.confirm.back")}</AlertDialogCancel>
-                  <AlertDialogAction
-                    disabled={cancel.isPending}
-                    onClick={(e) => {
-                      // El diálogo no se cierra hasta que el servidor confirma; el doble clic no envía dos veces
-                      e.preventDefault();
-                      if (!cancel.isPending) cancel.mutate({ idempotencyKey: key, ...(reason.trim() ? { reason: reason.trim() } : {}) });
-                    }}
-                  >
-                    {cancel.isPending ? t("subscription.manage.confirm.working") : t("subscription.manage.confirm.btn")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-        </>
       ) : q.isLoading ? (
         <p className="text-sm text-muted-foreground">{t("subscription.manage.loading")}</p>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">{s?.blocker ? t(`subscription.manage.cancel.blocker.${s.blocker}`) : (s?.message ?? t("subscription.manage.cancel.textAssisted"))}</p>
+          <p className="text-sm text-muted-foreground">{t("subscription.manage.cancel.textAssisted")}</p>
           {open && (
             <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-foreground" role="status">
               {t("subscription.manage.requests.noteCancel")}
@@ -440,25 +349,22 @@ export function CancellationCard({ owner, centerScheduled, centerEnd, request, o
   );
 }
 
-/** Baja de la suscripción al final del periodo pagado y su reactivación: solo la persona propietaria. */
+/** Baja programada y su reactivación (empresas sin contrato en el centro de gestión). */
 export function CancellationSection() {
   const { t, format: f } = useI18n();
   const fmtDate = (ms: number) => f.date(ms, { day: "numeric", month: "long", year: "numeric" });
   const money = (cents: number, currency: string) => f.currency(cents / 100, currency);
   const utils = trpc.useUtils();
   const q = trpc.subscription.cancellationStatus.useQuery(undefined, { retry: false, staleTime: 60_000 });
-  const [reason, setReason] = useState("");
   // Una clave por intento: repetir el envío (doble clic, reintento) no hace nada nuevo
   const [key, setKey] = useState(newKey);
   const done = (msg: string) => {
     toast.success(msg);
     setKey(newKey());
-    setReason("");
     void utils.subscription.cancellationStatus.invalidate();
     void utils.subscription.plan.invalidate();
     void utils.subscription.planChangeStatus.invalidate();
   };
-  const cancel = trpc.subscription.cancel.useMutation({ onSuccess: () => done(t("subscription.cancel.toastScheduled")), onError: (e) => toast.error(e.message) });
   const undo = trpc.subscription.undoCancel.useMutation({ onSuccess: () => done(t("subscription.cancel.toastContinues")), onError: (e) => toast.error(e.message) });
   const s = q.data;
   if (!s || !s.enabled) return null;
@@ -502,39 +408,8 @@ export function CancellationSection() {
             <p className="text-xs text-muted-foreground">{t("subscription.cancel.dateFixed")}</p>
           )}
         </>
-      ) : s.canCancel ? (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {t("subscription.cancel.canText", { when: s.periodEnd ? ` (${fmtDate(s.periodEnd)})` : "" })}
-          </p>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button type="button" variant="outline">
-                {t("subscription.cancel.cancelBtn")}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t("subscription.cancel.confirmTitle")}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {t("subscription.cancel.confirmText", { end: s.periodEnd ? fmtDate(s.periodEnd) : t("subscription.cancel.endFallback") })}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <label className="text-sm font-medium" htmlFor="cancel-reason">
-                {t("subscription.cancel.reasonLabel")}
-              </label>
-              <Textarea id="cancel-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("subscription.cancel.reasonPlaceholder")} />
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t("subscription.change.back")}</AlertDialogCancel>
-                <AlertDialogAction disabled={cancel.isPending} onClick={() => cancel.mutate({ idempotencyKey: key, ...(reason.trim() ? { reason: reason.trim() } : {}) })}>
-                  {t("subscription.cancel.confirmBtn")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </>
       ) : (
-        <p className="text-sm text-muted-foreground">{t("subscription.cancel.cannotNow")}</p>
+        <p className="text-sm text-muted-foreground">{t("subscription.manage.cancel.textAssisted")}</p>
       )}
     </section>
   );

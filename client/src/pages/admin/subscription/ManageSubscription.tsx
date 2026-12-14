@@ -181,7 +181,6 @@ export function ManageSubscription({ center }: { center: TenantBillingCenter }) 
 
         {/* Dar de baja */}
         <CancellationCard
-          owner={access.data?.owner}
           centerScheduled={scheduled}
           centerEnd={center.cancellation?.effectiveAt ?? null}
           request={cancelReq}

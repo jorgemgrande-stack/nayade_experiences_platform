@@ -146,6 +146,7 @@ import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRoute
 import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
 import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
 import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
+import { createCancellationAuthorizationsRouter } from "../commerce/cancellationAuthorizations";
 import type { TrialConclusionHook } from "../commercialTerms/trialDefer";
 import { TermsLicences, createTermsLicencesRouter } from "../commercialTerms/licences";
 import { CommercialTermsService, type TermsInput } from "../commercialTerms/service";
@@ -3070,6 +3071,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const courtesyModulesRef: { svc?: CourtesyModuleService } = {};
     // El catálogo del panel pregunta a la compra qué puede ofrecer a cada empresa (se monta más abajo)
     const purchasesRef: { svc?: ModulePurchaseService } = {};
+    // Baja autorizada desde el CRM: el mismo servicio que programa la baja en el sistema de cobros
+    const selfServiceRef: { svc?: SubscriptionSelfService } = {};
     const atRiskStripe: { deps?: AtRiskDeps["stripe"] } = {};
     if (d.orders && d.capabilities) {
       // El modo sale de la configuración de Stripe aunque Stripe no se monte (p. ej. live sin la 0013)
@@ -3531,7 +3534,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         router.use(
           "/commerce",
           createSubscriptionSelfServiceRouter(
-            new SubscriptionSelfService({
+            (selfServiceRef.svc = new SubscriptionSelfService({
               // Se leen en cada petición (getters): un cambio de los interruptores se ve sin reconstruir el servicio
               flags: {
                 get cancel() {
@@ -3563,7 +3566,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                   ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
                   : undefined,
               now: d.subscriptions.now,
-            }),
+            })),
           ),
         );
         // Recuperación de cobros (bandeja «Cobros en riesgo»): Stripe solo para releer, reintentar y el portal
@@ -3837,16 +3840,23 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       });
       router.use("/commerce", createTenantPlanRouter(plan, center));
       // Solicitudes de gestión de la suscripción (baja y cambio de plan asistidos): oportunidad del CRM con acuse y estado.
-      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador)
+      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador).
+      // Pedir no cobra ni cambia nada, así que está disponible para cualquier empresa: la baja la autoriza un operador
       router.use(
         "/commerce",
         createManagementRequestsRouter({
-          enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
-          allowed: async (t) => {
-            const pilot = stripe?.selfServiceControls?.pilotCompanies;
-            if (!pilot) return false; // falla cerrado
-            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
-            return c.length === 1 && pilot.has(c[0].id);
+          enabled: () => true,
+          onCancelRequest: async (x) => {
+            await adminAlerts?.raise("admin.cancellation_requested", {
+              key: `cancel-request:${x.reference}`,
+              occurredAt: x.createdAt,
+              companyId: x.companyId,
+              company: x.company,
+              summary: "Un administrador de la empresa pide la baja de la suscripción.",
+              status: { label: "Por autorizar", tone: "warning" },
+              reference: x.reference,
+              link: "#/soporte/bajas",
+            });
           },
           crm: d.crm.service,
           store: crmStore,
@@ -3856,6 +3866,15 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             return { planName: c.contracted?.planName ?? null, included: c.included, fee, customTerms: c.customTerms };
           },
           now: d.subscriptions?.now,
+        }),
+      );
+      // Bajas por autorizar (CRM): lista y decisión del operador
+      router.use(
+        "/cancellation-requests",
+        createCancellationAuthorizationsRouter({
+          crm: d.crm.service,
+          store: crmStore,
+          cancel: selfServiceRef.svc ? (t, reason, opts) => selfServiceRef.svc!.authorizedCancel(t, { reason }, opts) : null,
         }),
       );
     }
