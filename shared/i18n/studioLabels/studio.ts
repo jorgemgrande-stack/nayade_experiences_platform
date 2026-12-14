@@ -765,4 +765,11 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Tienda y precios": "Shop und Preise",
   "Texto, imagen, icono, botones, formularios, galerías…": "Text, Bild, Symbol, Schaltflächen, Formulare, Galerien…",
   "Varios bloques ya compuestos y listos para usar": "Fertig zusammengestellte Blöcke zum sofortigen Verwenden",
+  "Diseño de la tarjeta": "Kartendesign",
+  "Foto arriba": "Foto oben",
+  "Texto sobre la foto": "Text auf dem Foto",
+  "Icono sobre la foto (diseño «Texto sobre la foto»)": "Symbol auf dem Foto (Design «Text auf dem Foto»)",
+  "Color de la capa sobre la foto": "Farbe der Ebene über dem Foto",
+  "Solo en el diseño «Texto sobre la foto». Sin elegir, negro.": "Nur im Design «Text auf dem Foto». Ohne Auswahl schwarz.",
+  "Intensidad de la capa": "Deckkraft der Ebene",
 };

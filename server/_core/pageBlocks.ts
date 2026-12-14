@@ -149,6 +149,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     }
     case "icon":
       return oneOf(v, FEATURE_ICON_KEYS, "check");
+    case "color":
+      return typeof v === "string" && BLOCK_COLOR_RE.test(v) ? v.toLowerCase() : "";
     case "datetime":
       return normalizeLocalDateTime(v);
     case "category":

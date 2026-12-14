@@ -123,7 +123,7 @@ export interface BlockDataMap {
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
   carousel: { title: string; images: GalleryImage[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
-  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; items: CardItem[] };
+  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima */ variant?: "standard" | "overlay"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
@@ -283,6 +283,11 @@ export interface CardItem {
   /** Segundo botón (por ejemplo, «Solicitar información»); el primero pasa a ser el principal */
   button2Label?: string;
   button2Url?: string;
+  /** Variante con contenido superpuesto: icono propio y capa de color sobre la foto (vacío = negro) */
+  iconUrl?: string;
+  overlayColor?: string;
+  /** Opacidad de la capa, en tanto por ciento */
+  overlayOpacity?: string;
 }
 export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as const;
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
@@ -609,6 +614,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       intro: "",
       layout: "grid",
       columns: "3",
+      variant: "standard",
       items: [newCard("Primera tarjeta"), newCard("Segunda tarjeta"), newCard("Tercera tarjeta")],
     },
     form: {
@@ -710,7 +716,7 @@ export function formFieldVisibility(fields: Pick<FormFieldItem, "kind" | "label"
 
 /** Tarjeta nueva con textos genéricos para adaptar. */
 export function newCard(title = "Nueva tarjeta"): CardItem {
-  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "" };
+  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" };
 }
 
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {

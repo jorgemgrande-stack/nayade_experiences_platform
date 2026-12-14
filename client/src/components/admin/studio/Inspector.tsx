@@ -333,6 +333,19 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       ) : (
         <Segmented label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       );
+    case "color":
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium">{tx(f.label)}</span>
+            <div className="flex items-center gap-2">
+              {str && <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => set(f.key, "", false)}>{tx("Quitar")}</Button>}
+              <input type="color" aria-label={tx(f.label)} value={/^#[0-9a-fA-F]{6}$/.test(str) ? str : "#000000"} onChange={(e) => set(f.key, e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-input bg-transparent p-0.5" />
+            </div>
+          </div>
+          {f.hint && <p className="text-xs text-muted-foreground">{tx(f.hint)}</p>}
+        </div>
+      );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "category":
