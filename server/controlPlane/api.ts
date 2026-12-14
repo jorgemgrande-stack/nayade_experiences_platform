@@ -3546,9 +3546,6 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                 get assistedRequests() {
                   return st.selfServiceControls?.assistedRequests ?? false;
                 },
-                get pilotCompanies() {
-                  return st.selfServiceControls?.pilotCompanies ?? new Set<number>();
-                },
               },
               namespace: st.config.namespace,
               crmStore: d.crm.store,

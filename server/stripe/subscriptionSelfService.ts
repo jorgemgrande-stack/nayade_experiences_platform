@@ -11,8 +11,9 @@
  *   POST /commerce/tenants/:t/plan-change           subida inmediata con cobro del prorrateo; bajada: solicitud registrada
  *
  * Reglas:
- *  - Interruptores apagados por defecto: CP_SELF_SERVICE_CANCEL_ENABLED=1 y CP_SELF_SERVICE_PLAN_CHANGE_ENABLED=1.
- *    Apagados: 503 sin tocar nada.
+ *  - Abierto a TODAS las empresas (orden de Dirección, 14/12/2026): no hay lista piloto. La baja sigue tras
+ *    CP_SELF_SERVICE_CANCEL_ENABLED=1; el cambio de plan está encendido salvo CP_SELF_SERVICE_PLAN_CHANGE_ENABLED=0.
+ *    Apagados: 503 sin tocar nada. Con contrato personalizado, el cambio de plan se solicita al equipo.
  *  - Aquí NUNCA se cambia un pedido, un contrato ni una licencia: solo se pide el cambio a Stripe. El reflejo en
  *    Elephant llega por el circuito de siempre (webhook → procesador de eventos): baja → `cancel_scheduled`,
  *    deshacer → `reactivate`, cambio de precio → pedido `change` (applyExternalPlanChange) confirmado por el
@@ -57,11 +58,6 @@ export interface SelfServiceSubscriptionFlags {
   planChange: boolean;
   /** Solicitudes asistidas de baja y cambio de plan (oportunidades del CRM): control INDEPENDIENTE de los otros dos. */
   assistedRequests?: boolean;
-  /**
-   * Piloto por empresa: ids de empresa (CRM) con acceso a los TRES controles. FALLA CERRADO: ausente, null, vacío o inválido = NINGUNA
-   * empresa pasa; solo las de la lista. El resto recibe «no disponible» en la API y en la interfaz.
-   */
-  pilotCompanies?: ReadonlySet<number> | null;
 }
 
 /** CP_SELF_SERVICE_PILOT_COMPANIES: ids separados por comas. Sin definir, vacío o sin ningún id válido: conjunto VACÍO (nadie pasa). */
@@ -234,19 +230,11 @@ export class SubscriptionSelfService {
     return { company, current, sub };
   }
 
-  /** ¿Está la empresa del tenant en el piloto? Se valida en el servidor, en cada petición (interfaz y API). */
-  private async inPilot(tenantId: string): Promise<boolean> {
-    const list = this.d.flags.pilotCompanies;
-    if (!TENANT_RE.test(tenantId)) throw new SelfServiceSubscriptionError("invalid_input", "Empresa no válida");
-    if (!list) return false;
-    const c = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 })).filter((x) => (x as { tenantId?: string | null }).tenantId === tenantId);
-    return c.length === 1 && list.has((c[0] as { id: number }).id);
-  }
   private async assertCancel(tenantId: string) {
-    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
+    if (!this.d.flags.cancel) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
   }
   private async assertPlanChange(tenantId: string) {
-    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
+    if (!this.d.flags.planChange) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
   }
 
   // ── Baja y reactivación ────────────────────────────────────────────────────
@@ -297,7 +285,7 @@ export class SubscriptionSelfService {
 
   async cancellationStatus(tenantId: string): Promise<CancellationView> {
     const off: CancellationView = { enabled: false, available: false, message: null, scheduled: false, cancelAt: null, periodEnd: null, canCancel: false, canUndo: false, route: null, readOnlyDays: this.readOnlyDays, blocker: null };
-    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) return off;
+    if (!this.d.flags.cancel) return off;
     try {
       const neg = await this.negotiatedOf(tenantId);
       if (neg) return this.negotiatedView(neg);
@@ -435,6 +423,8 @@ export class SubscriptionSelfService {
 
   /** Contexto del cambio de plan: suscripción activa, de una sola partida (el plan vigente), sin cambios pendientes. */
   private async planContext(tenantId: string) {
+    // Un contrato personalizado nunca se cambia en línea: pisaría las condiciones pactadas; se solicita al equipo
+    if (await this.negotiatedOf(tenantId)) throw new SelfServiceSubscriptionError("unavailable", "Tu plan se gestiona con tu contacto comercial");
     const ctx = await this.context(tenantId);
     const { current, sub } = ctx;
     if (current.state !== "active") throw new SelfServiceSubscriptionError("invalid_state", current.state === "cancel_scheduled" ? "La suscripción tiene la baja programada: deshazla antes de cambiar de plan" : "Regulariza el cobro pendiente antes de cambiar de plan");
@@ -457,7 +447,7 @@ export class SubscriptionSelfService {
 
   async planChangeStatus(tenantId: string): Promise<PlanChangeView> {
     const off: PlanChangeView = { enabled: false, available: false, message: null, current: null, periodEnd: null, options: [] };
-    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) return off;
+    if (!this.d.flags.planChange) return off;
     try {
       const { current, sub } = await this.planContext(tenantId);
       const cur = { plan: current.request.plan, interval: current.request.interval };
