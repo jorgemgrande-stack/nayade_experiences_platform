@@ -58,7 +58,17 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
 export interface BlockDataMap {
   /** Cabecera con imagen de fondo, título, subtítulo y botón */
-  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing };
+  hero: {
+    title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing;
+    /** Segunda parte del titular (mismo H1), con su color y salto de línea */
+    titleHighlight?: string; titleBreak?: "line" | "inline"; titleColor?: string; highlightColor?: string;
+    /** Vídeo de fondo (YouTube, Vimeo o archivo); la imagen queda de respaldo */
+    videoUrl?: string;
+    /** Texto dentro de la foto: nunca estrecha el fondo */
+    textWidth?: "auto" | "narrow" | "medium" | "wide" | "full"; textY?: "center" | "top" | "bottom"; textPad?: "auto" | "none" | "s" | "l";
+    gapSubtitle?: HeroGap; gapSubtitleTablet?: HeroGap; gapSubtitleMobile?: HeroGap;
+    gapButton?: HeroGap; gapButtonTablet?: HeroGap; gapButtonMobile?: HeroGap;
+  };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
   image: {
@@ -66,6 +76,7 @@ export interface BlockDataMap {
     /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
+    shape?: "default" | "circle";
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
@@ -78,7 +89,7 @@ export interface BlockDataMap {
   /** Título suelto con antetítulo y subtítulo */
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[] };
+  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
@@ -163,13 +174,18 @@ export interface BlockDataMap {
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
     layout: SectionLayout;
-    gap: "s" | "m" | "l";
+    gap: "none" | "s" | "m" | "l";
+    /** Solape sobre el bloque anterior, y qué pasa en el móvil */
+    overlap?: "none" | "s" | "m" | "l" | "xl";
+    overlapMobile?: "same" | "off" | "s";
+    /** Fondo, relleno y alineación de cada columna (mismo orden que `columns`) */
+    columnStyles?: ColumnStyle[];
     /** Alineación vertical de las columnas; «stretch»: todas de la misma altura y, dentro, el botón de cada columna al pie (tarjetas) */
     valign: "top" | "center" | "bottom" | "stretch";
     mobile: "stack" | "reverse";
     /** Tableta: automático (con 3–4 columnas, dos por fila), una debajo de otra o todas en fila */
     tablet: "auto" | "stack" | "columns";
-    width: "normal" | "wide" | "full";
+    width: "normal" | "wide" | "full" | "bleed";
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
     /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
@@ -208,6 +224,16 @@ export interface BlockDataMap {
 export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
+export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
+export const COLUMN_VALIGNS = ["top", "center", "bottom"] as const;
+export interface ColumnStyle {
+  bg?: string;
+  padX?: (typeof COLUMN_PADS)[number];
+  padY?: (typeof COLUMN_PADS)[number];
+  valign?: (typeof COLUMN_VALIGNS)[number];
+}
+export type HeroGap = "auto" | "0" | "s" | "m" | "l" | "xl";
+
 export interface SectionColumn {
   blocks: PageBlock[];
 }
