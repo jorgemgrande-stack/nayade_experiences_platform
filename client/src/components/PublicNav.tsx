@@ -16,6 +16,7 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
 import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
+import { useHeaderFit } from "@/lib/useHeaderFit";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -277,6 +278,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Con muchas opciones (más de 5 en el menú) el escritorio de la cabecera centrada empieza en 1280 px: a 1024 el logo y el
   // selector de idioma no caben junto al menú y se cortaban; hasta entonces se usa el menú desplegable.
   const wide = navLinks.length + (showContactLink ? 1 : 0) > 5;
+  // Cabecera clásica de la web de una empresa: si las opciones no caben, menú desplegable (antes se cortaba el carrito)
+  const fitted = !centered && !!tenantTheme?.neutralSite;
+  const { rowRef, endRef, collapsed } = useHeaderFit(
+    fitted,
+    JSON.stringify([navLinks.map((l) => l.label), customCta?.label, headerPhone, showCart, showQuote, showContactLink, showShopLink, showCoupon, showToggle, siteText.quoteCta, tenantTheme?.logoUrl]),
+  );
   // Acabado editorial: barra marfil más alta, enlace actual subrayado y, en el móvil, menú a la izquierda e idiomas a la derecha
   const editorial = centered && tenantTheme?.finish === "editorial";
   const centeredLinkCls =cn("font-display text-sm lg:text-[15px] font-medium tracking-wide whitespace-nowrap transition-colors duration-200 hover:text-primary", txt);
@@ -372,7 +379,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       {/* ── Barra de navegación principal ─────────────────────────── */}
       {!centered && (
       <div className="container">
-        <div className="flex items-center justify-between h-20">
+        <div ref={rowRef} className="flex items-center justify-between h-20">
 
           {/* Logo */}
           <Link href={site18n.home} className="flex items-center gap-2.5 cursor-pointer">
@@ -398,7 +405,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           </Link>
 
           {/* Navegación desktop */}
-          <nav className="hidden lg:flex items-center gap-0.5">
+          <nav className={cn("hidden items-center gap-0.5", !collapsed && "lg:flex")}>
             {navLinks.map((link) =>
               link.children ? (
                 <NavDropdown
@@ -434,7 +441,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           </nav>
 
           {/* CTAs desktop */}
-          <div className="hidden lg:flex items-center gap-2">
+          <div ref={endRef} className={cn("hidden items-center gap-2", !collapsed && "lg:flex")}>
             {phoneLink("px-2 text-foreground")}
             <LanguageSwitcher />
             {showShopLink && (
@@ -485,21 +492,25 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             {showCart && <CartIcon />}
           </div>
           {/* Botón hamburguesa mobile */}
+          <div className={cn("flex items-center gap-1", !collapsed && "lg:hidden")}>
+          {/* Sin sitio para el escritorio, el carrito sigue a la vista junto al menú */}
+          {fitted && showCart && <CartIcon />}
           <button
             onClick={() => setIsOpen(!isOpen)}
             aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
             aria-expanded={isOpen}
-            className="lg:hidden p-2 rounded-lg transition-colors text-foreground hover:bg-muted"
+            className="p-2 rounded-lg transition-colors text-foreground hover:bg-muted"
           >
             {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
+          </div>
         </div>
       </div>
       )}
 
       {/* ── Menú mobile ───────────────────────────────────────────── */}
       <div data-site-surface className={cn(
-        centered && wide ? "xl:hidden" : "lg:hidden",
+        !collapsed && (centered && wide ? "xl:hidden" : "lg:hidden"),
         "bg-white border-t border-border shadow-xl overflow-hidden transition-all duration-300",
         isOpen ? "max-h-[80vh] overflow-y-auto" : "max-h-0"
       )}>

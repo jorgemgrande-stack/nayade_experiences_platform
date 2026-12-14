@@ -19,6 +19,8 @@ import { COUNTDOWN_ZONES } from "./countdown";
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
   onlyKind?: string;
+  /** Solo se muestra cuando otra opción del bloque tiene este valor (no cambia lo que se guarda) */
+  onlyWhen?: { key: string; value: string };
 };
 type FieldDefBase =
   | { key: string; label: string; kind: "text"; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
@@ -35,6 +37,10 @@ type FieldDefBase =
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
+  /** Fotos y vídeos mezclados (carrusel) */
+  | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
+  /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
+  | { key: string; label: string; kind: "location"; advanced?: boolean }
   | { key: string; label: string; kind: "list"; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
@@ -465,26 +471,36 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Presentación", kind: "select", options: [{ value: "grid", label: "Rejilla" }, { value: "masonry", label: "Mosaico" }, { value: "carousel", label: "Carrusel" }] },
     { key: "lightbox", label: "Ampliar al pulsar", kind: "select", options: ON_OFF },
   ]),
-  mod("carousel", "contenido", "carousel", "carrusel slider imagenes fotos deslizar", [
+  mod("carousel", "contenido", "carousel", "carrusel slider imagenes fotos videos youtube vimeo deslizar", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
-    { key: "images", label: "Imágenes", kind: "images", max: 24 },
-    { key: "perView", label: "Imágenes a la vista en ordenador", kind: "select", options: COLUMNS_2_4 },
+    { key: "images", label: "Fotos y vídeos", kind: "media", max: 24 },
+    { key: "perView", label: "Elementos a la vista en ordenador", kind: "select", options: COLUMNS_2_4 },
     { key: "autoplay", label: "Avance automático", kind: "select", options: ON_OFF },
     { key: "lightbox", label: "Ampliar al pulsar", kind: "select", options: ON_OFF },
-  ], { note: "En móvil se ve una imagen y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado." }),
+  ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
+  mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "source", label: "Qué mapa", kind: "select", options: [{ value: "sede", label: "Una sede" }, { value: "custom", label: "Mi mapa" }] },
+    { key: "locationSlug", label: "Sede", kind: "location", onlyWhen: { key: "source", value: "sede" } },
+    { key: "embedUrl", label: "Mapa que usas en tu web", kind: "text", max: 2000, multiline: true, onlyWhen: { key: "source", value: "custom" }, hint: "Pega el enlace o el código de inserción de Google Maps, Google My Maps u OpenStreetMap." },
+    { key: "address", label: "O escribe la dirección", kind: "text", max: 300, onlyWhen: { key: "source", value: "custom" } },
+    { key: "height", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
+    { key: "linkUrl", label: "Enlace de «Abrir mapa» (opcional)", kind: "text", max: 1000, hint: "Solo Google Maps u OpenStreetMap. Vacío: se crea a partir del mapa." },
+    { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
+  ], { note: "El mapa es de un proveedor externo: quien visita la web lo carga al pulsar (o directamente si ya aceptó las cookies de publicidad). Las sedes se editan en Lugares de servicio." }),
   mod("cards", "contenido", "cards", "tarjetas cards servicios destacados carrusel", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
     { key: "columns", label: "Tarjetas por fila en ordenador", kind: "select", options: COLUMNS_2_4 },
-    { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }] },
+    { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }, { value: "flip", label: "Anverso y reverso" }] },
     {
-      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" },
+      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
         { key: "imageUrl", label: "Imagen", kind: "image" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "imageFocus", label: "Encuadre de la foto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "upper", label: "Parte alta" }, { value: "center", label: "Centro" }, { value: "lower", label: "Parte baja" }, { value: "bottom", label: "Abajo" }] },
-        { key: "iconUrl", label: "Icono sobre la foto (diseño «Texto sobre la foto»)", kind: "image" },
+        { key: "iconUrl", label: "Icono", kind: "image" },
         { key: "overlayColor", label: "Color de la capa sobre la foto", kind: "color", hint: "Solo en el diseño «Texto sobre la foto». Sin elegir, negro." },
         { key: "overlayOpacity", label: "Intensidad de la capa", kind: "select", options: ["0", "20", "40", "50", "60", "70", "80", "90", "100"].map((v) => ({ value: v, label: `${v} %` })) },
         { key: "badge", label: "Etiqueta sobre la foto (opcional)", kind: "text", max: 60 },
@@ -498,6 +514,13 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
         { key: "button2Label", label: "Segundo botón (opcional)", kind: "text", max: 80 },
         { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", hint: "Para abrir un formulario de la página ya rellenado: #solicitud?experiencia=Nombre%20de%20la%20opción" },
+        { key: "backTitle", label: "Reverso: título", kind: "text", max: 120, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backText", label: "Reverso: texto", kind: "text", max: 500, multiline: true, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageAlt", label: "Reverso: descripción de la imagen", kind: "text", max: 300, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backIconUrl", label: "Reverso: icono", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backButtonLabel", label: "Reverso: texto del botón (opcional)", kind: "text", max: 80, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backButtonUrl", label: "Reverso: a dónde lleva el botón", kind: "link", onlyWhen: { key: "variant", value: "flip" } },
       ],
     },
   ]),
@@ -738,7 +761,7 @@ export interface LibraryElementGroup {
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
-  { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast"] },
+  { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
   { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"] },

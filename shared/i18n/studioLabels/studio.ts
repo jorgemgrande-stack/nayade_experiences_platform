@@ -793,4 +793,13 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "2 MB": "2 MB",
   "5 MB": "5 MB",
   "10 MB": "10 MB",
+  "La primera con ubicación": "Der erste mit Standort",
+  "Todavía no tienes sedes: créalas en Lugares de servicio o elige «Mi mapa».": "Du hast noch keine Standorte: lege sie unter Leistungsorte an oder wähle «Meine Karte».",
+  "Vídeo {v}": "Video {v}",
+  "Solo se admiten enlaces de YouTube o Vimeo (https).": "Nur YouTube- oder Vimeo-Links (https).",
+  "Título del vídeo": "Titel des Videos",
+  "Imagen de portada": "Vorschaubild",
+  "Añadir vídeo": "Video hinzufügen",
+  "El vídeo {n} del carrusel no tiene un enlace de YouTube o Vimeo: no se verá.": "Video {n} im Karussell hat keinen YouTube- oder Vimeo-Link: es wird nicht angezeigt.",
+  "El mapa no tiene un enlace admitido ni una dirección: no se verá.": "Die Karte hat weder einen zulässigen Link noch eine Adresse: sie wird nicht angezeigt.",
 };

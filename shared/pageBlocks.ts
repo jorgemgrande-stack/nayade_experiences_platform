@@ -34,12 +34,21 @@ export const BLOCK_TYPES = [
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
   "icon", "spacer", "button_group", "accordion",
+  // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
+  "map",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export interface GalleryImage {
   url: string;
   alt: string;
+}
+
+/** Elemento del carrusel: una foto o, con `kind: "video"`, un vídeo (`url` es entonces su imagen de portada). */
+export interface CarouselMedia extends GalleryImage {
+  kind?: "video";
+  videoUrl?: string;
+  title?: string;
 }
 
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
@@ -121,9 +130,10 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
-  carousel: { title: string; images: GalleryImage[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
+  map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
-  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima */ variant?: "standard" | "overlay"; items: CardItem[] };
+  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
@@ -292,6 +302,14 @@ export interface CardItem {
   overlayColor?: string;
   /** Opacidad de la capa, en tanto por ciento */
   overlayOpacity?: string;
+  /** Reverso de la tarjeta (diseño «Anverso y reverso»); el anverso usa los campos de arriba */
+  backTitle?: string;
+  backText?: string;
+  backImageUrl?: string;
+  backImageAlt?: string;
+  backIconUrl?: string;
+  backButtonLabel?: string;
+  backButtonUrl?: string;
 }
 export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as const;
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
@@ -533,6 +551,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
 ];
 
@@ -612,6 +631,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },
     cards: {
       title: "Lo que ofrecemos",
@@ -720,7 +740,7 @@ export function formFieldVisibility(fields: Pick<FormFieldItem, "kind" | "label"
 
 /** Tarjeta nueva con textos genéricos para adaptar. */
 export function newCard(title = "Nueva tarjeta"): CardItem {
-  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" };
+  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
 
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {

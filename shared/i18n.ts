@@ -399,7 +399,7 @@ export function localeSeo(input: { cfg: I18nConfig; origin: string; decision: Se
 // ─── Campos sin traducir ──────────────────────────────────────────────────────
 
 /** Claves de datos que no son texto para traducir (enlaces, medios, diseño, enumeraciones). */
-const NON_TEXT_KEY = /(^|_)(id|url|href|src|link|icon|color|colour|bg|align|font|size|width|height|layout|variant|kind|role|type|columns|limit|autoplay|interval|transition|overlay|level|position|lightbox|arrows|dots|required|showif|showvalue|value|slug|categoryslug)$|url$|^_/i;
+const NON_TEXT_KEY = /(^|_)(id|url|href|src|link|icon|color|colour|bg|align|font|size|width|height|layout|variant|kind|role|type|columns|limit|autoplay|interval|transition|overlay|level|position|lightbox|arrows|dots|required|showif|showvalue|value|slug|categoryslug|locationslug|source)$|url$|^_/i;
 
 export interface UntranslatedField {
   blockId: string;
