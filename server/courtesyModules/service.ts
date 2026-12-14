@@ -21,7 +21,8 @@
  *    fiscal con Stripe Tax, migración 0061 y condiciones publicadas. Nunca se cobra de verdad por accidente.
  *  - La primera compra exige el perfil fiscal de una empresa o profesional y sus consentimientos (./fiscal.ts). Los
  *    particulares no compran por esta vía (no hay desistimiento que gestionar).
- *  - Condiciones personalizadas: solo con una autorización EXPRESA por producto (./authorizations.ts). El acuerdo, su
+ *  - Condiciones personalizadas (orden de Dirección, 14/12/2026): TODAS contratan cualquier módulo disponible a precio
+ *    de catálogo, sin autorización por empresa. El acuerdo, su
  *    suscripción y el bloqueo de las demás empresas no cambian.
  *  - Si la concesión del plan termina con módulos pagados: los módulos siguen mientras se paguen (su origen es la
  *    suscripción, no la concesión) y no se pueden añadir más; ver docs/elephant-source/COMPRA_MODULOS_CORTESIA.md.
@@ -39,14 +40,13 @@ import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import { capabilitiesOf } from "../licensing/service";
 import type { CatalogPort } from "../subscriptions/ports";
 import { MODULE_PURCHASE_PLANS, PURCHASABLE_FAMILIES } from "../stripe/catalog";
-import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, academyTier, isAcademyTierKey, offerKeyOf } from "../../shared/academyTiers";
+import { academyTier, isAcademyTierKey, offerKeyOf } from "../../shared/academyTiers";
 import type { StripeMode } from "../stripe/config";
 import type { GwInvoice, GwSubscription, StripeGateway } from "../stripe/gateway";
 import type { PurchaseInput, PurchasePreview, PurchaseResult, ReductionInput } from "../stripe/purchases";
 import { PurchaseError } from "../stripe/purchases";
 import type { StripeStore } from "../stripe/store";
 import { CourtesyPurchaseError, type CourtesyModulePurchase, type CourtesyModuleStore } from "./store";
-import { isLiveAuthorization, type ModuleAuthorizationStore } from "./authorizations";
 import type { BuyerCheckout, ModuleFiscalControls } from "./fiscal";
 
 export const MODULE_SOURCE_PREFIX = "module-purchase:";
@@ -81,8 +81,6 @@ export interface CourtesyModuleDeps {
   /** ¿Tiene la empresa condiciones personalizadas vigentes? Esos contratos no admiten partidas sueltas. */
   customTerms?: (tenantId: string) => Promise<boolean>;
   internalTenants?: ReadonlySet<string>;
-  /** Autorizaciones expresas de empresas con condiciones personalizadas (CRM 0061). Sin él, ninguna compra. */
-  authorizations?: Pick<ModuleAuthorizationStore, "list">;
   /** Controles fiscales del comprador. Sin él, en live no se abre ningún pago. */
   fiscal?: ModuleFiscalControls;
   now?: () => number;
@@ -90,7 +88,6 @@ export interface CourtesyModuleDeps {
 
 export type BaseState = { state: "ok"; plan: string; endsAt: number | null } | { state: "expired" | "revoked"; plan: string } | { state: "none" };
 
-const addedKeys = (input: PurchaseInput) => Array.from(new Set((input.add ?? []).map((k) => String(k).trim()).filter(Boolean)));
 
 const addMonth = (t: number) => {
   const d = new Date(t);
@@ -125,19 +122,12 @@ export class CourtesyModuleService {
     return { state: courtesyState(last, now) === "revoked" ? "revoked" : "expired", plan: last.productKey };
   }
 
-  /** Productos que la empresa con condiciones personalizadas tiene autorizados ahora. */
-  async authorizedKeys(tenantId: string): Promise<Set<string>> {
-    const now = this.now();
-    return new Set((await this.d.authorizations?.list(tenantId) ?? []).filter((a) => isLiveAuthorization(a, now)).map((a) => a.productKey));
-  }
-
   /**
-   * Empresa con condiciones personalizadas que usa esta vía: tiene una autorización vigente o módulos ya contratados
-   * aquí (para poder gestionarlos y quitarlos aunque se revoque). No depende de que tenga o no un pedido.
+   * Empresa con condiciones personalizadas: compra siempre por aquí, con su propia suscripción de módulos y a precio de
+   * catálogo. No depende de que tenga o no un pedido.
    */
   async appliesCustom(tenantId: string): Promise<boolean> {
-    if (!(await this.d.customTerms?.(tenantId))) return false;
-    return (await this.authorizedKeys(tenantId)).size > 0 || !!(await this.d.store.liveOf(tenantId));
+    return !!(await this.d.customTerms?.(tenantId));
   }
 
   /** Qué falta para cobrar de verdad (vacío: nada). En pruebas no falta nada. */
@@ -147,16 +137,11 @@ export class CourtesyModuleService {
   }
 
   /**
-   * Lo que el catálogo del panel debe ofrecer a esta empresa, con las MISMAS reglas que la compra:
-   * `closed`: el servidor no abriría el pago · `keys`: solo esos productos (null: los del catálogo).
+   * Lo que el catálogo del panel debe ofrecer a esta empresa. `closed`: el servidor no abriría el pago ·
+   * `anyPlan`: condiciones personalizadas, contrata en línea sea cual sea su plan.
    */
-  async offer(tenantId: string): Promise<{ closed: boolean; keys: Set<string> | null }> {
-    const custom = !!(await this.d.customTerms?.(tenantId));
-    const closed = this.liveMissing().length > 0;
-    const allowed = custom ? await this.authorizedKeys(tenantId) : null;
-    // La autorización de Academy cubre sus tramos de alumnos
-    if (allowed?.has(ACADEMY_PRODUCT_KEY)) for (const t of ACADEMY_TIERS) allowed.add(t.key);
-    return { closed, keys: allowed };
+  async offer(tenantId: string): Promise<{ closed: boolean; anyPlan: boolean }> {
+    return { closed: this.liveMissing().length > 0, anyPlan: !!(await this.d.customTerms?.(tenantId)) };
   }
 
   /** ¿Es esta la vía de la empresa? (tiene o tuvo un plan concedido, o ya compra módulos por aquí). El llamador comprueba antes que no haya pedido activo. */
@@ -166,15 +151,9 @@ export class CourtesyModuleService {
   }
 
   /** Vuelve a mirar permisos, vigencia y estado de la empresa. Lanza el mensaje que corresponde. */
-  private async guard(tenantId: string, opts: { forPurchase: boolean; keys?: string[] }) {
+  private async guard(tenantId: string, opts: { forPurchase: boolean }) {
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) throw new PurchaseError("invalid_input", "Empresa no válida");
     const custom = !!(await this.d.customTerms?.(tenantId));
-    if (custom) {
-      const allowed = await this.authorizedKeys(tenantId);
-      // Comprar: cada producto pedido necesita su autorización. Quitar o consultar lo ya contratado aquí, no
-      const denied = opts.forPurchase ? !allowed.size || (opts.keys ?? []).some((k) => !allowed.has(offerKeyOf(k))) : !allowed.size && !(await this.d.store.liveOf(tenantId));
-      if (denied) throw new PurchaseError("unavailable", "Tu suscripción tiene condiciones personalizadas: contacta con tu gestor para añadir módulos");
-    }
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0] as { id: number; name?: string } | undefined;
     if (!company) throw new PurchaseError("not_found", "Empresa no encontrada");
     const status = await this.d.tenantStatus(tenantId);
@@ -278,7 +257,7 @@ export class CourtesyModuleService {
 
   /** Importe y fechas del propio módulo (sin base contra la que prorratear) o prorrateo de Stripe (módulo adicional). */
   async preview(tenantId: string, input: PurchaseInput): Promise<PurchasePreview> {
-    await this.guard(tenantId, { forPurchase: true, keys: addedKeys(input) });
+    await this.guard(tenantId, { forPurchase: true });
     const live = await this.liveSubscription(tenantId);
     const lines = await this.lines(tenantId, input, live?.sub ?? null);
     const recurring = lines.reduce((a, l) => a + l.unitAmountCents - (l.replaces?.unitAmountCents ?? 0), 0);
@@ -357,7 +336,7 @@ export class CourtesyModuleService {
     const key = `cmp-${tenantId}-${opts.idempotencyKey}`.slice(0, 100);
     const prev = await this.d.store.byKey(key);
     if (prev) return this.status(tenantId, prev.id);
-    const { company } = await this.guard(tenantId, { forPurchase: true, keys: addedKeys(input) });
+    const { company } = await this.guard(tenantId, { forPurchase: true });
     const live = await this.liveSubscription(tenantId);
     const lines = await this.lines(tenantId, input, live?.sub ?? null);
     if (live) return this.addToSubscription(live, lines, key);

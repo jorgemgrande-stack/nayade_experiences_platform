@@ -165,7 +165,7 @@ export const connectRouter = router({
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
       // Los módulos se compran en línea con Essential, Business y Enterprise (el plano de control rechaza el resto); el plan Enterprise, con su gestor
-      // Con autorización expresa (condiciones personalizadas) la compra no depende del plan
+      // Con condiciones personalizadas la compra no depende del plan
       const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "") || catalog.authorized === true;
       // Soporte: el servidor veta la compra (server/_core/support/policy.ts), así que tampoco se ofrece
       const purchaseBlock: PurchaseBlock = supportAssist(ctx.user) ? "support" : role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;

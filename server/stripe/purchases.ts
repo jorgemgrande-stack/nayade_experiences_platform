@@ -272,7 +272,7 @@ export class ModulePurchaseService {
    * Corrección del catálogo del panel para ESTA empresa, con las reglas de la compra (nunca ofrece lo que se
    * rechazaría). null: la empresa sigue el recorrido de siempre.
    */
-  async tenantOffer(tenantId: string): Promise<{ closed: boolean; keys: Set<string> | null } | null> {
+  async tenantOffer(tenantId: string): Promise<{ closed: boolean; anyPlan: boolean } | null> {
     return (await this.viaCourtesy(tenantId)) ? this.d.courtesyModules!.offer(tenantId) : null;
   }
 

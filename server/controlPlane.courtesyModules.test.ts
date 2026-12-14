@@ -581,7 +581,7 @@ describe("controles fiscales de la compra suelta", () => {
   });
 });
 
-describe("condiciones personalizadas con autorización expresa", () => {
+describe("condiciones personalizadas: contratan cualquier módulo disponible a precio de catálogo", () => {
   const custom = new Set<number>();
   const restore: Array<() => void> = [];
   beforeAll(() => {
@@ -601,28 +601,19 @@ describe("condiciones personalizadas con autorización expresa", () => {
     return c;
   };
 
-  it("sin autorización sigue bloqueada; autorizar un producto no abre los demás ni a otras empresas", async () => {
+  it("sin ninguna autorización puede contratar y el catálogo se lo ofrece", async () => {
     gw.now = Math.floor(clock / 1000);
-    const a = await customCompany("Acuerdo Autorizado SL");
-    const b = await customCompany("Acuerdo Sin Autorizar SL");
-    for (const t of [a.tenantId, b.tenantId]) {
-      expect((await buy(t, { add: [WHATSAPP_KEY] })).json.message).toMatch(/condiciones personalizadas/);
-      expect((await catalogOf(t)).customTerms).toBe(true);
-    }
-    await authorizations.grant({ tenantId: a.tenantId, productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba", grantedBy: "operator:test", grantedAt: clock, expiresAt: null });
-    // El catálogo ofrece exactamente lo que el servidor admite
+    const a = await customCompany("Acuerdo Libre SL");
     const cat = await catalogOf(a.tenantId);
     expect(cat).toMatchObject({ customTerms: false, authorized: true, purchasesEnabled: true });
-    expect(cat.items.filter((i) => i.purchasable).map((i) => i.key)).toEqual([WHATSAPP_KEY]);
-    expect((await catalogOf(b.tenantId)).customTerms).toBe(true);
-    expect((await buy(a.tenantId, { add: ["connect-people"] })).status).toBe(409);
-    expect((await buy(b.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
+    expect(cat.items.filter((i) => i.purchasable).map((i) => i.key)).toEqual(expect.arrayContaining([WHATSAPP_KEY]));
+    await ok(preview(a.tenantId, { add: [WHATSAPP_KEY] }));
+    expect(await authorizations.list(a.tenantId)).toEqual([]);
   });
 
-  it("compra por su propia suscripción: 29 €, una sola licencia, acuerdo y plan intactos; revocar impide repetir", async () => {
+  it("compra por su propia suscripción: 29 €, una sola licencia, acuerdo y plan intactos; no se repite y se puede quitar", async () => {
     gw.now = Math.floor(clock / 1000);
     const a = await customCompany("Acuerdo Compra SL");
-    await authorizations.grant({ tenantId: a.tenantId, productKey: WHATSAPP_KEY, reason: "Autorizado para la prueba", grantedBy: "operator:test", grantedAt: clock, expiresAt: null });
     const planBefore = await courtesy.list(a.tenantId);
     const subsBefore = gw.subscriptions.size;
     expect((await ok(preview(a.tenantId, { add: [WHATSAPP_KEY] }))).preview).toMatchObject({ amountDueCents: 2900, recurringDeltaCents: 2900 });
@@ -635,9 +626,6 @@ describe("condiciones personalizadas con autorización expresa", () => {
     expect(wa).toHaveLength(1);
     expect(wa[0].source).toBe(`module-purchase:${subId}`);
     expect(await courtesy.list(a.tenantId)).toEqual(planBefore);
-    expect((await buy(a.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
-    // Revocada: no compra más, pero puede quitar lo que ya contrató
-    await authorizations.revoke(a.tenantId, WHATSAPP_KEY, "operator:test", clock);
     expect((await buy(a.tenantId, { add: [WHATSAPP_KEY] })).status).toBe(409);
     await ok(call("POST", `/commerce/tenants/${a.tenantId}/reductions`, { token: CORE, body: { idempotencyKey: key(), buyer: "user:7", remove: [WHATSAPP_KEY] } }), [200, 201]);
     expect(gw.subscriptions.get(subId)!.cancelAtPeriodEnd).toBe(true);

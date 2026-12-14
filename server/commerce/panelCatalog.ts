@@ -360,7 +360,7 @@ export function attachAcademyTiers(items: PanelCatalogItem[]): void {
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 /** Rutas del Core (montar bajo /commerce), con el mismo token de servicio que la compra. */
-export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; tenantOffer?: (tenantId: string) => Promise<{ closed: boolean; keys: Set<string> | null } | null> }): Router {
+export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; tenantOffer?: (tenantId: string) => Promise<{ closed: boolean; anyPlan: boolean } | null> }): Router {
   const r = express.Router();
   r.get("/tenants/:tenantId/catalog", requireScope("commerce:purchase"), (req: Request, res: Response, _next: NextFunction) => {
     const parsed = tenant.safeParse(req.params.tenantId);
@@ -386,7 +386,7 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
     const offer = d.tenantOffer
       ? d.tenantOffer(parsed.data).catch((e) => {
           opsLog("warn", "Commerce", "panel_tenant_offer_failed", { error: e instanceof Error ? e.name : "error" });
-          return { closed: true, keys: null };
+          return { closed: true, anyPlan: false };
         })
       : Promise.resolve(null);
     Promise.all([d.site(), activation, market, plan, custom, offer])
@@ -394,12 +394,11 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
         const visible = d.internalTenants?.has(parsed.data) ? site : withoutInternal(site);
         const c = quoteCatalogFromSite(visible);
         res.setHeader("Cache-Control", "no-store");
-        const keys = mine?.keys ?? null;
-        const authorized = !!keys?.size;
+        // Condiciones personalizadas con el pago abierto: contrata en línea cualquier módulo disponible, sin mirar su plan
+        const authorized = !!mine && mine.anyPlan && !mine.closed;
         const catalog = panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !mine?.closed, customTerms: customTerms === true && !authorized, site: visible, activation: act, marketplace: { doc, plan: planKey } });
-        // Con autorización expresa solo se compra lo autorizado; el resto se sigue solicitando al gestor
         if (mine) {
-          // Compra suelta (plan concedido o autorización): el producto con cupo propio solo se vende por sus tramos
+          // Compra suelta (plan concedido o condiciones personalizadas): el producto con cupo propio solo se vende por sus tramos
           for (const i of catalog.items.filter((x) => x.key === ACADEMY_PRODUCT_KEY)) {
             const sellsTiers = !!i.tiers?.some((t) => t.purchasable);
             if (!sellsTiers) {
@@ -409,8 +408,7 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
             if (mine.closed) i.blockedReason = "La contratación en línea todavía no está disponible para tu empresa: contacta con tu gestor.";
           }
         }
-        if (authorized) res.json({ catalog: { ...catalog, authorized: true, items: catalog.items.map((i) => (keys!.has(i.key) ? i : { ...i, purchasable: false })) } });
-        else res.json({ catalog });
+        res.json({ catalog: authorized ? { ...catalog, authorized: true } : catalog });
       })
       .catch((e) => {
         opsLog("error", "Commerce", "panel_catalog_failed", { error: e instanceof Error ? e.name : "error" });
