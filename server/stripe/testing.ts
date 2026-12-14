@@ -4,7 +4,7 @@
  * sesiones se pueden caducar. Registra cada llamada para poder comprobar qué se envió.
  */
 import type { GwPortalConfig } from "./portal";
-import { StripeGatewayError, type CheckoutSessionInput, type CustomerInput, type GwCharge, type GwCheckoutSession, type GwEvent, type GwInvoice, type GwInvoiceLine, type GwInvoicePreview, type GwPrice, type GwProduct, type GwSubscription, type GwSubscriptionItem, type GwSetupSession, type GwPaymentSession, type GwNegotiatedItem, type GwNegotiatedSubscription, type GwInvoiceItem, type InvoiceItemInput, type NegotiatedCheckoutInput, type NegotiatedItemsChange, type PaymentSessionInput, type ServiceSubscriptionInput, type SetupSessionInput, type StripeGateway, type SubscriptionItemsChange } from "./gateway";
+import { StripeGatewayError, type CheckoutSessionInput, type CustomerInput, type GwCharge, type GwCheckoutSession, type GwEvent, type GwInvoice, type GwInvoiceLine, type GwInvoicePreview, type GwPrice, type GwProduct, type GwSubscription, type GwSubscriptionItem, type GwSetupSession, type GwPaymentSession, type GwNegotiatedItem, type GwNegotiatedSubscription, type GwInvoiceItem, type InvoiceItemInput, type NegotiatedCheckoutInput, type NegotiatedItemsChange, type PaymentSessionInput, type PlanSubscriptionInput, type ServiceSubscriptionInput, type SetupSessionInput, type StripeGateway, type SubscriptionItemsChange } from "./gateway";
 import { prorationCents, supportsPendingUpdate } from "./multipart";
 import { addMonthsUTC } from "../subscriptions/pricing";
 
@@ -474,6 +474,22 @@ export class FakeStripeGateway implements StripeGateway {
     const id = this.next("txr");
     this.taxRates.push({ id, bp: t.percentageBp, country: t.country });
     return id;
+  }
+  async defaultPaymentMethodOf(subscriptionId: string) {
+    this.guard();
+    const s = this.subscriptions.get(subscriptionId);
+    return s ? `pm_${s.customerId}` : null;
+  }
+  async createPlanSubscription(i: PlanSubscriptionInput, key: string) {
+    this.guard();
+    this.calls.push({ op: "subscriptions.create(plan)", key, input: i });
+    const prev = this.idem.get(`plansub:${key}`);
+    if (prev) return this.subView(this.subscriptions.get(prev)!);
+    const id = this.next("sub");
+    this.subscriptions.set(id, { id, customerId: i.customerId, status: "trialing", cancelAt: null, cancelAtPeriodEnd: false, currentPeriodEnd: i.trialEnd, currentPeriodStart: this.nowSec(), latestInvoiceId: null, priceIds: i.items.map((x) => x.priceId), metadata: { ...i.metadata }, items: i.items.map((x) => ({ id: this.next("si"), priceId: x.priceId, quantity: x.quantity })), pendingUpdate: null, billingMode: "flexible" });
+    this.idem.set(`plansub:${key}`, id);
+    this.emit("customer.subscription.created", "subscription", id);
+    return this.subView(this.subscriptions.get(id)!);
   }
   async createServiceSubscription(i: ServiceSubscriptionInput, key: string) {
     this.calls.push({ op: "subscriptions.create(service)", key, input: i });

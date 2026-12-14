@@ -187,6 +187,7 @@ import type { SubscriptionChangeStore } from "../stripe/changes";
 import type { InvoiceLineStore } from "../stripe/invoiceLines";
 import { ModulePurchaseService } from "../stripe/purchases";
 import { CourtesyModuleService } from "../courtesyModules/service";
+import { BillingMoveService } from "../stripe/billingMove";
 import type { CourtesyModuleStore } from "../courtesyModules/store";
 import type { ModuleAuthorizationStore } from "../courtesyModules/authorizations";
 import { createModuleAuthorizationRouter } from "../courtesyModules/api";
@@ -3438,6 +3439,20 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         }
         if (st.purchases) {
           const customTermsOfTenant = ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now });
+          // Planes estándar pagados fuera de Stripe: pasan a Stripe al contratar su primer módulo
+          const billingMove = new BillingMoveService({
+            namespace: st.config.namespace,
+            automaticTax: st.config.mode === "live" && st.config.taxPolicy === "stripe_tax_exclusive",
+            orchestrator,
+            crmStore: d.crm.store,
+            subscriptions: svc,
+            catalog: stripeCatalog,
+            quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
+            gateway: st.gateway,
+            store: st.store,
+            settle: (subId) => processor.handleSubscription(subId),
+            now: d.subscriptions.now,
+          });
           // Módulos de empresas con plan concedido por cortesía: suscripción propia de Stripe solo de módulos
           if (st.purchases.courtesyModules && d.courtesy && d.capabilities && d.platformDomain && webAdmin) {
             const platformDomain = d.platformDomain;
@@ -3456,6 +3471,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               capabilities: d.capabilities,
               returnUrls: (t) => ({ success: `https://${t}.${platformDomain}/admin/ampliar`, cancel: `https://${t}.${platformDomain}/admin/ampliar` }),
               customTerms: customTermsOfTenant,
+              billingMove: webAdmin ? billingMove : undefined,
               internalTenants: st.purchases.internalTenants,
               // Sin la 0061 no se puede guardar el perfil ni facturar: sin controles (en live, cerrado)
               fiscal: !st.purchases.courtesyModules.authorizations ? undefined : moduleFiscalControls({

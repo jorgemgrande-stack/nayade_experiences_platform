@@ -750,6 +750,7 @@ interface Preview {
   recurringDeltaCents: number;
   interval: "month" | "year";
   renewal?: { netCents: number; taxCents: number; totalCents: number };
+  planMove?: { planName: string; amountCents: number; interval: "month" | "year"; startsAt: number };
   /** Plan concedido sin suscripción base: el módulo se cobra aparte, con sus propias fechas. */
   standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
@@ -887,6 +888,11 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   <p className="text-xs text-muted-foreground">
                     Después, {money(Math.abs(p.recurringDeltaCents), p.currency)} {p.recurringDeltaCents < 0 ? "menos" : "más"} por {per} en cada renovación{p.taxCents === null ? " (IVA aparte)" : ""}.
                   </p>
+                  {p.planMove && (
+                    <p data-testid="purchase-plan-move" className="border-t border-border pt-1 text-foreground">
+                      Además, tu plan {p.planMove.planName} ({money(p.planMove.amountCents, p.currency)} {p.planMove.interval === "year" ? "al año" : "al mes"}, IVA aparte) se cobrará con esta misma tarjeta a partir del {shortDate(p.planMove.startsAt)}. Desde entonces no tienes que pagarlo por otra vía.
+                    </p>
+                  )}
                   {p.renewal && (
                     <p data-testid="purchase-renewal" className="flex justify-between gap-3 border-t border-border pt-1">
                       <span>{px("Próxima renovación, IVA incluido")}<span className="block text-xs text-muted-foreground">{money(p.renewal.netCents, p.currency)} + {money(p.renewal.taxCents, p.currency)} {px("de IVA")}</span></span>

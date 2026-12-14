@@ -53,6 +53,7 @@ interface PreviewLine {
   toQuantity: number;
 }
 interface Preview {
+  planMove?: { planName: string; amountCents: number; interval: "month" | "year"; startsAt: number };
   standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
   currency: string;
   amountDueCents: number;
@@ -223,6 +224,11 @@ function PurchaseDialog({ module, current, onClose }: { module: PanelModule; cur
               <p className="text-xs text-muted-foreground">
                 {p.recurringDeltaCents < 0 ? t("subscription.modules.afterLess", { amount: money(Math.abs(p.recurringDeltaCents), p.currency), per: p.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth"), tax: p.taxCents === null ? t("subscription.change.taxAside") : "" }) : t("subscription.modules.afterMore", { amount: money(Math.abs(p.recurringDeltaCents), p.currency), per: p.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth"), tax: p.taxCents === null ? t("subscription.change.taxAside") : "" })}
               </p>
+              {p.planMove && (
+                <p data-testid="purchase-plan-move" className="border-t border-border pt-1 text-foreground">
+                  {t("subscription.modules.planMove", { plan: p.planMove.planName, amount: money(p.planMove.amountCents, p.currency), per: p.planMove.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth"), date: f.date(p.planMove.startsAt, { day: "numeric", month: "long", year: "numeric" }) })}
+                </p>
+              )}
             </div>
             {needs && <ModuleBillingFields value={billing} onChange={setBilling} requirements={needs} />}
           </div>

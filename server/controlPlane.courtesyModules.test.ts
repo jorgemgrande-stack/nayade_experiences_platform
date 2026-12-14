@@ -761,3 +761,62 @@ describe("Elephant Academy por cupo de alumnos: elegir tramo, pagar, ampliar y c
     expect((await preview(c.tenantId, { add: ["connect-academy-50"] })).status).toBe(409);
   });
 });
+
+describe("plan estándar pagado fuera de Stripe: al contratar un módulo, el plan pasa a Stripe", () => {
+  /** Essential mensual activado sin Stripe (cobro externo aprobado por el equipo). */
+  const externalCompany = async (name: string, category = "offline_payment") => {
+    const { orderId, companyId } = await contractedOrder(name);
+    await ok(call("POST", `/orders/${orderId}/approve`, { body: { reason: "Cobro por transferencia verificado", category, reference: "TRF-1" } }), [200, 202]);
+    await until(async () => (await orderState(orderId)) === "active");
+    const tenantId = (await ok(call("GET", `/orders/${orderId}`))).order.tenantId as string;
+    return { orderId, companyId, tenantId };
+  };
+  const planSubs = (orderId: number) => Array.from(gw.subscriptions.values()).filter((x) => x.metadata.es_order_id === String(orderId));
+
+  it("un plan regalado (sin cobro) nunca pasa a cobrarse: sigue con su gestor", async () => {
+    gw.now = Math.floor(clock / 1000);
+    for (const category of ["internal", "promotional", "partner", "exception"]) {
+      const a = await externalCompany(`Plan Regalado ${category} SL`, category);
+      const before = gw.sessions.size;
+      expect((await buy(a.tenantId, { add: ["connect-people"] })).status).toBe(409);
+      expect(gw.sessions.size).toBe(before);
+    }
+  });
+
+  it("avisa de la cuota y la fecha, no toca nada sin pago y, al pagar, programa el plan una sola vez", async () => {
+    gw.now = Math.floor(clock / 1000);
+    const a = await externalCompany("Paga Por Transferencia SL");
+    const p = (await ok(preview(a.tenantId, { add: ["connect-people"] }))).preview;
+    expect(p.amountDueCents).toBe(1900);
+    expect(p.planMove).toMatchObject({ interval: "month" });
+    expect(p.planMove.amountCents).toBeGreaterThan(0);
+    expect(p.planMove.startsAt).toBeGreaterThan(clock + 48 * 3_600_000);
+
+    expect((await ok(buy(a.tenantId, { add: ["connect-people"] }), 201)).purchase.status).toBe("payment_pending");
+    const input = Array.from(gw.sessions.values()).pop()!.input;
+    expect(input.notice).toMatch(/se cobrará con esta misma tarjeta/);
+    expect(input.lineItems).toHaveLength(1); // hoy solo se cobra el módulo
+    expect(planSubs(a.orderId)).toHaveLength(0);
+    expect(await stripeStore.subscriptionsOfCompany(a.companyId)).toEqual([]);
+
+    const moduleSubId = await pay();
+    await until(async () => (await stripeStore.subscriptionsOfCompany(a.companyId)).length === 1);
+    expect(await capsOf(a.tenantId)).toContain("people-hr");
+    const [plan] = planSubs(a.orderId);
+    expect(plan).toMatchObject({ status: "trialing", currentPeriodEnd: Math.floor(p.planMove.startsAt / 1000) });
+    expect(plan.id).not.toBe(moduleSubId);
+    expect(await orderState(a.orderId)).toBe("active");
+
+    // Repetir los eventos no crea otra suscripción del plan
+    for (const ev of gw.events.slice(0, 6)) await ok(stripeWebhook(ev));
+    await settled();
+    expect(planSubs(a.orderId)).toHaveLength(1);
+
+    // El siguiente módulo se añade a su suscripción de módulos, no vuelve a pasar el plan
+    const second = await ok(buy(a.tenantId, { add: [WHATSAPP_KEY] }), [200, 201]);
+    expect(second.purchase.status).toBe("applied");
+    expect(gw.subscriptions.get(moduleSubId)!.priceIds).toHaveLength(2);
+    expect(planSubs(a.orderId)).toHaveLength(1);
+    expect((await ok(preview(a.tenantId, { add: ["connect-scheduling"] }), [200, 409])).preview?.planMove).toBeUndefined();
+  });
+});

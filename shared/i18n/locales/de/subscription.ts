@@ -477,6 +477,7 @@ export default {
     stopsSeparate: "Wird nicht mehr separat berechnet (im Paket enthalten)",
     dueNow: "Jetzt zu zahlen (anteiliger Betrag)",
     afterLess: "Danach zahlst du bei jeder Verlängerung {amount} weniger pro {per}{tax}.",
+    planMove: "Außerdem wird dein Tarif {plan} ({amount} pro {per}, zzgl. MwSt.) ab dem {date} mit derselben Karte abgerechnet. Ab dann musst du ihn nicht mehr auf anderem Weg bezahlen.",
     afterMore: "Danach zahlst du bei jeder Verlängerung {amount} mehr pro {per}{tax}.",
     doneExpanded: "Fertig: Die Erweiterung ist durchgeführt.",
     doneActive: "Fertig: {name} ist jetzt auf deiner Plattform aktiv.",
