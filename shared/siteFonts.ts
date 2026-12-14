@@ -8,6 +8,8 @@ export const SITE_FONTS = [
   { key: "montserrat", label: "Montserrat", stack: "'Montserrat', system-ui, sans-serif" },
   { key: "dm-sans", label: "DM Sans", stack: "'DM Sans', system-ui, sans-serif" },
   { key: "playfair", label: "Playfair Display", stack: "'Playfair Display', Georgia, serif" },
+  { key: "lato", label: "Lato", stack: "'Lato', system-ui, sans-serif" },
+  { key: "be-vietnam-pro", label: "Be Vietnam Pro", stack: "'Be Vietnam Pro', system-ui, sans-serif" },
 ] as const;
 
 export const SITE_FONT_KEYS = ["site_font_heading", "site_font_body"] as const;
