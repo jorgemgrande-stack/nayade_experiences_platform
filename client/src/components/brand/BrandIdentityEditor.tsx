@@ -234,7 +234,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
   if (q.isError) return <p className="text-sm text-destructive" role="alert">{t("brandEditor.loadError", { message: q.error.message })}</p>;
 
   const full = variant === "full";
-  const loginStep = full ? 4 : 3;
+  const loginStep = full ? 5 : 3;
 
   return (
     <div className="@container">
@@ -266,9 +266,30 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
             )}
           </Section>
 
-          {/* 3 · Tipografía */}
+          {/* 3 · Web pública: paleta propia, separada del panel y del acceso */}
           {full && (
-            <Section id="brand-type" step={3} title={t("brandEditor.typography.title")} intro={t("brandEditor.typography.intro")}>
+            <Section id="brand-web" step={3} title={t("brandEditor.web.title")} intro={t("brandEditor.web.intro")}>
+              <div className="space-y-1.5">
+                <Label htmlFor="site_appearance">{t("brandEditor.web.mode")}</Label>
+                <select id="site_appearance" value={v.site_appearance ?? ""} onChange={(e) => set("site_appearance", e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="">{t("brandEditor.web.modeDefault")}</option>
+                  <option value="fixed">{t("brandEditor.web.modeFixed")}</option>
+                  <option value="choice">{t("brandEditor.web.modeChoice")}</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <ColorField id="site_bg_color" label={t("brandEditor.web.bg")} value={v.site_bg_color ?? ""} fallback="#ffffff" onChange={(c) => set("site_bg_color", c)} />
+                <ColorField id="site_text_color" label={t("brandEditor.web.text")} value={v.site_text_color ?? ""} fallback="#111111" onChange={(c) => set("site_text_color", c)} />
+                <ColorField id="site_muted_color" label={t("brandEditor.web.muted")} value={v.site_muted_color ?? ""} fallback="#6b7280" onChange={(c) => set("site_muted_color", c)} />
+                <ColorField id="site_accent_color" label={t("brandEditor.web.accent")} value={v.site_accent_color ?? ""} fallback={fallbackColors.accent} onChange={(c) => set("site_accent_color", c)} />
+              </div>
+              <p className="text-xs text-muted-foreground">{t("brandEditor.web.hint")}</p>
+            </Section>
+          )}
+
+          {/* 4 · Tipografía */}
+          {full && (
+            <Section id="brand-type" step={4} title={t("brandEditor.typography.title")} intro={t("brandEditor.typography.intro")}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="theme_font_family">{t("brandEditor.more.font")}</Label>

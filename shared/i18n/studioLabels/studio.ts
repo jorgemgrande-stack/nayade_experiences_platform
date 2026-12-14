@@ -765,4 +765,11 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Tienda y precios": "Shop und Preise",
   "Texto, imagen, icono, botones, formularios, galerías…": "Text, Bild, Symbol, Schaltflächen, Formulare, Galerien…",
   "Varios bloques ya compuestos y listos para usar": "Fertig zusammengestellte Blöcke zum sofortigen Verwenden",
+  "Solo el logotipo (ya incluye el nombre)": "Nur das Logo (enthält bereits den Namen)",
+  "Mostrar el teléfono en la cabecera": "Telefonnummer in der Kopfzeile zeigen",
+  "Añadir «Contacto» si el menú no lo tiene": "«Kontakt» ergänzen, wenn das Menü ihn nicht hat",
+  "Fondo de la cabecera": "Hintergrund der Kopfzeile",
+  "Texto de la cabecera": "Text der Kopfzeile",
+  "Fondo del pie": "Hintergrund der Fußzeile",
+  "Color del texto del pie": "Textfarbe der Fußzeile",
 };
