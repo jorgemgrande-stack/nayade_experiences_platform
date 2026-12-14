@@ -54,6 +54,7 @@ import type { CourtesyReader } from "../_core/courtesy/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import type { BuyerProfileInput, ConsentInput } from "./buyerProfile";
 import { customTermsText } from "../../shared/connectMarketplace";
+import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, isAcademyTierKey } from "../../shared/academyTiers";
 import type { CourtesyModuleService } from "../courtesyModules/service";
 import { isCourtesyPurchaseId } from "../courtesyModules/store";
 
@@ -149,6 +150,8 @@ export interface PurchasePreview {
   /** El mismo importe separado por periodicidad (un plan anual puede llevar partidas mensuales). */
   recurringDelta: { monthlyCents: number; yearlyCents: number };
   interval: "month" | "year";
+  /** Importe de cada renovación con su IVA (compra suelta de módulos; en la de siempre no se calcula aquí). */
+  renewal?: { netCents: number; taxCents: number; totalCents: number; taxRateBp: number };
   /** Compra por la vía de un plan concedido por cortesía (sin suscripción base): importe y fechas del propio módulo. */
   standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; /** Presente en la primera compra: hay que pedir los datos de facturación y la aceptación. */ buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
@@ -346,6 +349,11 @@ export class ModulePurchaseService {
       if (p?.legacy && !this.d.legacyNetSales) throw new PurchaseError("unavailable", legacyProductText(p.name, (await this.d.catalog.product(p.legacy.replacedBy))?.name ?? p.legacy.replacedBy));
       if (!p || p.commercialStatus !== "available" || !PURCHASABLE_FAMILIES.has(p.family) || p.addonFor || (p.internalOnly && !this.internalAllowed(current.tenantId))) throw new PurchaseError("unavailable", `«${key}» no está disponible para compra en línea`);
     }
+    // Academy se contrata por cupo de alumnos: con los tramos a la venta, el producto suelto no se vende
+    if (add.includes(ACADEMY_PRODUCT_KEY) && (await this.tiersOnSale())) throw new PurchaseError("invalid_input", "Elige un cupo de alumnos para contratar Elephant Academy");
+    if (add.filter(isAcademyTierKey).length > 1) throw new PurchaseError("invalid_input", "Elige un solo cupo de alumnos");
+    // Quien contrató Academy antes de los tramos no tiene límite: un tramo se lo recortaría
+    if (add.some(isAcademyTierKey) && have.has(ACADEMY_PRODUCT_KEY)) throw new PurchaseError("invalid_input", "Tu Academy no tiene límite de alumnos: no hace falta contratar un cupo");
     // Doble cobro: lo que la empresa ya tiene activo por OTRO origen (no la suscripción de este pedido) no se vende
     const held = await alreadyHeld({ capabilities: this.d.capabilities, courtesy: this.d.courtesy, catalog: this.d.catalog }, current.tenantId, add, { now: this.now(), ignoreSource: (s) => current.subscriptionId !== null && s === `subscription:${current.subscriptionId}` });
     if (held.length) throw new PurchaseError("conflict", heldMessage(held[0]));
@@ -437,6 +445,29 @@ export class ModulePurchaseService {
     return { request, lines, expected, items, recurringDeltaCents, recurringDelta, approvalReason, substitution: swaps.length > 0 };
   }
 
+  private async tiersOnSale(): Promise<boolean> {
+    for (const t of ACADEMY_TIERS) if ((await this.d.catalog.product(t.key))?.commercialStatus === "available") return true;
+    return false;
+  }
+
+  /** Importe de cada renovación tras la compra (con el IVA de referencia), si toda la suscripción es mensual y conocida. */
+  private async renewalOf(items: Array<{ priceId: string; quantity: number }>): Promise<PurchasePreview["renewal"]> {
+    const known = new Map<string, { cents: number; rate: number }>();
+    for (const o of await this.d.catalog.offer()) {
+      for (const p of o.prices) {
+        if (p.kind !== "monthly" || p.status !== "approved") continue;
+        const link = await this.d.stripeStore.priceForWebPrice(p.id);
+        if (link) known.set(link.stripePriceId, { cents: p.amountCents, rate: p.taxIncluded ? 0 : (p.taxRateBp ?? 0) });
+      }
+    }
+    const live = items.filter((i) => i.quantity > 0);
+    if (!live.length || live.some((i) => !known.has(i.priceId))) return undefined;
+    const netCents = live.reduce((a, i) => a + known.get(i.priceId)!.cents * i.quantity, 0);
+    const taxRateBp = known.get(live[0].priceId)!.rate;
+    const taxCents = live.reduce((a, i) => a + Math.round((known.get(i.priceId)!.cents * i.quantity * known.get(i.priceId)!.rate) / 10_000), 0);
+    return { netCents, taxCents, totalCents: netCents + taxCents, taxRateBp };
+  }
+
   private async assertPaymentMethod(sub: GwSubscription) {
     const type = await this.d.gateway.paymentMethodTypeOf(sub.id);
     if (supportsPendingUpdate(type)) return;
@@ -451,7 +482,8 @@ export class ModulePurchaseService {
     const { current, sub } = await this.context(tenantId, input);
     const p = await this.plan(current, sub, input);
     const inv = await this.d.gateway.previewSubscriptionChange({ subscriptionId: sub.id, items: p.items, prorationBehavior: "always_invoice" });
-    return { orderId: current.id, subscriptionId: sub.id, currency: inv.currency, amountDueCents: inv.amountDue, subtotalCents: inv.subtotal, taxCents: inv.taxCents, lines: p.lines, recurringDeltaCents: p.recurringDeltaCents, recurringDelta: p.recurringDelta, interval: current.request.interval };
+    const renewal = await this.renewalOf(p.expected);
+    return { ...(renewal ? { renewal } : {}), orderId: current.id, subscriptionId: sub.id, currency: inv.currency, amountDueCents: inv.amountDue, subtotalCents: inv.subtotal, taxCents: inv.taxCents, lines: p.lines, recurringDeltaCents: p.recurringDeltaCents, recurringDelta: p.recurringDelta, interval: current.request.interval };
   }
 
   /**
@@ -598,8 +630,10 @@ export class ModulePurchaseService {
    * comprueba ANTES de crear nada), nunca el plan y nunca un aumento en la misma operación.
    */
   private async planReduction(current: CommercialOrder, sub: GwSubscription, input: ReductionInput) {
-    const remove = Array.from(new Set((input.remove ?? []).map((k) => String(k).trim()).filter(Boolean)));
     const have = new Set(current.request.items.map((i) => i.key));
+    // «Dar de baja Academy» quita el tramo de alumnos que se tenga
+    const tierHeld = Array.from(have).find(isAcademyTierKey);
+    const remove = Array.from(new Set((input.remove ?? []).map((k) => String(k).trim()).filter(Boolean).map((k) => (k === ACADEMY_PRODUCT_KEY && !have.has(k) ? (tierHeld ?? k) : k))));
     for (const key of remove) {
       if (key === current.request.plan) throw new PurchaseError("invalid_input", "El plan no se quita: cambia de plan o cancela la suscripción");
       if (!have.has(key)) throw new PurchaseError("invalid_input", `«${key}» no está contratado`);

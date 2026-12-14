@@ -7,6 +7,7 @@
  * Colores solo por significado (`@/lib/panelTones`) o de la marca (`primary`).
  */
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
+import { ACADEMY_SETUP_HREF, AcademyTierPicker } from "@/components/subscription/AcademyTiers";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
@@ -748,6 +749,7 @@ interface Preview {
   lines: PreviewLine[];
   recurringDeltaCents: number;
   interval: "month" | "year";
+  renewal?: { netCents: number; taxCents: number; totalCents: number };
   /** Plan concedido sin suscripción base: el módulo se cobra aparte, con sus propias fechas. */
   standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
@@ -789,7 +791,14 @@ export function WhatsAppMetaLimit({ className = "" }: { className?: string }) {
 }
 
 export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; onClose: () => void }) {
-  const { attempt, begin, record } = useConnectAttempt(item.key);
+  // Cupo de alumnos (Academy): se elige antes de pedir el importe. Una ampliación es un intento distinto del alta
+  const tiers = item.tiers?.length ? item.tiers : null;
+  const upgrading = !!tiers && item.state === "active";
+  const seats = trpc.learning.admin.seats.useQuery(undefined, { enabled: upgrading, retry: false });
+  const currentLimit = upgrading ? (seats.data?.limit ?? null) : null;
+  const [tier, setTier] = useState<string | null>(null);
+  const what = tiers ? tier : item.key;
+  const { attempt, begin, record } = useConnectAttempt(upgrading ? `${item.key}~${currentLimit ?? 0}` : item.key);
   const refresh = useRefreshLicences();
   const tracking = useOrderTracking(attempt);
   const [accepted, setAccepted] = useState(false);
@@ -814,8 +823,8 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   });
   const { mutate: requestPreview } = preview;
   useEffect(() => {
-    if (!ordered) requestPreview({ add: [item.key] });
-  }, [requestPreview, item.key, ordered]);
+    if (!ordered && what) requestPreview({ add: [what] });
+  }, [requestPreview, what, ordered]);
   useEffect(() => {
     trackConnect("purchase_start", { productKey: item.key });
   }, [item.key]);
@@ -829,7 +838,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   const buyerData = needs ? moduleBillingPayload(billing, needs) : undefined;
   const confirm = () => {
     const a = begin();
-    buy.mutate({ add: [item.key], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
+    buy.mutate({ add: [what!], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
   };
   const per = p?.interval === "year" ? "año" : "mes";
   useEffect(() => {
@@ -841,7 +850,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="cx-stage cx-market max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Contratar {item.name}</DialogTitle>
+          <DialogTitle>{upgrading ? px("Ampliar el cupo de alumnos") : <>Contratar {item.name}</>}</DialogTitle>
           <DialogDescription>
             {p?.standalone
               ? "Revisa el importe y las fechas antes de confirmar. Este módulo se cobra aparte, con su propia suscripción: el plan concedido a tu empresa no cambia."
@@ -851,6 +860,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
 
         {!ordered && !status && (
           <>
+            {tiers && <AcademyTierPicker tiers={tiers} value={tier} currentLimit={currentLimit} onChange={(k) => { setTier(k); setAccepted(false); preview.reset(); }} />}
             {preview.isPending && <PanelLoading label="Calculando el importe…" />}
             {preview.isError && <p className="text-sm text-danger">{preview.error.message}</p>}
             {p && (
@@ -877,6 +887,12 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   <p className="text-xs text-muted-foreground">
                     Después, {money(Math.abs(p.recurringDeltaCents), p.currency)} {p.recurringDeltaCents < 0 ? "menos" : "más"} por {per} en cada renovación{p.taxCents === null ? " (IVA aparte)" : ""}.
                   </p>
+                  {p.renewal && (
+                    <p data-testid="purchase-renewal" className="flex justify-between gap-3 border-t border-border pt-1">
+                      <span>{px("Próxima renovación, IVA incluido")}<span className="block text-xs text-muted-foreground">{money(p.renewal.netCents, p.currency)} + {money(p.renewal.taxCents, p.currency)} {px("de IVA")}</span></span>
+                      <strong>{money(p.renewal.totalCents, p.currency)}</strong>
+                    </p>
+                  )}
                 </div>
                 {needs && <ModuleBillingFields value={billing} onChange={setBilling} requirements={needs} />}
                 <label className="flex items-start gap-2 text-sm">
@@ -897,6 +913,9 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
         )}
 
         {(ordered || status) && <StatusMessage status={status ?? (attempt?.status === "draft" ? null : (attempt?.status ?? null))} name={item.name} />}
+        {tiers && status === "applied" && (
+          <Button type="button" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
+        )}
         {buy.isError && !status && <p className="text-sm text-danger">No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces.</p>}
 
         <DialogFooter className="gap-2">

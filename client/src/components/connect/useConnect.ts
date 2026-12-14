@@ -118,7 +118,9 @@ export function useCheckoutReturn(items: Array<{ key: string; state: string }>, 
     if (!outcome || polling) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + checkoutReturn(window.location.search).rest + window.location.hash);
   }, [outcome, polling]);
-  return { view, retry: () => setTicks(0) };
+  // Activado al volver del pago: el producto, para ofrecer su primer paso
+  const activated = outcome === "ok" && item?.state === "active" ? item.key : null;
+  return { view, activated, retry: () => setTicks(0) };
 }
 
 /** Intento de compra de un producto: misma clave de idempotencia hasta un resultado definitivo del backend. */

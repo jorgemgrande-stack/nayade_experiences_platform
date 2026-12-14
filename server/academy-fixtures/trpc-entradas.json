@@ -1640,6 +1640,10 @@
    }
   ]
  },
+ "admin.seats": {
+  "type": "query",
+  "input": []
+ },
  "admin.sendInvite": {
   "type": "mutation",
   "input": [

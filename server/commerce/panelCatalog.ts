@@ -20,6 +20,7 @@ import { mediaSrcset } from "../web/media";
 import { NO_ACTIVATION, type PanelActivation } from "./panelActivation";
 import { panelMarketplace, type PanelMarketplace } from "./panelMarketplace";
 import type { MarketplaceDocument } from "../web/service";
+import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, isAcademyTierKey } from "../../shared/academyTiers";
 import { isNetLegacyExtension } from "../../shared/netProducts";
 import { shownInShowcase } from "../../shared/connectMarketplace";
 import { isPersonalPlan } from "../../shared/personalPlans";
@@ -40,6 +41,10 @@ export interface PanelCatalogItem {
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
   /** Se puede comprar desde el panel ahora mismo (compra en línea encendida y producto a la venta). */
   purchasable: boolean;
+  /** Cupos de alumnos de Academy entre los que se elige al contratar o ampliar. */
+  tiers?: Array<{ key: string; name: string; students: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
+  /** Por qué no se puede contratar en línea, cuando el motivo es de esta empresa. */
+  blockedReason?: string;
   /** Ficha publicada del marketplace (null: el producto no tiene ficha publicada). */
   card: PanelCard | null;
   /** Estado de activación de ESTA empresa (null: no se pudo consultar; el panel usa lo que sepa por su cuenta). */
@@ -331,7 +336,25 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
     if (p) i.card = panelCard(p, visible);
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
+  attachAcademyTiers(items);
   return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
+}
+
+/**
+ * Los tramos de alumnos de Academy no salen como productos sueltos: van dentro de la ficha de Academy, que es la que
+ * se contrata (eligiendo cupo) en cuanto hay alguno a la venta. Sin tramos en el catálogo, todo queda como estaba.
+ */
+export function attachAcademyTiers(items: PanelCatalogItem[]): void {
+  const found = new Map<string, PanelCatalogItem>();
+  for (let n = items.length - 1; n >= 0; n--) if (isAcademyTierKey(items[n].key)) found.set(items[n].key, items.splice(n, 1)[0]);
+  const parent = items.find((i) => i.key === ACADEMY_PRODUCT_KEY);
+  if (!parent || !found.size) return;
+  parent.tiers = ACADEMY_TIERS.flatMap((t) => {
+    const i = found.get(t.key);
+    return i ? [{ key: t.key, name: i.name, students: t.students, monthly: i.monthly, purchasable: i.purchasable && !!i.monthly }] : [];
+  });
+  // Con algún tramo a la venta, la ficha se contrata eligiendo cupo
+  if (parent.tiers.some((t) => t.purchasable)) parent.purchasable = true;
 }
 
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
@@ -375,6 +398,17 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
         const authorized = !!keys?.size;
         const catalog = panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !mine?.closed, customTerms: customTerms === true && !authorized, site: visible, activation: act, marketplace: { doc, plan: planKey } });
         // Con autorización expresa solo se compra lo autorizado; el resto se sigue solicitando al gestor
+        if (mine) {
+          // Compra suelta (plan concedido o autorización): el producto con cupo propio solo se vende por sus tramos
+          for (const i of catalog.items.filter((x) => x.key === ACADEMY_PRODUCT_KEY)) {
+            const sellsTiers = !!i.tiers?.some((t) => t.purchasable);
+            if (!sellsTiers) {
+              i.purchasable = false;
+              i.blockedReason = "Los cupos de alumnos todavía no están a la venta en línea: contacta con tu gestor.";
+            }
+            if (mine.closed) i.blockedReason = "La contratación en línea todavía no está disponible para tu empresa: contacta con tu gestor.";
+          }
+        }
         if (authorized) res.json({ catalog: { ...catalog, authorized: true, items: catalog.items.map((i) => (keys!.has(i.key) ? i : { ...i, purchasable: false })) } });
         else res.json({ catalog });
       })

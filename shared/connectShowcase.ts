@@ -243,6 +243,8 @@ export const MODULES_PATH = "/admin/suscripcion/modulos";
 /** «Mis módulos» del marketplace (lo contratado). */
 export const MINE_PATH = "/admin/ampliar#cx-mine";
 export const CONTRACT_NOW_LABEL = "Contratar ahora";
+/** Productos que se contratan eligiendo un cupo (Elephant Academy). */
+export const CHOOSE_TIER_LABEL = "Elegir cupo y contratar";
 
 /**
  * Acción principal según el estado REAL (matriz única: tarjeta, ficha, barra móvil, «Mis módulos» y carrusel):
@@ -255,7 +257,7 @@ export const CONTRACT_NOW_LABEL = "Contratar ahora";
  *    «Abrir módulo» lleva a «Mis módulos».
  */
 export function primaryAction(
-  item: { key?: string; state: ConnectState; kind: "module" | "quantity"; purchasable: boolean; openPath?: string | null; activation?: ConnectActivation | null; checkoutVia?: CheckoutVia; conversionPlan?: string | null; assisted?: unknown | null },
+  item: { key?: string; state: ConnectState; kind: "module" | "quantity"; purchasable: boolean; openPath?: string | null; activation?: ConnectActivation | null; checkoutVia?: CheckoutVia; conversionPlan?: string | null; assisted?: unknown | null; tiers?: unknown[] },
   view: { canPurchase: boolean; interestEnabled: boolean },
 ): PrimaryAction {
   const open = item.openPath ?? null;
@@ -272,7 +274,7 @@ export function primaryAction(
   switch (a) {
     case "purchase":
       // Compra rechazada: se reintenta por el mismo flujo, y solo porque ahora se puede comprar
-      return { kind: "purchase", label: act === "error" && item.activation?.retryable ? "Reintentar la contratación" : CONTRACT_NOW_LABEL, href: null };
+      return { kind: "purchase", label: act === "error" && item.activation?.retryable ? "Reintentar la contratación" : item.tiers?.length ? CHOOSE_TIER_LABEL : CONTRACT_NOW_LABEL, href: null };
     case "convert":
       return { kind: "convert", label: CONTRACT_NOW_LABEL, href: conversionHref(item.conversionPlan!, [item.key!]) };
     case "expand":

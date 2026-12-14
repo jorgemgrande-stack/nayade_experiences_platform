@@ -25,6 +25,7 @@ import { ensureAccount } from "../communitiesDb";
 import { InventoryError, planInventory } from "../../shared/learningImport";
 import { applyImportPlan, courseCoverage } from "../learningImport";
 import { sql } from "drizzle-orm";
+import { currentStudentLimit } from "../academySeats";
 import { describeRule } from "../../shared/learningRules";
 import { addBlock, addLesson, addModule, archiveCourse, courseOutline, createCourse, duplicateCourse } from "../learningAuthoring";
 import { BLOCK_KINDS } from "../../shared/learningAuthoring";
@@ -157,6 +158,12 @@ const my = router({
 });
 
 const admin = router({
+  /** Cupo de alumnos contratado (null: sin límite) y plazas ocupadas ahora. */
+  seats: adminProcedure.query(() => guard(async () => {
+    const now = Date.now();
+    const [n] = await rowsOf(sql`SELECT COUNT(DISTINCT user_id) AS n FROM learning_enrollments WHERE status = 'active' AND source <> 'demo' AND (ends_at IS NULL OR ends_at > ${now})`);
+    return { limit: await currentStudentLimit(), used: Number((n as { n?: number | string } | undefined)?.n ?? 0) };
+  })),
   enrollments: adminProcedure.input(z.object({ userId: id.optional(), courseId: id.optional() }).optional()).query(({ input }) => guard(() => listEnrollments(input ?? {}))),
   events: adminProcedure.input(z.object({ enrollmentId: id })).query(({ input }) => guard(() => enrollmentEvents(input.enrollmentId))),
   /** Reglas con nombres comerciales (producto, modalidad, módulos) además de los ids: la pantalla muestra nombres, no números. */

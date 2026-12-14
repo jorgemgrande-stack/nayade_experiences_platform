@@ -39,6 +39,7 @@ import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import { capabilitiesOf } from "../licensing/service";
 import type { CatalogPort } from "../subscriptions/ports";
 import { MODULE_PURCHASE_PLANS, PURCHASABLE_FAMILIES } from "../stripe/catalog";
+import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, academyTier, isAcademyTierKey, offerKeyOf } from "../../shared/academyTiers";
 import type { StripeMode } from "../stripe/config";
 import type { GwInvoice, GwSubscription, StripeGateway } from "../stripe/gateway";
 import type { PurchaseInput, PurchasePreview, PurchaseResult, ReductionInput } from "../stripe/purchases";
@@ -97,7 +98,15 @@ const addMonth = (t: number) => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), last), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
 };
 
-type Line = { productKey: string; name: string; stripePriceId: string; unitAmountCents: number };
+type Line = {
+  productKey: string;
+  name: string;
+  stripePriceId: string;
+  unitAmountCents: number;
+  taxRateBp: number;
+  /** Ampliación de cupo: la partida inferior que este tramo sustituye (se cobra la diferencia). */
+  replaces?: { itemId: string; productKey: string; name: string; stripePriceId: string; unitAmountCents: number };
+};
 
 export class CourtesyModuleService {
   private now: () => number;
@@ -144,7 +153,10 @@ export class CourtesyModuleService {
   async offer(tenantId: string): Promise<{ closed: boolean; keys: Set<string> | null }> {
     const custom = !!(await this.d.customTerms?.(tenantId));
     const closed = this.liveMissing().length > 0;
-    return { closed, keys: custom ? await this.authorizedKeys(tenantId) : null };
+    const allowed = custom ? await this.authorizedKeys(tenantId) : null;
+    // La autorización de Academy cubre sus tramos de alumnos
+    if (allowed?.has(ACADEMY_PRODUCT_KEY)) for (const t of ACADEMY_TIERS) allowed.add(t.key);
+    return { closed, keys: allowed };
   }
 
   /** ¿Es esta la vía de la empresa? (tiene o tuvo un plan concedido, o ya compra módulos por aquí). El llamador comprueba antes que no haya pedido activo. */
@@ -160,7 +172,7 @@ export class CourtesyModuleService {
     if (custom) {
       const allowed = await this.authorizedKeys(tenantId);
       // Comprar: cada producto pedido necesita su autorización. Quitar o consultar lo ya contratado aquí, no
-      const denied = opts.forPurchase ? !allowed.size || (opts.keys ?? []).some((k) => !allowed.has(k)) : !allowed.size && !(await this.d.store.liveOf(tenantId));
+      const denied = opts.forPurchase ? !allowed.size || (opts.keys ?? []).some((k) => !allowed.has(offerKeyOf(k))) : !allowed.size && !(await this.d.store.liveOf(tenantId));
       if (denied) throw new PurchaseError("unavailable", "Tu suscripción tiene condiciones personalizadas: contacta con tu gestor para añadir módulos");
     }
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0] as { id: number; name?: string } | undefined;
@@ -194,7 +206,7 @@ export class CourtesyModuleService {
     if (!price) throw new PurchaseError("unavailable", `«${product.name}» no tiene precio mensual aprobado`);
     const link = await this.d.stripeStore.priceForWebPrice(price.id);
     if (!link || link.status !== "active") throw new PurchaseError("unavailable", `«${product.name}» no tiene precio enlazado en Stripe`);
-    return { productKey: key, name: product.name, stripePriceId: link.stripePriceId, unitAmountCents: price.amountCents };
+    return { productKey: key, name: product.name, stripePriceId: link.stripePriceId, unitAmountCents: price.amountCents, taxRateBp: price.taxIncluded ? 0 : (price.taxRateBp ?? 0) };
   }
 
   private async lines(tenantId: string, input: PurchaseInput, sub: GwSubscription | null): Promise<Line[]> {
@@ -206,12 +218,45 @@ export class CourtesyModuleService {
     const byKey = new Map(catalog.products.map((p) => [p.key, p]));
     const out: Line[] = [];
     for (const key of add) out.push(await this.line(tenantId, key, byKey));
-    // Doble cobro: lo que la empresa ya tiene vigente, contratado o concedido sin cargo, no se vende otra vez
-    const held = await alreadyHeld({ capabilities: this.d.capabilities, courtesy: this.d.courtesy, catalog: this.d.catalog }, tenantId, add, { now: this.now() });
-    if (held.length) throw new PurchaseError("conflict", heldMessage(held[0]));
     const have = new Set((sub?.items ?? []).map((i) => i.priceId));
+    if (add.filter(isAcademyTierKey).length > 1) throw new PurchaseError("invalid_input", "Elige un solo cupo de alumnos");
+    // Ampliación de cupo: el tramo inferior contratado aquí se sustituye; nunca se baja de tramo por esta vía
+    if (sub) {
+      const mine = await this.productsOf(sub);
+      for (const l of out.filter((x) => isAcademyTierKey(x.productKey))) {
+        const students = academyTier(l.productKey)!.students;
+        for (const i of sub.items ?? []) {
+          const heldKey = mine.get(i.priceId);
+          const tier = heldKey ? academyTier(heldKey) : undefined;
+          if (!tier || i.quantity <= 0) continue;
+          if (tier.students > students) throw new PurchaseError("invalid_input", `Ya tienes contratado «${tier.name}», con un cupo mayor`);
+          const current = await this.priceOf(tier.key);
+          l.replaces = { itemId: i.id, productKey: tier.key, name: tier.name, stripePriceId: i.priceId, unitAmountCents: current };
+        }
+      }
+    }
+    // Doble cobro: lo que la empresa ya tiene vigente, contratado o concedido sin cargo, no se vende otra vez.
+    // En una ampliación de cupo, la licencia de esta misma suscripción es la que se amplía
+    const upgrading = out.some((l) => l.replaces);
+    const held = await alreadyHeld({ capabilities: this.d.capabilities, courtesy: this.d.courtesy, catalog: this.d.catalog }, tenantId, add, { now: this.now(), ignoreSource: upgrading ? (s) => s === `${MODULE_SOURCE_PREFIX}${sub!.id}` : undefined });
+    if (held.length) throw new PurchaseError("conflict", heldMessage(held[0]));
     for (const l of out) if (have.has(l.stripePriceId)) throw new PurchaseError("invalid_input", `«${l.name}» ya está contratado`);
     return out;
+  }
+
+  /** Precio mensual aprobado de un producto (para la diferencia al ampliar). */
+  private async priceOf(key: string): Promise<number> {
+    const o = (await this.d.catalog.offer()).find((p) => p.key === key);
+    return o?.prices.find((p) => p.kind === "monthly" && p.status === "approved" && p.currency.toUpperCase() === "EUR")?.amountCents ?? 0;
+  }
+
+  /** Partidas de la suscripción de módulos tras la compra: las nuevas se añaden; una ampliación cambia la partida. */
+  private nextItems(sub: GwSubscription, lines: Line[]) {
+    const swapped = new Map(lines.filter((l) => l.replaces).map((l) => [l.replaces!.itemId, l.stripePriceId]));
+    return [
+      ...(sub.items ?? []).map((i) => ({ id: i.id, priceId: swapped.get(i.id) ?? i.priceId, quantity: swapped.has(i.id) ? 1 : i.quantity })),
+      ...lines.filter((l) => !l.replaces).map((l) => ({ priceId: l.stripePriceId, quantity: 1 })),
+    ];
   }
 
   private async liveSubscription(tenantId: string): Promise<{ purchase: CourtesyModulePurchase; sub: GwSubscription } | null> {
@@ -236,8 +281,15 @@ export class CourtesyModuleService {
     await this.guard(tenantId, { forPurchase: true, keys: addedKeys(input) });
     const live = await this.liveSubscription(tenantId);
     const lines = await this.lines(tenantId, input, live?.sub ?? null);
-    const recurring = lines.reduce((a, l) => a + l.unitAmountCents, 0);
-    const mapped = lines.map((l) => ({ productKey: l.productKey, name: l.name, kind: "module" as const, stripePriceId: l.stripePriceId, fromQuantity: 0, toQuantity: 1, interval: "month" as const, unitAmountCents: l.unitAmountCents }));
+    const recurring = lines.reduce((a, l) => a + l.unitAmountCents - (l.replaces?.unitAmountCents ?? 0), 0);
+    const mapped = lines.flatMap((l) => [
+      { productKey: l.productKey, name: l.name, kind: "module" as const, stripePriceId: l.stripePriceId, fromQuantity: 0, toQuantity: 1, interval: "month" as const, unitAmountCents: l.unitAmountCents },
+      ...(l.replaces ? [{ productKey: l.replaces.productKey, name: l.replaces.name, kind: "module" as const, stripePriceId: l.replaces.stripePriceId, fromQuantity: 1, toQuantity: 0, interval: "month" as const, unitAmountCents: l.replaces.unitAmountCents }] : []),
+    ]);
+    // IVA de referencia con el tipo del precio aprobado; el definitivo lo calcula el cobro con los datos de facturación
+    const taxOn = (cents: number) => Math.round((cents * lines[0].taxRateBp) / 10_000);
+    // Lo que costará la suscripción de módulos en cada renovación
+    const renewal = (net: number) => ({ netCents: net, taxCents: taxOn(net), totalCents: net + taxOn(net), taxRateBp: lines[0].taxRateBp });
     if (!live) {
       const now = this.now();
       return {
@@ -251,11 +303,15 @@ export class CourtesyModuleService {
         recurringDeltaCents: recurring,
         recurringDelta: { monthlyCents: recurring, yearlyCents: 0 },
         interval: "month",
+        renewal: renewal(recurring),
         standalone: { periodStart: now, periodEnd: addMonth(now), firstChargeCents: recurring, ...(this.d.fiscal ? { buyer: this.d.fiscal.requirements() } : {}) },
       };
     }
-    const items = [...(live.sub.items ?? []).map((i) => ({ id: i.id, priceId: i.priceId, quantity: i.quantity })), ...lines.map((l) => ({ priceId: l.stripePriceId, quantity: 1 }))];
+    const items = this.nextItems(live.sub, lines);
     const inv = await this.d.gateway.previewSubscriptionChange({ subscriptionId: live.sub.id, items, prorationBehavior: "always_invoice" });
+    const byPrice = await this.productsOf(live.sub);
+    let current = 0;
+    for (const i of live.sub.items ?? []) if (i.quantity > 0 && byPrice.has(i.priceId)) current += await this.priceOf(byPrice.get(i.priceId)!);
     return {
       orderId: live.purchase.id,
       subscriptionId: live.sub.id,
@@ -267,6 +323,7 @@ export class CourtesyModuleService {
       recurringDeltaCents: recurring,
       recurringDelta: { monthlyCents: recurring, yearlyCents: 0 },
       interval: "month",
+      renewal: renewal(current + recurring),
       standalone: {
         periodStart: live.sub.currentPeriodStart ? live.sub.currentPeriodStart * 1000 : this.now(),
         periodEnd: live.sub.currentPeriodEnd ? live.sub.currentPeriodEnd * 1000 : addMonth(this.now()),
@@ -355,7 +412,7 @@ export class CourtesyModuleService {
   }
 
   private async addToSubscription(live: { purchase: CourtesyModulePurchase; sub: GwSubscription }, lines: Line[], key: string): Promise<PurchaseResult> {
-    const items = [...(live.sub.items ?? []).map((i) => ({ id: i.id, priceId: i.priceId, quantity: i.quantity })), ...lines.map((l) => ({ priceId: l.stripePriceId, quantity: 1 }))];
+    const items = this.nextItems(live.sub, lines);
     const r = await this.d.gateway.updateSubscriptionItems(
       { subscriptionId: live.sub.id, items, prorationBehavior: "always_invoice", paymentBehavior: "pending_if_incomplete", metadata: { es_courtesy_module_change: key.slice(0, 80) } },
       `es-${this.d.namespace}-${key}`.slice(0, 120),
@@ -541,11 +598,13 @@ export class CourtesyModuleService {
     const offer = await this.d.catalog.offer();
     const toDrop: Array<{ key: string; name: string; priceId: string; itemId: string; cents: number }> = [];
     for (const key of remove) {
-      const entry = Array.from(byPrice.entries()).find(([, k]) => k === key);
+      // «Dar de baja Academy» quita el tramo de alumnos que se tenga
+      const entry = Array.from(byPrice.entries()).find(([, k]) => k === key) ?? Array.from(byPrice.entries()).find(([, k]) => offerKeyOf(k) === key);
       const item = entry ? (sub.items ?? []).find((i) => i.priceId === entry[0]) : undefined;
       if (!entry || !item) throw new PurchaseError("invalid_input", `«${key}» no está contratado por esta vía`);
-      const o = offer.find((x) => x.key === key);
-      toDrop.push({ key, name: o?.name ?? key, priceId: entry[0], itemId: item.id, cents: o?.prices.find((x) => x.kind === "monthly" && x.status === "approved")?.amountCents ?? 0 });
+      const held = entry[1];
+      const o = offer.find((x) => x.key === held);
+      toDrop.push({ key: held, name: o?.name ?? held, priceId: entry[0], itemId: item.id, cents: o?.prices.find((x) => x.kind === "monthly" && x.status === "approved")?.amountCents ?? 0 });
     }
     const remaining = (sub.items ?? []).filter((i) => i.quantity > 0 && !toDrop.some((d) => d.itemId === i.id));
     return { purchase: p, sub, toDrop, closesAll: remaining.length === 0 };

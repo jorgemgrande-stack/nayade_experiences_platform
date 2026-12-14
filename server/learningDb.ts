@@ -12,6 +12,7 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
+import { currentStudentLimit, occupiedSeats, seatsFullMessage, warnSeats } from "./academySeats";
 import {
   DAY_MS, DEMO_MS, LearningRuleError, adminKey, assertPaymentConfirmed, assertReason, computeWindow, demoKey, evaluateAny, matchRules,
   courseOpensFor, isTechnicalGrant, mergeModules, activationWindow, matchExactRules, mimeMatchesKind, paymentKey, progressPercent, technicalReason, TECHNICAL_MAX_DAYS, type AccessRule, type EnrollmentView, type PaymentEvidence, type StartMode,
@@ -233,6 +234,14 @@ export async function saveRule(input: RuleInput, id?: number): Promise<number> {
   });
 }
 
+// ─── Cupo de alumnos de Academy ──
+/** Admite a `userId` solo si ya ocupa plaza o queda hueco en el cupo contratado. Sin límite contratado, siempre. */
+async function assertSeat(exec: Exec, userId: number, limit: number | null, now: number): Promise<void> {
+  if (limit === null) return;
+  const taken = await occupiedSeats(exec, now);
+  if (!taken.has(userId) && taken.size >= limit) throw new LearningError("FORBIDDEN", seatsFullMessage(limit, taken.size));
+}
+
 // ─── Concesión de matrículas ──────────────────────────────────────────────────────────────────────────────────────
 
 interface GrantCore {
@@ -353,7 +362,10 @@ export async function grantFromPayment(input: PaymentGrantInput): Promise<{ gran
   const pay = assertPaymentConfirmed(input.payment);
   const now = input.now ?? Date.now();
   const d = await db();
-  return withRetry(() => d.transaction(async (tx) => {
+  const limit = await currentStudentLimit();
+  // Plaza nueva (no la tenía antes): solo entonces puede llenar o superar el cupo
+  const taken = limit === null ? null : await occupiedSeats(d, now);
+  const result = await withRetry(() => d.transaction(async (tx) => {
     const all = await listRules(tx);
     const matched = input.exactVariantOnly ? matchExactRules(all, input.experienceId, input.variantId) : matchRules(all, input.experienceId, input.variantId);
     // Duración variable (p. ej. «5–6 días»): nunca se concede por una duración no confirmada o insuficiente
@@ -391,6 +403,8 @@ export async function grantFromPayment(input: PaymentGrantInput): Promise<{ gran
     }
     return { granted, rules: rules.length, blockedByTerms, skipped };
   }));
+  if (limit !== null && taken && !taken.has(input.userId) && taken.size + 1 >= limit && result.granted.some((g) => g.created)) warnSeats(limit, taken.size + 1);
+  return result;
 }
 
 export interface AdminGrantInput {
@@ -413,8 +427,14 @@ export async function grantAdmin(input: AdminGrantInput): Promise<{ enrollment: 
   const startsAt = input.startsAt ?? now;
   const endsAt = input.durationDays == null ? null : startsAt + Math.round(input.durationDays) * DAY_MS;
   const d = await db();
-  return withRetry(() => d.transaction((tx) =>
-    grantCore(tx, { userId: input.userId, clientId: input.clientId ?? null, courseId: input.courseId, moduleIds: input.moduleIds, source: "admin", startsAt, endsAt, reason, actorUserId: input.actorUserId, idempotencyKey: adminKey({ userId: input.userId, courseId: input.courseId, nonce: input.nonce }) }, now)));
+  const limit = await currentStudentLimit();
+  const idempotencyKey = adminKey({ userId: input.userId, courseId: input.courseId, nonce: input.nonce });
+  return withRetry(() => d.transaction(async (tx) => {
+    // Repetir la misma alta devuelve la matrícula que ya hay, sin volver a mirar el cupo
+    const [own] = await rows(tx, sql`SELECT id FROM learning_enrollments WHERE idempotency_key = ${idempotencyKey} LIMIT 1`);
+    if (!own) await assertSeat(tx, input.userId, limit, now);
+    return grantCore(tx, { userId: input.userId, clientId: input.clientId ?? null, courseId: input.courseId, moduleIds: input.moduleIds, source: "admin", startsAt, endsAt, reason, actorUserId: input.actorUserId, idempotencyKey }, now);
+  }));
 }
 
 export interface DemoGrantInput {
@@ -484,9 +504,11 @@ export async function suspendEnrollment(id: number, reason: string, actorUserId:
 export async function reactivateEnrollment(id: number, reason: string, actorUserId: number, now = Date.now()): Promise<EnrollmentRow> {
   const why = assertReason(reason);
   const d = await db();
+  const limit = await currentStudentLimit();
   return d.transaction(async (tx) => {
     const r = await lockEnrollment(tx, id);
     if (r.status !== "active") {
+      await assertSeat(tx, n(r.user_id), limit, now);
       await run(tx, sql`UPDATE learning_enrollments SET status = 'active', updated_at = ${now} WHERE id = ${id}`);
       await event(tx, id, "reactivated", actorUserId, { reason: why, previous: r.status }, now);
     }
@@ -498,11 +520,14 @@ export async function reactivateEnrollment(id: number, reason: string, actorUser
 export async function extendEnrollment(id: number, newEndsAt: number | null, reason: string, actorUserId: number, now = Date.now()): Promise<EnrollmentRow> {
   const why = assertReason(reason);
   const d = await db();
+  const limit = await currentStudentLimit();
   return d.transaction(async (tx) => {
     const r = await lockEnrollment(tx, id);
     if (r.status === "revoked") throw new LearningError("CONFLICT", "Una matrícula revocada no se prorroga: reactívala antes, con motivo.");
     if (newEndsAt != null && newEndsAt <= now) throw new LearningError("BAD_REQUEST", "La nueva fecha de fin debe ser futura.");
     const previous = r.ends_at == null ? null : n(r.ends_at);
+    // Prorrogar una vencida vuelve a ocupar plaza
+    if (r.status === "expired" || (previous !== null && previous <= now)) await assertSeat(tx, n(r.user_id), limit, now);
     await run(tx, sql`UPDATE learning_enrollments SET ends_at = ${newEndsAt}, status = ${r.status === "expired" ? "active" : r.status}, updated_at = ${now} WHERE id = ${id}`);
     // Prórroga de TODA la matrícula: los módulos con fin propio pasan a terminar en la nueva fecha (la ampliación individual es extendModuleAccess)
     try {

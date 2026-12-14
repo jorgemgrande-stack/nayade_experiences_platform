@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { ProductCard, RequestDialog, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { AccessTiles, NeutralHero, ShowcaseCarousel, type AccessId } from "@/components/connect/Showcase";
 import { fichaPath } from "@/components/connect/LockedFeature";
+import { ACADEMY_SETUP_HREF } from "@/components/subscription/AcademyTiers";
+import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { useCheckoutReturn, useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
@@ -174,6 +176,16 @@ export default function ConnectPage() {
                 .
               </p>
             </section>
+          )}
+
+          {back.activated === ACADEMY_PRODUCT_KEY && (
+            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-success/40 bg-card p-4 text-sm text-foreground">
+              <p className="min-w-[14rem] flex-1">
+                <span className="block font-semibold">{px("Elephant Academy ya está activa")}</span>
+                <span className="text-muted-foreground">{px("Empieza creando tu primer curso.")}</span>
+              </p>
+              <Button type="button" size="sm" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
+            </div>
           )}
 
           {back.view && (
