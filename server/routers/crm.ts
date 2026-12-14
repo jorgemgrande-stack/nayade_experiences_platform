@@ -1292,8 +1292,10 @@ export const crmRouter = router({
         // Solicitud web estructurada (producto, modalidad, precio y moneda, idioma, convocatoria); null en un lead normal
         const { getLeadWebRequest } = await import("../leadWebRequestDb");
         const webRequest = await getLeadWebRequest(lead);
+        const { listLeadAttachments } = await import("../_core/studioFormsRuntime");
+        const attachments = await listLeadAttachments(input.id);
 
-        return { lead, activity, quotes: relatedQuotes, webRequest };
+        return { lead, activity, quotes: relatedQuotes, webRequest, attachments };
       }),
 
     update: staff
@@ -1865,6 +1867,7 @@ export const crmRouter = router({
         // Borrar actividad relacionada
         await db.delete(crmActivityLog).where(and(eq(crmActivityLog.entityType, "lead"), eq(crmActivityLog.entityId, input.id)));
         await db.delete(leads).where(eq(leads.id, input.id));
+        await (await import("../_core/studioFormsRuntime")).deleteLeadAttachments([input.id]);
         await logActivity("lead", input.id, "lead_deleted", ctx.user.id, ctx.user.name, { name: lead.name });
         return { success: true };
       }),
@@ -1876,6 +1879,7 @@ export const crmRouter = router({
           await db.delete(crmActivityLog).where(and(eq(crmActivityLog.entityType, "lead"), eq(crmActivityLog.entityId, id)));
         }
         await db.delete(leads).where(inArray(leads.id, input.ids));
+        await (await import("../_core/studioFormsRuntime")).deleteLeadAttachments(input.ids);
         return { deleted: input.ids.length };
       }),
 

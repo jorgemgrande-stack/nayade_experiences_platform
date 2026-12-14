@@ -354,6 +354,27 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
       return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
+    case "checks": {
+      const picked = str ? str.split(",") : [];
+      return (
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tx(f.label)}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {f.options.map((o) => (
+              <label key={o.value} className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--primary)]"
+                  checked={picked.includes(o.value)}
+                  onChange={(e) => set(f.key, f.options.map((x) => x.value).filter((v) => (v === o.value ? e.target.checked : picked.includes(v))).join(","), false)}
+                />
+                {o.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      );
+    }
     case "list":
       return <ListEditor field={f} value={Array.isArray(value) ? (value as Array<Record<string, string>>) : []} set={set} targets={targets} blockId={blockId} pro={pro} />;
   }
@@ -553,7 +574,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}

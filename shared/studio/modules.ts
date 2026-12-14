@@ -12,10 +12,15 @@
  * Añadir un módulo: su tipo y sus datos en shared/pageBlocks.ts (BLOCK_TYPES, BlockDataMap, defaultBlockData), su
  * entrada aquí y su componente en PageBlocksView. Nada más: ni el editor ni el servidor cambian.
  */
+import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
 
-export type FieldDef =
+export type FieldDef = FieldDefBase & {
+  /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
+  onlyKind?: string;
+};
+type FieldDefBase =
   | { key: string; label: string; kind: "text"; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
   | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "image"; altKey?: string; advanced?: boolean }
@@ -34,7 +39,9 @@ export type FieldDef =
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
-  | { key: string; label: string; kind: "fieldValue"; refKey: string; advanced?: boolean };
+  | { key: string; label: string; kind: "fieldValue"; refKey: string; advanced?: boolean }
+  /** Varias casillas; se guarda como valores separados por comas */
+  | { key: string; label: string; kind: "checks"; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean };
 
 export const MODULE_FAMILIES = [
   { key: "estructura", label: "Estructura" },
@@ -407,7 +414,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Texto de introducción", kind: "text", max: 500, multiline: true, inline: true },
     {
       key: "fields", label: "Campos", kind: "list", max: 20, itemLabel: "Campo",
-      newItem: { kind: "text", label: "Nuevo campo", placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "" },
+      newItem: { kind: "text", label: "Nuevo campo", placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5" },
       fields: [
         {
           key: "kind", label: "Tipo de campo", kind: "select",
@@ -416,11 +423,15 @@ export const MODULES: readonly ModuleDef[] = [
             { value: "phone", label: "Teléfono" }, { value: "number", label: "Número" }, { value: "date", label: "Fecha" }, { value: "time", label: "Hora" },
             { value: "select", label: "Desplegable" }, { value: "radio", label: "Una opción (botones)" }, { value: "multi", label: "Varias opciones" },
             { value: "checkbox", label: "Casilla de sí/no" }, { value: "hidden", label: "Oculto (dato fijo)" },
+            { value: "file", label: "Archivo adjunto" },
           ],
         },
         { key: "label", label: "Pregunta o etiqueta", kind: "text", max: 200 },
         { key: "required", label: "Obligatorio", kind: "select", options: ON_OFF },
         { key: "options", label: "Opciones (una por línea)", kind: "text", max: 1500, multiline: true, hint: "Para desplegables, botones de opción y varias opciones." },
+        { key: "help", label: "Texto de ayuda bajo el campo (opcional)", kind: "text", max: 200, onlyKind: "file" },
+        { key: "accept", label: "Formatos permitidos", kind: "checks", options: FORM_FILE_FORMATS.map((f) => ({ value: f.value, label: f.label })), onlyKind: "file" },
+        { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
         { key: "placeholder", label: "Texto de ayuda dentro del campo (opcional)", kind: "text", max: 150, advanced: true },
         {
           key: "role", label: "Dato del contacto para el CRM", kind: "select",
@@ -441,7 +452,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "notifyOwner", label: "Avisarme por correo de cada envío (al correo de reservas de la empresa)", kind: "select", options: ON_OFF, advanced: true },
     { key: "captcha", label: "Verificación antirrobots Turnstile (necesita sus claves en Integraciones; solo con cookies aceptadas)", kind: "select", options: ON_OFF, advanced: true },
   ], {
-    note: "Cada envío entra en tu CRM como oportunidad nueva, con su cliente y todas las respuestas. Necesita un campo marcado como «Correo» para poder responder. Está protegido contra envíos automáticos. Los adjuntos de archivos aún no están disponibles.",
+    note: "Cada envío entra en tu CRM como oportunidad nueva, con su cliente y todas las respuestas. Necesita un campo marcado como «Correo» para poder responder. Está protegido contra envíos automáticos. Los archivos adjuntos se guardan en privado y tu equipo los abre desde la ficha de la oportunidad (hasta 5 archivos y 20 MB por envío).",
   }),
   mod("contact_form", "marketing", "form", "formulario contacto crm", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },

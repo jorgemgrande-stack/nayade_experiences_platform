@@ -223,7 +223,7 @@ export interface StatItem {
   label: string;
 }
 
-export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden"] as const;
+export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden", "file"] as const;
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
 export interface FormFieldItem {
   kind: FormFieldKind;
@@ -240,6 +240,10 @@ export interface FormFieldItem {
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
   showIf: string;
   showValue: string;
+  /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
+  help?: string;
+  accept?: string;
+  maxMb?: string;
 }
 
 export type OnOff = "on" | "off";
@@ -681,7 +685,7 @@ export function newSlide(title = "Nueva diapositiva", text = "Escribe aquí el t
 
 /** Campo de formulario nuevo. */
 export function newFormField(kind: FormFieldKind = "text", label = "Nuevo campo", extra: Partial<FormFieldItem> = {}): FormFieldItem {
-  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", ...extra };
+  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", ...extra };
 }
 
 /** Campos de los que puede depender otro: los de opciones y la casilla de sí/no. */

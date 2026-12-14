@@ -12,6 +12,7 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { formPrefill, hashQuery } from "@shared/studio/formPrefill";
 import { siteUiText } from "@shared/siteUiText";
+import { fileAcceptAttr, fileFormatNames, fileMaxBytes, formatOfName, FORM_FILES_TOTAL_BYTES } from "@shared/formFiles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,6 +92,15 @@ function currentSlug(): string {
 
 type Values = Record<string, string | string[] | boolean>;
 
+/** Contenido del archivo en base64 (sin el prefijo «data:…»). */
+const toBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+
 export function StudioFormFields({ blockId, form, preview, pageTitle, editing }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean }) {
   const id = useId();
   // Textos fijos en el idioma de la página y la política de privacidad real de la empresa en ese idioma
@@ -99,6 +109,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
   const [, navigate] = useLocation();
   const shownAt = useRef(Date.now());
   const [values, setValues] = useState<Values>({});
+  const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
   const [trap, setTrap] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -141,10 +152,21 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
       const k = `f${i}`;
       const v = values[k];
       if (f.kind === "hidden") return;
+      if (f.kind === "file") {
+        const file = files[k];
+        const mb = String(fileMaxBytes(f.maxMb) / (1024 * 1024));
+        if (!file) {
+          if (f.required === "on") out[k] = ui.fileRequired;
+        } else if (!formatOfName(file.name, f.accept)) out[k] = ui.fileType.replace("{formats}", fileFormatNames(f.accept));
+        else if (file.size > fileMaxBytes(f.maxMb)) out[k] = ui.fileTooBig.replace("{mb}", mb);
+        return;
+      }
       const empty = v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
       if (f.required === "on" && empty) out[k] = f.kind === "checkbox" ? ui.checkboxRequired : ui.required;
       else if (f.kind === "email" && typeof v === "string" && v && !EMAIL_RE.test(v.trim())) out[k] = ui.invalidEmail;
     });
+    const chosen = form.fields.flatMap((f, i) => (f.kind === "file" && visible[i] && files[`f${i}`] ? [files[`f${i}`]!] : []));
+    if (chosen.reduce((n, x) => n + x.size, 0) > FORM_FILES_TOTAL_BYTES) out.files = ui.filesTooBig;
     if (siteKey && !captchaToken) out.captcha = thirdParty ? ui.captchaThirdParty : ui.captchaCookies;
     if (form.consent === "on" && !consent) out.consent = ui.consentRequired;
     return out;
@@ -168,13 +190,19 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
     const part = (role: string) => { const j = form.fields.findIndex((f) => f.role === role); return j >= 0 ? String(values[`f${j}`] ?? "").trim() : ""; };
     const name = nameIdx >= 0 ? String(values[`f${nameIdx}`] ?? "").trim() : [part("first_name"), part("last_name")].filter(Boolean).join(" ");
     try {
+      const attached = await Promise.all(
+        form.fields.flatMap((f, i) => {
+          const file = f.kind === "file" && visible[i] ? files[`f${i}`] : undefined;
+          return file ? [toBase64(file).then((data) => ({ key: `f${i}`, name: file.name, data }))] : [];
+        }),
+      );
       const r = await submit.mutateAsync({
         // El servidor toma el nombre, el correo y el mensaje de las respuestas validadas del formulario publicado
         name: name.length >= 2 ? name : "Contacto web",
         email: EMAIL_RE.test(email) ? email : "sin-correo@formulario.invalid",
         message: pageTitle ? `Página: ${pageTitle}` : undefined,
         source: "web_formulario",
-        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, utm: currentUtm() }, ...(captchaToken ? { captchaToken } : {}) },
+        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, utm: currentUtm() }, ...(captchaToken ? { captchaToken } : {}), ...(attached.length ? { files: attached } : {}) },
       });
       const studio = (r as { studio?: { ok: boolean; errors?: Record<string, string>; message?: string; redirectUrl?: string } }).studio;
       if (studio && !studio.ok) {
@@ -229,7 +257,28 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
           );
           const common = { id: fid, "aria-invalid": !!err || undefined, "aria-describedby": err ? `${fid}-err` : undefined, required };
           let control: React.ReactNode;
-          if (f.kind === "textarea") {
+          if (f.kind === "file") {
+            const hint = ui.fileHint.replace("{formats}", fileFormatNames(f.accept)).replace("{mb}", String(fileMaxBytes(f.maxMb) / (1024 * 1024)));
+            control = (
+              <>
+                <input
+                  {...common}
+                  type="file"
+                  accept={fileAcceptAttr(f.accept)}
+                  aria-describedby={[`${fid}-hint`, err ? `${fid}-err` : ""].join(" ").trim()}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    setFiles((s) => ({ ...s, [k]: file }));
+                    setErrors((x) => ({ ...x, [k]: "", files: "" }));
+                  }}
+                  className="block w-full min-w-0 rounded-md border border-input bg-transparent p-1.5 text-sm file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <p id={`${fid}-hint`} className="text-xs text-muted-foreground">
+                  {f.help?.trim() ? `${f.help.trim()} · ${hint}` : hint}
+                </p>
+              </>
+            );
+          } else if (f.kind === "textarea") {
             control = <Textarea {...common} rows={5} maxLength={4000} className="min-h-32" placeholder={f.placeholder} value={String(values[k] ?? "")} onChange={(e) => set(k, e.target.value)} />;
           } else if (f.kind === "select") {
             control = (
@@ -357,6 +406,11 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
             </p>
           )}
         </div>
+      )}
+      {errors.files && (
+        <p role="alert" className="text-sm text-destructive">
+          {errors.files}
+        </p>
       )}
       <Button type="submit" size="lg" disabled={submit.isPending}>
         {submit.isPending ? ui.sending : form.submitLabel || ui.send}

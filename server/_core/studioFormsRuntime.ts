@@ -9,7 +9,8 @@ import { escapeHtml } from "./tenantSeo";
 import { getVault } from "./credentials/runtime";
 import { readCaptchaConfig, verifyTurnstile } from "./studioFormsCaptcha";
 import { ENV } from "./env";
-import { allowFormSubmit } from "./studioForms";
+import { allowFormSubmit, type FormAttachment } from "./studioForms";
+import { LEAD_ATTACHMENT_OWNER, splitAttachmentName } from "../../shared/formFiles";
 import { keyedLock, type SubmitDeps, type SubmissionRecord, type OwnerNotice } from "./studioFormsSubmit";
 
 type Row = Record<string, unknown>;
@@ -80,6 +81,64 @@ export async function notifyOwner(n: OwnerNotice) {
   }
 }
 
+async function saveFiles(files: FormAttachment[]): Promise<string[]> {
+  const { fileService, objectStorageEnabled } = await import("./files/service");
+  if (!objectStorageEnabled()) throw new Error("La empresa no tiene almacenamiento privado activo");
+  const ids: string[] = [];
+  try {
+    for (const f of files) {
+      const r = await fileService().put({ category: "form-attachment", data: f.data, declaredType: f.contentType, originalName: f.storedName, owner: { type: LEAD_ATTACHMENT_OWNER, id: "pending" } });
+      ids.push(r.objectId);
+    }
+  } catch (e) {
+    await discardFiles(ids);
+    throw e;
+  }
+  return ids;
+}
+
+async function attachFiles(ids: string[], leadId: number) {
+  if (!ids.length) return;
+  const { fileService } = await import("./files/service");
+  for (const id of ids) await fileService().meta.update(id, { ownerType: LEAD_ATTACHMENT_OWNER, ownerId: String(leadId), updatedAt: Date.now() });
+}
+
+async function discardFiles(ids: string[]) {
+  const { fileService } = await import("./files/service");
+  for (const id of ids) await fileService().delete(id).catch(() => false);
+}
+
+export interface LeadAttachment {
+  id: string;
+  field: string;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: number;
+  /** Ruta privada: exige sesión del equipo de esta empresa (server/fileRoutes.ts) */
+  url: string;
+}
+
+/** Documentos que una persona adjuntó a esta oportunidad desde un formulario de la web. */
+export async function listLeadAttachments(leadId: number): Promise<LeadAttachment[]> {
+  const { fileService, objectStorageEnabled } = await import("./files/service");
+  if (!objectStorageEnabled()) return [];
+  try {
+    const rows = await fileService().listByOwner(LEAD_ATTACHMENT_OWNER, String(leadId));
+    return rows
+      .filter((r) => r.status === "active")
+      .map((r) => ({ id: r.objectId, ...splitAttachmentName(r.originalName ?? ""), contentType: r.contentType, sizeBytes: r.sizeBytes, createdAt: r.createdAt, url: `/api/files/${r.objectId}` }));
+  } catch (e) {
+    console.warn("[studioForms] no se pudieron leer los adjuntos:", (e as Error).message);
+    return [];
+  }
+}
+
+/** Al borrar oportunidades se borran también sus documentos (datos personales). */
+export async function deleteLeadAttachments(leadIds: number[]) {
+  for (const id of leadIds) await discardFiles((await listLeadAttachments(id)).map((a) => a.id));
+}
+
 /** Dependencias reales del recorrido para la empresa en curso. */
 export async function defaultSubmitDeps(): Promise<SubmitDeps> {
   const { getPublishedFormBlock } = await import("../pageBuilderDb");
@@ -96,6 +155,9 @@ export async function defaultSubmitDeps(): Promise<SubmitDeps> {
     addLeadNote,
     recordSubmission,
     notifyOwner,
+    saveFiles,
+    attachFiles,
+    discardFiles,
     lock: keyedLock,
     onCaptchaUnavailable: (reason) => console.error(`[studioForms] ALERTA: Turnstile activado pero no utilizable (${reason}) en la empresa ${peekTenantContext()?.tenantId ?? "single"}`),
     ipSecret: ENV.cookieSecret,

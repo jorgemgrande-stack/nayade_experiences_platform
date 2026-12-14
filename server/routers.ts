@@ -775,6 +775,8 @@ export const appRouter = router({
             utm: z.object({ source: z.string().max(100), medium: z.string().max(100), campaign: z.string().max(100), term: z.string().max(100), content: z.string().max(100) }).partial().optional(),
           }).optional(),
           captchaToken: z.string().max(2048).optional(),
+          /** Archivos de los campos «file», en base64 (se validan contra el formulario publicado) */
+          files: z.array(z.object({ key: z.string().regex(/^f\d{1,2}$/), name: z.string().min(1).max(200), data: z.string().max(14_000_000) })).max(5).optional(),
         }).optional(),
       }))
       .mutation(async ({ input, ctx }) => {
@@ -810,7 +812,7 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
             return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl } };
           } catch (e) {
