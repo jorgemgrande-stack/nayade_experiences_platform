@@ -64,6 +64,9 @@ export default {
     contrastWarn: "Text auf dieser Farbe: {ratio}:1 · unter AA (4,5:1). Du kannst sie verwenden, manche Texte sind aber schwer lesbar.",
   },
   web: {
+    fontHeading: "Überschriften deiner Website",
+    fontBody: "Text deiner Website",
+    fontDefault: "Standard",
     title: "Farben deiner öffentlichen Website",
     intro: "Sie gelten nur für deine Website: Verwaltung und Anmeldeseite bleiben unverändert. Ohne Auswahl sieht die Website aus wie bisher.",
     mode: "Erscheinungsbild",

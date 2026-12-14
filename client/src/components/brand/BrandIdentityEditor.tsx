@@ -23,6 +23,7 @@ import { BrandAppPreview } from "@/components/brand/BrandAppPreview";
 import { LoginForm } from "@/pages/Login";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
+import { SITE_FONTS } from "@shared/siteFonts";
 import { loginLook, contrastRatio, brandTokens, colorFieldState, readableOn, NEUTRAL_INK, type LoginThemeInput } from "@shared/loginBrand";
 
 type Values = Record<string, string>;
@@ -299,6 +300,17 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
                   <Label htmlFor="theme_radius">{t("brandEditor.more.radius")}</Label>
                   <Input id="theme_radius" value={v.theme_radius ?? ""} placeholder="10px" onChange={(e) => set("theme_radius", e.target.value)} />
                 </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {([["site_font_heading", t("brandEditor.web.fontHeading")], ["site_font_body", t("brandEditor.web.fontBody")]] as const).map(([k, label]) => (
+                  <div key={k} className="space-y-1.5">
+                    <Label htmlFor={k}>{label}</Label>
+                    <select id={k} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" style={{ fontFamily: SITE_FONTS.find((f) => f.key === v[k])?.stack }}>
+                      <option value="">{t("brandEditor.web.fontDefault")}</option>
+                      {SITE_FONTS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+                    </select>
+                  </div>
+                ))}
               </div>
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 p-3" style={{ fontFamily: (v.theme_font_family ?? "").trim() || undefined }} aria-hidden="true">
                 <span className="text-2xl font-semibold">Aa</span>

@@ -62,6 +62,9 @@ export default {
     contrastWarn: "Texto sobre este color: {ratio}:1 · por debajo de AA (4,5:1). Puedes usarlo, pero algunos textos costarán de leer.",
   },
   web: {
+    fontHeading: "Titulares de tu web",
+    fontBody: "Texto de tu web",
+    fontDefault: "De serie",
     title: "Colores de tu web pública",
     intro: "Solo afectan a tu web: no cambian el panel ni la pantalla de acceso. Sin elegir nada, la web se ve como hasta ahora.",
     mode: "Apariencia",

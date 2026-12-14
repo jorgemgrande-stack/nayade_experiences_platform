@@ -111,6 +111,7 @@ export default function PublicLayout({
   return (
     <div className={cn(addDark && "dark")}>
       <div
+        data-site-root
         className={cn(
           "min-h-screen flex flex-col",
           forceLight && "force-light",
