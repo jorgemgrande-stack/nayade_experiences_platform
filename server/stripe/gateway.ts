@@ -290,6 +290,10 @@ export interface StripeGateway {
   ensureTaxRate?(input: { percentageBp: number; displayName: string; country: string; description: string }): Promise<string>;
   /** Suscripción recurrente sin cargo hasta `trialEnd` (primer vencimiento), con el método y el IVA indicados. */
   createServiceSubscription?(input: ServiceSubscriptionInput, idempotencyKey: string): Promise<GwSubscription>;
+  /** Id del método de pago guardado en la suscripción (o el predeterminado de su cliente); null si no hay. */
+  defaultPaymentMethodOf?(subscriptionId: string): Promise<string | null>;
+  /** Suscripción de un plan ya pagado hasta `trialEnd`: sin cargo hasta ese día, con Prices del catálogo (./billingMove). */
+  createPlanSubscription?(input: PlanSubscriptionInput, idempotencyKey: string): Promise<GwSubscription>;
   // ── Cobro único de un cargo extraordinario o gasto variable (server/invoicing/chargePayments) ──
   /** Checkout en modo `payment`: UN cobro por el importe sin IVA del cargo, con el tipo de IVA fijo indicado. */
   createPaymentSession?(input: PaymentSessionInput, idempotencyKey: string): Promise<GwPaymentSession>;
@@ -502,6 +506,16 @@ export interface ServiceSubscriptionInput {
   defaultPaymentMethod: string;
   metadata: Record<string, string>;
   description: string;
+}
+
+export interface PlanSubscriptionInput {
+  customerId: string;
+  items: Array<{ priceId: string; quantity: number }>;
+  /** Primer cargo (segundos desde epoch). */
+  trialEnd: number;
+  defaultPaymentMethod: string;
+  automaticTax: boolean;
+  metadata: Record<string, string>;
 }
 
 export class StripeGatewayError extends Error {
@@ -1336,6 +1350,40 @@ export function stripeGateway(
         return pm?.type ?? null;
       } catch (e) {
         if (notFound(e)) return null;
+        wrapError(e);
+      }
+    },
+    async defaultPaymentMethodOf(subscriptionId) {
+      try {
+        const s = await client.subscriptions.retrieve(subscriptionId, { expand: ["customer"] });
+        assertModeObject(s, mode);
+        const idOfPm = (x: unknown) => (typeof x === "string" ? x : ((x as { id?: string } | null)?.id ?? null));
+        return idOfPm(s.default_payment_method) ?? idOfPm((s.customer as unknown as { invoice_settings?: { default_payment_method?: unknown } } | null)?.invoice_settings?.default_payment_method);
+      } catch (e) {
+        if (notFound(e)) return null;
+        wrapError(e);
+      }
+    },
+    async createPlanSubscription(i, idempotencyKey) {
+      try {
+        const s = await client.subscriptions.create(
+          {
+            customer: i.customerId,
+            items: i.items.map((x) => ({ price: x.priceId, quantity: x.quantity })),
+            default_payment_method: i.defaultPaymentMethod,
+            trial_end: i.trialEnd,
+            proration_behavior: "none",
+            collection_method: "charge_automatically",
+            off_session: true,
+            payment_behavior: "allow_incomplete",
+            billing_mode: { type: "flexible" },
+            ...(i.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+            metadata: i.metadata,
+          } as Stripe.SubscriptionCreateParams,
+          { idempotencyKey },
+        );
+        return toSubscription(s, mode);
+      } catch (e) {
         wrapError(e);
       }
     },

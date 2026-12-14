@@ -40,6 +40,7 @@ import { opsLog } from "../_core/ops/log";
 import { recordFailure } from "../_core/ops/failureAlerts";
 import type { SubscriptionService } from "../subscriptions/service";
 import type { SubscriptionStore } from "../subscriptions/store";
+import type { PlanMove } from "./billingMove";
 import { MODULE_PURCHASE_PLANS, PURCHASABLE_FAMILIES } from "./catalog";
 import type { StripeBillingMode, StripeMode } from "./config";
 import type { GwInvoice, GwSubscription, StripeGateway } from "./gateway";
@@ -137,6 +138,8 @@ export interface PurchaseLine {
 }
 
 export interface PurchasePreview {
+  /** Plan pagado fuera de Stripe que pasará a cobrarse con la misma tarjeta (./billingMove.ts). */
+  planMove?: PlanMove;
   orderId: number;
   subscriptionId: string;
   currency: string;
@@ -218,7 +221,7 @@ export interface PurchaseDeps {
    * Compra de módulos de empresas con un plan CONCEDIDO por cortesía (sin pedido ni suscripción base): su propia
    * suscripción de Stripe solo de módulos. Sin él, esas empresas siguen sin poder comprar.
    */
-  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending" | "appliesCustom" | "offer">;
+  courtesyModules?: Pick<CourtesyModuleService, "applies" | "preview" | "purchase" | "status" | "previewReduction" | "reduce" | "syncPending" | "appliesCustom" | "offer" | "externalPayer">;
   now?: () => number;
 }
 
@@ -261,6 +264,8 @@ export class ModulePurchaseService {
     if (!cm || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(tenantId)) return false;
     // Condiciones personalizadas con autorización expresa: suscripción propia del módulo, haya o no pedido del plan
     if (await cm.appliesCustom(tenantId)) return true;
+    // Plan pagado fuera de Stripe: el módulo se paga aparte y el plan pasa a Stripe desde su próximo vencimiento
+    if (await cm.externalPayer(tenantId)) return true;
     const company = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 }))[0];
     if (!company) return false;
     const orders = await this.d.orchestrator.list({ companyId: company.id });
