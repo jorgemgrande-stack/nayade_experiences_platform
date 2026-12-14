@@ -475,6 +475,7 @@ export default {
     stopsSeparate: "Deja de cobrarse aparte (lo incluye el paquete)",
     dueNow: "A pagar ahora (parte proporcional)",
     afterLess: "Después, {amount} menos por {per} en cada renovación{tax}.",
+    planMove: "Además, tu plan {plan} ({amount} por {per}, IVA aparte) se cobrará con esta misma tarjeta a partir del {date}. Desde entonces no tienes que pagarlo por otra vía.",
     afterMore: "Después, {amount} más por {per} en cada renovación{tax}.",
     doneExpanded: "Listo: la ampliación ya está aplicada.",
     doneActive: "Listo: {name} ya está activo en tu plataforma.",

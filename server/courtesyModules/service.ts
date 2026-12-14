@@ -39,6 +39,7 @@ import type { CrmStore } from "../crm/store";
 import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import { capabilitiesOf } from "../licensing/service";
 import type { CatalogPort } from "../subscriptions/ports";
+import type { BillingMoveService, PlanMove } from "../stripe/billingMove";
 import { MODULE_PURCHASE_PLANS, PURCHASABLE_FAMILIES } from "../stripe/catalog";
 import { academyTier, isAcademyTierKey, offerKeyOf } from "../../shared/academyTiers";
 import type { StripeMode } from "../stripe/config";
@@ -80,6 +81,8 @@ export interface CourtesyModuleDeps {
   returnUrls: (tenantId: string) => { success: string; cancel: string } | null;
   /** ¿Tiene la empresa condiciones personalizadas vigentes? Esos contratos no admiten partidas sueltas. */
   customTerms?: (tenantId: string) => Promise<boolean>;
+  /** Empresas con un plan estándar pagado fuera de Stripe (../stripe/billingMove.ts). */
+  billingMove?: Pick<BillingMoveService, "externalPayer" | "planFor" | "activate">;
   internalTenants?: ReadonlySet<string>;
   /** Controles fiscales del comprador. Sin él, en live no se abre ningún pago. */
   fiscal?: ModuleFiscalControls;
@@ -88,6 +91,10 @@ export interface CourtesyModuleDeps {
 
 export type BaseState = { state: "ok"; plan: string; endsAt: number | null } | { state: "expired" | "revoked"; plan: string } | { state: "none" };
 
+
+/** Aviso en la página de pago: qué pasa con el plan que hasta ahora se pagaba fuera de Stripe. */
+const planMoveNotice = (m: PlanMove) =>
+  `Al pagar, tu plan ${m.planName} (${(m.amountCents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2 })} € ${m.interval === "year" ? "al año" : "al mes"}, sin IVA) se cobrará con esta misma tarjeta a partir del ${new Date(m.startsAt).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })}. Desde entonces no tienes que pagarlo por otra vía.`;
 
 const addMonth = (t: number) => {
   const d = new Date(t);
@@ -141,7 +148,25 @@ export class CourtesyModuleService {
    * `anyPlan`: condiciones personalizadas, contrata en línea sea cual sea su plan.
    */
   async offer(tenantId: string): Promise<{ closed: boolean; anyPlan: boolean }> {
-    return { closed: this.liveMissing().length > 0, anyPlan: !!(await this.d.customTerms?.(tenantId)) };
+    // Si su plan no se puede pasar a Stripe tal cual, no se ofrece contratar
+    const unmovable = await this.planMove(tenantId).then(() => false, () => true);
+    return { closed: this.liveMissing().length > 0 || unmovable, anyPlan: !!(await this.d.customTerms?.(tenantId)) };
+  }
+
+  /** ¿Su plan se paga (o se pagaba) fuera de Stripe? Entonces sus módulos van por aquí. */
+  async externalPayer(tenantId: string): Promise<boolean> {
+    return !!(await this.d.billingMove?.externalPayer(tenantId));
+  }
+
+  /** Plan que pasará a cobrarse por Stripe al pagar el primer módulo, o null. */
+  private async planMove(tenantId: string): Promise<(PlanMove & { priceIds: unknown }) | null> {
+    if (!this.d.billingMove || (await this.d.customTerms?.(tenantId))) return null;
+    try {
+      return await this.d.billingMove.planFor(tenantId);
+    } catch (e) {
+      opsLog("warn", "CourtesyModules", "plan_not_movable", { tenantId, error: e instanceof Error ? e.message : "error" });
+      throw new PurchaseError("unavailable", "Tu plan no se puede pasar al cobro con tarjeta tal como está: contacta con tu gestor para añadir módulos");
+    }
   }
 
   /** ¿Es esta la vía de la empresa? (tiene o tuvo un plan concedido, o ya compra módulos por aquí). El llamador comprueba antes que no haya pedido activo. */
@@ -162,7 +187,7 @@ export class CourtesyModuleService {
     }
     const base = await this.baseOf(tenantId);
     // Con condiciones personalizadas la base es su acuerdo: no hace falta un plan concedido
-    if (opts.forPurchase && !custom) {
+    if (opts.forPurchase && !custom && !(await this.externalPayer(tenantId))) {
       if (base.state === "expired") throw new PurchaseError("invalid_state", "El plan concedido a tu empresa ha vencido: contacta con tu gestor para renovarlo o contratar un plan antes de añadir módulos");
       if (base.state === "revoked") throw new PurchaseError("invalid_state", "El plan concedido a tu empresa se ha retirado: contacta con tu gestor antes de añadir módulos");
       if (base.state === "none") throw new PurchaseError("invalid_state", "La empresa no tiene una suscripción activa");
@@ -271,7 +296,9 @@ export class CourtesyModuleService {
     const renewal = (net: number) => ({ netCents: net, taxCents: taxOn(net), totalCents: net + taxOn(net), taxRateBp: lines[0].taxRateBp });
     if (!live) {
       const now = this.now();
+      const move = await this.planMove(tenantId);
       return {
+        ...(move ? { planMove: { orderId: move.orderId, planName: move.planName, amountCents: move.amountCents, interval: move.interval, startsAt: move.startsAt } } : {}),
         orderId: 0,
         subscriptionId: "",
         currency: "eur",
@@ -343,6 +370,7 @@ export class CourtesyModuleService {
     const urls = this.d.returnUrls(tenantId);
     if (!urls) throw new PurchaseError("unavailable", "No hay dirección de vuelta del pago para esta empresa: lo revisa el equipo");
     const now = this.now();
+    const move = await this.planMove(tenantId);
     // Perfil fiscal y consentimientos completos (y, en live, elegibilidad) ANTES de crear nada en Stripe
     const buyer = this.d.fiscal ? await this.d.fiscal.check(input) : null;
     const customer = await this.customerOf(company.id, company.name ?? tenantId, tenantId, buyer);
@@ -356,7 +384,7 @@ export class CourtesyModuleService {
       if (e instanceof CourtesyPurchaseError) throw new PurchaseError("conflict", "Ya hay un pago de módulos en curso para tu empresa");
       throw e;
     }
-    const metadata: Record<string, string> = { ...(buyer ? buyer.metadata : {}), [MODULE_MARK]: "1", es_courtesy_module_id: String(purchase.id), es_company_id: String(company.id), es_tenant_id: tenantId, es_env: this.d.namespace };
+    const metadata: Record<string, string> = { ...(buyer ? buyer.metadata : {}), [MODULE_MARK]: "1", es_courtesy_module_id: String(purchase.id), es_company_id: String(company.id), es_tenant_id: tenantId, es_env: this.d.namespace, ...(move ? { es_move_order: String(move.orderId), es_move_from: String(move.startsAt) } : {}) };
     let session: Awaited<ReturnType<StripeGateway["createCheckoutSession"]>> | null = null;
     try {
       // El perfil va con el id del alta: es el que usará su factura
@@ -373,7 +401,7 @@ export class CourtesyModuleService {
         expiresAt: Math.floor((now + SESSION_TTL_MS) / 1000),
         integrationIdentifier: "elephant-source-courtesy-modules",
         ...(buyer ? buyer.session(customer.created) : {}),
-        ...(this.d.mode === "test" ? { notice: "Entorno de pruebas de Elephant Source: el importe se cobra sin IVA y no se emite factura fiscal." } : {}),
+        ...(this.d.mode === "test" || move ? { notice: [move ? planMoveNotice(move) : "", this.d.mode === "test" ? "Entorno de pruebas de Elephant Source: el importe se cobra sin IVA y no se emite factura fiscal." : ""].filter(Boolean).join(" ") } : {}),
       },
       `es-${this.d.namespace}-cmodule-${purchase.id}-1`,
       );
@@ -454,7 +482,13 @@ export class CourtesyModuleService {
     }
     if (sub.status === "active" || sub.status === "trialing") await this.d.store.activate(p.id, subscriptionId, this.now());
     await this.syncLicences({ tenantId: p.tenantId, subscriptionId }, sub);
+    // Si falla, lo reintenta el evento de la suscripción de módulos: la licencia ya pagada no depende de ello
+    await this.movePlan(p.tenantId, sub).catch((e) => opsLog("error", "CourtesyModules", "plan_move_failed", { purchaseId: p.id, error: e instanceof Error ? e.name : "error" }));
     return `Suscripción de módulos ${sub.status}`;
+  }
+
+  private async movePlan(tenantId: string, sub: GwSubscription) {
+    if (sub.status === "active" && sub.metadata.es_move_order) await this.d.billingMove?.activate(tenantId, sub);
   }
 
   /** Producto de cada precio de Stripe de la suscripción (por el catálogo enlazado). */
@@ -544,6 +578,7 @@ export class CourtesyModuleService {
     }
     const n = await this.syncLicences({ tenantId: p.tenantId, subscriptionId: sub.id }, sub);
     if (sub.status === "canceled" || sub.status === "incomplete_expired") await this.d.store.setStatus(p.id, "canceled", this.now());
+    await this.movePlan(p.tenantId, sub);
     return `Suscripción de módulos ${sub.status}; licencias ajustadas: ${n}`;
   }
 
