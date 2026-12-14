@@ -9,7 +9,6 @@
  *  - Todo se resuelve desde el tenant de la sesión. La periodicidad no cambia por aquí (reiniciaría el ciclo de cobro).
  */
 import type { CrmStore } from "../crm/store";
-import { capabilitiesOf } from "../licensing/service";
 import { SELF_SERVICE_PLANS, type SelfServicePlan } from "../stripe/catalog";
 import { StripeGatewayError } from "../stripe/gateway";
 import { SelfServiceSubscriptionError, type NegotiatedPlanPort, type PlanChangePreview, type PlanOption } from "../stripe/subscriptionSelfService";
@@ -83,7 +82,7 @@ export function negotiatedPlanPort(d: NegotiatedPlanDeps): NegotiatedPlanPort {
     const targetPrice = await catalogPrice(target, ctx.interval);
     if (!targetPrice || targetPrice.product.commercialStatus !== "available" || targetPrice.product.internalOnly) unavailable(`${NAME[target]} no se contrata en línea: escríbenos y te ayudamos`);
     const byKey = new Map((await d.catalog.offer()).map((x) => [x.key, x]));
-    const included = capabilitiesOf(targetPrice!.product, byKey);
+    const included = new Set(targetPrice!.product.capabilities ?? []);
     const now = (await d.billing.plan(ctx.sub.id)).items;
     const lines: TermsInput["lines"] = [];
     const items: NegotiatedItem[] = [];
@@ -106,11 +105,11 @@ export function negotiatedPlanPort(d: NegotiatedPlanDeps): NegotiatedPlanPort {
       if (!price) unavailable("Parte de tu contratación no tiene precio de catálogo para el plan nuevo: escríbenos y lo cambiamos contigo");
       // Las ampliaciones por cantidad (usuarios, almacenamiento) no tienen capacidades: nunca se retiran
       if (key !== target) {
-        const caps = Array.from(capabilitiesOf(price!.product, byKey));
+        const caps = price!.product.capabilities ?? [];
         if (caps.length && caps.every((c) => included.has(c))) continue; // ya lo incluye el plan nuevo: deja de cobrarse
       }
       lines.push({ kind: "catalog", productKey: key, priceId: price!.id, quantity: l.quantity, negotiatedUnitCents: null });
-      items.push({ key, name: price!.product.name, product: { kind: "catalog", productKey: key }, amountCents: price!.netCents * l.quantity, interval: ctx.interval, taxRateBp: price!.taxRateBp });
+      items.push({ key, name: price!.product.name, product: { kind: "catalog", productKey: key }, amountCents: price!.netCents * (l.quantity ?? 1), interval: ctx.interval, taxRateBp: price!.taxRateBp });
     }
     // Usuarios que permitiría: los del plan nuevo más las ampliaciones de usuarios que se conservan
     const included_ = targetPrice!.product.quotas?.find((q) => q.metric === "users")?.included ?? null;
