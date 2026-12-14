@@ -543,7 +543,13 @@ function AiTab({ pending }: { pending: boolean }) {
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
   return (
     <div className="space-y-4">
-      {q.data && !q.data.aiAvailable && (
+      {/* Sin conectar todavía se viene a PREPARAR (así lo invita la pantalla de conexión): no se avisa de que no hay IA como si fuera un fallo */}
+      {q.data && !q.data.aiAvailable && pending && (
+        <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground">
+          Deja preparada aquí la configuración y, en «Conocimiento», la información de tu empresa: se guarda. La IA empezará a responder cuando tu WhatsApp esté conectado y hayamos activado su servicio de IA.
+        </p>
+      )}
+      {q.data && !q.data.aiAvailable && !pending && (
         <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
           La IA todavía no está disponible en tu empresa. Tu equipo puede atender desde la Bandeja; «Sugerir» y «Automática» no responderán hasta que se active.
         </p>
