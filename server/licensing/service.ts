@@ -20,6 +20,7 @@
 import { COMPANY_WIDE, type CapabilityGrant, type CapabilityStatus } from "../_core/capabilities/model";
 import type { CapabilityChange, CapabilityStore } from "../_core/capabilities/store";
 import { CAPABILITY_IDS } from "../catalog/capabilities";
+import { academyTier, studentMark } from "../../shared/academyTiers";
 import type { QuoteCatalog, QuoteCatalogProduct } from "../catalog/quote";
 import type { CrmPort } from "../subscriptions/ports";
 import type { SubscriptionStore } from "../subscriptions/store";
@@ -33,6 +34,9 @@ import { opsLog } from "../_core/ops/log";
 export function capabilitiesOf(p: QuoteCatalogProduct | undefined, byKey: Map<string, QuoteCatalogProduct>, out = new Set<string>(), depth = 0): Set<string> {
   if (!p || depth > 10) return out;
   p.capabilities.forEach((c) => CAPABILITY_IDS.includes(c) && out.add(c));
+  // Cupo de alumnos de Academy: la marca viaja con la licencia, con su mismo origen (shared/academyTiers.ts)
+  const tier = academyTier(p.key);
+  if (tier) out.add(studentMark(tier.students));
   if (p.inherits) capabilitiesOf(byKey.get(p.inherits), byKey, out, depth + 1);
   for (const comp of p.bundleOf) capabilitiesOf(byKey.get(comp), byKey, out, depth + 1);
   return out;

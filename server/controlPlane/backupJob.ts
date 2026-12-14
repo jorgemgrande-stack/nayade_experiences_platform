@@ -100,6 +100,7 @@ import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalo
 import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalog/review20261212whatsappSale";
 import { REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, alignWhatsappSeed } from "../catalog/review20261212whatsappLiveAlign";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
+import { REVIEW_ID_2026_12_14_ACADEMY_TIERS, applyAcademyTiers } from "../catalog/review20261214academyTiers";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
@@ -673,6 +674,9 @@ async function main() {
           // 12/12/2026: Elephant WhatsApp AI en venta directa (29 € al mes + IVA). Misma regla que Academy: solo se abre con su Price de Stripe enlazado
           const repWhatsappSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
           console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale })}`);
+          // 14/12/2026: Academy por cupo de alumnos. Crea los tramos con el precio en borrador; solo abre los aprobados y enlazados
+          const repAcademyTiers = await applyAcademyTiers(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_14_ACADEMY_TIERS}` });
+          console.log(`ACADEMY-TRAMOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_14_ACADEMY_TIERS, modoStripe: stripeMode, ...repAcademyTiers })}`);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({
