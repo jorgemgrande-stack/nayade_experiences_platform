@@ -68,7 +68,7 @@ gw.now = Math.floor(clock / 1000);
 const stripeStore = new MemoryStripeStore();
 /** Interruptores (los lee el servicio en cada petición). */
 const flags = { cancel: true, planChange: true };
-/** Controles nuevos: solicitudes asistidas y piloto por empresa (FALLA CERRADO: sin lista o vacía, ninguna empresa pasa). */
+/** Controles: solicitudes asistidas y lista piloto (ya sin efecto sobre la baja y el cambio de plan). */
 const ALL = { has: () => true } as unknown as ReadonlySet<number>;
 const controls: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } = { assistedRequests: true, pilotCompanies: ALL };
 
@@ -364,9 +364,8 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await cancel(a.tenantId, {}, ADMIN)).status).toBe(403);
     expect((await cancel(a.tenantId, {}, null)).status).toBe(401);
     // Empresa inexistente o con forma no válida
-    // Una empresa que no existe no está en el piloto: falla cerrado (503), sin revelar si existe
-    expect((await cancel("no-existe")).status).toBe(503);
-    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(503);
+    expect((await cancel("no-existe")).status).toBe(404);
+    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(404);
     expect((await cancel("Mala_Forma")).status).toBe(400);
     // Empresa con plataforma pero sin cobro en Stripe: error claro, nada llamado
     const c = await crm.createCompany({ name: "Sin Stripe SL" }, "operator:test");
@@ -398,54 +397,20 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await liveOrder(a.companyId)).state).toBe("active");
   });
 
-  it("piloto que FALLA CERRADO por la API directa: lista ausente, vacía o inválida → todas fuera; dentro funciona; fuera no; las solicitudes (que no cobran) no dependen del piloto", async () => {
-    const inside = await activeCompany("Piloto Dentro SL");
-    const outside = await activeCompany("Piloto Fuera SL");
+  it("sin lista piloto (orden de Dirección, 14/12/2026): la lista ausente, vacía o inválida no cierra la baja ni el cambio de plan", async () => {
+    const a = await activeCompany("Sin Piloto SL");
     const { parsePilotCompanies } = await import("./stripe/subscriptionSelfService");
-    const reqBody = { kind: "cancel", requester: { name: "Persona Ficticia", email: "ficticia@example.invalid" } };
-    const attempts = async (t: { tenantId: string }) => ({
-      status: (await call("GET", `${T(t.tenantId)}/cancellation`, { token: CORE })).json.cancellation as { enabled: boolean },
-      planStatus: (await call("GET", `${T(t.tenantId)}/plan-change`, { token: CORE })).json.planChange as { enabled: boolean },
-      cancel: (await cancel(t.tenantId)).status,
-      undo: (await undo(t.tenantId)).status,
-      preview: (await call("POST", `${T(t.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "business", interval: "month" } })).status,
-      change: (await changePlan(t.tenantId, { plan: "business", interval: "month" })).status,
-    });
-    const closed = { cancel: 503, undo: 503, preview: 503, change: 503 };
     try {
-      for (const [why, list] of [["ausente", null], ["vacía", new Set<number>()], ["inválida", parsePilotCompanies("abc,-1,x")], ["vacía en texto", parsePilotCompanies("  ")]] as const) {
+      for (const list of [null, new Set<number>(), parsePilotCompanies("abc,-1,x")]) {
         controls.pilotCompanies = list as never;
-        for (const co of [inside, outside]) {
-          const r = await attempts(co);
-          expect(r, `lista ${why}`).toMatchObject(closed);
-          expect(r.status.enabled).toBe(false);
-          expect(r.planStatus.enabled).toBe(false);
-        }
+        const cancellation = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+        const planChange = (await ok(call("GET", `${T(a.tenantId)}/plan-change`, { token: CORE }))).planChange;
+        expect([cancellation.enabled, planChange.enabled, planChange.available]).toEqual([true, true, true]);
       }
-      expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
-      expect(gw.subscriptions.get(outside.subId)!.cancelAtPeriodEnd).toBe(false);
-      expect(await crmStore.list("opportunities", { companyId: inside.companyId }, {})).toHaveLength(0);
-      // Pedir la baja o un cambio no cobra ni programa nada: se admite con la lista vacía; la baja la decide un operador
-      controls.assistedRequests = false;
-      expect((await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody })).status).toBe(201);
-      expect((await call("GET", `${T(inside.tenantId)}/management-requests`, { token: CORE })).json.enabled).toBe(true);
-      expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
-      controls.assistedRequests = true;
-      // Solo la empresa DENTRO de la lista pasa; la de fuera sigue rechazada
-      controls.pilotCompanies = new Set([inside.companyId]);
-      const out = await attempts(outside);
-      expect(out).toMatchObject(closed);
-      expect((await attempts({ tenantId: "no-existe" })).cancel).toBe(503);
-      const inn = await attempts(inside);
-      expect(inn.status.enabled).toBe(true);
-      expect(inn.cancel).toBe(201);
-      // Doble clic: una sola oportunidad abierta por empresa y tipo
-      const again = await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody });
-      expect(again.status).toBe(200);
-      expect((await crmStore.list("opportunities", { companyId: inside.companyId }, {})).filter((o) => o.title.endsWith("Baja de la suscripción"))).toHaveLength(1);
+      expect((await cancel(a.tenantId)).status).toBe(201);
+      expect((await undo(a.tenantId)).status).toBeLessThan(300);
     } finally {
       controls.pilotCompanies = ALL;
-      controls.assistedRequests = true;
     }
   });
 

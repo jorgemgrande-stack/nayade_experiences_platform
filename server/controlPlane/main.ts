@@ -700,7 +700,7 @@ async function main() {
           configurationId: /^bpc_[A-Za-z0-9]{8,64}$/.test((process.env.CP_BILLING_PORTAL_CONFIGURATION ?? "").trim()) ? process.env.CP_BILLING_PORTAL_CONFIGURATION!.trim() : null,
         },
         // Baja/reactivación y cambio de plan desde el panel (solo piden el cambio a Stripe; apagados salvo =1)
-        selfServiceSubscription: { cancel: process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1", planChange: process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED === "1" },
+        selfServiceSubscription: { cancel: process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1", planChange: process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED !== "0" },
         // Control propio de las solicitudes asistidas (apagado por defecto) y piloto por empresa (ids de empresa; sin definir = sin piloto)
         selfServiceControls: { assistedRequests: process.env.CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED === "1", pilotCompanies: parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES) },
         ...(linesReady ? { invoiceLines: new MysqlInvoiceLineStore(crmPool!, stripeConfig.mode) } : {}),
@@ -729,7 +729,7 @@ async function main() {
         selfServiceCancel: ready && process.env.CP_SELF_SERVICE_CANCEL_ENABLED === "1",
         selfServiceAssistedRequests: ready && process.env.CP_SELF_SERVICE_ASSISTED_REQUESTS_ENABLED === "1",
         selfServicePilotCompanies: ready ? parsePilotCompanies(process.env.CP_SELF_SERVICE_PILOT_COMPANIES).size : undefined,
-        selfServicePlanChange: ready && process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED === "1",
+        selfServicePlanChange: ready && process.env.CP_SELF_SERVICE_PLAN_CHANGE_ENABLED !== "0",
         termsPublished: !!termsVersion,
         fiscalScenarios: Array.from(fiscal.scenarios),
         taxExpectations: Object.fromEntries(fiscal.taxExpectations),

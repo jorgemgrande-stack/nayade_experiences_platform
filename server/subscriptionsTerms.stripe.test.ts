@@ -37,7 +37,7 @@ import { resolveTenantMiddleware } from "./_core/tenantRegistry/tenantMiddleware
 import { capabilityForProcedure, capabilityRouteGuard } from "./_core/capabilities/routeGuard";
 import { decide } from "./_core/capabilities/model";
 import { cancellationReview } from "./commercialTerms/cancellationPolicy";
-import { parsePilotCompanies } from "./stripe/subscriptionSelfService";
+import { } from "./stripe/subscriptionSelfService";
 import type { EligibilityConfig } from "./stripe/eligibility";
 
 const A = "operator:ana";
@@ -2690,15 +2690,13 @@ describe("baja por la propia empresa: contrato personalizado cobrado en Stripe B
   const REFERENCE = { status: "active", endDate: null, noticeDays: 0, autoRenew: true, minimumTerm: "none" as "none" | "until_date" | null, minimumTermUntil: null as number | null };
 
   /** El servicio de autoservicio con el puerto real de contratos negociados sobre el mismo mundo de pruebas. */
-  /** Piloto «todas dentro» solo para las pruebas que no son del piloto (el real falla cerrado). */
-  const ALL_COMPANIES = { has: () => true } as unknown as ReadonlySet<number>;
-  function panel(w: World, o: { cancel?: boolean; billingEnabled?: boolean; pilot?: ReadonlySet<number> | null } = {}) {
+  function panel(w: World, o: { cancel?: boolean; billingEnabled?: boolean; planChange?: boolean } = {}) {
     const notes: string[] = [];
     const crmStore = {
       list: async (e: string, f: { tenantId?: string; companyId?: number }) => (e === "contracts" ? contracts.filter((c) => c.companyId === f.companyId) : [...companies.values()].filter((c) => (f.tenantId === undefined ? true : c.tenantId === f.tenantId))),
     } as never;
     const svc = new SubscriptionSelfService({
-      flags: { cancel: o.cancel ?? true, planChange: false, pilotCompanies: o.pilot === undefined ? ALL_COMPANIES : o.pilot },
+      flags: { cancel: o.cancel ?? true, planChange: o.planChange ?? false },
       namespace: NS,
       crmStore,
       orders: { list: async () => [] },
@@ -2870,10 +2868,9 @@ describe("baja por la propia empresa: contrato personalizado cobrado en Stripe B
     expect(await row(a.subId)).toMatchObject({ status: "active", cancelRequestedAt: null });
     // Un tenant sin empresa o sin contrato negociado no resuelve nada: error claro, sin tocar Stripe
     const writes = cancelWrites().length;
-    // Una empresa que no existe no está en el piloto: la API falla cerrado (503), sin revelar si existe
-    await expect(svc.cancel("t-fantasma", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
+    await expect(svc.cancel("t-fantasma", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "not_found" });
     expect(cancelWrites()).toHaveLength(writes);
-    expect(await svc.cancellationStatus("t-fantasma")).toMatchObject({ enabled: false });
+    expect(await svc.cancellationStatus("t-fantasma")).toMatchObject({ available: false });
   });
 
   it("dos cobros negociados enlazados a la misma empresa son ambiguos: se rechaza (conflicto) sin elegir uno", async () => {
@@ -2954,37 +2951,14 @@ describe("baja por la propia empresa: contrato personalizado cobrado en Stripe B
     expect(await panel(w).svc.cancellationStatus(q.tenantId)).toMatchObject({ canCancel: true });
   });
 
-  it("piloto por empresa: fuera de la lista, el estado dice «no disponible» y la API rechaza (503) sin tocar Stripe; dentro, funciona", async () => {
+  it("sin lista piloto; un contrato personalizado nunca cambia de plan en línea: se solicita al equipo, sin tocar Stripe", async () => {
     const w = world();
     const a = await quantum(w, 1, "t-acme");
-    const b = await quantum(w, 2, "t-beta");
-    const pilot = new Set<number>([2]);
-    const { svc } = panel(w, { pilot });
-    // Sin la opción `pilot` el piloto de las pruebas es «todas dentro»; aquí solo la 2
-    expect(await svc.cancellationStatus("t-acme")).toMatchObject({ enabled: false, canCancel: false });
-    await expect(svc.cancel("t-acme", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
-    await expect(svc.undoCancel("t-acme", { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
-    expect(cancelWrites()).toHaveLength(0);
+    const { svc } = panel(w, { planChange: true });
+    expect(await svc.cancellationStatus("t-acme")).toMatchObject({ enabled: true, canCancel: true });
+    expect(await svc.planChangeStatus("t-acme")).toMatchObject({ enabled: true, available: false, options: [], message: expect.stringMatching(/contacto comercial/) });
+    await expect(svc.changePlan("t-acme", { plan: "business", interval: "month" }, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "unavailable" });
     expect(gw.subscriptions.get(a.stripeId)!.cancelAtPeriodEnd).toBe(false);
-    expect(await svc.cancel("t-beta", {}, { idempotencyKey: keyOf(), actor: OWNER })).toMatchObject({ status: "scheduled", created: true });
-    expect(gw.subscriptions.get(b.stripeId)!.cancelAtPeriodEnd).toBe(true);
-    // Lista ausente, vacía o inválida: nadie (falla cerrado)
-    expect(parsePilotCompanies(undefined).size).toBe(0);
-    expect(parsePilotCompanies("  ").size).toBe(0);
-    expect([...parsePilotCompanies("2, 7,abc,-3,0")]).toEqual([2, 7]);
-    expect(parsePilotCompanies("abc").size).toBe(0);
-    // En el servicio: sin conjunto (null/undefined) y vacío rechazan a TODAS, también por intento directo de la API
-    for (const pilot of [null, new Set<number>(), parsePilotCompanies("abc"), parsePilotCompanies(undefined)]) {
-      const closed = panel(w, { pilot: pilot as never });
-      for (const tenant of ["t-acme", "t-beta"]) {
-        expect(await closed.svc.cancellationStatus(tenant)).toMatchObject({ enabled: false, canCancel: false });
-        await expect(closed.svc.cancel(tenant, {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
-        await expect(closed.svc.undoCancel(tenant, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
-      }
-    }
-    expect(gw.subscriptions.get(a.stripeId)!.cancelAtPeriodEnd).toBe(false);
-    const closed = panel(w, { pilot: parsePilotCompanies("abc") });
-    await expect(closed.svc.cancel("t-beta", {}, { idempotencyKey: keyOf(), actor: OWNER })).rejects.toMatchObject({ code: "disabled" });
   });
 
   it("clave de idempotencia no válida y empresa no válida: 400 sin tocar nada", async () => {
