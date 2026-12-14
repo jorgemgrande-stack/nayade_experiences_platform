@@ -296,7 +296,7 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect(stripeCalls("subscriptions.update")).toBe(updates);
   });
 
-  it("subida con autenticación pendiente: nada cambia y no se admite otra; bajada: programada en Stripe y reflejada al cambiar de fase", async () => {
+  it("subida con autenticación pendiente: nada cambia y no se admite otra; bajada: inmediata, con abono y reflejada por el webhook", async () => {
     const a = await activeCompany("Plan Pendiente SL");
     gw.paymentOutcome.set(a.customerId, "requires_action");
     const pricesBefore = [...gw.subscriptions.get(a.subId)!.priceIds];
@@ -309,47 +309,20 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     gw.paymentOutcome.delete(a.customerId);
 
     const b = await activeCompany("Baja Plan SL", "business", "year");
-    const subBefore = JSON.stringify(gw.subscriptions.get(b.subId));
-    const calls = gw.calls.length;
     const p = (await ok(call("POST", `${T(b.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "essential", interval: "year" } }))).preview;
-    expect(p).toMatchObject({ direction: "downgrade", amountDueCents: 0, effectiveAt: gw.subscriptions.get(b.subId)!.currentPeriodEnd! * 1000 });
-    const periodEnd = gw.subscriptions.get(b.subId)!.currentPeriodEnd! * 1000;
-    const d = await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 201);
-    expect(d.planChange).toMatchObject({ status: "scheduled", created: true, amountDueCents: 0, effectiveAt: periodEnd });
-    expect((await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 200)).planChange).toMatchObject({ status: "scheduled", created: false });
-    expect(gw.calls.slice(calls).filter((c) => c.op === "subscription_schedules.update")).toHaveLength(1);
-    const tasks = await crmStore.list("activities", { entityType: "company", entityId: b.companyId, kind: "task" });
-    expect(tasks.filter((t) => t.summary.startsWith("Bajada de plan programada en Stripe desde el panel"))).toHaveLength(1);
-    // Hasta el fin del periodo nada cambia: ni partidas, ni facturas, ni el pedido
-    const { scheduleId, ...rest } = gw.subscriptions.get(b.subId)!;
-    expect(scheduleId).toMatch(/^sub_sched_/);
-    expect(rest.priceIds).toEqual(JSON.parse(subBefore).priceIds);
-    expect(rest.items).toEqual(JSON.parse(subBefore).items);
-    expect(gw.calls.slice(calls).filter((c) => c.op === "subscriptions.update")).toHaveLength(0);
-    expect((await liveOrder(b.companyId)).request.plan).toBe("business");
-    // Fin del periodo: Stripe pasa a la fase siguiente y el webhook lo refleja (pedido de cambio y licencias)
+    expect(p).toMatchObject({ direction: "downgrade", amountDueCents: 0 });
+    expect(p.creditCents).toBeGreaterThan(0);
     const mark = gw.events.length;
-    gw.advanceSchedule(b.subId);
+    const d = await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 201);
+    expect(d.planChange).toMatchObject({ status: "applied", created: true });
+    expect((await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 200)).planChange).toMatchObject({ status: "applied", created: false });
     await deliverSince(mark);
     await settled();
     expect(await liveOrder(b.companyId)).toMatchObject({ kind: "change", state: "active", request: { plan: "essential", interval: "year" } });
     expect(await capsOf(b.tenantId)).not.toContain(capabilitiesOfTier("business").find((c) => !capabilitiesOfTier("essential").includes(c)));
   });
 
-  it("bajada sin poder programarla en Stripe: solicitud para el CRM; un calendario ajeno no se toca", async () => {
-    const a = await activeCompany("Bajada Manual SL", "business", "month");
-    const orig = gw.scheduleItemsAtPeriodEnd;
-    gw.scheduleItemsAtPeriodEnd = async () => {
-      throw new StripeGatewayError("permission_error", "Stripe respondió 403 (permission_error)", false);
-    };
-    try {
-      const r = await ok(changePlan(a.tenantId, { plan: "essential", interval: "month" }), 201);
-      expect(r.planChange).toMatchObject({ status: "requested", created: true });
-      const tasks = await crmStore.list("activities", { entityType: "company", entityId: a.companyId, kind: "task" });
-      expect(tasks.filter((t) => t.summary.startsWith("Bajada de plan solicitada desde el panel"))).toHaveLength(1);
-    } finally {
-      gw.scheduleItemsAtPeriodEnd = orig;
-    }
+  it("con un calendario ajeno en Stripe el cambio no se toca", async () => {
     const b = await activeCompany("Calendario Ajeno SL", "business", "month");
     const sub = gw.subscriptions.get(b.subId)!;
     gw.schedules.set("sub_sched_ajeno", { subscriptionId: b.subId, items: [], effectiveAt: null, ours: false });
@@ -418,8 +391,9 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     const a = await activeCompany("Baja con Cambio SL", "business", "year");
     const view = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
     expect(view).toMatchObject({ enabled: true, available: true, route: "standard", readOnlyDays: 30, canCancel: true, blocker: null });
-    // Bajada de plan programada a fin de periodo (Subscription Schedule)
-    expect((await ok(changePlan(a.tenantId, { plan: "essential", interval: "year" }), 201)).planChange.status).toBe("scheduled");
+    // Un cambio programado en Stripe (Subscription Schedule), p. ej. una bajada anterior al cambio inmediato
+    gw.schedules.set("sub_sched_previo", { subscriptionId: a.subId, items: [], effectiveAt: null, ours: true });
+    gw.subscriptions.set(a.subId, { ...gw.subscriptions.get(a.subId)!, scheduleId: "sub_sched_previo" });
     const blocked = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
     expect(blocked).toMatchObject({ scheduled: false, canCancel: false, blocker: "scheduled_change" });
     const writes = stripeCalls("subscriptions.update(cancel_at_period_end)");

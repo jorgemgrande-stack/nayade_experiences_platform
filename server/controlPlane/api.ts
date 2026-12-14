@@ -144,6 +144,7 @@ import type { TermsBillingStore } from "../commercialTerms/billingStore";
 import { StripeNegotiatedGateway, catalogProductsOf } from "../commercialTerms/stripeGateway";
 import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRouter } from "../commercialTerms/stripeBilling";
 import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
+import { negotiatedPlanPort } from "../commercialTerms/tenantPlanChange";
 import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
 import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
 import { createCancellationAuthorizationsRouter } from "../commerce/cancellationAuthorizations";
@@ -3554,13 +3555,15 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               gateway: st.gateway,
               catalog: stripeCatalog,
               note: async (companyId, summary, actor) => void (await d.crm!.service.log("company", companyId, "note", summary, actor)),
-              task: async (companyId, summary, dueAt, actor) => void (await d.crm!.service.addTask("company", companyId, summary, dueAt, actor)),
-              openTasks: async (companyId) => (await d.crm!.store.list("activities", { entityType: "company", entityId: companyId, kind: "task" }, { limit: 500 })).filter((a) => a.doneAt === null).map((a) => a.summary),
               // Contratos personalizados cobrados en Stripe (Quantum): la baja usa NegotiatedBillingService.setCancel. Todo se
               // resuelve desde el tenant de la sesión → su empresa → SUS suscripciones; nunca desde un identificador del navegador
               negotiated:
                 negotiated && d.subscriptions.termsBilling?.store
                   ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
+                  : undefined,
+              negotiatedPlan:
+                negotiated && commercialTerms && d.subscriptions.termsBilling?.store
+                  ? negotiatedPlanPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billingStore: d.subscriptions.termsBilling.store, terms: commercialTerms, billing: termsBillingSvc!, negotiated, catalog: stripeCatalog, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)() })
                   : undefined,
               now: d.subscriptions.now,
             })),

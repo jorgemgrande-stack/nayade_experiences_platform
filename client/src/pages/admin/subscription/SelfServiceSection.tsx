@@ -42,6 +42,10 @@ interface PlanPreview {
   direction: "upgrade" | "downgrade";
   currency: string;
   amountDueCents: number;
+  creditCents?: number;
+  catalogPricing?: boolean;
+  userLimit?: number | null;
+  usedUsers?: number | null;
   taxCents: number | null;
   recurringCents: number;
   effectiveAt: number | null;
@@ -86,6 +90,7 @@ export function PlanChangeDialog({ current, option, onClose }: { current: { plan
   const p = preview.data as PlanPreview | undefined;
   const per = option.interval === "year" ? t("subscription.plans.intervalYear") : t("subscription.plans.intervalMonth");
   const upgrade = option.direction === "upgrade";
+  const overUsers = !upgrade && typeof p?.userLimit === "number" && typeof p.usedUsers === "number" && p.usedUsers > p.userLimit;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -115,15 +120,17 @@ export function PlanChangeDialog({ current, option, onClose }: { current: { plan
               </div>
             ) : (
               <div className="rounded-xl bg-muted/50 p-3 space-y-1">
-                <p>
-                  {t("subscription.change.downgradeA")}
-                  {p.effectiveAt ? <strong> ({fmtDate(p.effectiveAt)})</strong> : null}{t("subscription.change.downgradeB")}
+                <p className="flex justify-between gap-3">
+                  <span>{t("subscription.change.credit")}</span>
+                  <strong>{money(p.creditCents ?? 0, p.currency)}</strong>
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {t("subscription.change.downgradeNote", { amount: money(p.recurringCents, p.currency), per })}
                 </p>
               </div>
             )}
+            {overUsers && <p className="text-danger">{t("subscription.change.tooManyUsers", { used: String(p.usedUsers), limit: String(p.userLimit) })}</p>}
+            {p.catalogPricing && <p className="rounded-xl border border-border p-3">{t("subscription.change.catalogNote")}</p>}
           </div>
         )}
 
@@ -147,8 +154,8 @@ export function PlanChangeDialog({ current, option, onClose }: { current: { plan
               <Button type="button" variant="outline" onClick={onClose}>
                 {t("subscription.change.back")}
               </Button>
-              <Button type="button" disabled={!p || change.isPending} onClick={() => change.mutate({ ...target, idempotencyKey: key })}>
-                {change.isPending ? t("subscription.change.processing") : upgrade ? t("subscription.change.confirmPay") : t("subscription.change.requestChange")}
+              <Button type="button" disabled={!p || overUsers || change.isPending} onClick={() => change.mutate({ ...target, idempotencyKey: key })}>
+                {change.isPending ? t("subscription.change.processing") : upgrade ? t("subscription.change.confirmPay") : t("subscription.change.confirm")}
               </Button>
             </>
           )}
@@ -203,7 +210,7 @@ export function PlanChangeSection({ embedded = false }: { embedded?: boolean } =
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            {t("subscription.change.explain", { when: s.periodEnd ? ` (${fmtDate(s.periodEnd)})` : "" })}
+            {t("subscription.change.explain")}
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {s.options.map((o) => (
@@ -215,7 +222,7 @@ export function PlanChangeSection({ embedded = false }: { embedded?: boolean } =
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <Badge variant="outline" className="text-xs">{o.direction === "upgrade" ? t("subscription.change.fromToday") : t("subscription.change.atEnd")}</Badge>
+                  <Badge variant="outline" className="text-xs">{t("subscription.change.fromToday")}</Badge>
                   <Button type="button" size="sm" variant="outline" onClick={() => setChoosing(o)}>
                     {t("subscription.change.choose")}
                   </Button>

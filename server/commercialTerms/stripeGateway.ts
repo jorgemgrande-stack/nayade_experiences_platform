@@ -39,7 +39,7 @@ export class NegotiatedGatewayError extends Error {
 }
 
 export interface NegotiatedGatewayDeps {
-  gateway: Pick<StripeGateway, "product"> & Partial<Pick<StripeGateway, "negotiatedSubscription" | "replaceNegotiatedItems" | "tagSubscriptionItem" | "setPauseCollection" | "createInvoiceItem" | "invoiceItemsOfCustomer" | "ensureServiceProduct" | "setCancelAtPeriodEnd" | "setCancelAt" | "invoice" | "invoicesOfSubscription">>;
+  gateway: Pick<StripeGateway, "product"> & Partial<Pick<StripeGateway, "negotiatedSubscription" | "replaceNegotiatedItems" | "previewNegotiatedItems" | "tagSubscriptionItem" | "setPauseCollection" | "createInvoiceItem" | "invoiceItemsOfCustomer" | "ensureServiceProduct" | "setCancelAtPeriodEnd" | "setCancelAt" | "invoice" | "invoicesOfSubscription">>;
   namespace: string;
   mode: StripeMode;
   /** Política fiscal del entorno: decide el modo de impuesto que se espera en la suscripción. */
@@ -173,6 +173,32 @@ export class StripeNegotiatedGateway implements NegotiatedBillingGateway {
   }
 
   async applyItems(input: { subscriptionId: string; currency: string; items: NegotiatedItem[]; metadata: Record<string, string> }, idempotencyKey: string) {
+    return this.replaceItems(input, idempotencyKey, false);
+  }
+
+  /** Cambio de plan: sustituye las partidas facturando el prorrateo ahora (cargo o abono). Si el cobro falla, nada cambia. */
+  async chargeItems(input: { subscriptionId: string; currency: string; items: NegotiatedItem[]; metadata: Record<string, string> }, idempotencyKey: string) {
+    return this.replaceItems(input, idempotencyKey, true);
+  }
+
+  /** Importe del prorrateo de `chargeItems` (base sin impuestos; negativo = abono). No escribe nada en Stripe. */
+  async previewItems(input: { subscriptionId: string; currency: string; items: NegotiatedItem[] }) {
+    if (!this.d.gateway.previewNegotiatedItems) throw new NegotiatedGatewayError("unsupported", "El acceso a Stripe no admite condiciones personalizadas");
+    StripeNegotiatedGateway.check(input.items);
+    const s = await this.owned(input.subscriptionId);
+    const products = await this.productsFor(input.items);
+    const left = [...s.items];
+    const add: typeof input.items = [];
+    for (const want of input.items) {
+      const i = left.findIndex((item) => item.quantity === 1 && item.unitAmount === want.amountCents && item.interval === want.interval && item.productId === products.get(want.key));
+      if (i < 0) add.push(want);
+      else left.splice(i, 1);
+    }
+    if (!left.length && !add.length) return { currency: input.currency, subtotal: 0, taxCents: 0 };
+    return this.d.gateway.previewNegotiatedItems({ subscriptionId: s.id, remove: left.map((i) => i.id), add: add.map((i) => ({ productId: products.get(i.key)!, unitAmount: i.amountCents, currency: input.currency, interval: i.interval, metadata: {} })), metadata: {}, prorate: true });
+  }
+
+  private async replaceItems(input: { subscriptionId: string; currency: string; items: NegotiatedItem[]; metadata: Record<string, string> }, idempotencyKey: string, prorate: boolean) {
     if (!this.d.gateway.replaceNegotiatedItems) throw new NegotiatedGatewayError("unsupported", "El acceso a Stripe no admite condiciones personalizadas");
     StripeNegotiatedGateway.check(input.items);
     const s = await this.owned(input.subscriptionId);
@@ -210,7 +236,7 @@ export class StripeNegotiatedGateway implements NegotiatedBillingGateway {
     const add = input.items.filter((i) => !keep.has(i.key)).map((i) => ({ productId: products.get(i.key)!, unitAmount: i.amountCents, currency: input.currency, interval: i.interval, metadata: { es_line: i.key, es_env: this.d.namespace } }));
     if (!remove.length && !add.length) return { ref: s.id };
     // La clave incluye lo que se retira: un reintento sobre el mismo estado repite la clave; sobre otro, es otra petición
-    const out = await this.d.gateway.replaceNegotiatedItems({ subscriptionId: s.id, remove: remove.sort(), add, metadata: { ...input.metadata, es_env: this.d.namespace, [NEGOTIATED_MARK]: "1" } }, idem(this.d.namespace, `${idempotencyKey}:${hash(remove.slice().sort())}`));
+    const out = await this.d.gateway.replaceNegotiatedItems({ subscriptionId: s.id, remove: remove.sort(), add, metadata: { ...input.metadata, es_env: this.d.namespace, [NEGOTIATED_MARK]: "1" }, ...(prorate ? { prorate: true } : {}) }, idem(this.d.namespace, `${idempotencyKey}:${hash(remove.slice().sort())}`));
     return { ref: out.id };
   }
 

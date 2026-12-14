@@ -227,7 +227,10 @@ describe("flujos: lo que garantiza el YAML", () => {
     expect(pub).toMatch(/Live está publicado pero production NO/);
   });
   it("el flujo conserva la barrera de CI exacta (success) y la concurrencia sin cancelar", () => {
-    expect(dep).toContain('"Suites del Core multiempresa (bloqueante)" "Secretos y ficheros sensibles (bloqueante)"');
+    // Con despliegue rápido, la validación previa solo sustituye a la suite completa si esta quedó omitida y nunca pasó
+    expect(dep).toContain('CORE="Suites del Core multiempresa (bloqueante)"');
+    expect(dep).toContain('grep -Fxq "${CORE}|skipped" && ! printf');
+    expect(dep).toContain('for JOB in "${CORE}" "Secretos y ficheros sensibles (bloqueante)"; do');
     expect(dep).toMatch(/cancel-in-progress: false/);
   });
 });
