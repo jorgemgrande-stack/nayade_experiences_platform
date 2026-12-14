@@ -15,6 +15,7 @@ import { usePublicSite } from "@/hooks/usePublicSite";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
+import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -125,6 +126,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
       {/* Bridge invisible para evitar el gap entre botón y dropdown */}
       {open && <div className="absolute top-full left-0 w-full h-3 z-40" onPointerEnter={cancelClose} />}
       <div
+        data-site-surface
         className={cn(
           "absolute top-[calc(100%+0.5rem)] left-0 w-56 bg-white rounded-xl shadow-2xl border border-border/50 py-2 z-50",
           "transition-all duration-200 origin-top",
@@ -133,7 +135,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
         onPointerEnter={cancelClose}
         onPointerLeave={scheduleClose}
       >
-        <div className="absolute -top-1.5 left-5 w-3 h-3 bg-white border-l border-t border-border/50 rotate-45" />
+        <div data-site-surface className="absolute -top-1.5 left-5 w-3 h-3 bg-white border-l border-t border-border/50 rotate-45" />
         {children.map((child) =>
           isExternalUrl(child.href) ? (
             <a
@@ -183,7 +185,25 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Cabecera centrada (Studio › Cabecera y pie): logo al centro, sobre la portada y compacta al desplazarse
   const centered = !!overlay?.centered;
   const tone = tenantTheme?.header?.tone ?? "dark";
-  const solid = !centered || !overlay?.overHero || overlay.scrolled || isOpen;
+  // Con color de cabecera propio no hay cabecera transparente sobre la portada
+  const solid = !centered || !overlay?.overHero || overlay.scrolled || isOpen || !!tenantTheme?.appearance?.headerBg;
+  // Selector claro/oscuro: con apariencia propia, solo si la web lo ofrece
+  const look = useSiteAppearanceState();
+  const showToggle = !look || look.choice;
+  const isDark = look ? look.mode === "dark" : publicTheme === "dark";
+  const toggleMode = look ? look.toggle : togglePublicTheme;
+  // Teléfono en la cabecera, si la empresa lo pide
+  const headerPhone = headerCta?.showPhone ? tenantTheme?.contact.phone ?? null : null;
+  const phoneLink = (className: string) => headerPhone && (
+    <a href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", className)}>
+      <Phone className="h-4 w-4" aria-hidden />{headerPhone}
+    </a>
+  );
+  const modeButton = (className: string) => showToggle && (
+    <button onClick={toggleMode} title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className={cn("p-2 rounded-full hover:bg-muted transition-colors", className)}>
+      {isDark ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 opacity-60" />}
+    </button>
+  );
   const txt = solid || tone === "dark" ? "text-foreground" : "text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.45)]";
 
   // Cargar menú desde la BD
@@ -251,7 +271,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const showShopLink = !!site?.licensed && site.store && headerCta?.showCart !== false && !navLinks.some((l) => l.href === siteText.shopHref);
   // Contacto siempre a mano, salvo que la empresa ya lo tenga en su menú (sin repetirlo)
   // (su página de contacto en cualquier idioma: «/kontakt», «/es/contacto»…; también dentro de un submenú)
-  const showContactLink = !navLinks.some((l) => isContactUrl(l.href) || (l.children ?? []).some((c) => isContactUrl(c.href)));
+  const isContact = (l: { href: string; label: string }) => isContactUrl(l.href) || /^(contacto|contact|kontakt)$/i.test(l.label.trim());
+  const showContactLink = headerCta?.autoContact !== false && !navLinks.some((l) => isContact(l) || (l.children ?? []).some(isContact));
 
   // Con muchas opciones (más de 5 en el menú) el escritorio de la cabecera centrada empieza en 1280 px: a 1024 el logo y el
   // selector de idioma no caben junto al menú y se cortaban; hasta entonces se usa el menú desplegable.
@@ -279,6 +300,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   return (
     <>
     <header
+      data-site-header
       className={cn(
         "fixed top-0 left-0 right-0 z-50",
         !centered && "bg-white shadow-md border-b border-border/50",
@@ -323,6 +345,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                 {navLinks.slice(Math.ceil(navLinks.length / 2)).map(renderCentered)}
               </nav>
               <div className={cn("flex items-center gap-1", txt)}>
+                {phoneLink("px-1")}
+                {look?.choice && modeButton("")}
                 <LanguageSwitcher inherit short={editorial} />
                 {showCart && <CartIcon />}
               </div>
@@ -411,6 +435,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
 
           {/* CTAs desktop */}
           <div className="hidden lg:flex items-center gap-2">
+            {phoneLink("px-2 text-foreground")}
             <LanguageSwitcher />
             {showShopLink && (
               <Link href={siteText.shopHref}>
@@ -456,16 +481,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                 </Link>
               ))}
             {/* Toggle tema público */}
-            <button
-              onClick={togglePublicTheme}
-              title={publicTheme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
-              className="p-2 rounded-full text-foreground hover:bg-muted transition-colors"
-            >
-              {publicTheme === "dark"
-                ? <Sun className="w-4 h-4 text-amber-500" />
-                : <Moon className="w-4 h-4 text-foreground/60" />
-              }
-            </button>
+            {modeButton("text-foreground")}
             {showCart && <CartIcon />}
           </div>
           {/* Botón hamburguesa mobile */}
@@ -482,7 +498,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       )}
 
       {/* ── Menú mobile ───────────────────────────────────────────── */}
-      <div className={cn(
+      <div data-site-surface className={cn(
         centered && wide ? "xl:hidden" : "lg:hidden",
         "bg-white border-t border-border shadow-xl overflow-hidden transition-all duration-300",
         isOpen ? "max-h-[80vh] overflow-y-auto" : "max-h-0"
@@ -554,6 +570,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           <div className="pt-3 border-t border-border space-y-2">
             {/* Selector de idioma también en el menú desplegable (antes solo existía en la cabecera de escritorio) */}
             <LanguageSwitcher className="px-2 text-foreground" />
+            {phoneLink("px-4 py-2 text-foreground")}
+            {look?.choice && modeButton("text-foreground")}
             {showShopLink && (
               <Button variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
                 {siteText.shopLabel}

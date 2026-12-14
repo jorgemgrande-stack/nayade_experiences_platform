@@ -21,7 +21,7 @@ import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
-const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart"] as const;
+const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
@@ -50,6 +50,13 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
       site_footer_phone: d.site_footer_phone || "true",
       site_footer_social: d.site_footer_social ?? "",
       site_header_cart: d.site_header_cart || "true",
+      site_header_brand: d.site_header_brand || "logo_name",
+      site_header_phone: d.site_header_phone || "false",
+      site_header_contact: d.site_header_contact || "true",
+      site_header_bg_color: d.site_header_bg_color ?? "",
+      site_header_text_color: d.site_header_text_color ?? "",
+      site_footer_bg_color: d.site_footer_bg_color ?? "",
+      site_footer_text_color: d.site_footer_text_color ?? "",
     });
   }, [theme.data, v]);
 
@@ -113,6 +120,20 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
           <Label htmlFor="chrome-header-cart" className="font-normal">{tx("Mostrar el carrito (si tu web vende en línea)")}</Label>
           <Switch id="chrome-header-cart" checked={v.site_header_cart !== "false"} onCheckedChange={(x) => set({ site_header_cart: x ? "true" : "false" })} />
         </div>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="chrome-header-brand" className="font-normal">{tx("Solo el logotipo (ya incluye el nombre)")}</Label>
+          <Switch id="chrome-header-brand" checked={v.site_header_brand === "logo"} onCheckedChange={(x) => set({ site_header_brand: x ? "logo" : "logo_name" })} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="chrome-header-phone" className="font-normal">{tx("Mostrar el teléfono en la cabecera")}</Label>
+          <Switch id="chrome-header-phone" checked={v.site_header_phone === "true"} onCheckedChange={(x) => set({ site_header_phone: x ? "true" : "false" })} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="chrome-header-contact" className="font-normal">{tx("Añadir «Contacto» si el menú no lo tiene")}</Label>
+          <Switch id="chrome-header-contact" checked={v.site_header_contact !== "false"} onCheckedChange={(x) => set({ site_header_contact: x ? "true" : "false" })} />
+        </div>
+        <ChromeColor id="chrome-header-bg" label={tx("Fondo de la cabecera")} value={v.site_header_bg_color} onChange={(c) => set({ site_header_bg_color: c })} />
+        <ChromeColor id="chrome-header-text" label={tx("Texto de la cabecera")} value={v.site_header_text_color} onChange={(c) => set({ site_header_text_color: c })} />
         <Segmented
           label={tx("Acabado de la web")}
           value={v.site_finish}
@@ -180,6 +201,8 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
             ))}
           </div>
         </div>
+        <ChromeColor id="chrome-footer-bg" label={tx("Fondo del pie")} value={v.site_footer_bg_color} onChange={(c) => set({ site_footer_bg_color: c })} />
+        <ChromeColor id="chrome-footer-fg" label={tx("Color del texto del pie")} value={v.site_footer_text_color} onChange={(c) => set({ site_footer_text_color: c })} />
         <div className="space-y-1.5">
           <Label htmlFor="chrome-footer-text">{tx("Texto del pie (opcional)")}</Label>
           <Textarea id="chrome-footer-text" rows={2} maxLength={FOOTER_TEXT_MAX} value={v.site_footer_text} placeholder={tx("Escuela de esquí en Sierra Nevada desde 1998.")} onChange={(e) => set({ site_footer_text: e.target.value })} />
@@ -203,6 +226,20 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
       <div className="sticky bottom-0 flex justify-end border-t border-border bg-background py-3">
         <Button onClick={onSave} disabled={save.isPending}>
           {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{" "}{tx("Guardar cabecera y pie")}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Color opcional: vacío = el de la paleta o el de serie. */
+function ChromeColor({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <Label htmlFor={id} className="font-normal">{label}</Label>
+      <div className="flex items-center gap-2">
+        {value ? <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => onChange("")}>{tx("Quitar")}</Button> : <span className="text-xs text-muted-foreground">{tx("De serie")}</span>}
+        <input id={id} type="color" value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#ffffff"} onChange={(e) => onChange(e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-input bg-transparent p-0.5" />
       </div>
     </div>
   );

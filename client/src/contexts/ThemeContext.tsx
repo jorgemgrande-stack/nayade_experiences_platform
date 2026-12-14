@@ -29,7 +29,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // El tema admin controla html.dark — los portales (Dialog, Popover…) heredan el modo oscuro
   useEffect(() => {
     const root = document.documentElement;
-    if (adminTheme === "dark") {
+    // Una web pública con apariencia propia manda sobre el tema del panel mientras está en pantalla
+    if ((root.dataset.siteMode ?? adminTheme) === "dark") {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
