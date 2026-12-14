@@ -764,14 +764,24 @@ describe("Elephant Academy por cupo de alumnos: elegir tramo, pagar, ampliar y c
 
 describe("plan estándar pagado fuera de Stripe: al contratar un módulo, el plan pasa a Stripe", () => {
   /** Essential mensual activado sin Stripe (cobro externo aprobado por el equipo). */
-  const externalCompany = async (name: string) => {
+  const externalCompany = async (name: string, category = "offline_payment") => {
     const { orderId, companyId } = await contractedOrder(name);
-    await ok(call("POST", `/orders/${orderId}/approve`, { body: { reason: "Cobro por transferencia verificado" } }), [200, 202]);
+    await ok(call("POST", `/orders/${orderId}/approve`, { body: { reason: "Cobro por transferencia verificado", category, reference: "TRF-1" } }), [200, 202]);
     await until(async () => (await orderState(orderId)) === "active");
     const tenantId = (await ok(call("GET", `/orders/${orderId}`))).order.tenantId as string;
     return { orderId, companyId, tenantId };
   };
   const planSubs = (orderId: number) => Array.from(gw.subscriptions.values()).filter((x) => x.metadata.es_order_id === String(orderId));
+
+  it("un plan regalado (sin cobro) nunca pasa a cobrarse: sigue con su gestor", async () => {
+    gw.now = Math.floor(clock / 1000);
+    for (const category of ["internal", "promotional", "partner", "exception"]) {
+      const a = await externalCompany(`Plan Regalado ${category} SL`, category);
+      const before = gw.sessions.size;
+      expect((await buy(a.tenantId, { add: ["connect-people"] })).status).toBe(409);
+      expect(gw.sessions.size).toBe(before);
+    }
+  });
 
   it("avisa de la cuota y la fecha, no toca nada sin pago y, al pagar, programa el plan una sola vez", async () => {
     gw.now = Math.floor(clock / 1000);

@@ -47,6 +47,18 @@ export interface BillingMoveDeps {
   now?: () => number;
 }
 
+/** La última aprobación de la cadena del pedido (un cambio sin cobro la hereda) fue un cobro fuera de Stripe. */
+function paysOutside(order: CommercialOrder, all: CommercialOrder[]): boolean {
+  let o: CommercialOrder | undefined = order;
+  for (let n = 0; o && n < all.length; n++) {
+    if (o.confirmation?.kind === "admin_approval") return o.confirmation.category === "offline_payment";
+    if (o.confirmation?.kind !== "inherited") return false;
+    const previous: number | null = o.previousOrderId;
+    o = all.find((x) => x.id === previous);
+  }
+  return false;
+}
+
 export class BillingMoveService {
   constructor(private readonly d: BillingMoveDeps) {}
 
@@ -65,6 +77,8 @@ export class BillingMoveService {
     if (!c || c.orders.some((o) => o.tenantId === tenantId && ["past_due", "suspended", "cancel_scheduled"].includes(o.state))) return null;
     const order = c.orders.filter((o) => o.state === "active" && o.tenantId === tenantId).sort((a, b) => b.id - a.id)[0];
     if (!order?.subscriptionId || !(MODULE_PURCHASE_PLANS as readonly string[]).includes(order.request.plan)) return null;
+    // Solo quien PAGA por fuera: un plan regalado (interno, promoción, partner o excepción) nunca empieza a cobrarse
+    if (!paysOutside(order, c.orders)) return null;
     if ((await this.d.store.subscriptionsOfCompany(c.companyId)).length) return null;
     return { companyId: c.companyId, order };
   }
