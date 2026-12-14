@@ -35,7 +35,7 @@ import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readB
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
-import { useMarketingConsent } from "@/hooks/useMarketingConsent";
+import { ThirdPartyEmbed, useConsentWithdrawal } from "@/components/site/ThirdPartyEmbed";
 import { formatEuros, productPath } from "@shared/storefront";
 import { isPurchasable } from "@shared/shopOrders";
 import { offerModeOf, publicOfferBadge, showsPrice } from "@shared/offerMode";
@@ -653,6 +653,8 @@ function CarouselVideo({ item, playing, disabled, onPlay, onStop }: { item: Caro
   const box = useRef<HTMLDivElement>(null);
   const stop = useRef(onStop);
   stop.current = onStop;
+  const [halt] = useState(() => () => stop.current());
+  useConsentWithdrawal(halt);
   const src = videoEmbedUrl(item.videoUrl ?? "");
   const title = item.title || item.alt || ui.video;
   useEffect(() => {
@@ -957,8 +959,6 @@ function MapBlock({ b, first }: { b: BlockOf<"map">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-  const consent = useMarketingConsent();
-  const [accepted, setAccepted] = useState(false);
   const d = b.data;
   const locations = trpc.public.getLocations.useQuery(site.prefix ? { locale: site.prefix } : undefined, { enabled: d.source === "sede", retry: false });
   const map = resolveMap(d, (locations.data ?? []) as Array<{ slug: string; name: string; address?: string | null; latitude?: string | null; longitude?: string | null }>);
@@ -971,15 +971,9 @@ function MapBlock({ b, first }: { b: BlockOf<"map">; first: boolean }) {
       {map ? (
         <>
           <div className={cn("overflow-hidden rounded-2xl border border-border bg-muted", height)}>
-            {ed || consent || accepted ? (
+            <ThirdPartyEmbed editing={!!ed} action={ui.mapLoad} icon={<MapPin className="h-8 w-8 text-muted-foreground" aria-hidden />} notice={ui.mapNotice.replace("{provider}", map.provider === "osm" ? "OpenStreetMap" : "Google Maps")}>
               <iframe src={map.src} title={title} className={cn("block h-full w-full border-0", ed && "pointer-events-none")} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
-                <MapPin className="h-8 w-8 text-muted-foreground" aria-hidden />
-                <p className="max-w-md text-sm text-muted-foreground">{ui.mapNotice.replace("{provider}", map.provider === "osm" ? "OpenStreetMap" : "Google Maps")}</p>
-                <Button type="button" onClick={() => setAccepted(true)}>{ui.mapLoad}</Button>
-              </div>
-            )}
+            </ThirdPartyEmbed>
           </div>
           <a href={map.link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-accent-text hover:underline" onClick={ed ? (e) => e.preventDefault() : undefined}>
             <Navigation className="h-4 w-4" aria-hidden /> {d.linkLabel || ui.mapOpen}
@@ -1673,6 +1667,7 @@ export { videoEmbedUrl };
 function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const src = videoEmbedUrl(b.data.url);
+  const ui = siteUiText(useSiteLocale().locale);
   if (!src && !ed) return null;
   return (
     <section className="container py-8 md:py-10">
@@ -1680,14 +1675,16 @@ function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
         <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-5 block")} placeholder="Título (opcional)" />
         {src ? (
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-sm">
-            <iframe
-              src={src}
-              title={b.data.title || "Vídeo"}
-              className={cn("absolute inset-0 h-full w-full", ed && "pointer-events-none")}
-              loading="lazy"
-              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-            />
+            <ThirdPartyEmbed editing={!!ed} action={ui.videoLoad} icon={<Play className="h-8 w-8 text-muted-foreground" aria-hidden />} notice={ui.videoNotice.replace("{provider}", src.includes("vimeo") ? "Vimeo" : "YouTube")}>
+              <iframe
+                src={src}
+                title={b.data.title || "Vídeo"}
+                className={cn("absolute inset-0 h-full w-full", ed && "pointer-events-none")}
+                loading="lazy"
+                allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
+            </ThirdPartyEmbed>
           </div>
         ) : (
           <EmptyMedia>

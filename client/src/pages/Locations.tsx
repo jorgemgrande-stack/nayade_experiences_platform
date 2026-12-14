@@ -1,4 +1,5 @@
 import { usePublicPhone } from "@/hooks/usePublicPhone";
+import { ThirdPartyEmbed } from "@/components/site/ThirdPartyEmbed";
 import { Navigation, Car, Train, Clock, MapPin, Phone, Mail } from "lucide-react";
 import PublicLayout from "@/components/PublicLayout";
 
@@ -47,16 +48,20 @@ export default function Locations() {
             </p>
           </div>
           <div className="rounded-2xl overflow-hidden border border-border/50 shadow-lg">
+            <div style={{ height: 480 }}>
+            <ThirdPartyEmbed action="Cargar mapa" notice="El mapa lo ofrece Google Maps, que puede instalar sus propias cookies al cargarlo.">
             <iframe
               src={GMAPS_EMBED_URL}
               width="100%"
-              height="480"
+              height="100%"
               style={{ border: 0, display: "block" }}
               allowFullScreen
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
               title="Mapa Náyade Experiences — Los Ángeles de San Rafael"
             />
+            </ThirdPartyEmbed>
+            </div>
           </div>
           {/* Botón Google Maps */}
           <div className="mt-4 flex justify-center">

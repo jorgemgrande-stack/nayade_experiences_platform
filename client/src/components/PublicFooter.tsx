@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { Anchor, Mail, Phone, MapPin, Instagram, Facebook, Youtube, Clock } from "lucide-react";
 import { usePublicPhone } from "@/hooks/usePublicPhone";
 import { TenantFooter, useTenantTheme } from "@/components/TenantTheme";
@@ -157,6 +158,7 @@ export default function PublicFooter() {
             <Link href="/cookies">
               <span className="text-white/40 hover:text-white/70 text-xs font-display transition-colors cursor-pointer">Cookies</span>
             </Link>
+            <CookieSettingsButton className="text-white/40 hover:text-white/70 text-xs font-display transition-colors cursor-pointer" />
             <Link href="/condiciones-cancelacion">
               <span className="text-white/40 hover:text-white/70 text-xs font-display transition-colors cursor-pointer">Cancelación</span>
             </Link>

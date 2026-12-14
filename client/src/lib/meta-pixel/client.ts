@@ -1,4 +1,5 @@
 import { getFbp, getFbc } from './cookies';
+import { readGranted } from '@/lib/consent';
 
 declare global {
   interface Window {
@@ -35,6 +36,9 @@ export async function trackEvent(
 ): Promise<string> {
   const eventId = options.eventId ?? generateEventId();
   const eventSourceUrl = typeof window !== 'undefined' ? window.location.href : '';
+
+  // Sin permiso de publicidad no sale nada: ni el píxel ni la API de conversiones (servidor)
+  if (!readGranted().marketing) return eventId;
 
   // 1. Pixel cliente
   if (typeof window !== 'undefined' && typeof window.fbq === 'function') {
