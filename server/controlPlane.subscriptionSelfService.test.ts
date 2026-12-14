@@ -398,7 +398,7 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await liveOrder(a.companyId)).state).toBe("active");
   });
 
-  it("piloto que FALLA CERRADO por la API directa: lista ausente, vacía o inválida → todas fuera; dentro funciona; fuera no; solicitudes asistidas con su propio control", async () => {
+  it("piloto que FALLA CERRADO por la API directa: lista ausente, vacía o inválida → todas fuera; dentro funciona; fuera no; las solicitudes (que no cobran) no dependen del piloto", async () => {
     const inside = await activeCompany("Piloto Dentro SL");
     const outside = await activeCompany("Piloto Fuera SL");
     const { parsePilotCompanies } = await import("./stripe/subscriptionSelfService");
@@ -410,9 +410,8 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
       undo: (await undo(t.tenantId)).status,
       preview: (await call("POST", `${T(t.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "business", interval: "month" } })).status,
       change: (await changePlan(t.tenantId, { plan: "business", interval: "month" })).status,
-      request: (await call("POST", `${T(t.tenantId)}/management-requests`, { token: CORE, body: reqBody })).status,
     });
-    const closed = { cancel: 503, undo: 503, preview: 503, change: 503, request: 503 };
+    const closed = { cancel: 503, undo: 503, preview: 503, change: 503 };
     try {
       for (const [why, list] of [["ausente", null], ["vacía", new Set<number>()], ["inválida", parsePilotCompanies("abc,-1,x")], ["vacía en texto", parsePilotCompanies("  ")]] as const) {
         controls.pilotCompanies = list as never;
@@ -426,6 +425,12 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
       expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
       expect(gw.subscriptions.get(outside.subId)!.cancelAtPeriodEnd).toBe(false);
       expect(await crmStore.list("opportunities", { companyId: inside.companyId }, {})).toHaveLength(0);
+      // Pedir la baja o un cambio no cobra ni programa nada: se admite con la lista vacía; la baja la decide un operador
+      controls.assistedRequests = false;
+      expect((await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody })).status).toBe(201);
+      expect((await call("GET", `${T(inside.tenantId)}/management-requests`, { token: CORE })).json.enabled).toBe(true);
+      expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
+      controls.assistedRequests = true;
       // Solo la empresa DENTRO de la lista pasa; la de fuera sigue rechazada
       controls.pilotCompanies = new Set([inside.companyId]);
       const out = await attempts(outside);
@@ -434,12 +439,6 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
       const inn = await attempts(inside);
       expect(inn.status.enabled).toBe(true);
       expect(inn.cancel).toBe(201);
-      expect(inn.request).toBe(201);
-      // Las solicitudes asistidas tienen su propio control: apagado, ni dentro del piloto
-      controls.assistedRequests = false;
-      expect((await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: { ...reqBody, kind: "plan_change" } })).status).toBe(503);
-      expect((await call("GET", `${T(inside.tenantId)}/management-requests`, { token: CORE })).json.enabled).toBe(false);
-      controls.assistedRequests = true;
       // Doble clic: una sola oportunidad abierta por empresa y tipo
       const again = await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody });
       expect(again.status).toBe(200);
