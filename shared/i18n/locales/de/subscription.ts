@@ -649,10 +649,9 @@ export default {
     cancel: {
       title: "Abonnement kündigen",
       textSelf: "Die Kündigung endet zum Ende des bereits bezahlten Zeitraums und wird nicht mehr abgerechnet. Vor der Bestätigung siehst du das Wirksamkeitsdatum und was danach passiert.",
-      textAssisted: "Die Kündigung deines Vertrags bearbeitet deine Ansprechperson. Wir erfassen deine Anfrage, bestätigen sie mit einer Referenz und teilen dir das Datum mit.",
+      textAssisted: "Jede Administratorin und jeder Administrator kann die Kündigung anfragen. Wir erfassen die Anfrage mit einer Referenz, unser Team prüft sie und teilt dir das Datum mit.",
       btn: "Abonnement kündigen",
       requestBtn: "Kündigung anfragen",
-      ownerOnly: "Nur die Inhaberin oder der Inhaber des Unternehmens kann das Abonnement kündigen. Wenn du Administrator bist, bitte sie oder ihn darum.",
       scheduledBadge: "Kündigung vorgemerkt",
       scheduledUntil: "Dein Abonnement bleibt bis zum {date} aktiv",
       scheduledUntilNoDate: "Dein Abonnement bleibt bis zum Ende des bezahlten Zeitraums aktiv",
@@ -695,7 +694,7 @@ export default {
     request: {
       cancelTitle: "Kündigung anfragen",
       changeTitle: "Tarifwechsel anfragen",
-      cancelText: "Deine Anfrage geht an deine Ansprechperson. Sie ist keine vorgemerkte Kündigung: Dein Abonnement läuft wie bisher weiter, bis wir dir das Datum bestätigen.",
+      cancelText: "Deine Anfrage geht an unser Team, das sie prüft und freigibt. Sie ist keine vorgemerkte Kündigung: Dein Abonnement läuft wie bisher weiter, bis wir dir das Datum bestätigen.",
       changeText: "Erzähl uns, was du ändern möchtest. Wir gehen von deinem aktuellen Vertrag aus; deine Ansprechperson schickt dir ein Angebot, das zeigt, was hinzukommt, was ersetzt wird und was bleibt.",
       currentPlan: "Aktueller Tarif",
       includes: "Heute enthalten",

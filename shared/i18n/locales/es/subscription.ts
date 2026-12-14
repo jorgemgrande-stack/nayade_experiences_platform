@@ -647,10 +647,9 @@ export default {
     cancel: {
       title: "Dar de baja la suscripción",
       textSelf: "La baja termina al final del periodo ya pagado y no se vuelve a cobrar. Antes de confirmar verás la fecha efectiva y qué ocurre después.",
-      textAssisted: "La baja de tu contrato la tramita tu gestor. Registramos tu solicitud, te damos un acuse con referencia y te confirmamos la fecha.",
+      textAssisted: "Cualquier administrador puede pedir la baja. Registramos la solicitud con una referencia, nuestro equipo la revisa y te confirmamos la fecha.",
       btn: "Dar de baja la suscripción",
       requestBtn: "Solicitar baja",
-      ownerOnly: "Solo la persona propietaria de la empresa puede dar de baja la suscripción. Si eres administrador, pídeselo a ella.",
       scheduledBadge: "Baja programada",
       scheduledUntil: "Tu suscripción seguirá activa hasta el {date}",
       scheduledUntilNoDate: "Tu suscripción seguirá activa hasta el final del periodo pagado",
@@ -693,7 +692,7 @@ export default {
     request: {
       cancelTitle: "Solicitar la baja",
       changeTitle: "Solicitar cambio de plan",
-      cancelText: "Tu solicitud llega a tu gestor. No es una baja programada: tu suscripción sigue como hasta ahora hasta que te confirmemos la fecha.",
+      cancelText: "Tu solicitud llega a nuestro equipo, que la revisa y la autoriza. No es una baja programada: tu suscripción sigue como hasta ahora hasta que te confirmemos la fecha.",
       changeText: "Cuéntanos qué quieres cambiar. Partimos de tu contrato actual; tu gestor te enviará una propuesta que indique qué se añade, qué se sustituye y qué se conserva.",
       currentPlan: "Plan actual",
       includes: "Incluye hoy",
