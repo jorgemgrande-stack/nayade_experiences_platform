@@ -29,7 +29,7 @@ describe("compra suelta en live: no se abre sin todos los controles", () => {
     const s = service({ ...deps, fiscal: controls });
     expect(s.liveMissing()).toEqual([missing]);
     // El catálogo se entera por la misma regla: cerrado
-    expect(await s.offer("empresa-prueba")).toEqual({ closed: true, keys: null });
+    expect(await s.offer("empresa-prueba")).toEqual({ closed: true, anyPlan: false });
   });
   it("sin controles fiscales montados, cerrado", () => {
     expect(service({ liveEnabled: true }).liveMissing()).toEqual(["fiscal_controls"]);
