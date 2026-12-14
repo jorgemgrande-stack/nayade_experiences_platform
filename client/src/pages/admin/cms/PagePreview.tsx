@@ -30,7 +30,7 @@ export default function PagePreview({ slug }: { slug: string }) {
   return (
     <WhatsappPreviewContext.Provider value={{ path, draft }}>
     <PublicLayout>
-      <div role="note" className="sticky top-20 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Vista previa: así se verá esta página cuando la publiques. Los enlaces y el formulario no funcionan aquí.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>
+      <div role="note" className="sticky top-20 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Puedes probar los enlaces a secciones de esta página. Los enlaces a otras páginas y el envío de formularios están desactivados en la vista previa.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>
       {q.isLoading ? (
         <div className="flex min-h-[50vh] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
