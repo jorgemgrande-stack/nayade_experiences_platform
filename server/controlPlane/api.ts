@@ -128,6 +128,10 @@ import { saleGuard } from "../licensing/heldCapabilities";
 import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "../implementation/paidNet";
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
+import { InternalTenantService } from "../internalTenants/service";
+import { createInternalTenantsRouter } from "../internalTenants/api";
+import { withoutInternalCompanies } from "../internalTenants/exclusion";
+import type { InternalTenantStore } from "../internalTenants/store";
 import { withCourtesyOrders } from "../courtesy/hooks";
 import { withCourtesyCapabilities, withCourtesyLimits, type CourtesyStore } from "../_core/courtesy/store";
 import { accessOrigins, withCapabilityModules, type AccessOrigins } from "../licensing/accessOrigins";
@@ -398,6 +402,8 @@ export interface ControlPlaneDeps {
   limits?: TenantLimitStore;
   /** Concesiones sin cargo (registro 0020). Sin ellas no existen las rutas `/courtesy`. */
   courtesy?: CourtesyStore;
+  /** Empresas corporativas internas (registro 0021). Sin él no existen las rutas de empresas internas y nada se excluye. */
+  internalTenants?: InternalTenantStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
   quotaExceptions?: QuotaExceptionStore;
   /**
@@ -1768,7 +1774,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   /** Ingreso recurrente por plataforma (real y modo sombra); null si no hay fuente de ingresos montada. */
   const tenantRevenue = async (now: number) => {
     if (!d.external && !d.subscriptions) return null;
-    const external = d.external ? await d.external.store.list() : [];
+    const external = await withoutInternalCompanies(d.external ? await d.external.store.list() : [], d.internalTenants, async (id) => (d.crm ? (await d.crm.store.get("companies", id))?.tenantId ?? null : null));
     const tenantOfCompany = new Map<number, string | null>();
     if (d.crm) for (const id of Array.from(new Set(external.map((x) => x.companyId)))) tenantOfCompany.set(id, (await d.crm.store.get("companies", id))?.tenantId ?? null);
     let shadow: Parameters<typeof revenueByTenant>[0]["shadow"] = null;
@@ -2063,7 +2069,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   // Las mismas métricas para las finanzas (fase 4, Revenue & Margin): null sin servicios externos ni suscripciones
   async function revenueMetricsReport(days: number) {
     if (!d.external && !d.subscriptions) return null;
-    const external = d.external ? await d.external.store.list() : [];
+    const external = await withoutInternalCompanies(d.external ? await d.external.store.list() : [], d.internalTenants, async (id) => (d.crm ? (await d.crm.store.get("companies", id))?.tenantId ?? null : null));
     const events = new Map(await Promise.all(external.map(async (x) => [x.id, await d.external!.store.events(x.id)] as const)));
     let shadow: Parameters<typeof revenueMetrics>[0]["shadow"] = null;
     if (d.subscriptions) {
@@ -2806,6 +2812,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           now: d.subscriptions.now,
         });
         router.use(createCourtesyRouter(courtesyRef.service));
+      }
+      if (d.internalTenants) {
+        router.use(createInternalTenantsRouter(new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) })));
       }
       const licErr = (res: express.Response, e: unknown) => {
         if (e instanceof LicensingError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_state" ? 409 : 400).json({ error: e.code, message: e.message });

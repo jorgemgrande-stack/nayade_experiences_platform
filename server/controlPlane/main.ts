@@ -54,6 +54,7 @@ import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
+import { MysqlInternalTenantStore } from "../internalTenants/store";
 import { MysqlTrialStore } from "../trials/store";
 import { TrialService } from "../trials/service";
 import { MysqlTrialFunnelCounter } from "../trials/funnel";
@@ -442,6 +443,10 @@ async function main() {
   const courtesyReady = await pool.query("SELECT 1 FROM tenant_courtesy_grants LIMIT 0").then(() => true, () => false);
   const courtesy = courtesyReady ? new MysqlCourtesyStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "Courtesy", enabled: courtesyReady, ...(courtesyReady ? {} : { reason: "registry_migration_0020_missing" }) }));
+  // Empresas corporativas internas (registro 0021): sin la migración no hay empresas internas y nada cambia
+  const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
+  const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "InternalTenants", enabled: internalReady, ...(internalReady ? {} : { reason: "registry_migration_0021_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
   const costModelStore = costRatesReady ? new MysqlCostModelStore(pool) : undefined;
@@ -1206,6 +1211,7 @@ async function main() {
     capabilities,
     limits,
     courtesy,
+    internalTenants,
     quotaExceptions,
     trials,
     organization,
