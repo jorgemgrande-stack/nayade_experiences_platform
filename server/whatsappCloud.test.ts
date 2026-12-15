@@ -44,22 +44,28 @@ function fakeGraph(o: { fail?: { status: number; message: string }; templates?: 
   return { calls, fetch };
 }
 
-function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fakeGraph>; llm?: (m: any[]) => Promise<string>; quota?: number; now?: Date } = {}) {
+/** Salida estructurada del modelo: responder con un texto, o derivar a una persona. */
+const respond = (reply: string) => JSON.stringify({ decision: "respond", reply });
+const HANDOFF_OUT = JSON.stringify({ decision: "handoff", reply: "" });
+
+function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fakeGraph>; llm?: (m: any[]) => Promise<string>; knowledge?: string; quota?: number; now?: Date } = {}) {
   const now = o.now ?? NOW;
   const store = new MemoryWhatsappStore(() => now.getTime());
   const graph = o.graph ?? fakeGraph();
   const used = new Map<string, number>();
   const llmCalls: any[][] = [];
+  const llmOpts: unknown[] = [];
   const notices: Array<{ conversationId: number; reason: string }> = [];
   const svc = new WhatsappService({
     store,
     credentials: async () => o.creds ?? CREDS,
     fetch: graph.fetch,
-    llm: async (m) => {
+    llm: async (m, opts) => {
       llmCalls.push(m);
-      return o.llm ? o.llm(m) : "Sí, tenemos parking gratuito junto al puerto.";
+      llmOpts.push(opts);
+      return o.llm ? o.llm(m) : respond("Sí, tenemos parking gratuito junto al puerto.");
     },
-    knowledge: async () => "# Negocio\nNombre: Empresa QA\n- ¿Hay parking?: Sí, gratuito junto al puerto.",
+    knowledge: async () => o.knowledge ?? "# Negocio\nNombre: Empresa QA\n- ¿Hay parking?: Sí, gratuito junto al puerto.",
     companyName: () => "Empresa QA",
     quota: {
       reserve: async (day, limit) => {
@@ -74,7 +80,7 @@ function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fa
     notifyTeam: async (h) => void notices.push(h),
     now: () => now,
   });
-  return { svc, store, graph, used, llmCalls, notices };
+  return { svc, store, graph, used, llmCalls, llmOpts, notices };
 }
 
 const inboundPayload = (o: { wamid?: string; from?: string; text?: string; phone?: string; ts?: number } = {}) => ({
@@ -298,7 +304,7 @@ describe("IA: apagada por defecto, sugerencias y respuesta automática", () => {
     expect(store.msgs.find((m) => m.origin === "ai_auto")!.body).toBe(HANDOFF_REPLY);
     const again = await svc.handleWebhook(inboundPayload({ wamid: "wamid.K2", text: "¿Hola?" }));
     expect(await svc.autoReply(again.inbound[0].conversationId, again.inbound[0].messageId)).toBe("needs_human");
-    const ia = setup({ llm: async () => "[PERSONA]" });
+    const ia = setup({ llm: async () => HANDOFF_OUT });
     await ia.svc.saveSettings({ ...auto, autoDailyLimit: 10 }, 1);
     const b = await ia.svc.handleWebhook(inboundPayload({ text: "¿Hacéis bodas?" }));
     expect(await ia.svc.autoReply(b.inbound[0].conversationId, b.inbound[0].messageId)).toBe("handoff");
@@ -545,7 +551,7 @@ function slowAi(during: (k: ReturnType<typeof setup>) => Promise<unknown>) {
   k = setup({
     llm: async () => {
       await during(k);
-      return "Borrador de la IA";
+      return respond("Borrador de la IA");
     },
   });
   return k;
@@ -643,7 +649,7 @@ describe("traspaso a una persona: en la bandeja y con aviso al equipo", () => {
 
   it("los traspasos que decide el sistema (IA sin respuesta, fallo, tope diario) también avisan", async () => {
     for (const [llm, daily, reason] of [
-      [async () => "[PERSONA]", 10, "ai"],
+      [async () => HANDOFF_OUT, 10, "ai"],
       [async () => Promise.reject(new Error("sin IA")), 10, "error"],
     ] as const) {
       const k = setup({ llm });
@@ -761,5 +767,125 @@ describe("revisión: fechas del panel en la zona horaria de la empresa", () => {
     const page = (await import("node:fs")).readFileSync(new URL("../client/src/pages/admin/commercial/WhatsAppCloud.tsx", import.meta.url), "utf8");
     expect(page).toContain("formatInZone(iso, tz)");
     expect(page).not.toContain('timeZone: "Europe/Madrid"');
+  });
+});
+
+describe("derivación de la IA: decisión estructurada, traspaso ejecutado por el servidor", () => {
+  const NO_PARKING = "# Negocio\nNombre: Empresa QA\n- Horario de atención: de lunes a viernes de 9:30 a 13:30 y de 16:00 a 19:00.";
+  const waiting = async (k: ReturnType<typeof setup>) => (await k.svc.conversations({ limit: 50, offset: 0, needsHuman: true })).total;
+  const NOTICE = HANDOFF_NOTICES.es;
+  // El aviso va en el idioma del cliente; para estas frases es el que calcula el propio sistema
+  const PARKING_NOTICE = handoffNotice(["¿Tenéis aparcamiento?"]);
+
+  it("horario conocido: la IA responde con el horario, se pide salida estructurada y no hay traspaso", async () => {
+    const k = setup({ knowledge: NO_PARKING, llm: async () => respond("Atendemos de lunes a viernes de 9:30 a 13:30 y de 16:00 a 19:00.") });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Cuál es vuestro horario de atención?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("sent");
+    expect(posts(k)).toEqual(["Atendemos de lunes a viernes de 9:30 a 13:30 y de 16:00 a 19:00."]);
+    expect(k.llmOpts).toEqual([{ structured: "decision" }]);
+    expect(k.llmCalls[0][0].content).toContain("de lunes a viernes de 9:30 a 13:30");
+    expect(await waiting(k)).toBe(0);
+    expect(k.notices).toEqual([]);
+    expect(k.used.get("2026-11-10")).toBe(1);
+  });
+
+  it("aparcamiento sin datos: la IA decide derivar y el servidor ejecuta el traspaso con un único aviso al cliente", async () => {
+    // El texto de «reply» no cuenta: aunque el modelo escriba una negativa, manda la decisión
+    const k = setup({ knowledge: NO_PARKING, llm: async () => JSON.stringify({ decision: "handoff", reply: "Lo siento, no tengo información sobre aparcamiento." }) });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Tenéis aparcamiento?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect(await waiting(k)).toBe(1);
+    expect((await k.store.conversation(m.conversationId))!.needsHuman).toBe(true);
+    expect(posts(k)).toEqual([PARKING_NOTICE]);
+    expect(k.notices).toEqual([{ conversationId: m.conversationId, reason: "ai" }]);
+    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff"]);
+    // Regla de créditos vigente: una llamada a la IA (se mide aparte); el cupo diario no se consume en un traspaso
+    expect(k.llmCalls).toHaveLength(1);
+    expect(k.used.get("2026-11-10")).toBe(0);
+  });
+
+  it("la decisión no se deduce del texto: una respuesta que dice «no tengo información» con decisión «responder» se envía tal cual", async () => {
+    const k = setup({ knowledge: NO_PARKING, llm: async () => respond("No tengo información sobre aparcamiento, pero puedes preguntarnos por aquí.") });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Tenéis aparcamiento?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("sent");
+    expect(await waiting(k)).toBe(0);
+    expect(posts(k)).toEqual(["No tengo información sobre aparcamiento, pero puedes preguntarnos por aquí."]);
+  });
+
+  it("petición explícita de hablar con una persona: traspaso por palabra clave sin llamar a la IA, y por decisión si lo dice con otras palabras", async () => {
+    const k = setup();
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "Quiero hablar con una persona" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect(k.llmCalls).toHaveLength(0);
+    expect(await waiting(k)).toBe(1);
+    expect(posts(k)).toEqual([NOTICE]);
+    expect(k.notices).toEqual([{ conversationId: m.conversationId, reason: "requested" }]);
+
+    const other = setup({ llm: async () => HANDOFF_OUT });
+    await other.svc.saveSettings(AUTO_ALL, 1);
+    const o = await lastIn(other.svc, { text: "Prefiero que me atienda alguien del equipo" });
+    expect(await other.svc.autoReply(o.conversationId, o.messageId)).toBe("handoff");
+    expect(await waiting(other)).toBe(1);
+    expect(posts(other)).toEqual([handoffNotice(["Prefiero que me atienda alguien del equipo"])]);
+  });
+
+  it.each([
+    ["vacía", ""],
+    ["texto libre", "Lo siento, no tengo esa información."],
+    ["la marca antigua", "[PERSONA]"],
+    ["JSON sin cerrar", '{"decision":"respond","reply":"Hola'],
+    ["una lista", "[]"],
+    ["decisión desconocida", '{"decision":"quizá","reply":"hola"}'],
+    ["responder sin texto", '{"decision":"respond","reply":""}'],
+    ["responder sin campo reply", '{"decision":"respond"}'],
+    ["reply que no es texto", '{"decision":"respond","reply":42}'],
+    ["responder con la marca antigua dentro", respond("Hola [PERSONA]")],
+  ])("salida inválida del modelo (%s): respaldo de traspaso, un solo aviso y nada del modelo llega al cliente", async (_name, out) => {
+    const k = setup({ llm: async () => out });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Tenéis aparcamiento?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    expect(await waiting(k)).toBe(1);
+    expect(posts(k)).toEqual([PARKING_NOTICE]);
+    expect(k.notices).toEqual([{ conversationId: m.conversationId, reason: "ai" }]);
+    expect(k.used.get("2026-11-10")).toBe(0);
+  });
+
+  it("también en las sugerencias: una salida inválida se convierte en traspaso, y un JSON con fences se acepta", async () => {
+    const bad = setup({ llm: async () => "no sé" });
+    await bad.svc.saveSettings({ ...DEFAULT_WHATSAPP_SETTINGS, aiMode: "suggest" }, 1);
+    await lastIn(bad.svc, { text: "¿Tenéis aparcamiento?" });
+    expect(await bad.svc.suggest(1, 5)).toEqual({ reply: PARKING_NOTICE, handoff: true });
+    expect((await bad.store.conversation(1))!.needsHuman).toBe(true);
+    const fenced = setup({ llm: async () => "```json\n" + respond("Hola, te atendemos de 9:30 a 13:30.") + "\n```" });
+    await fenced.svc.saveSettings({ ...DEFAULT_WHATSAPP_SETTINGS, aiMode: "suggest" }, 1);
+    await lastIn(fenced.svc, { text: "¿Horario?" });
+    expect(await fenced.svc.suggest(1, 5)).toEqual({ reply: "Hola, te atendemos de 9:30 a 13:30.", handoff: false });
+  });
+
+  it("reintento del mismo mensaje: ni segunda llamada a la IA, ni segundo aviso, ni segundo cargo", async () => {
+    const k = setup({ knowledge: NO_PARKING, llm: async () => HANDOFF_OUT });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const payload = inboundPayload({ wamid: "wamid.RETRY", text: "¿Tenéis aparcamiento?" });
+    // Meta reenvía el webhook (también a la vez): solo el primero llega a la IA
+    const [a, b] = await Promise.all([k.svc.handleWebhook(payload), k.svc.handleWebhook(payload)]);
+    const first = [...a.inbound, ...b.inbound];
+    expect(first).toHaveLength(1);
+    await k.svc.handleInbound(first);
+    const c = await k.svc.handleWebhook(payload);
+    expect(c).toMatchObject({ inbound: [], duplicates: 1 });
+    await k.svc.handleInbound(c.inbound);
+    // Y si se vuelve a procesar el mismo mensaje a mano, la conversación ya está con una persona
+    expect(await k.svc.autoReply(first[0].conversationId, first[0].messageId)).toBe("needs_human");
+    expect(k.llmCalls).toHaveLength(1);
+    expect(posts(k)).toEqual([PARKING_NOTICE]);
+    expect(k.notices).toHaveLength(1);
+    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff"]);
+    expect(k.used.get("2026-11-10")).toBe(0);
+    expect(await waiting(k)).toBe(1);
   });
 });
