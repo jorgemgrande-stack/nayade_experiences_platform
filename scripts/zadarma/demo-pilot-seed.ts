@@ -1,14 +1,15 @@
 /**
  * Deja la empresa de prueba como «empresa piloto simulada» con lo que el cliente se encuentra después de conectar Zadarma:
- * cuenta conectada, UN número español (+34 910 00 00 11, Madrid, sin documentación), una centralita aplicada y dos extensiones.
+ * cuenta conectada, UN número español (+34 910 00 00 11, Madrid) contratado «fuera», directamente en Zadarma, y detectado al
+ * sincronizar; una centralita aplicada y dos extensiones. Elephant no pide numeración española ni recoge documentación.
  * Todo es SIMULADO y ficticio: no sale nada a Internet, no se compra ni se llama a nadie. Se repite tras cada reinicio del servidor
  * (el Zadarma simulado vive en memoria; si la empresa ya tiene la cuenta, el script no duplica nada).
  *
  *   node scripts/zadarma/demo-proxy.cjs 3001      # proxy en http://localhost:3002
  *   pnpm exec tsx scripts/zadarma/demo-pilot-seed.ts
  *
- * Con --sms añade además un móvil +34 (600 00 00 31) con su documentación aprobada y dos SMS de prueba (uno aceptado y otro rechazado)
- * para que la pantalla de SMS tenga historial. Los avisos de llamadas y SMS recibidos se generan con demo-webhook.ts.
+ * Con --sms añade además un móvil +34 (600 00 00 31), también contratado fuera, y dos SMS de prueba (uno aceptado y otro
+ * rechazado) si el simulado lo admite para enviar. Los avisos de llamadas y SMS recibidos se generan con demo-webhook.ts.
  *
  * Variables opcionales: DEMO_BASE (por defecto http://localhost:3002), DEMO_TENANT (demo), DEMO_PASSWORD (valor ficticio).
  */
@@ -35,18 +36,10 @@ async function call<T = any>(proc: string, input?: unknown, kind: "mutation" | "
   return superjson.deserialize(j.result.data) as T;
 }
 
-const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString("base64");
-const TITULAR = { salutation: "COMPANY", firstName: "Ana", lastName: "Prueba", organization: "Empresa de prueba SL", email: "titular@demo.example", phone: "+34600000000", country: "ES", city: "Madrid", address: "Calle Ficticia 1", zipCode: "28001", street: "Calle Ficticia", buildingNumber: "1" };
-
 async function seedSms() {
-  const ov = await call("zadarma.overview", undefined, "query");
-  if (!ov.numbers.some((n: any) => n.e164 === "+34600000031")) {
-    const g = await call("zadarma.createDocGroup", { directionId: "3003", holder: TITULAR });
-    await call("zadarma.uploadDoc", { id: g.id, type: "passport", fileName: "documento-ficticio.png", dataBase64: PNG_B64 });
-    await call("zadarma.orderNumber", { directionId: "3003", numberId: "sim-34600000031", e164: "+34600000031", receiveSms: true, docGroupId: g.id, module: "sms" });
-    await call("zadarma.simulateReview", { id: g.id, verdict: "approve" });
-    await call("zadarma.syncNumbers");
-  }
+  await call("zadarma.simulateExternalContract", { e164: "+34600000031" });
+  const senders = await call<Array<{ value: string }>>("zadarma.smsSenders", undefined, "query").catch(() => []);
+  if (!senders.some((x) => x.value === "+34600000031")) { console.log("el número móvil simulado no admite enviar SMS: se omite el historial de SMS"); return; }
   const hist = await call("zadarma.smsHistory", undefined, "query");
   if (!hist.length) {
     await call("zadarma.sendSms", { sender: "+34600000031", recipients: ["+34699111222"], text: "Hola, tu cita es mañana a las 10:00. (mensaje de prueba)" });
@@ -61,9 +54,8 @@ async function main() {
   else if (ov.account.state === "disconnected") await call("zadarma.connectExistingAccount", KEYS);
   ov = await call("zadarma.overview", undefined, "query");
   if (ov.account.state !== "active") throw new Error(`la cuenta no está activa (${ov.account.state})`);
-  if (!ov.numbers.some((n: any) => n.e164 === "+34910000011")) {
-    await call("zadarma.orderNumber", { directionId: "3001", numberId: "sim-34910000011", e164: "+34910000011" });
-  }
+  // «La empresa lo contrata en Zadarma» y Elephant lo detecta (repetirlo no duplica).
+  await call("zadarma.simulateExternalContract", { e164: "+34910000011" });
   await call("zadarma.syncNumbers");
   await call("zadarma.savePbx", {
     mainNumber: "+34910000011",

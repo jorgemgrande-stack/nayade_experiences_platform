@@ -6,7 +6,10 @@
  *
  * Implementaciones: `HttpZadarmaClient` (real, firma en servidor) y `SimulatedZadarmaClient` (simulated.ts).
  */
+import { createHash } from "node:crypto";
+import type { ProviderGuard } from "./protection";
 import { authorizationHeader, signRequest, type Params } from "./signing";
+import { meterSms } from "./usageMeter";
 
 export type ZadarmaErrorKind =
   | "auth" // 401: claves rechazadas
@@ -141,11 +144,29 @@ export interface DocumentGroupValidity { informationMatch: boolean; documentsUpl
 export interface UploadFile { name: string; mime: string; data: Uint8Array }
 export type RedirectionInput = { extension: string; status: "on" | "off"; type?: "phone" | "voicemail" | "menu" | "sip" | "sip_uri"; destination?: string; condition?: "always" | "noanswer" };
 
+/** Tarifa de la cuenta (GET /v1/tariff/). */
+export interface TariffInfo { name: string; monthlyFee: number | null; currency: string; activeUntil: string | null }
+export interface CallStat {
+  id: string;
+  startedAt: string;
+  direction: "in" | "out" | "internal";
+  seconds: number;
+  cost: number;
+  currency: string;
+  disposition: "answered" | "missed" | "busy" | "failed";
+  from: string;
+  to: string;
+}
+
 /** Operaciones que Elephant Connect usa de Zadarma. `asUser` solo lo usa el distribuidor para actuar en nombre de un cliente. */
 export interface ZadarmaApi {
   // Cuenta y saldo
   balance(): Promise<{ balance: number; currency: string }>;
   price(number: string): Promise<{ prefix: string; description: string; price: number; currency: string }>;
+  /** `null` si Zadarma no informa de ninguna tarifa. */
+  tariff(): Promise<TariffInfo | null>;
+  /** Llamadas del periodo (Zadarma recorta a un mes como máximo; hasta 1000 por consulta; 3 peticiones por minuto). */
+  statistics(from: Date, to: Date): Promise<CallStat[]>;
   // Numeración
   countries(): Promise<Array<{ iso: string; name: string; code: string }>>;
   destinations(country: string, directionId?: string): Promise<Destination[]>;
@@ -204,6 +225,8 @@ export interface HttpClientOptions {
   baseUrl?: string;
   fetch?: ZadarmaFetch;
   timeoutMs?: number;
+  /** Límites, agrupación de lecturas y reintentos (protection.ts). */
+  guard?: ProviderGuard;
 }
 export const ZADARMA_BASE_URL = "https://api.zadarma.com";
 export const ZADARMA_TIMEOUT_MS = 15_000;
@@ -212,6 +235,18 @@ const asNum = (v: unknown): number | null => (v === null || v === undefined || v
 const asBool = (v: unknown) => v === true || v === "true" || v === "on" || v === 1 || v === "1";
 const digits = (s: string) => s.replace(/\D/g, "");
 export const toE164 = (s: string) => `+${digits(s)}`;
+const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+/** Formato de las estadísticas. La zona horaria de la cuenta NO está confirmada: se envía y se lee como UTC, al minuto. */
+export const statsDate = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")}:00`;
+export function dispositionOf(v: unknown): CallStat["disposition"] {
+  const s = String(v ?? "").toLowerCase();
+  return s === "answered" ? "answered" : s === "busy" ? "busy" : s === "cancel" || s === "no answer" ? "missed" : "failed";
+}
+/** Las estadísticas no traen el sentido de la llamada: se deduce (una extensión o SIP tiene como mucho 6 cifras). NO CONFIRMADO. */
+export function directionOf(from: string, to: string): CallStat["direction"] {
+  const short = (s: string) => digits(s).length > 0 && digits(s).length <= 6;
+  return short(from) ? (short(to) ? "internal" : "out") : "in";
+}
 
 const groupParams = (i: DocumentGroupInput): Params => ({
   email: i.email, salutation: i.salutation, first_name: i.firstName, last_name: i.lastName, country: i.country, city: i.city, address: i.address, zip_code: i.zipCode, street: i.street,
@@ -230,6 +265,14 @@ export class HttpZadarmaClient implements ZadarmaApi {
 
   /** Petición firmada. Las claves no se registran ni se devuelven; el cuerpo del error del proveedor sí se conserva (sin datos de la firma). */
   async call<T = any>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, params: Params = {}, opts: { user?: boolean; file?: UploadFile & { field: string } } = {}): Promise<T> {
+    const guard = this.o.guard;
+    if (!guard) return this.send<T>(method, path, params, opts);
+    const { userKey, userSecret } = this.o.credentials;
+    const user = opts.user !== false && this.o.asUser ? this.o.asUser : "";
+    return guard.run({ account: sha(userKey), scope: `${sha(userSecret)}:${user}`, method, path, params }, () => this.send<T>(method, path, params, opts));
+  }
+
+  private async send<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, params: Params, opts: { user?: boolean; file?: UploadFile & { field: string } }): Promise<T> {
     const { userKey, userSecret } = this.o.credentials;
     if (!userKey || !userSecret) throw new ZadarmaError("no_credentials", "Falta la cuenta de telefonía de la empresa.");
     const all: Params = { ...params, ...(opts.user !== false && this.o.asUser ? { user_id: this.o.asUser } : {}) };
@@ -286,6 +329,35 @@ export class HttpZadarmaClient implements ZadarmaApi {
   async price(number: string) {
     const r = (await this.call("GET", "/v1/info/price/", { number: digits(number) })).info;
     return { prefix: String(r.prefix), description: String(r.description), price: Number(r.price), currency: String(r.currency) };
+  }
+  async tariff(): Promise<TariffInfo | null> {
+    const t = (await this.call("GET", "/v1/tariff/")).info;
+    if (!t?.tariff_name) return null;
+    // `cost` es la cuota que informa Zadarma (periodicidad NO CONFIRMADA); no hay fecha de fin documentada.
+    return { name: String(t.tariff_name), monthlyFee: asNum(t.cost), currency: String(t.currency ?? "USD"), activeUntil: null };
+  }
+  async statistics(from: Date, to: Date): Promise<CallStat[]> {
+    const range = { start: statsDate(from), end: statsDate(to), limit: 1000 };
+    // Dos peticiones de las tres por minuto: la centralita da las llamadas; las estadísticas generales, el coste.
+    const general: any[] = (await this.call("GET", "/v1/statistics/", range)).stats ?? [];
+    const pbx: any[] = (await this.call("GET", "/v1/statistics/pbx/", { ...range, version: 2 })).stats ?? [];
+    const iso = (v: unknown) => {
+      const d = new Date(`${String(v ?? "").replace(" ", "T")}Z`);
+      return Number.isNaN(d.getTime()) ? String(v ?? "") : d.toISOString();
+    };
+    const row = (id: unknown, start: unknown, src: unknown, dst: unknown, secs: unknown, disposition: unknown, cost: unknown, currency: unknown): CallStat => ({
+      id: String(id ?? ""), startedAt: iso(start), direction: directionOf(String(src ?? ""), String(dst ?? "")), seconds: asNum(secs) ?? 0,
+      cost: asNum(cost) ?? 0, currency: currency == null ? "" : String(currency), disposition: dispositionOf(disposition), from: String(src ?? ""), to: String(dst ?? ""),
+    });
+    // Sin centralita no hay filas de PBX: se usan las generales (su campo de coste final es `billcost`).
+    if (!pbx.length) return general.map((g) => row(g.id, g.callstart, g.from ?? g.sip, g.to, g.billseconds, g.disposition, g.billcost ?? g.cost, g.currency));
+    // No hay identificador común documentado: se casan por hora de inicio y destino. Sin pareja, coste 0 (no informado).
+    const key = (start: unknown, dst: unknown) => `${String(start ?? "")}|${digits(String(dst ?? ""))}`;
+    const costs = new Map(general.map((g) => [key(g.callstart, g.to), g]));
+    return pbx.map((p) => {
+      const g = costs.get(key(p.callstart, p.destination));
+      return row(p.call_id ?? p.pbx_call_id, p.callstart, p.clid || p.sip, p.destination, p.seconds, p.disposition, g?.billcost ?? g?.cost, g?.currency);
+    });
   }
   async countries() {
     const r = await this.call("GET", "/v1/direct_numbers/countries/");
@@ -388,6 +460,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
   async smsSenders(phone: string) { return ((await this.call("GET", "/v1/sms/senderid/", { phones: digits(phone) })).senders ?? []).map(String); }
   async sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult> {
     const r = await this.call("POST", "/v1/sms/send/", { number: numbers.map(digits).join(","), message, sender });
+    meterSms("out", Number(r.messages ?? 0));
     return { messages: Number(r.messages ?? 0), cost: asNum(r.cost), currency: r.currency ?? null, denied: (r.denied_numbers ?? []).map((d: any) => ({ number: String(d.number), reason: String(d.message ?? "") })) };
   }
   async resellerInfo() { const r = await this.call("GET", "/v1/reseller/account/info/", {}, { user: false }); return { balance: Number(r.balance), currency: String(r.currency) }; }

@@ -17,11 +17,11 @@ describe("procedimientos del panel de telefonía", () => {
     const used = new Map<string, string>();
     for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/zadarma\.([A-Za-z]+)\b/g)) used.set(m[1], path.basename(f));
     expect(used.size).toBeGreaterThan(15);
-    const missing = [...used].filter(([p]) => !defined.has(p) && !["useQuery", "useMutation"].includes(p)).map(([p, f]) => `${p} (${f})`);
+    const missing = [...used].filter(([p]) => !defined.has(p) && !["useQuery", "useMutation", "invalidate"].includes(p)).map(([p, f]) => `${p} (${f})`);
     expect(missing).toEqual([]);
   });
   it("las rutas de telefonía están en el panel y el menú", () => {
     const app = fs.readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
-    for (const r of ["mis-numeros", "centralita", "sms"]) expect(app).toContain(`/admin/atencion-comercial/${r}`);
+    for (const r of ["mis-numeros", "centralita", "sms", "telefonia", "telefonia/configurar"]) expect(app).toContain(`/admin/atencion-comercial/${r}`);
   });
 });

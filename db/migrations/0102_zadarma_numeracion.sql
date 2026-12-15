@@ -177,3 +177,11 @@ CREATE TABLE IF NOT EXISTS zadarma_pbx_config (
   PRIMARY KEY (id),
   CONSTRAINT chk_zadarma_pbx_singleton CHECK (id = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Asistente de configuración (para retomarlo), umbral de aviso de saldo y última consulta al proveedor. JSON por clave.
+CREATE TABLE IF NOT EXISTS zadarma_settings (
+  name       VARCHAR(20)  NOT NULL,
+  data       MEDIUMTEXT   NOT NULL,
+  updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

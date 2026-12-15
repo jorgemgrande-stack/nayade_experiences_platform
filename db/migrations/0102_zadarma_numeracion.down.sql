@@ -1,4 +1,5 @@
 -- allow-destructive
+DROP TABLE IF EXISTS zadarma_settings;
 DROP TABLE IF EXISTS zadarma_pbx_config;
 DROP TABLE IF EXISTS zadarma_sms_templates;
 DROP TABLE IF EXISTS zadarma_sms;

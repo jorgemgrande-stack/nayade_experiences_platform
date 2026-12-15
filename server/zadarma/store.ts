@@ -156,7 +156,12 @@ export interface ZadarmaStore {
   updateDocGroup(id: number, p: { state?: DocGroupState; issues?: DocIssue[]; orderId?: number | null }): Promise<void>;
   upsertDocFile(groupId: number, f: { type: DocType; name: string; size: number }): Promise<void>;
   setDocFilesVerified(groupId: number, verified: Partial<Record<DocType, boolean>>): Promise<void>;
+  /** Ajustes y copias locales de la telefonía (asistente, umbral de saldo, última consulta al proveedor). JSON por clave. */
+  getSetting<T>(key: SettingKey): Promise<T | null>;
+  setSetting(key: SettingKey, value: unknown): Promise<void>;
 }
+
+export type SettingKey = "onboarding" | "alerts" | "snapshot";
 
 export type DocGroupRow = DocGroup & { providerGroupId: string | null };
 
@@ -174,6 +179,9 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   tpl: SmsTemplate[] = [];
   pbx: { config: unknown; appliedAt: string | null; refs: unknown; appliedHash: string | null } | null = null;
   groups: DocGroupRow[] = [];
+  settings = new Map<SettingKey, unknown>();
+  async getSetting<T>(key: SettingKey) { return this.settings.has(key) ? (structuredClone(this.settings.get(key)) as T) : null; }
+  async setSetting(key: SettingKey, value: unknown) { this.settings.set(key, structuredClone(value)); }
   /** Prueba: el siguiente efecto de aviso falla (para comprobar que el reintento se aplica). */
   failNextEffect = false;
   constructor(private clock: () => string = nowIso) {}
@@ -540,6 +548,15 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
   }
   savePbxRefs(refs: unknown) { return this.exec(async (db) => void (await db.execute(sql`UPDATE zadarma_pbx_config SET refs = ${JSON.stringify(refs)} WHERE id = 1`))); }
   markPbxApplied(hash: string) { return this.exec(async (db) => void (await db.execute(sql`UPDATE zadarma_pbx_config SET applied_at = CURRENT_TIMESTAMP(3), applied_hash = ${hash} WHERE id = 1`))); }
+  getSetting<T>(key: SettingKey) {
+    return this.exec(async (db) => {
+      const [r] = rowsOf(await db.execute(sql`SELECT data FROM zadarma_settings WHERE name = ${key}`));
+      try { return r ? (JSON.parse(String(r.data)) as T) : null; } catch { return null; }
+    });
+  }
+  setSetting(key: SettingKey, value: unknown) {
+    return this.exec(async (db) => void (await db.execute(sql`INSERT INTO zadarma_settings (name, data) VALUES (${key}, ${JSON.stringify(value)}) ON DUPLICATE KEY UPDATE data = VALUES(data)`)));
+  }
   private async groupsWhere(db: Db, id: number | null): Promise<DocGroupRow[]> {
     const rows = rowsOf(await db.execute(id == null ? sql`SELECT * FROM zadarma_doc_groups ORDER BY id DESC LIMIT 100` : sql`SELECT * FROM zadarma_doc_groups WHERE id = ${id}`));
     if (!rows.length) return [];

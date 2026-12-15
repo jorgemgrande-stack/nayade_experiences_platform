@@ -11,6 +11,8 @@ export const ZADARMA_PROVIDER = "zadarma";
 /** Dirección (en el dominio de CADA empresa) a la que Zadarma envía los avisos de llamadas y SMS. */
 export const ZADARMA_WEBHOOK_PATH = "/api/zadarma/webhook";
 export const NUMBERS_PATH = "/admin/atencion-comercial/mis-numeros";
+export const TELEPHONY_PATH = "/admin/atencion-comercial/telefonia";
+export const TELEPHONY_SETUP_PATH = "/admin/atencion-comercial/telefonia/configurar";
 export const PBX_PATH = "/admin/atencion-comercial/centralita";
 export const SMS_PATH = "/admin/atencion-comercial/sms";
 

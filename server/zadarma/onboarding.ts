@@ -1,0 +1,396 @@
+/**
+ * Asistente de telefonía y panel de la empresa. Todo lo que se muestra se deduce en el servidor de hechos (cuenta, números,
+ * asignaciones, licencias, conexiones) y se enseña en tres bloques que no se mezclan: VINCULACIÓN técnica, situación
+ * COMERCIAL (licencias de Big Elephant) y estado de cada SERVICIO. Solo se guarda lo necesario para retomar el asistente.
+ *
+ * El proveedor solo se consulta cuando la persona pulsa (actualizar, comprobar): las consultas de pantalla leen la base de la
+ * empresa y la última copia guardada.
+ */
+import {
+  MODULE_LABELS, ZADARMA_MODULES, eligibleFor,
+  type AccountState, type ZadarmaModule, type ZadarmaNumber,
+} from "../../shared/zadarma";
+import { LINK_MODALITIES, type LinkModality } from "../../shared/zadarmaPolicy";
+import {
+  PROCESS_STATE_LABELS, SERVICE_STATE_LABELS, numberConflicts, processState,
+  type ProcessState, type ServiceState,
+} from "../../shared/zadarmaProcess";
+import type { ModuleStepState } from "../../shared/connectModuleState";
+import { ZadarmaError, type CallStat, type TariffInfo } from "./client";
+import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
+import { NumbersService } from "./numbers";
+import { PbxService } from "./pbx";
+
+export const TELEPHONY_SERVICES = ["pbx", "crm", "whatsapp", "voice", "sms"] as const;
+export type TelephonyService = (typeof TELEPHONY_SERVICES)[number];
+
+export const SERVICE_LABELS: Record<TelephonyService, string> = {
+  pbx: "Centralita virtual",
+  crm: "Telefonía del CRM",
+  whatsapp: "WhatsApp AI",
+  voice: "Voice AI",
+  sms: "SMS",
+};
+
+/** Módulo (licencia y asignación de número) en el que se apoya cada servicio. La telefonía del CRM usa la centralita. */
+export const SERVICE_MODULE: Record<TelephonyService, ZadarmaModule> = { pbx: "pbx", crm: "pbx", whatsapp: "whatsapp", voice: "voice", sms: "sms" };
+
+const MODALITY_COPY: Record<LinkModality, { label: string; note: string; disabledNote: string }> = {
+  existing_account: { label: "Conectar cuenta existente", note: "Vía principal: conectas tu cuenta de Zadarma con sus claves de API.", disabledNote: "La conexión de cuentas está deshabilitada en este momento." },
+  reseller_api: { label: "Registro mediante API Reseller", note: "El alta se hace desde Elephant y la confirmas en tu correo.", disabledNote: "Pendiente de activación." },
+  partner_link: { label: "Registro mediante enlace de socio", note: "Te registras en la web pública de Zadarma y vuelves para conectar la cuenta.", disabledNote: "Alternativa pendiente de confirmación." },
+};
+
+export interface OnboardingData {
+  accountPath: "existing" | "create" | null;
+  numberPath: "have" | "new" | "compatible" | null;
+  /** Número propio (no de Zadarma) para WhatsApp AI. */
+  compatibleNumber: string | null;
+  waitingForNumber: boolean;
+  invitationSent: boolean;
+  services: TelephonyService[];
+  checkedAt: string | null;
+}
+export const EMPTY_ONBOARDING: OnboardingData = { accountPath: null, numberPath: null, compatibleNumber: null, waitingForNumber: false, invitationSent: false, services: [], checkedAt: null };
+
+export type Access = Record<ZadarmaModule, { allowed: boolean; reason: string | null }>;
+
+/** Conexiones ajenas a Zadarma. Leen datos propios; no llaman a Meta ni al motor de voz. */
+export interface Externals {
+  whatsappConnected: () => Promise<boolean>;
+  voiceEngineReady: () => Promise<boolean>;
+}
+
+export interface ServiceView {
+  service: TelephonyService;
+  label: string;
+  module: ZadarmaModule;
+  licensed: boolean;
+  /** Se puede elegir: licencia, cuenta y algún número apto. */
+  available: boolean;
+  selected: boolean;
+  state: ServiceState;
+  stateLabel: string;
+  /** Qué funciona. */
+  works: string[];
+  /** Qué necesita intervención. */
+  pending: string[];
+  number: { id: number; e164: string } | null;
+  candidates: Array<{ id: number; e164: string; conflicts: Array<{ severity: "blocking" | "warning"; message: string }> }>;
+}
+
+export type DataStatus = "ok" | "no_permission" | "unavailable" | "never";
+interface Piece<T> { status: DataStatus; value: T | null }
+export interface Usage { from: string; to: string; inbound: number; outbound: number; missed: number; seconds: number; cost: Array<{ currency: string; amount: number }>; recent: CallStat[] }
+export interface Snapshot { syncedAt: string | null; balance: DataStatus; numbers: DataStatus; tariff: Piece<TariffInfo>; usage: Piece<Usage> }
+const EMPTY_SNAPSHOT: Snapshot = { syncedAt: null, balance: "never", numbers: "never", tariff: { status: "never", value: null }, usage: { status: "never", value: null } };
+
+export interface Incident { severity: "danger" | "warning"; message: string }
+
+const PENDING_NUMBER = ["requested", "docs_pending", "reserved", "pending_activation"];
+const E164 = /^\+\d{8,15}$/;
+
+export function summarizeUsage(calls: CallStat[], from: Date, to: Date): Usage {
+  const cost = new Map<string, number>();
+  for (const c of calls) cost.set(c.currency, (cost.get(c.currency) ?? 0) + c.cost);
+  return {
+    from: from.toISOString(), to: to.toISOString(),
+    inbound: calls.filter((c) => c.direction === "in").length,
+    outbound: calls.filter((c) => c.direction === "out").length,
+    missed: calls.filter((c) => c.direction === "in" && c.disposition !== "answered").length,
+    seconds: calls.reduce((a, c) => a + c.seconds, 0),
+    cost: Array.from(cost.entries()).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 10000) / 10000 })),
+    recent: [...calls].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 20),
+  };
+}
+
+/** Sin permiso (o el proveedor no entrega el dato) no es lo mismo que «no responde ahora». */
+const failureStatus = (e: unknown): DataStatus => (e instanceof ZadarmaError && ["timeout", "unavailable", "rate_limit"].includes(e.kind) ? "unavailable" : "no_permission");
+
+export class OnboardingService {
+  constructor(private readonly d: ZadarmaDeps, private readonly ext: Externals) {}
+
+  async data(): Promise<OnboardingData> {
+    return { ...EMPTY_ONBOARDING, ...((await this.d.store.getSetting<Partial<OnboardingData>>("onboarding")) ?? {}) };
+  }
+
+  /** Guarda por dónde va la persona. Los servicios elegidos exigen su licencia (se comprueba aquí, no en la pantalla). */
+  async save(patch: Partial<Omit<OnboardingData, "checkedAt">>, access: Access): Promise<OnboardingData> {
+    const next: OnboardingData = { ...(await this.data()), ...patch };
+    if (patch.services) {
+      const denied = patch.services.find((s) => !access[SERVICE_MODULE[s]].allowed);
+      if (denied) throw new ZadarmaServiceError("forbidden", access[SERVICE_MODULE[denied]].reason ?? "No está incluido en tu plan.");
+      next.services = TELEPHONY_SERVICES.filter((s) => patch.services!.includes(s));
+    }
+    if (patch.compatibleNumber) {
+      if (!access.whatsapp.allowed) throw new ZadarmaServiceError("forbidden", access.whatsapp.reason ?? "No está incluido en tu plan.");
+      const n = patch.compatibleNumber.replace(/[\s().-]/g, "");
+      if (!E164.test(n)) throw new ZadarmaServiceError("invalid_input", "Escribe el número con prefijo internacional (por ejemplo, +34600111222).");
+      next.compatibleNumber = n;
+    }
+    await this.d.store.setSetting("onboarding", next);
+    return next;
+  }
+
+  /** Solo del recorrido de prueba: el cliente «contrata» el número en Zadarma y después se sincroniza. */
+  async simulateExternalContract(sim: { contractExternally: (e164?: string) => string }, e164?: string): Promise<{ e164: string }> {
+    if (this.d.mode() !== "simulated") throw new ZadarmaServiceError("forbidden", "Solo disponible en el recorrido de prueba.");
+    if ((await this.d.store.account()).state !== "active") throw new ZadarmaServiceError("precondition", "Primero conecta la cuenta de telefonía.");
+    const number = sim.contractExternally(e164);
+    await new NumbersService(this.d).syncNumbers();
+    return { e164: number };
+  }
+
+  private async services(o: { access: Access; data: OnboardingData; account: AccountState; numbers: ZadarmaNumber[] }): Promise<ServiceView[]> {
+    const { access, data, account, numbers } = o;
+    const sim = this.d.mode() === "simulated";
+    const ok: ServiceState = sim ? "simulated_ok" : "operational";
+    const pbx = access.pbx.allowed || access.voice.allowed ? await new PbxService(this.d).get() : null;
+    const calls = access.pbx.allowed ? await this.d.store.calls({ limit: 1 }) : [];
+    const meta = access.whatsapp.allowed ? await this.ext.whatsappConnected().catch(() => false) : false;
+    const engine = access.voice.allowed ? await this.ext.voiceEngineReady().catch(() => false) : false;
+
+    return TELEPHONY_SERVICES.map((service): ServiceView => {
+      const module = SERVICE_MODULE[service];
+      const licensed = access[module].allowed;
+      const assigned = numbers.find((n) => n.assignments.some((a) => a.module === module)) ?? null;
+      const candidates = licensed && account === "active"
+        ? numbers.filter((n) => eligibleFor(module, n).ok).map((n) => ({ id: n.id, e164: n.e164, conflicts: numberConflicts(Array.from(new Set([...n.assignments.map((a) => a.module), module]))) }))
+        : [];
+      const works: string[] = [];
+      const pending: string[] = [];
+      const view = (state: ServiceState, available: boolean): ServiceView => ({
+        service, label: SERVICE_LABELS[service], module, licensed, available, selected: data.services.includes(service),
+        state, stateLabel: SERVICE_STATE_LABELS[state], works, pending, candidates,
+        number: assigned ? { id: assigned.id, e164: assigned.e164 } : null,
+      });
+
+      if (!licensed) {
+        pending.push(access[module].reason ?? "No está incluido en tu plan.");
+        // SMS sin producto abierto no es «no contratado»: todavía no se vende.
+        return view(service === "sms" && /pendiente de decisión/.test(access[module].reason ?? "") ? "unavailable" : "not_licensed", false);
+      }
+      // WhatsApp puede usar un número propio: no necesita ni cuenta de telefonía ni número de Zadarma.
+      if (service === "whatsapp" && (data.compatibleNumber || meta)) {
+        if (data.compatibleNumber) works.push(`Número propio indicado: ${data.compatibleNumber}.`);
+        if (meta) { works.push("Meta ha verificado la conexión de WhatsApp."); return view("operational", true); }
+        pending.push("Pendiente de verificación en Meta: es un paso aparte y lo aprueba Meta, no Elephant ni Zadarma.");
+        return view("needs_action", true);
+      }
+      if (account !== "active") {
+        pending.push("Primero conecta la cuenta de telefonía.");
+        return view("unavailable", service === "whatsapp");
+      }
+      works.push("Cuenta de telefonía conectada.");
+      if (!assigned) {
+        if (candidates.length) { pending.push("Elige el número que usará este servicio."); return view("not_configured", true); }
+        pending.push(service === "sms" ? "Falta un número que pueda enviar SMS." : "Falta un número activo que sirva para este servicio.");
+        return view(service === "whatsapp" ? "not_configured" : "unavailable", service === "whatsapp");
+      }
+      const fit = eligibleFor(module, assigned);
+      if (!fit.ok) { pending.push(fit.reason); return view("needs_action", true); }
+      works.push(`Número asignado: ${assigned.e164}.`);
+      if (module === "voice" || module === "pbx") pending.push(...numberConflicts(assigned.assignments.map((a) => a.module)).filter((c) => c.severity === "blocking").map((c) => c.message));
+
+      switch (service) {
+        case "pbx":
+        case "crm": {
+          if (!pbx?.appliedAt) pending.push("Falta configurar y aplicar la centralita (extensiones y a dónde va la llamada).");
+          else works.push("Centralita configurada y aplicada.");
+          if (service === "crm") {
+            if (!pbx?.config.extensions.length) pending.push("Falta al menos una extensión para llamar desde el CRM.");
+            if (!this.d.webhookUrl()) pending.push("Tu empresa no tiene una dirección pública para recibir los avisos de llamadas.");
+            else if (!sim && !calls.length) pending.push("Aún no ha llegado ningún aviso de llamada: añade la dirección de avisos en tu cuenta de Zadarma y haz una llamada.");
+          }
+          return view(pending.length ? "needs_action" : ok, true);
+        }
+        case "whatsapp":
+          pending.push("Pendiente de verificación en Meta: tener un número no significa que WhatsApp esté conectado.");
+          return view("needs_action", true);
+        case "voice": {
+          if (!engine) pending.push("Falta conectar el motor de voz en «Llamadas IA» › Puesta en marcha.");
+          else works.push("Motor de voz conectado.");
+          if (!pbx?.config.voiceTransfer.destination) pending.push("Falta elegir a quién pasar la conversación.");
+          else works.push("Destino de transferencia definido.");
+          if (!sim) pending.push("Las llamadas reales siguen bloqueadas hasta completar la prueba con audio real.");
+          return view(pending.length ? "needs_action" : ok, true);
+        }
+        default:
+          return view(ok, true);
+      }
+    });
+  }
+
+  async view(access: Access) {
+    const policy = await this.d.policy();
+    const account = await this.d.store.account();
+    const numbers = await this.d.store.numbers();
+    const data = await this.data();
+    const services = await this.services({ access, data, account: account.state, numbers });
+    const selected = services.filter((s) => s.selected);
+    const isReady = (s: ServiceView) => s.state === "operational" || s.state === "simulated_ok";
+    const wanted = Array.from(new Set(selected.map((s) => s.module)));
+    const ready = wanted.filter((m) => selected.filter((s) => s.module === m).every(isReady));
+    const activeNumbers = numbers.filter((n) => n.status === "active").length;
+    const blockingIssues = numbers.filter((n) => n.assignments.length && (n.status === "suspended" || n.documents.state === "rejected")).length
+      + numbers.filter((n) => numberConflicts(n.assignments.map((a) => a.module)).some((c) => c.severity === "blocking")).length;
+    const state: ProcessState = processState({
+      account: account.state, invitationSent: data.invitationSent, waitingForNumber: data.waitingForNumber, activeNumbers,
+      pendingNumbers: numbers.filter((n) => PENDING_NUMBER.includes(n.status)).length,
+      assignments: numbers.reduce((a, n) => a + n.assignments.length, 0), blockingIssues, wanted, ready,
+    });
+
+    const connected = account.state === "active";
+    const ownNumberEnough = !!data.compatibleNumber && data.services.every((s) => s === "whatsapp");
+    const steps: Record<"account" | "number" | "services" | "check", ModuleStepState> = {
+      account: connected ? "done" : account.state === "rejected" || account.state === "disconnected" ? "error" : "todo",
+      number: activeNumbers > 0 || ownNumberEnough ? "done" : connected ? "todo" : "later",
+      services: selected.length ? "done" : connected || data.compatibleNumber ? "todo" : "later",
+      check: selected.length && selected.every(isReady) ? "done" : selected.length ? "todo" : "later",
+    };
+
+    return {
+      mode: this.d.mode(),
+      process: { state, label: PROCESS_STATE_LABELS[state] },
+      commercial: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed, reason: access[m].reason })),
+      services,
+      steps,
+      data,
+      account: {
+        state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency,
+        holderEmail: account.holder?.email ?? null, realActionsOpen: this.d.mode() === "simulated" || this.d.realActionsOpen(),
+      },
+      numbers,
+      modalities: LINK_MODALITIES.map((id) => {
+        const enabled = policy.modalities.includes(id);
+        return { id, label: MODALITY_COPY[id].label, primary: id === "existing_account", enabled, note: enabled ? MODALITY_COPY[id].note : MODALITY_COPY[id].disabledNote };
+      }),
+      partnerPublicUrl: policy.modalities.includes("partner_link") ? policy.partnerPublicUrl : null,
+      orderingCountries: policy.orderingCountries,
+      webhookUrl: this.d.webhookUrl(),
+    };
+  }
+
+  /** «Comprobar»: trae los números del proveedor (si hay cuenta) y vuelve a evaluar cada servicio. */
+  async check(access: Access) {
+    if ((await this.d.store.account()).state === "active") await new NumbersService(this.d).syncNumbers();
+    await this.d.store.setSetting("onboarding", { ...(await this.data()), checkedAt: this.d.now().toISOString() });
+    return this.view(access);
+  }
+
+  /** Comprobación previa de Voice AI (conexión y transferencia). No llama a nadie. */
+  async voiceChecks(access: Access) {
+    const account = await this.d.store.account();
+    const numbers = await this.d.store.numbers();
+    const num = numbers.find((n) => n.assignments.some((a) => a.module === "voice")) ?? null;
+    const pbx = await new PbxService(this.d).get();
+    const to = pbx.config.voiceTransfer.destination;
+    const engine = access.voice.allowed ? await this.ext.voiceEngineReady().catch(() => false) : false;
+    const conflict = num ? numberConflicts(num.assignments.map((a) => a.module)).find((c) => c.severity === "blocking") : undefined;
+    const validTransfer = !!to && (E164.test(to) || pbx.config.extensions.some((e) => e.number === to));
+    return {
+      checks: [
+        { label: "Cuenta de telefonía conectada", ok: account.state === "active", detail: account.state === "active" ? null : "Conéctala en el asistente de telefonía." },
+        { label: "Número activo asignado al agente", ok: !!num && eligibleFor("voice", num).ok, detail: num ? null : "Elige un número que reciba llamadas." },
+        { label: "El número solo atiende con Voice AI", ok: !!num && !conflict, detail: conflict?.message ?? null },
+        { label: "Motor de voz conectado", ok: engine, detail: engine ? null : "Complétalo en «Llamadas IA» › Puesta en marcha." },
+        { label: "Transferencia a una persona", ok: validTransfer, detail: validTransfer ? null : "Indica una extensión de tu centralita o un teléfono con prefijo." },
+      ],
+      realCalls: { blocked: true, reason: "Las llamadas reales están bloqueadas: falta la prueba con audio real entre Zadarma y el motor de voz." },
+    };
+  }
+
+  // ── Panel ────────────────────────────────────────────────────────────────────────
+
+  async panel(access: Access) {
+    const account = await this.d.store.account();
+    const numbers = await this.d.store.numbers();
+    const snapshot = (await this.d.store.getSetting<Snapshot>("snapshot")) ?? EMPTY_SNAPSHOT;
+    const threshold = (await this.d.store.getSetting<{ lowBalance: number | null }>("alerts"))?.lowBalance ?? null;
+    const month = this.monthStart().toISOString();
+    const sms = access.sms.allowed ? (await this.d.store.smsList({ limit: 1000, direction: "out" })).filter((m) => m.createdAt >= month) : null;
+    const pbx = access.pbx.allowed ? await new PbxService(this.d).get() : null;
+    const orders = await this.d.store.orders();
+    const low = threshold != null && account.balance != null && account.balance < threshold;
+
+    const incidents: Incident[] = [];
+    const add = (severity: Incident["severity"], message: string) => incidents.push({ severity, message });
+    if (account.state === "disconnected") add("danger", "La cuenta está desconectada: la telefonía está parada.");
+    else if (account.state !== "active") add("warning", "La cuenta de telefonía aún no está conectada.");
+    if (low) add("warning", "El saldo de Zadarma está por debajo del aviso que has fijado: recárgalo en Zadarma.");
+    if (snapshot.numbers === "unavailable" || snapshot.balance === "unavailable") add("warning", "Zadarma no respondió en la última actualización: se muestran los datos anteriores.");
+    if (snapshot.numbers === "no_permission" || snapshot.balance === "no_permission") add("danger", "Zadarma ha rechazado la consulta: revisa las claves de la cuenta.");
+    const soon = new Date(this.d.now().getTime() + 7 * 864e5).toISOString();
+    for (const n of numbers) {
+      if (n.status === "suspended") add("danger", `${n.e164} está suspendido.`);
+      if (n.documents.state === "missing" || n.documents.state === "rejected") add("warning", `${n.e164}: Zadarma pide documentación del titular. Resuélvelo en tu cuenta de Zadarma.`);
+      if (n.status === "active" && n.paidUntil && n.paidUntil < soon && !n.autoRenew) add("warning", `${n.e164} caduca pronto y no se renueva solo.`);
+      for (const c of numberConflicts(n.assignments.map((a) => a.module))) add(c.severity === "blocking" ? "danger" : "warning", `${n.e164}: ${c.message}`);
+    }
+    if (orders.some((o) => o.state === "uncertain" || o.state === "submitting")) add("warning", "Hay una solicitud de número por comprobar en «Mis números».");
+
+    return {
+      mode: this.d.mode(),
+      connection: { state: account.state, connected: account.state === "active" },
+      balance: {
+        amount: account.balance, currency: account.currency, threshold, low,
+        status: (snapshot.balance === "never" && account.balance != null ? "ok" : snapshot.balance) as DataStatus,
+      },
+      syncedAt: snapshot.syncedAt,
+      tariff: snapshot.tariff,
+      usage: snapshot.usage,
+      sms: sms ? { sent: sms.filter((m) => m.status === "sent" || m.status === "delivered").length, failed: sms.filter((m) => m.status === "failed").length } : null,
+      numbers: numbers.map((n) => ({ id: n.id, e164: n.e164, destination: n.destination, status: n.status, monthlyFee: n.monthlyFee, currency: n.currency, paidUntil: n.paidUntil, services: n.assignments.map((a) => MODULE_LABELS[a.module]) })),
+      pbx: pbx ? { configured: !!pbx.config.extensions.length, appliedAt: pbx.appliedAt ?? null, extensions: pbx.config.extensions.length, groups: pbx.config.groups.length } : null,
+      incidents,
+      licences: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed })),
+    };
+  }
+
+  private monthStart(): Date {
+    const n = this.d.now();
+    return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
+  }
+
+  /** Única consulta al proveedor del panel: números, saldo, tarifa y consumo del mes. Cada dato falla por separado. */
+  async refreshPanel(): Promise<{ syncedAt: string }> {
+    if ((await this.d.store.account()).state !== "active") throw new ZadarmaServiceError("precondition", "Primero conecta la cuenta de telefonía.");
+    const prev = (await this.d.store.getSetting<Snapshot>("snapshot")) ?? EMPTY_SNAPSHOT;
+    const syncedAt = this.d.now().toISOString();
+    // Zadarma limita las estadísticas a pocas peticiones por minuto: si todo se leyó hace un momento, no se repite.
+    const recent = prev.syncedAt != null && this.d.now().getTime() - Date.parse(prev.syncedAt) < 60_000;
+    if (recent && [prev.numbers, prev.balance, prev.tariff.status, prev.usage.status].every((x) => x === "ok")) return { syncedAt: prev.syncedAt! };
+    const numbers = new NumbersService(this.d);
+    const attempt = async (fn: () => Promise<unknown>): Promise<DataStatus> => {
+      try { await fn(); return "ok"; } catch (e) {
+        if (e instanceof ZadarmaServiceError) return e.code === "unavailable" ? "unavailable" : "no_permission";
+        return failureStatus(e);
+      }
+    };
+    const piece = async <T>(old: Piece<T>, fn: () => Promise<T | null>): Promise<Piece<T>> => {
+      try {
+        const value = await fn();
+        return value == null ? { status: "no_permission", value: null } : { status: "ok", value };
+      } catch (e) {
+        const status = failureStatus(e);
+        return { status, value: status === "unavailable" ? old.value : null };
+      }
+    };
+    const from = this.monthStart();
+    const to = this.d.now();
+    const next: Snapshot = {
+      syncedAt,
+      numbers: await attempt(() => numbers.syncNumbers()),
+      balance: await attempt(() => numbers.refreshBalance()),
+      tariff: await piece<TariffInfo>(prev.tariff, async () => (await this.d.api()).tariff()),
+      usage: await piece<Usage>(prev.usage, async () => summarizeUsage(await (await this.d.api()).statistics(from, to), from, to)),
+    };
+    await this.d.store.setSetting("snapshot", next);
+    return { syncedAt };
+  }
+
+  async setLowBalanceThreshold(value: number | null): Promise<void> {
+    if (value != null && !(value >= 0 && value <= 100000)) throw new ZadarmaServiceError("invalid_input", "Indica un importe válido.");
+    await this.d.store.setSetting("alerts", { lowBalance: value });
+  }
+}

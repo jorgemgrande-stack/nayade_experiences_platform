@@ -283,6 +283,9 @@ import { OVERAGE_POLICY, WATCHED, collectorStatus, dailyUsage, detectAnomalies, 
 import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./tenantIntegrations";
 import { pendingCount, schemaState, tenantMigrations } from "./schemaVersions";
 import { createSaleTraceRouter } from "../commerce/saleTraceApi";
+import { createTelephonyRouter } from "./telephonyApi";
+import { mysqlTelephonyProbe, type TelephonyTenantProbe } from "./telephonyCompanies";
+import type { TelephonyStore } from "./telephonyStore";
 import type { SaleTraceService } from "../commerce/saleTrace";
 
 export interface ControlPlaneDeps {
@@ -361,6 +364,8 @@ export interface ControlPlaneDeps {
   paymentAccounts?: AccountIndexWriter;
   /** Índice global de cuentas de telefonía (registro 0021): una cuenta de Zadarma pertenece a una sola empresa. */
   providerAccounts?: ProviderAccountIndex;
+  /** Administración central de la telefonía (registro 0021). Sin él, `/telephony/…` no se monta. */
+  telephony?: { store: TelephonyStore; probe?: TelephonyTenantProbe; env?: NodeJS.ProcessEnv };
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
   tenantAccess?: { client: CoreAccessClient };
   /** Lectura de las integraciones de una empresa (solo proveedor, campo, fecha y autor); por defecto, con su DSN. */
@@ -4562,6 +4567,22 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           webhookConfigured: !!mail.webhookToken && mail.webhookToken.length >= 32,
           provider: mail.diagnostics ? await mail.diagnostics() : null,
         });
+      }),
+    );
+  }
+
+  // Telefonía: proveedor, empresas y comisiones (solo recuentos y estados de cada empresa; ver telephonyApi.ts)
+  if (d.telephony) {
+    router.use(
+      createTelephonyRouter({
+        store: d.telephony.store,
+        env: d.telephony.env,
+        reader: d.reader,
+        probe: d.telephony.probe ?? mysqlTelephonyProbe((id) => d.registry.getActiveDsn(id), (dsn) => mysql.createConnection({ uri: dsn, connectTimeout: 5_000 })),
+        capabilities: effectiveCapabilities
+          ? async (id) => (await effectiveCapabilities.list(id)).filter((g) => g.status === "active" && (g.validUntil === null || g.validUntil > Date.now())).map((g) => g.capabilityId)
+          : undefined,
+        tenantAudit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details),
       }),
     );
   }

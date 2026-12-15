@@ -4,7 +4,7 @@
  *  - `PilotCards`: Elephant Centralita y Elephant SMS en «Amplía tu empresa» como «En piloto». No son productos del
  *    catálogo (no tienen precio ni compra): enlazan a su vista simulada si la empresa tiene Elephant Voice y la
  *    telefonía activada; si no, llevan a la ficha de Elephant Voice, de la que dependen.
- *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número («Contratar un número» o «Usar mi
+ *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número («Conseguir un número nuevo» o «Usar mi
  *    número») y, para quien ya tiene el módulo, el estado por separado: «Número asignado» y conexión con Meta.
  *
  * El estado y los botones salen de las licencias reales de la empresa (`usePanelSubscription`) y del estado de la
@@ -15,7 +15,7 @@ import { CheckCircle2, Circle, FlaskConical, Hash, MessageSquareText, PhoneCall 
 import { trpc } from "@/lib/trpc";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { Button } from "@/components/ui/button";
-import { NUMBERS_PATH } from "@shared/zadarma";
+import { NUMBERS_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
 import { PILOT_MODULES, pilotAction } from "@shared/connectPilot";
 import { panelTextNow as px } from "@/i18n/usePanelText";
 import { fichaPath } from "./LockedFeature";
@@ -92,8 +92,8 @@ export function NumberOptions({ productKey }: { productKey: string }) {
       </h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-border p-3 text-sm">
-          <p className="font-medium text-foreground">{px("Contratar un número")}</p>
-          <p className="text-muted-foreground">{px("Un +34 nuevo, contratado desde Elephant. Está en piloto: se prueba con Zadarma simulado y no se cobra nada.")}</p>
+          <p className="font-medium text-foreground">{px("Conseguir un número nuevo")}</p>
+          <p className="text-muted-foreground">{px("Si es un +34, lo contratas tú en Zadarma y queda a tu nombre; Elephant lo detecta y lo configura. Está en piloto, en simulación.")}</p>
         </div>
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Usar mi número")}</p>
@@ -119,6 +119,11 @@ export function NumberOptions({ productKey }: { productKey: string }) {
                 </dd>
               </div>
             </dl>
+          )}
+          {s.telephonyOn && (
+            <Button asChild size="sm" className="mr-2 rounded-xl">
+              <Link href={TELEPHONY_SETUP_PATH}>{px("Abrir el asistente de telefonía")}</Link>
+            </Button>
           )}
           <Button asChild size="sm" variant="outline" className="rounded-xl">
             <Link href={managePath}>{px(isWhatsapp ? "Elegir o cambiar el número" : "Ver mis números")}</Link>

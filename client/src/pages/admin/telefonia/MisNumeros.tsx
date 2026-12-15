@@ -11,9 +11,10 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
-import { MODULE_LABELS, NUMBERS_PATH, ORDER_STATE_LABELS, PBX_PATH, SMS_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
+import { MODULE_LABELS, ORDER_STATE_LABELS, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
+import { ExternalContract } from "./ExternalContract";
 import { NumberStatusBadge, Section, SimulatedBanner, money, when } from "./telefoniaUi";
 
 const CAP_LABELS: Array<[keyof ZadarmaNumber["capabilities"], string]> = [["voiceIn", "Recibe llamadas"], ["voiceOut", "Llama"], ["smsOut", "Envía SMS"], ["smsIn", "Recibe SMS"]];
@@ -118,11 +119,15 @@ export default function MisNumeros() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader className="mb-0" icon={<Hash />} title="Mis números" description="Los números de teléfono de tu empresa, en un solo sitio. Cada número puede servir a Voice, WhatsApp AI, la Centralita y SMS a la vez." />
+        <PanelPageHeader className="mb-0" icon={<Hash />} title="Mis números" description="Los números de teléfono de tu empresa, en un solo sitio. Un número puede servir a varios servicios; las llamadas entrantes las contesta uno solo: Voice o la Centralita." />
         {q.isLoading ? <PanelLoading /> : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={d.mode} />
-            <AccountPanel account={d.account} onChange={() => void refresh()} />
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_SETUP_PATH}>Asistente de telefonía</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_PATH}>Panel de telefonía</Link></Button>
+            </div>
+            <AccountPanel account={d.account} modalities={d.modalities} onChange={() => void refresh()} />
             {d.account.state === "disconnected" && (
               <>
                 <h2 className="text-base font-semibold text-foreground">Tus números (cuenta desconectada)</h2>
@@ -148,10 +153,11 @@ export default function MisNumeros() {
                     </ul>
                   </Section>
                 )}
-                {d.numbers.length === 0 ? <PanelEmpty title="Aún no tienes números" description="Contrata el primero abajo." /> : (
+                {d.numbers.length === 0 ? <PanelEmpty title="Aún no tienes números" description="Contrátalos como se explica abajo y actualiza desde Zadarma." /> : (
                   <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} simulated={d.mode === "simulated"} onChange={() => void refresh()} />)}</ul>
                 )}
-                <NumberOrder closedReason={d.mode === "live" && !d.account.realActionsOpen ? "La contratación real de números está cerrada en esta fase." : null} onDone={() => void refresh()} />
+                <ExternalContract simulated={d.mode === "simulated"} onChange={() => void refresh()} />
+                <NumberOrder countries={d.orderingCountries} closedReason={d.mode === "live" && !d.account.realActionsOpen ? "La contratación real de números está cerrada en esta fase." : null} onDone={() => void refresh()} />
               </>
             )}
             <Matrix />

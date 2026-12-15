@@ -19,7 +19,8 @@ import { contactByPhone } from "./contacts";
 import type { ZadarmaDeps } from "./deps";
 import { currentCentralConfig, loadCentralConfig } from "./centralConfig";
 import { LINK_MODALITIES, effectivePolicy, type EffectivePolicy, type LinkModality, type TelephonyEnvLimits } from "../../shared/zadarmaPolicy";
-import { SimDirectory, SimulatedZadarmaClient } from "./simulated";
+import { guardApi, providerGuard } from "./protection";
+import { SimDirectory, SimulatedZadarmaClient, applySimScenarios } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
 
 export type ZadarmaMode = "off" | "simulated" | "live";
@@ -42,7 +43,7 @@ export function envLimits(): TelephonyEnvLimits {
     modalities: wanted.length ? wanted : mode === "simulated" ? [...LINK_MODALITIES] : ["existing_account"],
     orderingCountries: envList("ZADARMA_ORDER_COUNTRIES").map((c) => c.toUpperCase()),
     realActions: globalRealActionsOpen(),
-    pilotTenants: [...pilotTenants()],
+    pilotTenants: Array.from(pilotTenants()),
     partnerCredentials: !!partnerCredentials(),
   };
 }
@@ -69,7 +70,11 @@ const simDirectory = new SimDirectory();
 const simIndex = new MemoryProviderAccountIndex();
 const simFor = (tenant: string) => {
   let s = simulated.get(tenant);
-  if (!s) { s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null }; simulated.set(tenant, s); }
+  if (!s) {
+    s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null };
+    applySimScenarios(s.client, process.env.ZADARMA_SIM_SCENARIO ?? "");
+    simulated.set(tenant, s);
+  }
   return s;
 };
 const liveIndex: ProviderAccountIndex = httpProviderIndexClient({ url: process.env.PROVIDER_ACCOUNT_CLAIM_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
@@ -95,6 +100,9 @@ export function partnerCredentials(): ProviderCredentials | null {
 export function zadarmaDeps(): ZadarmaDeps {
   const tenant = getTenantId();
   const mode = zadarmaMode();
+  // El simulado pasa por los mismos límites y reintentos que el real.
+  const sim = () => guardApi(simFor(tenant).client, `sim:${tenant}`);
+  const http = (credentials: ProviderCredentials) => new HttpZadarmaClient({ credentials, guard: providerGuard });
   return {
     store,
     mode: () => (mode === "live" ? "live" : "simulated"),
@@ -106,18 +114,18 @@ export function zadarmaDeps(): ZadarmaDeps {
       if (mode === "simulated") {
         const s = simFor(tenant);
         if (!s.creds) throw new ZadarmaError("no_credentials", "La empresa aún no tiene cuenta de telefonía activa.");
-        return s.client;
+        return sim();
       }
       const c = await vaultCreds();
       if (!c) throw new ZadarmaError("no_credentials", "La empresa aún no tiene cuenta de telefonía activa.");
-      return new HttpZadarmaClient({ credentials: c });
+      return http(c);
     },
     partnerApi: async () => {
-      if (mode === "simulated") return simFor(tenant).client;
+      if (mode === "simulated") return sim();
       const c = partnerCredentials();
-      return c ? new HttpZadarmaClient({ credentials: c }) : null;
+      return c ? http(c) : null;
     },
-    apiWith: (c) => (mode === "simulated" ? simFor(tenant).client : new HttpZadarmaClient({ credentials: c })),
+    apiWith: (c) => (mode === "simulated" ? guardApi(simFor(tenant).client.withCredentials(c), `sim:${tenant}:${c.userKey}:${c.userSecret.length}`) : http(c)),
     saveCredentials: async (c, actor) => {
       if (mode === "simulated") { simFor(tenant).creds = c; return; }
       await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);

@@ -7,9 +7,10 @@
  */
 import {
   ZadarmaError, toE164,
-  type AvailableNumber, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
+  type AvailableNumber, type CallStat, type TariffInfo, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
   type RegisterInput, type RegistrationResult, type SmsSendResult, type ZadarmaApi,
 } from "./client";
+import { meterSms } from "./usageMeter";
 
 export interface SimScenario {
   /** Cómo responde el alta de cliente: id inmediato, código al correo o enlace al correo. */
@@ -28,8 +29,14 @@ export interface SimScenario {
   nextRegistrationTimeout: null | "executed" | "lost";
   /** Operaciones que fallan UNA vez con «no disponible» (para probar fallos a medias): createExtensions, createIvr, createScenario, setRedirection… */
   failOnce: Set<string>;
+  /** Las próximas N lecturas fallan con «no disponible» (error pasajero del proveedor). */
+  transientFailures: number;
+  /** Las próximas N lecturas responden que se ha superado el límite de peticiones. */
+  rateLimited: number;
+  /** No queda numeración en ningún destino. */
+  noNumbering: boolean;
 }
-export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(["34699000000"]), notDistributor: false, nextRegistrationTimeout: null, failOnce: new Set() });
+export const defaultScenario = (): SimScenario => ({ registration: "code", unavailable: new Set(), orderOutcome: "active", nextOrderTimeout: null, smsDenied: new Set(["34699000000"]), notDistributor: false, nextRegistrationTimeout: null, failOnce: new Set(), transientFailures: 0, rateLimited: 0, noNumbering: false });
 
 const DEST: Destination[] = [
   { id: "3001", country: "ES", areaCode: "91", name: "Madrid (91)", setupFee: 0, monthlyFee: 2.5, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: [], specify: [] } },
@@ -51,6 +58,29 @@ export class SimDirectory {
 
 interface SimGroup { id: string; input: DocumentGroupInput; files: Map<string, { name: string; size: number; verified: boolean }>; issues: Array<{ type: string | null; message: string }> }
 
+/** Un secreto que empieza así se trata como clave rechazada (para probar el cambio de claves sin proveedor). */
+export const SIM_BAD_SECRET = "sim-invalida";
+
+/**
+ * Situaciones de prueba del recorrido simulado. En la aplicación local se activan con la variable ZADARMA_SIM_SCENARIO
+ * (nombres separados por comas), que se aplica al crear el proveedor simulado de cada empresa (reiniciar para cambiarla).
+ */
+export const SIM_SCENARIOS: Record<string, (c: SimulatedZadarmaClient) => void> = {
+  reseller_signup: (c) => { c.scenario.registration = "created"; },
+  pending_confirmation: (c) => { c.scenario.registration = "link"; },
+  no_balance: (c) => c.setBalance(0),
+  low_balance: (c) => c.setBalance(1),
+  no_numbering: (c) => { c.scenario.noNumbering = true; },
+  external_number: (c) => { c.contractExternally(); },
+  insufficient_permissions: (c) => { c.scenario.notDistributor = true; },
+  temporary_errors: (c) => { c.scenario.transientFailures = 2; },
+  provider_down: (c) => { c.scenario.transientFailures = Number.MAX_SAFE_INTEGER; },
+  rate_limit: (c) => { c.scenario.rateLimited = 1; },
+};
+export function applySimScenarios(c: SimulatedZadarmaClient, names: string): void {
+  for (const n of names.split(",").map((x) => x.trim())) if (Object.hasOwn(SIM_SCENARIOS, n)) SIM_SCENARIOS[n](c);
+}
+
 export class SimulatedZadarmaClient implements ZadarmaApi {
   readonly scenario: SimScenario = defaultScenario();
   /** Registro de lo que «se haría» en el proveedor (para comprobar que no hay compras duplicadas). */
@@ -62,6 +92,9 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   private ext: Array<{ number: string; name: string | null }> = [{ number: "100", name: "Recepción" }];
   private sip: Map<string, string> = new Map();
   balanceValue = 0;
+  /** Solo tras fijar un saldo se comprueba: por defecto los pedidos de prueba salen adelante. */
+  private balanceEnforced = false;
+  private externals = 0;
   constructor(private readonly clock: () => Date = () => new Date(), readonly directory: SimDirectory = new SimDirectory()) {
     this.users = directory.users;
   }
@@ -73,11 +106,50 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     if (distributor && this.scenario.notDistributor) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.");
   }
 
-  async balance() { return { balance: this.balanceValue, currency: "EUR" }; }
+  private read() {
+    if (this.scenario.rateLimited > 0) { this.scenario.rateLimited--; throw new ZadarmaError("rate_limit", "Zadarma limita las peticiones: inténtalo en un minuto."); }
+    if (this.scenario.transientFailures > 0) { this.scenario.transientFailures--; throw new ZadarmaError("unavailable", "Zadarma no está disponible ahora."); }
+  }
+  private charge(amount: number) {
+    if (!this.balanceEnforced) return;
+    if (this.balanceValue < amount) throw new ZadarmaError("bad_request", "No hay saldo suficiente en la cuenta de Zadarma.", "No hay saldo suficiente en la cuenta de Zadarma.");
+    this.balanceValue = Math.round((this.balanceValue - amount) * 100) / 100;
+  }
+  /** Prueba: saldo de la cuenta del cliente en Zadarma. A partir de aquí pedidos, SMS y llamadas lo exigen. */
+  setBalance(n: number) { this.balanceValue = n; this.balanceEnforced = true; }
+  /** Prueba: la empresa contrata un número español directamente en Zadarma; aparece en la lista al sincronizar. */
+  contractExternally(e164?: string): string {
+    const n = e164 ? toE164(e164) : `+349100009${String(10 + this.externals++).slice(-2)}`;
+    if (!this.numbers.some((x) => x.e164 === n)) {
+      this.numbers.push({ e164: n, status: "on", description: n.startsWith("+346") ? "Móvil España" : "Madrid (91)", monthlyFee: 2.5, currency: "EUR", stopDate: new Date(this.clock().getTime() + 30 * 864e5).toISOString().slice(0, 19).replace("T", " "), autorenew: true, receiveSms: false, sip: null });
+    }
+    return n;
+  }
+  /** Proveedor «con estas claves»: el simulado solo rechaza el secreto reservado para pruebas. */
+  withCredentials(c: ProviderCredentials): ZadarmaApi {
+    if (!c.userSecret.startsWith(SIM_BAD_SECRET)) return this;
+    return Object.assign(Object.create(this) as SimulatedZadarmaClient, { balance: async (): Promise<never> => { throw new ZadarmaError("auth", "Zadarma ha rechazado las claves de la cuenta."); } });
+  }
+  async balance() { this.read(); return { balance: this.balanceValue, currency: "EUR" }; }
+  async tariff(): Promise<TariffInfo | null> { this.read(); return { name: "Tarifa de prueba", monthlyFee: 0, currency: "EUR", activeUntil: null }; }
+  /** Llamadas de ejemplo (de ayer) para cada número activo. */
+  async statistics(from: Date, to: Date): Promise<CallStat[]> {
+    this.read();
+    const at = new Date(this.clock().getTime() - 864e5);
+    if (at < from || at > to) return [];
+    const startedAt = at.toISOString();
+    return this.numbers.filter((n) => n.status === "on").flatMap((n): CallStat[] => [
+      { id: `${n.e164}-1`, startedAt, direction: "in", seconds: 125, cost: 0, currency: "EUR", disposition: "answered", from: "+34600000001", to: n.e164 },
+      { id: `${n.e164}-2`, startedAt, direction: "in", seconds: 0, cost: 0, currency: "EUR", disposition: "missed", from: "+34600000002", to: n.e164 },
+      { id: `${n.e164}-3`, startedAt, direction: "out", seconds: 60, cost: 0.02, currency: "EUR", disposition: "answered", from: "100", to: "+34600000001" },
+    ]);
+  }
   async price(number: string) { return { prefix: "34", description: `España (${number})`, price: 0.02, currency: "EUR" }; }
   async countries() { return [{ iso: "ES", name: "España", code: "34" }]; }
-  async destinations(country: string, directionId?: string) { return DEST.filter((d) => d.country === country && (!directionId || d.id === directionId)); }
+  async destinations(country: string, directionId?: string) { this.read(); return DEST.filter((d) => d.country === country && (!directionId || d.id === directionId)); }
   async availableNumbers(directionId: string, mask?: string): Promise<AvailableNumber[]> {
+    this.read();
+    if (this.scenario.noNumbering) return [];
     return (POOL[directionId] ?? []).filter((n) => !this.scenario.unavailable.has(n) && !this.numbers.some((x) => x.e164 === toE164(n)) && (!mask || n.includes(mask))).map((n) => ({ id: `sim-${n}`, directionId, e164: toE164(n) }));
   }
   async orderNumber(i: OrderInput) {
@@ -89,7 +161,11 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     const t = this.scenario.nextOrderTimeout;
     this.scenario.nextOrderTimeout = null;
     if (t === "lost") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
-    const outcome = this.scenario.orderOutcome;
+    // Sin saldo suficiente el pedido queda reservado, pendiente de pago.
+    const cost = (dest.setupFee ?? 0) + (dest.monthlyFee ?? 0);
+    const unpaid = this.balanceEnforced && this.balanceValue < cost;
+    if (!unpaid) this.charge(cost);
+    const outcome = unpaid ? "reserved" : this.scenario.orderOutcome;
     const group = i.documentsGroupId ? this.groups.get(i.documentsGroupId) : undefined;
     if (i.documentsGroupId && !group) throw new ZadarmaError("bad_request", "Grupo de documentos desconocido.", "Wrong documents group");
     const needsDocs = dest.restrictions.upload.length > 0;
@@ -105,7 +181,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     if (t === "executed") throw new ZadarmaError("timeout", "Zadarma no respondió a tiempo.");
     return { e164: toE164(raw), reserved: status.startsWith("reserved"), activated: status === "on" };
   }
-  async listNumbers() { return this.numbers.map((n) => ({ ...n })); }
+  async listNumbers() { this.read(); return this.numbers.map((n) => ({ ...n })); }
   /** Prueba: el proveedor termina de tramitar (documentos aprobados, pago recibido…). */
   advance(e164: string, status: string) { const n = this.numbers.find((x) => x.e164 === e164); if (n) n.status = status; }
   async prolongNumber(number: string, months: number) { this.ledger.push({ op: "prolong", detail: { number, months } }); return { stopDate: null }; }
@@ -181,7 +257,7 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async createIvr() { this.maybeFail("createIvr"); this.ledger.push({ op: "ivr", detail: {} }); return { menuId: String(this.ledger.length) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput) { this.maybeFail("createScenario"); this.ledger.push({ op: "scenario", detail: { menuId, pushButton, title: i.title } }); return { scenarioId: String(this.ledger.length) }; }
   async createExtLine(name: string) { this.ledger.push({ op: "ext_line", detail: { name } }); return { id: "1" }; }
-  async callback(from: string, to: string) { this.ledger.push({ op: "callback", detail: { from, to } }); return { time: Math.floor(this.clock().getTime() / 1000) }; }
+  async callback(from: string, to: string) { this.charge(0.02); this.ledger.push({ op: "callback", detail: { from, to } }); return { time: Math.floor(this.clock().getTime() / 1000) }; }
   async recordingLink(pbxCallId: string) { return { links: [`https://api.zadarma.example/simulado/${pbxCallId}.mp3`], validUntil: null }; }
   async setCallWebhook() {}
   async setSmsWebhook() {}
@@ -191,6 +267,8 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult> {
     const denied = numbers.filter((n) => this.scenario.smsDenied.has(n.replace(/\D/g, ""))).map((n) => ({ number: n.replace(/\D/g, ""), reason: "Destino no permitido (simulado)" }));
     const ok = numbers.length - denied.length;
+    this.charge(ok * 0.06);
+    meterSms("out", ok);
     this.ledger.push({ op: "sms", detail: { numbers, sender, length: message.length } });
     return { messages: ok, cost: ok * 0.06, currency: "EUR", denied };
   }

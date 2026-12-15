@@ -17,7 +17,7 @@ import {
 import { createHash } from "node:crypto";
 import { ProviderIndexUnavailable, emailRef, type RefKind } from "./accountIndex";
 import { ZadarmaError, type Destination, type ProviderNumber, type RegistrationResult } from "./client";
-import { orderRule } from "../../shared/zadarmaPolicy";
+import { DIAL_PREFIX, orderRule } from "../../shared/zadarmaPolicy";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import type { DocGroupRow, NumberInput, OrderRow } from "./store";
 
@@ -41,10 +41,16 @@ export function capabilitiesOf(p: ProviderNumber, smsOut: boolean): NumberCapabi
   return { voiceIn: active, voiceOut: active, smsOut: active && smsOut, smsIn: active && p.receiveSms };
 }
 
+/** País de un número contratado fuera (Zadarma no lo devuelve en la lista): por su prefijo. */
+export const countryOf = (e164: string): string => {
+  const digits = e164.replace(/\D/g, "");
+  return Object.entries(DIAL_PREFIX).find(([, prefix]) => digits.startsWith(prefix))?.[0] ?? "ES";
+};
+
 const toInput = (p: ProviderNumber, caps: NumberCapabilities, prev: ZadarmaNumber | null): NumberInput => {
   const m = mapNumberStatus(p.status);
   return {
-    e164: p.e164, country: prev?.country ?? "ES", destination: p.description ?? prev?.destination ?? null, status: m.status, providerStatus: p.status, capabilities: caps,
+    e164: p.e164, country: prev?.country ?? countryOf(p.e164), destination: p.description ?? prev?.destination ?? null, status: m.status, providerStatus: p.status, capabilities: caps,
     setupFee: prev?.setupFee ?? null, monthlyFee: p.monthlyFee ?? prev?.monthlyFee ?? null, currency: p.currency ?? prev?.currency ?? "EUR",
     paidUntil: p.stopDate ? new Date(p.stopDate.replace(" ", "T") + "Z").toISOString() : null, autoRenew: p.autorenew,
     documents: { required: m.docs !== "not_required" || !!prev?.documents.required, state: m.docs, note: prev?.documents.note ?? null },
@@ -441,6 +447,9 @@ export class NumbersService {
       accountState: account.state,
       order: pending ? { ...pending, docGroup: groups.find((g) => g.id === pending.docGroupId) ? sanitizeGroup(groups.find((g) => g.id === pending.docGroupId)!) : null } : null,
       selected: mine,
+      /** Número propio indicado en el asistente (no es de Zadarma): no significa que WhatsApp esté conectado. */
+      compatibleNumber: (await this.d.store.getSetting<{ compatibleNumber?: string | null }>("onboarding"))?.compatibleNumber ?? null,
+      orderingCountries: (await this.d.policy()).orderingCountries,
       canConnect: mine ? canConnectWhatsapp(mine) : false,
       waiting: mine && !canConnectWhatsapp(mine) ? { reason: eligibleFor("whatsapp", mine) } : null,
       reuse: sug,

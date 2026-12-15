@@ -441,6 +441,13 @@ export const TASK_NAV: NavSection[] = [
         ],
       },
       // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
+      {
+        label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
+        children: [
+          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["voice-ai", "whatsapp-ai"], roles: ADMIN },
+        ],
+      },
       { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
       { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },
       { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },

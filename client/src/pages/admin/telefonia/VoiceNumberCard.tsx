@@ -13,7 +13,8 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/components/admin/PanelStates";
-import { NUMBERS_PATH, eligibleFor, reusableNumbers } from "@shared/zadarma";
+import { NUMBERS_PATH, TELEPHONY_SETUP_PATH, eligibleFor, reusableNumbers } from "@shared/zadarma";
+import { numberConflicts } from "@shared/zadarmaProcess";
 import { Field, NumberStatusBadge, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
 
 export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?: string | null; vapiMissing?: string[] }) {
@@ -26,6 +27,7 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
   const [pick, setPick] = useState("");
   const [dest, setDest] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const checks = trpc.zadarma.voiceChecks.useQuery(undefined, { enabled: false, retry: false });
   const refresh = () => Promise.all([utils.zadarma.overview.invalidate(), utils.zadarma.voicePlan.invalidate()]);
   const assign = trpc.zadarma.assign.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
   const unassign = trpc.zadarma.unassign.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
@@ -59,15 +61,29 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
         <div className="space-y-2">
           {ready.length > 0 ? (
             <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[14rem] flex-1"><Field label="Números de tu empresa que pueden recibir llamadas"><select className={selectClass} value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Elige un número…</option>{ready.map((n) => <option key={n.id} value={n.id}>{n.e164} · {n.destination ?? ""}</option>)}</select></Field></div>
+              <div className="min-w-[14rem] flex-1"><Field label="Números de tu empresa que pueden recibir llamadas"><select className={selectClass} value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Elige un número…</option>{ready.map((n) => <option key={n.id} value={n.id} disabled={numberConflicts([...n.assignments.map((a) => a.module), "voice"]).some((c) => c.severity === "blocking")}>{n.e164} · {n.destination ?? ""}{n.assignments.some((a) => a.module === "pbx") ? " · usado por la centralita" : ""}</option>)}</select></Field></div>
               <Button disabled={!pick || assign.isPending} onClick={() => assign.mutate({ numberId: Number(pick), module: "voice", target: assistantName ?? null })}>{assign.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Asignar a mi agente</Button>
             </div>
           ) : <p className="text-sm text-muted-foreground">Aún no tienes un número que pueda recibir llamadas.</p>}
-          <Button asChild variant="outline" size="sm"><Link href={NUMBERS_PATH}>Solicitar un número nuevo en «Mis números»</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href={NUMBERS_PATH}>Ver mis números</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link href={TELEPHONY_SETUP_PATH}>Cómo conseguir un número (asistente de telefonía)</Link></Button>
         </div>
       )}
       {assigned && eligibleFor("voice", assigned).ok === false && <p className="text-sm text-warning">{(eligibleFor("voice", assigned) as { reason: string }).reason}</p>}
 
+      <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-medium text-foreground">Comprobación de conexión y transferencia</p>
+          <Button variant="outline" size="sm" onClick={() => void checks.refetch()} disabled={checks.isFetching}>{checks.isFetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Comprobar ahora</Button>
+        </div>
+        {checks.isError && <p role="alert" className="text-danger">{checks.error.message}</p>}
+        {checks.data && (
+          <>
+            <ul className="space-y-1">{checks.data.checks.map((c) => <li key={c.label} className={c.ok ? "text-success" : "text-muted-foreground"}><span aria-hidden="true">{c.ok ? "✓ " : "○ "}</span><span className="sr-only">{c.ok ? "Correcto: " : "Pendiente: "}</span>{c.label}{c.detail ? ` — ${c.detail}` : ""}</li>)}</ul>
+            <p role="status" className="rounded-md bg-warning/10 p-2 text-foreground">{checks.data.realCalls.reason}</p>
+          </>
+        )}
+      </div>
       {alsoPbx && <p className="rounded-md bg-muted p-2 text-sm text-muted-foreground">Este número también atiende a la Centralita. Una llamada entrante la dirige un solo destino a la vez; cómo se reparte entre el agente y la centralita con Zadarma real lo confirma el piloto.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Pasar a una persona" hint="Extensión de tu centralita o teléfono con prefijo (+34…).">

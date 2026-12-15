@@ -14,6 +14,9 @@ import { CallsService } from "./calls";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
+import { OnboardingService, TELEPHONY_SERVICES, type Externals } from "./onboarding";
+import { getVoiceSetup, defaultVoiceSetupDeps } from "../voiceSetup";
+import { whatsappService } from "../whatsappCloud/runtime";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
 import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
 import { SIM_CONFIRM_CODE } from "./simulated";
@@ -63,6 +66,13 @@ const docs = () => new DocumentsService(zadarmaDeps());
 /** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
 const syncAfterDocs = () => numbers().syncNumbers().then(() => undefined, () => undefined);
 
+/** Estado de las conexiones ajenas a Zadarma (datos propios, sin llamar a Meta ni al motor de voz). */
+const externals: Externals = {
+  whatsappConnected: async () => (await whatsappService().status()).stage === "connected",
+  voiceEngineReady: async () => (await getVoiceSetup(await defaultVoiceSetupDeps())).ready,
+};
+const onboarding = () => new OnboardingService(zadarmaDeps(), externals);
+
 const moduleEnum = z.enum(ZADARMA_MODULES);
 const id = z.number().int().positive();
 const holder = z.object({
@@ -93,7 +103,8 @@ export const zadarmaRouter = router({
       const d = zadarmaDeps();
       const n = numbers();
       const [account, list, access] = await Promise.all([n.account(), n.numbers(), moduleAccess(false)]);
-      return { mode: d.mode(), account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null, simulatedCode: d.mode() === "simulated" && account.state === "pending_code" ? SIM_CONFIRM_CODE : null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
+      const policy = await d.policy();
+      return { mode: d.mode(), orderingCountries: policy.orderingCountries, modalities: policy.modalities, account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null, simulatedCode: d.mode() === "simulated" && account.state === "pending_code" ? SIM_CONFIRM_CODE : null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
     }),
   ),
   matrix: adminFor(...ANY).query(() => ZADARMA_MATRIX),
@@ -144,6 +155,23 @@ export const zadarmaRouter = router({
       return group;
     })),
   refreshDocGroup: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(async () => { const g = await docs().refresh(input.id); await syncAfterDocs(); return g; })),
+
+  // ── Asistente y panel de telefonía ───────────────────────────────────────────────
+  onboarding: adminFor(...ANY).query(() => handle(async () => onboarding().view(await moduleAccess(false)))),
+  saveOnboarding: adminFor(...ANY)
+    .input(z.object({ accountPath: z.enum(["existing", "create"]).nullable().optional(), numberPath: z.enum(["have", "new", "compatible"]).nullable().optional(), compatibleNumber: z.string().max(30).nullable().optional(), waitingForNumber: z.boolean().optional(), invitationSent: z.boolean().optional(), services: z.array(z.enum(TELEPHONY_SERVICES)).max(TELEPHONY_SERVICES.length).optional() }))
+    .mutation(({ input }) => handle(async () => onboarding().save(input, await moduleAccess(true)))),
+  checkServices: adminFor(...ANY).mutation(() => handle(async () => onboarding().check(await moduleAccess(true)))),
+  /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
+  simulateExternalContract: adminFor(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
+    handle(async () => {
+      if (zadarmaMode() !== "simulated") throw new TRPCError({ code: "FORBIDDEN", message: "Solo disponible en el recorrido de prueba." });
+      return onboarding().simulateExternalContract(simulatedScenario(), input?.e164);
+    })),
+  panel: adminFor(...ANY).query(() => handle(async () => onboarding().panel(await moduleAccess(false)))),
+  refreshPanel: adminFor(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
+  setLowBalanceThreshold: adminFor(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
+  voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
   whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),

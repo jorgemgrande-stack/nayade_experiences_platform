@@ -19,8 +19,12 @@ import express from "express";
 import mysql from "mysql2/promise";
 import { loadMigrations, splitStatements } from "../../scripts/db/migrationLib";
 import { PNG_B64 } from "./testkit";
+import { LOCKED_COUNTRIES } from "../../shared/zadarmaPolicy";
+import { setCentralReader } from "./centralConfig";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
+const SPAIN_LOCK = LOCKED_COUNTRIES.ES!;
+const CENTRAL = { mode: "simulated" as const, modalities: ["existing_account" as const, "reseller_api" as const, "partner_link" as const], orderingCountries: ["ES"], partnerPublicUrl: null, pilotTenants: [] };
 const run = crypto.randomBytes(3).toString("hex");
 const A = `zda-${run}`;
 const B = `zdb-${run}`;
@@ -76,7 +80,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const fail = (r: { status: number; json: any }) => ({ status: r.status, message: String(r.json?.error?.json?.message ?? "") });
 
   beforeAll(async () => {
-    for (const k of ["ZADARMA_MODE", "ZADARMA_SMS_ENABLED", "ZADARMA_REAL_ACTIONS", "ZADARMA_PILOT_TENANTS"]) keepEnv[k] = process.env[k];
+    for (const k of ["ZADARMA_MODE", "ZADARMA_SMS_ENABLED", "ZADARMA_REAL_ACTIONS", "ZADARMA_PILOT_TENANTS", "ZADARMA_ORDER_COUNTRIES"]) keepEnv[k] = process.env[k];
     process.env.ZADARMA_MODE = "simulated";
     process.env.ZADARMA_SMS_ENABLED = "1";
     delete process.env.ZADARMA_REAL_ACTIONS;
@@ -169,6 +173,8 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   }, 300_000);
 
   afterAll(async () => {
+    setCentralReader(null);
+    (LOCKED_COUNTRIES as Record<string, string>).ES = SPAIN_LOCK;
     await closeAll?.();
     for (const c of Object.values(dbs)) await c?.end();
     await admin?.end();
@@ -179,7 +185,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const tables = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SHOW TABLES LIKE 'zadarma_%'"))[0].map((r) => String(Object.values(r)[0])).sort();
 
   it("la migración 0102 creó sus tablas en cada empresa; sin licencia, 403", async () => {
-    const want = ["zadarma_account", "zadarma_assignments", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_pbx_config", "zadarma_sms", "zadarma_sms_templates"];
+    const want = ["zadarma_account", "zadarma_assignments", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
     expect(await tables(A)).toEqual(want);
     expect(await tables(B)).toEqual(want);
     expect(fail(await query(A, "zadarma.overview")).status).toBe(403);
@@ -215,6 +221,15 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(a1.provider_user_id).not.toBe(b1.provider_user_id);
     // Las claves no están en la base (van a la bóveda cifrada o a la memoria del recorrido simulado)
     expect(JSON.stringify((await dbs[A].query("SELECT * FROM zadarma_account"))[0])).not.toMatch(/sim-secret/);
+  });
+
+  it("España: ni el pedido ni la documentación pasan llamando directamente, aunque el entorno la abra", async () => {
+    process.env.ZADARMA_ORDER_COUNTRIES = "ES";
+    setCentralReader(async () => CENTRAL);
+    expect(fail(await mutate(A, "zadarma.orderNumber", { directionId: "3001", numberId: "sim-34910000011", e164: "+34910000011", module: "voice" })).status).toBe(403);
+    expect(fail(await mutate(A, "zadarma.createDocGroup", { directionId: "3002", holder: DOC_HOLDER("es") })).status).toBe(403);
+    // El resto del recorrido comprueba la MECÁNICA de pedidos con el catálogo simulado (+34): se levanta el bloqueo solo aquí.
+    delete (LOCKED_COUNTRIES as Record<string, string>).ES;
   });
 
   let groupA = 0;
@@ -475,7 +490,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect((await query(B, "products.getAll")).status).toBe(200);
     for (const st of splitStatements(m.up)) await dbs[B].query(st);
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [m.id, m.checksum]);
-    expect((await tables(B)).length).toBe(11);
+    expect((await tables(B)).length).toBe(12);
     expect(ok(await query(B, "zadarma.numbers"))).toEqual([]);
   }, 60_000);
 });

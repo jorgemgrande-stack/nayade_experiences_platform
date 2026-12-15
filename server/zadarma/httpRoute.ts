@@ -16,6 +16,7 @@ import type { ZadarmaDeps } from "./deps";
 import { moduleAccess, zadarmaDeps, zadarmaMode } from "./runtime";
 import { SmsService } from "./sms";
 import { webhookSignatureValid } from "./signing";
+import { meterWebhook } from "./usageMeter";
 
 const log = (event: string, extra: Record<string, unknown> = {}) => console.warn(JSON.stringify({ ctx: "Zadarma", event, ...extra }));
 
@@ -45,6 +46,7 @@ export function zadarmaWebhookHandlers(o: ZadarmaWebhookOptions = {}) {
     if (!(await licensed())) return void res.status(200).json({ ok: true, ignored: "not_licensed" });
     try {
       const outcome = event === "SMS" ? await new SmsService(d).handleInbound(body) : await new CallsService(d).handle(body);
+      meterWebhook(body, outcome);
       res.status(200).json({ ok: true, outcome });
     } catch (e) {
       log("webhook_error", { error: e instanceof Error ? e.name.slice(0, 60) : "error" });

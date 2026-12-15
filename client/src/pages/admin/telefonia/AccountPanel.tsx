@@ -16,7 +16,11 @@ import { Field, Section, money } from "./telefoniaUi";
 
 type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null; simulatedCode?: string | null };
 
-export function AccountPanel({ account, onChange }: { account: Account; onChange: () => void }) {
+/**
+ * `view`: qué se ofrece cuando aún no hay cuenta. El alta desde Elephant solo aparece si la política del servidor la tiene
+ * habilitada (`modalities`); la vía principal es conectar una cuenta que la empresa ya tiene.
+ */
+export function AccountPanel({ account, modalities = ["existing_account"], view = "both", onChange }: { account: Account; modalities?: string[]; view?: "connect" | "register" | "both"; onChange: () => void }) {
   const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
   const [code, setCode] = useState("");
   const [own, setOwn] = useState({ userKey: "", userSecret: "" });
@@ -40,7 +44,7 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
           <span className="font-medium text-foreground">{account.balance == null ? "sin consultar" : money(account.balance, account.currency)}</span>
           <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar</Button>
         </div>
-        <p className="text-xs text-muted-foreground">La recarga de saldo no está disponible desde el panel en esta fase.</p>
+        <p className="text-xs text-muted-foreground">El saldo se recarga directamente en Zadarma.</p>
         <div className="border-t pt-3">
           {!confirmOff ? (
             <Button variant="ghost" size="sm" onClick={() => setConfirmOff(true)}>Desconectar la cuenta</Button>
@@ -114,34 +118,45 @@ export function AccountPanel({ account, onChange }: { account: Account; onChange
   }
 
   const ready = form.name.trim() && form.taxId.trim() && form.email.trim() && form.address.trim() && form.city.trim() && form.postalCode.trim();
+  const canRegister = view !== "connect" && modalities.includes("reseller_api");
+  const canConnect = view !== "register" && modalities.includes("existing_account");
+  if (!canRegister && !canConnect) return null;
   return (
-    <Section icon={<UserCheck />} title="Activa tu cuenta de telefonía" help={`${ACCOUNT_STATE_LABELS[account.state]}. Los datos del titular los exige el proveedor para los números; se envían solo a Zadarma.`}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Tipo de titular">
-          <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.kind} onChange={(e) => set("kind", e.target.value)}>
-            <option value="company">Empresa</option>
-            <option value="individual">Autónomo o particular</option>
-          </select>
-        </Field>
-        <Field label="Nombre o razón social"><Input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={160} /></Field>
-        <Field label="NIF / CIF"><Input value={form.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={40} /></Field>
-        <Field label="Correo del titular" hint="Zadarma enviará aquí la confirmación."><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={160} /></Field>
-        <Field label="Teléfono de contacto (opcional)"><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={30} /></Field>
-        <Field label="País (código de 2 letras)"><Input value={form.country} onChange={(e) => set("country", e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
-        <Field label="Dirección"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} /></Field>
-        <Field label="Ciudad"><Input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
-        <Field label="Código postal"><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
-      </div>
-      <Button onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
-      <div className="mt-4 space-y-3 border-t pt-4">
-        <p className="text-sm font-medium text-foreground">¿Ya tienes cuenta de Zadarma?</p>
-        <p className="text-xs text-muted-foreground">Conéctala con tus claves: en Zadarma, Ajustes › Integraciones y API. Elephant las comprueba con una consulta de saldo (no se compra ni se llama a nadie) y reserva la cuenta para tu empresa: una cuenta solo puede estar vinculada a una empresa. Los números que ya tengas en esa cuenta aparecerán después de «Actualizar desde Zadarma».</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-          <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+    <Section icon={<UserCheck />} title="Tu cuenta de telefonía" help={`${ACCOUNT_STATE_LABELS[account.state]}. La cuenta es de tu empresa: el saldo y los números se pagan directamente a Zadarma.`}>
+      {canConnect && (
+        <div className="space-y-3">
+          <p className="text-sm font-medium text-foreground">Conectar cuenta existente</p>
+          <p className="text-xs text-muted-foreground">Copia tus claves de tu cuenta de Zadarma (Ajustes › Integraciones y API). Elephant las comprueba con una consulta de saldo (no se compra ni se llama a nadie) y reserva la cuenta para tu empresa: una cuenta solo puede estar vinculada a una empresa. Los números que ya tengas aparecerán después de «Actualizar desde Zadarma».</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+            <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          </div>
+          <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Conectar mi cuenta</Button>
         </div>
-        <Button variant="outline" onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Conectar mi cuenta</Button>
-      </div>
+      )}
+      {canRegister && (
+        <div className={canConnect ? "space-y-3 border-t pt-4" : "space-y-3"}>
+          <p className="text-sm font-medium text-foreground">Registro desde Elephant</p>
+          <p className="text-xs text-muted-foreground">Los datos del titular los exige el proveedor; se envían solo a Zadarma y la cuenta la confirmas tú en tu correo.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Tipo de titular">
+              <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.kind} onChange={(e) => set("kind", e.target.value)}>
+                <option value="company">Empresa</option>
+                <option value="individual">Autónomo o particular</option>
+              </select>
+            </Field>
+            <Field label="Nombre o razón social"><Input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={160} /></Field>
+            <Field label="NIF / CIF"><Input value={form.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={40} /></Field>
+            <Field label="Correo del titular" hint="Zadarma enviará aquí la confirmación."><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={160} /></Field>
+            <Field label="Teléfono de contacto (opcional)"><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={30} /></Field>
+            <Field label="País (código de 2 letras)"><Input value={form.country} onChange={(e) => set("country", e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
+            <Field label="Dirección"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} /></Field>
+            <Field label="Ciudad"><Input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
+            <Field label="Código postal"><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
+          </div>
+          <Button variant="outline" onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
+        </div>
+      )}
     </Section>
   );
 }
