@@ -225,6 +225,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : [])] as const;
   // El Core escucha después que el plano de control: su dirección se resuelve al llamar
   let coreBase = "";
+  const { MysqlInternalTenantStore } = await import("./internalTenants/store");
+  const internalTenants = new MysqlInternalTenantStore(regPool);
   const cpApp = createControlPlaneApp({
     tokens: [
       { id: "admin", sha256: hashToken(ADMIN), scopes: [...scopes] },
@@ -249,12 +251,13 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     // por IP del registro público (que sigue activo y sin tocar) no se agote entre tantas altas hechas desde 127.0.0.1
     trustProxy: 1,
     // Como el arranque real (controlPlane/main.ts): el CRM activa contratos con el aprovisionamiento
-    crm: { service: new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: PLATFORM, actor: { type: "crm", id: "crm-contracts" } }), now: () => clock.now }), store: crmStore },
+    crm: { service: new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: PLATFORM, actor: { type: "crm", id: "crm-contracts" } }), internal: internalTenants, now: () => clock.now }), store: crmStore },
     web: { store: webStore },
     subscriptions: { store: new MysqlSubscriptionStore(crmPool), now: () => clock.now },
     capabilities: new MysqlCapabilityStore(regPool),
     limits: new MysqlTenantLimitStore(regPool),
     courtesy: new MysqlCourtesyStore(regPool),
+    internalTenants,
     organization: new MysqlOrganizationStore(regPool),
     quotaExceptions: new MysqlQuotaExceptionStore(regPool),
     trials: {
