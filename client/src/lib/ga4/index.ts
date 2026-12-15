@@ -1,4 +1,4 @@
-export { initGA4, updateGA4Consent, trackPageView, trackEvent } from './client';
+export { initGA4, trackPageView, trackEvent } from './client';
 
 import { trackEvent } from './client';
 

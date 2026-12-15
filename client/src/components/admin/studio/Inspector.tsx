@@ -4,7 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
-import { useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
@@ -22,7 +22,8 @@ import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/adm
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
-import { ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, blockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
+import { COLUMN_PADS, type ColumnStyle, ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, blockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type CarouselMedia, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
+import { videoEmbedUrl } from "@shared/videoEmbed";
 import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, type ModuleDef } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
@@ -41,6 +42,10 @@ const TAB_LABEL: Record<InspectorTab, string> = { content: "Contenido", design: 
 
 /** El punto focal de la imagen se ajusta ahora con «Encuadre». */
 const LEGACY_FOCUS = new Set(["focusX", "focusY"]);
+
+/** Las opciones del bloque abierto, para las que solo se muestran según otra (`onlyWhen`). */
+const BlockDataContext = createContext<Record<string, unknown>>({});
+const applies = (f: FieldDef, data: Record<string, unknown>) => !f.onlyWhen || data[f.onlyWhen.key] === f.onlyWhen.value;
 
 export function BlockInspector({
   block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null,
@@ -80,7 +85,7 @@ export function BlockInspector({
   if (!def) return <p className="text-sm text-muted-foreground">{tx("Este bloque no tiene opciones.")}</p>;
   const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : [])));
   // Cada opción en su pestaña (fieldTab): textos y fotos en Contenido, aspecto en Diseño, lo que hace en Comportamiento
-  const inTab = (t: InspectorTab) => def.fields.filter((f) => !altKeys.has(f.key) && fieldTab(f, pro) === t);
+  const inTab = (t: InspectorTab) => def.fields.filter((f) => !altKeys.has(f.key) && applies(f, data) && fieldTab(f, pro) === t);
   const fields = inTab("content");
   const designFields = inTab("design");
   const behaviorFields = inTab("behavior");
@@ -91,6 +96,7 @@ export function BlockInspector({
   const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />;
   const style = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   return (
+    <BlockDataContext.Provider value={data}>
     <div className="space-y-4">
       {inside && (
         <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
@@ -158,7 +164,7 @@ export function BlockInspector({
             </div>
           ))}
           {(block.type === "section" || block.type === "modal") && (
-            <SectionColumns block={block} modules={columnModules} onAdd={onAddToColumn} onSelect={onSelectBlock} />
+            <SectionColumns block={block} modules={columnModules} onAdd={onAddToColumn} onSelect={onSelectBlock} set={set} targets={targets} />
           )}
           {def.note && <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{def.note}</p>}
         </div>
@@ -171,12 +177,28 @@ export function BlockInspector({
         </div>
       )}
     </div>
+    </BlockDataContext.Provider>
   );
 }
 
 /** Lo que lleva cada columna de una sección: sus módulos (se seleccionan con un clic) y un selector para añadir otro. */
-function SectionColumns({ block, modules, onAdd, onSelect }: { block: Extract<PageBlock, { type: "section" | "modal" }>; modules: ModuleDef[]; onAdd?: (col: number, type: string) => void; onSelect?: (id: string) => void }) {
+const PAD_OPTIONS = COLUMN_PADS.map((v) => ({ value: v, label: v === "0" ? "Sin relleno" : `${v} px` }));
+const COLUMN_FIELDS: FieldDef[] = [
+  { key: "bg", label: "Fondo de la columna", kind: "color" },
+  { key: "padX", label: "Relleno a los lados", kind: "select", optional: true, options: PAD_OPTIONS },
+  { key: "padY", label: "Relleno arriba y abajo", kind: "select", optional: true, options: PAD_OPTIONS },
+  { key: "valign", label: "Contenido de la columna", kind: "select", optional: true, options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }] },
+];
+
+function SectionColumns({ block, modules, onAdd, onSelect, set, targets }: { block: Extract<PageBlock, { type: "section" | "modal" }>; modules: ModuleDef[]; onAdd?: (col: number, type: string) => void; onSelect?: (id: string) => void; set: SetField; targets: LinkTarget[] }) {
   const tx = useStudioText();
+  const styles = block.type === "section" ? (block.data.columnStyles ?? []) : [];
+  const setColumn = (col: number): SetField => (key, value) =>
+    set("columnStyles", (cur: unknown) => {
+      const list = Array.from({ length: block.data.columns.length }, (_, i) => ({ ...((cur as ColumnStyle[] | undefined)?.[i] ?? {}) }));
+      list[col] = { ...list[col], [key]: typeof value === "function" ? (value as (c: unknown) => unknown)(list[col][key as keyof ColumnStyle]) : value };
+      return list;
+    });
   return (
     <div className="space-y-3">
       <span className="text-sm font-medium">{block.type === "modal" ? tx("Contenido de la ventana") : tx("Contenido de las columnas")}</span>
@@ -197,6 +219,16 @@ function SectionColumns({ block, modules, onAdd, onSelect }: { block: Extract<Pa
               <span className="text-muted-foreground"> · {blockSummary(child, tx) || tx("Sin texto todavía")}</span>
             </button>
           ))}
+          {block.type === "section" && (
+            <details className="rounded-md border border-border px-2 py-1.5">
+              <summary className="cursor-pointer text-xs font-medium">{tx("Fondo y relleno de la columna {v}", { v: i + 1 })}</summary>
+              <div className="space-y-3 pt-2">
+                {COLUMN_FIELDS.map((f) => (
+                  <FieldControl key={f.key} field={f} value={(styles[i] as Record<string, unknown> | undefined)?.[f.key]} set={setColumn(i)} targets={targets} blockId={block.id} />
+                ))}
+              </div>
+            </details>
+          )}
           {onAdd && (
             <Select value="" onValueChange={(v) => v && onAdd(i, v)}>
               <SelectTrigger className="h-8 text-xs" aria-label={block.type === "modal" ? tx("Añadir a la ventana") : tx("Añadir a la columna {v}", { v: i + 1 })}>
@@ -270,7 +302,8 @@ type ListCtx = { items: Array<Record<string, string>>; index: number };
 
 function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
   const tx = useStudioText();
-  const str = typeof value === "string" ? value : "";
+  // Un campo opcional sin guardar muestra su valor «de serie», el primero
+  const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
   switch (f.kind) {
     case "fieldRef": {
       // Solo campos anteriores de opciones o de sí/no, con su pregunta escrita
@@ -352,6 +385,10 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <CategoryPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "product":
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "media":
+      return <MediaEditor field={f} value={Array.isArray(value) ? (value as CarouselMedia[]) : []} set={set} blockId={blockId} />;
+    case "location":
+      return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
       return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
     case "checks": {
@@ -481,6 +518,99 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
   );
 }
 
+/** Una sede de la empresa (bloque «Mapa»); vacío = la primera que tenga ubicación. */
+function LocationPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const locations = trpc.public.getLocations.useQuery(undefined, { staleTime: 60_000, retry: false });
+  const list = (locations.data ?? []) as Array<{ id: number; name: string; slug: string }>;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("La primera con ubicación")}</SelectItem>
+          {list.map((l) => (
+            <SelectItem key={l.id} value={l.slug}>
+              {l.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {locations.isFetched && !list.length && <p className="text-xs text-muted-foreground">{tx("Todavía no tienes sedes: créalas en Lugares de servicio o elige «Mi mapa».")}</p>}
+    </div>
+  );
+}
+
+/** Carrusel: fotos y vídeos en la misma secuencia, cada uno con su tipo, sus datos y su posición. */
+function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
+  const tx = useStudioText();
+  const { setFocus } = useContext(ItemFocusContext);
+  const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
+  const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
+  const update = (key: string, patch: Partial<CarouselMedia>) => write((cur) => patchByKey(cur, key, () => patch), !("url" in patch) && !("kind" in patch));
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= value.length) return;
+    write((cur) => {
+      const next = [...cur];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+    if (blockId) setFocus({ blockId, index: j });
+  };
+  const add = (item: CarouselMedia) => write((cur) => [...cur, item]);
+  return (
+    <div className="space-y-3">
+      <span className="text-sm font-medium">{tx(field.label)}</span>
+      {value.map((g, i) => {
+        const key = itemKey(g);
+        const video = g.kind === "video";
+        const show = () => blockId && setFocus({ blockId, index: i });
+        return (
+          <div key={key} className="space-y-2 rounded-lg border border-border p-3" onPointerDownCapture={show} onFocusCapture={show}>
+            <div className="flex items-center gap-1">
+              <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{video ? tx("Vídeo {v}", { v: i + 1 }) : tx("Imagen {v}", { v: i + 1 })}</span>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Subir")} disabled={i === 0} onClick={() => move(i, -1)}>
+                <ArrowUp className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Bajar")} disabled={i === value.length - 1} onClick={() => move(i, 1)}>
+                <ArrowDown className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar")} onClick={() => write((cur) => cur.filter((it) => itemKey(it) !== key))}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+            <Segmented label={tx("Tipo")} value={video ? "video" : "image"} options={[{ value: "image", label: "Foto" }, { value: "video", label: "Vídeo" }]} onChange={(v) => update(key, { kind: v === "video" ? "video" : undefined })} />
+            {video && (
+              <>
+                <PlainInput aria-label={tx("Dirección del vídeo")} placeholder="https://www.youtube.com/watch?v=…" value={g.videoUrl ?? ""} maxLength={500} onChange={(e) => update(key, { videoUrl: e.target.value })} />
+                {!!g.videoUrl && !videoEmbedUrl(g.videoUrl) && <p className="text-xs text-destructive">{tx("Solo se admiten enlaces de YouTube o Vimeo (https).")}</p>}
+                <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
+              </>
+            )}
+            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+            <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
+          </div>
+        );
+      })}
+      {value.length < field.max && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => add({ url: "", alt: "" })}>
+            <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir imagen")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => add({ url: "", alt: "", kind: "video", videoUrl: "", title: "" })}>
+            <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir vídeo")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Img = { url: string; alt: string };
 const asImages = (v: unknown): Img[] => (Array.isArray(v) ? (v as Img[]) : []);
 
@@ -518,6 +648,7 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
 function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extract<FieldDef, { kind: "list" }>; value: Array<Record<string, string>>; set: SetField; targets: LinkTarget[]; blockId: string; pro: boolean }) {
   const tx = useStudioText();
   const { focus, setFocus } = useContext(ItemFocusContext);
+  const blockData = useContext(BlockDataContext);
   // Abierto por identidad: al reordenar o deshacer sigue abierto el mismo elemento
   const [openKey, setOpenKey] = useState<string | null>(null);
   const openAt = value.findIndex((it) => itemKey(it) === openKey);
@@ -574,7 +705,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => applies(sub, blockData) && (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}

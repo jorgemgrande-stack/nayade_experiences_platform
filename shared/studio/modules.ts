@@ -19,22 +19,28 @@ import { COUNTDOWN_ZONES } from "./countdown";
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
   onlyKind?: string;
+  /** Solo se muestra cuando otra opción del bloque tiene este valor (no cambia lo que se guarda) */
+  onlyWhen?: { key: string; value: string };
 };
 type FieldDefBase =
-  | { key: string; label: string; kind: "text"; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
+  | { key: string; label: string; kind: "text"; optional?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
   | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "image"; altKey?: string; advanced?: boolean }
   | { key: string; label: string; kind: "link"; hint?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "select"; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
+  | { key: string; label: string; kind: "select"; optional?: boolean; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
   | { key: string; label: string; kind: "icon"; advanced?: boolean }
   /** Color #rrggbb; vacío = el de serie */
-  | { key: string; label: string; kind: "color"; hint?: string; advanced?: boolean }
+  | { key: string; label: string; kind: "color"; optional?: boolean; hint?: string; advanced?: boolean }
   /** Fecha y hora sin zona (la zona va en otro campo) */
   | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
+  /** Fotos y vídeos mezclados (carrusel) */
+  | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
+  /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
+  | { key: string; label: string; kind: "location"; advanced?: boolean }
   | { key: string; label: string; kind: "list"; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
@@ -87,6 +93,9 @@ export const FEATURE_ICONS = [
   { value: "smile", label: "Sonrisa" },
   { value: "calendar", label: "Calendario" },
   { value: "wallet", label: "Precio" },
+  { value: "tag", label: "Etiqueta" },
+  { value: "crown", label: "Corona" },
+  { value: "usercog", label: "Asesor" },
 ] as const;
 export const FEATURE_ICON_KEYS: readonly string[] = FEATURE_ICONS.map((i) => i.value);
 
@@ -127,6 +136,12 @@ const FOCUS_Y_OPTIONS = [
   { value: "65", label: "65 %" }, { value: "80", label: "80 %" }, { value: "100", label: "Abajo" },
 ] as const;
 
+/*
+ * «optional»: el campo no se guarda mientras tenga su primer valor (o esté vacío), así las páginas publicadas no cambian.
+ */
+const GAPS = [{ value: "auto", label: "De serie" }, { value: "0", label: "Ninguna" }, { value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }, { value: "xl", label: "Muy amplia" }];
+const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
+
 export const MODULES: readonly ModuleDef[] = [
   mod("section", "estructura", "section", "contenedor composicion seccion columnas rejilla grid estructura dos tres cuatro maquetacion agrupar", [
     {
@@ -136,11 +151,13 @@ export const MODULES: readonly ModuleDef[] = [
         { value: "1-1-1", label: "Tres iguales" }, { value: "1-2-1", label: "Tres, la central ancha" }, { value: "1-1-1-1", label: "Cuatro iguales" },
       ],
     },
-    { key: "gap", label: "Separación entre columnas", kind: "select", options: [{ value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }] },
+    { key: "gap", label: "Separación entre columnas", kind: "select", options: [{ value: "none", label: "Sin separación" }, { value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }] },
     { key: "valign", label: "Alinear el contenido", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }, { value: "stretch", label: "Misma altura, botón al pie (tarjetas)" }], advanced: true },
     { key: "mobile", label: "En el móvil", kind: "select", options: [{ value: "stack", label: "Una debajo de otra" }, { value: "reverse", label: "Una debajo de otra, al revés" }], advanced: true },
     { key: "tablet", label: "En la tableta", kind: "select", options: [{ value: "auto", label: "Automático" }, { value: "stack", label: "Una debajo de otra" }, { value: "columns", label: "Todas en fila" }], advanced: true },
-    { key: "width", label: "Ancho", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "wide", label: "Amplio" }, { value: "full", label: "Toda la pantalla" }], advanced: true },
+    { key: "width", label: "Ancho", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "wide", label: "Amplio" }, { value: "full", label: "Toda la pantalla" }, { value: "bleed", label: "De borde a borde" }], advanced: true },
+    { key: "overlap", label: "Montar sobre el bloque anterior", kind: "select", optional: true, options: [{ value: "none", label: "No" }, { value: "s", label: "Poco" }, { value: "m", label: "Medio" }, { value: "l", label: "Bastante" }, { value: "xl", label: "Mucho" }] },
+    { key: "overlapMobile", label: "Solape en el móvil", kind: "select", optional: true, options: [{ value: "same", label: "Como en ordenador" }, { value: "off", label: "Sin solape" }, { value: "s", label: "Poco" }] },
     { key: "vspace", label: "Espacio vertical de la sección", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "compact", label: "Reducido" }, { value: "none", label: "Sin espacio" }] },
     { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }] },
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
@@ -183,6 +200,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "alt", label: ALT, kind: "text", max: 300, hint: "La leen los buscadores y los lectores de pantalla." },
     { key: "caption", label: "Pie de foto (opcional)", kind: "text", max: 300, inline: true },
     { key: "size", label: "Tamaño", kind: "select", options: [{ value: "medium", label: "Normal" }, { value: "wide", label: "Ancho" }] },
+    { key: "shape", label: "Forma", kind: "select", optional: true, options: [{ value: "default", label: "Rectangular" }, { value: "circle", label: "Círculo" }] },
     { key: "ratio", label: "Proporción en ordenador", kind: "select", options: RATIO_OPTIONS },
     { key: "ratioMobile", label: "Proporción en móvil", kind: "select", options: RATIO_OPTIONS },
     { key: "focusX", label: "Punto focal horizontal", kind: "select", options: FOCUS_X_OPTIONS },
@@ -272,8 +290,22 @@ export const MODULES: readonly ModuleDef[] = [
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
   mod("hero", "secciones", "hero", "cabecera portada banner imagen grande", [
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
+    { key: "titleHighlight", label: "Segunda parte del titular (otro color)", kind: "text", optional: true, max: 200, inline: true },
+    { key: "titleBreak", label: "La segunda parte va", kind: "select", optional: true, options: [{ value: "line", label: "En otra línea" }, { value: "inline", label: "Seguida" }] },
+    { key: "titleColor", label: "Color del titular", kind: "color", optional: true },
+    { key: "highlightColor", label: "Color de la segunda parte", kind: "color", optional: true },
     { key: "subtitle", label: "Subtítulo", kind: "text", max: 300, multiline: true, inline: true },
     { key: "imageUrl", label: "Imagen de fondo", kind: "image", altKey: "imageAlt" },
+    { key: "videoUrl", label: "Vídeo de fondo (opcional)", kind: "text", optional: true, max: 500, hint: "Dirección de un archivo .mp4 o .webm, o de YouTube o Vimeo. La imagen de fondo queda de respaldo. YouTube y Vimeo solo se reproducen si el visitante acepta las cookies de publicidad." },
+    { key: "textWidth", label: "Ancho del texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "narrow", label: "Estrecho" }, { value: "medium", label: "Medio" }, { value: "wide", label: "Amplio" }, { value: "full", label: "Todo" }] },
+    { key: "textY", label: "Altura del texto", kind: "select", optional: true, options: [{ value: "center", label: "Centro" }, { value: "top", label: "Arriba" }, { value: "bottom", label: "Abajo" }] },
+    { key: "textPad", label: "Margen lateral del texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin margen" }, { value: "s", label: "Poco" }, { value: "l", label: "Amplio" }] },
+    gap("gapSubtitle", "Separación del subtítulo (ordenador)"),
+    gap("gapSubtitleTablet", "Separación del subtítulo (tableta)"),
+    gap("gapSubtitleMobile", "Separación del subtítulo (móvil)"),
+    gap("gapButton", "Separación del botón (ordenador)"),
+    gap("gapButtonTablet", "Separación del botón (tableta)"),
+    gap("gapButtonMobile", "Separación del botón (móvil)"),
     { key: "imageAlt", label: ALT, kind: "text", max: 300 },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, inline: true, hint: "Déjalo vacío si no quieres botón." },
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
@@ -465,26 +497,36 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Presentación", kind: "select", options: [{ value: "grid", label: "Rejilla" }, { value: "masonry", label: "Mosaico" }, { value: "carousel", label: "Carrusel" }] },
     { key: "lightbox", label: "Ampliar al pulsar", kind: "select", options: ON_OFF },
   ]),
-  mod("carousel", "contenido", "carousel", "carrusel slider imagenes fotos deslizar", [
+  mod("carousel", "contenido", "carousel", "carrusel slider imagenes fotos videos youtube vimeo deslizar", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
-    { key: "images", label: "Imágenes", kind: "images", max: 24 },
-    { key: "perView", label: "Imágenes a la vista en ordenador", kind: "select", options: COLUMNS_2_4 },
+    { key: "images", label: "Fotos y vídeos", kind: "media", max: 24 },
+    { key: "perView", label: "Elementos a la vista en ordenador", kind: "select", options: COLUMNS_2_4 },
     { key: "autoplay", label: "Avance automático", kind: "select", options: ON_OFF },
     { key: "lightbox", label: "Ampliar al pulsar", kind: "select", options: ON_OFF },
-  ], { note: "En móvil se ve una imagen y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado." }),
+  ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
+  mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "source", label: "Qué mapa", kind: "select", options: [{ value: "sede", label: "Una sede" }, { value: "custom", label: "Mi mapa" }] },
+    { key: "locationSlug", label: "Sede", kind: "location", onlyWhen: { key: "source", value: "sede" } },
+    { key: "embedUrl", label: "Mapa que usas en tu web", kind: "text", max: 2000, multiline: true, onlyWhen: { key: "source", value: "custom" }, hint: "Pega el enlace o el código de inserción de Google Maps, Google My Maps u OpenStreetMap." },
+    { key: "address", label: "O escribe la dirección", kind: "text", max: 300, onlyWhen: { key: "source", value: "custom" } },
+    { key: "height", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
+    { key: "linkUrl", label: "Enlace de «Abrir mapa» (opcional)", kind: "text", max: 1000, hint: "Solo Google Maps u OpenStreetMap. Vacío: se crea a partir del mapa." },
+    { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
+  ], { note: "El mapa es de un proveedor externo: quien visita la web lo carga al pulsar (o directamente si ya aceptó las cookies de publicidad). Las sedes se editan en Lugares de servicio." }),
   mod("cards", "contenido", "cards", "tarjetas cards servicios destacados carrusel", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
     { key: "columns", label: "Tarjetas por fila en ordenador", kind: "select", options: COLUMNS_2_4 },
-    { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }] },
+    { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }, { value: "flip", label: "Anverso y reverso" }] },
     {
-      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" },
+      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
         { key: "imageUrl", label: "Imagen", kind: "image" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "imageFocus", label: "Encuadre de la foto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "upper", label: "Parte alta" }, { value: "center", label: "Centro" }, { value: "lower", label: "Parte baja" }, { value: "bottom", label: "Abajo" }] },
-        { key: "iconUrl", label: "Icono sobre la foto (diseño «Texto sobre la foto»)", kind: "image" },
+        { key: "iconUrl", label: "Icono", kind: "image" },
         { key: "overlayColor", label: "Color de la capa sobre la foto", kind: "color", hint: "Solo en el diseño «Texto sobre la foto». Sin elegir, negro." },
         { key: "overlayOpacity", label: "Intensidad de la capa", kind: "select", options: ["0", "20", "40", "50", "60", "70", "80", "90", "100"].map((v) => ({ value: v, label: `${v} %` })) },
         { key: "badge", label: "Etiqueta sobre la foto (opcional)", kind: "text", max: 60 },
@@ -498,6 +540,13 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
         { key: "button2Label", label: "Segundo botón (opcional)", kind: "text", max: 80 },
         { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", hint: "Para abrir un formulario de la página ya rellenado: #solicitud?experiencia=Nombre%20de%20la%20opción" },
+        { key: "backTitle", label: "Reverso: título", kind: "text", max: 120, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backText", label: "Reverso: texto", kind: "text", max: 500, multiline: true, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageAlt", label: "Reverso: descripción de la imagen", kind: "text", max: 300, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backIconUrl", label: "Reverso: icono", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backButtonLabel", label: "Reverso: texto del botón (opcional)", kind: "text", max: 80, onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backButtonUrl", label: "Reverso: a dónde lleva el botón", kind: "link", onlyWhen: { key: "variant", value: "flip" } },
       ],
     },
   ]),
@@ -505,6 +554,12 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }] },
+    { key: "variant", label: "Diseño", kind: "select", optional: true, options: [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas con icono al lado" }] },
+    { key: "iconShape", label: "Forma del fondo del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "circle", label: "Círculo" }, { value: "square", label: "Cuadrado" }, { value: "none", label: "Sin fondo" }] },
+    { key: "iconSize", label: "Tamaño del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },
+    { key: "iconColor", label: "Color del icono", kind: "color", optional: true },
+    { key: "iconBg", label: "Fondo del icono", kind: "color", optional: true },
+    { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
@@ -738,7 +793,7 @@ export interface LibraryElementGroup {
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
-  { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast"] },
+  { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
   { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"] },

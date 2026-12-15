@@ -20,7 +20,8 @@ describe("registro de módulos", () => {
       const def = moduleDef(t);
       expect(def, t).toBeTruthy();
       const initial = defaultBlockData(t) as Record<string, unknown>;
-      for (const f of def!.fields) expect(Object.keys(initial), `${t}.${f.key}`).toContain(f.key);
+      // Los campos opcionales no están en los datos iniciales: así lo publicado no cambia
+      for (const f of def!.fields.filter((x) => !("optional" in x && x.optional))) expect(Object.keys(initial), `${t}.${f.key}`).toContain(f.key);
     }
     expect(MODULES.length).toBe(BLOCK_TYPES.length);
   });
@@ -58,7 +59,7 @@ describe("registro de módulos", () => {
   });
 
   it("solo los textos marcados se editan sobre el lienzo", () => {
-    expect(inlineFields("hero")).toEqual(["title", "subtitle", "buttonLabel"]);
+    expect(inlineFields("hero")).toEqual(["title", "titleHighlight", "subtitle", "buttonLabel"]);
     expect(inlineFields("image")).toEqual(["caption"]);
   });
 });

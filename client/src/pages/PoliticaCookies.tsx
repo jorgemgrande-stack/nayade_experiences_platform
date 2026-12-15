@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { ChevronRight, Cookie } from "lucide-react";
 import PublicLayout from "@/components/PublicLayout";
+import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 
 export default function PoliticaCookies() {
   return (
@@ -91,6 +92,9 @@ export default function PoliticaCookies() {
             </LegalSection>
 
             <LegalSection number="4" title="Cómo gestionar las cookies">
+              <p>
+                Puede cambiar su elección en cualquier momento: <CookieSettingsButton />.
+              </p>
               <p>
                 El usuario puede configurar su navegador para aceptar, rechazar o eliminar las cookies en cualquier
                 momento. A continuación se indican los enlaces a las instrucciones de los navegadores más habituales:

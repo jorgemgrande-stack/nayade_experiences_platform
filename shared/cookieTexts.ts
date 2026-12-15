@@ -18,6 +18,10 @@ export interface CookieUiText {
   understood: string;
   configureButton: string;
   savePreferences: string;
+  /** Enlace del pie que vuelve a abrir el panel */
+  settingsLink: string;
+  manage: string;
+  close: string;
   catNecessary: string;
   catAlwaysOn: string;
   catAnalytics: string;
@@ -54,6 +58,9 @@ export const COOKIE_UI_TEXT: Record<"es" | "de" | "en", CookieUiText> = {
     understood: "Entendido",
     configureButton: "Configurar",
     savePreferences: "Guardar preferencias",
+    settingsLink: "Configurar cookies",
+    manage: "Gestiona qué tipos de cookies permites:",
+    close: "Cerrar sin cambiar nada",
     catNecessary: "Necesarias",
     catAlwaysOn: "Siempre activas",
     catAnalytics: "Analíticas",
@@ -85,6 +92,9 @@ export const COOKIE_UI_TEXT: Record<"es" | "de" | "en", CookieUiText> = {
     understood: "Verstanden",
     configureButton: "Einstellen",
     savePreferences: "Auswahl speichern",
+    settingsLink: "Cookie-Einstellungen",
+    manage: "Lege fest, welche Cookies du erlaubst:",
+    close: "Ohne Änderung schließen",
     catNecessary: "Notwendige",
     catAlwaysOn: "Immer aktiv",
     catAnalytics: "Analyse",
@@ -116,6 +126,9 @@ export const COOKIE_UI_TEXT: Record<"es" | "de" | "en", CookieUiText> = {
     understood: "Understood",
     configureButton: "Settings",
     savePreferences: "Save preferences",
+    settingsLink: "Cookie settings",
+    manage: "Choose which cookies you allow:",
+    close: "Close without changes",
     catNecessary: "Necessary",
     catAlwaysOn: "Always on",
     catAnalytics: "Analytics",

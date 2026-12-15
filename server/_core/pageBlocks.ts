@@ -10,12 +10,14 @@ import { normalizeFraming, normalizeResponsive } from "../../shared/studio/respo
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
-import {
+import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
-  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock,
+  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
+import { videoEmbedUrl } from "../../shared/videoEmbed";
+import { safeMapEmbed, safeMapLink } from "../../shared/mapEmbed";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
@@ -75,8 +77,15 @@ function blockId(v: unknown): string {
 /** Datos de un bloque, completos y saneados. */
 function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["data"] {
   switch (type) {
-    case "hero":
-      return { title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl) };
+    case "hero": {
+      const extra = optionalFields("hero", d);
+      if (typeof extra.videoUrl === "string") {
+        const video = safeHeroVideo(extra.videoUrl);
+        if (video) extra.videoUrl = video;
+        else delete extra.videoUrl;
+      }
+      return { title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl), ...extra };
+    }
     case "text":
       return { title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
     case "image":
@@ -84,6 +93,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
         url: safeImage(d.url), alt: str(d.alt), caption: str(d.caption), size: oneOf(d.size, ["medium", "wide"] as const, "medium"),
         ratio: oneOf(d.ratio, IMAGE_RATIOS, "auto"), ratioMobile: oneOf(d.ratioMobile, IMAGE_RATIOS, "auto"),
         focusX: oneOf(d.focusX, IMAGE_FOCUS, "50"), focusY: oneOf(d.focusY, IMAGE_FOCUS, "50"),
+        ...optionalFields("image", d),
       };
     case "gallery": {
       const raw = Array.isArray(d.images) ? d.images : [];
@@ -117,6 +127,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // El audio, solo por https o desde la propia web
       return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
     }
+    case "map": {
+      const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
+      // Proveedores y formatos cerrados: lo que no sea un mapa admitido no se guarda
+      return { ...m, embedUrl: safeMapEmbed(m.embedUrl)?.src ?? "", linkUrl: safeMapLink(m.linkUrl), locationSlug: /^[a-z0-9-]{1,128}$/.test(m.locationSlug) ? m.locationSlug : "" };
+    }
     default:
       // Módulos de Elephant Studio: validados con el esquema de campos del registro (shared/studio/modules.ts)
       return normalizeBySchema(type, d) as PageBlock["data"];
@@ -129,7 +144,40 @@ export function normalizeBySchema(type: BlockType, d: Record<string, unknown>): 
   if (!def) throw new PageBlocksError("La página tiene un bloque que no se reconoce.");
   const initial = defaultBlockData(type) as unknown as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const f of def.fields) out[f.key] = normalizeField(f, d[f.key], initial[f.key]);
+  for (const f of def.fields) if (!isOptional(f)) out[f.key] = normalizeField(f, d[f.key], initial[f.key]);
+  return { ...out, ...optionalFields(type, d) };
+}
+
+const isOptional = (f: FieldDef): boolean => "optional" in f && !!f.optional;
+
+/** Campos opcionales: solo se guardan si dicen algo distinto de «como de serie». */
+function optionalFields(type: BlockType, d: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of moduleDef(type)?.fields ?? []) {
+    if (!isOptional(f) || d[f.key] === undefined) continue;
+    const unset = f.kind === "select" ? f.options[0].value : "";
+    const value = normalizeField(f, d[f.key], unset);
+    if (value !== "" && value !== unset) out[f.key] = value;
+  }
+  return out;
+}
+
+/** Vídeo de fondo: YouTube o Vimeo, o un archivo de vídeo propio o por https. */
+function safeHeroVideo(value: string): string {
+  if (videoEmbedUrl(value)) return value;
+  const link = safeLink(value);
+  return /^(https:\/\/|\/(?![\/\\]))[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(link) ? link : "";
+}
+
+function columnStyle(raw: unknown): ColumnStyle {
+  const v = isObj(raw) ? raw : {};
+  const out: ColumnStyle = {};
+  if (typeof v.bg === "string" && BLOCK_COLOR_RE.test(v.bg)) out.bg = v.bg.toLowerCase();
+  for (const k of ["padX", "padY"] as const) {
+    const p = v[k];
+    if (p !== "0" && COLUMN_PADS.includes(p as never)) out[k] = p as ColumnStyle["padX"];
+  }
+  if (v.valign !== "top" && COLUMN_VALIGNS.includes(v.valign as never)) out.valign = v.valign as ColumnStyle["valign"];
   return out;
 }
 
@@ -157,6 +205,22 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return typeof v === "string" && /^[a-z0-9-]{1,64}$/.test(v) ? v : "";
     case "product":
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "location":
+      return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "media": {
+      const raw = Array.isArray(v) ? v : [];
+      if (raw.length > f.max) throw new PageBlocksError(`El carrusel admite hasta ${f.max} fotos y vídeos.`);
+      return raw
+        .map((i): CarouselMedia | null => {
+          if (!isObj(i)) return null;
+          const base = { url: safeImage(i.url), alt: str(i.alt) };
+          if (i.kind !== "video") return base.url ? base : null;
+          const link = str(i.videoUrl, 500);
+          const videoUrl = videoEmbedUrl(link) ? link : "";
+          return videoUrl || base.url ? { ...base, kind: "video", videoUrl, title: str(i.title, PAGE_LIMITS.title) } : null;
+        })
+        .filter((i): i is CarouselMedia => !!i);
+    }
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
@@ -358,7 +422,8 @@ function normalizeSection(d: Record<string, unknown>, ctx: NormalizeCtx, depth: 
   const lists = (Array.isArray(d.columns) ? d.columns : []).map((c) => (isObj(c) && Array.isArray(c.blocks) ? (c.blocks as unknown[]) : []));
   const n = sectionColumnCount(base.layout);
   const columns = Array.from({ length: n }, (_, i) => ({ blocks: normalizeList(i < n - 1 ? (lists[i] ?? []) : lists.slice(n - 1).flat(), ctx, depth + 1) }));
-  return { ...base, columns };
+  const styles = Array.from({ length: n }, (_, i) => columnStyle(Array.isArray(d.columnStyles) ? d.columnStyles[i] : null));
+  return { ...base, columns, ...(styles.some((s) => Object.keys(s).length) ? { columnStyles: styles } : {}) };
 }
 
 /**
@@ -482,11 +547,14 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         );
         break;
       case "carousel":
-        parts.push(h(2, b.data.title), ...b.data.images.map((g) => img(g.url, g.alt)));
+        parts.push(h(2, b.data.title), ...b.data.images.map((g) => (g.kind === "video" ? img(g.url, g.alt) + link(g.videoUrl ?? "", g.title || "Vídeo") : img(g.url, g.alt))));
+        break;
+      case "map":
+        parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));
         break;
       case "cards":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
-        b.data.items.forEach((c) => parts.push(h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel)));
+        b.data.items.forEach((c) => parts.push(h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel), ...(b.data.variant === "flip" ? [h(4, c.backTitle ?? ""), c.backText ? `<p>${esc(c.backText)}</p>` : "", img(c.backImageUrl ?? "", c.backImageAlt ?? ""), link(c.backButtonUrl ?? "", c.backButtonLabel ?? "")] : [])));
         break;
       case "form":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");

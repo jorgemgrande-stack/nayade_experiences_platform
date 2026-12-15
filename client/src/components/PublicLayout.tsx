@@ -85,7 +85,10 @@ export default function PublicLayout({
   const look = useSiteAppearance(theme?.appearance ?? null);
   const brand = neutral || look ? { ...(neutral ? brandTokens(theme) : null), ...(theme?.appearance ? siteAccentVars(theme.appearance) : null) } as React.CSSProperties : null;
   const centered = neutral && theme?.header?.style === "centered" && !!theme.logoUrl;
-  const hdr = useHeaderOverlay(centered);
+  // Cabecera clásica transparente sobre la portada: opción aparte de dónde va el logotipo
+  const classicOverlay = neutral && !centered && !!theme?.header?.overlay;
+  const hdr = useHeaderOverlay(centered || classicOverlay);
+  const overlaid = (centered || classicOverlay) && hdr.overHero;
   // Acabado editorial: la barra compacta es más alta (logo legible) y el contenido empieza debajo de ella
   const editorialBar = centered && theme?.finish === "editorial";
   const [location] = useLocation();
@@ -120,8 +123,8 @@ export default function PublicLayout({
         )}
         style={brand ?? undefined}
       >
-        <PublicNav overlay={{ centered, ...hdr }} />
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !(centered && hdr.overHero) && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
+        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />

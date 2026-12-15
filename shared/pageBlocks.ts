@@ -34,12 +34,21 @@ export const BLOCK_TYPES = [
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
   "icon", "spacer", "button_group", "accordion",
+  // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
+  "map",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export interface GalleryImage {
   url: string;
   alt: string;
+}
+
+/** Elemento del carrusel: una foto o, con `kind: "video"`, un vídeo (`url` es entonces su imagen de portada). */
+export interface CarouselMedia extends GalleryImage {
+  kind?: "video";
+  videoUrl?: string;
+  title?: string;
 }
 
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
@@ -49,7 +58,17 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
 export interface BlockDataMap {
   /** Cabecera con imagen de fondo, título, subtítulo y botón */
-  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing };
+  hero: {
+    title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing;
+    /** Segunda parte del titular (mismo H1), con su color y salto de línea */
+    titleHighlight?: string; titleBreak?: "line" | "inline"; titleColor?: string; highlightColor?: string;
+    /** Vídeo de fondo (YouTube, Vimeo o archivo); la imagen queda de respaldo */
+    videoUrl?: string;
+    /** Texto dentro de la foto: nunca estrecha el fondo */
+    textWidth?: "auto" | "narrow" | "medium" | "wide" | "full"; textY?: "center" | "top" | "bottom"; textPad?: "auto" | "none" | "s" | "l";
+    gapSubtitle?: HeroGap; gapSubtitleTablet?: HeroGap; gapSubtitleMobile?: HeroGap;
+    gapButton?: HeroGap; gapButtonTablet?: HeroGap; gapButtonMobile?: HeroGap;
+  };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
   image: {
@@ -57,6 +76,7 @@ export interface BlockDataMap {
     /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
+    shape?: "default" | "circle";
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
@@ -69,7 +89,7 @@ export interface BlockDataMap {
   /** Título suelto con antetítulo y subtítulo */
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[] };
+  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
@@ -121,9 +141,10 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
-  carousel: { title: string; images: GalleryImage[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
+  map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
-  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima */ variant?: "standard" | "overlay"; items: CardItem[] };
+  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
@@ -153,13 +174,18 @@ export interface BlockDataMap {
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
     layout: SectionLayout;
-    gap: "s" | "m" | "l";
+    gap: "none" | "s" | "m" | "l";
+    /** Solape sobre el bloque anterior, y qué pasa en el móvil */
+    overlap?: "none" | "s" | "m" | "l" | "xl";
+    overlapMobile?: "same" | "off" | "s";
+    /** Fondo, relleno y alineación de cada columna (mismo orden que `columns`) */
+    columnStyles?: ColumnStyle[];
     /** Alineación vertical de las columnas; «stretch»: todas de la misma altura y, dentro, el botón de cada columna al pie (tarjetas) */
     valign: "top" | "center" | "bottom" | "stretch";
     mobile: "stack" | "reverse";
     /** Tableta: automático (con 3–4 columnas, dos por fila), una debajo de otra o todas en fila */
     tablet: "auto" | "stack" | "columns";
-    width: "normal" | "wide" | "full";
+    width: "normal" | "wide" | "full" | "bleed";
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
     /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
@@ -198,6 +224,16 @@ export interface BlockDataMap {
 export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
+export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
+export const COLUMN_VALIGNS = ["top", "center", "bottom"] as const;
+export interface ColumnStyle {
+  bg?: string;
+  padX?: (typeof COLUMN_PADS)[number];
+  padY?: (typeof COLUMN_PADS)[number];
+  valign?: (typeof COLUMN_VALIGNS)[number];
+}
+export type HeroGap = "auto" | "0" | "s" | "m" | "l" | "xl";
+
 export interface SectionColumn {
   blocks: PageBlock[];
 }
@@ -292,6 +328,14 @@ export interface CardItem {
   overlayColor?: string;
   /** Opacidad de la capa, en tanto por ciento */
   overlayOpacity?: string;
+  /** Reverso de la tarjeta (diseño «Anverso y reverso»); el anverso usa los campos de arriba */
+  backTitle?: string;
+  backText?: string;
+  backImageUrl?: string;
+  backImageAlt?: string;
+  backIconUrl?: string;
+  backButtonLabel?: string;
+  backButtonUrl?: string;
 }
 export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as const;
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
@@ -533,6 +577,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
 ];
 
@@ -612,6 +657,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },
     cards: {
       title: "Lo que ofrecemos",
@@ -720,7 +766,7 @@ export function formFieldVisibility(fields: Pick<FormFieldItem, "kind" | "label"
 
 /** Tarjeta nueva con textos genéricos para adaptar. */
 export function newCard(title = "Nueva tarjeta"): CardItem {
-  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" };
+  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
 
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {
