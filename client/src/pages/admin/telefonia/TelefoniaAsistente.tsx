@@ -15,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { ModuleSetupFlow, SetupNotice, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
-import { ACCOUNT_STATE_LABELS, NUMBERS_PATH, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
+import { useI18n } from "@/i18n/I18nProvider";
+import { NUMBERS_PATH, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
 import type { ServiceState } from "@shared/zadarmaProcess";
 import { FLOW_GROUPS, flowState, type JourneyStepState } from "@shared/zadarmaJourney";
 import { Catalogo } from "./Catalogo";
@@ -30,11 +31,11 @@ type Service = View["services"][number];
 
 const TONES: Record<ServiceState, Tone> = { not_licensed: "neutral", unavailable: "neutral", not_configured: "warning", needs_action: "warning", operational: "success", simulated_ok: "info" };
 const SERVICE_PAGES: Record<Service["service"], { href: string; label: string }> = {
-  pbx: { href: PBX_PATH, label: "Configurar la centralita" },
-  crm: { href: PBX_PATH, label: "Extensiones y llamadas" },
-  whatsapp: { href: "/admin/atencion-comercial/whatsapp-business", label: "Conectar con Meta" },
-  voice: { href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", label: "Preparar Voice AI" },
-  sms: { href: SMS_PATH, label: "Abrir SMS" },
+  pbx: { href: PBX_PATH, label: "svcPbx" },
+  crm: { href: PBX_PATH, label: "svcCrm" },
+  whatsapp: { href: "/admin/atencion-comercial/whatsapp-business", label: "svcWhatsapp" },
+  voice: { href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", label: "svcVoice" },
+  sms: { href: SMS_PATH, label: "svcSms" },
 };
 
 function Choice({ checked, onClick, title, text, disabled }: { checked: boolean; onClick: () => void; title: string; text: string; disabled?: boolean }) {
@@ -48,37 +49,38 @@ function Choice({ checked, onClick, title, text, disabled }: { checked: boolean;
 
 /** Las tres cosas que no se mezclan: vinculación técnica, licencias y estado de cada servicio. */
 function Summary({ d }: { d: View }) {
+  const { t } = useI18n();
   const chosen = d.services.filter((s) => s.selected);
   return (
     <div className="grid gap-3 md:grid-cols-3">
       <section className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
-        <h2 className="text-xs font-semibold uppercase text-muted-foreground">Vinculación técnica</h2>
-        <p className="font-medium text-foreground">{d.process.label}</p>
-        <p className="text-muted-foreground">{ACCOUNT_STATE_LABELS[d.account.state]}</p>
+        <h2 className="text-xs font-semibold uppercase text-muted-foreground">{t("telefoniaA.wizard.summaryLink")}</h2>
+        <p className="font-medium text-foreground">{t(`telefoniaA.processState.${d.process.state}`)}</p>
+        <p className="text-muted-foreground">{t(`telefoniaA.accountState.${d.account.state}`)}</p>
       </section>
       <section className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
-        <h2 className="text-xs font-semibold uppercase text-muted-foreground">Licencias de Big Elephant</h2>
-        <ul className="space-y-0.5">{d.commercial.map((c) => <li key={c.module} className="flex justify-between gap-2"><span>{c.label}</span><span className={c.licensed ? "text-success" : "text-muted-foreground"}>{c.licensed ? "Incluido" : "No incluido"}</span></li>)}</ul>
+        <h2 className="text-xs font-semibold uppercase text-muted-foreground">{t("telefoniaA.wizard.summaryLicences")}</h2>
+        <ul className="space-y-0.5">{d.commercial.map((c) => <li key={c.module} className="flex justify-between gap-2"><span>{t(`telefoniaA.moduleName.${c.module}`)}</span><span className={c.licensed ? "text-success" : "text-muted-foreground"}>{c.licensed ? t("telefoniaA.licence.included") : c.pendingSetup ? t("telefoniaA.licence.pendingSetup") : t("telefoniaA.licence.notIncluded")}</span></li>)}</ul>
       </section>
       <section className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
-        <h2 className="text-xs font-semibold uppercase text-muted-foreground">Estado de cada servicio</h2>
-        {chosen.length === 0 ? <p className="text-muted-foreground">Aún no has elegido servicios.</p> : <ul className="space-y-1">{chosen.map((s) => <li key={s.service} className="flex flex-wrap justify-between gap-2"><span>{s.label}</span><StatusBadge tone={TONES[s.state]}>{s.stateLabel}</StatusBadge></li>)}</ul>}
+        <h2 className="text-xs font-semibold uppercase text-muted-foreground">{t("telefoniaA.wizard.summaryServices")}</h2>
+        {chosen.length === 0 ? <p className="text-muted-foreground">{t("telefoniaA.wizard.noServicesChosen")}</p> : <ul className="space-y-1">{chosen.map((s) => <li key={s.service} className="flex flex-wrap justify-between gap-2"><span>{t(`telefoniaA.serviceName.${s.service}`)}</span><StatusBadge tone={TONES[s.state]}>{t(`telefoniaA.serviceState.${s.state}`)}</StatusBadge></li>)}</ul>}
       </section>
     </div>
   );
 }
 
 const JOURNEY_MARK: Record<JourneyStepState, string> = { done: "bg-success text-background", current: "bg-primary text-background", todo: "border border-border text-muted-foreground", skipped: "border border-dashed border-border text-muted-foreground", blocked: "bg-danger text-background" };
-const JOURNEY_TEXT: Record<JourneyStepState, string> = { done: "hecho", current: "ahora", todo: "pendiente", skipped: "no hace falta", blocked: "bloqueado" };
 
 /** Los diez pasos del recorrido de un vistazo (el estado lo calcula el servidor). */
 function JourneyRail({ steps }: { steps: View["journey"] }) {
+  const { t } = useI18n();
   return (
-    <ol className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-5" aria-label="Recorrido de la telefonía en diez pasos" data-testid="journey-rail">
+    <ol className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-5" aria-label={t("telefoniaA.wizard.railLabel")} data-testid="journey-rail">
       {steps.map((s) => (
         <li key={s.id} className="flex items-center gap-2">
           <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-semibold ${JOURNEY_MARK[s.state]}`} aria-hidden="true">{s.n}</span>
-          <span className={s.state === "current" ? "font-semibold text-foreground" : "text-muted-foreground"}>{s.label}<span className="sr-only">: {JOURNEY_TEXT[s.state]}</span></span>
+          <span className={s.state === "current" ? "font-semibold text-foreground" : "text-muted-foreground"}>{t(`telefoniaA.journeyStep.${s.id}`)}<span className="sr-only">: {t(`telefoniaA.wizard.mark.${s.state}`)}</span></span>
         </li>
       ))}
     </ol>
@@ -86,6 +88,7 @@ function JourneyRail({ steps }: { steps: View["journey"] }) {
 }
 
 export default function TelefoniaAsistente() {
+  const { t, format } = useI18n();
   const utils = trpc.useUtils();
   const q = trpc.zadarma.onboarding.useQuery(undefined, { retry: false });
   const [visit, setVisit] = useState(0);
@@ -95,7 +98,7 @@ export default function TelefoniaAsistente() {
   const save = trpc.zadarma.saveOnboarding.useMutation({ onSuccess: refresh, onError });
   const assign = trpc.zadarma.assign.useMutation({ onSuccess: refresh, onError });
   const unassign = trpc.zadarma.unassign.useMutation({ onError });
-  const check = trpc.zadarma.checkServices.useMutation({ onSuccess: () => { toast.success("Comprobación terminada"); refresh(); }, onError });
+  const check = trpc.zadarma.checkServices.useMutation({ onSuccess: () => { toast.success(t("telefoniaA.wizard.checkDone")); refresh(); }, onError });
 
   const goStep = (id: string) => {
     const url = new URL(window.location.href);
@@ -117,27 +120,27 @@ export default function TelefoniaAsistente() {
     const account = (
       <div className="space-y-3">
         {connected ? (
-          <SetupNotice tone="success" title="Cuenta conectada">Se reutiliza en todos los servicios de tu empresa: no hay que volver a escribir las claves.</SetupNotice>
+          <SetupNotice tone="success" title={t("telefoniaA.wizard.accountConnectedTitle")}>{t("telefoniaA.wizard.accountConnectedText")}</SetupNotice>
         ) : (
           <>
-            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tu cuenta de telefonía">
-              <Choice checked={path === "existing"} onClick={() => save.mutate({ accountPath: "existing" })} title="Ya tengo una cuenta" text="La conectas con sus claves de API." />
-              <Choice checked={path === "create"} onClick={() => save.mutate({ accountPath: "create" })} title="Necesito una cuenta nueva" text="Te registras tú con el enlace de socio de Big Elephant y contratas directamente." />
-              <Choice checked={false} disabled={!pendingSomething} onClick={() => goStep(nextPending)} title="Continuar con una configuración pendiente" text={pendingSomething ? "Sigue donde lo dejaste." : "No hay nada a medias."} />
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t("telefoniaA.wizard.accountGroupAria")}>
+              <Choice checked={path === "existing"} onClick={() => save.mutate({ accountPath: "existing" })} title={t("telefoniaA.wizard.choiceExistingTitle")} text={t("telefoniaA.wizard.choiceExistingText")} />
+              <Choice checked={path === "create"} onClick={() => save.mutate({ accountPath: "create" })} title={t("telefoniaA.wizard.choiceCreateTitle")} text={t("telefoniaA.wizard.choiceCreateText")} />
+              <Choice checked={false} disabled={!pendingSomething} onClick={() => goStep(nextPending)} title={t("telefoniaA.wizard.choiceContinueTitle")} text={pendingSomething ? t("telefoniaA.wizard.choiceContinueYes") : t("telefoniaA.wizard.choiceContinueNo")} />
             </div>
-            <ul className="space-y-1 text-sm" aria-label="Formas de vincular la cuenta">
+            <ul className="space-y-1 text-sm" aria-label={t("telefoniaA.wizard.modalitiesAria")}>
               {d.modalities.filter((m) => m.primary).map((m) => (
                 <li key={m.id} className={`rounded-lg border border-border p-2 ${m.enabled ? "" : "opacity-60"}`} aria-disabled={!m.enabled}>
-                  <span className="font-medium text-foreground">{m.label}</span>
-                  {!m.enabled && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">Aún no disponible</span>}
-                  <span className="block text-muted-foreground">{m.note}</span>
+                  <span className="font-medium text-foreground">{t(`telefoniaA.modality.${m.id}.label`)}</span>
+                  {!m.enabled && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">{t("telefoniaA.wizard.notAvailableYet")}</span>}
+                  <span className="block text-muted-foreground">{t(`telefoniaA.modality.${m.id}.${m.enabled ? "note" : "disabledNote"}`)}</span>
                 </li>
               ))}
             </ul>
             {d.modalities.filter((m) => m.deferred).map((m) => (
-              <p key={m.id} className="text-xs text-muted-foreground" data-testid="deferred-modality">{m.label}: {m.note}</p>
+              <p key={m.id} className="text-xs text-muted-foreground" data-testid="deferred-modality">{t(`telefoniaA.modality.${m.id}.label`)}: {t(`telefoniaA.modality.${m.id}.${m.enabled ? "note" : "disabledNote"}`)}</p>
             ))}
-            <p className="text-xs text-muted-foreground">Una cuenta que ya tenías no se asocia al programa de socios de Big Elephant: solo se conecta.</p>
+            <p className="text-xs text-muted-foreground">{t("telefoniaA.wizard.existingNotAssociated")}</p>
           </>
         )}
       </div>
@@ -145,12 +148,12 @@ export default function TelefoniaAsistente() {
 
     const registration = path === "create" || d.data.registrationLinkAt ? (
       <PartnerRegistration open={d.registration.open} issuedAt={d.data.registrationLinkAt} contracted={d.data.contractedOnProvider} simulated={d.mode === "simulated"} onChange={refresh} />
-    ) : <SetupNotice title="No te hace falta">Has indicado que ya tienes cuenta. Ve a «Vincula tu cuenta»; si no la tenías, vuelve al primer paso y elige «Necesito una cuenta nueva».</SetupNotice>;
+    ) : <SetupNotice title={t("telefoniaA.wizard.notNeededTitle")}>{t("telefoniaA.wizard.notNeededText")}</SetupNotice>;
 
     const link = (
       <div className="space-y-3">
-        {!connected && path === "create" && !d.data.contractedOnProvider && <SetupNotice>Primero completa el registro y la contratación en el proveedor. Cuando termines, vuelve aquí con tus claves de API.</SetupNotice>}
-        {!connected && !path && <SetupNotice>Elige antes si ya tienes cuenta o necesitas una nueva.</SetupNotice>}
+        {!connected && path === "create" && !d.data.contractedOnProvider && <SetupNotice>{t("telefoniaA.wizard.linkFirstRegister")}</SetupNotice>}
+        {!connected && !path && <SetupNotice>{t("telefoniaA.wizard.linkChooseFirst")}</SetupNotice>}
         {(connected || path || d.account.state !== "none") && (
           <AccountPanel account={d.account} modalities={enabledModalities} view={reseller?.enabled && path === "create" && !d.data.contractedOnProvider ? "register" : "connect"} onChange={refresh} />
         )}
@@ -161,33 +164,33 @@ export default function TelefoniaAsistente() {
 
     const number = (
       <div className="space-y-3">
-        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tu número de teléfono">
-          <Choice checked={numberPath === "have"} onClick={() => save.mutate({ numberPath: "have" })} title="Ya tengo un número contratado" text="Está en mi cuenta de Zadarma." />
-          <Choice checked={numberPath === "new"} onClick={() => save.mutate({ numberPath: "new" })} title="Necesito un nuevo número" text="Te explicamos cómo conseguirlo." />
-          <Choice checked={numberPath === "compatible"} onClick={() => save.mutate({ numberPath: "compatible" })} title="Quiero utilizar un número existente compatible" text="Un número mío, fuera de Zadarma, para WhatsApp AI." />
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t("telefoniaA.wizard.numberGroupAria")}>
+          <Choice checked={numberPath === "have"} onClick={() => save.mutate({ numberPath: "have" })} title={t("telefoniaA.wizard.numHaveTitle")} text={t("telefoniaA.wizard.numHaveText")} />
+          <Choice checked={numberPath === "new"} onClick={() => save.mutate({ numberPath: "new" })} title={t("telefoniaA.wizard.numNewTitle")} text={t("telefoniaA.wizard.numNewText")} />
+          <Choice checked={numberPath === "compatible"} onClick={() => save.mutate({ numberPath: "compatible" })} title={t("telefoniaA.wizard.numCompatibleTitle")} text={t("telefoniaA.wizard.numCompatibleText")} />
         </div>
         {d.numbers.length > 0 && (
-          <ul className="space-y-2" aria-label="Números detectados">
+          <ul className="space-y-2" aria-label={t("telefoniaA.wizard.detectedNumbersAria")}>
             {d.numbers.map((n) => <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"><span className="font-medium text-foreground">{n.e164} <span className="font-normal text-muted-foreground">{n.destination ?? ""}</span></span><NumberStatusBadge status={n.status} /></li>)}
           </ul>
         )}
         {numberPath === "compatible" ? (
           whatsapp?.licensed ? (
             <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-              <p className="text-muted-foreground">Sirve un móvil o fijo que pueda recibir el código de Meta por SMS o llamada. No da centralita ni Voice AI: para eso necesitas un número en Zadarma.</p>
+              <p className="text-muted-foreground">{t("telefoniaA.wizard.compatibleHelp")}</p>
               <div className="flex flex-wrap gap-2">
-                <Input className="max-w-xs" aria-label="Tu número, con prefijo" placeholder="+34600111222" inputMode="tel" maxLength={30} value={own ?? d.data.compatibleNumber ?? ""} onChange={(e) => setOwn(e.target.value)} />
-                <Button size="sm" disabled={own === null || save.isPending} onClick={() => save.mutate({ compatibleNumber: (own ?? "").trim() || null }, { onSuccess: () => setOwn(null) })}>Guardar número</Button>
+                <Input className="max-w-xs" aria-label={t("telefoniaA.wizard.compatibleAria")} placeholder="+34600111222" inputMode="tel" maxLength={30} value={own ?? d.data.compatibleNumber ?? ""} onChange={(e) => setOwn(e.target.value)} />
+                <Button size="sm" disabled={own === null || save.isPending} onClick={() => save.mutate({ compatibleNumber: (own ?? "").trim() || null }, { onSuccess: () => setOwn(null) })}>{t("telefoniaA.wizard.saveNumber")}</Button>
               </div>
-              {d.data.compatibleNumber && <p role="status" className="text-warning">Guardado. La conexión con WhatsApp se verifica aparte en Meta.</p>}
+              {d.data.compatibleNumber && <p role="status" className="text-warning">{t("telefoniaA.wizard.compatibleSaved")}</p>}
             </div>
-          ) : <SetupNotice>{whatsapp?.reason ?? "WhatsApp AI no está incluido en tu plan."}</SetupNotice>
+          ) : <SetupNotice>{whatsapp?.reason ?? t("telefoniaA.wizard.whatsappNotIncluded")}</SetupNotice>
         ) : !connected ? (
-          <SetupNotice>Para detectar tus números primero hay que conectar la cuenta (paso 1).</SetupNotice>
+          <SetupNotice>{t("telefoniaA.wizard.connectFirst")}</SetupNotice>
         ) : numberPath ? (
           <>
             <ExternalContract simulated={d.mode === "simulated"} onChange={refresh} />
-            {numberPath === "new" && <NumberOrder countries={d.orderingCountries} closedReason={d.account.realActionsOpen ? null : "La contratación real de números está cerrada en esta fase."} onDone={refresh} />}
+            {numberPath === "new" && <NumberOrder countries={d.orderingCountries} closedReason={d.account.realActionsOpen ? null : t("telefoniaA.wizard.realOrdersClosed")} onDone={refresh} />}
           </>
         ) : null}
       </div>
@@ -213,16 +216,16 @@ export default function TelefoniaAsistente() {
             <li key={s.service} className={`space-y-2 rounded-lg border border-border p-3 text-sm ${s.available || s.selected ? "" : "opacity-60"}`}>
               <label className="flex flex-wrap items-center gap-2">
                 <input type="checkbox" checked={s.selected} disabled={save.isPending || (!s.selected && !s.available)} onChange={(e) => { goStep("servicios"); save.mutate({ services: d.services.filter((x) => (x.service === s.service ? e.target.checked : x.selected)).map((x) => x.service) }); }} />
-                <span className="font-medium text-foreground">{s.label}</span>
-                <StatusBadge tone={TONES[s.state]}>{s.stateLabel}</StatusBadge>
+                <span className="font-medium text-foreground">{t(`telefoniaA.serviceName.${s.service}`)}</span>
+                <StatusBadge tone={TONES[s.state]}>{t(`telefoniaA.serviceState.${s.state}`)}</StatusBadge>
               </label>
               {!s.available && s.pending[0] && <p className="text-muted-foreground">{s.pending[0]}</p>}
               {s.selected && s.candidates.length > 0 && (
                 <label className="block space-y-1">
-                  <span className="text-muted-foreground">Número para {s.label}</span>
+                  <span className="text-muted-foreground">{t("telefoniaA.wizard.numberFor", { service: t(`telefoniaA.serviceName.${s.service}`) })}</span>
                   <select className={selectClass} value={s.number?.id ?? ""} disabled={assign.isPending || unassign.isPending} onChange={(e) => void pickNumber(s, e.target.value)}>
-                    <option value="">Sin número</option>
-                    {s.candidates.map((c) => <option key={c.id} value={c.id} disabled={c.id !== s.number?.id && c.conflicts.some((x) => x.severity === "blocking")}>{c.e164}{c.conflicts.some((x) => x.severity === "blocking") ? " (ya atiende otro servicio de llamadas)" : ""}</option>)}
+                    <option value="">{t("telefoniaA.wizard.noNumber")}</option>
+                    {s.candidates.map((c) => <option key={c.id} value={c.id} disabled={c.id !== s.number?.id && c.conflicts.some((x) => x.severity === "blocking")}>{c.e164}{c.conflicts.some((x) => x.severity === "blocking") ? t("telefoniaA.wizard.alreadyServing") : ""}</option>)}
                   </select>
                 </label>
               )}
@@ -235,33 +238,35 @@ export default function TelefoniaAsistente() {
 
     const results = (
       <div className="space-y-3">
-        {selected.length === 0 && <SetupNotice>Elige primero los servicios en el paso 3.</SetupNotice>}
+        {selected.length === 0 && <SetupNotice>{t("telefoniaA.wizard.pickServicesFirst")}</SetupNotice>}
         {selected.map((s) => (
           <section key={s.service} className="space-y-2 rounded-lg border border-border p-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-foreground">{s.label}</h3><StatusBadge tone={TONES[s.state]}>{s.stateLabel}</StatusBadge></div>
-            {s.works.length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Funciona</p><ul className="list-disc pl-5 text-success">{s.works.map((w) => <li key={w}>{w}</li>)}</ul></div>}
-            {s.pending.length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Necesita tu intervención</p><ul className="list-disc pl-5 text-muted-foreground">{s.pending.map((w) => <li key={w}>{w}</li>)}</ul></div>}
-            <Button asChild size="sm" variant="outline"><Link href={SERVICE_PAGES[s.service].href}>{SERVICE_PAGES[s.service].label}</Link></Button>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-foreground">{t(`telefoniaA.serviceName.${s.service}`)}</h3><StatusBadge tone={TONES[s.state]}>{t(`telefoniaA.serviceState.${s.state}`)}</StatusBadge></div>
+            {s.works.length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">{t("telefoniaA.wizard.works")}</p><ul className="list-disc pl-5 text-success">{s.works.map((w) => <li key={w}>{w}</li>)}</ul></div>}
+            {s.pending.length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">{t("telefoniaA.wizard.needsAction")}</p><ul className="list-disc pl-5 text-muted-foreground">{s.pending.map((w) => <li key={w}>{w}</li>)}</ul></div>}
+            <Button asChild size="sm" variant="outline"><Link href={SERVICE_PAGES[s.service].href}>{t(`telefoniaA.wizard.${SERVICE_PAGES[s.service].label}`)}</Link></Button>
           </section>
         ))}
-        {d.webhookUrl && selected.some((s) => s.module !== "whatsapp") && <p className="break-all text-xs text-muted-foreground">Dirección para los avisos de llamadas y SMS en tu cuenta de Zadarma: <span className="font-mono">{d.webhookUrl}</span></p>}
-        {d.data.checkedAt && <p className="text-xs text-muted-foreground">Última comprobación: {new Date(d.data.checkedAt).toLocaleString("es-ES")}</p>}
+        {d.webhookUrl && selected.some((s) => s.module !== "whatsapp") && <p className="break-all text-xs text-muted-foreground">{t("telefoniaA.wizard.webhookHint")} <span className="font-mono">{d.webhookUrl}</span></p>}
+        {d.data.checkedAt && <p className="text-xs text-muted-foreground">{t("telefoniaA.wizard.lastCheck", { date: format.dateTime(d.data.checkedAt, { dateStyle: "short", timeStyle: "medium" }) })}</p>}
       </div>
     );
 
-    const st = (id: (typeof FLOW_GROUPS)[number]["id"]) => flowState(d.journey, FLOW_GROUPS.find((g) => g.id === id)!.journey);
+    // «later» («se hace con el módulo activo») no describe este recorrido: el módulo ya está contratado; el paso solo está pendiente
+    const st = (id: (typeof FLOW_GROUPS)[number]["id"]) => { const f = flowState(d.journey, FLOW_GROUPS.find((g) => g.id === id)!.journey); return f === "later" ? "todo" : f; };
+    const stepText = (id: string, part: "label" | "intro") => t(`telefoniaA.wizard.step.${id}.${part}`);
     return [
-      { id: "cuenta", label: "Elige tu cuenta", state: st("cuenta"), icon: <UserCheck />, intro: "La cuenta del proveedor es de tu empresa: la confirmas y la recargas tú.", body: account },
-      { id: "catalogo", label: "Explora numeración y tarifas", state: st("catalogo"), icon: <ListChecks />, intro: "Compara países, numeración y tarifas antes de registrarte. Es solo consulta.", body: catalog },
-      { id: "registro", label: "Regístrate y contrata en el proveedor", state: st("registro"), icon: <UserPlus />, intro: "Solo para cuentas nuevas: te registras y contratas tú, directamente con el proveedor.", body: registration },
-      { id: "vinculacion", label: "Vincula tu cuenta", state: st("vinculacion"), icon: <Link2 />, intro: "Conectas la cuenta con sus claves de API; quedan guardadas cifradas en tu empresa.", body: link },
-      { id: "numeros", label: "Sincroniza tus números", state: st("numeros"), icon: <Hash />, intro: "El número queda a nombre de tu empresa; Elephant lo detecta y lo configura.", body: number },
-      { id: "servicios", label: "Configura tus servicios", state: st("servicios"), icon: <Settings2 />, intro: "Solo puedes elegir lo que permiten tu cuenta, tus números y tu plan.", body: services,
-        primary: selected.length ? { label: "Continuar a la comprobación", onClick: () => goStep("comprobacion") } : undefined,
+      { id: "cuenta", label: stepText("cuenta", "label"), state: st("cuenta"), icon: <UserCheck />, intro: stepText("cuenta", "intro"), body: account },
+      { id: "catalogo", label: stepText("catalogo", "label"), state: st("catalogo"), icon: <ListChecks />, intro: stepText("catalogo", "intro"), body: catalog },
+      { id: "registro", label: stepText("registro", "label"), state: st("registro"), icon: <UserPlus />, intro: stepText("registro", "intro"), body: registration },
+      { id: "vinculacion", label: stepText("vinculacion", "label"), state: st("vinculacion"), icon: <Link2 />, intro: stepText("vinculacion", "intro"), body: link },
+      { id: "numeros", label: stepText("numeros", "label"), state: st("numeros"), icon: <Hash />, intro: stepText("numeros", "intro"), body: number },
+      { id: "servicios", label: stepText("servicios", "label"), state: st("servicios"), icon: <Settings2 />, intro: stepText("servicios", "intro"), body: services,
+        primary: selected.length ? { label: t("telefoniaA.wizard.continueToCheck"), onClick: () => goStep("comprobacion") } : undefined,
       },
       {
-        id: "comprobacion", label: "Comprueba el estado operativo", state: st("comprobacion"), icon: <ClipboardCheck />, intro: "Cada servicio se comprueba por separado.", body: results,
-        primary: { label: "Comprobar ahora", onClick: () => check.mutate(), busy: check.isPending, icon: check.isPending ? <Loader2 /> : <CheckCircle2 className="mr-2 h-4 w-4 shrink-0" /> },
+        id: "comprobacion", label: stepText("comprobacion", "label"), state: st("comprobacion"), icon: <ClipboardCheck />, intro: stepText("comprobacion", "intro"), body: results,
+        primary: { label: t("telefoniaA.wizard.checkNow"), onClick: () => check.mutate(), busy: check.isPending, icon: check.isPending ? <Loader2 /> : <CheckCircle2 className="mr-2 h-4 w-4 shrink-0" /> },
       },
     ];
   };
@@ -269,14 +274,14 @@ export default function TelefoniaAsistente() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-4">
-        <PanelPageHeader className="mb-0" icon={<PhoneCall />} title="Asistente de telefonía" description="Diez pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día." />
+        <PanelPageHeader className="mb-0" icon={<PhoneCall />} title={t("telefoniaA.wizard.title")} description={t("telefoniaA.wizard.description")} />
         {q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={q.data.mode} />
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline"><Link href={TELEPHONY_PATH}>Panel de telefonía</Link></Button>
-              <Button asChild size="sm" variant="outline"><Link href={NUMBERS_PATH}>Mis números</Link></Button>
-              <Button size="sm" variant="ghost" onClick={() => { window.history.replaceState(window.history.state, "", TELEPHONY_SETUP_PATH); setVisit((v) => v + 1); }}>Ir al paso pendiente</Button>
+              <Button asChild size="sm" variant="outline"><Link href={TELEPHONY_PATH}>{t("telefoniaA.wizard.topPanel")}</Link></Button>
+              <Button asChild size="sm" variant="outline"><Link href={NUMBERS_PATH}>{t("telefoniaA.wizard.topNumbers")}</Link></Button>
+              <Button size="sm" variant="ghost" onClick={() => { window.history.replaceState(window.history.state, "", TELEPHONY_SETUP_PATH); setVisit((v) => v + 1); }}>{t("telefoniaA.wizard.goPending")}</Button>
             </div>
             <Summary d={q.data} />
             <JourneyRail steps={q.data.journey} />

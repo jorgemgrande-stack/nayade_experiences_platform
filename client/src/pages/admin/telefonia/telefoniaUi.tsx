@@ -5,7 +5,10 @@
 import type { ReactNode } from "react";
 import { FlaskConical } from "lucide-react";
 import { StatusBadge } from "@/components/admin/PanelUi";
-import { NUMBER_STATUS_LABELS, type NumberStatus } from "@shared/zadarma";
+import { type NumberStatus } from "@shared/zadarma";
+import { LOCALE_META } from "@shared/i18n/core";
+import { useI18n } from "@/i18n/I18nProvider";
+import { getCurrentLocale } from "@/i18n/standalone";
 
 export const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 export const sectionClass = "space-y-4 rounded-xl border border-border bg-card p-4";
@@ -37,11 +40,12 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 /** Aviso permanente cuando Zadarma está simulado: nada de lo que se ve se ha contratado ni cobrado de verdad. */
 export function SimulatedBanner({ mode }: { mode: "simulated" | "live" | undefined }) {
+  const { t } = useI18n();
   if (mode !== "simulated") return null;
   return (
     <div role="status" className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
       <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-      <p><span className="font-medium">Recorrido de prueba.</span> Zadarma está simulado: no se contrata ningún número, no se cobra, no se envía ningún SMS ni se hace ninguna llamada real.</p>
+      <p><span className="font-medium">{t("telefoniaA.ui.simulatedTitle")}</span> {t("telefoniaA.ui.simulatedText")}</p>
     </div>
   );
 }
@@ -50,8 +54,9 @@ const TONES: Record<NumberStatus, "success" | "warning" | "danger" | "info" | "n
   active: "success", reserved: "info", pending_activation: "info", requested: "info", docs_pending: "warning", suspended: "danger", failed: "danger", released: "neutral",
 };
 export function NumberStatusBadge({ status }: { status: NumberStatus }) {
-  return <StatusBadge tone={TONES[status]}>{NUMBER_STATUS_LABELS[status]}</StatusBadge>;
+  const { t } = useI18n();
+  return <StatusBadge tone={TONES[status]}>{t(`telefoniaA.numberStatus.${status}`)}</StatusBadge>;
 }
 
-export const money = (v: number | null | undefined, currency = "EUR") => (v == null ? "—" : new Intl.NumberFormat("es-ES", { style: "currency", currency }).format(v));
-export const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
+export const money = (v: number | null | undefined, currency = "EUR") => (v == null ? "—" : new Intl.NumberFormat(LOCALE_META[getCurrentLocale()].tag, { style: "currency", currency }).format(v));
+export const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat(LOCALE_META[getCurrentLocale()].tag, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");

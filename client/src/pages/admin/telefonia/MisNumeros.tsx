@@ -11,23 +11,26 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
-import { MODULE_LABELS, ORDER_STATE_LABELS, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
+import { useI18n } from "@/i18n/I18nProvider";
+import { MODULE_LABELS, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
 import { ExternalContract } from "./ExternalContract";
-import { NumberStatusBadge, Section, SimulatedBanner, money, when } from "./telefoniaUi";
+import { NumberStatusBadge, Section, SimulatedBanner } from "./telefoniaUi";
 
-const CAP_LABELS: Array<[keyof ZadarmaNumber["capabilities"], string]> = [["voiceIn", "Recibe llamadas"], ["voiceOut", "Llama"], ["smsOut", "Envía SMS"], ["smsIn", "Recibe SMS"]];
+const CAP_KEYS: Array<keyof ZadarmaNumber["capabilities"]> = ["voiceIn", "voiceOut", "smsOut", "smsIn"];
 
 /** Pantalla donde se gestiona cada módulo (esta ficha solo reparte el número; el resto se hace allí). */
-const MODULE_PAGES: Record<ZadarmaModule, { path: string; what: string }> = {
-  voice: { path: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", what: "elegir a quién pasa la conversación y ver qué falta para recibir llamadas" },
-  whatsapp: { path: "/admin/atencion-comercial/whatsapp-business", what: "ver el estado de la activación en Meta, que es un paso aparte" },
-  pbx: { path: PBX_PATH, what: "extensiones, grupo de atención y a dónde irá una llamada" },
-  sms: { path: SMS_PATH, what: "enviar mensajes y ver el historial" },
+const MODULE_PAGES: Record<ZadarmaModule, string> = {
+  voice: "/admin/atencion-comercial/agente-ia/puesta-en-marcha",
+  whatsapp: "/admin/atencion-comercial/whatsapp-business",
+  pbx: PBX_PATH,
+  sms: SMS_PATH,
 };
 
 function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaNumber; allowed: Record<ZadarmaModule, boolean>; simulated: boolean; readOnly?: boolean; onChange: () => void }) {
+  const { t, format } = useI18n();
+  const when = (iso: string | null | undefined) => format.dateTime(iso, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const assign = trpc.zadarma.assign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const unassign = trpc.zadarma.unassign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const autorenew = trpc.zadarma.setAutorenew.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
@@ -36,49 +39,49 @@ function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaN
     <li className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-lg font-semibold text-foreground">{n.e164}{simulated && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 align-middle text-xs font-medium text-warning">Número de prueba</span>}</p>
-          <p className="text-sm text-muted-foreground">{n.destination ?? "—"} · {money(n.monthlyFee, n.currency)}/mes{n.paidUntil ? ` · pagado hasta ${when(n.paidUntil)}` : ""}</p>
+          <p className="text-lg font-semibold text-foreground">{n.e164}{simulated && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 align-middle text-xs font-medium text-warning">{t("telefoniaC.numbers.testNumber")}</span>}</p>
+          <p className="text-sm text-muted-foreground">{n.destination ?? "—"} · {format.currency(n.monthlyFee, n.currency)}{t("telefoniaC.common.perMonth")}{n.paidUntil ? t("telefoniaC.numbers.paidUntil", { date: when(n.paidUntil) }) : ""}</p>
         </div>
         <NumberStatusBadge status={n.status} />
       </div>
-      {n.documents.state === "missing" && <p className="rounded-md bg-warning/10 p-2 text-sm">Faltan documentos del titular. Zadarma no activará el número hasta recibirlos{n.documents.note ? `: ${n.documents.note}` : "."}</p>}
-      {n.documents.state === "rejected" && <p className="rounded-md bg-destructive/10 p-2 text-sm">Zadarma ha rechazado la documentación{n.documents.note ? `: ${n.documents.note}` : "."}</p>}
+      {n.documents.state === "missing" && <p className="rounded-md bg-warning/10 p-2 text-sm">{t("telefoniaC.numbers.docsMissing")}{n.documents.note ? `: ${n.documents.note}` : "."}</p>}
+      {n.documents.state === "rejected" && <p className="rounded-md bg-destructive/10 p-2 text-sm">{t("telefoniaC.numbers.docsRejected")}{n.documents.note ? `: ${n.documents.note}` : "."}</p>}
       <ul className="flex flex-wrap gap-1.5 text-xs">
-        {CAP_LABELS.map(([k, label]) => (
-          <li key={k} className={n.capabilities[k] ? "rounded-full bg-success/10 px-2 py-0.5 text-success" : "rounded-full bg-muted px-2 py-0.5 text-muted-foreground line-through"}>{label}</li>
+        {CAP_KEYS.map((k) => (
+          <li key={k} className={n.capabilities[k] ? "rounded-full bg-success/10 px-2 py-0.5 text-success" : "rounded-full bg-muted px-2 py-0.5 text-muted-foreground line-through"}>{t(`telefoniaC.numbers.cap.${k}`)}</li>
         ))}
       </ul>
       <div className="space-y-1.5">
-        <p className="text-sm font-medium text-foreground">Usado en: <span className="font-normal text-muted-foreground">{mine.size ? ZADARMA_MODULES.filter((m) => mine.has(m)).map((m) => MODULE_LABELS[m]).join(", ") : "ningún módulo todavía"}</span></p>
-        <div className="flex flex-wrap gap-2" role="group" aria-label={`Módulos de ${n.e164}`}>
+        <p className="text-sm font-medium text-foreground">{t("telefoniaC.numbers.usedIn")} <span className="font-normal text-muted-foreground">{mine.size ? ZADARMA_MODULES.filter((m) => mine.has(m)).map((m) => MODULE_LABELS[m]).join(", ") : t("telefoniaC.numbers.noModuleYet")}</span></p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t("telefoniaC.numbers.modulesOf", { number: n.e164 })}>
           {ZADARMA_MODULES.filter((m) => allowed[m]).map((m) => {
             const el = eligibleFor(m, n);
             const on = mine.has(m);
             const blocked = !on && n.status === "active" && !el.ok;
             return (
               <Button key={m} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} disabled={readOnly || blocked || assign.isPending || unassign.isPending} title={blocked && !el.ok ? el.reason : undefined}
-                aria-label={on ? `${MODULE_LABELS[m]}: en uso. Pulsa para quitarlo de este número` : blocked ? `${MODULE_LABELS[m]}: no disponible para este número` : `Asignar este número a ${MODULE_LABELS[m]}`}
+                aria-label={on ? t("telefoniaC.numbers.ariaOn", { module: MODULE_LABELS[m] }) : blocked ? t("telefoniaC.numbers.ariaBlocked", { module: MODULE_LABELS[m] }) : t("telefoniaC.numbers.ariaAssign", { module: MODULE_LABELS[m] })}
                 onClick={() => (on ? unassign.mutate({ numberId: n.id, module: m }) : assign.mutate({ numberId: n.id, module: m, target: null }))}>
-                {on ? "✓ " : blocked ? "— " : "+ "}{MODULE_LABELS[m]}{on ? " (en uso)" : ""}
+                {on ? "✓ " : blocked ? "— " : "+ "}{MODULE_LABELS[m]}{on ? t("telefoniaC.numbers.inUse") : ""}
               </Button>
             );
           })}
         </div>
-        {ZADARMA_MODULES.filter((m) => allowed[m] && !mine.has(m) && n.status === "active" && !eligibleFor(m, n).ok).map((m) => <p key={m} className="text-xs text-warning">{MODULE_LABELS[m]} no está disponible en este número: {(eligibleFor(m, n) as { reason: string }).reason}</p>)}
-        {n.status !== "active" && <p className="text-xs text-muted-foreground">El número está en trámite. Cuando esté activo podrás ver aquí qué módulos puede usar.</p>}
+        {ZADARMA_MODULES.filter((m) => allowed[m] && !mine.has(m) && n.status === "active" && !eligibleFor(m, n).ok).map((m) => <p key={m} className="text-xs text-warning">{t("telefoniaC.numbers.moduleUnavailable", { module: MODULE_LABELS[m], reason: (eligibleFor(m, n) as { reason: string }).reason })}</p>)}
+        {n.status !== "active" && <p className="text-xs text-muted-foreground">{t("telefoniaC.numbers.inProgress")}</p>}
         {mine.size > 0 && !readOnly && (
-          <ul className="space-y-1 text-sm" aria-label={`Qué puedes gestionar de ${n.e164}`}>
+          <ul className="space-y-1 text-sm" aria-label={t("telefoniaC.numbers.manageOf", { number: n.e164 })}>
             {ZADARMA_MODULES.filter((m) => mine.has(m) && allowed[m]).map((m) => (
-              <li key={m}><Link href={MODULE_PAGES[m].path} className="font-medium text-primary underline">Abrir {MODULE_LABELS[m]}</Link> <span className="text-muted-foreground">para {MODULE_PAGES[m].what}.</span></li>
+              <li key={m}><Link href={MODULE_PAGES[m]} className="font-medium text-primary underline">{t("telefoniaC.numbers.open", { module: MODULE_LABELS[m] })}</Link> <span className="text-muted-foreground">{t("telefoniaC.numbers.forWhat", { what: t(`telefoniaC.numbers.page.${m}`) })}</span></li>
             ))}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">«+» = disponible para asignar · «✓» = en uso · «—» = no compatible. Quitar un módulo no da de baja el número ni afecta a los demás.</p>
+        <p className="text-xs text-muted-foreground">{t("telefoniaC.numbers.legend")}</p>
       </div>
       {n.status === "active" && !readOnly && (
         <div className="space-y-1">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={readOnly} checked={n.autoRenew} onChange={(e) => autorenew.mutate({ numberId: n.id, on: e.target.checked })} />Renovar automáticamente</label>
-          <p className="text-xs text-muted-foreground">Desde esta ficha: repartir el número entre módulos y activar la renovación. La baja del número y la recarga de saldo no están disponibles en el panel en esta fase.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={readOnly} checked={n.autoRenew} onChange={(e) => autorenew.mutate({ numberId: n.id, on: e.target.checked })} />{t("telefoniaC.numbers.autorenew")}</label>
+          <p className="text-xs text-muted-foreground">{t("telefoniaC.numbers.cardNote")}</p>
         </div>
       )}
     </li>
@@ -86,19 +89,19 @@ function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaN
 }
 
 function Matrix() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const q = trpc.zadarma.matrix.useQuery(undefined, { enabled: open, retry: false });
-  const READY: Record<string, string> = { implemented: "Implementado", simulated: "Probado con simulación", prepared: "Preparado", pending_validation: "Pendiente de validación real", out_of_scope: "Fuera de alcance" };
   return (
     <section className="rounded-xl border border-border bg-card p-4">
       <button type="button" className="flex w-full items-center justify-between text-left text-sm font-semibold" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        Qué ofrece Zadarma y en qué estado está cada servicio <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        {t("telefoniaC.numbers.matrix.title")} <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (q.isLoading ? <PanelLoading /> : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-xs">
-            <thead><tr className="border-b text-muted-foreground"><th className="py-1 pr-2">Servicio</th><th className="pr-2">Estado</th><th>Nota</th></tr></thead>
-            <tbody>{q.data?.map((r) => <tr key={r.service} className="border-b align-top"><td className="py-1.5 pr-2 font-medium">{r.service}</td><td className="pr-2">{READY[r.readiness]}</td><td className="text-muted-foreground">{r.note}</td></tr>)}</tbody>
+            <thead><tr className="border-b text-muted-foreground"><th className="py-1 pr-2">{t("telefoniaC.numbers.matrix.service")}</th><th className="pr-2">{t("telefoniaC.numbers.matrix.state")}</th><th>{t("telefoniaC.numbers.matrix.note")}</th></tr></thead>
+            <tbody>{q.data?.map((r) => <tr key={r.service} className="border-b align-top"><td className="py-1.5 pr-2 font-medium">{r.service}</td><td className="pr-2">{t(`telefoniaC.numbers.matrix.${r.readiness}`)}</td><td className="text-muted-foreground">{r.note}</td></tr>)}</tbody>
           </table>
         </div>
       ))}
@@ -107,6 +110,7 @@ function Matrix() {
 }
 
 export default function MisNumeros() {
+  const { t } = useI18n();
   const utils = trpc.useUtils();
   const q = trpc.zadarma.overview.useQuery(undefined, { retry: false });
   const orders = trpc.zadarma.orders.useQuery(undefined, { retry: false, enabled: q.isSuccess });
@@ -119,45 +123,45 @@ export default function MisNumeros() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader className="mb-0" icon={<Hash />} title="Mis números" description="Los números de teléfono de tu empresa, en un solo sitio. Un número puede servir a varios servicios; las llamadas entrantes las contesta uno solo: Voice o la Centralita." />
+        <PanelPageHeader className="mb-0" icon={<Hash />} title={t("telefoniaC.numbers.title")} description={t("telefoniaC.numbers.description")} />
         {q.isLoading ? <PanelLoading /> : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={d.mode} />
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_SETUP_PATH}>Asistente de telefonía</Link></Button>
-              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_PATH}>Panel de telefonía</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_SETUP_PATH}>{t("telefoniaC.numbers.assistantLink")}</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link href={TELEPHONY_PATH}>{t("telefoniaC.numbers.panelLink")}</Link></Button>
             </div>
             <AccountPanel account={d.account} modalities={d.modalities} onChange={() => void refresh()} />
             {d.account.state === "disconnected" && (
               <>
-                <h2 className="text-base font-semibold text-foreground">Tus números (cuenta desconectada)</h2>
-                <p role="status" className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Mientras la cuenta esté desconectada no se puede cambiar nada: tus números y sus asignaciones se conservan tal como estaban y volverán a gestionarse al reconectar.</p>
+                <h2 className="text-base font-semibold text-foreground">{t("telefoniaC.numbers.disconnectedTitle")}</h2>
+                <p role="status" className="rounded-md bg-muted p-3 text-sm text-muted-foreground">{t("telefoniaC.numbers.disconnectedNote")}</p>
                 {d.numbers.length > 0 && <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} simulated={d.mode === "simulated"} readOnly onChange={() => undefined} />)}</ul>}
               </>
             )}
             {d.account.state === "active" && (
               <>
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-foreground">Tus números</h2>
-                  <Button variant="outline" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar desde Zadarma</Button>
+                  <h2 className="text-base font-semibold text-foreground">{t("telefoniaC.numbers.yourNumbers")}</h2>
+                  <Button variant="outline" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaC.numbers.syncFromZadarma")}</Button>
                 </div>
                 {open.length > 0 && (
-                  <Section icon={<PhoneForwarded />} title="Solicitudes por comprobar" help="Antes de repetir una compra se consulta tu cuenta de Zadarma.">
+                  <Section icon={<PhoneForwarded />} title={t("telefoniaC.numbers.pendingOrdersTitle")} help={t("telefoniaC.numbers.pendingOrdersHelp")}>
                     <ul className="space-y-2 text-sm">
                       {open.map((o) => (
                         <li key={o.id} className="flex flex-wrap items-center justify-between gap-2">
-                          <span>{o.e164} · {ORDER_STATE_LABELS[o.state]}</span>
-                          <Button size="sm" variant="outline" onClick={() => reconcile.mutate({ id: o.id })} disabled={reconcile.isPending}>Comprobar ahora</Button>
+                          <span>{o.e164} · {t(`telefoniaC.numbers.orderState.${o.state}`)}</span>
+                          <Button size="sm" variant="outline" onClick={() => reconcile.mutate({ id: o.id })} disabled={reconcile.isPending}>{t("telefoniaC.common.checkNow")}</Button>
                         </li>
                       ))}
                     </ul>
                   </Section>
                 )}
-                {d.numbers.length === 0 ? <PanelEmpty title="Aún no tienes números" description="Contrátalos como se explica abajo y actualiza desde Zadarma." /> : (
+                {d.numbers.length === 0 ? <PanelEmpty title={t("telefoniaC.numbers.emptyTitle")} description={t("telefoniaC.numbers.emptyDescription")} /> : (
                   <ul className="space-y-3">{d.numbers.map((n) => <NumberCard key={n.id} n={n} allowed={allowed} simulated={d.mode === "simulated"} onChange={() => void refresh()} />)}</ul>
                 )}
                 <ExternalContract simulated={d.mode === "simulated"} onChange={() => void refresh()} />
-                <NumberOrder countries={d.orderingCountries} closedReason={d.mode === "live" && !d.account.realActionsOpen ? "La contratación real de números está cerrada en esta fase." : null} onDone={() => void refresh()} />
+                <NumberOrder countries={d.orderingCountries} closedReason={d.mode === "live" && !d.account.realActionsOpen ? t("telefoniaC.numbers.realOrdersClosed") : null} onDone={() => void refresh()} />
               </>
             )}
             <Matrix />

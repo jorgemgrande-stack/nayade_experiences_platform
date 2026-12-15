@@ -168,8 +168,12 @@ export function zadarmaDeps(): ZadarmaDeps {
 
 export interface ModuleAccess { module: ZadarmaModule; allowed: boolean; reason: string | null }
 
-/** ¿Qué módulos tiene abiertos la empresa en curso? (licencia + interruptor técnico + instalación multiempresa). */
-export async function moduleAccess(write: boolean): Promise<Record<ZadarmaModule, ModuleAccess>> {
+/**
+ * ¿Qué módulos tiene abiertos la empresa en curso? (licencia + interruptor técnico + instalación multiempresa).
+ * `setup`: con la licencia contratada y pendiente de configurar (`pending_setup`) se abre solo lo que sirve para configurarla
+ * (conectar la cuenta, consultar el catálogo); operar con ella (asignar números, centralita, SMS, llamadas) sigue exigiendo la licencia activa.
+ */
+export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}): Promise<Record<ZadarmaModule, ModuleAccess>> {
   const out = {} as Record<ZadarmaModule, ModuleAccess>;
   await loadCentralConfig();
   const off = zadarmaMode() === "off" || !isMultiTenant();
@@ -177,7 +181,7 @@ export async function moduleAccess(write: boolean): Promise<Record<ZadarmaModule
     if (off) { out[m] = { module: m, allowed: false, reason: "La telefonía no está disponible en esta instalación." }; continue; }
     if (m === "sms" && !smsEnabled()) { out[m] = { module: m, allowed: false, reason: "Elephant SMS aún no está abierto: su producto comercial está pendiente de decisión." }; continue; }
     try {
-      const d = await getCapabilityAccess().check(MODULE_CAPABILITY[m], { write });
+      const d = await getCapabilityAccess().check(MODULE_CAPABILITY[m], { write, setup: o.setup });
       out[m] = { module: m, allowed: d.allowed, reason: d.allowed ? null : d.reason || "No está incluido en tu plan." };
     } catch {
       out[m] = { module: m, allowed: false, reason: "No se pudo comprobar la licencia." };

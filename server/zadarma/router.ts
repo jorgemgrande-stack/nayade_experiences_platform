@@ -40,12 +40,19 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Abre el procedimiento si alguno de los módulos indicados está licenciado y la integración encendida. */
-const gate = (modules: ZadarmaModule[]) => async ({ type }: { type: string }) => {
+const gate = (modules: ZadarmaModule[], setup = false) => async ({ type }: { type: string }) => {
   if (zadarmaMode() === "off") throw new TRPCError({ code: "FORBIDDEN", message: "La telefonía no está disponible en esta instalación." });
-  const acc = await moduleAccess(type === "mutation");
+  const acc = await moduleAccess(type === "mutation", { setup });
   const ok = modules.some((m) => acc[m].allowed);
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: acc[modules[0]].reason ?? "No está incluido en tu plan." });
 };
+/**
+ * Procedimientos de CONFIGURACIÓN (conectar la cuenta del proveedor, consultar el catálogo, ver el estado): se abren también con la
+ * licencia contratada y pendiente de configurar, como en el resto de módulos Connect (ver setupAccess.ts). Nada que asigne números,
+ * pida numeración, aplique la centralita, envíe SMS o llame: eso exige la licencia activa.
+ */
+const adminSetup = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ type, next }) => { await gate(modules, true)({ type }); return next(); });
+const staffSetup = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules, true)({ type }); return next(); });
 const adminFor = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const staffFor = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const ANY = [...ZADARMA_MODULES] as ZadarmaModule[];
@@ -100,7 +107,7 @@ export const zadarmaRouter = router({
   // Menú del panel: ¿está encendida la telefonía en esta instalación? (sin datos; la licencia de cada módulo la comprueba cada procedimiento)
   status: staffProcedure.query(async () => ({ enabled: zadarmaMode() !== "off" })),
   // ── Punto común ──────────────────────────────────────────────────────────────────
-  overview: adminFor(...ANY).query(() =>
+  overview: adminSetup(...ANY).query(() =>
     handle(async () => {
       const d = zadarmaDeps();
       const n = numbers();
@@ -109,19 +116,19 @@ export const zadarmaRouter = router({
       return { mode: d.mode(), orderingCountries: policy.orderingCountries, modalities: policy.modalities, account: { state: account.state, confirmation: account.confirmation, balance: account.balance, currency: account.currency, realActionsOpen: account.realActionsOpen, holderEmail: account.holder?.email ?? null, simulatedCode: d.mode() === "simulated" && account.state === "pending_code" ? SIM_CONFIRM_CODE : null }, numbers: list, access, webhookUrl: d.webhookUrl(), webhookPath: ZADARMA_WEBHOOK_PATH };
     }),
   ),
-  matrix: adminFor(...ANY).query(() => ZADARMA_MATRIX),
+  matrix: adminSetup(...ANY).query(() => ZADARMA_MATRIX),
 
   // ── Cuenta ───────────────────────────────────────────────────────────────────────
-  registerAccount: adminFor(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
-  connectExistingAccount: adminFor(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().connectExistingAccount(input))),
-  replaceCredentials: adminFor(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
-  disconnectAccount: adminFor(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
-  confirmAccount: adminFor(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
-  refreshAccount: adminFor(...ANY).mutation(() => handle(() => numbers().refreshAccount())),
-  refreshBalance: adminFor(...ANY).mutation(() => handle(() => numbers().refreshBalance())),
+  registerAccount: adminSetup(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
+  connectExistingAccount: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().connectExistingAccount(input))),
+  replaceCredentials: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
+  disconnectAccount: adminSetup(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
+  confirmAccount: adminSetup(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
+  refreshAccount: adminSetup(...ANY).mutation(() => handle(() => numbers().refreshAccount())),
+  refreshBalance: adminSetup(...ANY).mutation(() => handle(() => numbers().refreshBalance())),
 
   // ── Catálogo y pedidos ───────────────────────────────────────────────────────────
-  destinations: adminFor(...ANY).input(z.object({ country: z.string().length(2).default("ES") })).query(({ input }) => handle(() => numbers().destinations(input.country))),
+  destinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2).default("ES") })).query(({ input }) => handle(() => numbers().destinations(input.country))),
   availableNumbers: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), mask: z.string().max(10).optional() })).query(({ input }) => handle(() => numbers().availableNumbers(input.directionId, input.mask))),
   orderNumber: adminFor(...ANY)
     .input(z.object({ directionId: z.string().max(40), numberId: z.string().max(80), e164: z.string().regex(/^\+\d{6,15}$/), country: z.string().length(2).optional(), period: z.enum(["month", "3month"]).optional(), receiveSms: z.boolean().optional(), docGroupId: id.optional(), module: moduleEnum.optional() }))
@@ -131,8 +138,8 @@ export const zadarmaRouter = router({
   orders: adminFor(...ANY).query(() => handle(() => zadarmaDeps().store.orders())),
 
   // ── Mis números ──────────────────────────────────────────────────────────────────
-  numbers: staffFor(...ANY).query(() => handle(() => numbers().numbers())),
-  syncNumbers: adminFor(...ANY).mutation(() => handle(() => numbers().syncNumbers())),
+  numbers: staffSetup(...ANY).query(() => handle(() => numbers().numbers())),
+  syncNumbers: adminSetup(...ANY).mutation(() => handle(() => numbers().syncNumbers())),
   assign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum, target: z.string().max(160).nullable().default(null) })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ ctx, input }) => handle(() => numbers().assign(input.numberId, input.module, input.target, ctx.user.id))),
   unassign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ input }) => handle(() => numbers().unassign(input.numberId, input.module))),
   setAutorenew: adminFor(...ANY).input(z.object({ numberId: id, on: z.boolean() })).mutation(({ input }) => handle(() => numbers().setAutorenew(input.numberId, input.on))),
@@ -159,26 +166,26 @@ export const zadarmaRouter = router({
   refreshDocGroup: adminFor(...ANY).input(z.object({ id })).mutation(({ input }) => handle(async () => { const g = await docs().refresh(input.id); await syncAfterDocs(); return g; })),
 
   // ── Asistente y panel de telefonía ───────────────────────────────────────────────
-  onboarding: adminFor(...ANY).query(() => handle(async () => onboarding().view(await moduleAccess(false)))),
-  saveOnboarding: adminFor(...ANY)
+  onboarding: adminSetup(...ANY).query(() => handle(async () => onboarding().view(await moduleAccess(false), await moduleAccess(false, { setup: true })))),
+  saveOnboarding: adminSetup(...ANY)
     .input(z.object({ accountPath: z.enum(["existing", "create"]).nullable().optional(), numberPath: z.enum(["have", "new", "compatible"]).nullable().optional(), compatibleNumber: z.string().max(30).nullable().optional(), waitingForNumber: z.boolean().optional(), invitationSent: z.boolean().optional(), catalogViewed: z.boolean().optional(), contractedOnProvider: z.boolean().optional(), services: z.array(z.enum(TELEPHONY_SERVICES)).max(TELEPHONY_SERVICES.length).optional() }))
     .mutation(({ input }) => handle(async () => onboarding().save(input, await moduleAccess(true)))),
   /** Programa de socios: entrega el enlace para que la empresa se registre ella misma en el proveedor. No contrata ni atribuye comisión. */
-  partnerRegistrationLink: adminFor(...ANY).mutation(() => handle(() => onboarding().registrationLink())),
+  partnerRegistrationLink: adminSetup(...ANY).mutation(() => handle(() => onboarding().registrationLink())),
   // ── Catálogo de numeración y tarifas (solo lectura; la contratación la hace la propia empresa en el proveedor) ──
-  catalogCountries: adminFor(...ANY).query(() => handle(() => catalog().countries())),
-  catalogDestinations: adminFor(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
-  catalogTariffs: adminFor(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
-  checkServices: adminFor(...ANY).mutation(() => handle(async () => onboarding().check(await moduleAccess(true)))),
+  catalogCountries: adminSetup(...ANY).query(() => handle(() => catalog().countries())),
+  catalogDestinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
+  catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
+  checkServices: adminSetup(...ANY).mutation(() => handle(async () => onboarding().check(await moduleAccess(true)))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
-  simulateExternalContract: adminFor(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
+  simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
     handle(async () => {
       if (zadarmaMode() !== "simulated") throw new TRPCError({ code: "FORBIDDEN", message: "Solo disponible en el recorrido de prueba." });
       return onboarding().simulateExternalContract(simulatedScenario(), input?.e164);
     })),
-  panel: adminFor(...ANY).query(() => handle(async () => onboarding().panel(await moduleAccess(false)))),
-  refreshPanel: adminFor(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
-  setLowBalanceThreshold: adminFor(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
+  panel: adminSetup(...ANY).query(() => handle(async () => onboarding().panel(await moduleAccess(false), await moduleAccess(false, { setup: true })))),
+  refreshPanel: adminSetup(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
+  setLowBalanceThreshold: adminSetup(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────

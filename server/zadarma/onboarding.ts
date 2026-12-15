@@ -250,7 +250,8 @@ export class OnboardingService {
     });
   }
 
-  async view(access: Access) {
+  /** `setup`: acceso de configuración (licencia contratada y pendiente de configurar): cuenta como «activado» para el recorrido, pero no abre el servicio. */
+  async view(access: Access, setup?: Access) {
     const policy = await this.d.policy();
     const account = await this.d.store.account();
     const numbers = await this.d.store.numbers();
@@ -278,7 +279,8 @@ export class OnboardingService {
       check: selected.length && selected.every(isReady) ? "done" : selected.length ? "todo" : "later",
     };
 
-    const licensedAny = ZADARMA_MODULES.some((m) => access[m].allowed);
+    const configurable = setup ?? access;
+    const licensedAny = ZADARMA_MODULES.some((m) => configurable[m].allowed);
     const anyReason = ZADARMA_MODULES.map((m) => access[m].reason).find(Boolean) ?? null;
     const facts: JourneyFacts = {
       activated: licensedAny && policy.mode !== "off", activationReason: licensedAny ? null : anyReason ?? "La telefonía no está incluida en tu plan.",
@@ -292,7 +294,7 @@ export class OnboardingService {
     return {
       mode: this.d.mode(),
       process: { state, label: PROCESS_STATE_LABELS[state] },
-      commercial: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed, reason: access[m].reason })),
+      commercial: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed, pendingSetup: !access[m].allowed && configurable[m].allowed, reason: access[m].reason })),
       services,
       steps,
       data,
@@ -345,7 +347,7 @@ export class OnboardingService {
 
   // ── Panel ────────────────────────────────────────────────────────────────────────
 
-  async panel(access: Access) {
+  async panel(access: Access, setup?: Access) {
     const account = await this.d.store.account();
     const numbers = await this.d.store.numbers();
     const snapshot = (await this.d.store.getSetting<Snapshot>("snapshot")) ?? EMPTY_SNAPSHOT;
@@ -386,7 +388,7 @@ export class OnboardingService {
       numbers: numbers.map((n) => ({ id: n.id, e164: n.e164, destination: n.destination, status: n.status, monthlyFee: n.monthlyFee, currency: n.currency, paidUntil: n.paidUntil, services: n.assignments.map((a) => MODULE_LABELS[a.module]) })),
       pbx: pbx ? { configured: !!pbx.config.extensions.length, appliedAt: pbx.appliedAt ?? null, extensions: pbx.config.extensions.length, groups: pbx.config.groups.length } : null,
       incidents,
-      licences: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed })),
+      licences: ZADARMA_MODULES.map((m) => ({ module: m, label: MODULE_LABELS[m], licensed: access[m].allowed, pendingSetup: !access[m].allowed && !!setup?.[m].allowed })),
     };
   }
 

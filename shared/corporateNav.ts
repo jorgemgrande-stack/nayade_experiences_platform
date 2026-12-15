@@ -33,6 +33,8 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
   { id: "studio", label: "Elephant Studio", icon: "sparkles", capabilities: ["cms-pages-forms", "cms-editor"], href: "/admin/studio" },
   { id: "whatsapp-ai", label: "WhatsApp AI", icon: "message", capabilities: ["whatsapp-ai"], href: "/admin/atencion-comercial/whatsapp-business" },
   { id: "voice-ai", label: "Voice AI", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
+  // Telefonía (cuenta del proveedor, catálogo de numeración, números y servicios): la abre la misma licencia de Elephant Voice
+  { id: "telephony", label: "Telefonía", icon: "phone", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/telefonia" },
   { id: "reception-ai", label: "Recepcionista IA", icon: "bot", capabilities: ["reception-ai"], href: "/admin/atencion-comercial/recepcionista" },
   { id: "copilot", label: "Elephant IA", icon: "sparkles", capabilities: ["copilot-advanced"], href: "/admin/copilot" },
   { id: "campaigns", label: "Campaigns", icon: "mail", capabilities: ["email-campaigns"], href: "/admin/marketing/campanas" },

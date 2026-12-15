@@ -11,8 +11,10 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/lib/errorMessage";
-import { ACCOUNT_STATE_LABELS, type AccountState } from "@shared/zadarma";
-import { Field, Section, money } from "./telefoniaUi";
+import { type AccountState } from "@shared/zadarma";
+import { Field, Section } from "./telefoniaUi";
+import { useI18n } from "@/i18n/I18nProvider";
+
 
 type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null; simulatedCode?: string | null };
 
@@ -21,55 +23,56 @@ type Account = { state: AccountState; confirmation: "code" | "link" | "unknown";
  * habilitada (`modalities`); la vía principal es conectar una cuenta que la empresa ya tiene.
  */
 export function AccountPanel({ account, modalities = ["existing_account"], view = "both", onChange }: { account: Account; modalities?: string[]; view?: "connect" | "register" | "both"; onChange: () => void }) {
+  const { t, format } = useI18n();
   const [form, setForm] = useState({ kind: "company" as "company" | "individual", name: "", taxId: "", email: "", phone: "", address: "", city: "", postalCode: "", country: "ES" });
   const [code, setCode] = useState("");
   const [own, setOwn] = useState({ userKey: "", userSecret: "" });
   const [swap, setSwap] = useState({ open: false, userKey: "", userSecret: "" });
-  const replace = trpc.zadarma.replaceCredentials.useMutation({ onSuccess: () => { toast.success("Claves actualizadas"); setSwap({ open: false, userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
-  const connect = trpc.zadarma.connectExistingAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de Zadarma conectada"); setOwn({ userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
+  const replace = trpc.zadarma.replaceCredentials.useMutation({ onSuccess: () => { toast.success(t("telefoniaB.account.keySaved")); setSwap({ open: false, userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
+  const connect = trpc.zadarma.connectExistingAccount.useMutation({ onSuccess: () => { toast.success(t("telefoniaB.account.connected")); setOwn({ userKey: "", userSecret: "" }); onChange(); }, onError: (e) => toastError(e) });
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const done = () => { onChange(); };
   const register = trpc.zadarma.registerAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
-  const confirm = trpc.zadarma.confirmAccount.useMutation({ onSuccess: () => { toast.success("Cuenta de telefonía activada"); done(); }, onError: (e) => toastError(e) });
+  const confirm = trpc.zadarma.confirmAccount.useMutation({ onSuccess: () => { toast.success(t("telefoniaB.account.activated")); done(); }, onError: (e) => toastError(e) });
   const refresh = trpc.zadarma.refreshAccount.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
-  const disconnect = trpc.zadarma.disconnectAccount.useMutation({ onSuccess: () => { toast.success("Cuenta desconectada. Tus números y sus asignaciones se conservan."); setConfirmOff(false); onChange(); }, onError: (e) => toastError(e) });
+  const disconnect = trpc.zadarma.disconnectAccount.useMutation({ onSuccess: () => { toast.success(t("telefoniaB.account.disconnected")); setConfirmOff(false); onChange(); }, onError: (e) => toastError(e) });
   const [confirmOff, setConfirmOff] = useState(false);
   const balance = trpc.zadarma.refreshBalance.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
 
   if (account.state === "active") {
     return (
-      <Section icon={<CheckCircle2 />} title="Cuenta de telefonía activa" help="Tus números, llamadas y SMS se gestionan desde aquí.">
+      <Section icon={<CheckCircle2 />} title={t("telefoniaB.account.activeTitle")} help={t("telefoniaB.account.activeHelp")}>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted-foreground">Saldo de la cuenta:</span>
-          <span className="font-medium text-foreground">{account.balance == null ? "sin consultar" : money(account.balance, account.currency)}</span>
-          <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Actualizar</Button>
+          <span className="text-muted-foreground">{t("telefoniaB.account.balanceLabel")}</span>
+          <span className="font-medium text-foreground">{account.balance == null ? t("telefoniaB.account.balanceUnknown") : format.currency(account.balance, account.currency)}</span>
+          <Button variant="outline" size="sm" onClick={() => balance.mutate()} disabled={balance.isPending}>{balance.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaB.account.refresh")}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">El saldo se recarga directamente en Zadarma.</p>
+        <p className="text-xs text-muted-foreground">{t("telefoniaB.account.topUp")}</p>
         <div className="border-t pt-3">
           {!confirmOff ? (
-            <Button variant="ghost" size="sm" onClick={() => setConfirmOff(true)}>Desconectar la cuenta</Button>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmOff(true)}>{t("telefoniaB.account.disconnectBtn")}</Button>
           ) : (
             <div role="alert" className="space-y-2 rounded-md border border-border p-3 text-sm">
-              <p>Se borrarán las claves guardadas y la telefonía dejará de funcionar hasta que reconectes. <strong>No se borra nada en Zadarma</strong>: tus números, sus asignaciones y la reserva de la cuenta para tu empresa se conservan. Para reconectar bastará la misma clave de API.</p>
+              <p>{t("telefoniaB.account.disconnectWarnBefore")}<strong>{t("telefoniaB.account.disconnectWarnStrong")}</strong>{t("telefoniaB.account.disconnectWarnAfter")}</p>
               <div className="flex gap-2">
-                <Button size="sm" variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>{disconnect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Sí, desconectar</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmOff(false)}>Cancelar</Button>
+                <Button size="sm" variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>{disconnect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.disconnectYes")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmOff(false)}>{t("telefoniaB.account.cancel")}</Button>
               </div>
             </div>
           )}
         </div>
         {!swap.open ? (
-          <Button variant="ghost" size="sm" onClick={() => setSwap((s) => ({ ...s, open: true }))}>Cambiar las claves de la cuenta</Button>
+          <Button variant="ghost" size="sm" onClick={() => setSwap((s) => ({ ...s, open: true }))}>{t("telefoniaB.account.swapBtn")}</Button>
         ) : (
           <div className="space-y-3 rounded-md border border-border p-3">
-            <p className="text-xs text-muted-foreground">Solo se admite la misma clave de API con un secreto nuevo. Para pasar a otra cuenta de Zadarma contacta con soporte.</p>
+            <p className="text-xs text-muted-foreground">{t("telefoniaB.account.swapHint")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Clave de usuario (key)"><Input value={swap.userKey} onChange={(e) => setSwap((s) => ({ ...s, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-              <Field label="Clave secreta nueva (secret)"><Input type="password" value={swap.userSecret} onChange={(e) => setSwap((s) => ({ ...s, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+              <Field label={t("telefoniaB.account.userKey")}><Input value={swap.userKey} onChange={(e) => setSwap((s) => ({ ...s, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+              <Field label={t("telefoniaB.account.newSecret")}><Input type="password" value={swap.userSecret} onChange={(e) => setSwap((s) => ({ ...s, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => replace.mutate({ userKey: swap.userKey, userSecret: swap.userSecret })} disabled={swap.userKey.trim().length < 8 || swap.userSecret.trim().length < 8 || replace.isPending}>{replace.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar claves</Button>
-              <Button size="sm" variant="ghost" onClick={() => setSwap({ open: false, userKey: "", userSecret: "" })}>Cancelar</Button>
+              <Button size="sm" onClick={() => replace.mutate({ userKey: swap.userKey, userSecret: swap.userSecret })} disabled={swap.userKey.trim().length < 8 || swap.userSecret.trim().length < 8 || replace.isPending}>{replace.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.saveKeys")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSwap({ open: false, userKey: "", userSecret: "" })}>{t("telefoniaB.account.cancel")}</Button>
             </div>
           </div>
         )}
@@ -79,31 +82,31 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
 
   if (account.state === "disconnected") {
     return (
-      <Section icon={<UserCheck />} title="Cuenta de telefonía desconectada" help="No hay claves guardadas, así que la telefonía está parada. Tus números, sus asignaciones y la reserva de la cuenta se conservan. Para reconectar, usa la misma clave de API de antes.">
+      <Section icon={<UserCheck />} title={t("telefoniaB.account.disconnectedTitle")} help={t("telefoniaB.account.disconnectedHelp")}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-          <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          <Field label={t("telefoniaB.account.userKey")}><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          <Field label={t("telefoniaB.account.secret")}><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
         </div>
-        <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Reconectar la cuenta</Button>
+        <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.reconnect")}</Button>
       </Section>
     );
   }
 
   if (account.state === "registering") {
     return (
-      <Section icon={<Loader2 className="animate-spin" />} title="Alta en curso" help="Zadarma no respondió a tiempo. No repitas el alta: comprueba el estado y Elephant verificará la cuenta antes de hacer nada más.">
-        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Comprobar estado</Button>
+      <Section icon={<Loader2 className="animate-spin" />} title={t("telefoniaB.account.registeringTitle")} help={t("telefoniaB.account.registeringHelp")}>
+        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaB.account.checkState")}</Button>
       </Section>
     );
   }
 
   if (account.state === "pending_code") {
     return (
-      <Section icon={<Mail />} title="Confirma el correo con el código" help={`Zadarma ha enviado un código a ${account.holderEmail ?? "el correo del titular"}. Escríbelo aquí para activar la cuenta.`}>
-        {account.simulatedCode && <p role="status" className="rounded-md bg-warning/10 p-2 text-sm text-foreground">Recorrido de prueba: no llega ningún correo real. Usa el código <span className="font-mono font-semibold">{account.simulatedCode}</span>.</p>}
+      <Section icon={<Mail />} title={t("telefoniaB.account.codeTitle")} help={t("telefoniaB.account.codeHelp", { email: account.holderEmail ?? t("telefoniaB.account.holderEmailFallback") })}>
+        {account.simulatedCode && <p role="status" className="rounded-md bg-warning/10 p-2 text-sm text-foreground">{t("telefoniaB.account.simBefore")}<span className="font-mono font-semibold">{account.simulatedCode}</span>{t("telefoniaB.account.simAfter")}</p>}
         <div className="flex max-w-sm gap-2">
-          <Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Código de 6 cifras" aria-label="Código de confirmación" />
-          <Button onClick={() => confirm.mutate({ code })} disabled={confirm.isPending || code.trim().length < 4}>{confirm.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar</Button>
+          <Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder={t("telefoniaB.account.codePlaceholder")} aria-label={t("telefoniaB.account.codeAria")} />
+          <Button onClick={() => confirm.mutate({ code })} disabled={confirm.isPending || code.trim().length < 4}>{confirm.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.confirm")}</Button>
         </div>
       </Section>
     );
@@ -111,8 +114,8 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
 
   if (account.state === "pending_link") {
     return (
-      <Section icon={<Mail />} title="Abre el enlace del correo" help={`Zadarma ha enviado un enlace de confirmación a ${account.holderEmail ?? "el correo del titular"}. Ábrelo y vuelve aquí: la cuenta se activa sola al confirmarse.`}>
-        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Ya lo he abierto: comprobar</Button>
+      <Section icon={<Mail />} title={t("telefoniaB.account.linkTitle")} help={t("telefoniaB.account.linkHelp", { email: account.holderEmail ?? t("telefoniaB.account.holderEmailFallback") })}>
+        <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaB.account.linkOpened")}</Button>
       </Section>
     );
   }
@@ -122,39 +125,39 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
   const canConnect = view !== "register" && modalities.includes("existing_account");
   if (!canRegister && !canConnect) return null;
   return (
-    <Section icon={<UserCheck />} title="Tu cuenta de telefonía" help={`${ACCOUNT_STATE_LABELS[account.state]}. La cuenta es de tu empresa: el saldo y los números se pagan directamente a Zadarma.`}>
+    <Section icon={<UserCheck />} title={t("telefoniaB.account.yourTitle")} help={t("telefoniaB.account.yourHelp", { state: t(`telefoniaB.account.states.${account.state}`) })}>
       {canConnect && (
         <div className="space-y-3">
-          <p className="text-sm font-medium text-foreground">Conectar cuenta existente</p>
-          <p className="text-xs text-muted-foreground">Copia tus claves de tu cuenta de Zadarma (Ajustes › Integraciones y API). Elephant las comprueba con una consulta de saldo (no se compra ni se llama a nadie) y reserva la cuenta para tu empresa: una cuenta solo puede estar vinculada a una empresa. Los números que ya tengas aparecerán después de «Actualizar desde Zadarma».</p>
+          <p className="text-sm font-medium text-foreground">{t("telefoniaB.account.connectTitle")}</p>
+          <p className="text-xs text-muted-foreground">{t("telefoniaB.account.connectHelp")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Clave de usuario (key)"><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-            <Field label="Clave secreta (secret)"><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+            <Field label={t("telefoniaB.account.userKey")}><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+            <Field label={t("telefoniaB.account.secret")}><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
           </div>
-          <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Conectar mi cuenta</Button>
+          <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.connectBtn")}</Button>
         </div>
       )}
       {canRegister && (
         <div className={canConnect ? "space-y-3 border-t pt-4" : "space-y-3"}>
-          <p className="text-sm font-medium text-foreground">Registro desde Elephant</p>
-          <p className="text-xs text-muted-foreground">Los datos del titular los exige el proveedor; se envían solo a Zadarma y la cuenta la confirmas tú en tu correo.</p>
+          <p className="text-sm font-medium text-foreground">{t("telefoniaB.account.registerTitle")}</p>
+          <p className="text-xs text-muted-foreground">{t("telefoniaB.account.registerHelp")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Tipo de titular">
+            <Field label={t("telefoniaB.account.holderType")}>
               <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.kind} onChange={(e) => set("kind", e.target.value)}>
-                <option value="company">Empresa</option>
-                <option value="individual">Autónomo o particular</option>
+                <option value="company">{t("telefoniaB.account.kindCompany")}</option>
+                <option value="individual">{t("telefoniaB.account.kindIndividual")}</option>
               </select>
             </Field>
-            <Field label="Nombre o razón social"><Input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={160} /></Field>
-            <Field label="NIF / CIF"><Input value={form.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={40} /></Field>
-            <Field label="Correo del titular" hint="Zadarma enviará aquí la confirmación."><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={160} /></Field>
-            <Field label="Teléfono de contacto (opcional)"><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={30} /></Field>
-            <Field label="País (código de 2 letras)"><Input value={form.country} onChange={(e) => set("country", e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
-            <Field label="Dirección"><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} /></Field>
-            <Field label="Ciudad"><Input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
-            <Field label="Código postal"><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
+            <Field label={t("telefoniaB.account.name")}><Input value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={160} /></Field>
+            <Field label={t("telefoniaB.account.taxId")}><Input value={form.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={40} /></Field>
+            <Field label={t("telefoniaB.account.holderEmail")} hint={t("telefoniaB.account.holderEmailHint")}><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={160} /></Field>
+            <Field label={t("telefoniaB.account.phoneOptional")}><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={30} /></Field>
+            <Field label={t("telefoniaB.account.country2")}><Input value={form.country} onChange={(e) => set("country", e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
+            <Field label={t("telefoniaB.account.address")}><Input value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} /></Field>
+            <Field label={t("telefoniaB.account.city")}><Input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
+            <Field label={t("telefoniaB.account.postalCode")}><Input value={form.postalCode} onChange={(e) => set("postalCode", e.target.value)} maxLength={20} /></Field>
           </div>
-          <Button variant="outline" onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Activar cuenta</Button>
+          <Button variant="outline" onClick={() => register.mutate({ ...form, phone: form.phone.trim() || null })} disabled={!ready || register.isPending}>{register.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.activate")}</Button>
         </div>
       )}
     </Section>
