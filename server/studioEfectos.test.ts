@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { createBlock, duplicateBlock, duplicateBlocks, type PageBlock } from "../shared/pageBlocks";
-import { copyBlocks } from "../shared/studio/groups";
+import { asGroup, copyBlocks } from "../shared/studio/groups";
 import {
   FX_PRESETS, FX_PRESET_DEFS, FX_TRIGGERS, createEffect, effectAnchors, framesFor, hasEffects, missingTargets, normalizeEffects,
   optionsFor, presetsFor, scrollProgress, sequenceStarts, type BlockEffect,
@@ -144,5 +144,20 @@ describe("publicación", () => {
     const [back] = normalizeBlocks([rowToBlock({ ...blockToRowData(b), type: b.type })]);
     expect(back.effects).toEqual(b.effects);
     expect("_effects" in back.data).toBe(false);
+  });
+});
+
+describe("conjuntos como objetivo", () => {
+  it("se marcan sus bloques, se avisa si desaparece y el diseño guardado apunta al conjunto nuevo", () => {
+    const g = { id: "grupo1", name: "Pasos" };
+    const a = { ...createBlock("text"), group: g } as PageBlock;
+    const effect = { ...createEffect("enter", "fade"), target: { blockId: "", part: "self" as const, groupId: g.id } };
+    const b = withEffects({ ...createBlock("text"), group: g } as PageBlock, [effect]);
+    expect([...effectAnchors([a, b]).waiting].sort()).toEqual([a.id, b.id].sort());
+    expect(normalizeBlocks([a, b])[1].effects![0].target.groupId).toBe(g.id);
+    const copies = asGroup(copyBlocks([a, b], [a, b]), g.name);
+    expect(copies[1].effects![0].target.groupId).toBe(copies[0].group!.id);
+    expect(copies[0].group!.id).not.toBe(g.id);
+    expect(missingTargets([withEffects(createBlock("text"), [effect])])).toHaveLength(1);
   });
 });

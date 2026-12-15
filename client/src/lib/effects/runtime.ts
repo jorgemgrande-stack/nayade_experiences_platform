@@ -9,7 +9,7 @@
 import type { PageBlock } from "@shared/pageBlocks";
 import {
   FX_EASING_CSS, framesFor, optionsFor, scrollProgress, sequenceStarts,
-  type BlockEffect, type FxFrame, type FxOptions, type FxPart,
+  groupMembers, type BlockEffect, type FxFrame, type FxOptions, type FxPart,
 } from "@shared/studio/effects";
 
 export interface FxRuntimeOptions {
@@ -63,6 +63,7 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
 function collect(root: HTMLElement, blocks: ReadonlyArray<PageBlock>, device: FxRuntimeOptions["device"]): Map<string, Step[]> {
   const out = new Map<string, Step[]>();
   const elOf = (id: string) => root.querySelector<HTMLElement>(`[data-fx-block="${CSS.escape(id)}"]`);
+  const groups = groupMembers(blocks);
   const walk = (list: ReadonlyArray<PageBlock>) => {
     for (const b of list) {
       const owner = b.effects?.length ? elOf(b.id) : null;
@@ -70,10 +71,12 @@ function collect(root: HTMLElement, blocks: ReadonlyArray<PageBlock>, device: Fx
         const steps: Step[] = [];
         for (const e of b.effects!) {
           const o = optionsFor(e, device);
-          const targetBlock = e.target.blockId ? elOf(e.target.blockId) : owner;
+          // Un bloque o todos los de un conjunto
+          const roots = (e.target.groupId ? (groups.get(e.target.groupId) ?? []).map(elOf) : [e.target.blockId ? elOf(e.target.blockId) : owner]).filter((x): x is HTMLElement => !!x);
+          const targetBlock = roots[0];
           // Objetivo eliminado o apagado en este dispositivo: la página sigue igual
           if (!o || !targetBlock) continue;
-          const targets = partsOf(targetBlock, e.target.part);
+          const targets = roots.flatMap((r) => partsOf(r, e.target.part));
           if (targets.length) steps.push({ e, o, owner, targetBlock, targets });
         }
         if (steps.length) out.set(b.id, steps);

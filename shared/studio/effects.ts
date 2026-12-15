@@ -22,11 +22,11 @@ export const FX_TRIGGER_LABEL: Record<FxTrigger, string> = {
 };
 
 /** Partes de un bloque a las que se puede apuntar (atributo `data-fx` en la web). `self` es el bloque entero. */
-export const FX_PARTS = ["self", "title", "text", "image", "button", "item", "icon", "layer", "column"] as const;
+export const FX_PARTS = ["self", "title", "text", "image", "button", "item", "icon", "layer", "column", "background"] as const;
 export type FxPart = (typeof FX_PARTS)[number];
 export const FX_PART_LABEL: Record<FxPart, string> = {
   self: "Todo el bloque", title: "Título", text: "Texto", image: "Imagen", button: "Botón",
-  item: "Cada elemento (tarjeta, fila, logotipo…)", icon: "Icono", layer: "Capa de texto de la tarjeta", column: "Cada columna",
+  item: "Cada elemento (tarjeta, fila, logotipo…)", icon: "Icono", layer: "Capa de texto de la tarjeta", column: "Cada columna", background: "Foto de fondo",
 };
 
 export const FX_EASINGS = ["ease-out", "ease", "ease-in", "ease-in-out", "linear", "bounce"] as const;
@@ -86,6 +86,8 @@ export interface FxTarget {
   /** Vacío: el propio bloque */
   blockId: string;
   part: FxPart;
+  /** Un conjunto de la página (todos sus bloques) en lugar de uno solo */
+  groupId?: string;
 }
 
 export type FxDeviceOverride = Partial<FxOptions> & { off?: boolean };
@@ -236,7 +238,11 @@ export function normalizeEffects(raw: unknown): BlockEffect[] | undefined {
     out.push({
       id, trigger, preset,
       on: pick(e.on, FX_PARTS, "self"),
-      target: { blockId: typeof t.blockId === "string" && ID_RE.test(t.blockId) ? t.blockId : "", part: pick(t.part, FX_PARTS, "self") },
+      target: {
+        blockId: typeof t.blockId === "string" && ID_RE.test(t.blockId) ? t.blockId : "",
+        part: pick(t.part, FX_PARTS, "self"),
+        ...(typeof t.groupId === "string" && ID_RE.test(t.groupId) ? { groupId: t.groupId } : {}),
+      },
       order: e.order === "after" ? "after" : "with",
       options,
       ...(tablet || mobile ? { devices: { ...(tablet ? { tablet } : {}), ...(mobile ? { mobile } : {}) } } : {}),
@@ -376,16 +382,25 @@ export function hasEffects(blocks: ReadonlyArray<PageBlock>): boolean {
   return any;
 }
 
+/** Bloques de cada conjunto de la página, en orden. */
+export function groupMembers(blocks: ReadonlyArray<PageBlock>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  walkBlocks(blocks, (b) => { if (b.group) out.set(b.group.id, [...(out.get(b.group.id) ?? []), b.id]); });
+  return out;
+}
+
 /** Bloques que necesitan su marca en la página (tienen efectos o alguien les apunta) y los que esperan una entrada. */
 export function effectAnchors(blocks: ReadonlyArray<PageBlock>): { marked: Set<string>; waiting: Set<string> } {
   const marked = new Set<string>();
   const waiting = new Set<string>();
+  const groups = groupMembers(blocks);
   walkBlocks(blocks, (b) => {
     for (const e of b.effects ?? []) {
       marked.add(b.id);
-      const target = e.target.blockId || b.id;
-      marked.add(target);
-      if (e.trigger === "load" || e.trigger === "enter") waiting.add(target);
+      for (const target of e.target.groupId ? groups.get(e.target.groupId) ?? [] : [e.target.blockId || b.id]) {
+        marked.add(target);
+        if (e.trigger === "load" || e.trigger === "enter") waiting.add(target);
+      }
     }
   });
   return { marked, waiting };
@@ -395,9 +410,10 @@ export function effectAnchors(blocks: ReadonlyArray<PageBlock>): { marked: Set<s
 export function missingTargets(blocks: ReadonlyArray<PageBlock>): Array<{ blockId: string; effectId: string }> {
   const ids = new Set<string>();
   walkBlocks(blocks, (b) => { ids.add(b.id); });
+  const groups = groupMembers(blocks);
   const out: Array<{ blockId: string; effectId: string }> = [];
   walkBlocks(blocks, (b) => {
-    for (const e of b.effects ?? []) if (e.target.blockId && !ids.has(e.target.blockId)) out.push({ blockId: b.id, effectId: e.id });
+    for (const e of b.effects ?? []) if (e.target.groupId ? !groups.has(e.target.groupId) : e.target.blockId && !ids.has(e.target.blockId)) out.push({ blockId: b.id, effectId: e.id });
   });
   return out;
 }
@@ -405,7 +421,7 @@ export function missingTargets(blocks: ReadonlyArray<PageBlock>): Array<{ blockI
 /** Tras copiar bloques: los efectos que apuntaban a algo copiado pasan a apuntar a su copia. */
 export function remapEffects(copies: PageBlock[], ids: ReadonlyMap<string, string>): PageBlock[] {
   walkBlocks(copies, (b) => {
-    if (b.effects) b.effects = b.effects.map((e) => ({ ...e, options: { ...e.options }, target: { ...e.target, blockId: ids.get(e.target.blockId) ?? e.target.blockId } }));
+    if (b.effects) b.effects = b.effects.map((e) => ({ ...e, options: { ...e.options }, target: { ...e.target, blockId: ids.get(e.target.blockId) ?? e.target.blockId, ...(e.target.groupId ? { groupId: ids.get(e.target.groupId) ?? e.target.groupId } : {}) } }));
   });
   return copies;
 }

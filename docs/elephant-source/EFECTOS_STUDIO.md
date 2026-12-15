@@ -15,7 +15,7 @@ Disponible para todas las empresas. Se configura en **Studio › seleccionar un 
 
 ## Cómo se usan
 
-- **Objetivo:** el bloque entero, una parte (título, texto, imagen, botón, cada elemento, icono, capa de texto, columna) u otro bloque de la página. Si ese bloque se elimina, el editor lo avisa y la web ignora el efecto.
+- **Objetivo:** el bloque entero, una parte (título, texto, imagen, botón, cada elemento, icono, capa de texto, columna, foto de fondo), otro bloque de la página o un conjunto entero. Si ese bloque se elimina, el editor lo avisa y la web ignora el efecto.
 - **Secuencia:** los efectos de un bloque con el mismo disparador se ordenan con las flechas; cada uno va «a la vez que el anterior» o «cuando termine». El escalonado reparte listas y rejillas.
 - **Dispositivos:** «Todos», «Tableta» y «Móvil», con herencia y opción de desactivar.
 - **Prueba:** «Reproducir efecto», «Reproducir desde el inicio», «Siguiente paso» y «Probar los efectos en el lienzo».

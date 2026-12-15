@@ -7,6 +7,7 @@
  * diseño, cada copia recibe identificadores nuevos y sus enlaces internos apuntan a sus propias piezas.
  */
 import { duplicateBlocks, newBlockId, type PageBlock } from "../pageBlocks";
+import { remapEffects } from "./effects";
 
 /** Enlace a un bloque de la misma página (`#bloque-<id>`). */
 export const BLOCK_HASH = "#bloque-";
@@ -34,7 +35,10 @@ export function groupRun(blocks: readonly PageBlock[], index: number): Run | nul
 export function asGroup(added: PageBlock[], name: string): PageBlock[] {
   if (added.length < 2) return added.map(ungrouped);
   const id = newBlockId();
-  return added.map((b) => ({ ...b, group: { id, name } }));
+  // Los efectos que apuntaban al conjunto de origen pasan a apuntar a este
+  const renamed = new Map(added.flatMap((b) => (b.group ? [[b.group.id, id] as const] : [])));
+  const grouped = added.map((b) => ({ ...b, group: { id, name } }));
+  return renamed.size ? remapEffects(grouped, renamed) : grouped;
 }
 
 export function ungrouped(b: PageBlock): PageBlock {

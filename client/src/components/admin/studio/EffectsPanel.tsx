@@ -71,7 +71,8 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
     const name = (d.title || d.text || "").toString().replace(/\s+/g, " ").slice(0, 28);
     if (b.id !== block.id) others.push({ id: b.id, label: `${tx(blockLabel(b.type))} ${n}${name ? ` · ${name}` : ""}` });
   });
-  const exists = (id: string) => !id || id === block.id || others.some((o) => o.id === id);
+  const groups = Array.from(new Map(blocks.flatMap((b) => (b.group ? [[b.group.id, b.group.name] as const] : []))), ([id, name]) => ({ id, label: tx("Conjunto «{name}»", { name }) }));
+  const exists = (t: BlockEffect["target"]) => (t.groupId ? groups.some((g) => g.id === t.groupId) : !t.blockId || t.blockId === block.id || others.some((o) => o.id === t.blockId));
 
   const patch = (id: string, fn: (e: BlockEffect) => BlockEffect) => onChange(effects.map((e) => (e.id === id ? fn(e) : e)));
   const move = (id: string, dir: -1 | 1) => {
@@ -121,7 +122,7 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
                   <button type="button" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded p-1 text-left text-sm">
                     <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open === e.id ? "" : "-rotate-90"}`} aria-hidden />
                     <span className="min-w-0 truncate">{tx(FX_PRESET_DEFS[e.preset].label)} · {tx(FX_PART_LABEL[e.target.part])}</span>
-                    {!exists(e.target.blockId) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label={tx("El objetivo ya no existe")} />}
+                    {!exists(e.target) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label={tx("El objetivo ya no existe")} />}
                   </button>
                   <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-30" disabled={i === 0} onClick={() => move(e.id, -1)} aria-label={tx("Subir en la secuencia")}><ArrowUp className="h-3.5 w-3.5" /></button>
                   <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-30" disabled={i === group.length - 1} onClick={() => move(e.id, 1)} aria-label={tx("Bajar en la secuencia")}><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -130,8 +131,8 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
                   )}
                   <button type="button" className="rounded p-1 text-muted-foreground hover:text-destructive" onClick={() => onChange(effects.filter((x) => x.id !== e.id))} aria-label={tx("Quitar el efecto")}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
-                {!exists(e.target.blockId) && <p className="px-3 pb-2 text-xs text-amber-700">{tx("El bloque al que apuntaba se ha eliminado. Elige otro objetivo o quita el efecto; en tu web no se ejecuta.")}</p>}
-                {open === e.id && <EffectFields effect={e} first={i === 0} blockId={block.id} others={others} onPatch={(fn) => patch(e.id, fn)} />}
+                {!exists(e.target) && <p className="px-3 pb-2 text-xs text-amber-700">{tx("El bloque al que apuntaba se ha eliminado. Elige otro objetivo o quita el efecto; en tu web no se ejecuta.")}</p>}
+                {open === e.id && <EffectFields effect={e} first={i === 0} blockId={block.id} others={others} groups={groups} onPatch={(fn) => patch(e.id, fn)} />}
               </li>
             ))}
           </ul>
@@ -164,11 +165,12 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
   );
 }
 
-function EffectFields({ effect: e, first, blockId, others, onPatch }: {
+function EffectFields({ effect: e, first, blockId, others, groups, onPatch }: {
   effect: BlockEffect;
   first: boolean;
   blockId: string;
   others: Array<{ id: string; label: string }>;
+  groups: Array<{ id: string; label: string }>;
   onPatch: (fn: (e: BlockEffect) => BlockEffect) => void;
 }) {
   const tx = useStudioText();
@@ -196,7 +198,7 @@ function EffectFields({ effect: e, first, blockId, others, onPatch }: {
   return (
     <div className="space-y-3 border-t border-border p-3">
       {field(tx("Efecto"), (
-        <select className={select} value={e.preset} onChange={(ev) => onPatch((x) => { const n = createEffect(x.trigger, ev.target.value as FxPreset); return { ...n, id: x.id, order: x.order, target: { ...n.target, blockId: x.target.blockId } }; })}>
+        <select className={select} value={e.preset} onChange={(ev) => onPatch((x) => { const n = createEffect(x.trigger, ev.target.value as FxPreset); return { ...n, id: x.id, order: x.order, target: { ...n.target, blockId: x.target.blockId, ...(x.target.groupId ? { groupId: x.target.groupId } : {}) } }; })}>
           {presetsFor(e.trigger).map((p) => <option key={p} value={p}>{tx(FX_PRESET_DEFS[p].label)}</option>)}
         </select>
       ))}
@@ -206,9 +208,11 @@ function EffectFields({ effect: e, first, blockId, others, onPatch }: {
         </select>
       ))}
       {field(tx("Bloque afectado"), (
-        <select className={select} value={e.target.blockId === blockId ? "" : e.target.blockId} onChange={(ev) => onPatch((x) => ({ ...x, target: { ...x.target, blockId: ev.target.value } }))}>
+        <select className={select} value={e.target.groupId ? `group:${e.target.groupId}` : e.target.blockId === blockId ? "" : e.target.blockId} onChange={(ev) => onPatch((x) => { const v = ev.target.value; return { ...x, target: v.startsWith("group:") ? { blockId: "", part: x.target.part, groupId: v.slice(6) } : { blockId: v, part: x.target.part } }; })}>
           <option value="">{tx("Este bloque")}</option>
+          {groups.map((g) => <option key={g.id} value={`group:${g.id}`}>{g.label}</option>)}
           {others.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {e.target.groupId && !groups.some((g) => g.id === e.target.groupId) && <option value={`group:${e.target.groupId}`}>{tx("El objetivo ya no existe")}</option>}
           {e.target.blockId && e.target.blockId !== blockId && !others.some((o) => o.id === e.target.blockId) && <option value={e.target.blockId}>{tx("El objetivo ya no existe")}</option>}
         </select>
       ))}
