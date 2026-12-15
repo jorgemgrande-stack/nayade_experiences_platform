@@ -111,6 +111,8 @@ export const SITE_UI_TEXT = {
     videoLoad: "Cargar vídeo",
     videoPause: "Pausar el vídeo de fondo",
     videoPlay: "Reproducir el vídeo de fondo",
+    fxPause: "Pausar las animaciones",
+    fxPlay: "Reanudar las animaciones",
 
     mapOpen: "Abrir mapa",
     nextImage: "Imagen siguiente",
@@ -622,6 +624,8 @@ export const SITE_UI_TEXT = {
     videoLoad: "Video laden",
     videoPause: "Hintergrundvideo anhalten",
     videoPlay: "Hintergrundvideo abspielen",
+    fxPause: "Animationen anhalten",
+    fxPlay: "Animationen fortsetzen",
 
     mapOpen: "Karte öffnen",
     nextImage: "Nächstes Bild",
@@ -1128,6 +1132,8 @@ export const SITE_UI_TEXT = {
     videoPause: "Pause the background video",
 
     videoPlay: "Play the background video",
+    fxPause: "Pause animations",
+    fxPlay: "Resume animations",
 
     mapOpen: "Open map",
     nextImage: "Next image",

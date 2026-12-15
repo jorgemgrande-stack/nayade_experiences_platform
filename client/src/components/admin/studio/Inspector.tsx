@@ -48,7 +48,7 @@ const BlockDataContext = createContext<Record<string, unknown>>({});
 const applies = (f: FieldDef, data: Record<string, unknown>) => !f.onlyWhen || data[f.onlyWhen.key] === f.onlyWhen.value;
 
 export function BlockInspector({
-  block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null,
+  block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null, effects,
 }: {
   block: PageBlock;
   update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
@@ -60,6 +60,8 @@ export function BlockInspector({
   columnModules?: ModuleDef[];
   onAddToColumn?: (col: number, type: string) => void;
   onSelectBlock?: (id: string) => void;
+  /** Panel de efectos e interacciones (pestaña Comportamiento) */
+  effects?: ReactNode;
   /** Si el bloque está dentro de una sección: cuál y en qué columna */
   inside?: { id: string; col: number; modal?: boolean } | null;
 }) {
@@ -139,6 +141,7 @@ export function BlockInspector({
             </StyleGroup>
           )}
           <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="behavior" />
+          {effects}
         </div>
       ) : current === "content" ? (
         <div className="space-y-4">

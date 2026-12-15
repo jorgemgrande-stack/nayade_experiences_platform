@@ -6,6 +6,8 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { effectAnchors } from "@shared/studio/effects";
+import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { groupRun } from "@shared/studio/groups";
@@ -93,6 +95,8 @@ export interface StudioEdit {
   dragTypes: (types: readonly string[]) => boolean;
   /** Lo que se suelta (módulo, sección o bloque), o vacío */
   readDrop: (dt: DataTransfer) => string;
+  /** Efectos en el lienzo: en marcha (como en la web) o a petición */
+  fx?: { live: boolean; play: FxPlay | null };
 }
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
@@ -656,7 +660,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
       ) : layout === "masonry" ? (
         <div className="columns-2 gap-3 md:columns-3 md:gap-4 [&>*]:mb-3 md:[&>*]:mb-4">
           {images.map((g, i) => (
-            <div key={i} className="break-inside-avoid">
+            <div key={i} data-fx="item" className="break-inside-avoid">
               {thumb(g, i, "h-auto w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]")}
             </div>
           ))}
@@ -810,15 +814,15 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
   return (
-    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay">
+    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item">
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
           <img src={c.imageUrl} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+      <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
+        {c.iconUrl && <img data-fx="icon" src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -874,7 +878,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <img data-fx="icon" src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -906,7 +910,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
     );
   };
   return (
-    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-flipped={flipped}>
+    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-fx="item" data-flipped={flipped}>
       <div className="grid flex-1 [perspective:1200px]">
         <div className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
           {face(false)}
@@ -935,7 +939,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
     const hasPrice = !!c.price?.trim();
     return (
-      <article key={i} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:shadow-md">
+      <article key={i} data-fx="item" className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:shadow-md">
         <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl}>
           <div className="relative">
             {c.imageUrl ? (
@@ -957,7 +961,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             )}
           </div>
         </ImageSlot>
-        <div className="flex flex-1 flex-col gap-2 p-5">
+        <div data-fx="layer" className="flex flex-1 flex-col gap-2 p-5">
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
           <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="flex-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
@@ -1228,7 +1232,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           const hl = p.highlighted === "on";
           const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
           return (
-            <article key={i} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
+            <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
               {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
               <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
               <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
@@ -1303,7 +1307,7 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título (opcional)" />
       <dl className={cn("grid gap-6 text-center", d.items.length > 1 && "sm:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3", d.items.length > 3 && "lg:grid-cols-4")}>
         {d.items.map((s, i) => (
-          <div key={i} className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
+          <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
             <dt className="sr-only">{s.label}</dt>
             <dd className="font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
@@ -1327,7 +1331,7 @@ function LogosBlock({ b, first }: { b: BlockOf<"logos">; first: boolean }) {
       {d.logos.length ? (
         <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-6">
           {d.logos.map((g, i) => (
-            <li key={i}>
+            <li key={i} data-fx="item">
               <img src={g.url} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
             </li>
           ))}
@@ -1506,8 +1510,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
         {d.items.map((it, i) => {
           const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
           return (
-            <div key={i} className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : "rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm"}>
-              <span className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : "rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm"}>
+              <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
               <div className="min-w-0">
@@ -1596,6 +1600,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       return (
         <figure
           key={i}
+          data-fx="item"
           className={cn(
             "relative flex h-full flex-col rounded-2xl border border-primary/15 bg-[color-mix(in_oklab,var(--primary)_7%,var(--card))] p-7 text-card-foreground shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] md:p-8",
             stripe && "lg:-translate-y-2 lg:border-primary/30 lg:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]",
@@ -1623,7 +1628,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       );
     }
     return (
-      <figure key={i} className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+      <figure key={i} data-fx="item" className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
         {stars > 0 ? (
           <p className="mb-3 flex gap-0.5 text-amber-500" role="img" aria-label={`Valoración: ${stars} de 5`}>
             {Array.from({ length: 5 }, (_, s) => (
@@ -2781,7 +2786,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         : "md:grid-cols-2 lg:[grid-template-columns:var(--studio-cols)]";
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
-      <div key={i} className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
+      <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
         {children}
       </div>
     );
@@ -2816,6 +2821,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
             className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className)}
             style={columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
+            data-fx="column"
             role={ed?.a11y ? "group" : undefined}
             aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
           >
@@ -2914,6 +2920,19 @@ function LinkedTarget({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+const FxCtx = createContext<{ marked: Set<string>; waiting: Set<string> } | null>(null);
+
+/** Marca del bloque para el motor de efectos (solo los que tienen alguno o son objetivo de otro). */
+function FxTarget({ id, children }: { id: string; children: ReactNode }) {
+  const fx = useContext(FxCtx);
+  if (!fx?.marked.has(id)) return <>{children}</>;
+  return (
+    <div data-fx-block={id} data-fx-wait={fx.waiting.has(id) ? "" : undefined}>
+      {children}
+    </div>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -2921,6 +2940,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
       {blocks.map((b, i) => {
         const content = (
           <BlockCtx.Provider value={b}>
+            <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
             {/* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */}
             {b.type === "modal" ? (
@@ -2931,6 +2951,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
               </StyleFrame>
             )}
             </LinkedTarget>
+            </FxTarget>
           </BlockCtx.Provider>
         );
         const run = ed && parent === null ? groupRun(blocks, i) : null;
@@ -2965,11 +2986,20 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
+  // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
+  const rootRef = useRef<HTMLDivElement>(null);
+  const ui = siteUiText(useSiteLocale().locale);
+  const running = useEffectsRuntime(rootRef, blocks, { enabled: !editing || !!editing.fx?.live || !!editing.fx?.play, labels: { pause: ui.fxPause, play: ui.fxPlay }, play: editing?.fx?.play });
+  const anchors = useMemo(() => (running ? effectAnchors(blocks) : null), [blocks, running]);
+  // En el lienzo no se oculta nada mientras se edita
+  const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
   return (
+    <FxCtx.Provider value={fx}>
     <LinkedCtx.Provider value={linked}>
     <HoverCtx.Provider value={hover}>
       <div
-        className={blocks[blocks.length - 1]?.style?.background === "color" ? undefined : "pb-8"}
+        ref={rootRef}
+        className={cn(blocks[blocks.length - 1]?.style?.background !== "color" && "pb-8", running && "[overflow-x:clip]")}
         role={editing?.a11y ? "tree" : undefined}
         aria-label={editing?.a11y?.treeLabel}
         onMouseLeave={() => setHoverId(null)}
@@ -2979,5 +3009,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
       </div>
     </HoverCtx.Provider>
     </LinkedCtx.Provider>
+    </FxCtx.Provider>
   );
 }

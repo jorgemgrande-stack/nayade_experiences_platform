@@ -6,7 +6,7 @@
  * formar parte del tramo sin necesidad de limpiar nada. Aquí están también las copias independientes: al insertar un
  * diseño, cada copia recibe identificadores nuevos y sus enlaces internos apuntan a sus propias piezas.
  */
-import { duplicateBlock, newBlockId, type PageBlock } from "../pageBlocks";
+import { duplicateBlocks, newBlockId, type PageBlock } from "../pageBlocks";
 
 /** Enlace a un bloque de la misma página (`#bloque-<id>`). */
 export const BLOCK_HASH = "#bloque-";
@@ -89,7 +89,7 @@ export function copyBlocks(source: readonly PageBlock[], page: readonly PageBloc
   });
   const originals: PageBlock[] = [];
   everyBlock(source, (b) => originals.push(b));
-  const copies = source.map(duplicateBlock);
+  const copies = duplicateBlocks(source);
   const flat: PageBlock[] = [];
   everyBlock(copies, (b) => flat.push(b));
   const links = new Map<string, string>();
