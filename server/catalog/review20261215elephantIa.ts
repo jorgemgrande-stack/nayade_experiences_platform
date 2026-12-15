@@ -36,7 +36,7 @@ function draft(o: { name: string; tagline: string; capabilities: string[]; bundl
   return productDraft.parse({
     name: o.name,
     tagline: o.tagline,
-    description: "La inteligencia artificial de tu empresa para WhatsApp, recepción y asistentes, medida en créditos: un crédito equivale a una respuesta corriente.",
+    description: "La inteligencia artificial de tu empresa para WhatsApp, recepción y asistentes, medida en créditos: cada respuesta consume créditos según su longitud y la información que maneja.",
     technicalStatus: "available",
     activation: { kind: "none", ref: null },
     billingModel: "subscription",

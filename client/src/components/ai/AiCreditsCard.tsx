@@ -28,7 +28,7 @@ export function AiCreditsCard() {
         <div className={`h-full ${out ? "bg-destructive" : pct >= 80 ? "bg-warning" : "bg-primary"}`} style={{ width: `${pct}%` }} />
       </div>
       <p className="text-sm text-muted-foreground">
-        {out ? "Créditos agotados: la IA no responde hasta que se renueven o amplíes. Los mensajes siguen llegando. " : "Un crédito equivale a una respuesta corriente. "}
+        {out ? "Créditos agotados: la IA no responde hasta que se renueven o amplíes. Los mensajes siguen llegando. " : "Cada respuesta de la IA consume créditos según su longitud y la información que maneja. "}
         Se renuevan el {new Date(s.resetsAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", timeZone: "UTC" })}.{" "}
         {pct >= 80 && (
           <Link href="/admin/suscripcion/modulos" className="font-medium text-primary underline">
