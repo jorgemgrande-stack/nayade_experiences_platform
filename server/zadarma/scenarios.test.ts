@@ -51,8 +51,8 @@ describe("alta y vinculación de la cuenta", () => {
     const k = await connected();
     await expect(k.svc.replaceCredentials({ ...KEYS, userSecret: `${SIM_BAD_SECRET}-2` })).rejects.toThrow(/No se ha cambiado nada/);
     expect(k.creds()?.userSecret).toBe(KEYS.userSecret);
-    await k.svc.replaceCredentials({ ...KEYS, userSecret: "secreto-nuevo-123" });
-    expect(k.creds()?.userSecret).toBe("secreto-nuevo-123");
+    await k.svc.replaceCredentials({ ...KEYS, userSecret: "ci-only-placeholder-not-a-secret-000000000002" });
+    expect(k.creds()?.userSecret).toBe("ci-only-placeholder-not-a-secret-000000000002");
   });
   it("disconnected: sin claves no se sincroniza", async () => {
     const k = await connected();
