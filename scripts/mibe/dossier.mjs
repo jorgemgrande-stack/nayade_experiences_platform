@@ -243,6 +243,7 @@ figcaption { font-size: 8pt; color: #64748b; text-align: right; margin-top: 1mm;
 .toc li { display: flex; align-items: baseline; gap: 2mm; padding: 1.6mm 0; border-bottom: 1px dotted #cbd5e1; font-size: 11.5pt; }
 .toc li .n { color: #c8102e; font-weight: 700; width: 8mm; }
 .toc li .t { flex: 1; } .toc li .p { color: #475569; }
+.chapter .nota { font-size: 9.5pt; color: #334155; margin: 3mm 0; }
 .toc .nota { margin-top: 8mm; font-size: 9.5pt; color: #475569; }
 .resp { break-inside: avoid-page; margin-bottom: 6mm; }
 .resp .row { display: flex; gap: 6mm; align-items: flex-start; justify-content: center; margin-top: 3mm; }
@@ -275,6 +276,62 @@ function respChapterHtml(idx) {
   }).join("");
   return `<section class="chapter" id="resp"><h1 class="ch"><span class="chnum">${idx + 1}.</span>Visualización responsive</h1><p class="intro">Las mismas pantallas en 1440 px (escritorio), 768 px (tableta) y 390 px (móvil). Todas las capturas del dossier se tomaron además en los tres anchos y están en las carpetas de capturas.</p>${items}</section>`;
 }
+
+function decisionChapterHtml(idx) {
+  const gh = "https://github.com/jorgemgrande-stack";
+  return `<section class="chapter" id="decision"><h1 class="ch"><span class="chnum">${idx + 1}.</span>Resumen para la decisión de publicación</h1>
+<div class="box">Las cuatro PR siguen <b>en borrador</b>. No se ha fusionado, desplegado, migrado en producción, aprovisionado ni contratado nada. La publicación de <b>Mi Big Elephant</b> (publicación 1) no depende de Zadarma (publicación 2); la publicación 2 sí requiere la 1.</div>
+<h3>Estado de cada PR</h3>
+<table class="real"><thead><tr><th style="width:11%">PR</th><th style="width:15%">Último commit</th><th>CI (último commit) · dependencias · pruebas · requisitos pendientes</th></tr></thead><tbody>
+<tr><td>Core #1344<br>Mi Big Elephant</td><td>241848ec</td><td><span class="ok">CI verde</span>: validación previa completa (todas las pruebas con MySQL, 31 min 48 s) y secretos. <a href="${gh}/nayade_experiences_platform/actions/runs/49603185143">ejecución 49603185143</a>. Depende de: nada (base integration/elephant-source, registro en 0020 → 0021). Pruebas: e2e MySQL de empresa interna, permisos, Studio, recursos y navegación; 115 de 115 en la integración final; tsc con los 6 errores previos. Pendiente: secreto CORPORATE_ACCESS_SECRET, aprobación de aplicar-production.</td></tr>
+<tr><td>CRM #289<br>Mi Big Elephant</td><td>8391fc51</td><td><span class="ok">CI verde</span> (build 1 min 43 s). <a href="${gh}/big-elephant-crm/actions/runs/49625636629">ejecución 49625636629</a>. Depende de Core #1344 ya publicado (no fusionar antes). Clasificación de publicación: ordinaria.</td></tr>
+<tr><td>Core #1293<br>Zadarma</td><td>9b99a8c8</td><td><span class="ok">CI verde</span> (validación completa 37 min 46 s). <a href="${gh}/nayade_experiences_platform/actions/runs/49615005623">ejecución 49615005623</a>. <b>Apilada sobre #1344</b>: su rama contiene todos los commits de #1344 (la base de la PR sigue siendo integration/elephant-source); aporta registro 0022 y 0023 y empresa 0102. Pruebas: Zadarma 290 unitarias y MySQL 16/16, 9, 5, 5; tsc con los 6 errores previos. Pendiente: validación con proveedor (ver capítulo final).</td></tr>
+<tr><td>CRM #288<br>Zadarma</td><td>fa4f3115</td><td><span class="ok">CI verde</span> (build 1 min 40 s). <a href="${gh}/big-elephant-crm/actions/runs/49625650385">ejecución 49625650385</a>. Incluye los commits de CRM #289. Depende de #1293 y #289 publicadas.</td></tr>
+</tbody></table>
+<p class="nota"><b>Cómo se verificará #1293 sobre la base definitiva.</b> Su CI actual valida el árbol apilado (#1344 + Zadarma) contra integration sin #1344. Tras fusionar #1344 se actualizará #1293 con la nueva integration (queda solo el diff de Zadarma), se comprobará que 0021, 0022 y 0023 siguen libres y consecutivas, se esperará a que su CI vuelva a pasar completa sobre esa base y se repetirá la clasificación de publicación antes de fusionarla. No se fusiona #1293 sin esa ejecución verde.</p>
+<h3>Orden de publicación</h3>
+<ol><li>Dirección introduce <b>CORPORATE_ACCESS_SECRET</b> (valor distinto en live y production) en los servicios <code>core</code> y <code>controlplane</code> de Railway.</li>
+<li>Fusionar <b>Core #1344</b> con merge commit (sin comprimir). Se publica en live automáticamente; comprobar con la acción <code>estado</code>.</li>
+<li>Fusionar <b>CRM #289</b> y comprobar su publicación.</li>
+<li>Production: lanzar <code>preparar-production</code> y, con la aprobación de Dirección, <code>aplicar-production</code> con el commit exacto.</li>
+<li><i>Publicación 2, cuando se decida:</i> actualizar y verificar #1293 (ver arriba) → fusionar #1293 → CRM #288 → <code>aplicar-production</code> con su commit.</li></ol>
+<h3>Comprobaciones inmediatas posteriores</h3>
+<ul><li>Estado de cada servicio y commit desplegado (acción <code>estado</code>); registro en 0021 (después 0023).</li>
+<li>Una empresa comercial existente sigue sirviendo con normalidad (lectura, inicio de sesión, un cobro simulado en live).</li>
+<li>Acceso corporativo: pase firmado → entrada al panel (200/302), segundo canje del mismo pase rechazado (403), sin secreto el acceso queda cerrado.</li>
+<li>Con la empresa interna designada: barra corporativa, «Licencia corporativa · Big Elephant», Mis recursos con sus datos y Studio con un editor sin permiso de publicar.</li>
+<li>Sin errores nuevos en registros de CP y Core durante los primeros minutos; alertas administrativas sin avisos nuevos.</li></ul>
+<h3>Procedimiento de recuperación</h3>
+<ul><li>Antes de aplicar en production se hace copia de seguridad y simulación de migraciones (acciones del flujo).</li>
+<li>Marcha atrás del código con las acciones <code>revertir-*</code> del flujo de despliegue (vuelve al despliegue anterior de cada servicio).</li>
+<li>Las migraciones del registro son aditivas: los <code>.down</code> de 0021–0023 devuelven el marcador y <b>conservan tablas y datos</b>; no hace falta ejecutarlos para volver atrás. El <code>.down</code> de la 0102 de empresa es destructivo (borra las tablas de Zadarma): no se usa.</li>
+<li>Si el CRM falla, se revierte su publicación; el Core nuevo es compatible con el CRM anterior y viceversa (ensayado).</li></ul>
+<h3>Por qué production exige aprobación (clasificación «extraordinaria»)</h3>
+<table class="real"><tbody>
+<tr><td style="width:34%">server/localAuth.ts (#1344 y #1293)</td><td>Autenticación y sesiones. Añade <code>createCorporateRouter</code>: canje del pase corporativo firmado (un solo uso, 60 s) por una sesión de panel normal. No modifica el inicio de sesión existente ni los usuarios ya creados (conservan rol y permisos). Inactivo sin secreto.</td></tr>
+<tr><td>server/internalTenants/budgets.ts y capabilities.ts (#1344 y #1293)</td><td>«Operación destructiva»: sendos <code>DELETE</code> acotados por empresa y clave — quitar un presupuesto (<code>DELETE FROM internal_budgets WHERE tenant_id = ? AND scope = ?</code>) y restablecer un permiso individual a su valor por defecto (<code>DELETE FROM internal_corporate_capabilities WHERE operator_id = ? AND capability = ?</code>). Son acciones de usuario sobre tablas nuevas; no tocan datos existentes.</td></tr>
+<tr><td>.gitleaks.toml (solo #1293)</td><td>Control de secretos: añade excepciones para 5 valores ficticios de pruebas históricas de Zadarma (sin reescribir historia). No contiene ni permite secretos reales.</td></tr>
+<tr><td>server/zadarma/store.ts (solo #1293)</td><td>«Operación destructiva»: <code>DELETE</code> de asignaciones de número y de plantillas de SMS, acotados por identificador, sobre tablas nuevas de Zadarma.</td></tr>
+</tbody></table>
+<h3>Resultado del ensayo local de despliegue</h3>
+<p>Con una empresa comercial en marcha y un sondeo cada segundo: <b>120 de 120</b> comprobaciones correctas; 0 fallos al solapar versiones de código y esquema; migraciones 0021, 0022 y 0023 en 0,5 s cada una. <b>Único corte observado: de 5 a 7 s (6 fallos 502 seguidos en el primer ensayo, 7 en la repetición) durante el reinicio duro de un servicio</b>; es un resultado del ensayo local, no una medición de Railway. Con healthcheck en <code>core</code> y <code>controlplane</code> se espera evitarlo; hay que confirmarlo en Railway.</p>
+<h3>Qué se validó en navegador y qué se simuló</h3>
+<table class="real"><thead><tr><th style="width:36%">Recorrido</th><th>Validación</th></tr></thead><tbody>
+<tr><td>Navegación corporativa, licencia corporativa, Mi espacio, Connect, activación de módulos</td><td><span class="sim">Navegador real (Playwright/Chromium) sobre la pila real del Core y del plano de control, MySQL local, datos ficticios</span>; 1440, 768 y 390 px; sin errores propios de consola ni red.</td></tr>
+<tr><td>Studio: editor sin permiso de publicar y publicador</td><td><span class="sim">Navegador real, entorno local.</span> Además, pruebas de servidor (e2e MySQL): el editor guarda borrador y recibe «Necesitas permiso de publicación» (403 con código estable) al publicar, despublicar, eliminar, tocar dominios o ajustes críticos.</td></tr>
+<tr><td>Permisos, empleados, Mis recursos y Configuración</td><td><span class="sim">Navegador real, entorno local</span>; consumos, presupuesto y alertas sembrados con datos ficticios; correo de avisos en modo simulado (no sale ninguno).</td></tr>
+<tr><td>Zadarma: los 17 pasos, catálogo, tarifas, asistente, vinculación, numeración, Voice AI, Centralita, WhatsApp AI, desactivar/reactivar y programa de socios</td><td><span class="sim">Navegador real contra el proveedor SIMULADO</span>: ninguna llamada real; registro, vinculación, sincronización y asignaciones son simulados.</td></tr>
+<tr><td>Lecturas reales de Zadarma (fase 1)</td><td><span class="ok">Real, solo lectura, no repetida en esta fase</span>: 17 peticiones, 15 correctas, 2 rechazadas por permisos Reseller; saldo 0,40 €, tarifa Standard, 107 países, 162 destinos españoles, 5 tarifas, 8 paquetes.</td></tr>
+</tbody></table>
+<h3>Zadarma: pendiente con el proveedor</h3>
+<ul><li><b>Contratación</b>: alta real del cliente con el enlace de socio, confirmación del formato del enlace y de la atribución verificable.</li>
+<li><b>Números</b>: contratación y sincronización de numeración real, requisitos de documentación por país.</li>
+<li><b>Llamadas</b> (y SMS): llamadas de prueba reales, avisos firmados del proveedor, cuenta con saldo; SMS está «no disponible todavía».</li>
+<li><b>Permisos Reseller</b>: dos peticiones rechazadas en la fase 1; el modelo principal es el programa de socios con contratación directa. El distribuidor oficial queda separado y desactivado.</li>
+<li><b>Comisiones y liquidaciones</b>: formato del extracto, contrato y retirada (la retirada no se automatiza).</li>
+<li><b>Código compartido con Mi Big Elephant</b>: la publicación 2 comparte con la 1 la cadena de migraciones del registro (0022 y 0023 exigen la 0021), el plano de control (<code>controlPlane/api.ts</code>, <code>main.ts</code>), el montaje de rutas del Core, el menú y las páginas de Elephant Connect y de la barra corporativa, y el banco de pruebas. No comparte flujo de despliegue propio: ambas publicaciones usan el mismo flujo; Zadarma apagada por defecto (sin <code>ZADARMA_MODE</code> la telefonía queda en «off»).</li></ul>
+</section>`;
+}
 function realChapterHtml(idx) {
   return `<section class="chapter" id="real"><h1 class="ch"><span class="chnum">${idx + 1}.</span>Qué es real y qué es simulación</h1>
 <div class="box"><b>Todo lo que se ve en este documento son datos ficticios</b> de un entorno local aislado: empresas, personas, correos de ejemplo (@big.example), números de teléfono, claves, saldos, consumos y comisiones están inventados. No hay ninguna llamada a proveedores reales desde las capturas, ni cobros, ni correos enviados.</div>
@@ -296,7 +353,7 @@ function realChapterHtml(idx) {
 }
 
 // El orden pedido: Navegación … Configuración · Telefonía · Catálogo · Tarifas · Asistente · Socios · Responsive · Real/Simulación
-const ORDER = [...CH.map((c, i) => ({ id: c.id, title: c.title, html: (n) => chapterHtml(c, n) })), { id: "resp", title: "Visualización responsive", html: (n) => respChapterHtml(n) }, { id: "real", title: "Qué es real y qué es simulación", html: (n) => realChapterHtml(n) }];
+const ORDER = [{ id: "decision", title: "Resumen para la decisión de publicación", html: (n) => decisionChapterHtml(n) }, ...CH.map((c, i) => ({ id: c.id, title: c.title, html: (n) => chapterHtml(c, n) })), { id: "resp", title: "Visualización responsive", html: (n) => respChapterHtml(n) }, { id: "real", title: "Qué es real y qué es simulación", html: (n) => realChapterHtml(n) }];
 
 const coverHtml = `<section class="cover"><div class="band"></div><div class="inner"><div class="kicker">Big Elephant · Documento para Dirección</div><h1>Dossier visual<br>Mi Big Elephant + Zadarma</h1><h2>Recorrido funcional por pantallas, con permisos y límites de lo validado</h2>
 <dl><dt>Fecha</dt><dd>${FECHA}</dd><dt>Destinatario</dt><dd>Dirección</dd><dt>Estado</dt><dd>Borrador, sin publicar</dd><dt>Datos</dt><dd>Ficticios (entorno local de demostración)</dd></dl><div class="badge">BORRADOR · SIN PUBLICAR · NO DESPLEGADO</div></div>
@@ -334,6 +391,7 @@ let p = 1 + tocPages + 1;
 const starts = counts.map((c) => { const s0 = p; p += c; return s0; });
 // 2) documento completo (portada + índice + capítulos) con numeración correcta en el índice
 const body = coverHtml + tocHtml(starts) + ORDER.map((c, i) => c.html(i)).join("");
+if (process.env.DUMP_HTML) fs.writeFileSync(process.env.DUMP_HTML, wrap(body));
 const full = await render(wrap(body));
 fs.mkdirSync(path.dirname(OUT_PDF), { recursive: true });
 fs.writeFileSync(OUT_PDF, full);
