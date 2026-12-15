@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge } from "@/components/admin/PanelUi";
@@ -554,6 +555,7 @@ function AiTab({ pending }: { pending: boolean }) {
           La IA todavía no está disponible en tu empresa. Tu equipo puede atender desde la Bandeja; «Sugerir» y «Automática» no responderán hasta que se active.
         </p>
       )}
+      <AiCreditsCard />
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate({ ...form, handoffKeywords: form.handoffKeywords || null, extraRules: form.extraRules || null }))}>
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">

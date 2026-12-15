@@ -12,6 +12,7 @@ import type { Express } from "express";
 import mysql from "mysql2/promise";
 import { getTenantMode, isMultiTenant } from "../tenant";
 import { getErm, installErmFromEnv } from "../erm/runtime";
+import { withAiCreditPlan } from "../../ai/credits";
 import { configureModuleAccess } from "../modules/runtime";
 import { configureSiteDirectory } from "../../sdk/context";
 import { companySiteDirectory } from "../../sitesDb";
@@ -169,7 +170,7 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
     configureQuotaExceptions(rt.quotaExceptions);
     // Medición + cuotas por tenant (límites del registro con sus excepciones vigentes; consumo en ERM_DATABASE_URL).
     // Las empresas en prueba gratuita usan la política de prueba en lugar de los valores de plataforma.
-    installErmFromEnv(withQuotaExceptions(rt.quotas, rt.quotaExceptions), env, async (tenantId) =>
+    installErmFromEnv(withQuotaExceptions(withAiCreditPlan(rt.quotas, withCourtesyCapabilities(rt.capabilities, rt.courtesy)), rt.quotaExceptions), env, async (tenantId) =>
       (await import("../../trialRestrictions")).trialPhaseQuotas(tenantId),
     );
     // Presupuesto de conexiones según la capacidad real del servidor MySQL compartido y las réplicas (dbCapacity.ts)
