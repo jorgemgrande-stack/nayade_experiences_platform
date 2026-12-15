@@ -60,6 +60,20 @@ for (let d = 0; d < 14; d++) {
 await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES ?", [seed]);
 json(await s.cp("PUT", `/internal-tenants/${tenantId}/budgets`, { headers: root.headers, body: { scope: "total", monthlyCents: 150, warnPct: 80 } }), 200);
 
+// Plantilla ficticia para la documentación visual: personas con roles distintos y un ajuste individual (publicar contenidos)
+const extra: Array<[string, string, string, string, string]> = [
+  ["pablo", "Pablo Publicador", "sales", "Cobre-Faro-Nube-5512", "pablo"],
+  ["luis", "Luis Soporte", "support", "Verde-Mesa-Rio-3307", "luis"],
+  ["marta", "Marta Consulta", "readonly", "Lila-Torre-Mar-9902", "marta"],
+];
+const opIds: Record<string, number> = {};
+for (const [username, displayName, role, password, slug] of extra) {
+  const r = json(await s.cp("POST", "/operators", { headers: root.headers, body: { username, email: `${slug}-${s.run}@big.example`, displayName, role, password } }), 201);
+  opIds[username] = r.operator.id;
+}
+json(await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${opIds.pablo}`, { headers: root.headers, body: { capability: "content.publish", allowed: true } }), 200);
+json(await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${opIds.marta}`, { headers: root.headers, body: { capability: "usage.view", allowed: false } }), 200);
+
 // ── Origen único para el navegador ─────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {
