@@ -15,7 +15,7 @@ import { activeInternalModules, type InternalModuleEntry } from "./modules";
 import type { InternalTenantStore } from "./store";
 
 export class InternalActivationError extends Error {
-  constructor(public code: "not_found" | "invalid_input" | "invalid_state" | "conflict", message: string, public details?: unknown) {
+  constructor(public code: "not_found" | "invalid_input" | "invalid_state" | "conflict" | "forbidden_capability", message: string, public details?: unknown) {
     super(message);
     this.name = "InternalActivationError";
   }

@@ -247,7 +247,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const cpApp = createControlPlaneApp({
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
-      ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
+      ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
       : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
     ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),

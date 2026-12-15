@@ -55,7 +55,7 @@ import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
 import { MysqlInternalTenantStore } from "../internalTenants/store";
-import { MysqlCapabilityStore } from "../internalTenants/capabilities";
+import { MysqlCorporateCapabilityStore } from "../internalTenants/capabilities";
 import { MysqlBudgetStore } from "../internalTenants/budgets";
 import { MysqlTrialStore } from "../trials/store";
 import { TrialService } from "../trials/service";
@@ -450,7 +450,7 @@ async function main() {
   const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
   const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
   internalStoreRef.current = internalTenants;
-  const internalCapabilities = internalReady ? new MysqlCapabilityStore(pool) : undefined;
+  const internalCapabilities = internalReady ? new MysqlCorporateCapabilityStore(pool) : undefined;
   const internalBudgets = internalReady ? new MysqlBudgetStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "InternalTenants", enabled: internalReady, ...(internalReady ? {} : { reason: "registry_migration_0021_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación

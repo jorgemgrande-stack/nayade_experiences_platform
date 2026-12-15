@@ -115,7 +115,7 @@ export class MemoryCapabilityStore implements CapabilityStore {
 import type mysql from "mysql2/promise";
 const noTable = (e: unknown) => (e as { code?: string }).code === "ER_NO_SUCH_TABLE";
 
-export class MysqlCapabilityStore implements CapabilityStore {
+export class MysqlCorporateCapabilityStore implements CapabilityStore {
   constructor(private pool: mysql.Pool) {}
   async all() {
     try {
