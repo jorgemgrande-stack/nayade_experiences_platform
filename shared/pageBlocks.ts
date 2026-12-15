@@ -9,6 +9,7 @@
  */
 
 import type { Framing, Responsive } from "./studio/responsive";
+import { remapEffects, type BlockEffect } from "./studio/effects";
 
 export const BLOCK_TYPES = [
   "hero", "text", "image", "gallery", "button", "columns", "contact_form", "separator",
@@ -532,7 +533,7 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup; effects?: BlockEffect[] } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
@@ -775,16 +776,32 @@ export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDa
 
 /** Copia de un bloque con otro identificador (duplicar). */
 export function duplicateBlock(b: PageBlock): PageBlock {
+  return duplicateBlocks([b])[0];
+}
+
+/**
+ * Copia de varios bloques a la vez (página entera, diseño guardado): los efectos que apuntan de uno a otro siguen
+ * apuntando a la copia; los que apuntan fuera de lo copiado se quedan como estaban.
+ */
+export function duplicateBlocks(blocks: readonly PageBlock[]): PageBlock[] {
+  const ids = new Map<string, string>();
+  return remapEffects(blocks.map((b) => copyBlock(b, ids)), ids);
+}
+
+function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {
+  const id = newBlockId();
+  ids.set(b.id, id);
+  const inner = (x: PageBlock) => copyBlock(x, ids);
   const data = structuredCloneSafe(b.data) as PageBlock["data"];
   // Los módulos de dentro de una sección también reciben identificadores nuevos
-  if (b.type === "section") (data as BlockDataMap["section"]).columns = (data as BlockDataMap["section"]).columns.map((c) => ({ blocks: c.blocks.map(duplicateBlock) }));
+  if (b.type === "section") (data as BlockDataMap["section"]).columns = (data as BlockDataMap["section"]).columns.map((c) => ({ blocks: c.blocks.map(inner) }));
   if (b.type === "modal") {
     const m = data as BlockDataMap["modal"];
-    m.columns = m.columns.map((c) => ({ blocks: c.blocks.map(duplicateBlock) }));
+    m.columns = m.columns.map((c) => ({ blocks: c.blocks.map(inner) }));
     // El identificador del enlace es único en la página: la copia lleva otro
     m.slug = `${m.slug}-copia`.slice(0, 40).replace(/-+$/, "");
   }
-  return { ...b, id: newBlockId(), data, ...(b.style ? { style: structuredCloneSafe(b.style) } : {}) } as PageBlock;
+  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}) } as PageBlock;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────

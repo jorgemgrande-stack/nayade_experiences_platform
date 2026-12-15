@@ -7,6 +7,7 @@
  * enlaces e imágenes solo admiten rutas de la propia web, http(s), correo y teléfono.
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
+import { normalizeEffects } from "../../shared/studio/effects";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
@@ -394,11 +395,12 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const d = isObj(b.data) ? b.data : {};
   const data = type === "section" ? normalizeSection(d, ctx, depth) : type === "modal" ? normalizeModal(d, ctx, depth) : normalizeData(type, d);
   const responsive = normalizeResponsive(b.responsive);
+  const effects = normalizeEffects(b.effects);
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}) } as PageBlock;
 }
 
 /** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */

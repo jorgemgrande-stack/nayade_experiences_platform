@@ -299,6 +299,7 @@ export default function StudioCanvas() {
       onSelect: select,
       onText: (id, key, value) => post({ kind: "text", id, key, value }),
       itemFocus: state.itemFocus,
+      fx: state.fx,
       onItemFocus: (id, index) => post({ kind: "item", id, index }),
       onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
       onAction: (id, action) => post({ kind: "action", id, action }),

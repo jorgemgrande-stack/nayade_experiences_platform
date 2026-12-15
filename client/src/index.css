@@ -1158,3 +1158,12 @@ html[data-admin-panel] table :is(button, a, input, select, [role="button"], [rol
 /* Cabecera transparente sobre la portada con texto claro: menú e iconos en blanco (no los botones de color ni los desplegables) */
 header[data-over-hero="light"] :is(a, button, span, svg):not([data-site-surface] *, .bg-primary, .bg-primary *) { color: #fff !important; text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
 header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-primary):hover { background-color: rgb(255 255 255 / 0.12); }
+
+/* ── Efectos de Elephant Studio (client/src/lib/effects) ───────────────────── */
+/* Lo que entra con animación no se ve antes de que el motor lo prepare; si no llega, aparece solo */
+[data-fx-wait] { animation: fx-wait 1.5s step-end; }
+@keyframes fx-wait { from { opacity: 0; } to { opacity: 1; } }
+[data-fx-collapsed="true"] { display: none !important; }
+.fx-pause { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 20; display: inline-flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; border-radius: 9999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 0.8rem; }
+.fx-pause:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { [data-fx-wait] { animation: none; } }

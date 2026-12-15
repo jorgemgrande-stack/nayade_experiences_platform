@@ -3,17 +3,19 @@
  * nueva; las anclas de la misma página desplazan hasta la sección (y rellenan los formularios con «#id?clave=valor»);
  * el resto va por el enrutador. Lo usan los bloques de Elephant Studio y las tarjetas de la agenda.
  */
-import type { ReactNode } from "react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Link } from "wouter";
 import { scrollToHash } from "@/lib/scrollToHash";
 import { hashQuery } from "@shared/studio/formPrefill";
 
 const isExternal = (u: string) => /^(https?:|mailto:|tel:)/i.test(u);
 
-export function SmartLink({ href, preview, className, children }: { href: string; preview?: boolean; className?: string; children: ReactNode }) {
+// `rest`: atributos que añade quien envuelve el enlace (p. ej. el botón marca `data-slot`, que usan los efectos)
+export function SmartLink({ href, preview, className, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children"> & { href: string; preview?: boolean; className?: string; children: ReactNode }) {
   if (preview) {
     return (
       <a
+        {...rest}
         href={href}
         className={className}
         onClick={(e) => {
@@ -30,7 +32,7 @@ export function SmartLink({ href, preview, className, children }: { href: string
   if (isExternal(href)) {
     const web = /^https?:/i.test(href);
     return (
-      <a href={href} className={className} target={web ? "_blank" : undefined} rel={web ? "noopener noreferrer" : undefined}>
+      <a {...rest} href={href} className={className} target={web ? "_blank" : undefined} rel={web ? "noopener noreferrer" : undefined}>
         {children}
       </a>
     );
@@ -39,6 +41,7 @@ export function SmartLink({ href, preview, className, children }: { href: string
   if (href.startsWith("#")) {
     return (
       <a
+        {...rest}
         href={href}
         className={className}
         onClick={(e) => {
@@ -55,7 +58,7 @@ export function SmartLink({ href, preview, className, children }: { href: string
     );
   }
   return (
-    <Link href={href} className={className}>
+    <Link {...(rest as object)} href={href} className={className}>
       {children}
     </Link>
   );
