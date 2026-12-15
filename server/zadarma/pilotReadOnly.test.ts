@@ -96,3 +96,11 @@ describe("ejecución completa con respuestas simuladas", () => {
     expect(stats.map((r) => r.outcome).sort()).toEqual(["error", "ok"].sort().reverse().sort());
   });
 });
+
+describe("respuesta real de una cuenta que no es distribuidor", () => {
+  it("«Forbidden: reseller only» se reconoce como falta de acceso de distribuidor", async () => {
+    const f: ZadarmaFetch = async () => ({ status: 403, text: async () => JSON.stringify({ status: "error", message: "Forbidden: reseller only" }) });
+    const c = new HttpZadarmaClient({ credentials: { userKey: KEY, userSecret: SECRET }, fetch: f });
+    await expect(c.resellerInfo()).rejects.toMatchObject({ kind: "not_distributor" });
+  });
+});

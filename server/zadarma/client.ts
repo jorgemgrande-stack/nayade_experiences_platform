@@ -315,7 +315,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
     if (res.status === 429) throw new ZadarmaError("rate_limit", "Zadarma limita las peticiones: inténtalo en un minuto.", providerMessage);
     if (res.status >= 500) throw new ZadarmaError("unavailable", "Zadarma no está disponible ahora.", providerMessage);
     if (res.status >= 400 || json?.status === "error") {
-      if (/reseller|dealer|distribut/i.test(providerMessage ?? "") && /access|allowed|status/i.test(providerMessage ?? "")) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.", providerMessage);
+      if (/reseller|dealer|distribut/i.test(providerMessage ?? "") && /access|allowed|status|forbidden|only/i.test(providerMessage ?? "")) throw new ZadarmaError("not_distributor", "Estas claves no tienen acceso de distribuidor.", providerMessage);
       throw new ZadarmaError("bad_request", providerMessage ?? "Zadarma ha rechazado la petición.", providerMessage);
     }
     if (!json) throw new ZadarmaError("unavailable", "Respuesta de Zadarma no válida.");
