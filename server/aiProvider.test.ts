@@ -11,7 +11,7 @@ const h = vi.hoisted(() => {
   return { meters: [] as Array<{ metric: string; qty: number }>, quotas: [] as string[] };
 });
 vi.mock("./_core/metering", () => ({
-  Metrics: { LLM_TOKENS_INPUT: "llm.tokens.input", LLM_TOKENS_OUTPUT: "llm.tokens.output" },
+  Metrics: { LLM_TOKENS_INPUT: "llm.tokens.input", LLM_TOKENS_OUTPUT: "llm.tokens.output", AI_CREDITS: "ai.credits" },
   meter: (metric: string, qty: number) => h.meters.push({ metric, qty }),
 }));
 vi.mock("./_core/erm/runtime", () => ({
@@ -68,7 +68,7 @@ describe("proveedor de IA por empresa", () => {
     expect(body.model).toBe("modelo-central");
     expect(body.thinking).toBeUndefined();
     expect(h.quotas).toEqual(["llm.tokens.input", "llm.tokens.output"]);
-    expect(h.meters).toEqual([{ metric: "llm.tokens.input", qty: 12 }, { metric: "llm.tokens.output", qty: 3 }]);
+    expect(h.meters).toEqual([{ metric: "llm.tokens.input", qty: 12 }, { metric: "llm.tokens.output", qty: 3 }, { metric: "ai.credits", qty: 1 }]);
     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("clave-heredada-forge");
   });
 

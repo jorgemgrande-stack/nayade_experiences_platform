@@ -7,6 +7,8 @@ import { applyCustomRoleAny, checkPermission } from "../customRolesAccess";
 import { ModuleError } from "./modules/contract";
 import type { ModuleAccess } from "./modules/entitlements";
 import { QuotaExceededError } from "./erm/types";
+import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
+const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
 
@@ -65,7 +67,8 @@ export const quotaErrors = t.middleware(async ({ next }) => {
   if (!r.ok) {
     const cause = r.error.cause;
     if (cause instanceof QuotaExceededError) {
-      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Límite de uso alcanzado (${cause.metric}). Inténtalo más tarde o amplía el plan.`, cause });
+      const message = isAiExhausted(cause) ? AI_EXHAUSTED_MESSAGE : `Límite de uso alcanzado (${cause.metric}). Inténtalo más tarde o amplía el plan.`;
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message, cause });
     }
   }
   return r;

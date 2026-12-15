@@ -13,6 +13,8 @@
  *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
+import { isAiExhausted } from "../ai/credits";
+import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import {
   type ConnectionStage,
   type MetaRequirements,
@@ -330,6 +332,7 @@ export class WhatsappService {
       reply = await this.aiReply(settings, id);
     } catch (e) {
       await this.d.store.addAiLog({ conversationId: id, messageId: null, mode: "suggest", outcome: "error", reply: null, actor });
+      if (isAiExhausted(e)) throw new WhatsappError("unavailable", AI_EXHAUSTED_MESSAGE);
       throw new WhatsappError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
     }
     if (!reply) throw invalid("El cliente aún no ha escrito nada a lo que responder.");
@@ -446,10 +449,19 @@ export class WhatsappService {
         await releaseConv();
       };
       let reply: string | null = null;
+      let exhausted = false;
       try {
         reply = await this.aiReply(settings, conversationId);
-      } catch {
+      } catch (e) {
+        exhausted = isAiExhausted(e);
         reply = null;
+      }
+      if (exhausted) {
+        // Sin créditos: el mensaje queda en la bandeja para el equipo y la conversación NO se pausa, así la IA vuelve
+        // sola al renovarse o ampliarse la bolsa. El aviso al administrador lo da Elephant IA una sola vez
+        await releaseAll();
+        await log("skipped_quota");
+        return "skipped_quota";
       }
       if (await this.takenOver(conversationId, messageId)) {
         await releaseAll();

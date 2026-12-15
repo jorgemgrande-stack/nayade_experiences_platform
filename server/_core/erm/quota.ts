@@ -11,6 +11,7 @@
  */
 import { getTenantId, getTenantMode } from "../tenant";
 import { Metrics } from "../metering";
+import { AI_INCLUDED_CREDITS } from "../../../shared/aiCredits";
 import { QuotaExceededError } from "./types";
 import type { AlertSink, Quota, QuotaDecision, QuotaPeriod, QuotaPolicyReader, UsageStore } from "./types";
 import { activeException, type QuotaException } from "./policy";
@@ -26,7 +27,9 @@ export const DEFAULT_QUOTAS: DefaultQuota[] = [
   { metric: Metrics.EMAIL_SENT, period: "day", limit: 1000, enforcement: "hard" },
   // IA con la cuenta de la plataforma: coste variable directo, con freno real (la cuenta propia de la empresa no cuenta).
   // Un aumento para una empresa concreta se concede con su cuota propia (PUT /cp/v1/tenants/:id/quotas).
-  { metric: Metrics.LLM_TOKENS_INPUT, period: "month", limit: 2_000_000, enforcement: "hard" },
+  // El límite que ve la empresa son los créditos de Elephant IA (shared/aiCredits.ts); los tokens quedan de respaldo
+  { metric: Metrics.AI_CREDITS, period: "month", limit: AI_INCLUDED_CREDITS, enforcement: "hard" },
+  { metric: Metrics.LLM_TOKENS_INPUT, period: "month", limit: 4_000_000, enforcement: "hard" },
   { metric: Metrics.LLM_TOKENS_OUTPUT, period: "month", limit: 1_000_000, enforcement: "hard" },
   { metric: Metrics.AI_IMAGES, period: "month", limit: 200, enforcement: "hard" },
   { metric: Metrics.AI_AUDIO_SECONDS, period: "month", limit: 10 * 3600, enforcement: "hard" },
