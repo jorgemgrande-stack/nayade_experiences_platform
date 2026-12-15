@@ -191,6 +191,11 @@ export interface BlockDataMap {
     vspace: "normal" | "compact" | "none";
     /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
     composition: "default" | "split";
+    /**
+     * Reparto y orden propios de tableta y móvil. Sin valor propio se hereda lo de siempre (`layout`, `tablet`, `mobile`),
+     * así que las secciones guardadas antes de existir este ajuste se ven igual (shared/studio/sectionDevices.ts).
+     */
+    devices?: SectionDevices;
     columns: SectionColumn[];
   };
   /**
@@ -224,6 +229,9 @@ export interface BlockDataMap {
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
 export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
+/** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
+export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
+export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceConfig>>;
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
 export const COLUMN_VALIGNS = ["top", "center", "bottom"] as const;
