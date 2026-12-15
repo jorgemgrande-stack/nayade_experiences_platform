@@ -294,6 +294,7 @@ export function createCentralHandoffRouter(): Router | null {
 export function createCorporateRouter(): Router {
   return createCorporateAccessRouter({
     secret: () => corporateSecret(),
+    sessionMaxAgeSeconds: COOKIE_MAX_AGE,
     async resolveUser({ email, name, role }) {
       const db = await getDb();
       if (!db) return null;

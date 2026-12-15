@@ -26,6 +26,7 @@ import { assertCanSwitchToFixed } from "./saleReadinessDb";
 import { OFFER_MODES, MAX_REQUEST_CTA_LENGTH, offerModeOf, showsPrice, notForSaleMessage } from "../shared/offerMode";
 import { SERVICE_DATE_MODES, serviceDateForOrder } from "../shared/storefront";
 import { publicProcedure, protectedProcedure, staffProcedure, router, permissionProcedure } from "./_core/trpc";
+import { studioPermissionsFor } from "./internalTenants/studioPermissions";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -1241,6 +1242,15 @@ export const appRouter = router({
       }),
 
     // ── Constructor de la web (Web › Páginas): bloques, borrador y publicado, portada y menú (server/pageBuilderDb.ts)
+    /**
+     * Qué puede hacer la persona en Studio, para ocultar o explicar botones. `restricted`: entró desde Mi Big Elephant y sus capacidades
+     * limitan Studio; si no, no hay restricción corporativa (rige el permiso de siempre del panel). El servidor decide siempre.
+     */
+    studioPermissions: protectedProcedure.query(({ ctx }) => {
+      if (!ctx.corporate) return { restricted: false as const, edit: true, publish: true, admin: true };
+      return { restricted: true as const, ...studioPermissionsFor(ctx.corporate.caps) };
+    }),
+
     sitePages: adminProcedure.query(async () => {
       const { ensureStarterPages } = await import("./starterSiteDb");
       await ensureStarterPages();

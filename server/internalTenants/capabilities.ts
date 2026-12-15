@@ -79,12 +79,13 @@ export function entryRequirement(path: string | null): CorporateCapability[] | n
 
 /**
  * Rol del empleado en el panel de la empresa interna al crearlo en su primera entrada (un usuario que ya existe conserva el suyo).
- * Administrar Studio o publicar → administrador del panel (los ajustes y la publicación son de administración);
- * editar o gestionar comunicaciones → equipo (`agente`); solo consulta → solo lectura.
+ * Solo administrar Studio da administrador del panel. Editar y publicar contenidos NO lo dan: viajan como capacidades firmadas en la
+ * sesión (ver `studioPermissions.ts`) y el servidor de Studio las exige procedimiento a procedimiento; así quien publica no hereda
+ * los ajustes, usuarios ni dominios del resto del panel. Editar, publicar o gestionar comunicaciones → equipo (`agente`); solo consulta → solo lectura.
  */
 export function panelRoleFor(caps: ReadonlySet<CorporateCapability>): "admin" | "agente" | "readonly" {
-  if (caps.has("studio.admin") || caps.has("content.publish")) return "admin";
-  if (caps.has("content.edit") || caps.has("comms.manage") || caps.has("connectors.configure")) return "agente";
+  if (caps.has("studio.admin")) return "admin";
+  if (caps.has("content.edit") || caps.has("content.publish") || caps.has("comms.manage") || caps.has("connectors.configure")) return "agente";
   return "readonly";
 }
 

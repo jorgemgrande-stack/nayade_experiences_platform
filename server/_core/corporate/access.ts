@@ -17,6 +17,7 @@ import express, { type Request, type Response, type Router } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import { safeAdminPath } from "../support/session";
 import { peekTenantContext } from "../tenant";
+import { isCapability, type CorporateCapability } from "../../internalTenants/capabilities";
 
 const TYP = "es_corporate_entry";
 const AUD = "corporate-access";
@@ -32,6 +33,8 @@ export interface CorporateEntryClaims {
   path: string | null;
   /** URL del CRM central a la que vuelve el empleado (solo https o localhost); null → sin barra de regreso. */
   ret: string | null;
+  /** Capacidades corporativas reales del empleado (content.edit, content.publish, studio.admin…); undefined → pase sin capacidades (no se restringe Studio). */
+  caps?: CorporateCapability[];
   jti: string;
 }
 
@@ -42,7 +45,7 @@ export const corporateSecret = (env: NodeJS.ProcessEnv = process.env): string | 
 };
 
 export async function signCorporateEntry(c: Omit<CorporateEntryClaims, "jti">, secret: string): Promise<string> {
-  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}), ...(c.ret ? { r: c.ret } : {}) })
+  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}), ...(c.ret ? { r: c.ret } : {}), ...(c.caps ? { caps: c.caps } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(AUD)
     .setJti(crypto.randomBytes(12).toString("hex"))
@@ -59,7 +62,9 @@ export async function verifyCorporateEntry(token: string, secret: string): Promi
     const { tid, email, name, role, jti, exp } = payload as Record<string, unknown>;
     if (typeof tid !== "string" || typeof email !== "string" || typeof jti !== "string" || typeof exp !== "number") return null;
     if (role !== "admin" && role !== "agente" && role !== "readonly" && role !== "user") return null;
-    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), ret: safeReturnUrl(payload.r), jti, exp };
+    const rawCaps = (payload as Record<string, unknown>).caps;
+    const caps = Array.isArray(rawCaps) ? Array.from(new Set(rawCaps.filter(isCapability))) : undefined;
+    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), ret: safeReturnUrl(payload.r), ...(caps ? { caps } : {}), jti, exp };
   } catch {
     return null;
   }
@@ -104,6 +109,40 @@ async function readContext(req: Request, secret: string, tenant: string): Promis
   }
 }
 
+/**
+ * Capacidades de la sesión corporativa: cookie firmada y HttpOnly, ligada a la empresa y al CORREO del empleado. Solo RESTRINGE
+ * (el servidor de Studio exige la capacidad concreta a quien la lleva); no concede nada por sí sola. Dura lo que la sesión.
+ * Un usuario sin esta cookie (empresa comercial, usuario del panel que no entró por Mi Big Elephant) no cambia en nada.
+ */
+const CAPS_COOKIE = "es_corp_caps";
+const CAPS_TYP = "es_corporate_caps";
+const SESSION_TTL_SECONDS = 30 * 24 * 3600;
+
+async function signCaps(c: { tid: string; email: string; caps: CorporateCapability[] }, secret: string, ttl: number): Promise<string> {
+  return new SignJWT({ typ: CAPS_TYP, tid: c.tid, email: c.email.toLowerCase(), caps: c.caps })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(AUD)
+    .setIssuedAt()
+    .setExpirationTime(`${ttl}s`)
+    .sign(new TextEncoder().encode(secret));
+}
+
+/** Capacidades firmadas de la sesión corporativa del usuario autenticado, o `null` si no entró por Mi Big Elephant (o la cookie no es de él / de esta empresa). */
+export async function readCorporateCaps(req: Pick<Request, "headers">, userEmail: string | null | undefined, env: NodeJS.ProcessEnv = process.env): Promise<Set<CorporateCapability> | null> {
+  const secret = corporateSecret(env);
+  const tenant = peekTenantContext()?.tenantId;
+  if (!secret || !tenant || !userEmail) return null;
+  const raw = String(req.headers.cookie ?? "").split(/;\s*/).find((p) => p.startsWith(`${CAPS_COOKIE}=`))?.slice(CAPS_COOKIE.length + 1);
+  if (!raw) return null;
+  try {
+    const { payload } = await jwtVerify(decodeURIComponent(raw), new TextEncoder().encode(secret), { algorithms: ["HS256"], audience: AUD });
+    if (payload.typ !== CAPS_TYP || payload.tid !== tenant || String(payload.email ?? "").toLowerCase() !== userEmail.trim().toLowerCase()) return null;
+    return new Set(Array.isArray(payload.caps) ? payload.caps.filter(isCapability) : []);
+  } catch {
+    return null;
+  }
+}
+
 const used = new Map<string, number>();
 function consume(jti: string, exp: number): boolean {
   const now = Math.floor(Date.now() / 1000);
@@ -118,6 +157,8 @@ export interface CorporateAccessDeps {
   /** Usuario del empleado en la empresa de este host: lo busca por correo y, si no existe, lo crea con el rol indicado. */
   resolveUser: (c: { email: string; name: string; role: CorporateRole }) => Promise<{ id: number; passwordHash: string | null; isActive: boolean; created: boolean } | null>;
   touchUser: (id: number) => Promise<void>;
+  /** Vida de la sesión en segundos (la de la cookie de capacidades); por defecto 30 días. */
+  sessionMaxAgeSeconds?: number;
   issueSession: (req: Request, res: Response, user: { id: number; passwordHash: string | null }) => Promise<void>;
   log: (event: string, data: Record<string, unknown>) => void;
 }
@@ -149,6 +190,12 @@ export function createCorporateAccessRouter(d: CorporateAccessDeps): Router {
       await d.touchUser(user.id);
       await d.issueSession(req, res, user);
       d.log("corporate_enter", { tenantId: tenant, userId: user.id, created: user.created });
+      // Capacidades reales del empleado: cada entrada reescribe (o retira) las de la anterior, así nunca quedan las de otra persona
+      const secure0 = req.secure || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0] === "https";
+      if (claims.caps) {
+        const ttl = d.sessionMaxAgeSeconds ?? SESSION_TTL_SECONDS;
+        res.cookie(CAPS_COOKIE, await signCaps({ tid: tenant, email: claims.email, caps: claims.caps }, secret, ttl), { httpOnly: true, sameSite: "lax", secure: secure0, path: "/", maxAge: ttl * 1000 });
+      } else res.clearCookie(CAPS_COOKIE, { path: "/" });
       // Contexto corporativo (barra con «Volver al CRM»): cookie firmada y HttpOnly; no concede nada, solo recuerda a dónde volver
       if (claims.ret) {
         const secure = req.secure || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0] === "https";

@@ -206,4 +206,7 @@ export const SERVER_MESSAGE_KEYS: Record<string, string> = {
   "No tienes ningún fichaje abierto. Ficha entrada primero.": "serverMessages.noOpenClockIn",
   "No se ha podido enviar el formulario desde esta dirección.": "serverMessages.sentFromAddress",
   "Para mostrar el botón hace falta el número de WhatsApp de la empresa": "serverMessages.phoneWhatsappRequired",
+  "Necesitas permiso de edición de contenidos": "serverMessages.studioNeedEdit",
+  "Necesitas permiso de publicación": "serverMessages.studioNeedPublish",
+  "Necesitas permiso de administración de Studio": "serverMessages.studioNeedAdmin",
 };

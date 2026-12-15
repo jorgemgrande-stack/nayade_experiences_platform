@@ -201,7 +201,7 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         let ret: string | null = null;
         const back = safeReturnUrl(b.returnTo);
         if (back && String(req.headers.origin ?? "") === new URL(back).origin) ret = back;
-        const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path, ret }, access.secret);
+        const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path, ret, caps: Array.from(caps) }, access.secret);
         await access.record(tenantId, auth.actor, "internal.corporate_access", { operatorId: auth.operator.operator.id, role, path });
         return { enterUrl: `${access.origin ? access.origin(domain) : `https://${domain}`}/_corp/enter?t=${token}`, expiresInSeconds: 60, mode: "corporate" };
       }));
