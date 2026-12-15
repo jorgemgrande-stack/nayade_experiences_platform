@@ -151,6 +151,12 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Bu
 /**
  * Cierra el browser singleton. Útil en tests o en shutdown del servidor.
  */
+/** Navegador propio y desechable (no el de los PDF) para recorrer la web pública de una empresa. */
+export async function launchDisposableBrowser(): Promise<Browser> {
+  const puppeteer = await import("puppeteer-core");
+  return puppeteer.default.launch({ executablePath: await getChromiumPath(), args: LAUNCH_ARGS, headless: true, timeout: 60_000 });
+}
+
 export async function closePdfBrowser(): Promise<void> {
   if (_browser) {
     try { await _browser.close(); } catch { /* ignore */ }
