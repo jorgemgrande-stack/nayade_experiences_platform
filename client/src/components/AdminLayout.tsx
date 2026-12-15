@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAuth } from "@/_core/hooks/useAuth";
 import { SupportModeBar, exitSupportMode, isSupportUser } from "@/components/SupportModeBar";
 import { CorporateBar } from "@/components/CorporateBar";
+import { corporateNavSections } from "@shared/corporateNav";
 import { WhatsAppNotification } from "./WhatsAppNotification";
 import { WhatsAppHandoffNotice } from "./WhatsAppHandoffNotice";
 import { cn } from "@/lib/utils";
@@ -246,7 +247,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 
   // Mantenimiento de la web: el control técnico solo en single; en multiempresa, «Web en mantenimiento» si gestiona web
   const maintenanceMode = maintenanceControlMode({ role: userRole, install: subscription.install, canWeb: subscription.can("cms-editor") });
-  const navSections: ResolvedSection[] =
+  const baseNavSections: ResolvedSection[] =
     subscription.mode === "loading" || subscription.mode === "error"
       ? []
       : localizeNav(resolveNav(subscription.mode === "tasks" ? TASK_NAV : LEGACY_SECTIONS, {
@@ -256,6 +257,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           capabilityState: subscription.mode === "tasks" ? subscription.capabilityState : () => "active",
           setupPending: subscription.mode === "tasks" ? subscription.setupPending : undefined,
         }, subscription.extensions), locale);
+  // Empresa corporativa interna: sin «Amplía tu empresa» ni planes; la entrada de suscripción pasa a ser su licencia corporativa
+  const navSections: ResolvedSection[] = subscription.isCorporate ? corporateNavSections(baseNavSections, { sectionLabel: t("corporateBar.page.title"), itemLabel: t("corporateBar.page.title") }) : baseNavSections;
   const isTaskNav = subscription.mode === "tasks";
   // Módulo pendiente de configurar en una pantalla sin cabecera propia: su estado va arriba del contenido
   const pendingStrip = isTaskNav && !MODULE_HEADER_ROUTES.has(location.split("?")[0]) && routeAccess(location, subscription.capabilityState, subscription.extensionRoutes, subscription.setupPending) === "pending_setup";
@@ -637,7 +640,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             </div>
           ))}
           {/* Ampliar: lo no contratado no aparece como activo; solo un acceso separado para ampliar */}
-          {isTaskNav && userRole === "admin" && (
+          {isTaskNav && userRole === "admin" && !subscription.isCorporate && (
             <div className="mt-2 pt-3 border-t border-sidebar-border">
               {showLabels && (
                 <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("shell.menu.upgrade")}</p>

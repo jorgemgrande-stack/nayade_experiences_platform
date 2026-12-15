@@ -2,6 +2,7 @@
  * Consumo de la empresa frente a los límites de su plan (correo, inteligencia artificial, ficheros, exportaciones).
  * Lo mide Elephant Resource Manager por empresa (subscription.usage); solo lectura.
  */
+import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
@@ -167,7 +168,7 @@ export function UsageSection() {
   );
 }
 
-export default function UsagePage() {
+function UsagePageCommercial() {
   const { t } = useI18n();
   return (
     <AdminLayout>
@@ -184,3 +185,5 @@ export default function UsagePage() {
     </AdminLayout>
   );
 }
+
+export default withoutCommercialPlan(UsagePageCommercial);

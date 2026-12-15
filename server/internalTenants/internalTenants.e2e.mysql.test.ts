@@ -459,6 +459,56 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect(out.json.returnUrl).toBe(back);
     });
 
+    it("navegación integrada: el contexto trae los destinos del CRM permitidos y la clase de licencia; «exit» solo admite la lista cerrada", async () => {
+      const sess = await s.operatorSession("root");
+      const back = "https://crm.elephant.test/#/mi-big-elephant/connect";
+      const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body: { path: "/admin/studio", returnTo: back } });
+      expect(r.status).toBe(200);
+      const u = new URL(r.json.enterUrl);
+      const red = await s.app(tenantId, "GET", u.pathname + u.search);
+      const set = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []);
+      const cookie = set.map((c) => c.split(";")[0]).join("; ");
+      const c = (await s.app(tenantId, "GET", "/_corp/context", { cookie })).json;
+      expect(c).toMatchObject({ corporate: true, returnUrl: back, licenseClass: "corporate_internal" });
+      // El superadministrador tiene todos los permisos: los cuatro destinos, todos en el origen del CRM y nunca una URL libre
+      expect(c.links.map((l: any) => l.target)).toEqual(["dashboard", "space", "connect", "resources"]);
+      for (const l of c.links) expect(new URL(l.href).origin).toBe("https://crm.elephant.test");
+      expect(c.links.find((l: any) => l.target === "space").href).toBe("https://crm.elephant.test/#/mi-big-elephant/espacio");
+      // La clase de licencia llega también al resumen de suscripción del panel (sin plan, prueba ni oferta de mejora)
+      const ov = await s.app(tenantId, "GET", "/api/trpc/subscription.overview", { cookie: red.cookie });
+      expect(ov.status, ov.raw.slice(0, 300)).toBe(200);
+      const data = ov.json.result.data.json ?? ov.json.result.data;
+      expect(data).toMatchObject({ licenseClass: "corporate_internal", plan: null, trial: null, upgradeUrl: null });
+      expect(data.limits).toEqual([]);
+      // Salir a un destino conocido devuelve su dirección y olvida el contexto; uno desconocido o una URL libre no
+      const bad = await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: { to: "https://evil.example/" } });
+      expect(bad.status).toBe(400);
+      expect((await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: { to: "admin" } })).status).toBe(400);
+      const out = await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: { to: "space" } });
+      expect(out.status).toBe(200);
+      expect(out.json.returnUrl).toBe("https://crm.elephant.test/#/mi-big-elephant/espacio");
+      expect(([] as string[]).concat((out.headers["set-cookie"] as string[] | string | undefined) ?? []).some((x) => x.startsWith("es_corp_ctx=") && /Expires=Thu, 01 Jan 1970/i.test(x))).toBe(true);
+    });
+
+    it("navegación integrada: una empresa comercial no ve nada (ni con la cookie corporativa de otra empresa) y sin pase no hay destinos", async () => {
+      const cid = ok(await op("POST", "/crm/companies", { name: "Cliente comercial navegación" }, s.adminToken), 201).company.id;
+      const contact = ok(await op("POST", `/crm/companies/${cid}/contacts`, { name: "Admin", email: `nav-${s.run}@cliente.example` }, s.adminToken), 201).contact.id;
+      const other = `navcli-${s.run}`;
+      ok(await op("POST", `/crm/companies/${cid}/onboard`, { tenantId: other, adminContactId: contact }, s.adminToken), 201);
+      s.tenants.push(other);
+      const sess = await s.operatorSession("root");
+      const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body: { path: "/admin/studio", returnTo: "https://crm.elephant.test/#/x" } });
+      const u = new URL(r.json.enterUrl);
+      // El pase de la empresa interna no se canjea en la comercial (se prueba antes de gastarlo en la interna)
+      expect((await s.app(other, "GET", u.pathname + u.search)).status).toBe(403);
+      const red = await s.app(tenantId, "GET", u.pathname + u.search);
+      const cookie = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []).map((x) => x.split(";")[0]).join("; ");
+      expect((await s.app(other, "GET", "/_corp/context", { cookie })).json).toEqual({ corporate: false });
+      expect((await s.app(other, "GET", "/_corp/context")).json).toEqual({ corporate: false });
+      const out = await s.app(other, "POST", "/_corp/exit", { cookie, body: { to: "space" } });
+      expect(out.json.returnUrl).toBeNull();
+    }, 90_000);
+
     it("A2: el regreso solo se acepta si es del mismo origen que el CRM que hace la petición, y solo https/localhost", async () => {
       const sess = await as("root");
       for (const returnTo of ["https://evil.example/#/x", "javascript:alert(1)", "http://crm.elephant.test/"]) {
@@ -476,6 +526,35 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect(corporateSecret({ SUPPORT_JWT_SECRET: "s".repeat(48) } as NodeJS.ProcessEnv)).toBeUndefined();
       expect(corporateSecret({ CORPORATE_ACCESS_SECRET: "c".repeat(48) } as NodeJS.ProcessEnv)).toBe("c".repeat(48));
       expect(corporateSecret({ CORPORATE_ACCESS_SECRET: "corto" } as NodeJS.ProcessEnv)).toBeUndefined();
+    });
+
+    it("navegación integrada: sin «consultar consumos» no hay «Mis recursos» ni se puede salir a esa pantalla; el resto sigue", async () => {
+      expect((await put("sara", "ana", "usage.view", false)).res!.status).toBe(200);
+      // Un test anterior desactivó su usuario del panel: se reactiva para esta comprobación y se deja como estaba
+      const conn = await s.tenantConn(tenantId);
+      const anaMail = (await s.operatorSession("ana")).email;
+      const [prev] = await conn.query<mysql.RowDataPacket[]>("SELECT isActive FROM users WHERE email = ?", [anaMail]);
+      await conn.query("UPDATE users SET isActive = 1 WHERE email = ?", [anaMail]);
+      try {
+        const sess = await as("ana");
+        const back = "https://crm.elephant.test/#/mi-big-elephant/espacio";
+        const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body: { path: "/admin/studio", returnTo: back } });
+        expect(r.status, r.raw.slice(0, 300)).toBe(200);
+        const u = new URL(r.json.enterUrl);
+        const red = await s.app(tenantId, "GET", u.pathname + u.search);
+        const cookie = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []).map((x) => x.split(";")[0]).join("; ");
+        const c = (await s.app(tenantId, "GET", "/_corp/context", { cookie })).json;
+        expect(c.links.map((l: any) => l.target)).toEqual(["dashboard", "space", "connect"]);
+        const denied = await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: { to: "resources" } });
+        expect(denied.status).toBe(403);
+        expect(denied.json.returnUrl).toBeNull();
+        // El permiso lo fija el pase firmado: no se puede ampliar desde el navegador
+        expect((await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: { to: "connect" } })).json.returnUrl).toBe("https://crm.elephant.test/#/mi-big-elephant/connect");
+      } finally {
+        await conn.query("UPDATE users SET isActive = ? WHERE email = ?", [prev[0] ? Number(prev[0].isActive) : 0, anaMail]);
+        await conn.end();
+        await put("sara", "ana", "usage.view", null);
+      }
     });
 
     it("A4: Mis recursos separa real y estimado, módulo y proveedor; los presupuestos alertan; todo con permisos de consulta y de administración propios", async () => {
