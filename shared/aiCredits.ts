@@ -8,7 +8,7 @@
 export const AI_INCLUDED_CREDITS = 500;
 
 /**
- * Un crédito equivale a una respuesta corriente de WhatsApp. Se calcula con los tokens reales: la salida pesa cuatro
+ * El consumo de cada respuesta se mide en créditos, sin un número fijo de respuestas por crédito. Se calcula con los tokens reales: la salida pesa cuatro
  * veces la entrada (como su precio en el proveedor) y cada llamada cuesta al menos 1 crédito.
  */
 export const AI_CREDIT_WEIGHTED_TOKENS = 5000;
