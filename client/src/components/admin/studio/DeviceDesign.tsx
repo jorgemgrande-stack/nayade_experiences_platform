@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
-import type { Device, PageBlock } from "@shared/pageBlocks";
+import { SECTION_LAYOUTS, sectionColumnCount, type Device, type PageBlock, type SectionDeviceConfig, type SectionLayout } from "@shared/pageBlocks";
+import { resolveSectionDevice, setSectionDevice } from "@shared/studio/sectionDevices";
 import {
   applyToAll, effectiveValue, ownValue, propsFor, setDeviceValue, visibleArea, DEVICE_VALUES,
   type DeviceProp, type Framing, type Point,
@@ -47,13 +48,55 @@ export function ScopeBadge({ device }: { device: Device }) {
 
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
 
-function Actions({ custom, onReset, onAll }: { custom: boolean; onReset: () => void; onAll: () => void }) {
+function Actions({ custom, onReset, onAll }: { custom: boolean; onReset: () => void; onAll?: () => void }) {
   const tx = useStudioText();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className={cn("text-xs", custom ? "font-semibold text-foreground" : "text-muted-foreground")}>{custom ? tx("Personalizado") : tx("Heredado")}</span>
       <button type="button" className={linkClass} disabled={!custom} onClick={onReset}>{tx("Restablecer")}</button>
-      <button type="button" className={linkClass} onClick={onAll}>{tx("Aplicar a todos")}</button>
+      {onAll && <button type="button" className={linkClass} onClick={onAll}>{tx("Aplicar a todos")}</button>}
+    </div>
+  );
+}
+
+const SECTION_LAYOUT_LABELS: Record<string, string> = {
+  "1": "Una", "1-1": "Dos iguales", "1-2": "Estrecha y ancha", "2-1": "Ancha y estrecha", "2-3": "Dos y tres quintos",
+  "1-1-1": "Tres iguales", "1-2-1": "Tres, la central ancha", "1-1-1-1": "Cuatro iguales",
+};
+const ORDER_LABEL = { natural: "En su orden", reverse: "Al revés (la última primero)" } as const;
+
+/**
+ * Reparto y orden de las columnas de una sección en la vista activa. El escritorio es la base («Columnas», más abajo);
+ * tableta y móvil la heredan hasta que se personalizan, y «Restablecer» devuelve la herencia.
+ */
+function SectionDeviceLayout({ block, update, device }: { block: Extract<PageBlock, { type: "section" }>; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; device: Device }) {
+  const tx = useStudioText();
+  if (device === "desktop") {
+    return <p className="text-xs leading-relaxed text-muted-foreground" data-section-device="desktop">{tx("En el escritorio se usa el reparto base («Columnas», más abajo). Cambia a tableta o móvil para darles el suyo.")}</p>;
+  }
+  const r = resolveSectionDevice(block.data, device);
+  const count = block.data.columns.length;
+  const layouts = SECTION_LAYOUTS.filter((l) => sectionColumnCount(l) <= count || l === r.layout);
+  const patch = (p: SectionDeviceConfig, key: string) => update((b) => (b.type === "section" ? ({ ...b, data: setSectionDevice(b.data, device, p) } as PageBlock) : b), `${block.id}:${device}:${key}`);
+  return (
+    <div className="space-y-3" data-section-device={device}>
+      <div className="space-y-1" data-device-prop="sectionLayout">
+        <span className="text-sm font-medium">{tx("Reparto de las columnas")}</span>
+        <Select value={r.layout} onValueChange={(v) => patch({ layout: v as SectionLayout }, "layout")}>
+          <SelectTrigger className="h-9" aria-label={`${tx("Reparto de las columnas")} · ${tx(SCOPE[device])}`}><SelectValue /></SelectTrigger>
+          <SelectContent>{layouts.map((l) => <SelectItem key={l} value={l}>{tx(SECTION_LAYOUT_LABELS[l])}</SelectItem>)}</SelectContent>
+        </Select>
+        <Actions custom={r.ownLayout} onReset={() => patch({ layout: undefined }, "layout")} />
+      </div>
+      <div className="space-y-1" data-device-prop="sectionOrder">
+        <span className="text-sm font-medium">{tx("Orden de las columnas")}</span>
+        <Select value={r.order} onValueChange={(v) => patch({ order: v as "natural" | "reverse" }, "order")}>
+          <SelectTrigger className="h-9" aria-label={`${tx("Orden de las columnas")} · ${tx(SCOPE[device])}`}><SelectValue /></SelectTrigger>
+          <SelectContent>{(["natural", "reverse"] as const).map((o) => <SelectItem key={o} value={o}>{tx(ORDER_LABEL[o])}</SelectItem>)}</SelectContent>
+        </Select>
+        <Actions custom={r.ownOrder} onReset={() => patch({ order: undefined }, "order")} />
+        <p className="text-xs text-muted-foreground">{tx("El orden cambia también el de lectura y el del teclado, no solo lo que se ve.")}</p>
+      </div>
     </div>
   );
 }
@@ -68,6 +111,7 @@ export function DeviceDesign({ block, update }: { block: PageBlock; update: (fn:
         <ScopeBadge device={device} />
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar otro tamaño. Lo que no personalices hereda el valor base.")}</p>
+      {block.type === "section" && <SectionDeviceLayout block={block} update={update} device={device} />}
       {propsFor(block.type).map((prop) => {
         const value = effectiveValue(block, prop, device);
         const half = value.endsWith("-half");

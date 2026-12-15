@@ -402,10 +402,11 @@ describe.skipIf(!URL_)("circuito comercial de punta a punta (MySQL real, Stripe 
     const inv = p.payments.find((x) => x.purpose === "change")!.providerRef;
     const lines = await invoiceLines.linesOf(inv);
     expect(lines).toEqual([expect.objectContaining({ productKey: "connect-people", proration: true, refundedCents: 0 })]);
-    // El prorrateo de la línea depende de los días que quedan del periodo (reloj de la pasarela simulada): el importe devuelto
-    // no puede ser un literal que algún día supere a la línea. Se devuelve como máximo 250 céntimos, siempre dentro de la línea.
-    const refund = Math.min(250, lines[0].amountCents);
     const ch = gw.chargeForInvoice(inv);
+    // El prorrateo del simulador usa el reloj real (gw.now sin fijar): su importe baja con el tiempo, así que el reembolso se acota a la línea
+    const total = lines[0].amountCents + (lines[0].taxCents ?? 0);
+    const refund = Math.min(250, total);
+    expect(refund).toBeGreaterThan(0);
     gw.refund(ch, refund);
     const mark = gw.events.length;
     gw.emit("charge.refunded", "charge", ch);

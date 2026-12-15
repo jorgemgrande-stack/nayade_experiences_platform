@@ -6,6 +6,8 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { useDeviceKind } from "@/hooks/useDeviceKind";
+import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
@@ -2774,16 +2776,12 @@ const COLUMN_CLASS = "min-w-0 [&_.container]:mx-0 [&_.container]:max-w-none [&_.
  */
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
-  const fr = b.data.layout.split("-").map((n) => `minmax(0, ${n}fr)`).join(" ");
-  const many = b.data.columns.length >= 3;
-  // Tableta: automático (con 3–4 columnas, dos por fila), una debajo de otra (columnas desde el ordenador) o todas en fila
-  const tablet = b.data.tablet ?? "auto";
-  const gridCls =
-    tablet === "stack"
-      ? "lg:[grid-template-columns:var(--studio-cols)]"
-      : tablet === "columns" || !many
-        ? "md:[grid-template-columns:var(--studio-cols)]"
-        : "md:grid-cols-2 lg:[grid-template-columns:var(--studio-cols)]";
+  // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
+  // «En el móvil») salvo que tengan el suyo propio (shared/studio/sectionDevices.ts)
+  const tabletCfg = resolveSectionDevice(b.data, "tablet");
+  const mobileCfg = resolveSectionDevice(b.data, "mobile");
+  const device = useDeviceKind();
+  const order = resolveSectionDevice(b.data, device).order;
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
       <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
@@ -2808,14 +2806,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
       <div
         className={cn(
-          b.data.mobile === "reverse" ? cn("flex flex-col-reverse", tablet === "stack" ? "lg:grid" : "md:grid") : "grid grid-cols-1",
-          gridCls,
+          "grid [grid-template-columns:var(--cols-m)] md:[grid-template-columns:var(--cols-t)] lg:[grid-template-columns:var(--studio-cols)]",
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
           SECTION_VALIGN[b.data.valign],
         )}
-        style={{ "--studio-cols": fr } as CSSProperties}
+        style={{ "--studio-cols": fractions(b.data.layout), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
       >
-        {b.data.columns.map((c, i) => (
+        {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
             className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className)}
