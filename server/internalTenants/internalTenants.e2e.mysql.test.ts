@@ -72,25 +72,30 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM commercial_orders WHERE company_id = ?", [companyId])).toBe(0);
   });
 
-  it("Elephant Connect: un producto con dependencia pide antes la plataforma base; los planificados no se activan", async () => {
-    const voice = await item("connect-voice");
-    expect(voice.blockers.join(" ")).toContain("plan base");
-    expect(voice.states.technical).not.toBe("available");
-    const planned = ((await op("GET", `/internal-tenants/${tenantId}/marketplace`)).json.items as any[]).find((i) => i.states.technical === "planned");
+  it("Elephant Connect: la oferta corporativa no incluye planes base y los planificados no se activan", async () => {
+    const items = (await op("GET", `/internal-tenants/${tenantId}/marketplace`)).json.items as any[];
+    expect(items.some((i) => i.family === "core_plan")).toBe(false);
+    expect(items.find((i) => i.key === "connect-voice")?.blockers).toEqual([]);
+    const planned = items.find((i) => i.states.technical === "planned");
     if (planned) {
       expect((await op("POST", `/internal-tenants/${tenantId}/marketplace/${planned.key}/activate`, { acknowledgeExternalCosts: true })).status).toBe(409);
     }
   });
 
   it("1-4. Activa Elephant Studio (plataforma base): licencia interna sin facturar, y aparece sola en el menú", async () => {
-    expect(await item("essential")).toMatchObject({ action: "activate_pilot" });
-    const r = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/essential/activate`, {}));
+    expect(await item("internal-studio")).toMatchObject({ action: "activate" });
+    expect(((await op("GET", `/internal-tenants/${tenantId}/marketplace`)).json.items as any[]).some((i) => i.family === "core_plan")).toBe(false);
+    const r = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/activate`, {}));
     expect(r.changed).toBe(true);
-    expect(r.grant).toMatchObject({ productKey: "essential", state: "active", endsAt: null });
+    expect(r.grant).toMatchObject({ productKey: "internal-studio", state: "active", endsAt: null });
     // Idempotente
-    expect(ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/essential/activate`, {})).changed).toBe(false);
-    expect(await item("essential")).toMatchObject({ action: "open", states: { license: "active", operational: true } });
+    expect(ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/activate`, {})).changed).toBe(false);
+    expect(await item("internal-studio")).toMatchObject({ action: "open", states: { license: "active", operational: true } });
     expect(await menu()).toContain("studio");
+    // Solo las dos capacidades de Studio: ni CRM, ni tienda, ni facturación, ni otros productos opcionales
+    const [caps] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT capabilities FROM tenant_courtesy_grants WHERE tenant_id = ? AND status = 'active'", [tenantId]);
+    expect(caps).toHaveLength(1);
+    expect(JSON.parse(String(caps[0].capabilities)).sort()).toEqual(["cms-editor", "cms-pages-forms"]);
     // Sin checkout, pedido, factura, suscripción ni cobro
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM commercial_orders WHERE company_id = ?", [companyId])).toBe(0);
@@ -112,6 +117,8 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
 
   it("5-8. Abre el editor original: crea una página de prueba, guarda el borrador y la previsualiza (sin publicar)", async () => {
     await tenantLogin();
+    // Con solo Studio activo, el panel NO abre otros productos opcionales (Personal, p. ej.)
+    expect((await s.q(tenantId, "hr.employees.list", {}, cookie)).status).toBe(403);
     const created = await s.m(tenantId, "cms.createSitePage", { title: "Página de prueba", slug: SLUG, template: "blank", addToMenu: false }, cookie);
     expect(created.status, created.raw.slice(0, 300)).toBe(200);
     const saved = await s.m(tenantId, "cms.savePageDraft", { slug: SLUG, blocks: [block("Borrador de Mi Big Elephant")] }, cookie);
@@ -124,22 +131,42 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
   });
 
   it("9. Desactiva: se retira la licencia y la entrada del menú; el editor deja de responder", async () => {
-    const off = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/essential/deactivate`, { reason: "Prueba de desactivación" }));
+    const off = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/deactivate`, { reason: "Prueba de desactivación" }));
     expect(off.dataKept).toBe(true);
     expect(await menu()).toEqual([]);
-    expect(await item("essential")).toMatchObject({ action: "reactivate", states: { license: "revoked" } });
+    expect(await item("internal-studio")).toMatchObject({ action: "reactivate", states: { license: "revoked" } });
     const blocked = await s.q(tenantId, "cms.pagePreview", { slug: SLUG }, cookie);
     expect([401, 403]).toContain(blocked.status);
   });
 
   it("10. Reactiva: vuelve el menú y el contenido anterior se conserva", async () => {
-    const r = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/essential/activate`, {}));
+    const r = ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/activate`, {}));
     expect(r.changed).toBe(true);
     expect(await menu()).toContain("studio");
     const prev = data(await s.q(tenantId, "cms.pagePreview", { slug: SLUG }, cookie));
     expect(JSON.stringify(prev)).toContain("Borrador de Mi Big Elephant");
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM commercial_orders WHERE company_id = ?", [companyId])).toBe(0);
+  });
+
+  it("conector independiente del plan base: Elephant People se activa y funciona sin Studio, y Studio sigue igual", async () => {
+    const card = await item("connect-people");
+    expect(card).toMatchObject({ action: "activate_pilot", dependencies: [], blockers: [] });
+    // Retira Studio: el conector es independiente
+    ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/deactivate`, { reason: "Prueba de independencia" }));
+    ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/activate`, {}));
+    const [caps] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT product_key, capabilities FROM tenant_courtesy_grants WHERE tenant_id = ? AND status = 'active'", [tenantId]);
+    expect(caps.map((c) => c.product_key)).toEqual(["connect-people"]);
+    expect(JSON.parse(String(caps[0].capabilities))).toEqual(["people-hr"]);
+    const hr = await s.q(tenantId, "hr.employees.list", {}, cookie);
+    expect(hr.status, hr.raw.slice(0, 300)).toBe(200);
+    // Y el editor sigue cerrado mientras no se active Studio
+    expect([401, 403]).toContain((await s.q(tenantId, "cms.pagePreview", { slug: SLUG }, cookie)).status);
+    // Se vuelve a dejar Studio activo para el resto de comprobaciones
+    ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/activate`, {}));
+    ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/deactivate`, { reason: "Fin de la prueba" }));
+    expect((await s.q(tenantId, "hr.employees.list", {}, cookie)).status).toBe(403);
+    expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
   });
 
   it("las métricas comerciales no cambian: la empresa propia no es cliente ni entra en ingresos", async () => {

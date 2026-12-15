@@ -4,23 +4,28 @@ import { MemoryInternalTenantStore } from "./store";
 
 const actor = { type: "operator", id: "root" } as const;
 const prod = (key: string, over: Record<string, unknown> = {}): any => ({ key, name: key.toUpperCase(), family: "connect", technicalStatus: "partial", commercialStatus: "on_request", capabilities: [], inherits: null, group: null, scope: "company", bundleOf: [], dependencies: [], compatibleWith: [], quotas: [], addonFor: null, thirdPartyCosts: null, prices: [], ...over });
-const catalog = { version: "t", products: [prod("essential", { family: "core_plan", technicalStatus: "available", commercialStatus: "available" }), prod("voice", { dependencies: ["essential"], thirdPartyCosts: "Minutos aparte" }), prod("soon", { technicalStatus: "planned", commercialStatus: "coming_soon" })] };
+const catalog = {
+  version: "t",
+  products: [
+    prod("essential", { family: "core_plan", technicalStatus: "available", commercialStatus: "available", capabilities: ["crm-contacts", "cms-editor", "cms-pages-forms", "shop-store", "bill-invoices"] }),
+    prod("voice", { capabilities: ["voice-ai"], thirdPartyCosts: "Minutos aparte" }),
+    prod("people", { capabilities: ["people-hr"] }),
+    prod("voice-plus", { capabilities: ["reception-ai"], dependencies: ["voice"] }),
+    prod("needs-plan", { capabilities: ["tax-filings"], dependencies: ["essential"] }),
+    prod("soon", { technicalStatus: "planned", commercialStatus: "coming_soon", capabilities: ["copilot-advanced"] }),
+  ],
+};
 
 /** Cortesías en memoria: misma regla de duplicados y revocación que el sistema real. */
 function fakeCourtesy() {
   const grants: any[] = [];
   const port: CourtesyPort = {
     async context() {
-      return { plan: grants.some((g) => g.productKey === "essential" && g.state === "active") ? "essential" : null, grants: grants.map((g) => ({ ...g })), products: catalog.products.filter((p) => p.technicalStatus !== "never").map((p) => ({ key: p.key, name: p.name, family: p.family, needsSetup: p.key === "voice", pack: null })) };
+      return { plan: null, grants: grants.map((g) => ({ ...g })), products: catalog.products.map((p) => ({ key: p.key, name: p.name, family: p.family, needsSetup: p.key === "voice", pack: null })) } as any;
     },
-    async preview(_c, i) {
-      const p = catalog.products.find((x) => x.key === i.productKey)!;
-      const blockers = p.dependencies.filter((d: string) => !grants.some((g) => g.productKey === d && g.state === "active")).map((d: string) => `Requiere antes «${d}».`);
-      return { blockers } as any;
-    },
-    async grant(_c, i) {
+    async grantDirect(_c, i) {
       if (grants.some((g) => g.productKey === i.productKey && g.state === "active")) throw new Error("dup");
-      const g = { id: grants.length + 1, productKey: i.productKey, productName: i.productKey.toUpperCase(), state: "active", setupPending: i.productKey === "voice", endsAt: i.endsAt, reason: i.reason };
+      const g = { id: grants.length + 1, productKey: i.productKey, productName: i.productName, state: "active", setupPending: i.needsSetup, endsAt: null, reason: i.reason, capabilities: i.capabilities };
       grants.push(g);
       return { grant: { ...g } as any };
     },
@@ -47,20 +52,32 @@ async function setup(companyId: number | null = 7) {
 const item = async (svc: InternalActivationService, key: string) => (await svc.marketplace("t")).items.find((i) => i.key === key)!;
 
 describe("Elephant Connect corporativo: activación directa", () => {
-  it("nada está activado por defecto y cada producto muestra seis estados distintos", async () => {
+  it("nada está activado por defecto; no se ofrecen planes base y cada producto muestra seis estados", async () => {
     const { svc, grants } = await setup();
     const m = await svc.marketplace("t");
     expect(grants.length).toBe(0);
     expect(m.items.every((i) => i.states.license === "none" && !i.states.operational)).toBe(true);
-    expect(await item(svc, "essential")).toMatchObject({ action: "activate", states: { catalog: true, technical: "available", right: true, license: "none", configured: null, operational: false } });
-    expect(await item(svc, "voice")).toMatchObject({ action: "see_requirements", blockers: ["Requiere antes «essential»."] });
+    expect(m.items.find((i) => i.family === "core_plan")).toBeUndefined();
+    expect(await item(svc, "internal-studio")).toMatchObject({ action: "activate", states: { catalog: true, technical: "partial", right: true, license: "none", configured: null, operational: false } });
+    expect(await item(svc, "voice-plus")).toMatchObject({ action: "see_requirements", blockers: ["Requiere antes «VOICE»."] });
+    expect(await item(svc, "needs-plan")).toMatchObject({ action: "activate_pilot", blockers: [] });
     expect(await item(svc, "soon")).toMatchObject({ action: "none", actionLabel: "En desarrollo" });
   });
-  it("activa, abre la dependencia, exige reconocer costes externos y es idempotente", async () => {
+  it("Studio concede solo sus dos capacidades; un conector no necesita plan base ni Studio", async () => {
     const { svc, grants } = await setup();
-    expect((await svc.activate("t", "essential", {}, actor)).changed).toBe(true);
-    expect((await svc.activate("t", "essential", {}, actor)).changed).toBe(false);
+    await svc.activate("t", "internal-studio", {}, actor);
+    expect(grants[0].capabilities).toEqual(["cms-editor", "cms-pages-forms"]);
+    await svc.activate("t", "people", {}, actor);
+    expect(grants[1].capabilities).toEqual(["people-hr"]);
+    await svc.activate("t", "needs-plan", {}, actor);
+    expect(grants[2].capabilities).toEqual(["tax-filings"]);
+  });
+  it("activa, exige reconocer costes externos y es idempotente; las dependencias entre módulos se respetan", async () => {
+    const { svc, grants } = await setup();
+    expect((await svc.activate("t", "internal-studio", {}, actor)).changed).toBe(true);
+    expect((await svc.activate("t", "internal-studio", {}, actor)).changed).toBe(false);
     expect(grants.length).toBe(1);
+    await expect(svc.activate("t", "voice-plus", {}, actor)).rejects.toMatchObject({ code: "invalid_state" });
     await expect(svc.activate("t", "voice", {}, actor)).rejects.toMatchObject({ code: "invalid_input" });
     await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
     expect(await item(svc, "voice")).toMatchObject({ action: "complete_setup", states: { license: "active", configured: false, operational: false } });
@@ -71,11 +88,16 @@ describe("Elephant Connect corporativo: activación directa", () => {
     const { svc } = await setup();
     await expect(svc.activate("t", "soon", {}, actor)).rejects.toMatchObject({ code: "invalid_state" });
   });
+  it("no ofrece planes base: activar «essential» no existe", async () => {
+    const { svc } = await setup();
+    await expect(svc.activate("t", "essential", {}, actor)).rejects.toMatchObject({ code: "not_found" });
+  });
   it("desactiva respetando dependencias y permite reactivar", async () => {
     const { svc } = await setup();
-    await svc.activate("t", "essential", {}, actor);
     await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
-    await expect(svc.deactivate("t", "essential", "prueba de desactivación", actor)).rejects.toMatchObject({ code: "conflict" });
+    await svc.activate("t", "voice-plus", {}, actor);
+    await expect(svc.deactivate("t", "voice", "prueba de desactivación", actor)).rejects.toMatchObject({ code: "conflict" });
+    await svc.deactivate("t", "voice-plus", "prueba de desactivación", actor);
     const off = await svc.deactivate("t", "voice", "prueba de desactivación", actor);
     expect(off.dataKept).toBe(true);
     expect(await item(svc, "voice")).toMatchObject({ action: "reactivate", states: { license: "revoked" } });
@@ -85,7 +107,7 @@ describe("Elephant Connect corporativo: activación directa", () => {
   it("sin ficha enlazada no hay activación, solo un aviso; sin designación vigente no hay nada", async () => {
     const { svc } = await setup(null);
     expect(await svc.marketplace("t")).toMatchObject({ companyId: null, items: [] });
-    await expect(svc.activate("t", "essential", {}, actor)).rejects.toBeInstanceOf(InternalActivationError);
+    await expect(svc.activate("t", "internal-studio", {}, actor)).rejects.toBeInstanceOf(InternalActivationError);
     await expect(svc.marketplace("otra")).rejects.toMatchObject({ code: "invalid_state" });
   });
 });
@@ -108,8 +130,7 @@ describe("menú dinámico y contrato de módulos", () => {
   it("la navegación sale de las licencias activas de la empresa interna", async () => {
     const { svc, grants } = await setup();
     expect(await svc.navigation("t")).toEqual([]);
-    await svc.activate("t", "essential", {}, actor);
-    grants[0].capabilities = ["cms-pages-forms", "cms-editor"];
+    await svc.activate("t", "internal-studio", {}, actor);
     expect((await svc.navigation("t")).map((m) => m.id)).toEqual(["studio"]);
     grants[0].state = "revoked";
     expect(await svc.navigation("t")).toEqual([]);

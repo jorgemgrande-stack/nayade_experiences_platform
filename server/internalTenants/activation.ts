@@ -8,7 +8,8 @@
  */
 import type { QuoteCatalog, QuoteCatalogProduct } from "../catalog/quote";
 import type { Actor } from "../_core/tenantRegistry/service";
-import type { CourtesyPreview, CourtesyView, GrantableProduct } from "../courtesy/service";
+import type { CourtesyView, GrantableProduct } from "../courtesy/service";
+import { capabilitiesOf } from "../licensing/service";
 import { isActiveDesignation } from "./model";
 import { activeInternalModules, type InternalModuleEntry } from "./modules";
 import type { InternalTenantStore } from "./store";
@@ -23,8 +24,8 @@ export class InternalActivationError extends Error {
 /** Lo que necesitamos del sistema de cortesías (lo cumple `CourtesyService`). */
 export interface CourtesyPort {
   context(companyId: number): Promise<{ plan: string | null; grants: CourtesyView[]; products: GrantableProduct[] }>;
-  preview(companyId: number, input: { productKey: string; quantity?: number; endsAt: number | null }): Promise<CourtesyPreview>;
-  grant(companyId: number, input: { productKey: string; quantity?: number; endsAt: number | null; reason: string }, actor: Actor): Promise<{ grant: CourtesyView }>;
+  /** Concesión corporativa: las capacidades de ESE producto y nada más (sin exigir plan base ni sumar el de un plan). */
+  grantDirect(companyId: number, input: { productKey: string; productName: string; family: string; capabilities: string[]; needsSetup: boolean; reason: string }, actor: Actor): Promise<{ grant: CourtesyView }>;
   revoke(grantId: number, reason: string, actor: Actor): Promise<CourtesyView>;
   markOperational(grantId: number, actor: Actor): Promise<CourtesyView>;
 }
@@ -75,6 +76,39 @@ const LABEL: Record<ItemAction, string> = {
   none: "En desarrollo",
 };
 
+/**
+ * Módulos propios de la casa que no son un producto de catálogo. Elephant Studio (CMS y editor) hoy solo se vende dentro
+ * de los planes base; internamente se activa por sí solo con las dos capacidades que gobiernan su pantalla y NADA más
+ * (sin CRM, tienda, facturación ni el resto del plan).
+ */
+export const INTERNAL_VIRTUAL_PRODUCTS: readonly QuoteCatalogProduct[] = [
+  {
+    key: "internal-studio",
+    name: "Elephant Studio",
+    family: "internal_module",
+    technicalStatus: "partial",
+    commercialStatus: "available",
+    capabilities: ["cms-pages-forms", "cms-editor"],
+    inherits: null,
+    group: "web",
+    scope: "company",
+    bundleOf: [],
+    dependencies: [],
+    compatibleWith: [],
+    quotas: [],
+    addonFor: null,
+    thirdPartyCosts: null,
+    prices: [],
+  },
+];
+
+/** Oferta corporativa: el catálogo único menos los planes base, ampliaciones y heredados (la licencia interna no depende de un plan comercial). */
+export function internalOffer(catalog: QuoteCatalog): QuoteCatalogProduct[] {
+  const byKey = new Map(catalog.products.map((p) => [p.key, p]));
+  const own = catalog.products.filter((p) => p.family !== "core_plan" && p.family !== "addon" && p.family !== "service" && !p.legacy && capabilitiesOf(p, byKey).size > 0);
+  return [...INTERNAL_VIRTUAL_PRODUCTS, ...own];
+}
+
 const tech = (p: QuoteCatalogProduct): TechnicalStatus => (p.technicalStatus === "available" || p.technicalStatus === "partial" ? p.technicalStatus : "planned");
 
 export interface InternalActivationDeps {
@@ -93,93 +127,103 @@ export class InternalActivationService {
     return des;
   }
 
+  private async offer() {
+    const catalog = await this.d.catalog();
+    const byKey = new Map(catalog.products.concat(INTERNAL_VIRTUAL_PRODUCTS.slice()).map((p) => [p.key, p] as const));
+    const products = internalOffer(catalog);
+    return { byKey, products, find: (k: string) => products.find((p) => p.key === k) };
+  }
+
+  /** Capacidades que concede ESTE producto, solo las suyas (incluidos sus componentes si es un paquete). */
+  private caps(p: QuoteCatalogProduct, byKey: Map<string, QuoteCatalogProduct>): string[] {
+    return Array.from(capabilitiesOf(p, byKey)).sort();
+  }
+
+  /** Dependencias que no son un plan comercial: la empresa interna no necesita plan; sí necesita sus otros módulos. */
+  private moduleDeps(p: QuoteCatalogProduct, byKey: Map<string, QuoteCatalogProduct>) {
+    return p.dependencies.filter((k) => byKey.get(k)?.family !== "core_plan");
+  }
+
   async marketplace(tenantId: string): Promise<MarketplaceView> {
     const des = await this.designation(tenantId);
-    const catalog = await this.d.catalog();
-    const byKey = new Map(catalog.products.map((p) => [p.key, p]));
+    const { byKey, products } = await this.offer();
     if (des.companyId === null) {
       return { tenantId, companyId: null, notice: "Enlaza la ficha de la propia empresa en el CRM para poder activar productos.", items: [] };
     }
     const ctx = await this.d.courtesy.context(des.companyId);
-    const grantable = new Set(ctx.products.map((p) => p.key));
     const live = new Map<string, CourtesyView>();
     const closed = new Map<string, CourtesyView>();
     for (const g of ctx.grants) (g.state === "active" ? live : closed).set(g.productKey, g);
-    const items = await Promise.all(
-      catalog.products
-        .filter((p) => grantable.has(p.key) || live.has(p.key))
-        .map(async (p): Promise<MarketplaceItem> => {
-          const grant = live.get(p.key) ?? null;
-          const technical = tech(p);
-          let blockers: string[] = [];
-          if (!grant) {
-            try {
-              blockers = (await this.d.courtesy.preview(des.companyId!, { productKey: p.key, endsAt: null })).blockers;
-            } catch (e) {
-              blockers = [e instanceof Error ? e.message : "No se puede activar"];
-            }
-          }
-          const needsSetup = ctx.products.find((x) => x.key === p.key)?.needsSetup ?? false;
-          const deps = p.dependencies.map((k) => ({ key: k, name: byKey.get(k)?.name ?? k, met: live.has(k) }));
-          let action: ItemAction;
-          if (grant) action = grant.setupPending ? "complete_setup" : "open";
-          else if (technical === "planned") action = "none";
-          else if (blockers.length) action = "see_requirements";
-          else if (closed.has(p.key)) action = "reactivate";
-          else action = p.commercialStatus === "available" ? "activate" : "activate_pilot";
-          return {
-            key: p.key,
-            name: p.name,
-            family: p.family,
-            group: p.group,
-            states: {
-              catalog: true,
-              technical,
-              right: true,
-              license: grant ? "active" : closed.has(p.key) ? "revoked" : "none",
-              configured: grant ? !grant.setupPending : null,
-              operational: !!grant && !grant.setupPending && technical !== "planned",
-            },
-            commercialStatus: p.commercialStatus,
-            dependencies: deps,
-            thirdPartyCosts: p.thirdPartyCosts,
-            needsSetup,
-            blockers,
-            action,
-            actionLabel: LABEL[action],
-            grantId: grant?.id ?? null,
-          };
-        }),
-    );
+    const items = products.map((p): MarketplaceItem => {
+      const grant = live.get(p.key) ?? null;
+      const technical = tech(p);
+      const deps = this.moduleDeps(p, byKey).map((k) => ({ key: k, name: byKey.get(k)?.name ?? k, met: live.has(k) }));
+      const blockers = grant ? [] : deps.filter((x) => !x.met).map((x) => `Requiere antes «${x.name}».`);
+      const needsSetup = ctx.products.find((x) => x.key === p.key)?.needsSetup ?? false;
+      let action: ItemAction;
+      if (grant) action = grant.setupPending ? "complete_setup" : "open";
+      else if (technical === "planned") action = "none";
+      else if (blockers.length) action = "see_requirements";
+      else if (closed.has(p.key)) action = "reactivate";
+      else action = p.commercialStatus === "available" ? "activate" : "activate_pilot";
+      return {
+        key: p.key,
+        name: p.name,
+        family: p.family,
+        group: p.group,
+        states: {
+          catalog: true,
+          technical,
+          right: true,
+          license: grant ? "active" : closed.has(p.key) ? "revoked" : "none",
+          configured: grant ? !grant.setupPending : null,
+          operational: !!grant && !grant.setupPending && technical !== "planned",
+        },
+        commercialStatus: p.commercialStatus,
+        dependencies: deps,
+        thirdPartyCosts: p.thirdPartyCosts,
+        needsSetup,
+        blockers,
+        action,
+        actionLabel: LABEL[action],
+        grantId: grant?.id ?? null,
+      };
+    });
     return { tenantId, companyId: des.companyId, notice: null, items };
   }
 
-  /** Lo que se mostrará antes de activar: requisitos, dependencias y costes externos. */
+  /** Lo que se mostrará antes de activar: exactamente qué capacidades concede, requisitos y costes externos. */
   async preview(tenantId: string, productKey: string) {
     const des = await this.designation(tenantId);
     if (des.companyId === null) throw new InternalActivationError("invalid_state", "Enlaza antes la ficha de la empresa en el CRM");
-    const catalog = await this.d.catalog();
-    const p = catalog.products.find((x) => x.key === productKey);
-    if (!p) throw new InternalActivationError("not_found", "Producto no encontrado en el catálogo");
-    const pre = await this.d.courtesy.preview(des.companyId, { productKey, endsAt: null });
-    return { preview: pre, technical: tech(p), thirdPartyCosts: p.thirdPartyCosts, requiresCostAck: !!p.thirdPartyCosts };
+    const { byKey, find } = await this.offer();
+    const p = find(productKey);
+    if (!p) throw new InternalActivationError("not_found", "Producto no disponible en la oferta corporativa");
+    const ctx = await this.d.courtesy.context(des.companyId);
+    const live = new Set(ctx.grants.filter((g) => g.state === "active").map((g) => g.productKey));
+    const blockers = this.moduleDeps(p, byKey).filter((k) => !live.has(k)).map((k) => `Requiere antes «${byKey.get(k)?.name ?? k}».`);
+    return { preview: { product: { key: p.key, name: p.name }, capabilities: this.caps(p, byKey), blockers }, technical: tech(p), thirdPartyCosts: p.thirdPartyCosts, requiresCostAck: !!p.thirdPartyCosts };
   }
 
   async activate(tenantId: string, productKey: string, input: { acknowledgeExternalCosts?: boolean; reason?: string }, actor: Actor) {
     const des = await this.designation(tenantId);
     if (des.companyId === null) throw new InternalActivationError("invalid_state", "Enlaza antes la ficha de la empresa en el CRM");
-    const catalog = await this.d.catalog();
-    const p = catalog.products.find((x) => x.key === productKey);
-    if (!p) throw new InternalActivationError("not_found", "Producto no encontrado en el catálogo");
+    const { byKey, find } = await this.offer();
+    const p = find(productKey);
+    if (!p) throw new InternalActivationError("not_found", "Producto no disponible en la oferta corporativa");
     if (tech(p) === "planned") throw new InternalActivationError("invalid_state", "El producto está en desarrollo: todavía no se puede activar");
     const ctx = await this.d.courtesy.context(des.companyId);
     const existing = ctx.grants.find((g) => g.productKey === productKey && g.state === "active");
     if (existing) return { grant: existing, changed: false };
+    const live = new Set(ctx.grants.filter((g) => g.state === "active").map((g) => g.productKey));
+    const missing = this.moduleDeps(p, byKey).filter((k) => !live.has(k));
+    if (missing.length) throw new InternalActivationError("invalid_state", `Requiere antes: ${missing.map((k) => byKey.get(k)?.name ?? k).join(", ")}.`);
     if (p.thirdPartyCosts && !input.acknowledgeExternalCosts) {
       throw new InternalActivationError("invalid_input", "Este producto tiene costes de terceros: reconócelos para activarlo. Activar no autoriza ningún gasto externo.", { thirdPartyCosts: p.thirdPartyCosts });
     }
     const reason = input.reason?.trim() || `Activación interna de «${p.name}»`;
-    const { grant } = await this.d.courtesy.grant(des.companyId, { productKey, endsAt: null, reason }, actor);
+    const needsSetup = ctx.products.find((x) => x.key === p.key)?.needsSetup ?? false;
+    const { grant } = await this.d.courtesy.grantDirect(des.companyId, { productKey, productName: p.name, family: p.family, capabilities: this.caps(p, byKey), needsSetup, reason }, actor);
     return { grant, changed: true };
   }
 
@@ -187,13 +231,13 @@ export class InternalActivationService {
   async deactivate(tenantId: string, productKey: string, reason: string, actor: Actor) {
     const des = await this.designation(tenantId);
     if (des.companyId === null) throw new InternalActivationError("invalid_state", "Enlaza antes la ficha de la empresa en el CRM");
-    const catalog = await this.d.catalog();
+    const { products } = await this.offer();
     const ctx = await this.d.courtesy.context(des.companyId);
     const grant = ctx.grants.find((g) => g.productKey === productKey && g.state === "active");
     if (!grant) throw new InternalActivationError("invalid_state", "El producto no está activo");
     const dependents = ctx.grants
       .filter((g) => g.state === "active" && g.productKey !== productKey)
-      .map((g) => catalog.products.find((p) => p.key === g.productKey))
+      .map((g) => products.find((p) => p.key === g.productKey))
       .filter((p): p is QuoteCatalogProduct => !!p && p.dependencies.includes(productKey))
       .map((p) => ({ key: p.key, name: p.name }));
     if (dependents.length) throw new InternalActivationError("conflict", `Desactiva antes: ${dependents.map((x) => x.name).join(", ")}.`, { dependents });
