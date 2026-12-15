@@ -17,6 +17,8 @@ import express, { type Request, type Response, type Router } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import { safeAdminPath } from "../support/session";
 import { peekTenantContext } from "../tenant";
+import { crmLinks, crmTargetUrl, isCrmTarget, navCapabilities } from "../../../shared/corporateNav";
+import { currentLicenseClass } from "../licenseClass/access";
 
 const TYP = "es_corporate_entry";
 const AUD = "corporate-access";
@@ -32,6 +34,8 @@ export interface CorporateEntryClaims {
   path: string | null;
   /** URL del CRM central a la que vuelve el empleado (solo https o localhost); null → sin barra de regreso. */
   ret: string | null;
+  /** Permisos corporativos del empleado que usa la navegación del panel (lista cerrada; ver `shared/corporateNav.ts`). */
+  caps: string[];
   jti: string;
 }
 
@@ -41,8 +45,8 @@ export const corporateSecret = (env: NodeJS.ProcessEnv = process.env): string | 
   return s && s.length >= 32 ? s : undefined;
 };
 
-export async function signCorporateEntry(c: Omit<CorporateEntryClaims, "jti">, secret: string): Promise<string> {
-  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}), ...(c.ret ? { r: c.ret } : {}) })
+export async function signCorporateEntry(c: Omit<CorporateEntryClaims, "jti" | "caps"> & { caps?: readonly string[] }, secret: string): Promise<string> {
+  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}), ...(c.ret ? { r: c.ret } : {}), k: navCapabilities(c.caps ?? []) })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(AUD)
     .setJti(crypto.randomBytes(12).toString("hex"))
@@ -59,7 +63,7 @@ export async function verifyCorporateEntry(token: string, secret: string): Promi
     const { tid, email, name, role, jti, exp } = payload as Record<string, unknown>;
     if (typeof tid !== "string" || typeof email !== "string" || typeof jti !== "string" || typeof exp !== "number") return null;
     if (role !== "admin" && role !== "agente" && role !== "readonly" && role !== "user") return null;
-    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), ret: safeReturnUrl(payload.r), jti, exp };
+    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), ret: safeReturnUrl(payload.r), caps: navCapabilities(payload.k), jti, exp };
   } catch {
     return null;
   }
@@ -82,8 +86,8 @@ const CTX_COOKIE = "es_corp_ctx";
 const CTX_TYP = "es_corporate_ctx";
 const CTX_TTL = 12 * 3600;
 
-async function signContext(c: { ret: string; name: string; email: string; tid: string }, secret: string): Promise<string> {
-  return new SignJWT({ typ: CTX_TYP, ret: c.ret, name: c.name, email: c.email, tid: c.tid })
+async function signContext(c: { ret: string; name: string; email: string; tid: string; caps: string[] }, secret: string): Promise<string> {
+  return new SignJWT({ typ: CTX_TYP, ret: c.ret, name: c.name, email: c.email, tid: c.tid, k: c.caps })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(AUD)
     .setIssuedAt()
@@ -91,14 +95,14 @@ async function signContext(c: { ret: string; name: string; email: string; tid: s
     .sign(new TextEncoder().encode(secret));
 }
 
-async function readContext(req: Request, secret: string, tenant: string): Promise<{ ret: string; name: string; email: string } | null> {
+async function readContext(req: Request, secret: string, tenant: string): Promise<{ ret: string; name: string; email: string; caps: string[] } | null> {
   const raw = String(req.headers.cookie ?? "").split(/;\s*/).find((p) => p.startsWith(`${CTX_COOKIE}=`))?.slice(CTX_COOKIE.length + 1);
   if (!raw) return null;
   try {
     const { payload } = await jwtVerify(decodeURIComponent(raw), new TextEncoder().encode(secret), { algorithms: ["HS256"], audience: AUD });
     const ret = safeReturnUrl(payload.ret);
     if (payload.typ !== CTX_TYP || payload.tid !== tenant || !ret) return null;
-    return { ret, name: String(payload.name ?? ""), email: String(payload.email ?? "") };
+    return { ret, name: String(payload.name ?? ""), email: String(payload.email ?? ""), caps: navCapabilities(payload.k) };
   } catch {
     return null;
   }
@@ -152,7 +156,7 @@ export function createCorporateAccessRouter(d: CorporateAccessDeps): Router {
       // Contexto corporativo (barra con «Volver al CRM»): cookie firmada y HttpOnly; no concede nada, solo recuerda a dónde volver
       if (claims.ret) {
         const secure = req.secure || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0] === "https";
-        res.cookie(CTX_COOKIE, await signContext({ ret: claims.ret, name: claims.name, email: claims.email, tid: tenant }, secret), { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: CTX_TTL * 1000 });
+        res.cookie(CTX_COOKIE, await signContext({ ret: claims.ret, name: claims.name, email: claims.email, tid: tenant, caps: claims.caps }, secret), { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: CTX_TTL * 1000 });
       }
       res.redirect(302, claims.path ?? "/admin");
     } catch {
@@ -166,16 +170,25 @@ export function createCorporateAccessRouter(d: CorporateAccessDeps): Router {
     const secret = d.secret();
     const tenant = peekTenantContext()?.tenantId;
     const ctx = secret && tenant ? await readContext(req, secret, tenant) : null;
-    res.json(ctx ? { corporate: true, returnUrl: ctx.ret, name: ctx.name } : { corporate: false });
+    // `links`: destinos del CRM ya resueltos y filtrados por los permisos del empleado (el navegador nunca elige una URL).
+    res.json(ctx ? { corporate: true, returnUrl: ctx.ret, name: ctx.name, licenseClass: await currentLicenseClass(), links: crmLinks(ctx.ret, ctx.caps) } : { corporate: false });
   });
-  /** «Volver al CRM»: olvida el contexto y devuelve la dirección del CRM. La sesión del panel no se cierra. */
+  /**
+   * «Volver al CRM» o ir a un destino conocido del CRM (`{ to }`: dashboard, space, connect o resources): olvida el contexto y
+   * devuelve la dirección. Solo destinos de la lista cerrada y que el empleado puede abrir; nunca una URL del navegador.
+   * La sesión del panel no se cierra.
+   */
   r.post("/_corp/exit", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const secret = d.secret();
     const tenant = peekTenantContext()?.tenantId;
     const ctx = secret && tenant ? await readContext(req, secret, tenant) : null;
+    const to = (req.body as { to?: unknown } | undefined)?.to;
+    if (to !== undefined && !isCrmTarget(to)) return void res.status(400).json({ returnUrl: null, error: "invalid_target" });
+    const url = ctx ? (to === undefined ? ctx.ret : crmTargetUrl(ctx.ret, to as never, ctx.caps)) : null;
+    if (ctx && !url) return void res.status(403).json({ returnUrl: null, error: "forbidden_target" });
     res.clearCookie(CTX_COOKIE, { path: "/" });
-    res.json({ returnUrl: ctx?.ret ?? null });
+    res.json({ returnUrl: url });
   });
   return r;
 }

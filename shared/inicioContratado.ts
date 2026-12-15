@@ -10,6 +10,8 @@ export type ContractedState = "trial" | "trial_expired" | "active" | "read_only"
 
 /** Parte de `subscription.overview` que usa el bloque. */
 export interface ContractedOverview {
+  /** Solo la empresa corporativa interna: licencia corporativa, sin plan comercial ni ofertas de mejora. */
+  licenseClass?: "corporate_internal";
   licensing: "legacy" | "capabilities";
   plan: { key: string; name: string } | null;
   state: ContractedState;
@@ -37,6 +39,8 @@ export interface ContractedStep {
 }
 
 export interface ContractedSummary {
+  /** Empresa corporativa interna: se muestra «Licencia corporativa», nunca un plan. */
+  corporate: boolean;
   planName: string | null;
   state: ContractedState;
   /** Fecha real que acompaña al estado: fin de la prueba (activa o vencida) o fin de la consulta; null si no consta. */
@@ -71,8 +75,10 @@ export function summarizeContracted(o: ContractedOverview): ContractedSummary {
   else if (o.consultation?.until) date = { kind: "consult_until", at: o.consultation.until };
   const u = o.limits.find((l) => l.metric === "users");
   const users = u && u.included !== null && u.used !== null ? { used: u.used, included: u.included } : null;
+  const corporate = o.licenseClass === "corporate_internal";
   return {
-    planName: o.plan?.name ?? null,
+    corporate,
+    planName: corporate ? null : (o.plan?.name ?? null),
     state: o.state,
     date,
     modules: { total: live.length, readOnly: live.filter((c) => c.status !== "active").length, groups },
@@ -90,8 +96,9 @@ export function summarizeContracted(o: ContractedOverview): ContractedSummary {
 export function contractedNextSteps(o: { overview: ContractedOverview; facts: ContractedFacts | null; can: ContractedCan; contractHref: string; setupHref: string }): ContractedStep[] {
   const s = summarizeContracted(o.overview);
   const steps: ContractedStep[] = [];
-  if (s.state === "trial" && o.overview.trial) steps.push({ id: "contract", href: o.contractHref, values: { days: o.overview.trial.daysLeft } });
-  if (s.users && s.users.included > 0 && s.users.used >= s.users.included) steps.push({ id: "users", href: "/admin/suscripcion", values: { used: s.users.used, included: s.users.included } });
+  // Una empresa corporativa no contrata ni tiene tope de usuarios: nunca se le propone contratar ni ampliar
+  if (!s.corporate && s.state === "trial" && o.overview.trial) steps.push({ id: "contract", href: o.contractHref, values: { days: o.overview.trial.daysLeft } });
+  if (!s.corporate && s.users && s.users.included > 0 && s.users.used >= s.users.included) steps.push({ id: "users", href: "/admin/suscripcion", values: { used: s.users.used, included: s.users.included } });
   const f = o.facts;
   if (f) {
     if (!f.fiscal && o.can.invoices) steps.push({ id: "fiscal", href: o.setupHref });

@@ -8,6 +8,7 @@
  * Dar de baja un módulo o reducir una ampliación usa la reducción que ya existe (subscription.reductionPreview →
  * reduce): a fin de periodo, sin abonos y nunca por debajo del uso real (lo comprueba el plano de control).
  */
+import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
 import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
@@ -412,7 +413,7 @@ function ReductionDialog({ module, current, onClose }: { module: PanelModule; cu
   );
 }
 
-export default function ModulesPage() {
+function ModulesPageCommercial() {
   const { t } = useI18n();
   const STATE_META = stateMeta(t);
   const catalog = trpc.subscription.catalog.useQuery(undefined, { retry: false, staleTime: 60_000 });
@@ -584,3 +585,5 @@ export default function ModulesPage() {
     </AdminLayout>
   );
 }
+
+export default withoutCommercialPlan(ModulesPageCommercial);

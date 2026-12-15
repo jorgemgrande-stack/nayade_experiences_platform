@@ -74,15 +74,15 @@ export function ContractedBlock(p: ContractedBlockProps) {
     <div className="grid gap-5 md:grid-cols-3 md:gap-6">
       {/* Plan, estado y fecha real */}
       <div className="min-w-0" data-contracted="plan">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("home.contracted.plan")}</p>
-        <p className="mt-1 break-words text-lg font-semibold text-foreground">{s.planName ?? t("home.contracted.noPlan")}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{s.corporate ? t("corporateBar.licenseHeading") : t("home.contracted.plan")}</p>
+        <p className="mt-1 break-words text-lg font-semibold text-foreground" data-corporate-license={s.corporate ? "" : undefined}>{s.corporate ? t("corporateBar.licenseLabel") : (s.planName ?? t("home.contracted.noPlan"))}</p>
         <p className="mt-2">
           <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold", TONE_BADGE[STATE_TONE[s.state]])}>{t(`home.contracted.state.${s.state}`)}</span>
         </p>
         {s.date && <p className="mt-2 text-sm text-foreground">{t(`home.contracted.date.${s.date.kind}`, { date: f.date(s.date.at, { day: "numeric", month: "long", year: "numeric" }) })}</p>}
         {s.users && <p className="mt-1 text-sm text-muted-foreground">{t("home.contracted.users", { used: s.users.used, included: s.users.included })}</p>}
         <Link href={SUBSCRIPTION_PATH} className="mt-3 inline-flex items-center gap-1 rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {t("home.contracted.seeAll")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          {s.corporate ? t("corporateBar.seeModules") : t("home.contracted.seeAll")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </div>
 
