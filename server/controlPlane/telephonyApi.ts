@@ -19,6 +19,8 @@ import {
 } from "../../shared/zadarmaEconomics";
 import { TelephonyError, type AuditInput, type StoredConfig, type TelephonyStore } from "./telephonyStore";
 import { configInput, normalizeConfig, providerView, readDoc } from "./telephonyProvider";
+import type { Keyring } from "../_core/tenantRegistry/crypto";
+import { loadPartner, partnerInput, partnerView, savePartner } from "./telephonyPartner";
 import { companyRow, mapLimited, type TelephonyTenantProbe, type TenantTelephony } from "./telephonyCompanies";
 
 export interface TelephonyApiDeps {
@@ -29,6 +31,8 @@ export interface TelephonyApiDeps {
   env?: NodeJS.ProcessEnv;
   /** Capacidades vigentes de una empresa; sin él, «licencias» queda sin dato. */
   capabilities?: (tenantId: string) => Promise<string[]>;
+  /** Llavero del registro: sin él, la configuración privada del programa de socios no se puede leer ni escribir. */
+  ring?: () => Keyring;
   /** Traza en la ficha de la empresa (tenant_events). */
   tenantAudit?: (tenantId: string, actor: Actor, action: string, details: Record<string, unknown>) => Promise<void>;
 }
@@ -96,6 +100,23 @@ export function createTelephonyRouter(d: TelephonyApiDeps): express.Router {
     const changed = Object.keys(doc).filter((k) => !prev || JSON.stringify(prev[k as keyof typeof doc]) !== JSON.stringify(doc[k as keyof typeof doc]));
     await d.store.saveConfig({ ...doc }, input.expectedUpdatedAt, audit(req, "telephony.config.update", { changed, before: prev, after: doc }));
     return view();
+  }));
+
+  // ── Programa de socios (configuración privada cifrada, registro 0023) ─────────
+  const keyring = (): Keyring => {
+    if (!d.ring) throw new TelephonyError("conflict", "El cifrado del registro no está disponible: no se puede guardar ni leer la configuración privada del programa de socios.");
+    try { return d.ring(); } catch { throw new TelephonyError("conflict", "El cifrado del registro no está disponible: no se puede guardar ni leer la configuración privada del programa de socios."); }
+  };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const partner = async () => {
+    const [loaded, entries, rates, attributions, history] = await Promise.all([loadPartner(d.store, keyring()), d.store.listEntries(), d.store.listRates(), d.store.listAttributions(), d.store.listAudit("telephony.partner", 20)]);
+    return partnerView({ loaded, entries, rates, attributions, history, today: today() });
+  };
+  r.get("/telephony/partner-program", requireScope("margins:read"), handle(partner));
+  r.put("/telephony/partner-program", operatorWith("margins:read", "billing:write"), handle(async (req) => {
+    const input = partnerInput.parse(req.body);
+    await savePartner(d.store, keyring(), input, actorOf(req));
+    return partner();
   }));
 
   // ── Empresas ───────────────────────────────────────────────────────────────

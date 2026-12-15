@@ -12,6 +12,7 @@ import { TenantRegistryService } from "../_core/tenantRegistry/service";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
 import { parseCentralConfig } from "../zadarma/centralConfig";
 import { MemoryTelephonyStore } from "./telephonyStore";
+import { PARTNER_LINK_PATH, signPartnerLinkRequest } from "../zadarma/partnerLink";
 import { companyRow, inferModality, mysqlTelephonyProbe, type TenantTelephony } from "./telephonyCompanies";
 
 const ORIGIN = "https://crm.example.test";
@@ -20,6 +21,7 @@ const PW = { root: "Raiz-Segura-Prado-2026!", ventas: "Ventas-Luna-Sol-4821", so
 const SECRET = "valor-ficticio-que-no-debe-salir-0000000000";
 const PROBE: TenantTelephony = { installed: true, mode: "simulated", linkState: "active", confirmation: "code", lastSyncAt: 1, numbers: [{ status: "active", country: "PT", count: 2 }, { status: "released", country: "PT", count: 1 }], assignments: [{ module: "voice", count: 1 }], orders: [{ state: "failed", count: 1 }], documents: [] };
 
+const RING = keyringFromEnv({ REGISTRY_KEYS: `k1:${crypto.randomBytes(32).toString("base64")}`, REGISTRY_ACTIVE_KEY_ID: "k1" } as NodeJS.ProcessEnv);
 let base: string;
 let server: http.Server;
 const store = new MemoryTelephonyStore();
@@ -62,8 +64,10 @@ beforeAll(async () => {
     allowedOrigins: [ORIGIN],
     operators,
     cookieSecure: false,
+    supportSecret: SECRET,
     telephony: {
       store,
+      ring: () => RING,
       env: { ZADARMA_MODE: "simulated", ZADARMA_ORDER_COUNTRIES: "PT,ES", ZADARMA_MODALITIES: "existing_account", ZADARMA_PARTNER_KEY: SECRET, ZADARMA_PARTNER_SECRET: SECRET, SUPPORT_JWT_SECRET: SECRET } as NodeJS.ProcessEnv,
       probe: async (id) => {
         if (id === "empresa-c") throw new Error("sin conexión con clave " + SECRET);
@@ -199,5 +203,118 @@ describe("economía", () => {
     expect((await call("POST", `/telephony/entries/${id}/void`, { as: "root", body: { reason: "Importe erróneo" } })).status).toBe(200);
     expect((await call("POST", `/telephony/entries/${id}/void`, { as: "root", body: { reason: "Importe erróneo" } })).status).toBe(404);
     expect((await call("POST", "/telephony/entries", { as: "root", body: { kind: "settlement", period: "2026-11", date: "2026-12-01", amountMinor: 700, currency: "EUR", reference: "LIQ-1" } })).status).toBe(200);
+  });
+});
+
+// ── Programa de socios (configuración privada cifrada) ────────────────────────
+// Todos los valores son ficticios y de prueba: ni el enlace ni los importes ni el porcentaje existen en ningún acuerdo real.
+const LINK = "https://my.zadarma.com/registration/?ref=PRUEBA-0000";
+const partner = (over: Record<string, unknown> = {}) => ({
+  model: "partner_program", referralUrl: LINK, commissionBps: 700, commissionLifetime: true, settlementTerms: "Condiciones ficticias de prueba.", currency: "EUR",
+  withdrawalMinMinor: { paypal: 5000, transfer: 20000 }, contract: { state: "none", reference: null, signedOn: null },
+  resellerRequirements: { cnmcRegistered: false, minMonthlyMinor: 123400 }, reconciliation: { state: "not_started", checkedOn: null, note: null }, expectedUpdatedAt: null, ...over,
+});
+
+describe("programa de socios", () => {
+  it("permisos: solo una persona con margins y billing cambia; leer pide margins", async () => {
+    expect((await call("GET", "/telephony/partner-program")).status).toBe(401);
+    expect((await call("GET", "/telephony/partner-program", { as: "sol" })).status).toBe(403);
+    expect((await call("PUT", "/telephony/partner-program", { as: "vera", body: partner() })).status).toBe(403);
+    expect((await call("PUT", "/telephony/partner-program", { bearer: SERVICE, body: partner() })).body.error).toBe("operator_session_required");
+    const empty = await call("GET", "/telephony/partner-program", { as: "root" });
+    expect(empty.status).toBe(200);
+    expect(empty.body).toMatchObject({ saved: false, program: { model: "partner_program", referralConfigured: false } });
+  });
+
+  it("valida el enlace y exige fecha de firma con el contrato firmado", async () => {
+    for (const bad of ["http://my.zadarma.com/x", "https://evil.example/x", "https://u:p@my.zadarma.com/x", "https://my.zadarma.com/x#frag", "https://my.zadarma.com/a b"]) {
+      expect((await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ referralUrl: bad }) })).status).toBe(400);
+    }
+    expect((await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ contract: { state: "signed", reference: null, signedOn: null } }) })).status).toBe(400);
+    expect((await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ commissionBps: 10_001 }) })).status).toBe(400);
+  });
+
+  it("guarda cifrado, no devuelve el enlace entero y la traza no lleva valores", async () => {
+    const r = await call("PUT", "/telephony/partner-program", { as: "root", body: partner() });
+    expect(r.status).toBe(200);
+    expect(r.text).not.toContain(LINK);
+    expect(r.text).not.toContain("PRUEBA-0000");
+    expect(r.body.program).toMatchObject({ referralConfigured: true, referralMasked: "https://my.zadarma.com/…0000", commissionBps: 700 });
+    expect(r.body.readiness.linkIssuable).toBe(true);
+    expect(r.body.readiness.settlementReady).toBe(false);
+    // En el almacén solo hay texto cifrado
+    const raw = (await store.getPartnerCipher())!;
+    expect(raw.cipher).not.toContain("zadarma");
+    expect(raw.cipher).not.toContain("PRUEBA");
+    const audit = JSON.stringify(await store.listAudit("telephony.partner", 10));
+    expect(audit).toContain("telephony.partner.update");
+    expect(audit).not.toContain("PRUEBA-0000");
+    expect(audit).not.toContain("700");
+    expect(audit).not.toContain("ficticias");
+  });
+
+  it("sin enviar el enlace se conserva; null lo quita; editar una versión antigua da conflicto", async () => {
+    const cur = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
+    const { referralUrl: _omit, ...noLink } = partner({ expectedUpdatedAt: cur.updatedAt, commissionBps: 650, contract: { state: "signed", reference: "REF-PRUEBA", signedOn: "2026-01-02" } });
+    const kept = await call("PUT", "/telephony/partner-program", { as: "root", body: noLink });
+    expect(kept.status).toBe(200);
+    expect(kept.body.program).toMatchObject({ referralConfigured: true, commissionBps: 650 });
+    expect(kept.body.readiness.settlementReady).toBe(true);
+    expect((await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: cur.updatedAt }) })).status).toBe(409);
+    const removed = await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: kept.body.updatedAt, referralUrl: null }) });
+    expect(removed.body.program.referralConfigured).toBe(false);
+    expect(removed.body.readiness.linkIssuable).toBe(false);
+    // Se deja puesto para las pruebas de entrega
+    expect((await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: removed.body.updatedAt }) })).status).toBe(200);
+  });
+
+  it("umbrales de retirada: solo informan; con saldo pendiente se alcanza el de PayPal y no el de transferencia", async () => {
+    const cur = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
+    const before = cur.figures?.pendingMinor ?? 0;
+    await call("POST", "/telephony/entries", { as: "root", body: { kind: "commission", tenantId: null, period: "2026-11", date: "2026-12-01", amountMinor: 6000, currency: "EUR", reference: "EXTRACTO-PRUEBA-1" } });
+    const v = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
+    expect(v.figures.pendingMinor).toBe(before + 6000);
+    expect(v.withdrawal).toEqual([
+      { method: "paypal", label: "PayPal", minMinor: 5000, reached: true },
+      { method: "transfer", label: "Transferencia", minMinor: 20000, reached: false },
+    ]);
+    expect(cur.saved).toBe(true);
+  });
+});
+
+describe("entrega del enlace a una empresa (canal firmado)", () => {
+  const ask = async (token: string) => {
+    const r = await fetch(base.replace("/cp/v1", "") + PARTNER_LINK_PATH, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ token }) });
+    const text = await r.text();
+    return { status: r.status, body: text ? JSON.parse(text) : null };
+  };
+
+  it("sin firma válida no se entrega; con ella, solo si el programa está abierto, y queda en la traza", async () => {
+    expect((await ask("x")).status).toBe(401);
+    expect((await ask(await signPartnerLinkRequest("otro-secreto-de-al-menos-32-caracteres-ficticio", "empresa-a"))).status).toBe(401);
+    expect((await ask(await signPartnerLinkRequest(SECRET, "no-existe"))).status).toBe(404);
+    // La configuración central tiene partner_link y modo live (prueba «proveedor»)
+    const attrBefore = (await call("GET", "/telephony/companies/empresa-a", { as: "sol" })).body.company.attribution;
+    const token = await signPartnerLinkRequest(SECRET, "empresa-a");
+    const ok = await ask(token);
+    expect(ok.status).toBe(200);
+    expect(ok.body.url).toBe(LINK);
+    // Reutilizar el mismo token es una repetición
+    expect((await ask(token)).status).toBe(409);
+    const trail = await store.listAudit("telephony.partner.link_issued", 5);
+    expect(trail[0]).toMatchObject({ tenantId: "empresa-a", actor: "core:telephony" });
+    // Entregar el enlace NO cambia la atribución de la empresa
+    expect((await call("GET", "/telephony/companies/empresa-a", { as: "sol" })).body.company.attribution).toBe(attrBefore);
+  });
+
+  it("cerrado si la modalidad no está en la configuración central o el programa es el distribuidor aplazado", async () => {
+    const cfg = (await store.getConfig())!;
+    await store.saveConfig({ ...cfg.config, modalities: ["existing_account"] }, cfg.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
+    expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-a"))).status).toBe(409);
+    const again = (await store.getConfig())!;
+    await store.saveConfig({ ...again.config, modalities: ["existing_account", "partner_link"] }, again.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
+    const cur = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
+    await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: cur.updatedAt, model: "official_reseller" }) });
+    expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-a"))).status).toBe(409);
   });
 });

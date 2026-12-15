@@ -284,6 +284,9 @@ import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./
 import { pendingCount, schemaState, tenantMigrations } from "./schemaVersions";
 import { createSaleTraceRouter } from "../commerce/saleTraceApi";
 import { createTelephonyRouter } from "./telephonyApi";
+import { issuePartnerLink } from "./telephonyPartner";
+import { PARTNER_LINK_PATH, verifyPartnerLinkRequest } from "../zadarma/partnerLink";
+import { TelephonyError } from "./telephonyStore";
 import { mysqlTelephonyProbe, type TelephonyTenantProbe } from "./telephonyCompanies";
 import type { TelephonyStore } from "./telephonyStore";
 import type { SaleTraceService } from "../commerce/saleTrace";
@@ -365,7 +368,7 @@ export interface ControlPlaneDeps {
   /** Índice global de cuentas de telefonía (registro 0022): una cuenta de Zadarma pertenece a una sola empresa. */
   providerAccounts?: ProviderAccountIndex;
   /** Administración central de la telefonía (registro 0022). Sin él, `/telephony/…` no se monta. */
-  telephony?: { store: TelephonyStore; probe?: TelephonyTenantProbe; env?: NodeJS.ProcessEnv };
+  telephony?: { store: TelephonyStore; probe?: TelephonyTenantProbe; env?: NodeJS.ProcessEnv; /** Llavero del registro: habilita la configuración privada del programa de socios y la entrega del enlace. */ ring?: () => Keyring };
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
   tenantAccess?: { client: CoreAccessClient };
   /** Lectura de las integraciones de una empresa (solo proveedor, campo, fecha y autor); por defecto, con su DSN. */
@@ -760,6 +763,35 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const r = await d.providerAccounts.claim(c.tid, c.provider, c.kind, c.ref);
         if (!r.ok) return void res.status(409).json({ error: "conflict", reason: r.reason });
         res.status(r.alreadyOwned ? 200 : 201).json({ ok: true });
+      }),
+    );
+  }
+
+  // Entrega del enlace de socio a una empresa (telefonía): lo pide el Core, firmado con el secreto compartido y con tipo de token
+  // propio. Solo si el programa está abierto; deja constancia en la traza. Ver zadarma/partnerLink.ts
+  if (d.supportSecret && d.telephony?.ring) {
+    const secret = d.supportSecret;
+    const tel = d.telephony;
+    const seenLinkRequests = new Map<string, number>();
+    app.post(
+      PARTNER_LINK_PATH,
+      rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? "")}` }),
+      wrap(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        const c = await verifyPartnerLinkRequest(String((req.body as { token?: unknown } | undefined)?.token ?? ""), secret);
+        if (!c) return void res.status(401).json({ error: "unauthorized" });
+        const nowS = Math.floor(Date.now() / 1000);
+        seenLinkRequests.forEach((exp, k) => exp < nowS && seenLinkRequests.delete(k));
+        if (seenLinkRequests.has(c.jti)) return void res.status(409).json({ error: "replay" });
+        seenLinkRequests.set(c.jti, c.exp);
+        const t = await d.reader.getTenant(c.tid);
+        if (!t || t.status === "deleted" || t.status === "deleting") return void res.status(404).json({ error: "tenant_not_found" });
+        try {
+          res.json(await issuePartnerLink(tel.store, tel.ring!(), c.tid));
+        } catch (e) {
+          if (e instanceof TelephonyError) return void res.status(409).json({ error: "not_available" });
+          throw e;
+        }
       }),
     );
   }
@@ -4576,6 +4608,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     router.use(
       createTelephonyRouter({
         store: d.telephony.store,
+        ring: d.telephony.ring,
         env: d.telephony.env,
         reader: d.reader,
         probe: d.telephony.probe ?? mysqlTelephonyProbe((id) => d.registry.getActiveDsn(id), (dsn) => mysql.createConnection({ uri: dsn, connectTimeout: 5_000 })),

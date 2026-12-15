@@ -49,7 +49,15 @@ export interface TelephonyStore {
   addEntries(entries: NewEntry[], source: "manual" | "csv", audit: AuditInput, dryRun?: boolean): Promise<ImportOutcome>;
   voidEntry(id: number, reason: string, audit: AuditInput): Promise<void>;
   listAudit(prefix: string, limit: number): Promise<AuditRecord[]>;
+  /** Configuración PRIVADA del programa de socios, cifrada por quien llama (este almacén solo guarda el texto cifrado). */
+  getPartnerCipher(): Promise<StoredPartner | null>;
+  /** `expectedUpdatedAt` null = se espera que no exista. Si no coincide: conflicto. */
+  savePartnerCipher(c: { cipher: string; keyId: string }, expectedUpdatedAt: number | null, audit: AuditInput): Promise<StoredPartner>;
+  /** Anota un hecho en la traza sin cambiar nada más (p. ej. «enlace entregado a una empresa»). */
+  appendAudit(audit: AuditInput): Promise<void>;
 }
+
+export interface StoredPartner { cipher: string; keyId: string; updatedAt: number; updatedBy: string }
 
 const dedupeKey = (e: NewEntry) => crypto.createHash("sha256").update(entryIdentity(e)).digest("hex");
 
@@ -132,6 +140,15 @@ export class MemoryTelephonyStore implements TelephonyStore {
   async listAudit(prefix: string, limit: number) {
     return this.audits.filter((a) => a.action.startsWith(prefix)).slice(-limit).reverse();
   }
+  private partner: StoredPartner | null = null;
+  async getPartnerCipher() { return this.partner ? { ...this.partner } : null; }
+  async savePartnerCipher(c: { cipher: string; keyId: string }, expected: number | null, audit: AuditInput) {
+    if ((this.partner?.updatedAt ?? null) !== expected) throw new TelephonyError("conflict", "La configuración del programa de socios ha cambiado desde que la abriste. Recarga y repite el cambio.");
+    this.partner = { ...c, updatedAt: Math.max(this.now(), (this.partner?.updatedAt ?? 0) + 1), updatedBy: audit.actor };
+    this.log(audit);
+    return { ...this.partner };
+  }
+  async appendAudit(audit: AuditInput) { this.log(audit); }
 }
 
 // ─── MySQL (registro 0022) ───────────────────────────────────────────────────
@@ -276,6 +293,30 @@ export class MysqlTelephonyStore implements TelephonyStore {
       if (!res.affectedRows) throw new TelephonyError("not_found", "Apunte no encontrado o ya anulado.");
       await this.log(c, audit);
     });
+  }
+
+  async getPartnerCipher(): Promise<StoredPartner | null> {
+    const [rows] = await this.pool.query<RowDataPacket[]>("SELECT cipher, key_id, updated_at, updated_by FROM telephony_partner_program WHERE provider = ?", [PROVIDER]);
+    return rows[0] ? { cipher: String(rows[0].cipher), keyId: String(rows[0].key_id), updatedAt: Number(rows[0].updated_at), updatedBy: String(rows[0].updated_by) } : null;
+  }
+  savePartnerCipher(c: { cipher: string; keyId: string }, expected: number | null, audit: AuditInput): Promise<StoredPartner> {
+    return this.tx(async (conn) => {
+      const [rows] = await conn.query<RowDataPacket[]>("SELECT updated_at FROM telephony_partner_program WHERE provider = ? FOR UPDATE", [PROVIDER]);
+      const current = rows[0] ? Number(rows[0].updated_at) : null;
+      if (current !== expected) throw new TelephonyError("conflict", "La configuración del programa de socios ha cambiado desde que la abriste. Recarga y repite el cambio.");
+      const updatedAt = Math.max(this.now(), (current ?? 0) + 1);
+      const by = audit.actor.slice(0, 120);
+      await conn.query(
+        "INSERT INTO telephony_partner_program (provider, cipher, key_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE cipher = VALUES(cipher), key_id = VALUES(key_id), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)",
+        [PROVIDER, c.cipher, c.keyId, updatedAt, by],
+      );
+      await this.log(conn, audit);
+      return { ...c, updatedAt, updatedBy: by };
+    });
+  }
+  async appendAudit(audit: AuditInput): Promise<void> {
+    const conn = await this.pool.getConnection();
+    try { await this.log(conn, audit); } finally { conn.release(); }
   }
 
   async listAudit(prefix: string, limit: number): Promise<AuditRecord[]> {
