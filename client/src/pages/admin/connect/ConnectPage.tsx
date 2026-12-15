@@ -6,6 +6,7 @@
  * Ningún texto comercial vive aquí: títulos, imágenes, precios y ofertas salen del catálogo. Sin diapositivas
  * publicadas, la cabecera es la de la página (sin carrusel ni textos comerciales inventados).
  */
+import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Layers, PackagePlus, Plug, Search, Sparkles } from "lucide-react";
@@ -59,7 +60,7 @@ const scrollToId = (id: string) => {
   requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
 };
 
-export default function ConnectPage() {
+function ConnectPageCommercial() {
   const { t } = useI18n();
   const PAGE_TITLE = t("connect.page.title");
   const PAGE_DESCRIPTION = t("connect.page.description");
@@ -401,3 +402,5 @@ function SectionHeader({ id, tone, icon, title, intro, action }: { id: string; t
     </div>
   );
 }
+
+export default withoutCommercialPlan(ConnectPageCommercial);

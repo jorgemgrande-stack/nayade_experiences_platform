@@ -26,7 +26,8 @@ export function SubscriptionRecoveryBanner({ role }: { role: string }) {
   const sub = usePanelSubscription();
   const [location] = useLocation();
   const data = sub.data;
-  const licensed = sub.mode === "tasks" && data?.licensing === "capabilities";
+  // La empresa corporativa interna no está bajo ningún plan comercial: no hay aviso de prueba, renovación ni contratación
+  const licensed = sub.mode === "tasks" && data?.licensing === "capabilities" && !sub.isCorporate;
   const isAdmin = role === "admin";
   // Contrato y cobro (solo la administración y solo con el panel en consulta): distinguen el pago pendiente
   const restrictedState = isPanelReadOnlyState(data?.state);

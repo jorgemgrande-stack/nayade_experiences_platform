@@ -67,7 +67,6 @@ export default function EssentialHome() {
   const brand = usePanelBrand();
   const [days, setDays] = usePeriod();
   // Estado de configuración: una sola fuente, el asistente (solo quien configura la empresa)
-  const wizard = trpc.setupWizard.status.useQuery(undefined, { enabled: isAdmin, retry: false, staleTime: 60_000 });
   // Prueba en curso: contratar el plan que se prueba desde el propio panel (mismo destino que al terminar la prueba)
   const inTrial = !!data?.trial && data.trial.daysLeft > 0;
   const conversion = trpc.subscription.conversionStatus.useQuery(undefined, { enabled: isAdmin && inTrial, retry: false, staleTime: 300_000 });
@@ -82,14 +81,19 @@ export default function EssentialHome() {
   const canCatalog = isAdmin && sub.can("shop-catalog");
   const canWeb = isAdmin && (sub.can("cms-pages-forms") || sub.can("cms-editor"));
 
-  const feed = trpc.notifications.feed.useQuery(undefined, { enabled: isSales, refetchInterval: 60_000, refetchIntervalInBackground: false });
+  // Cuadro de mando del negocio (indicadores, pendientes, actividad): solo con alguna capacidad comercial contratada.
+  // Una empresa con otras licencias (p. ej. solo Studio, como Mi Big Elephant) no ve tarjetas que el servidor le denegaría.
+  const hasBusiness = canClients || canLeads || canQuotes || canOrders || canInvoices || canCash || (isSales && sub.can("crm-tasks"));
+  const showBusiness = isSales && hasBusiness;
+  const wizard = trpc.setupWizard.status.useQuery(undefined, { enabled: isAdmin && hasBusiness, retry: false, staleTime: 60_000 });
+  const feed = trpc.notifications.feed.useQuery(undefined, { enabled: showBusiness, refetchInterval: 60_000, refetchIntervalInBackground: false });
   const canTasks = isSales && sub.can("crm-tasks");
   const taskSummary = trpc.crmTasks.summary.useQuery(undefined, { enabled: canTasks, retry: 1 });
-  const recent = trpc.coreHome.recentActivity.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000 });
-  const summary = trpc.coreHome.summary.useQuery({ days }, { enabled: isSales, retry: 1, staleTime: 30_000, placeholderData: (prev) => prev });
-  const own = trpc.coreHome.pending.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
+  const recent = trpc.coreHome.recentActivity.useQuery(undefined, { enabled: showBusiness, retry: 1, staleTime: 30_000 });
+  const summary = trpc.coreHome.summary.useQuery({ days }, { enabled: showBusiness, retry: 1, staleTime: 30_000, placeholderData: (prev) => prev });
+  const own = trpc.coreHome.pending.useQuery(undefined, { enabled: showBusiness, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
   // Inscripciones por revisar (solo administración, como sus pantallas)
-  const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin, retry: 1, staleTime: 30_000 });
+  const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin && hasBusiness, retry: 1, staleTime: 30_000 });
 
   const recentTitle = (kind: keyof typeof RECENT_ICONS, title: string) => {
     const p = recentActivityTitleParts(kind, title);
@@ -185,12 +189,12 @@ export default function EssentialHome() {
 
         {/* Primera pantalla. En móvil: pendientes, indicadores, agenda */}
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
-          {isSales && (
+          {showBusiness && (
             <div className="order-2 min-w-0 empty:hidden lg:order-1 lg:col-span-2">
               <KpiRow days={days} summary={s} loading={summary.isLoading} error={summary.isError ? summary.error : undefined} onRetry={() => summary.refetch()} can={{ collected: canOrders || canCash, receivable: canInvoices, requests: canLeads }} />
             </div>
           )}
-          {isSales && (
+          {showBusiness && (
             <div className="order-1 min-w-0 lg:order-2">
               <AttentionBar items={attention} loading={feed.isLoading || own.isLoading} error={feed.isError ? feed.error : own.isError ? own.error : undefined} onRetry={() => { void feed.refetch(); void own.refetch(); }} />
             </div>
@@ -209,12 +213,12 @@ export default function EssentialHome() {
         )}
 
         {/* Módulos activos (el servidor decide si hay Academy) */}
-        <AcademyCard days={days} enabled={isAdmin} />
+        <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
         {s && <ModuleSummaries days={days} summary={s} can={{ clients: canClients }} />}
 
         {/* Al final: actividad, configuración y suscripción */}
             {/* Actividad reciente */}
-            {isSales && (
+            {showBusiness && (
               <Section id="home-recent" title={t("home.recent.title")}>
                 {recent.isError ? (
                   <PanelError error={recent.error} onRetry={() => recent.refetch()} title={t("home.recent.loadError")} />
@@ -261,7 +265,7 @@ export default function EssentialHome() {
             error={sub.isError}
             onRetry={() => sub.retry()}
             facts={w?.facts ?? null}
-            factsStatus={wizard.isError ? "error" : w ? "ready" : "loading"}
+            factsStatus={!hasBusiness ? "ready" : wizard.isError ? "error" : w ? "ready" : "loading"}
             onRetryFacts={() => void wizard.refetch()}
             can={{ invoices: sub.can("bill-invoices"), catalog: canCatalog && sub.canWrite("shop-catalog"), web: canWeb && (sub.canWrite("cms-pages-forms") || sub.canWrite("cms-editor")), clients: canClients && sub.canWrite("crm-contacts") }}
             contractHref={trialConversionHref(data?.plan?.key, conversion.data?.enabled)}

@@ -1,0 +1,30 @@
+/** Leiste des Firmenzugangs (Mi Big Elephant): zurück ins zentrale CRM, ohne die Sitzung zu verlieren. */
+export default {
+  label: "Mi Big Elephant · {name}",
+  back: "Zurück zum CRM",
+  backTitle: "Zurück zu Mi Big Elephant im zentralen CRM. Ihre Panel-Sitzung bleibt bestehen.",
+  error: "Rückkehr zum CRM nicht möglich. Öffnen Sie es im Browser.",
+  licenseLabel: "Unternehmenslizenz · Big Elephant",
+  licenseHeading: "Ihre Lizenz",
+  seeModules: "Lizenz und Module ansehen",
+  brand: "Big Elephant",
+  navLabel: "Unternehmensnavigation von Big Elephant",
+  crmLinks: "Mi Big Elephant (CRM)",
+  modulesLabel: "Aktive Unternehmensmodule",
+  link: {
+    dashboard: "CRM-Dashboard",
+    space: "Mi espacio",
+    connect: "Elephant Connect",
+    resources: "Meine Ressourcen",
+  },
+  page: {
+    title: "Unternehmenslizenz",
+    heading: "Unternehmenslizenz · Big Elephant",
+    text: "Dieses Unternehmen nutzt die Module von Big Elephant mit einer Unternehmenslizenz: Es gehört zu keinem kommerziellen Tarif und hat weder Buchung, Verlängerungen noch Zahlungen. Die Module werden in Mi Big Elephant im CRM aktiviert und deaktiviert.",
+    modulesTitle: "Module mit aktiver Lizenz",
+    modulesNone: "Noch ist kein Modul aktiv. Aktivieren Sie sie über Elephant Connect im CRM.",
+    manage: "In Elephant Connect verwalten",
+    open: "Öffnen",
+    notAllowed: "Ihr Benutzer darf Module nicht über das CRM verwalten.",
+  },
+} as const;

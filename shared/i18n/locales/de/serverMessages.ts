@@ -203,4 +203,7 @@ export default {
   noOpenClockIn: "Du hast keine offene Zeiterfassung. Stempel zuerst ein.",
   sentFromAddress: "Das Formular konnte von dieser Adresse nicht gesendet werden.",
   phoneWhatsappRequired: "Um die Schaltfläche anzuzeigen, wird die WhatsApp-Nummer des Unternehmens benötigt",
+  studioNeedEdit: "Du brauchst die Berechtigung zum Bearbeiten von Inhalten",
+  studioNeedPublish: "Du brauchst die Berechtigung zum Veröffentlichen",
+  studioNeedAdmin: "Du brauchst die Berechtigung zur Studio-Administration",
 } satisfies Mirror<typeof es>;

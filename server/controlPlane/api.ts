@@ -129,6 +129,12 @@ import { saleGuard } from "../licensing/heldCapabilities";
 import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "../implementation/paidNet";
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
+import { InternalTenantService } from "../internalTenants/service";
+import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
+import { resourcesProvider } from "../internalTenants/resources";
+import { InternalActivationService } from "../internalTenants/activation";
+import { withoutInternalCompanies } from "../internalTenants/exclusion";
+import type { InternalTenantStore } from "../internalTenants/store";
 import { withCourtesyOrders } from "../courtesy/hooks";
 import { withCourtesyCapabilities, withCourtesyLimits, type CourtesyStore } from "../_core/courtesy/store";
 import { accessOrigins, withCapabilityModules, type AccessOrigins } from "../licensing/accessOrigins";
@@ -363,6 +369,15 @@ export interface ControlPlaneDeps {
   /** Orígenes del navegador autorizados (CORS). Vacío = ninguno. Nunca comodín. */
   allowedOrigins?: string[];
   supportSecret?: string;
+  /** Secreto del acceso corporativo (empleados → empresa interna); por defecto el de soporte. */
+  corporateSecret?: string;
+  /** Permisos granulares y presupuestos de Mi Big Elephant (registro 0021). Sin ellos rige el criterio anterior por permisos globales. */
+  internalCapabilities?: import("../internalTenants/capabilities").CapabilityStore;
+  internalBudgets?: import("../internalTenants/budgets").BudgetStore;
+  /** Preferencias de aviso en el servidor y alertas de consumo de Mi Big Elephant (registro 0021). */
+  internalAlerts?: CorporateServices["alerts"];
+  /** Solo desarrollo local: origen del panel de una empresa (por defecto `https://<dominio>`). */
+  corporateOrigin?: (domain: string) => string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
   paymentAccounts?: AccountIndexWriter;
   /** Índice global de cuentas de telefonía (registro 0022): una cuenta de Zadarma pertenece a una sola empresa. */
@@ -409,6 +424,8 @@ export interface ControlPlaneDeps {
   limits?: TenantLimitStore;
   /** Concesiones sin cargo (registro 0020). Sin ellas no existen las rutas `/courtesy`. */
   courtesy?: CourtesyStore;
+  /** Empresas corporativas internas (registro 0021). Sin él no existen las rutas de empresas internas y nada se excluye. */
+  internalTenants?: InternalTenantStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
   quotaExceptions?: QuotaExceptionStore;
   /**
@@ -1834,7 +1851,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   /** Ingreso recurrente por plataforma (real y modo sombra); null si no hay fuente de ingresos montada. */
   const tenantRevenue = async (now: number) => {
     if (!d.external && !d.subscriptions) return null;
-    const external = d.external ? await d.external.store.list() : [];
+    const external = await withoutInternalCompanies(d.external ? await d.external.store.list() : [], d.internalTenants, async (id) => (d.crm ? (await d.crm.store.get("companies", id))?.tenantId ?? null : null));
     const tenantOfCompany = new Map<number, string | null>();
     if (d.crm) for (const id of Array.from(new Set(external.map((x) => x.companyId)))) tenantOfCompany.set(id, (await d.crm.store.get("companies", id))?.tenantId ?? null);
     let shadow: Parameters<typeof revenueByTenant>[0]["shadow"] = null;
@@ -2053,24 +2070,33 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Alertas activas: incidencias operativas abiertas o reconocidas
     const incidents = d.ops ? (await d.ops.incidents.list({ limit: 500 })).filter((x) => x.status !== "resolved") : [];
-    const r = buildProfitability({
+    // Empresas internas: su coste operativo cuenta (consumo, almacenamiento, IA, proveedores) pero no entran en el análisis
+    // comercial de clientes ni generan ingresos. Dos pasadas con los mismos datos: clientes por un lado, coste interno por otro.
+    const internalIds: ReadonlySet<string> = d.internalTenants ? await d.internalTenants.ids() : new Set<string>();
+    const build = (list: typeof shown, rev: typeof revenue) => buildProfitability({
       now,
       days,
       from,
       to,
-      tenants: shown.map((t) => ({ id: t.id, displayName: t.displayName, status: t.status })),
+      tenants: list.map((t) => ({ id: t.id, displayName: t.displayName, status: t.status })),
       costs,
       model,
       tariffOrigin: origin,
       usageDaily,
       dayAxis: profitDayAxis(now, days),
-      revenue,
+      revenue: rev,
       tenantOfCompany,
       companyName,
       plans,
       resources,
       incidents,
     });
+    const isInternalEntry = (e: { tenantId?: string | null; companyId: number | null }) => {
+      const t = e.tenantId ?? (e.companyId !== null ? (tenantOfCompany.get(e.companyId) ?? null) : null);
+      return !!t && internalIds.has(t);
+    };
+    const r = build(shown.filter((t) => !internalIds.has(t.id)), { ...revenue, entries: revenue.entries.filter((e) => !isInternalEntry(e)) });
+    const internalR = internalIds.size ? build(shown.filter((t) => internalIds.has(t.id)), { ...revenue, entries: [] }) : null;
     return {
       available: true,
       generatedAt: now,
@@ -2084,8 +2110,17 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       sharedCostMonth: await sharedCostNote(model.sharedMonthlyCents),
 
       ...r,
+      // Coste operativo de las empresas internas, aparte del análisis comercial (sin ingresos ni margen comercial)
+      internalOperating: internalR ? { totals: internalR.totals, tenants: internalR.tenants, monthly: internalR.monthly, daily: internalR.daily } : null,
+      // Lo que cuesta mantener Big Elephant: coste de los clientes + coste propio (los ingresos solo son los de clientes)
+      globalOperating: {
+        measuredCents: Math.round((r.totals.measuredCents + (internalR?.totals.measuredCents ?? 0)) * 100) / 100,
+        estimatedCents: Math.round((r.totals.estimatedCents + (internalR?.totals.estimatedCents ?? 0)) * 100) / 100,
+        totalCostCents: Math.round((r.totals.totalCostCents + (internalR?.totals.totalCostCents ?? 0)) * 100) / 100,
+        internalShareCents: internalR?.totals.totalCostCents ?? 0,
+      },
       // Con una empresa concreta, los clientes externos no se listan
-      tenants: only ? r.tenants.filter((t) => t.tenantId === only) : r.tenants,
+      tenants: only ? [...r.tenants, ...(internalR?.tenants ?? [])].filter((t) => t.tenantId === only) : r.tenants,
     };
   };
   // Métricas de ingresos del Control Center (solo lectura): MRR real de los servicios con cobro, cobrado en la ventana,
@@ -2129,7 +2164,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   // Las mismas métricas para las finanzas (fase 4, Revenue & Margin): null sin servicios externos ni suscripciones
   async function revenueMetricsReport(days: number) {
     if (!d.external && !d.subscriptions) return null;
-    const external = d.external ? await d.external.store.list() : [];
+    const external = await withoutInternalCompanies(d.external ? await d.external.store.list() : [], d.internalTenants, async (id) => (d.crm ? (await d.crm.store.get("companies", id))?.tenantId ?? null : null));
     const events = new Map(await Promise.all(external.map(async (x) => [x.id, await d.external!.store.events(x.id)] as const)));
     let shadow: Parameters<typeof revenueMetrics>[0]["shadow"] = null;
     if (d.subscriptions) {
@@ -2872,6 +2907,50 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           now: d.subscriptions.now,
         });
         router.use(createCourtesyRouter(courtesyRef.service));
+      }
+      if (d.internalTenants) {
+        const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
+        // La activación directa reutiliza el sistema de cortesías y el catálogo publicado: sin ellos solo hay designación
+        const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")) }) : undefined;
+        const corpSecret = d.corporateSecret; // específico: nunca se reutiliza el de soporte delegado
+        const corpServices: CorporateServices | undefined =
+          d.operators && d.internalCapabilities
+            ? {
+                caps: d.internalCapabilities,
+                operators: d.operators,
+                budgets: d.internalBudgets,
+                record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
+                alerts: d.internalAlerts,
+                resources:
+                  d.usage && d.internalBudgets
+                    ? resourcesProvider({
+                        usage: d.usage,
+                        quotas: d.quotas,
+                        quotaDefaults,
+                        budgets: d.internalBudgets,
+                        costModel: async () => activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null }).model,
+                        allTenantIds: async () => (await d.reader.listTenants()).filter((x) => x.status !== "deleted").map((x) => x.id),
+                        thresholds: d.internalAlerts ? async (id) => d.internalAlerts!.prefs.getTenant(id) : undefined,
+                        commercialEquivalent: activation ? (id) => activation.commercialEquivalent(id) : undefined,
+                      })
+                    : undefined,
+              }
+            : undefined;
+        router.use(
+          createInternalTenantsRouter(
+            internalSvc,
+            activation,
+            corpSecret
+              ? {
+                  secret: corpSecret,
+                  origin: d.corporateOrigin,
+                  primaryDomain: async (id) => (await d.reader.listDomains(id)).find((x) => x.isPrimary && x.status === "active")?.domain ?? null,
+                  record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
+                }
+              : undefined,
+            corpServices,
+          ),
+        );
       }
       const licErr = (res: express.Response, e: unknown) => {
         if (e instanceof LicensingError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_state" ? 409 : 400).json({ error: e.code, message: e.message });

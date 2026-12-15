@@ -46,6 +46,8 @@ export interface ElephantStack {
   run: string;
   /** Reloj común del plano de control y de las decisiones de licencia. */
   clock: { now: number };
+  /** Con `humanOperators` y `usage`: alertas de consumo de Mi Big Elephant. `raised` = avisos al sistema de alertas administrativas (simulado), `transportCalls` = envíos reales de correo (siempre 0 en pruebas). */
+  resourceAlerts: { raised: Array<{ id: string; key: string }>; transportCalls: number[]; setMode(mode: "off" | "simulated" | "live"): void };
   admin: mysql.Pool;
   regPool: mysql.Pool;
   crmPool: mysql.Pool;
@@ -59,6 +61,8 @@ export interface ElephantStack {
   operatorTokens: { admin: string; sales: string; support: string };
   cpPort: number;
   appPort: number;
+  /** Con `humanOperators`: sesión de una PERSONA del CRM (cookie + CSRF + origen) para `username` (root=superadmin, sara=admin, ana=ventas). */
+  operatorSession(username: "root" | "sara" | "ana"): Promise<{ headers: Record<string, string>; email: string }>;
   request(port: number, method: string, p: string, o?: ReqOpts): Promise<Res>;
   cp(method: string, p: string, o?: ReqOpts): Promise<Res>;
   hostOf(tenantId: string): string;
@@ -117,7 +121,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -143,6 +147,8 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   process.env.JWT_SECRET = `jwt-secret-de-prueba-${run}-${crypto.randomBytes(12).toString("hex")}`;
   process.env.DATABASE_URL = "mysql://nadie:nada@127.0.0.1:1/no_debe_usarse";
   // Canal de Accesos plano de control → Core (opcional): el mismo secreto en los dos lados, como en Railway
+  if (o.corporateSecret) process.env.CORPORATE_ACCESS_SECRET = o.corporateSecret;
+  else delete process.env.CORPORATE_ACCESS_SECRET;
   if (o.opsAccessSecret) process.env.SUPPORT_JWT_SECRET = o.opsAccessSecret;
   else delete process.env.SUPPORT_JWT_SECRET;
   for (const k of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "REDSYS_MERCHANT_KEY", "REDSYS_MERCHANT_CODE", "ADMIN_EMAIL", "S3_ENDPOINT", "BUILT_IN_FORGE_API_URL", "BREVO_API_KEY", "ERM_DATABASE_URL"]) delete process.env[k];
@@ -225,7 +231,55 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : [])] as const;
   // El Core escucha después que el plano de control: su dirección se resuelve al llamar
   let coreBase = "";
+  const { MysqlInternalTenantStore } = await import("./internalTenants/store");
+  const internalTenants = new MysqlInternalTenantStore(regPool);
+  const HUMAN_ORIGIN = o.humanOrigin ?? "https://crm.elephant.test";
+  const HUMAN_PW = { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821" };
+  let humanOps: import("./controlPlane/operatorAuth").OperatorAuthService | undefined;
+  if (o.humanOperators) {
+    const { OperatorAuthService } = await import("./controlPlane/operatorAuth");
+    const { MemoryOperatorStore } = await import("./controlPlane/operatorStore");
+    humanOps = new OperatorAuthService(new MemoryOperatorStore());
+    await humanOps.bootstrap({ username: "root", displayName: "Raíz", email: `root-${run}@big.example`, password: HUMAN_PW.root });
+    const root = { id: 1, username: "root", role: "superadmin" as const };
+    await humanOps.create(root, { username: "sara", email: `sara-${run}@big.example`, displayName: "Sara Admin", role: "admin", password: HUMAN_PW.sara });
+    await humanOps.create(root, { username: "ana", email: `ana-${run}@big.example`, displayName: "Ana Ventas", role: "sales", password: HUMAN_PW.ana });
+  }
+  if (o.usage) await regPool.query("CREATE TABLE IF NOT EXISTS usage_hourly (tenant_id VARCHAR(63) NOT NULL, metric VARCHAR(64) NOT NULL, hour_start TIMESTAMP(3) NOT NULL, quantity DOUBLE NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, metric, hour_start)) ENGINE=InnoDB");
+  // Alertas de «Mis recursos»: el sistema de alertas administrativas se sustituye por un registro, y el transporte de correo real por un contador (debe quedar a 0)
+  const resourceAlerts: ElephantStack["resourceAlerts"] = { raised: [], transportCalls: [], setMode: () => undefined };
+  const internalAlertsKit = humanOps && o.usage
+    ? (await import("./internalTenants/alertsWiring")).buildInternalAlerts({
+        pool: regPool,
+        env: {},
+        mode: "simulated",
+        usage: new (await import("./_core/erm/usage")).MysqlUsageStore(regPool),
+        quotas: new QuotaAdmin(regPool),
+        quotaDefaults: (await import("./_core/erm/quota")).DEFAULT_QUOTAS,
+        budgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool),
+        caps: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool),
+        operators: humanOps,
+        costModel: async () => (await import("./_core/erm/costs")).ESTIMATED_COST_MODEL,
+        allTenantIds: async () => (await store.listTenants()).map((t) => t.id),
+        company: async (id) => id,
+        raise: async (id, f) => {
+          const seen = resourceAlerts.raised.some((x) => x.key === f.key);
+          if (seen) return { status: "duplicate" };
+          resourceAlerts.raised.push({ id, key: f.key });
+          return { status: "sent" };
+        },
+        transport: { send: async () => { resourceAlerts.transportCalls.push(Date.now()); } },
+      })
+    : undefined;
+  if (internalAlertsKit) resourceAlerts.setMode = (mode) => internalAlertsKit.channel.setMode(mode);
   const cpApp = createControlPlaneApp({
+    ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
+    ...(humanOps
+      ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
+      : {}),
+    ...(internalAlertsKit ? { internalAlerts: internalAlertsKit } : {}),
+    ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
+    ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),
     tokens: [
       { id: "admin", sha256: hashToken(ADMIN), scopes: [...scopes] },
       { id: "reader", sha256: hashToken(READER), scopes: ["tenants:read"] },
@@ -249,12 +303,14 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     // por IP del registro público (que sigue activo y sin tocar) no se agote entre tantas altas hechas desde 127.0.0.1
     trustProxy: 1,
     // Como el arranque real (controlPlane/main.ts): el CRM activa contratos con el aprovisionamiento
-    crm: { service: new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: PLATFORM, actor: { type: "crm", id: "crm-contracts" } }), now: () => clock.now }), store: crmStore },
+    crm: { service: new CrmService({ store: crmStore, activation: createContractActivation({ provisioning, platformDomain: PLATFORM, actor: { type: "crm", id: "crm-contracts" } }), internal: internalTenants, now: () => clock.now }), store: crmStore },
     web: { store: webStore },
     subscriptions: { store: new MysqlSubscriptionStore(crmPool), now: () => clock.now },
     capabilities: new MysqlCapabilityStore(regPool),
     limits: new MysqlTenantLimitStore(regPool),
     courtesy: new MysqlCourtesyStore(regPool),
+    internalTenants,
+    ...(o.usage ? { usage: new (await import("./_core/erm/usage")).MysqlUsageStore(regPool) } : {}),
     organization: new MysqlOrganizationStore(regPool),
     quotaExceptions: new MysqlQuotaExceptionStore(regPool),
     trials: {
@@ -273,7 +329,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
 
   // ── Aplicación multiempresa (composición del arranque real) ──────────────
   const { installTenantResolution, installTenantBinding } = await import("./_core/tenantRegistry/install");
-  const { createLocalAuthRouter } = await import("./localAuth");
+  const { createLocalAuthRouter, createCorporateRouter } = await import("./localAuth");
   const { createPasswordResetRouter } = await import("./passwordReset");
   const { createAuthGuardMiddleware } = await import("./authGuard");
   const { createExpressMiddleware } = await import("@trpc/server/adapters/express");
@@ -295,6 +351,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   a.use(express.json({ limit: "5mb" }));
   installTenantBinding(a);
   a.use(createLocalAuthRouter());
+  a.use(createCorporateRouter());
   a.use(createPasswordResetRouter());
   registerBuiltinModules();
   a.use("/api/trpc", moduleRouteGuard(getModuleAccess));
@@ -361,7 +418,14 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     adminToken: ADMIN,
     readerToken: READER,
     operatorTokens: OPERATOR,
+    resourceAlerts,
     cpPort,
+    operatorSession: async (username) => {
+      if (!humanOps) throw new Error("Arranca el stack con humanOperators");
+      const r = await request(cpPort, "POST", "/cp/v1/auth/login", { body: { username, password: HUMAN_PW[username] }, headers: { origin: HUMAN_ORIGIN } });
+      if (r.status !== 200) throw new Error(`Login de operador ${r.status} ${r.raw.slice(0, 200)}`);
+      return { headers: { cookie: String(r.cookie), "x-csrf-token": r.json.csrfToken, origin: HUMAN_ORIGIN }, email: String(r.json.operator?.email ?? `${username}-${run}@big.example`) };
+    },
     appPort,
     request,
     cp: (method, p, ro = {}) => request(cpPort, method, `/cp/v1${p}`, p.startsWith("/public/trial") ? { ...ro, headers: { "x-forwarded-for": trialClientIp(ro.body), ...(ro.headers ?? {}) } } : ro),

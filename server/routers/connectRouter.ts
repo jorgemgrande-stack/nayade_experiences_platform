@@ -21,6 +21,7 @@ import { opsLog } from "../_core/ops/log";
 import { CommerceError, commerceClientFromEnv } from "../commerceClient";
 import { PANEL_ROLES } from "../subscriptionDb";
 import { buildSubscriptionOverview, safeUpgradeUrl } from "../subscriptionOverview";
+import { isCorporateInternal } from "../_core/licenseClass/access";
 import { resolveSupportContact } from "../supportContact";
 import { isTrialTenant } from "../trialPayments";
 import { MODULE_PURCHASE_PLANS, SELF_SERVICE_PLANS } from "../stripe/catalog";
@@ -34,6 +35,8 @@ import { panelExtensionSources } from "../_core/modules/panelNavigation";
 import { getModuleAccess } from "../_core/modules/runtime";
 
 export interface ConnectCatalogView {
+  /** Solo la empresa corporativa interna: no hay compra ni planes; la pantalla lo explica y remite a Mi Big Elephant. */
+  corporate?: boolean;
   /** false: fuera de multiempresa (la página lo explica y ofrece contacto). En multiempresa, sin canal es un error. */
   available: boolean;
   purchasesEnabled: boolean;
@@ -148,6 +151,10 @@ export const connectRouter = router({
     const supportEmail = (await resolveSupportContact().catch(() => ({ email: null }))).email;
     const client = commerceClientFromEnv();
     const base = { upgradeUrl: safeUpgradeUrl(upgradeUrl), supportEmail };
+    // La empresa corporativa interna no contrata: sus módulos se activan desde Mi Big Elephant (sin catálogo de compra en su panel)
+    if (getTenantMode() === "multi" && (await isCorporateInternal())) {
+      return { available: false, corporate: true, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), slides: [], autoplayMs: autoplayDelay(null), conversion: null, upgradeUrl: null, supportEmail };
+    }
     if (getTenantMode() !== "multi") {
       return { available: false, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), slides: [], autoplayMs: autoplayDelay(null), conversion: null, ...base };
     }

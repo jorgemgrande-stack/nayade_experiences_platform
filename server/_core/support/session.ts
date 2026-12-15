@@ -344,6 +344,15 @@ export function supportReadOnlyGuard(log: (l: string) => void = (l) => console.w
   };
 }
 
+/**
+ * Destino tras entrar: solo una ruta del propio panel (`/admin…`), sin `//`, esquemas ni caracteres raros. Cualquier otra
+ * cosa se ignora y se abre la portada del panel, así el enlace no puede servir de redirección abierta.
+ */
+export function safeAdminPath(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 200) return null;
+  return /^\/admin(\/[A-Za-z0-9._~-]+)*\/?$/.test(v) && !v.includes("..") ? v : null;
+}
+
 export function createSupportRouter(): Router {
   const r = express.Router();
 
@@ -370,7 +379,7 @@ export function createSupportRouter(): Router {
     // La cookie es una credencial distinta del enlace (tipo «sesión»): el enlace no sirve como cookie ni al revés
     const sessionToken = await signSupportToken(grant, secretRaw!, undefined, "session", session);
     setSessionCookie(req, res, sessionToken, grant.untilRevoked ? session.smax - now : grant.expiresAt - now);
-    res.redirect(302, "/admin");
+    res.redirect(302, safeAdminPath(req.query.p) ?? "/admin");
   });
 
   // Actividad real del operador (el panel lo envía al pulsar o escribir, como mucho cada pocos minutos): renueva la

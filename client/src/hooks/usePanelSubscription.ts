@@ -58,5 +58,7 @@ export function usePanelSubscription() {
     void query.refetch();
     if (!install) void publicSettings.refetch();
   };
-  return { ...query, mode, install, capabilityState, setupPending, can, canWrite, retry, isLicensed: mode === "tasks", extensions, extensionRoutes };
+  /** Empresa corporativa interna (clase de licencia fijada por el servidor): no figura bajo ningún plan comercial. */
+  const isCorporate = query.data?.licenseClass === "corporate_internal";
+  return { ...query, mode, install, capabilityState, setupPending, can, canWrite, retry, isLicensed: mode === "tasks", extensions, extensionRoutes, isCorporate };
 }

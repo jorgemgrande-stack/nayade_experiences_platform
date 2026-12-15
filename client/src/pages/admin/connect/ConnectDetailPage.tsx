@@ -10,6 +10,7 @@
  * activar» reutiliza la compra existente (vista previa → confirmación explícita → compra idempotente → seguimiento) y
  * solo aparece si el producto se vende en línea y las compras están abiertas para esta persona.
  */
+import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
 import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { AI_PRODUCT_KEY } from "@shared/aiCredits";
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +44,7 @@ import "@/components/connect/connectStage.css";
 
 type DialogKind = "purchase" | RequestKind;
 
-export default function ConnectDetailPage() {
+function ConnectDetailPageCommercial() {
   const { t } = useI18n();
   useConnectTrackingSender();
   const params = useParams<{ clave: string }>();
@@ -469,3 +470,5 @@ function MobileBar({ item, action, onRun }: { item: ConnectCatalogItem; action: 
     </div>
   );
 }
+
+export default withoutCommercialPlan(ConnectDetailPageCommercial);

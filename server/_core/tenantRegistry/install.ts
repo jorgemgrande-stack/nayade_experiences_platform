@@ -19,6 +19,7 @@ import { companySiteDirectory } from "../../sitesDb";
 import { configureCapabilityAccess } from "../capabilities/access";
 import { configureLimitAccess } from "../limits/access";
 import { configureCourtesyAccess } from "../courtesy/access";
+import { configureLicenseClassAccess } from "../licenseClass/access";
 import { withCourtesyCapabilities, withCourtesyLimits } from "../courtesy/store";
 import { configureTpvSeedMarker } from "../../tpvSeedMarker";
 import { configureQuotaExceptions } from "../erm/exceptionAccess";
@@ -166,6 +167,8 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
     // Límites contratados (usuarios, almacenamiento) y uso declarado (registro 0013)
     configureLimitAccess(withCourtesyLimits(rt.limits, rt.courtesy));
     configureCourtesyAccess(rt.courtesy);
+    // Clase de licencia (empresa corporativa interna: sin plan comercial en el panel)
+    configureLicenseClassAccess(rt.licenseClass);
     // Excepciones comerciales de cuota con caducidad (registro 0016, solo lectura)
     configureQuotaExceptions(rt.quotaExceptions);
     // Medición + cuotas por tenant (límites del registro con sus excepciones vigentes; consumo en ERM_DATABASE_URL).

@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { SEO_LIMITS, pageSlugProblem, slugFromTitle } from "@shared/pageBlocks";
 import { isLegalPageSlug } from "@shared/tenantNav";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { StudioPermissionNotice, useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 
 export type SitePage = {
   id: number;
@@ -66,6 +67,8 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
     },
     onError: (e) => toast.error(e.message),
   });
+  const perms = useStudioPermissions();
+  const denied = useStudioDeniedText();
   const after = () => Promise.all([utils.cms.sitePages.invalidate(), utils.cms.pageEditor.invalidate({ slug: page.slug })]);
   const menu = trpc.cms.setPageInMenu.useMutation({ onSuccess: after, onError: (e) => toast.error(e.message) });
   const home = trpc.cms.setHomePage.useMutation({
@@ -152,27 +155,28 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Menú de tu web")}</h3>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-header" className="font-normal">{tx("En el menú de arriba")}</Label>
-          <Switch id="ps-header" checked={page.inHeader} disabled={menu.isPending} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "header", inMenu: v })} />
+          <Switch id="ps-header" checked={page.inHeader} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "header", inMenu: v })} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-footer" className="font-normal">{tx("En el pie de página")}</Label>
-          <Switch id="ps-footer" checked={page.inFooter} disabled={menu.isPending} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "footer", inMenu: v })} />
+          <Switch id="ps-footer" checked={page.inFooter} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "footer", inMenu: v })} />
         </div>
         {!page.isPublished && <p className="text-xs text-muted-foreground">{tx("Mientras la página no esté publicada, su enlace no aparece en el menú.")}</p>}
       </section>
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Portada y visibilidad")}</h3>
+        <StudioPermissionNotice level="publish" />
         {page.isHome ? (
           <p className="flex items-center gap-2 text-sm">
             <Home className="h-4 w-4 text-primary" />{" "}{tx("Es la portada de tu web.")}</p>
         ) : (
-          <Button variant="outline" size="sm" className="w-full" disabled={home.isPending || !page.isPublished} onClick={() => home.mutate({ slug: page.slug })}>
+          <Button variant="outline" size="sm" className="w-full" disabled={home.isPending || !page.isPublished || !perms.canPublish} title={!perms.canPublish ? denied("publish") : undefined} onClick={() => home.mutate({ slug: page.slug })}>
             <Home className="mr-1 h-4 w-4" />{" "}{tx("Usar como portada")}</Button>
         )}
         {!page.isHome && !page.isPublished && <p className="text-xs text-muted-foreground">{tx("Publica la página para poder usarla como portada.")}</p>}
         {page.isPublished && !page.isHome && (
-          <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => setConfirmUnpublish(true)}>{tx("Retirar de la web (no se borra)")}</Button>
+          <Button variant="ghost" size="sm" className="w-full text-muted-foreground" disabled={!perms.canPublish} title={!perms.canPublish ? denied("publish") : undefined} onClick={() => setConfirmUnpublish(true)}>{tx("Retirar de la web (no se borra)")}</Button>
         )}
       </section>
 

@@ -15,6 +15,7 @@ import { getLimitAccess } from "./_core/limits/access";
 import { getQuotaExceptionAccess } from "./_core/erm/exceptionAccess";
 import { SEAT_ROLES, licenceSummary, seatDecision, type LicenceSummary } from "./planSeats";
 import { decide } from "./_core/capabilities/model";
+import { isCorporateInternal } from "./_core/licenseClass/access";
 import { PROGRESS_SETTING_KEY, STEP_CAPABILITIES, parseProgress, type SetupProgress } from "../shared/setupWizard";
 
 async function requireDb() {
@@ -223,6 +224,8 @@ export async function countSeatUsers(): Promise<number> {
 export async function currentLicence(): Promise<LicenceSummary> {
   const access = getCapabilityAccess();
   const summary = licenceSummary(await access.grants(), access.currentTime());
+  // Empresa corporativa interna: no está bajo ningún plan comercial (sin plan, prueba ni tope de usuarios)
+  if (await isCorporateInternal()) return { ...summary, plan: null, userLimit: null, endsAt: null, daysLeft: null, readOnly: false };
   if (!summary.plan) return summary;
   // Excepción comercial vigente (registro 0016): manda sobre lo contratado hasta que caduca o se revoca
   const exception = await getQuotaExceptionAccess()?.active("users");

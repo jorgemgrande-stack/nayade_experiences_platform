@@ -19,6 +19,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { StudioPermissionNotice } from "@/hooks/useStudioPermissions";
 
 export default function Idiomas() {
   const tx = useStudioText();
@@ -44,6 +45,7 @@ export default function Idiomas() {
     <AdminLayout>
       <div className="space-y-8">
         <CmsSectionNav />
+        <StudioPermissionNotice level="admin" />
         <PanelPageHeader
           className="mb-0"
           icon={<Languages />}

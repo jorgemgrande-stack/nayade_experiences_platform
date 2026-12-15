@@ -1,0 +1,117 @@
+/**
+ * Mapa procedimiento → nivel de autorización de Elephant Studio para la sesión CORPORATIVA (Mi Big Elephant).
+ *
+ * Separa tres niveles, cada uno ligado a capacidades corporativas reales (ver ./capabilities.ts):
+ *  - `edit`    crear páginas, modificar contenidos, guardar borradores, previsualizar → content.edit (o publish / admin).
+ *  - `publish` publicar, despublicar, cambiar lo que ya está en vivo (portada, menús, banner)       → content.publish (o admin).
+ *  - `admin`   borrado definitivo, dominios, redirecciones, SEO crítico, idiomas y ajustes del sitio → studio.admin.
+ *
+ * Solo restringe a quien entró desde Mi Big Elephant (la sesión lleva sus capacidades firmadas, ver
+ * `_core/corporate/access.ts`). Los usuarios de empresas comerciales y los del panel que no entraron por ahí no cambian:
+ * siguen con el sistema de permisos de siempre (`adminProcedure`).
+ *
+ * Fail-closed: un procedimiento nuevo de `cms.*`, `domains.*`, `redirects.*` o `seoControl.*` que no esté en este mapa
+ * exige `admin` (hay una prueba que obliga a clasificar cada procedimiento nuevo).
+ */
+import type { CorporateCapability } from "./capabilities";
+
+export type StudioLevel = "edit" | "publish" | "admin";
+
+/** Capacidades que bastan para cada nivel (cada nivel superior incluye al inferior). */
+export const STUDIO_LEVEL_CAPABILITIES: Record<StudioLevel, readonly CorporateCapability[]> = {
+  edit: ["content.edit", "content.publish", "studio.admin"],
+  publish: ["content.publish", "studio.admin"],
+  admin: ["studio.admin"],
+};
+
+/** Código estable que el servidor añade al error FORBIDDEN para que la interfaz distinga «falta permiso de Studio». */
+export const STUDIO_ERROR_CODE = "STUDIO_CAPABILITY_REQUIRED";
+
+export const STUDIO_LEVEL_MESSAGE: Record<StudioLevel, string> = {
+  edit: "Necesitas permiso de edición de contenidos",
+  publish: "Necesitas permiso de publicación",
+  admin: "Necesitas permiso de administración de Studio",
+};
+
+/** Error de servidor con el nivel que faltaba (el formateador de errores lo convierte en `data.appCode`). */
+export class StudioCapabilityError extends Error {
+  readonly appCode = STUDIO_ERROR_CODE;
+  constructor(readonly level: StudioLevel) {
+    super(STUDIO_LEVEL_MESSAGE[level]);
+    this.name = "StudioCapabilityError";
+  }
+}
+
+const EDIT = [
+  // Lienzo, borradores y vista previa
+  "pageEditor", "pagePreview", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
+  "savedBlocks", "saveReusableBlock", "renameSavedBlock", "deleteSavedBlock",
+  // Páginas (nacen en borrador, sin publicar)
+  "sitePages", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
+  // Lectura de lo que Studio necesita para editar (medios, menús, banner, idiomas)
+  "getMediaFiles", "getMenuItems", "menuPreview", "getSlideshowItems",
+  "i18nConfig", "i18nPlan", "pagesOverview", "pageTranslations", "pageTranslationEditor", "translationStudio", "contentTranslations",
+  "productTranslationEditor", "productPreview", "catalogTranslationOverview", "simpleTranslationEditor", "footerTranslationEditor", "categoryTranslationEditor",
+  // Traducciones en borrador
+  "savePageTranslation", "copyPageFromPrincipal", "createPageVersion", "saveTranslationBlocks", "discardPageTranslation", "markTranslationReviewed",
+  "saveContentTranslation",
+] as const;
+
+const PUBLISH = [
+  // Lo que cambia la web en vivo
+  "publishPage", "setPagePublished", "restorePageVersion", "setHomePage", "setPageInMenu", "savePageBlocks", "savePageContent", "upsertPage",
+  "createMenuItem", "updateMenuItem", "deleteMenuItem", "reorderMenuItems",
+  "createSlideshowItem", "updateSlideshowItem", "deleteSlideshowItem", "reorderSlideshowItems",
+  // Traducciones: validar = publicar; quitar la validación = despublicar
+  "publishPageTranslation", "validatePageTranslation", "validateContentTranslation", "unvalidateContentTranslation", "i18nSetLocaleValidated",
+] as const;
+
+const ADMIN = [
+  // Borrado definitivo y configuración crítica del sitio
+  "deleteSitePage", "deleteMediaFile", "getSiteSettings", "updateSiteSettings", "testGHLConnection", "getGHLStatus",
+  // Idiomas del sitio
+  "i18nPlanDefaultLocale", "i18nSetDefaultLocale", "i18nRollbackDefaultLocale", "i18nDefaultChanges", "i18nPurchaseReadiness", "i18nModule",
+  "i18nModuleActivate", "i18nAddLocale", "i18nRemoveLocale", "i18nSettings",
+] as const;
+
+const LEVEL_BY_CMS = new Map<string, StudioLevel>([
+  ...EDIT.map((n) => [n, "edit"] as [string, StudioLevel]),
+  ...PUBLISH.map((n) => [n, "publish"] as [string, StudioLevel]),
+  ...ADMIN.map((n) => [n, "admin"] as [string, StudioLevel]),
+]);
+
+/** Procedimientos sueltos de otros routers que Studio usa (el botón flotante de WhatsApp se edita y se publica desde Studio). */
+const EXTRA = new Map<string, StudioLevel>([
+  ["whatsappButton.get", "edit"],
+  ["whatsappButton.save", "edit"],
+  ["whatsappButton.discard", "edit"],
+  ["whatsappButton.publish", "publish"],
+]);
+
+/** Procedimientos de `cms.*` abiertos a cualquier usuario autenticado (solo informan; no cambian nada). */
+const OPEN = new Set(["cms.studioPermissions"]);
+
+/** Routers enteros que son de administración de Studio: dominios, redirecciones y SEO. */
+const ADMIN_ROUTERS = ["domains.", "redirects.", "seoControl."] as const;
+
+/** Nivel que exige un procedimiento tRPC (`path` = «router.procedimiento»), o `null` si no es de Studio. */
+export function studioLevelFor(path: string): StudioLevel | null {
+  if (OPEN.has(path)) return null;
+  const extra = EXTRA.get(path);
+  if (extra) return extra;
+  if (path.startsWith("cms.")) return LEVEL_BY_CMS.get(path.slice(4)) ?? "admin";
+  if (ADMIN_ROUTERS.some((p) => path.startsWith(p))) return "admin";
+  return null;
+}
+
+/** Nombres de procedimientos de `cms.*` clasificados (para la prueba de que no queda ninguno sin clasificar). */
+export const CLASSIFIED_CMS_PROCEDURES: readonly string[] = Array.from(LEVEL_BY_CMS.keys());
+
+export function studioLevelAllowed(caps: ReadonlySet<CorporateCapability>, level: StudioLevel): boolean {
+  return STUDIO_LEVEL_CAPABILITIES[level].some((c) => caps.has(c));
+}
+
+/** Lo que puede hacer una persona en Studio, para la interfaz (la última palabra es siempre del servidor). */
+export function studioPermissionsFor(caps: ReadonlySet<CorporateCapability>) {
+  return { edit: studioLevelAllowed(caps, "edit"), publish: studioLevelAllowed(caps, "publish"), admin: studioLevelAllowed(caps, "admin") };
+}
