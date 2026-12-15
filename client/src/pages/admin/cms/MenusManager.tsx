@@ -17,6 +17,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { StudioPermissionNotice } from "@/hooks/useStudioPermissions";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { MenuTranslations } from "@/components/admin/content/MenuTranslations";
@@ -266,6 +267,7 @@ export default function MenusManager() {
     <AdminLayout title={tx("Gestión de Menús")}>
       <div className="py-6">
       <CmsSectionNav />
+        <StudioPermissionNotice level="publish" />
       <PanelPageHeader
         icon={<Navigation />}
         title={tx("Menú de tu web")}

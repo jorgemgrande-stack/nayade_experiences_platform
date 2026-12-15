@@ -9,6 +9,7 @@
  * Todo se lee del servidor (subscription.*, connect.catalog); aquí no se calcula ningún precio ni se decide quién puede
  * contratar. Rutas y anclas compatibles con los avisos del panel y el marketplace: #planes, ?contratar=<plan>[&modulos=]#contratar.
  */
+import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { ArrowUpRight, CheckCircle2, ChevronDown, Clock, Eye, Info, Layers, Lock, ShieldAlert, Sparkles } from "lucide-react";
@@ -138,7 +139,7 @@ function ManageShell({ managed, open, onOpenChange, blockedNote, children }: { m
   );
 }
 
-export default function SubscriptionPage() {
+function SubscriptionPageCommercial() {
   const { t } = useI18n();
   const GROUP_LABELS = groupLabels(t);
   const CAP_STATUS = capStatus(t);
@@ -542,3 +543,5 @@ export default function SubscriptionPage() {
     </AdminLayout>
   );
 }
+
+export default withoutCommercialPlan(SubscriptionPageCommercial);

@@ -327,6 +327,38 @@ export class CourtesyService {
     return { grant: { ...created, state: "active" }, platform };
   }
 
+  /**
+   * Licencia corporativa (empresa interna): concede EXACTAMENTE las capacidades indicadas, sin plan base ni los límites
+   * de un plan, sin vencimiento y revocable con `revoke`. Solo la usa Mi Big Elephant, tras comprobar la designación
+   * interna; no se expone en la API de cortesías para clientes.
+   */
+  async grantDirect(companyId: number, input: { productKey: string; productName: string; family: string; capabilities: string[]; needsSetup: boolean; reason: string }, actor: CourtesyActor): Promise<{ grant: CourtesyView }> {
+    const reason = input.reason.trim();
+    if (reason.length < 5) throw new CourtesyError("invalid_input", "Indica el motivo interno (mínimo 5 caracteres)");
+    if (!input.capabilities.length) throw new CourtesyError("invalid_input", "El producto no concede ninguna capacidad");
+    const company = await this.company(companyId);
+    if (!company.tenantId) throw new CourtesyError("invalid_state", "La empresa todavía no tiene plataforma");
+    if (company.status !== "active") throw new CourtesyError("invalid_state", "La empresa no está activa");
+    const created = await this.d.store.create({
+      tenantId: company.tenantId,
+      companyId,
+      productKey: input.productKey,
+      productName: input.productName,
+      family: input.family,
+      quantity: 1,
+      setupPending: input.needsSetup,
+      capabilities: Array.from(new Set(input.capabilities)).sort(),
+      limits: [],
+      endsAt: null,
+      reason,
+      createdBy: `${actor.type}:${actor.id}`,
+      createdAt: this.now(),
+    });
+    if (!created) throw new CourtesyError("conflict", "Ya tiene una licencia vigente de este producto");
+    await this.trace(created, actor, "courtesy.granted", `Licencia corporativa sin cargo de «${created.productName}», sin vencimiento. Motivo: ${reason}`);
+    return { grant: { ...created, state: "active" } };
+  }
+
   private async existing(id: number) {
     const g = await this.d.store.get(id);
     if (!g) throw new CourtesyError("not_found", "Concesión no encontrada");

@@ -54,6 +54,10 @@ import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
+import { MysqlInternalTenantStore } from "../internalTenants/store";
+import { MysqlCorporateCapabilityStore } from "../internalTenants/capabilities";
+import { MysqlBudgetStore } from "../internalTenants/budgets";
+import { buildInternalAlerts } from "../internalTenants/alertsWiring";
 import { MysqlTrialStore } from "../trials/store";
 import { TrialService } from "../trials/service";
 import { MysqlTrialFunnelCounter } from "../trials/funnel";
@@ -320,6 +324,7 @@ async function main() {
     const t = setInterval(() => void platformMail.mailer!.service.drain(50).catch(() => undefined), every);
     t.unref?.();
   }
+  const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
     const store = new MysqlCrmStore(crmPool);
@@ -327,7 +332,7 @@ async function main() {
       provisioning && platformDomain
         ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome(), stripeCustomers: () => stripe?.store })
         : undefined;
-    crm = { service: new CrmService({ store, activation }), store };
+    crm = { service: new CrmService({ store, activation, internal: { ids: async () => (internalStoreRef.current ? internalStoreRef.current.ids() : new Set<string>()) } }), store };
   }
 
   // Avisos de consumo a cada empresa (80 % / 100 % de un límite de su plan), al ritmo de las alertas pero con interruptor propio
@@ -442,6 +447,13 @@ async function main() {
   const courtesyReady = await pool.query("SELECT 1 FROM tenant_courtesy_grants LIMIT 0").then(() => true, () => false);
   const courtesy = courtesyReady ? new MysqlCourtesyStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "Courtesy", enabled: courtesyReady, ...(courtesyReady ? {} : { reason: "registry_migration_0020_missing" }) }));
+  // Empresas corporativas internas (registro 0021): sin la migración no hay empresas internas y nada cambia
+  const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
+  const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
+  internalStoreRef.current = internalTenants;
+  const internalCapabilities = internalReady ? new MysqlCorporateCapabilityStore(pool) : undefined;
+  const internalBudgets = internalReady ? new MysqlBudgetStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "InternalTenants", enabled: internalReady, ...(internalReady ? {} : { reason: "registry_migration_0021_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
   const costModelStore = costRatesReady ? new MysqlCostModelStore(pool) : undefined;
@@ -827,6 +839,25 @@ async function main() {
   // Alertas administrativas (familia D, CRM 0030 y ajustes 0025): avisos internos a la administración por hechos
   // confirmados. Sin las tablas no se monta y los avisos internos siguen como antes (CP_ALERT_EMAIL).
   let adminAlerts: AdminAlertService | null = null;
+  // Mis recursos (Mi Big Elephant): preferencias de aviso en el servidor y alertas de consumo sobre el sistema de alertas
+  // administrativas. El correo personal es SIMULADO por defecto (MIBE_RESOURCE_EMAIL: off | simulated | live) y hoy no hay transporte real.
+  const internalAlerts = internalReady
+    ? buildInternalAlerts({
+        pool,
+        env: process.env,
+        usage,
+        quotas,
+        quotaDefaults: parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? DEFAULT_QUOTAS,
+        budgets: internalBudgets,
+        caps: internalCapabilities,
+        operators: operators.service,
+        costModel: async () => activeCostModel(costModelStore ? await costModelStore.get() : null, costModelFromEnv(process.env)).model,
+        allTenantIds: async () => (await store.listTenants()).filter((t) => t.status !== "deleted").map((t) => t.id),
+        company: async (id) => (await store.getTenant(id).catch(() => null))?.displayName ?? null,
+        raise: async (id, f) => (adminAlerts ? adminAlerts.raise(id, f as never) : { status: "unavailable" }),
+      })
+    : undefined;
+  if (internalAlerts) console.log(JSON.stringify({ ctx: "InternalResourceAlerts", emailMode: internalAlerts.channel.mode, emailDowngraded: !!internalAlerts.emailDowngraded }));
   // Solicitudes de derechos de protección de datos (RGPD, CRM 0032): registro desde el CRM con plazo legal de 30 días
   const dataRequests = crm && crmPool && (await dataRequestTablesReady(crmPool)) ? new DataRequestService({ store: new MysqlDataRequestStore(crmPool), raise: (id, f) => (adminAlerts ? adminAlerts.raise(id, f) : Promise.resolve(null)), assignees: operators.service ? async () => operatorAssignees(await operators.service!.list()) : null }) : null;
   console.log(JSON.stringify({ ctx: "DataRequests", mounted: !!dataRequests, ...(dataRequests ? {} : { reason: !crm ? "crm_not_configured" : "migration_0032_missing" }) }));
@@ -1041,6 +1072,7 @@ async function main() {
           usage: usageStore,
           costModel: async () => activeCostModel(costModelStore ? await costModelStore.get() : null, costModelFromEnv(process.env)).model,
           thresholds: usageThresholdsFromEnv(process.env),
+          skipThresholds: async () => (internalStoreRef.current ? internalStoreRef.current.ids() : new Set<string>()),
           store: alertStore,
           raise,
         })
@@ -1059,6 +1091,10 @@ async function main() {
           ...(financeTax && taxRemindersEnabled(process.env) ? [{ name: "taxDeadlines", run: () => runTaxReminders(financeTax, raise) }] : []),
           ...(dataRequests ? [{ name: "dataRequests", run: async () => { const list = await dataRequests.escalate(Date.now()); for (const a of list) await alerts.raise(a.id, a.facts); return list.length; } }] : []),
           ...(copiesReady ? [{ name: "restoreDrills", run: () => new RestoreDrillWatcher({ restores: () => copiesLedger.listRestores(50), store: alertStore, raise }).tick() }] : []),
+          // Mis recursos: presupuestos y límites de las empresas internas contra sus umbrales guardados (una alerta por umbral y periodo)
+          ...(internalAlerts && internalStoreRef.current
+            ? [{ name: "internalResources", run: async () => { let n = 0; for (const id of Array.from(await internalStoreRef.current!.ids())) n += (await internalAlerts.service.run(id)).newEvents; return n; } }]
+            : []),
           ...(uptime ? [{ name: "uptime", run: async () => (await uptime.tick()).down }] : []),
           ...(deploys ? [{ name: "deploys", run: () => deploys.tick() }] : []),
           // Traza de las altas de pago: al detectar el primer cobro, a los 20 minutos y a las 48 horas (factura)
@@ -1191,6 +1227,10 @@ async function main() {
     support: new SupportAdmin(pool),
     paymentAccounts: paymentAccountsReady ? new MysqlAccountIndex(pool) : undefined,
     allowedOrigins: (process.env.CP_ALLOWED_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    internalCapabilities,
+    internalBudgets,
+    internalAlerts,
+    corporateSecret: process.env.CORPORATE_ACCESS_SECRET && process.env.CORPORATE_ACCESS_SECRET.length >= 32 ? process.env.CORPORATE_ACCESS_SECRET : undefined,
     supportSecret: process.env.SUPPORT_JWT_SECRET && process.env.SUPPORT_JWT_SECRET.length >= 32 ? process.env.SUPPORT_JWT_SECRET : undefined,
     // Accesos de las empresas: el Core por la red privada (el mismo destino que su pasarela), con el secreto compartido
     tenantAccess:
@@ -1206,6 +1246,7 @@ async function main() {
     capabilities,
     limits,
     courtesy,
+    internalTenants,
     quotaExceptions,
     trials,
     organization,

@@ -17,6 +17,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelCellMain, PanelDataList, PanelPageHeader, PanelRowActions, StatusBadge } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { StudioPermissionNotice } from "@/hooks/useStudioPermissions";
 
 type Form = { id?: number; fromPath: string; toPath: string; statusCode: 301 | 302; isActive: boolean; note: string };
 const EMPTY: Form = { fromPath: "", toPath: "", statusCode: 301, isActive: true, note: "" };
@@ -46,6 +47,7 @@ export default function Redirecciones() {
     <AdminLayout>
       <div className="space-y-6">
         <CmsSectionNav />
+        <StudioPermissionNotice level="admin" />
         <PanelPageHeader
           className="mb-0"
           icon={<CornerDownRight />}

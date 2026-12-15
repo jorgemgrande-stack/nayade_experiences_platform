@@ -344,7 +344,9 @@ jobs:
     name: Validación previa (bloqueante)
     if: vars.ES_VALIDACION == 'rapida'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # La modalidad «completa» (impacto incierto: migraciones del registro) ejecuta ~264 ficheros MySQL en serie y supera los 60 min
+    # (218 de 264 en 54 min); 90 min da margen sin quitar ninguna comprobación.
+    timeout-minutes: 90
     services:
       mysql:
         image: mysql:8.4

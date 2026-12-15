@@ -12,6 +12,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getTenantMode } from "../_core/tenant";
 import { getCapabilityAccess } from "../_core/capabilities/access";
+import { currentLicenseClass, isCorporateInternal } from "../_core/licenseClass/access";
 import { buildSubscriptionOverview } from "../subscriptionOverview";
 import { countPanelUsers, PANEL_ROLES } from "../subscriptionDb";
 import { resolveSupportContact } from "../supportContact";
@@ -34,6 +35,8 @@ import { parsePanelPlans } from "../../shared/subscriptionPlans";
 import type { PlanRequestView } from "../../shared/subscriptionPlans";
 import type { ManagementRequestView } from "../../shared/subscriptionManagement";
 import type { CancellationView as SelfServiceCancellation, PlanChangeView as SelfServicePlanChange } from "../stripe/subscriptionSelfService";
+
+const CORPORATE_NO_COMMERCE = "La empresa corporativa no está bajo ningún plan comercial: los módulos se activan desde Mi Big Elephant.";
 
 /** Qué se quiere comprar: solo claves y totales. Importes y derechos los calcula el plano de control. */
 const purchaseInput = z
@@ -86,6 +89,8 @@ async function commerce<T>(role: string, fn: (c: CommerceClient, tenantId: strin
 
 /** Canal con el plano de control para el tenant de la sesión (sin comprobar el rol: quien llama lo ha hecho). */
 async function reach<T>(fn: (c: CommerceClient, tenantId: string) => Promise<T>): Promise<T> {
+  // La empresa corporativa interna no contrata, no compra ni cambia de plan: ninguna operación comercial desde su panel
+  if (await isCorporateInternal()) throw new TRPCError({ code: "FORBIDDEN", message: CORPORATE_NO_COMMERCE });
   if (getTenantMode() !== "multi") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La compra en línea no está disponible" });
   const client = commerceClientFromEnv();
   if (!client) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La compra en línea no está disponible" });
@@ -118,7 +123,7 @@ export const subscriptionRouter = router({
    * entonces solo la licencia). Sin contrato (prueba), `contract` es null.
    */
   plan: protectedProcedure.query(async ({ ctx }) => {
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv()) return null;
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isCorporateInternal())) return null;
     return (await reach((c, t) => c.plan(t))) as TenantPlanSummary;
   }),
   /**
@@ -126,7 +131,7 @@ export const subscriptionRouter = router({
    * sesión: el panel nunca elige qué empresa o qué cliente de Stripe se consulta. `null` sin canal con el plano de control.
    */
   billingCenter: protectedProcedure.query(async ({ ctx }) => {
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv()) return null;
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isCorporateInternal())) return null;
     const center = await reach(async (c, t) => (c.billingCenter ? c.billingCenter(t) : null));
     // Plan con el que prueba la plataforma (el de la licencia vigente), distinto del plan contratado: solo mientras dura la prueba
     if (center?.trial) {
@@ -154,6 +159,7 @@ export const subscriptionRouter = router({
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
     const mode = getTenantMode();
     const upgradeUrl = process.env.ELEPHANT_PRICING_URL ?? process.env.CP_TRIAL_PRICING_URL ?? null;
+    const licenseClass = await currentLicenseClass();
     if (mode !== "multi") return { ...buildSubscriptionOverview({ mode, enforcing: false, grants: [], now: Date.now(), upgradeUrl }), courtesy: [] };
     const access = getCapabilityAccess();
     let grants;
@@ -163,7 +169,7 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar la suscripción. Inténtalo de nuevo en unos minutos." });
     }
     const usedUsers = await countPanelUsers();
-    const overview = buildSubscriptionOverview({ mode, enforcing: access.enforcing(), grants, now: access.currentTime(), usedUsers, upgradeUrl });
+    const overview = buildSubscriptionOverview({ mode, enforcing: access.enforcing(), grants, now: access.currentTime(), usedUsers, upgradeUrl, licenseClass });
     return { ...overview, courtesy: await currentCourtesy(access.currentTime()) };
   }),
   /**
@@ -174,7 +180,7 @@ export const subscriptionRouter = router({
   catalog: protectedProcedure.query(async ({ ctx }) => {
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
     const client = commerceClientFromEnv();
-    if (getTenantMode() !== "multi" || !client) return null;
+    if (getTenantMode() !== "multi" || !client || (await isCorporateInternal())) return null;
     const access = getCapabilityAccess();
     try {
       const [catalog, grants] = await Promise.all([client.catalog(getTenantId()) as Promise<{ purchasesEnabled: boolean; items: PanelCatalogItemView[]; plans?: unknown }>, access.list()]);
@@ -208,7 +214,7 @@ export const subscriptionRouter = router({
   usage: protectedProcedure.query(async ({ ctx }) => {
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
     const client = commerceClientFromEnv();
-    if (getTenantMode() !== "multi" || !client) return null;
+    if (getTenantMode() !== "multi" || !client || (await isCorporateInternal())) return null;
     try {
       const [usage, orders] = await Promise.all([client.usage(getTenantId()) as Promise<PanelUsage>, currentOrdersMonthUsage()]);
       return withOrdersMonth(usage, orders);
@@ -289,7 +295,7 @@ export const subscriptionRouter = router({
    * muestra. `enabled:false` con motivos si el plano de control aún no la ofrece (decisión comercial pendiente).
    */
   conversionStatus: protectedProcedure.query(async ({ ctx }) => {
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv() || !(await isTrialTenant())) return null;
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isCorporateInternal()) || !(await isTrialTenant())) return null;
     return reach((c) => c.conversionStatus()).catch(() => null);
   }),
   conversionPreview: protectedProcedure.input(conversionSelection).mutation(async ({ ctx, input }) => {
@@ -392,7 +398,7 @@ export const subscriptionRouter = router({
     }),
   /** Extras ya pedidos por la empresa; lista vacía si no hay canal o no es administración. */
   extraRequests: protectedProcedure.query(async ({ ctx }): Promise<ExtraRequestView[]> => {
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return [];
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || (await isCorporateInternal())) return [];
     const client = commerceClientFromEnv();
     if (!client?.extraRequests) return [];
     try {
@@ -431,7 +437,7 @@ export const subscriptionRouter = router({
   /** Solicitudes de baja y de cambio de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */
   manageRequests: protectedProcedure.query(async ({ ctx }) => {
     const none = { enabled: false, requests: [] as ManagementRequestView[] };
-    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi") return none;
+    if (String(ctx.user.role) !== "admin" || getTenantMode() !== "multi" || (await isCorporateInternal())) return none;
     const client = commerceClientFromEnv();
     if (!client?.managementRequests) return none;
     try {
@@ -445,7 +451,7 @@ export const subscriptionRouter = router({
   /** Solicitudes de plan de la empresa y su estado (recibida, en curso, completada o cerrada). */
   planRequests: protectedProcedure.query(async ({ ctx }) => {
     if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
-    if (getTenantMode() !== "multi") return [] as PlanRequestView[];
+    if (getTenantMode() !== "multi" || (await isCorporateInternal())) return [] as PlanRequestView[];
     const client = commerceClientFromEnv();
     if (!client?.planRequests) return [] as PlanRequestView[];
     try {

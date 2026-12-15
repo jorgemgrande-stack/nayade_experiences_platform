@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { CorporateBackButton } from "@/components/CorporateBar";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -23,6 +24,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
+import { useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -111,6 +113,9 @@ function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
   const tx = useStudioText();
+  // Editar y publicar son permisos distintos: sin permiso de publicación se edita y se guarda, pero no se publica ni se restaura (el servidor lo exige igualmente)
+  const perms = useStudioPermissions();
+  const denied = useStudioDeniedText();
   // Tipografía propia del editor; va en body para que llegue a los diálogos. El lienzo es otro documento
   useEffect(() => {
     document.body.classList.add("studio-ui");
@@ -880,6 +885,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
+        <CorporateBackButton />
         <div className="hidden shrink-0 items-center gap-2 pr-1 lg:flex">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[13px] font-bold text-primary-foreground" style={{ background: `linear-gradient(135deg, ${ACCENT}, color-mix(in oklab, ${ACCENT} 60%, white))` }} aria-hidden>S</span>
           <span className="hidden text-sm font-semibold tracking-tight min-[1800px]:inline">{tx("Elephant Studio")}</span>
@@ -1065,8 +1071,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           className="h-9 text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
-          title={viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
+          disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
+          title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
           aria-label={tx("Publicar")}
         >
           <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{tx("Publicar")}</span></Button>
@@ -1390,7 +1396,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             setSelectedId(null);
             setVersionsOpen(false);
           }}
-          onRestore={(id) => setConfirmRestore(id)}
+          onRestore={(id) => (perms.canPublish ? setConfirmRestore(id) : void toast.error(denied("publish")))}
           restoring={restore.isPending}
         />
       )}

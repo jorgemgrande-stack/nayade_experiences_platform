@@ -29,6 +29,7 @@ import type { SitePage } from "@/components/admin/studio/PageSettings";
 import { cn } from "@/lib/utils";
 import { PAGE_TEMPLATES, SEO_LIMITS, pageSlugProblem, slugFromTitle, type PageTemplateKey } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { StudioPermissionNotice, useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { localeAutonym } from "@/hooks/useSiteLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
@@ -179,6 +180,8 @@ export default function PagesManager() {
               <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Crear la primera página")}</Button>
           </PanelEmpty>
         ) : (
+          <>
+          <StudioPermissionNotice level="publish" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" />
           <PagesTable
             rows={rows}
             tx={tx}
@@ -195,6 +198,7 @@ export default function PagesManager() {
             onHome={(slug) => home.mutate({ slug })}
             onDelete={setToDelete}
           />
+          </>
         )}
       </div>
 
@@ -246,6 +250,8 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
   onDelete: (p: SitePage) => void;
 }) {
   const language = localeAutonym(locale);
+  const perms = useStudioPermissions();
+  const denied = useStudioDeniedText();
   const columns: PanelColumn<PageRow>[] = [
     {
       key: "page",
@@ -360,8 +366,8 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
               ...(translation ? [{ label: tx("Dirección y buscadores en {language}", { language }), icon: <Search />, onSelect: () => onSettings(p) }] : []),
               ...(r.v?.review && translation ? [{ label: tx("Marcar como revisada"), icon: <Check />, onSelect: () => onReviewed(p.slug, translation) }] : []),
               { label: tx("Duplicar"), icon: <Copy />, onSelect: () => onDuplicate(p.slug) },
-              ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, onSelect: () => onHome(p.slug) }] : []),
-              { label: p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar"), icon: <Trash2 />, destructive: true, disabled: p.isHome, separated: true, onSelect: () => onDelete(p) },
+              ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onHome(p.slug) : void toast.error(denied("publish"))) }] : []),
+              { label: p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar"), icon: <Trash2 />, destructive: true, disabled: p.isHome || !perms.canAdmin, separated: true, onSelect: () => (perms.canAdmin ? onDelete(p) : void toast.error(denied("admin"))) },
             ]}
           />
         );

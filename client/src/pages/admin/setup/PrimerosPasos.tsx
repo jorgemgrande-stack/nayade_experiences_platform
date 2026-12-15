@@ -160,7 +160,10 @@ export default function PrimerosPasos() {
             title={t("setup.heading")}
             description={t("setup.intro", { count: configCount })}
             actions={<>
-              {planName && (
+              {sub.isCorporate && (
+                <p data-corporate-license className="rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground">{t("corporateBar.licenseLabel")}</p>
+              )}
+              {!sub.isCorporate && planName && (
                 <p className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
                   {t("setup.planLabel")} <strong className="text-foreground">{planName}</strong>
                   {d.licence.daysLeft !== null && !readOnly && <> · {t("setup.trial", { days: d.licence.daysLeft })}</>}

@@ -411,6 +411,11 @@ export interface ConsumptionWatcherDeps {
   /** Tarifas vigentes (Admin, ERM_COST_MODEL o estimación) para el coste variable de cada día. */
   costModel: () => Promise<CostModel>;
   thresholds: readonly number[];
+  /**
+   * Empresas cuyos umbrales de límite avisa otro circuito (las empresas internas de Mi Big Elephant, con sus propios
+   * escalones guardados en el servidor): aquí se saltan para no avisar dos veces el mismo hecho.
+   */
+  skipThresholds?: () => Promise<ReadonlySet<string>>;
   store: Pick<AdminAlertStore, "getState" | "setState">;
   raise: Raise;
   /** Cada cuánto se revisan los umbrales (por defecto 15 min); el ciclo de alertas pasa más a menudo. */
@@ -461,7 +466,8 @@ export class ConsumptionWatcher {
     };
     if (now - this.lastThresholdsAt >= (this.d.everyMs ?? 15 * 60_000)) {
       this.lastThresholdsAt = now;
-      for (const t of tenants) await each("thresholds", t, async () => usageThresholdAlerts(t, await this.d.resources(t.id, now), this.d.thresholds, now));
+      const skip = this.d.skipThresholds ? await this.d.skipThresholds().catch(() => new Set<string>()) : new Set<string>();
+      for (const t of tenants) if (!skip.has(t.id)) await each("thresholds", t, async () => usageThresholdAlerts(t, await this.d.resources(t.id, now), this.d.thresholds, now));
     }
     const day = lastFullMadridDay(now);
     const dayKey = Date.parse(`${day}T00:00:00Z`);

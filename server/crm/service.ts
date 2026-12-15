@@ -47,6 +47,8 @@ export interface ContractActivationPort {
 export interface CrmDeps {
   store: CrmStore;
   activation?: ContractActivationPort;
+  /** Empresas internas (registro 0021): la empresa propia no cuenta como cliente en los indicadores comerciales. */
+  internal?: { ids(): Promise<ReadonlySet<string>> };
   now?: () => number;
 }
 
@@ -63,7 +65,7 @@ export interface PageOpts {
 }
 
 /** `contracted`: derivado (no persistido) de contratos firmados/activos u oportunidades ganadas; con o sin plataforma. */
-export type CompanyView = Company & { lifecycle: CompanyLifecycle; contracted: boolean };
+export type CompanyView = Company & { lifecycle: CompanyLifecycle; contracted: boolean; /** Plataforma de la propia empresa: fuera de los indicadores comerciales. */ internal?: boolean };
 
 export interface DuplicateMatch {
   type: "lead" | "contact" | "company";
@@ -349,10 +351,12 @@ export class CrmService {
       ...contracts.filter((c) => c.status === "signed" || c.status === "active").map((c) => c.companyId),
       ...opps.map((o) => o.companyId),
     ]);
+    const internalIds = this.d.internal ? await this.d.internal.ids() : new Set<string>();
     return companies.map((c) => ({
       ...c,
       lifecycle: c.tenantId ? "tenant" : customers.has(c.id) ? "customer" : "prospect",
       contracted: customers.has(c.id),
+      ...(c.tenantId && internalIds.has(c.tenantId) ? { internal: true } : {}),
     }));
   }
 
@@ -1246,7 +1250,8 @@ export class CrmService {
     const open = opps.filter((o) => opportunityMatches("open", o, now));
     const monthStart = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
     const wonMonth = opps.filter((o) => o.stage === "won" && (o.closedAt ?? 0) >= monthStart);
-    const companies = await this.withLifecycle(await this.store.list("companies", {}, { limit: SCAN_LIMIT }));
+    // La propia empresa (clase interna) no es un cliente: queda fuera de clientes, plataformas y prospectos
+    const companies = (await this.withLifecycle(await this.store.list("companies", {}, { limit: SCAN_LIMIT }))).filter((c) => !c.internal);
     const metrics = {
       activeLeads: leads.filter((l) => leadMatches("active", l)).length,
       unownedLeads: leads.filter((l) => leadMatches("unowned", l)).length,
