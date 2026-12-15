@@ -321,6 +321,7 @@ async function main() {
     const t = setInterval(() => void platformMail.mailer!.service.drain(50).catch(() => undefined), every);
     t.unref?.();
   }
+  const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
     const store = new MysqlCrmStore(crmPool);
@@ -328,7 +329,7 @@ async function main() {
       provisioning && platformDomain
         ? createContractActivation({ provisioning, platformDomain, actor: { type: "crm", id: "crm-contracts" }, notifyWelcome: platformMail.mailer?.assistedWelcome(), stripeCustomers: () => stripe?.store })
         : undefined;
-    crm = { service: new CrmService({ store, activation }), store };
+    crm = { service: new CrmService({ store, activation, internal: { ids: async () => (internalStoreRef.current ? internalStoreRef.current.ids() : new Set<string>()) } }), store };
   }
 
   // Avisos de consumo a cada empresa (80 % / 100 % de un límite de su plan), al ritmo de las alertas pero con interruptor propio
@@ -446,6 +447,7 @@ async function main() {
   // Empresas corporativas internas (registro 0021): sin la migración no hay empresas internas y nada cambia
   const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
   const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
+  internalStoreRef.current = internalTenants;
   console.log(JSON.stringify({ ctx: "InternalTenants", enabled: internalReady, ...(internalReady ? {} : { reason: "registry_migration_0021_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);

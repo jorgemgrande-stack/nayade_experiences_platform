@@ -1994,24 +1994,33 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Alertas activas: incidencias operativas abiertas o reconocidas
     const incidents = d.ops ? (await d.ops.incidents.list({ limit: 500 })).filter((x) => x.status !== "resolved") : [];
-    const r = buildProfitability({
+    // Empresas internas: su coste operativo cuenta (consumo, almacenamiento, IA, proveedores) pero no entran en el análisis
+    // comercial de clientes ni generan ingresos. Dos pasadas con los mismos datos: clientes por un lado, coste interno por otro.
+    const internalIds: ReadonlySet<string> = d.internalTenants ? await d.internalTenants.ids() : new Set<string>();
+    const build = (list: typeof shown, rev: typeof revenue) => buildProfitability({
       now,
       days,
       from,
       to,
-      tenants: shown.map((t) => ({ id: t.id, displayName: t.displayName, status: t.status })),
+      tenants: list.map((t) => ({ id: t.id, displayName: t.displayName, status: t.status })),
       costs,
       model,
       tariffOrigin: origin,
       usageDaily,
       dayAxis: profitDayAxis(now, days),
-      revenue,
+      revenue: rev,
       tenantOfCompany,
       companyName,
       plans,
       resources,
       incidents,
     });
+    const isInternalEntry = (e: { tenantId?: string | null; companyId: number | null }) => {
+      const t = e.tenantId ?? (e.companyId !== null ? (tenantOfCompany.get(e.companyId) ?? null) : null);
+      return !!t && internalIds.has(t);
+    };
+    const r = build(shown.filter((t) => !internalIds.has(t.id)), { ...revenue, entries: revenue.entries.filter((e) => !isInternalEntry(e)) });
+    const internalR = internalIds.size ? build(shown.filter((t) => internalIds.has(t.id)), { ...revenue, entries: [] }) : null;
     return {
       available: true,
       generatedAt: now,
@@ -2025,8 +2034,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       sharedCostMonth: await sharedCostNote(model.sharedMonthlyCents),
 
       ...r,
+      // Coste operativo de las empresas internas, aparte del análisis comercial (sin ingresos ni margen comercial)
+      internalOperating: internalR ? { totals: internalR.totals, tenants: internalR.tenants, monthly: internalR.monthly, daily: internalR.daily } : null,
       // Con una empresa concreta, los clientes externos no se listan
-      tenants: only ? r.tenants.filter((t) => t.tenantId === only) : r.tenants,
+      tenants: only ? [...r.tenants, ...(internalR?.tenants ?? [])].filter((t) => t.tenantId === only) : r.tenants,
     };
   };
   // Métricas de ingresos del Control Center (solo lectura): MRR real de los servicios con cobro, cobrado en la ventana,

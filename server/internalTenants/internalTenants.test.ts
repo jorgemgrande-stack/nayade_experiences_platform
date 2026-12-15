@@ -69,3 +69,23 @@ describe("las métricas comerciales no se alteran por empresas internas", () => 
     expect(await withoutInternalCompanies(base, undefined, async () => "t-interna")).toEqual(base);
   });
 });
+
+describe("panel comercial del CRM", () => {
+  it("la empresa interna no cuenta como cliente, plataforma ni prospecto", async () => {
+    const { CrmService } = await import("../crm/service");
+    const { MemoryCrmStore } = await import("../crm/store");
+    const store = new MemoryCrmStore();
+    const internal = new MemoryInternalTenantStore();
+    const crm = new CrmService({ store, internal });
+    const own = await crm.createCompany({ name: "Propia" }, "op");
+    const cli = await crm.createCompany({ name: "Cliente" }, "op");
+    await store.update("companies", own.id, { tenantId: "t-propia" });
+    await store.update("companies", cli.id, { tenantId: "t-cliente" });
+    const before = (await crm.dashboard()).metrics;
+    expect(before.customersWithPlatform).toBe(2);
+    await internal.designate({ tenantId: "t-propia", licenseClass: "corporate_internal", reason: "uso propio", actor: "x", at: 1 });
+    expect((await crm.dashboard()).metrics.customersWithPlatform).toBe(1);
+    await internal.revoke({ tenantId: "t-propia", reason: "revocada", actor: "x", at: 2 });
+    expect((await crm.dashboard()).metrics).toEqual(before);
+  });
+});
