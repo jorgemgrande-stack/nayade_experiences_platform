@@ -34,7 +34,7 @@ export class InternalTenantService {
     return { designation: await this.d.store.get(tenantId), events: await this.d.store.events(tenantId) };
   }
 
-  async designate(tenantId: string, input: { licenseClass?: LicenseClass; reason: string }, actor: Actor): Promise<{ designation: InternalDesignation; changed: boolean }> {
+  async designate(tenantId: string, input: { licenseClass?: LicenseClass; companyId?: number | null; reason: string }, actor: Actor): Promise<{ designation: InternalDesignation; changed: boolean }> {
     const licenseClass = input.licenseClass ?? "corporate_internal";
     if (!LICENSE_CLASSES.includes(licenseClass)) throw new InternalTenantError("invalid_input", "Clase de licencia no válida");
     const reason = input.reason.trim();
@@ -42,10 +42,17 @@ export class InternalTenantService {
     const tenant = await this.d.tenants.getTenant(tenantId);
     if (!tenant) throw new InternalTenantError("not_found", "La empresa no existe en el registro");
     if (NOT_ELIGIBLE.has(tenant.status)) throw new InternalTenantError("invalid_state", "La empresa está archivada o en baja");
-    const made = await this.d.store.designate({ tenantId, licenseClass, reason, actor: `${actor.type}:${actor.id}`, at: this.now() });
+    const made = await this.d.store.designate({ tenantId, licenseClass, companyId: input.companyId ?? null, reason, actor: `${actor.type}:${actor.id}`, at: this.now() });
     if (!made) return { designation: (await this.d.store.get(tenantId))!, changed: false };
     await this.d.audit?.(tenantId, actor, "internal_tenant.designated", { licenseClass, reason });
     return { designation: made, changed: true };
+  }
+
+  async linkCompany(tenantId: string, companyId: number | null, actor: Actor): Promise<InternalDesignation> {
+    const d = await this.d.store.linkCompany(tenantId, companyId);
+    if (!d) throw new InternalTenantError("invalid_state", "La empresa no figura como interna");
+    await this.d.audit?.(tenantId, actor, "internal_tenant.company_linked", { companyId });
+    return d;
   }
 
   async revoke(tenantId: string, reason: string, actor: Actor): Promise<{ designation: InternalDesignation }> {

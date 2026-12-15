@@ -1,7 +1,8 @@
 -- Elephant Source — clase de licencia de una empresa (aditiva): empresa corporativa interna.
 --   tenant_license_class: marca persistente, fijada solo por el plano de control (superadmin, con motivo). Una empresa
 --     interna usa el producto sin cuota, sin prueba, sin Stripe y fuera de los indicadores comerciales (MRR, ARR,
---     clientes de pago, altas, conversiones, churn, pedidos). NO es un atributo de la empresa comercial: una empresa
+--     clientes de pago, altas, conversiones, churn, pedidos). `company_id` enlaza la ficha de la propia empresa en el CRM
+--     (necesaria para activar productos con el sistema de concesiones). NO es un atributo de la empresa comercial: una empresa
 --     no puede concedérselo ni quitárselo. Una fila sin `revoked_at` está vigente.
 --   tenant_license_class_events: cada designación y revocación, con quién, cuándo y por qué.
 -- Nada se borra.
@@ -10,6 +11,7 @@
 CREATE TABLE IF NOT EXISTS tenant_license_class (
   tenant_id     VARCHAR(63)  NOT NULL,
   license_class ENUM('corporate_internal') NOT NULL,
+  company_id    BIGINT       NULL,
   reason        VARCHAR(300) NOT NULL,
   designated_by VARCHAR(100) NOT NULL,
   designated_at BIGINT       NOT NULL,

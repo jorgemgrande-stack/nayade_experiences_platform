@@ -11,6 +11,8 @@ export type LicenseClass = (typeof LICENSE_CLASSES)[number];
 export interface InternalDesignation {
   tenantId: string;
   licenseClass: LicenseClass;
+  /** Ficha de la propia empresa en el CRM (necesaria para activar productos). */
+  companyId: number | null;
   reason: string;
   designatedBy: string;
   designatedAt: number;

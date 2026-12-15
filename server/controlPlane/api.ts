@@ -130,6 +130,7 @@ import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter } from "../internalTenants/api";
+import { InternalActivationService } from "../internalTenants/activation";
 import { withoutInternalCompanies } from "../internalTenants/exclusion";
 import type { InternalTenantStore } from "../internalTenants/store";
 import { withCourtesyOrders } from "../courtesy/hooks";
@@ -2814,7 +2815,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         router.use(createCourtesyRouter(courtesyRef.service));
       }
       if (d.internalTenants) {
-        router.use(createInternalTenantsRouter(new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) })));
+        const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
+        // La activación directa reutiliza el sistema de cortesías y el catálogo publicado: sin ellos solo hay designación
+        const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")) }) : undefined;
+        router.use(createInternalTenantsRouter(internalSvc, activation));
       }
       const licErr = (res: express.Response, e: unknown) => {
         if (e instanceof LicensingError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_state" ? 409 : 400).json({ error: e.code, message: e.message });

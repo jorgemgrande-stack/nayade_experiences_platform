@@ -5,9 +5,11 @@ export interface InternalTenantStore extends InternalTenantReader {
   get(tenantId: string): Promise<InternalDesignation | null>;
   list(): Promise<InternalDesignation[]>;
   /** Alta (o reactivación) con su evento. Devuelve null si ya estaba vigente: idempotente. */
-  designate(d: { tenantId: string; licenseClass: LicenseClass; reason: string; actor: string; at: number }): Promise<InternalDesignation | null>;
+  designate(d: { tenantId: string; licenseClass: LicenseClass; companyId?: number | null; reason: string; actor: string; at: number }): Promise<InternalDesignation | null>;
   /** Revoca la marca vigente. null si no había. */
   revoke(d: { tenantId: string; reason: string; actor: string; at: number }): Promise<InternalDesignation | null>;
+  /** Enlaza (o desenlaza) la ficha de la empresa en el CRM sin cambiar la designación. */
+  linkCompany(tenantId: string, companyId: number | null): Promise<InternalDesignation | null>;
   events(tenantId: string): Promise<InternalDesignationEvent[]>;
 }
 
@@ -24,10 +26,10 @@ export class MemoryInternalTenantStore implements InternalTenantStore {
   async list() {
     return Array.from(this.rows.values()).map((r) => ({ ...r }));
   }
-  async designate(d: { tenantId: string; licenseClass: LicenseClass; reason: string; actor: string; at: number }) {
+  async designate(d: { tenantId: string; licenseClass: LicenseClass; companyId?: number | null; reason: string; actor: string; at: number }) {
     const cur = this.rows.get(d.tenantId);
     if (isActiveDesignation(cur)) return null;
-    const row: InternalDesignation = { tenantId: d.tenantId, licenseClass: d.licenseClass, reason: d.reason, designatedBy: d.actor, designatedAt: d.at, revokedAt: null, revokedBy: null, revokedReason: null };
+    const row: InternalDesignation = { tenantId: d.tenantId, licenseClass: d.licenseClass, companyId: d.companyId ?? null, reason: d.reason, designatedBy: d.actor, designatedAt: d.at, revokedAt: null, revokedBy: null, revokedReason: null };
     this.rows.set(d.tenantId, row);
     this.log.push({ tenantId: d.tenantId, licenseClass: d.licenseClass, action: "designated", actor: d.actor, reason: d.reason, at: d.at });
     return { ...row };
@@ -39,6 +41,12 @@ export class MemoryInternalTenantStore implements InternalTenantStore {
     this.log.push({ tenantId: d.tenantId, licenseClass: cur.licenseClass, action: "revoked", actor: d.actor, reason: d.reason, at: d.at });
     return { ...cur };
   }
+  async linkCompany(tenantId: string, companyId: number | null) {
+    const cur = this.rows.get(tenantId);
+    if (!isActiveDesignation(cur)) return null;
+    cur.companyId = companyId;
+    return { ...cur };
+  }
   async events(tenantId: string) {
     return this.log.filter((e) => e.tenantId === tenantId).reverse();
   }
@@ -47,6 +55,7 @@ export class MemoryInternalTenantStore implements InternalTenantStore {
 const row = (r: mysql.RowDataPacket): InternalDesignation => ({
   tenantId: String(r.tenant_id),
   licenseClass: r.license_class as LicenseClass,
+  companyId: r.company_id === null || r.company_id === undefined ? null : Number(r.company_id),
   reason: String(r.reason),
   designatedBy: String(r.designated_by),
   designatedAt: Number(r.designated_at),
@@ -92,14 +101,14 @@ export class MysqlInternalTenantStore implements InternalTenantStore {
   private async note(c: mysql.PoolConnection, e: InternalDesignationEvent) {
     await c.query("INSERT INTO tenant_license_class_events (tenant_id, license_class, action, actor, reason, at) VALUES (?,?,?,?,?,?)", [e.tenantId, e.licenseClass, e.action, e.actor.slice(0, 100), e.reason.slice(0, 300), e.at]);
   }
-  async designate(d: { tenantId: string; licenseClass: LicenseClass; reason: string; actor: string; at: number }) {
+  async designate(d: { tenantId: string; licenseClass: LicenseClass; companyId?: number | null; reason: string; actor: string; at: number }) {
     const done = await this.tx(d.tenantId, async (c) => {
       const [cur] = await c.query<mysql.RowDataPacket[]>("SELECT revoked_at FROM tenant_license_class WHERE tenant_id = ? FOR UPDATE", [d.tenantId]);
       if (cur.length && cur[0].revoked_at === null) return false;
       await c.query(
-        `INSERT INTO tenant_license_class (tenant_id, license_class, reason, designated_by, designated_at) VALUES (?,?,?,?,?)
-         ON DUPLICATE KEY UPDATE license_class = VALUES(license_class), reason = VALUES(reason), designated_by = VALUES(designated_by), designated_at = VALUES(designated_at), revoked_at = NULL, revoked_by = NULL, revoked_reason = NULL`,
-        [d.tenantId, d.licenseClass, d.reason.slice(0, 300), d.actor.slice(0, 100), d.at],
+        `INSERT INTO tenant_license_class (tenant_id, license_class, company_id, reason, designated_by, designated_at) VALUES (?,?,?,?,?,?)
+         ON DUPLICATE KEY UPDATE license_class = VALUES(license_class), company_id = VALUES(company_id), reason = VALUES(reason), designated_by = VALUES(designated_by), designated_at = VALUES(designated_at), revoked_at = NULL, revoked_by = NULL, revoked_reason = NULL`,
+        [d.tenantId, d.licenseClass, d.companyId ?? null, d.reason.slice(0, 300), d.actor.slice(0, 100), d.at],
       );
       await this.note(c, { tenantId: d.tenantId, licenseClass: d.licenseClass, action: "designated", actor: d.actor, reason: d.reason, at: d.at });
       return true;
@@ -115,6 +124,11 @@ export class MysqlInternalTenantStore implements InternalTenantStore {
       return true;
     });
     return done ? this.get(d.tenantId) : null;
+  }
+  async linkCompany(tenantId: string, companyId: number | null) {
+    await this.pool.query("UPDATE tenant_license_class SET company_id = ? WHERE tenant_id = ? AND revoked_at IS NULL", [companyId, tenantId]);
+    const d = await this.get(tenantId);
+    return d && d.revokedAt === null ? d : null;
   }
   async events(tenantId: string) {
     try {

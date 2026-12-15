@@ -8,6 +8,8 @@ import express, { type RequestHandler } from "express";
 import { z } from "zod";
 import { getAuth, requireScope } from "../controlPlane/auth";
 import { InternalTenantError, type InternalTenantService } from "./service";
+import { InternalActivationError, type InternalActivationService } from "./activation";
+import { CourtesyError } from "../courtesy/service";
 
 const requireSuperadmin: RequestHandler = (req, res, next) => {
   const auth = getAuth(req);
@@ -16,16 +18,28 @@ const requireSuperadmin: RequestHandler = (req, res, next) => {
   next();
 };
 
-const body = z.object({ reason: z.string().trim().min(5).max(300), licenseClass: z.literal("corporate_internal").optional() }).strict();
+/** Activar o desactivar productos: una PERSONA con `entitlements:write` (mismo criterio que las concesiones sin cargo). */
+const requireActivator: RequestHandler = (req, res, next) => {
+  const auth = getAuth(req);
+  if (!auth || auth.actor.type !== "operator") return void res.status(403).json({ error: "operator_session_required", message: "Las activaciones internas las gestiona un administrador con su sesión" });
+  if (!auth.scopes.has("entitlements:write")) return void res.status(403).json({ error: "forbidden", scope: "entitlements:write", message: "No tienes permiso para activar productos" });
+  next();
+};
+const activateBody = z.object({ acknowledgeExternalCosts: z.boolean().optional(), reason: z.string().trim().min(5).max(300).optional() }).strict();
+const deactivateBody = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
+const body = z.object({ reason: z.string().trim().min(5).max(300), licenseClass: z.literal("corporate_internal").optional(), companyId: z.number().int().positive().nullable().optional() }).strict();
+const linkBody = z.object({ companyId: z.number().int().positive().nullable() }).strict();
 const revokeBody = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
 const STATUS: Record<string, number> = { not_found: 404, invalid_input: 400, invalid_state: 409 };
 
-export function createInternalTenantsRouter(service: InternalTenantService): express.Router {
+export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService): express.Router {
   const r = express.Router();
   const handle = (run: (req: express.Request) => Promise<unknown>): RequestHandler => async (req, res, next) => {
     try {
       res.json(await run(req));
     } catch (e) {
+      if (e instanceof InternalActivationError) return void res.status(STATUS[e.code] ?? 400).json({ error: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) });
+      if (e instanceof CourtesyError) return void res.status(({ not_found: 404, invalid_input: 400, invalid_state: 409, conflict: 409 } as Record<string, number>)[e.code] ?? 400).json({ error: e.code, message: e.message });
       if (e instanceof InternalTenantError) return void res.status(STATUS[e.code] ?? 400).json({ error: e.code, message: e.message });
       if (e instanceof z.ZodError) return void res.status(400).json({ error: "invalid_input", message: "Datos no válidos" });
       next(e);
@@ -34,6 +48,15 @@ export function createInternalTenantsRouter(service: InternalTenantService): exp
   r.get("/internal-tenants", requireScope("tenants:read"), handle(async () => ({ internal: await service.list() })));
   r.get("/internal-tenants/:tenantId", requireScope("tenants:read"), handle((req) => service.get(String(req.params.tenantId))));
   r.put("/internal-tenants/:tenantId", requireSuperadmin, handle((req) => service.designate(String(req.params.tenantId), body.parse(req.body), getAuth(req)!.actor)));
+  r.put("/internal-tenants/:tenantId/company", requireSuperadmin, handle(async (req) => ({ designation: await service.linkCompany(String(req.params.tenantId), linkBody.parse(req.body).companyId, getAuth(req)!.actor) })));
   r.delete("/internal-tenants/:tenantId", requireSuperadmin, handle((req) => service.revoke(String(req.params.tenantId), revokeBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
+  if (activation) {
+    const t = (req: express.Request) => String(req.params.tenantId);
+    r.get("/internal-tenants/:tenantId/marketplace", requireScope("tenants:read"), handle((req) => activation.marketplace(t(req))));
+    r.get("/internal-tenants/:tenantId/marketplace/:key/preview", requireScope("tenants:read"), handle((req) => activation.preview(t(req), String(req.params.key))));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/activate", requireActivator, handle((req) => activation.activate(t(req), String(req.params.key), activateBody.parse(req.body ?? {}), getAuth(req)!.actor)));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", requireActivator, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/operational", requireActivator, handle((req) => activation.markOperational(t(req), String(req.params.key), getAuth(req)!.actor)));
+  }
   return r;
 }
