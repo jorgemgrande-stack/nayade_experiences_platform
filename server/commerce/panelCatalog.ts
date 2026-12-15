@@ -20,7 +20,8 @@ import { mediaSrcset } from "../web/media";
 import { NO_ACTIVATION, type PanelActivation } from "./panelActivation";
 import { panelMarketplace, type PanelMarketplace } from "./panelMarketplace";
 import type { MarketplaceDocument } from "../web/service";
-import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, isAcademyTierKey } from "../../shared/academyTiers";
+import { ACADEMY_PRODUCT_KEY } from "../../shared/academyTiers";
+import { PRODUCT_TIERS, isTierKey } from "../../shared/productTiers";
 import { isNetLegacyExtension } from "../../shared/netProducts";
 import { shownInShowcase } from "../../shared/connectMarketplace";
 import { isPersonalPlan } from "../../shared/personalPlans";
@@ -42,7 +43,7 @@ export interface PanelCatalogItem {
   /** Se puede comprar desde el panel ahora mismo (compra en línea encendida y producto a la venta). */
   purchasable: boolean;
   /** Cupos de alumnos de Academy entre los que se elige al contratar o ampliar. */
-  tiers?: Array<{ key: string; name: string; students: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
+  tiers?: Array<{ key: string; name: string; students?: number; credits?: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
   /** Por qué no se puede contratar en línea, cuando el motivo es de esta empresa. */
   blockedReason?: string;
   /** Ficha publicada del marketplace (null: el producto no tiene ficha publicada). */
@@ -336,25 +337,30 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
     if (p) i.card = panelCard(p, visible);
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
-  attachAcademyTiers(items);
+  attachProductTiers(items);
   return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
 }
 
 /**
- * Los tramos de alumnos de Academy no salen como productos sueltos: van dentro de la ficha de Academy, que es la que
- * se contrata (eligiendo cupo) en cuanto hay alguno a la venta. Sin tramos en el catálogo, todo queda como estaba.
+ * Los tramos (alumnos de Academy, créditos de Elephant IA) no salen como productos sueltos: van dentro de su ficha
+ * madre, que es la que se contrata (eligiendo tramo) en cuanto hay alguno a la venta.
  */
-export function attachAcademyTiers(items: PanelCatalogItem[]): void {
+export function attachProductTiers(items: PanelCatalogItem[]): void {
   const found = new Map<string, PanelCatalogItem>();
-  for (let n = items.length - 1; n >= 0; n--) if (isAcademyTierKey(items[n].key)) found.set(items[n].key, items.splice(n, 1)[0]);
-  const parent = items.find((i) => i.key === ACADEMY_PRODUCT_KEY);
-  if (!parent || !found.size) return;
-  parent.tiers = ACADEMY_TIERS.flatMap((t) => {
-    const i = found.get(t.key);
-    return i ? [{ key: t.key, name: i.name, students: t.students, monthly: i.monthly, purchasable: i.purchasable && !!i.monthly }] : [];
-  });
-  // Con algún tramo a la venta, la ficha se contrata eligiendo cupo
-  if (parent.tiers.some((t) => t.purchasable)) parent.purchasable = true;
+  for (let n = items.length - 1; n >= 0; n--) if (isTierKey(items[n].key)) found.set(items[n].key, items.splice(n, 1)[0]);
+  if (!found.size) return;
+  for (const parent of items) {
+    const tiers = PRODUCT_TIERS.filter((t) => t.parent === parent.key).flatMap((t) => {
+      const i = found.get(t.key);
+      if (!i) return [];
+      const size = t.parent === ACADEMY_PRODUCT_KEY ? { students: t.size } : { credits: t.size };
+      return [{ key: t.key, name: i.name, ...size, monthly: i.monthly, purchasable: i.purchasable && !!i.monthly }];
+    });
+    if (!tiers.length) continue;
+    parent.tiers = tiers;
+    // Con algún tramo a la venta, la ficha se contrata eligiendo tramo
+    if (tiers.some((t) => t.purchasable)) parent.purchasable = true;
+  }
 }
 
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);

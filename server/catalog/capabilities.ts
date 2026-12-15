@@ -115,6 +115,9 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
   // nombre comercial). Contratar esta capacidad concede el módulo por el puente del manifiesto (entitlements.ts) y la
   // licencia de módulo manual (Quantum) sigue valiendo porque se evalúa antes. NO está en TRPC_ROUTER_CAPABILITIES a propósito.
   c("learning", "Elephant Academy", "extra", "operations", "partial"),
+  // Elephant IA (15/12/2026): créditos ampliados (el cupo viaja en la marca `ai-credits-<n>`) y clave de IA propia
+  c("ai-plus", "Elephant IA", "extra", "ai", "partial"),
+  c("ai-own-key", "Elephant IA · clave propia", "extra", "ai", "partial"),
 ];
 
 export const CAPABILITY_IDS: readonly string[] = CAPABILITIES.map((x) => x.id);

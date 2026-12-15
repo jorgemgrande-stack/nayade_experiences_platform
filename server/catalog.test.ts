@@ -26,12 +26,12 @@ async function seeded() {
 
 describe("registro de capacidades", () => {
   it("76 capacidades con id único: 29 Essential, 15 Business, 3 Enterprise y 29 Extras (28 + learning)", () => {
-    expect(CAPABILITIES).toHaveLength(76);
-    expect(new Set(CAPABILITY_IDS).size).toBe(76);
+    expect(CAPABILITIES).toHaveLength(78);
+    expect(new Set(CAPABILITY_IDS).size).toBe(78);
     expect(capabilitiesOfTier("essential")).toHaveLength(29);
     expect(capabilitiesOfTier("business")).toHaveLength(15);
     expect(capabilitiesOfTier("enterprise")).toHaveLength(3);
-    expect(capabilitiesOfTier("extra")).toHaveLength(29);
+    expect(capabilitiesOfTier("extra")).toHaveLength(31);
   });
   it("ninguna capacidad se declara disponible (no hay multiempresa desplegada)", () => {
     expect(CAPABILITIES.every((c) => c.technicalStatus !== ("available" as string))).toBe(true);
@@ -39,7 +39,8 @@ describe("registro de capacidades", () => {
   it("cada capacidad Extra la concede al menos un producto, y ninguna de plan la concede un extra", () => {
     const granted = new Map<string, string[]>();
     for (const p of PRODUCTS) for (const c of p.draft.catalog.capabilities) granted.set(c, [...(granted.get(c) ?? []), p.key]);
-    for (const c of capabilitiesOfTier("extra")) expect(granted.get(c)?.length, c).toBeGreaterThan(0);
+    // Las de Elephant IA las conceden sus productos de la revisión del 15/12/2026 (review20261215elephantIa.ts), no la semilla
+    for (const c of capabilitiesOfTier("extra").filter((x) => !x.startsWith("ai-"))) expect(granted.get(c)?.length, c).toBeGreaterThan(0);
     for (const c of [...capabilitiesOfTier("essential"), ...capabilitiesOfTier("business"), ...capabilitiesOfTier("enterprise")]) {
       // El plan personal Life (08/11/2026) concede las capacidades base admin-users y comms-email
       expect(granted.get(c)?.every((k) => ["essential", "business", "enterprise", "life"].includes(k)), c).toBe(true);
@@ -101,22 +102,22 @@ describe("semilla en el catálogo comercial", () => {
   it("crea y publica capacidades y productos con sus precios aprobados, y repetirla no cambia nada", async () => {
     const { store, svc, report } = await seeded();
     expect(report.conflicts).toEqual([]);
-    expect(report.created).toHaveLength(76 + PRODUCTS.length);
+    expect(report.created).toHaveLength(78 + PRODUCTS.length);
     expect(report.pricesApproved).toHaveLength(PRODUCTS.reduce((a, p) => a + p.prices.length, 0));
     const site = await svc.site("published");
-    expect(site.catalog.capabilities).toHaveLength(76);
+    expect(site.catalog.capabilities).toHaveLength(78);
     expect(site.catalog.products).toHaveLength(PRODUCTS.length);
     // Ningún dato interno sale en el sitio público
     expect(JSON.stringify(site)).not.toContain("PROPUESTA");
     const again = await seedElephantSource(svc, store);
     expect([again.created, again.updated, again.published, again.pricesApproved]).toEqual([[], [], [], []]);
-    expect(again.unchanged).toBe(76 + PRODUCTS.length);
+    expect(again.unchanged).toBe(78 + PRODUCTS.length);
   });
   it("modo simulación: calcula el plan sin escribir nada", async () => {
     const store = new MemoryWebStore();
     const svc = new WebAdminService({ store, refs });
     const plan = await seedElephantSource(svc, store, { dryRun: true });
-    expect(plan.created.length).toBe(76 + PRODUCTS.length);
+    expect(plan.created.length).toBe(78 + PRODUCTS.length);
     expect(await store.listEntries()).toEqual([]);
   });
   it("cambiar una tarifa en la semilla aprueba el precio nuevo y retira el anterior (historial)", async () => {

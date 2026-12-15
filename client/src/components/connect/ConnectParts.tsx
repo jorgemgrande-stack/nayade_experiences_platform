@@ -7,7 +7,7 @@
  * Colores solo por significado (`@/lib/panelTones`) o de la marca (`primary`).
  */
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
-import { ACADEMY_SETUP_HREF, AcademyTierPicker } from "@/components/subscription/AcademyTiers";
+import { ACADEMY_SETUP_HREF, AcademyTierPicker, isCreditTiers } from "@/components/subscription/AcademyTiers";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
@@ -795,8 +795,10 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   // Cupo de alumnos (Academy): se elige antes de pedir el importe. Una ampliación es un intento distinto del alta
   const tiers = item.tiers?.length ? item.tiers : null;
   const upgrading = !!tiers && item.state === "active";
-  const seats = trpc.learning.admin.seats.useQuery(undefined, { enabled: upgrading, retry: false });
-  const currentLimit = upgrading ? (seats.data?.limit ?? null) : null;
+  const credits = !!tiers && isCreditTiers(tiers);
+  const seats = trpc.learning.admin.seats.useQuery(undefined, { enabled: upgrading && !credits, retry: false });
+  const ai = trpc.aiCredits.status.useQuery(undefined, { enabled: credits, retry: false });
+  const currentLimit = upgrading ? ((credits ? ai.data?.limit : seats.data?.limit) ?? null) : null;
   const [tier, setTier] = useState<string | null>(null);
   const what = tiers ? tier : item.key;
   const { attempt, begin, record } = useConnectAttempt(upgrading ? `${item.key}~${currentLimit ?? 0}` : item.key);
@@ -851,7 +853,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="cx-stage cx-market max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{upgrading ? px("Ampliar el cupo de alumnos") : <>Contratar {item.name}</>}</DialogTitle>
+          <DialogTitle>{upgrading ? (credits ? px("Ampliar créditos de IA") : px("Ampliar el cupo de alumnos")) : <>Contratar {item.name}</>}</DialogTitle>
           <DialogDescription>
             {p?.standalone
               ? "Revisa el importe y las fechas antes de confirmar. Este módulo se cobra aparte, con su propia suscripción: el plan concedido a tu empresa no cambia."
@@ -919,7 +921,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
         )}
 
         {(ordered || status) && <StatusMessage status={status ?? (attempt?.status === "draft" ? null : (attempt?.status ?? null))} name={item.name} />}
-        {tiers && status === "applied" && (
+        {tiers && !credits && status === "applied" && (
           <Button type="button" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
         )}
         {buy.isError && !status && <p className="text-sm text-danger">No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces.</p>}
