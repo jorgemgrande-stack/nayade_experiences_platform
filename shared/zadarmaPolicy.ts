@@ -16,16 +16,20 @@ export const LINK_MODALITIES = ["existing_account", "reseller_api", "partner_lin
 export type LinkModality = (typeof LINK_MODALITIES)[number];
 
 export const MODALITY_LABELS: Record<LinkModality, string> = {
-  existing_account: "Conectar una cuenta existente",
-  reseller_api: "Registro mediante la API de distribuidor",
-  partner_link: "Registro mediante enlace de socio",
+  existing_account: "Conectar una cuenta que ya tienes",
+  reseller_api: "Distribuidor oficial (aplazado)",
+  partner_link: "Programa de socios: registro con enlace y contratación directa",
 };
 
 export const MODALITY_STATUS_NOTE: Record<LinkModality, string> = {
-  existing_account: "Vía principal.",
-  reseller_api: "Pendiente de que el proveedor active la cuenta de distribuidor.",
-  partner_link: "Alternativa pendiente de confirmar con el proveedor.",
+  existing_account: "Para quien ya tiene cuenta: se conecta con sus claves de API.",
+  reseller_api: "Aplazada y desactivada: exige acreditación y condiciones del proveedor que no están acordadas. No forma parte del recorrido principal.",
+  partner_link: "Para clientes nuevos: te registras tú con el enlace de socio de Big Elephant y contratas directamente con el proveedor.",
 };
+
+/** Las modalidades del recorrido principal frente a las que están aplazadas (conservadas, desactivadas y separadas). */
+export const MAIN_MODALITIES: readonly LinkModality[] = ["existing_account", "partner_link"];
+export const DEFERRED_MODALITIES: readonly LinkModality[] = ["reseller_api"];
 
 /** Países cuya contratación desde Elephant está bloqueada en el código, con el motivo que ve la persona. */
 export const LOCKED_COUNTRIES: Readonly<Record<string, string>> = {

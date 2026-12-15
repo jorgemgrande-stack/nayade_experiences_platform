@@ -145,6 +145,10 @@ export interface UploadFile { name: string; mime: string; data: Uint8Array }
 export type RedirectionInput = { extension: string; status: "on" | "off"; type?: "phone" | "voicemail" | "menu" | "sip" | "sip_uri"; destination?: string; condition?: "always" | "noanswer" };
 
 /** Tarifa de la cuenta (GET /v1/tariff/). */
+/** Catálogo público de tarifas (lectura): planes sueltos y paquetes con varios planes. Los importes son los que informa el proveedor para la cuenta consultada. */
+export interface TariffPlan { id: string; name: string; monthlyFee: number | null; days: number | null }
+export interface TariffPackage { id: string; name: string; tariffs: Array<{ id: string; name: string; monthlyFee: number | null; annualFee: number | null }> }
+export interface TariffCatalog { currency: string; tariffs: TariffPlan[]; packages: TariffPackage[] }
 export interface TariffInfo { name: string; monthlyFee: number | null; currency: string; activeUntil: string | null }
 export interface CallStat {
   id: string;
@@ -167,6 +171,8 @@ export interface ZadarmaApi {
   tariff(): Promise<TariffInfo | null>;
   /** Llamadas del periodo (Zadarma recorta a un mes como máximo; hasta 1000 por consulta; 10 peticiones por minuto en la cuenta propia, configurable). */
   statistics(from: Date, to: Date): Promise<CallStat[]>;
+  /** Catálogo de tarifas (solo lectura, GET /v1/info/lists/tariffs/). */
+  tariffCatalog(currency: string): Promise<TariffCatalog>;
   // Numeración
   countries(): Promise<Array<{ iso: string; name: string; code: string }>>;
   destinations(country: string, directionId?: string): Promise<Destination[]>;
@@ -335,6 +341,14 @@ export class HttpZadarmaClient implements ZadarmaApi {
     if (!t?.tariff_name) return null;
     // `cost` es la cuota que informa Zadarma (periodicidad NO CONFIRMADA); no hay fecha de fin documentada.
     return { name: String(t.tariff_name), monthlyFee: asNum(t.cost), currency: String(t.currency ?? "USD"), activeUntil: null };
+  }
+  async tariffCatalog(currency: string): Promise<TariffCatalog> {
+    const r = await this.call("GET", "/v1/info/lists/tariffs/", { currency });
+    return {
+      currency: String(r.currency ?? currency),
+      tariffs: (r.tariffs ?? []).map((t: any): TariffPlan => ({ id: String(t.tariff_id), name: String(t.name ?? ""), monthlyFee: asNum(t.cost), days: asNum(t.days) })),
+      packages: (r.package_tariffs ?? []).map((p: any): TariffPackage => ({ id: String(p.id), name: String(p.name ?? ""), tariffs: (p.tariffs ?? []).map((t: any) => ({ id: String(t.tariff_id), name: String(t.name ?? ""), monthlyFee: asNum(t.cost), annualFee: asNum(t.cost_annual) })) })),
+    };
   }
   async statistics(from: Date, to: Date): Promise<CallStat[]> {
     const range = { start: statsDate(from), end: statsDate(to), limit: 1000 };

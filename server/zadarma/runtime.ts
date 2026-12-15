@@ -14,11 +14,13 @@ import { publicBaseUrl } from "../_core/productIdentity";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { MODULE_CAPABILITY, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { MemoryProviderAccountIndex, httpProviderIndexClient, type ProviderAccountIndex } from "./accountIndex";
-import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type ZadarmaApi } from "./client";
+import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type ZadarmaApi, type ZadarmaFetch } from "./client";
+import { httpPartnerLinkClient, simulatedPartnerLinkIssuer } from "./partnerLink";
+import { readOnlyFetch } from "./pilotReadOnly";
 import { contactByPhone } from "./contacts";
 import type { ZadarmaDeps } from "./deps";
 import { currentCentralConfig, loadCentralConfig } from "./centralConfig";
-import { LINK_MODALITIES, effectivePolicy, type EffectivePolicy, type LinkModality, type TelephonyEnvLimits } from "../../shared/zadarmaPolicy";
+import { LINK_MODALITIES, MAIN_MODALITIES, effectivePolicy, type EffectivePolicy, type LinkModality, type TelephonyEnvLimits } from "../../shared/zadarmaPolicy";
 import { guardApi, providerGuard } from "./protection";
 import { SimDirectory, SimulatedZadarmaClient, applySimScenarios } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
@@ -33,14 +35,14 @@ const envList = (name: string) => (process.env[name] ?? "").split(",").map((v) =
 /**
  * Límites del entorno. ZADARMA_ORDER_COUNTRIES: países en los que el servidor permite contratar (ninguno por defecto; España
  * está bloqueada en código). ZADARMA_MODALITIES: modalidades de vinculación permitidas; por defecto, solo la cuenta existente
- * (en simulación, todas, para poder recorrerlas).
+ * (en simulación, las del recorrido principal; el distribuidor oficial está aplazado y solo se abre nombrándolo expresamente).
  */
 export function envLimits(): TelephonyEnvLimits {
   const mode = envMode();
   const wanted = envList("ZADARMA_MODALITIES").filter((m): m is LinkModality => (LINK_MODALITIES as readonly string[]).includes(m));
   return {
     mode,
-    modalities: wanted.length ? wanted : mode === "simulated" ? [...LINK_MODALITIES] : ["existing_account"],
+    modalities: wanted.length ? wanted : mode === "simulated" ? [...MAIN_MODALITIES] : ["existing_account"],
     orderingCountries: envList("ZADARMA_ORDER_COUNTRIES").map((c) => c.toUpperCase()),
     realActions: globalRealActionsOpen(),
     pilotTenants: Array.from(pilotTenants()),
@@ -77,6 +79,7 @@ const simFor = (tenant: string) => {
   }
   return s;
 };
+const livePartnerLink = httpPartnerLinkClient({ url: process.env.PARTNER_LINK_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
 const liveIndex: ProviderAccountIndex = httpProviderIndexClient({ url: process.env.PROVIDER_ACCOUNT_CLAIM_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
 export const simulatedScenario = (tenant = getTenantId()) => simFor(tenant).client;
 
@@ -89,6 +92,13 @@ async function vaultCreds(): Promise<ProviderCredentials | null> {
   } catch {
     return null;
   }
+}
+
+/** Claves de CONSULTA de la plataforma (solo lecturas del catálogo; opcionales). Distintas de las de distribuidor y de las de cada empresa. */
+export function catalogCredentials(): ProviderCredentials | null {
+  const userKey = (process.env.ZADARMA_CATALOG_KEY ?? "").trim();
+  const userSecret = (process.env.ZADARMA_CATALOG_SECRET ?? "").trim();
+  return userKey && userSecret ? { userKey, userSecret } : null;
 }
 
 export function partnerCredentials(): ProviderCredentials | null {
@@ -125,6 +135,17 @@ export function zadarmaDeps(): ZadarmaDeps {
       const c = partnerCredentials();
       return c ? http(c) : null;
     },
+    catalogApi: async () => {
+      if (mode === "simulated") return { api: sim(), source: "simulated" as const };
+      const own = await vaultCreds();
+      if (own) return { api: http(own), source: "account" as const };
+      const cat = catalogCredentials();
+      if (!cat) return null;
+      // Las claves de consulta solo pueden hacer las lecturas de la lista cerrada del piloto
+      const plain: ZadarmaFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<ZadarmaFetch>;
+      return { api: new HttpZadarmaClient({ credentials: cat, guard: providerGuard, fetch: readOnlyFetch(plain) }), source: "platform" as const };
+    },
+    partnerLink: mode === "simulated" ? simulatedPartnerLinkIssuer : livePartnerLink,
     apiWith: (c) => (mode === "simulated" ? guardApi(simFor(tenant).client.withCredentials(c), `sim:${tenant}:${c.userKey}:${c.userSecret.length}`) : http(c)),
     saveCredentials: async (c, actor) => {
       if (mode === "simulated") { simFor(tenant).creds = c; return; }

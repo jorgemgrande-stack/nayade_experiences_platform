@@ -17,6 +17,7 @@ import { NumbersService } from "./numbers";
 import { OnboardingService, TELEPHONY_SERVICES, type Externals } from "./onboarding";
 import { getVoiceSetup, defaultVoiceSetupDeps } from "../voiceSetup";
 import { whatsappService } from "../whatsappCloud/runtime";
+import { CatalogService } from "./catalog";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
 import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
 import { SIM_CONFIRM_CODE } from "./simulated";
@@ -63,6 +64,7 @@ const calls = () => new CallsService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
+const catalog = () => new CatalogService(zadarmaDeps());
 /** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
 const syncAfterDocs = () => numbers().syncNumbers().then(() => undefined, () => undefined);
 
@@ -159,8 +161,14 @@ export const zadarmaRouter = router({
   // ── Asistente y panel de telefonía ───────────────────────────────────────────────
   onboarding: adminFor(...ANY).query(() => handle(async () => onboarding().view(await moduleAccess(false)))),
   saveOnboarding: adminFor(...ANY)
-    .input(z.object({ accountPath: z.enum(["existing", "create"]).nullable().optional(), numberPath: z.enum(["have", "new", "compatible"]).nullable().optional(), compatibleNumber: z.string().max(30).nullable().optional(), waitingForNumber: z.boolean().optional(), invitationSent: z.boolean().optional(), services: z.array(z.enum(TELEPHONY_SERVICES)).max(TELEPHONY_SERVICES.length).optional() }))
+    .input(z.object({ accountPath: z.enum(["existing", "create"]).nullable().optional(), numberPath: z.enum(["have", "new", "compatible"]).nullable().optional(), compatibleNumber: z.string().max(30).nullable().optional(), waitingForNumber: z.boolean().optional(), invitationSent: z.boolean().optional(), catalogViewed: z.boolean().optional(), contractedOnProvider: z.boolean().optional(), services: z.array(z.enum(TELEPHONY_SERVICES)).max(TELEPHONY_SERVICES.length).optional() }))
     .mutation(({ input }) => handle(async () => onboarding().save(input, await moduleAccess(true)))),
+  /** Programa de socios: entrega el enlace para que la empresa se registre ella misma en el proveedor. No contrata ni atribuye comisión. */
+  partnerRegistrationLink: adminFor(...ANY).mutation(() => handle(() => onboarding().registrationLink())),
+  // ── Catálogo de numeración y tarifas (solo lectura; la contratación la hace la propia empresa en el proveedor) ──
+  catalogCountries: adminFor(...ANY).query(() => handle(() => catalog().countries())),
+  catalogDestinations: adminFor(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
+  catalogTariffs: adminFor(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
   checkServices: adminFor(...ANY).mutation(() => handle(async () => onboarding().check(await moduleAccess(true)))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminFor(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>

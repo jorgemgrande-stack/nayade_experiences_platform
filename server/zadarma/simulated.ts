@@ -7,7 +7,7 @@
  */
 import {
   ZadarmaError, toE164,
-  type AvailableNumber, type CallStat, type TariffInfo, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
+  type AvailableNumber, type CallStat, type TariffInfo, type TariffCatalog, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
   type RegisterInput, type RegistrationResult, type SmsSendResult, type ZadarmaApi,
 } from "./client";
 import { meterSms } from "./usageMeter";
@@ -42,6 +42,11 @@ const DEST: Destination[] = [
   { id: "3001", country: "ES", areaCode: "91", name: "Madrid (91)", setupFee: 0, monthlyFee: 2.5, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: [], specify: [] } },
   { id: "3002", country: "ES", areaCode: "93", name: "Barcelona (93)", setupFee: 3, monthlyFee: 3, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: ["Pasaporte o DNI (ambas caras)", "Justificante de domicilio de menos de 6 meses"], specify: ["Domicilio en la provincia del número"] } },
   { id: "3003", country: "ES", areaCode: "6", name: "Móvil (6)", setupFee: 5, monthlyFee: 6, currency: "EUR", receiveSms: true, isToll: false, restrictions: { upload: ["Pasaporte o DNI (ambas caras)"], specify: [] } },
+];
+const DEST_FOREIGN: Destination[] = [
+  { id: "4001", country: "PT", areaCode: "21", name: "Lisboa (21) · ejemplo", setupFee: 0, monthlyFee: 4, currency: "EUR", receiveSms: false, isToll: false, restrictions: { upload: ["Documento de identidad"], specify: [] } },
+  { id: "4002", country: "DE", areaCode: "30", name: "Berlín (30) · ejemplo", setupFee: 1, monthlyFee: 5, currency: "EUR", receiveSms: true, isToll: false, restrictions: { upload: [], specify: [] } },
+  { id: "4003", country: "DE", areaCode: "800", name: "Número gratuito (800) · ejemplo", setupFee: 2, monthlyFee: 12, currency: "EUR", receiveSms: false, isToll: true, restrictions: { upload: [], specify: [] } },
 ];
 const POOL: Record<string, string[]> = { "3001": ["34910000011", "34910000012", "34910000013"], "3002": ["34930000021", "34930000022"], "3003": ["34600000031", "34600000032"] };
 
@@ -144,9 +149,18 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
       { id: `${n.e164}-3`, startedAt, direction: "out", seconds: 60, cost: 0.02, currency: "EUR", disposition: "answered", from: "100", to: "+34600000001" },
     ]);
   }
+  /** Catálogo ficticio: nombres e importes inventados para el recorrido de prueba (no son tarifas del proveedor). */
+  async tariffCatalog(currency: string): Promise<TariffCatalog> {
+    this.read();
+    return {
+      currency,
+      tariffs: [{ id: "sim-t1", name: "Plan de ejemplo A", monthlyFee: 0, days: 30 }, { id: "sim-t2", name: "Plan de ejemplo B", monthlyFee: 9, days: 30 }],
+      packages: [{ id: "sim-p1", name: "Paquete de ejemplo", tariffs: [{ id: "sim-p1a", name: "Paquete de ejemplo · básico", monthlyFee: 5, annualFee: 50 }, { id: "sim-p1b", name: "Paquete de ejemplo · completo", monthlyFee: 15, annualFee: 150 }] }],
+    };
+  }
   async price(number: string) { return { prefix: "34", description: `España (${number})`, price: 0.02, currency: "EUR" }; }
-  async countries() { return [{ iso: "ES", name: "España", code: "34" }]; }
-  async destinations(country: string, directionId?: string) { this.read(); return DEST.filter((d) => d.country === country && (!directionId || d.id === directionId)); }
+  async countries() { return [{ iso: "ES", name: "España", code: "34" }, { iso: "PT", name: "Portugal", code: "351" }, { iso: "DE", name: "Alemania", code: "49" }]; }
+  async destinations(country: string, directionId?: string) { this.read(); return [...DEST, ...DEST_FOREIGN].filter((d) => d.country === country && (!directionId || d.id === directionId)); }
   async availableNumbers(directionId: string, mask?: string): Promise<AvailableNumber[]> {
     this.read();
     if (this.scenario.noNumbering) return [];

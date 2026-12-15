@@ -34,7 +34,9 @@ describe("asistente de telefonía", () => {
     expect(v.process.state).toBe("registration_pending");
     expect(v.steps.account).toBe("todo");
     expect(v.modalities.map((m) => [m.id, m.enabled])).toEqual([["existing_account", true], ["reseller_api", false], ["partner_link", false]]);
-    expect(v.modalities[1].note).toMatch(/Pendiente de activación/);
+    expect(v.modalities[1]).toMatchObject({ id: "reseller_api", deferred: true, primary: false });
+    expect(v.modalities[1].note).toMatch(/Aplazada y desactivada/);
+    expect(v.modalities.filter((m) => m.primary).map((m) => m.id)).toEqual(["existing_account", "partner_link"]);
     expect(v.partnerPublicUrl).toBeNull();
     // Solo WhatsApp puede seguir adelante sin cuenta (con un número propio).
     expect(v.services.filter((s) => s.available).map((s) => s.service)).toEqual(["whatsapp"]);
@@ -125,6 +127,80 @@ describe("asistente de telefonía", () => {
     const v = await b.svc.view(ALL);
     expect(v.numbers).toEqual([]);
     expect(v.data.waitingForNumber).toBe(false);
+  });
+});
+
+describe("programa de socios: registro y recorrido de diez pasos", () => {
+  const withPartner = () => {
+    const s = setup();
+    s.flags.policy = { ...s.flags.policy, modalities: ["existing_account", "partner_link"] };
+    return s;
+  };
+
+  it("cuenta nueva con enlace de socio: el recorrido avanza paso a paso hasta vincular y configurar", async () => {
+    const { svc, numbers, sim } = withPartner();
+    let v = await svc.view(ALL);
+    expect(v.currentStep).toBe("choose_account");
+    expect(v.registration.open).toBe(true);
+    await svc.save({ accountPath: "create" }, ALL);
+    expect((await svc.view(ALL)).currentStep).toBe("catalog");
+    await svc.save({ catalogViewed: true }, ALL);
+    expect((await svc.view(ALL)).currentStep).toBe("register");
+    const { url } = await svc.registrationLink();
+    expect(url).toContain("example.invalid");
+    v = await svc.view(ALL);
+    expect(v.data.registrationLinkAt).not.toBeNull();
+    expect(v.process.state).toBe("invitation_sent");
+    expect(v.currentStep).toBe("contract");
+    await svc.save({ contractedOnProvider: true }, ALL);
+    expect((await svc.view(ALL)).currentStep).toBe("link");
+    await numbers.connectExistingAccount(KEYS);
+    expect((await svc.view(ALL)).currentStep).toBe("sync_numbers");
+    await svc.simulateExternalContract(sim, "+34910000011");
+    await svc.check(ALL);
+    expect((await svc.view(ALL)).currentStep).toBe("configure");
+    // Elephant no contrató nada por la empresa
+    expect(sim.ledger.filter((l) => l.op === "order")).toHaveLength(0);
+  });
+
+  it("la cuenta que ya existía no usa el enlace de socio (no hay atribución posible)", async () => {
+    const { svc } = withPartner();
+    await svc.save({ accountPath: "existing" }, ALL);
+    await expect(svc.registrationLink()).rejects.toMatchObject({ code: "precondition" });
+    expect((await svc.data()).registrationLinkAt).toBeNull();
+  });
+
+  it("con el programa cerrado no se entrega ningún enlace", async () => {
+    const { svc } = setup();
+    await expect(svc.registrationLink()).rejects.toMatchObject({ code: "precondition" });
+  });
+
+  it("si el plano de control no responde, falla cerrado con un mensaje claro y no queda marcado como entregado", async () => {
+    const s = withPartner();
+    const { PartnerLinkUnavailable } = await import("./partnerLink");
+    s.deps.partnerLink = { issue: async () => { throw new PartnerLinkUnavailable(); } };
+    await expect(s.svc.registrationLink()).rejects.toMatchObject({ code: "unavailable" });
+    expect((await s.svc.data()).registrationLinkAt).toBeNull();
+  });
+
+  it("una empresa con cuenta ya vinculada no recibe el enlace", async () => {
+    const s = withPartner();
+    await s.numbers.connectExistingAccount(KEYS);
+    await expect(s.svc.registrationLink()).rejects.toMatchObject({ code: "precondition" });
+  });
+
+  it("sin licencia, el paso 1 queda bloqueado y se explica", async () => {
+    const { svc } = withPartner();
+    const none = { voice: no, whatsapp: no, pbx: no, sms: no };
+    const v = await svc.view(none);
+    expect(v.journey[0]).toMatchObject({ id: "activate", state: "blocked" });
+    expect(v.currentStep).toBe("activate");
+  });
+
+  it("el distribuidor oficial aplazado sigue sin aparecer como disponible aunque el entorno lo tenga", async () => {
+    const { svc } = setup();
+    const v = await svc.view(ALL);
+    expect(v.modalities.find((m) => m.id === "reseller_api")).toMatchObject({ enabled: false, deferred: true });
   });
 });
 

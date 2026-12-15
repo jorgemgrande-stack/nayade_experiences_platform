@@ -45,6 +45,7 @@ const TTL_MS: Array<[string, number]> = [
   ["/v1/direct_numbers/country/", 300_000],
   ["/v1/info/price/", 300_000],
   ["/v1/tariff/", 60_000],
+  ["/v1/info/lists/tariffs/", 3_600_000],
   ["/v1/statistics/", 60_000],
 ];
 const STATUS: Partial<Record<ZadarmaError["kind"], number>> = { auth: 401, rate_limit: 429, bad_request: 400, not_distributor: 400 };
@@ -166,7 +167,7 @@ export const providerGuard = new ProviderGuard();
 
 /** Método de la interfaz → petición equivalente (para aplicar las mismas reglas al proveedor simulado). */
 const ROUTES: Record<keyof ZadarmaApi, [GuardedRequest["method"], string]> = {
-  balance: ["GET", "/v1/info/balance/"], price: ["GET", "/v1/info/price/"], tariff: ["GET", "/v1/tariff/"], statistics: ["GET", "/v1/statistics/"],
+  balance: ["GET", "/v1/info/balance/"], price: ["GET", "/v1/info/price/"], tariff: ["GET", "/v1/tariff/"], tariffCatalog: ["GET", "/v1/info/lists/tariffs/"], statistics: ["GET", "/v1/statistics/"],
   countries: ["GET", "/v1/direct_numbers/countries/"], destinations: ["GET", "/v1/direct_numbers/country/"], availableNumbers: ["GET", "/v1/direct_numbers/available/"],
   orderNumber: ["POST", "/v1/direct_numbers/order/"], listNumbers: ["GET", "/v1/direct_numbers/"], prolongNumber: ["POST", "/v1/direct_numbers/prolong/"],
   setAutorenew: ["PUT", "/v1/direct_numbers/autoprolongation/"], setReceiveSms: ["PUT", "/v1/direct_numbers/receive_sms/"], setNumberSip: ["PUT", "/v1/direct_numbers/set_sip_id/"],

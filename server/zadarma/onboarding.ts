@@ -10,7 +10,9 @@ import {
   MODULE_LABELS, ZADARMA_MODULES, eligibleFor,
   type AccountState, type ZadarmaModule, type ZadarmaNumber,
 } from "../../shared/zadarma";
-import { LINK_MODALITIES, type LinkModality } from "../../shared/zadarmaPolicy";
+import { DEFERRED_MODALITIES, LINK_MODALITIES, MAIN_MODALITIES, MODALITY_LABELS, MODALITY_STATUS_NOTE, type LinkModality } from "../../shared/zadarmaPolicy";
+import { currentStep, journey, type JourneyFacts } from "../../shared/zadarmaJourney";
+import { PartnerLinkUnavailable } from "./partnerLink";
 import {
   PROCESS_STATE_LABELS, SERVICE_STATE_LABELS, numberConflicts, processState,
   type ProcessState, type ServiceState,
@@ -36,9 +38,9 @@ export const SERVICE_LABELS: Record<TelephonyService, string> = {
 export const SERVICE_MODULE: Record<TelephonyService, ZadarmaModule> = { pbx: "pbx", crm: "pbx", whatsapp: "whatsapp", voice: "voice", sms: "sms" };
 
 const MODALITY_COPY: Record<LinkModality, { label: string; note: string; disabledNote: string }> = {
-  existing_account: { label: "Conectar cuenta existente", note: "Vía principal: conectas tu cuenta de Zadarma con sus claves de API.", disabledNote: "La conexión de cuentas está deshabilitada en este momento." },
-  reseller_api: { label: "Registro mediante API Reseller", note: "El alta se hace desde Elephant y la confirmas en tu correo.", disabledNote: "Pendiente de activación." },
-  partner_link: { label: "Registro mediante enlace de socio", note: "Te registras en la web pública de Zadarma y vuelves para conectar la cuenta.", disabledNote: "Alternativa pendiente de confirmación." },
+  existing_account: { label: MODALITY_LABELS.existing_account, note: MODALITY_STATUS_NOTE.existing_account, disabledNote: "La conexión de cuentas está deshabilitada en este momento." },
+  partner_link: { label: MODALITY_LABELS.partner_link, note: MODALITY_STATUS_NOTE.partner_link, disabledNote: "El registro con enlace de socio aún no está abierto." },
+  reseller_api: { label: MODALITY_LABELS.reseller_api, note: MODALITY_STATUS_NOTE.reseller_api, disabledNote: "Aplazada y desactivada: no forma parte del recorrido." },
 };
 
 export interface OnboardingData {
@@ -48,10 +50,16 @@ export interface OnboardingData {
   compatibleNumber: string | null;
   waitingForNumber: boolean;
   invitationSent: boolean;
+  /** Ha explorado (o saltado) el catálogo de numeración y tarifas. */
+  catalogViewed: boolean;
+  /** Cuándo se le entregó el enlace de registro del programa de socios. No es una atribución de comisión. */
+  registrationLinkAt: string | null;
+  /** Dice que ya se registró y contrató directamente en el proveedor. */
+  contractedOnProvider: boolean;
   services: TelephonyService[];
   checkedAt: string | null;
 }
-export const EMPTY_ONBOARDING: OnboardingData = { accountPath: null, numberPath: null, compatibleNumber: null, waitingForNumber: false, invitationSent: false, services: [], checkedAt: null };
+export const EMPTY_ONBOARDING: OnboardingData = { accountPath: null, numberPath: null, compatibleNumber: null, waitingForNumber: false, invitationSent: false, catalogViewed: false, registrationLinkAt: null, contractedOnProvider: false, services: [], checkedAt: null };
 
 export type Access = Record<ZadarmaModule, { allowed: boolean; reason: string | null }>;
 
@@ -115,7 +123,7 @@ export class OnboardingService {
   }
 
   /** Guarda por dónde va la persona. Los servicios elegidos exigen su licencia (se comprueba aquí, no en la pantalla). */
-  async save(patch: Partial<Omit<OnboardingData, "checkedAt">>, access: Access): Promise<OnboardingData> {
+  async save(patch: Partial<Omit<OnboardingData, "checkedAt" | "registrationLinkAt">>, access: Access): Promise<OnboardingData> {
     const next: OnboardingData = { ...(await this.data()), ...patch };
     if (patch.services) {
       const denied = patch.services.find((s) => !access[SERVICE_MODULE[s]].allowed);
@@ -130,6 +138,27 @@ export class OnboardingService {
     }
     await this.d.store.setSetting("onboarding", next);
     return next;
+  }
+
+  /**
+   * Entrega el enlace de socio para que la empresa se registre ELLA MISMA en el proveedor. No crea ninguna cuenta, no contrata y no
+   * atribuye comisión (la atribución la confirma una persona). Una empresa que ya tiene cuenta no lo necesita: se conecta.
+   */
+  async registrationLink(): Promise<{ url: string }> {
+    const policy = await this.d.policy();
+    if (!policy.modalities.includes("partner_link")) throw new ZadarmaServiceError("precondition", "El registro con enlace de socio aún no está abierto. Si ya tienes cuenta en el proveedor, conéctala.");
+    if ((await this.d.store.account()).state !== "none") throw new ZadarmaServiceError("precondition", "Esta empresa ya tiene una cuenta de telefonía: no hace falta registrarse otra vez.");
+    const data = await this.data();
+    if (data.accountPath === "existing") throw new ZadarmaServiceError("precondition", "Has indicado que ya tienes cuenta: conéctala con sus claves. El enlace de socio es solo para cuentas nuevas.");
+    let url: string;
+    try {
+      ({ url } = await this.d.partnerLink.issue(this.d.tenantId()));
+    } catch (e) {
+      if (e instanceof PartnerLinkUnavailable) throw new ZadarmaServiceError("unavailable", e.message);
+      throw e;
+    }
+    await this.d.store.setSetting("onboarding", { ...data, accountPath: "create", invitationSent: true, registrationLinkAt: this.d.now().toISOString() });
+    return { url };
   }
 
   /** Solo del recorrido de prueba: el cliente «contrata» el número en Zadarma y después se sincroniza. */
@@ -249,6 +278,17 @@ export class OnboardingService {
       check: selected.length && selected.every(isReady) ? "done" : selected.length ? "todo" : "later",
     };
 
+    const licensedAny = ZADARMA_MODULES.some((m) => access[m].allowed);
+    const anyReason = ZADARMA_MODULES.map((m) => access[m].reason).find(Boolean) ?? null;
+    const facts: JourneyFacts = {
+      activated: licensedAny && policy.mode !== "off", activationReason: licensedAny ? null : anyReason ?? "La telefonía no está incluida en tu plan.",
+      accountPath: connected && !data.accountPath ? "existing" : data.accountPath, catalogViewed: data.catalogViewed,
+      registrationLinkIssued: !!data.registrationLinkAt, contractedOnProvider: data.contractedOnProvider, linked: connected,
+      numbersReady: activeNumbers > 0 || ownNumberEnough, numbersChecked: data.checkedAt !== null || activeNumbers > 0,
+      servicesSelected: selected.length, servicesAssigned: selected.filter((s) => s.number || (s.service === "whatsapp" && !!data.compatibleNumber)).length,
+      servicesReady: selected.filter(isReady).length, blockingIssues,
+    };
+    const steps10 = journey(facts);
     return {
       mode: this.d.mode(),
       process: { state, label: PROCESS_STATE_LABELS[state] },
@@ -263,8 +303,11 @@ export class OnboardingService {
       numbers,
       modalities: LINK_MODALITIES.map((id) => {
         const enabled = policy.modalities.includes(id);
-        return { id, label: MODALITY_COPY[id].label, primary: id === "existing_account", enabled, note: enabled ? MODALITY_COPY[id].note : MODALITY_COPY[id].disabledNote };
+        return { id, label: MODALITY_COPY[id].label, primary: (MAIN_MODALITIES as readonly string[]).includes(id), deferred: (DEFERRED_MODALITIES as readonly string[]).includes(id), enabled, note: enabled ? MODALITY_COPY[id].note : MODALITY_COPY[id].disabledNote };
       }),
+      journey: steps10,
+      currentStep: currentStep(steps10)?.id ?? null,
+      registration: { open: policy.modalities.includes("partner_link"), issuedAt: data.registrationLinkAt },
       partnerPublicUrl: policy.modalities.includes("partner_link") ? policy.partnerPublicUrl : null,
       orderingCountries: policy.orderingCountries,
       webhookUrl: this.d.webhookUrl(),

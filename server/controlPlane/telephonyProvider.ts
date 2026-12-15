@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import {
-  COUNTRY_NAMES, DEFAULT_CENTRAL_CONFIG, DIAL_PREFIX, LINK_MODALITIES, LOCKED_COUNTRIES, MODALITY_LABELS, MODALITY_STATUS_NOTE, TELEPHONY_MODES,
+  COUNTRY_NAMES, DEFAULT_CENTRAL_CONFIG, DIAL_PREFIX, LINK_MODALITIES, MAIN_MODALITIES, LOCKED_COUNTRIES, MODALITY_LABELS, MODALITY_STATUS_NOTE, TELEPHONY_MODES,
   effectivePolicy, validPartnerUrl, type CentralTelephonyConfig, type LinkModality, type TelephonyEnvLimits, type TelephonyMode,
 } from "../../shared/zadarmaPolicy";
 import { TelephonyError, type StoredConfig } from "./telephonyStore";
@@ -69,7 +69,7 @@ export function envLimitsFrom(env: NodeJS.ProcessEnv): TelephonyEnvLimits {
   const wanted = list(env.ZADARMA_MODALITIES).filter((m): m is LinkModality => (LINK_MODALITIES as readonly string[]).includes(m));
   return {
     mode,
-    modalities: wanted.length ? wanted : mode === "simulated" ? [...LINK_MODALITIES] : ["existing_account"],
+    modalities: wanted.length ? wanted : mode === "simulated" ? [...MAIN_MODALITIES] : ["existing_account"],
     orderingCountries: list(env.ZADARMA_ORDER_COUNTRIES).map((c) => c.toUpperCase()),
     realActions: env.ZADARMA_REAL_ACTIONS === "1",
     pilotTenants: list(env.ZADARMA_PILOT_TENANTS).map((t) => t.toLowerCase()),

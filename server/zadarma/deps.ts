@@ -3,6 +3,11 @@ import type { ZadarmaApi, ProviderCredentials } from "./client";
 import type { ProviderAccountIndex } from "./accountIndex";
 import type { ZadarmaStore } from "./store";
 import type { EffectivePolicy } from "../../shared/zadarmaPolicy";
+import type { CatalogSource } from "../../shared/zadarmaCatalog";
+import type { PartnerLinkIssuer } from "./partnerLink";
+
+/** API de SOLO LECTURA para consultar el catálogo y de dónde salen sus datos. */
+export interface CatalogHandle { api: ZadarmaApi; source: CatalogSource }
 
 export class ZadarmaServiceError extends Error {
   constructor(
@@ -22,6 +27,10 @@ export interface ZadarmaDeps {
   partnerApi: () => Promise<ZadarmaApi | null>;
   /** API con unas claves concretas, aún sin guardar (para comprobar una cuenta de Zadarma que la empresa ya tenía). */
   apiWith: (c: ProviderCredentials) => ZadarmaApi;
+  /** Catálogo de numeración y tarifas (solo lectura): claves de la empresa si ya está vinculada; si no, las de consulta de la plataforma. null = no hay catálogo. */
+  catalogApi: () => Promise<CatalogHandle | null>;
+  /** Entrega el enlace de socio para registrarse en el proveedor (el valor vive cifrado en el plano de control). */
+  partnerLink: PartnerLinkIssuer;
   /** Claves de la cuenta de la empresa en su bóveda. */
   saveCredentials: (c: ProviderCredentials, actor: string) => Promise<void>;
   /** Borra las claves de la cuenta de la empresa de su bóveda (no toca la cuenta de Zadarma ni sus números). Idempotente. */

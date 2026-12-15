@@ -7,6 +7,7 @@ import { MemoryProviderAccountIndex, type ProviderAccountIndex } from "./account
 import type { NumbersService } from "./numbers";
 import { SimDirectory, SimulatedZadarmaClient } from "./simulated";
 import { MemoryZadarmaStore } from "./store";
+import { simulatedPartnerLinkIssuer } from "./partnerLink";
 
 export const HOLDER: ZadarmaHolder = { kind: "company", name: "Empresa Uno SL", taxId: "B12345678", email: "titular@uno.example", phone: "+34600000000", address: "Calle Mayor 1", city: "Madrid", postalCode: "28001", country: "ES" };
 
@@ -30,6 +31,8 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
       return sim;
     },
     partnerApi: async () => (o.distributor === false ? null : sim),
+    catalogApi: async () => ({ api: sim, source: "simulated" as const }),
+    partnerLink: simulatedPartnerLinkIssuer,
     apiWith: () => sim,
     saveCredentials: async (c) => { creds = c; },
     clearCredentials: async () => { creds = null; },
