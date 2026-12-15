@@ -9,6 +9,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { splitStatements } from "../../scripts/db/migrationLib";
 import bcrypt from "bcryptjs";
 import type mysql from "mysql2/promise";
 import { startElephantStack, data, type ElephantStack, type Res } from "../elephantStack.testkit";
@@ -678,5 +681,126 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       // Quien solo tiene soporte (sin consultar consumos) no ve los recursos
       await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
     });
+
+    describe("Mis recursos perfeccionado: nombres, preferencias en el servidor y alertas", () => {
+      const month = new Date().toISOString().slice(0, 7);
+      const rows = async (sql: string, params: unknown[] = []) => (await s.regPool.query<mysql.RowDataPacket[]>(sql, params))[0] as mysql.RowDataPacket[];
+
+      it("B1: la vista nombra cada recurso con su unidad y su ayuda en español y en alemán, y no inventa precios de lista", async () => {
+        const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+        await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
+        await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES (?,?,FROM_UNIXTIME(?/1000),?),(?,?,FROM_UNIXTIME(?/1000),?)", [tenantId, "llm.tokens.input", hour, 2_000_000, tenantId, "email.sent", hour, 500]);
+        const es = (await call("ana", "GET", "/resources?days=30&lang=es")).json;
+        const de = (await call("ana", "GET", "/resources?days=30&lang=de")).json;
+        const tokensEs = es.lines.find((l: any) => l.metric === "llm.tokens.input");
+        expect(tokensEs).toMatchObject({ label: "IA: tokens de entrada", meta: { unit: "tokens" } });
+        expect(tokensEs.meta.help.length).toBeGreaterThan(10);
+        expect(de.lines.find((l: any) => l.metric === "llm.tokens.input").label).toBe("KI: Eingabe-Tokens");
+        expect(de.byModule.map((m: any) => m.label)).toContain("Künstliche Intelligenz");
+        expect(es.lang).toBe("es");
+        // Cada fila de límites lleva nombre, unidad y ayuda: nunca el identificador técnico como etiqueta
+        for (const r of es.limits.rows) expect(r.meta.label).not.toBe(r.metric);
+        expect(es.limits.rows.find((r: any) => r.metric === "email.sent").meta).toMatchObject({ label: "Correos enviados", unit: "messages" });
+        // El catálogo no da precio de lista a los módulos de la empresa: sin cifra
+        expect(es.commercialEquivalent.monthlyCents === null || es.commercialEquivalent.priced > 0).toBe(true);
+      });
+
+      it("B2: los umbrales de aviso viven en el servidor: por empresa (quien administra presupuestos) y por persona, y persisten en otra sesión", async () => {
+        const first = (await call("ana", "GET", "/resource-prefs")).json;
+        expect(first.tenant).toMatchObject({ warnPct: 80, limitThresholds: [70, 85, 100] });
+        expect(first.mine).toMatchObject({ emailAlerts: false, warnPct: null, limitThresholds: null });
+        expect(first.canManageTenant).toBe(false);
+        expect(first.emailMode).toBe("simulated");
+        // Empresa: ventas no puede; administración sí; lo no válido se rechaza; el 100 % siempre está
+        expect((await call("ana", "PUT", "/resource-prefs/tenant", { warnPct: 60, limitThresholds: [50, 100] })).status).toBe(403);
+        expect((await call("sara", "PUT", "/resource-prefs/tenant", { warnPct: 0, limitThresholds: [50] })).status).toBe(400);
+        expect((await call("sara", "PUT", "/resource-prefs/tenant", { warnPct: 60, limitThresholds: [101] })).status).toBe(400);
+        const saved = await call("sara", "PUT", "/resource-prefs/tenant", { warnPct: 60, limitThresholds: [90, 50] });
+        expect(saved.status, saved.raw.slice(0, 200)).toBe(200);
+        expect(saved.json.tenant).toMatchObject({ warnPct: 60, limitThresholds: [50, 90, 100] });
+        // Persona: solo la suya, con otra sesión (otro dispositivo) se ve igual
+        const mine = await call("ana", "PUT", "/resource-prefs/me", { warnPct: null, limitThresholds: null, emailAlerts: true, locale: "de" });
+        expect(mine.status, mine.raw.slice(0, 200)).toBe(200);
+        const again = (await call("ana", "GET", "/resource-prefs")).json;
+        expect(again.mine).toMatchObject({ emailAlerts: true, locale: "de" });
+        expect(again.tenant).toMatchObject({ warnPct: 60, limitThresholds: [50, 90, 100] });
+        expect(again.effective).toEqual({ warnPct: 60, limitThresholds: [50, 90, 100] });
+        // La preferencia de otra persona (administración) no cambió
+        expect((await call("sara", "GET", "/resource-prefs")).json.mine).toMatchObject({ emailAlerts: false, locale: null });
+        // Y está en la base de datos del registro (no en el navegador)
+        expect((await rows("SELECT operator_id, email_alerts, locale FROM internal_resource_prefs WHERE tenant_id = ? ORDER BY operator_id", [tenantId])).map((r) => [Number(r.operator_id) > 0, Number(r.email_alerts), r.locale])).toEqual([[false, 0, null], [true, 1, "de"]]);
+        // Un presupuesto sin umbral propio toma el de la empresa
+        expect((await call("sara", "PUT", "/budgets", { scope: "plataforma", monthlyCents: 100000 })).status).toBe(200);
+        expect((await call("sara", "GET", "/resources")).json.budgets.find((b: any) => b.scope === "plataforma").warnPct).toBe(60);
+        await call("sara", "DELETE", "/budgets/plataforma");
+      });
+
+      it("B3: superar un presupuesto avisa UNA vez por el sistema de alertas existente y deja el correo solo simulado (nada sale)", async () => {
+        const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+        await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
+        await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES (?,?,FROM_UNIXTIME(?/1000),?)", [tenantId, "llm.tokens.input", hour, 2_000_000]);
+        const key = `mibe:budget:${tenantId}:ia:${month}:100`;
+        // Estado limpio: el recorrido A4 ya había superado este mismo presupuesto (y se avisó una vez: la deduplicación funciona)
+        await s.regPool.query("DELETE FROM internal_resource_alert_log WHERE tenant_id = ?", [tenantId]);
+        await s.regPool.query("DELETE FROM internal_resource_email_outbox WHERE tenant_id = ?", [tenantId]);
+        s.resourceAlerts.raised.length = 0;
+        const before = 0;
+        expect((await call("sara", "PUT", "/budgets", { scope: "ia", monthlyCents: 1 })).status).toBe(200);
+        // El presupuesto superado y, con los escalones de la empresa (50 %), los 2 M de tokens frente a su límite mensual de 4 M
+        expect(s.resourceAlerts.raised.slice(before)).toEqual([{ id: "admin.quota_reached", key }, { id: "admin.quota_near", key: expect.stringMatching(/^erm:quota:.+:llm\.tokens\.input:month:\d+:50$/) }]);
+        // Otra vez (mismo umbral y periodo): ni aviso interno nuevo ni correo nuevo
+        const outboxBefore = (await rows("SELECT COUNT(*) AS n FROM internal_resource_email_outbox WHERE tenant_id = ?", [tenantId]))[0].n;
+        expect((await call("sara", "PUT", "/budgets", { scope: "ia", monthlyCents: 1 })).status).toBe(200);
+        expect((await call("sara", "POST", "/resource-alerts/run")).json.newEvents).toBe(0);
+        expect(s.resourceAlerts.raised.slice(before)).toHaveLength(2);
+        expect((await rows("SELECT COUNT(*) AS n FROM internal_resource_email_outbox WHERE tenant_id = ?", [tenantId]))[0].n).toBe(outboxBefore);
+        // Ana pidió avisos (en alemán): hay un correo SIMULADO para ella, registrado y sin enviar; sus datos no se exponen en la API
+        const mail = await rows("SELECT operator_id, to_email, locale, subject, mode, status FROM internal_resource_email_outbox WHERE tenant_id = ? AND dedupe_key = ?", [tenantId, key]);
+        expect(mail).toHaveLength(1);
+        expect(mail[0]).toMatchObject({ locale: "de", mode: "simulated", status: "simulated" });
+        expect(String(mail[0].subject)).toContain("Budget überschritten");
+        const view = await call("ana", "GET", "/resource-alerts");
+        expect(view.status).toBe(200);
+        expect(view.json.emailMode).toBe("simulated");
+        expect(view.json.alerts.some((a: any) => a.dedupeKey === key && a.kind === "budget" && a.level === 100)).toBe(true);
+        expect(view.json.outbox.length).toBeGreaterThan(0);
+        expect(JSON.stringify(view.json)).not.toMatch(/@/);
+        // Administración no pidió correo: no tiene filas
+        expect((await call("sara", "GET", "/resource-alerts")).json.outbox).toEqual([]);
+        // NADA salió: el transporte real nunca se llamó
+        expect(s.resourceAlerts.transportCalls).toHaveLength(0);
+      });
+
+      it("B4: con el interruptor apagado (por defecto en producción) no se registra ningún correo nuevo, y ni así sale nada", async () => {
+        s.resourceAlerts.setMode("off");
+        try {
+          const n = (await rows("SELECT COUNT(*) AS n FROM internal_resource_email_outbox WHERE tenant_id = ?", [tenantId]))[0].n;
+          expect((await call("sara", "PUT", "/budgets", { scope: "total", monthlyCents: 1 })).status).toBe(200);
+          expect((await call("sara", "GET", "/resource-prefs")).json.emailMode).toBe("off");
+          expect((await rows("SELECT COUNT(*) AS n FROM internal_resource_email_outbox WHERE tenant_id = ?", [tenantId]))[0].n).toBe(n);
+          expect(s.resourceAlerts.transportCalls).toHaveLength(0);
+        } finally {
+          s.resourceAlerts.setMode("simulated");
+        }
+        await call("sara", "DELETE", "/budgets/total");
+        await call("sara", "DELETE", "/budgets/ia");
+        // Quien no tiene el permiso de consultar consumos no ve ni las preferencias ni las alertas
+        await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
+      });
+    });
+  });
+
+  it("B5: reversión de la migración 0021 (expandir/contraer): retrocede el marcador, conserva las tablas de Mis recursos y reaplicar es idempotente", async () => {
+    const dir = path.resolve(__dirname, "../../db/registry");
+    const down = fs.readFileSync(path.join(dir, "0021_internal_license_class.down.sql"), "utf8");
+    const up = fs.readFileSync(path.join(dir, "0021_internal_license_class.sql"), "utf8");
+    const tables = ["internal_resource_prefs", "internal_resource_alert_log", "internal_resource_email_outbox"];
+    for (const t of tables) expect(up).toContain(t);
+    for (const st of splitStatements(down)) await s.regPool.query(st);
+    expect((await s.regPool.query<mysql.RowDataPacket[]>("SELECT v FROM registry_meta WHERE k = 'schema_version'"))[0][0].v).toBe("0020");
+    const present = (await s.regPool.query<mysql.RowDataPacket[]>("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'internal_resource_%'"))[0].map((r: any) => r.t);
+    expect(present.sort()).toEqual([...tables].sort());
+    for (const st of splitStatements(up)) await s.regPool.query(st); // reaplicar: CREATE TABLE IF NOT EXISTS
+    await s.regPool.query("INSERT INTO registry_meta (k, v) VALUES ('schema_version', '0021') ON DUPLICATE KEY UPDATE v = VALUES(v)");
   });
 });
