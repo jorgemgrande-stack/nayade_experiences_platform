@@ -91,6 +91,20 @@ describe("el bloque Código HTML en el servidor y el registro", () => {
     expect((once[1].data as { html: string }).html).toContain("Escríbenos");
   });
 
+  it("descartar el aviso y pegar después otro HTML que también necesita saneado vuelve a avisar", () => {
+    const first = saved("<p>a</p><script>x()</script>");
+    expect(first.removed.length).toBeGreaterThan(0);
+    // El editor da el aviso por visto: se guarda con la lista vacía y el HTML ya limpio
+    const dismissed = normalizeBlocks([html({ html: first.html, removed: [] })])[0].data as { html: string; removed: string[] };
+    expect(dismissed.removed).toEqual([]);
+    // Pega otro HTML distinto con código no admitido: el aviso vuelve
+    const next = normalizeBlocks([html({ html: `${dismissed.html}<iframe src="https://evil.test"></iframe><p onclick="y()">b</p>`, removed: dismissed.removed })])[0].data as { removed: string[] };
+    expect(next.removed.join(" ")).toMatch(/iframes/);
+    expect(next.removed.join(" ")).toMatch(/manejadores/);
+    // Y sin cambios posteriores el aviso se mantiene al reabrir
+    expect(normalizeBlocks([html({ html: "<p>a</p><p>b</p>", removed: next.removed })])[0].data).toMatchObject({ removed: next.removed });
+  });
+
   it("se puede duplicar y mover: los datos son planos y no dependen del identificador", () => {
     const [a] = normalizeBlocks([html({ html: TABLE, removed: [] })]);
     const copy = normalizeBlocks([{ ...a, id: "copia" }])[0];
