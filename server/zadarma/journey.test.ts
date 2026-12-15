@@ -47,3 +47,17 @@ describe("recorrido de 10 pasos", () => {
     }
   });
 });
+
+import { FLOW_GROUPS, flowState } from "../../shared/zadarmaJourney";
+describe("pasos de pantalla", () => {
+  const f = (o: Partial<JourneyFacts>) => { const j = journey({ ...base, ...o }); return Object.fromEntries(FLOW_GROUPS.map((g) => [g.id, flowState(j, g.journey)])); };
+  it("cubren los diez pasos una sola vez", () => {
+    expect(FLOW_GROUPS.flatMap((g) => g.journey).sort()).toEqual([...journey(base).map((s) => s.id).filter((i) => i !== "activate")].sort());
+  });
+  it("cuenta existente: el registro no aplica y cuenta como hecho", () => {
+    expect(f({ accountPath: "existing", catalogViewed: true })).toMatchObject({ cuenta: "done", catalogo: "done", registro: "done", vinculacion: "todo", numeros: "later" });
+  });
+  it("cuenta nueva: el registro queda pendiente tras el catálogo", () => {
+    expect(f({ accountPath: "create", catalogViewed: true })).toMatchObject({ registro: "todo", vinculacion: "later" });
+  });
+});

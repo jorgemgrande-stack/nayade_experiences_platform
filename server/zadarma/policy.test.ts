@@ -89,3 +89,23 @@ describe("la restricción se aplica en el servidor", () => {
     await expect(new NumbersService(k.deps).registerAccount(HOLDER)).rejects.toThrow(/no está habilitada/);
   });
 });
+
+describe("modalidades por defecto: el distribuidor oficial está aplazado", () => {
+  it("en simulación solo se abren las del recorrido principal; el distribuidor exige nombrarlo", async () => {
+    const { envLimits } = await import("./runtime");
+    const keep = { m: process.env.ZADARMA_MODE, l: process.env.ZADARMA_MODALITIES };
+    try {
+      process.env.ZADARMA_MODE = "simulated";
+      delete process.env.ZADARMA_MODALITIES;
+      expect(envLimits().modalities).toEqual(["existing_account", "partner_link"]);
+      process.env.ZADARMA_MODALITIES = "existing_account,reseller_api";
+      expect(envLimits().modalities).toEqual(["existing_account", "reseller_api"]);
+      process.env.ZADARMA_MODE = "live";
+      delete process.env.ZADARMA_MODALITIES;
+      expect(envLimits().modalities).toEqual(["existing_account"]);
+    } finally {
+      if (keep.m === undefined) delete process.env.ZADARMA_MODE; else process.env.ZADARMA_MODE = keep.m;
+      if (keep.l === undefined) delete process.env.ZADARMA_MODALITIES; else process.env.ZADARMA_MODALITIES = keep.l;
+    }
+  });
+});

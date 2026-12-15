@@ -11,6 +11,8 @@ import { migrateRegistry } from "../_core/tenantRegistry/migrate";
 import { MysqlTelephonyStore } from "./telephonyStore";
 import { mysqlTelephonyProbe } from "./telephonyCompanies";
 import type { NewEntry } from "../../shared/zadarmaEconomics";
+import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
+import { issuePartnerLink, loadPartner, partnerInput, savePartner } from "./telephonyPartner";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 
@@ -52,6 +54,39 @@ describe.skipIf(!URL_)("telefonía central (MySQL real)", () => {
     await store.saveConfig({ mode: "simulated" }, a.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
     expect((await store.getConfig())!.config).toEqual({ mode: "simulated" });
     expect(await store.listAudit("telephony.config", 10)).toHaveLength(2);
+  });
+
+  it("programa de socios: cifrado en reposo, versión, escrituras simultáneas, clave equivocada y entrega del enlace", async () => {
+    const ring = keyringFromEnv({ REGISTRY_KEYS: `k1:${crypto.randomBytes(32).toString("base64")}`, REGISTRY_ACTIVE_KEY_ID: "k1" } as NodeJS.ProcessEnv);
+    const LINK = "https://my.zadarma.com/registration/?ref=PRUEBA-MYSQL";
+    const input = (over: Record<string, unknown> = {}) => partnerInput.parse({
+      model: "partner_program", referralUrl: LINK, commissionBps: 700, commissionLifetime: true, settlementTerms: "texto ficticio", currency: "EUR", withdrawalMinMinor: { paypal: 100, transfer: 300 },
+      contract: { state: "none", reference: null, signedOn: null }, resellerRequirements: { cnmcRegistered: null, minMonthlyMinor: null }, reconciliation: { state: "not_started", checkedOn: null, note: null }, expectedUpdatedAt: null, ...over,
+    });
+    expect((await loadPartner(store, ring)).updatedAt).toBeNull();
+    const first = await savePartner(store, ring, input(), "operator:test");
+    // En la base solo hay texto cifrado
+    const [raw] = await pool.query<mysql.RowDataPacket[]>("SELECT cipher, key_id FROM telephony_partner_program");
+    expect(String(raw[0]!.cipher)).not.toMatch(/zadarma|PRUEBA|ficticio/);
+    expect(raw[0]!.key_id).toBe("k1");
+    expect((await loadPartner(store, ring)).doc).toMatchObject({ referralUrl: LINK, commissionBps: 700 });
+    // La traza guarda nombres de campos, nunca valores
+    const trail = JSON.stringify(await store.listAudit("telephony.partner", 5));
+    expect(trail).toContain("telephony.partner.update");
+    expect(trail).not.toMatch(/PRUEBA|ficticio|700/);
+    // Escrituras simultáneas sobre la misma versión: solo una gana
+    const outcomes = await Promise.allSettled([1, 2, 3].map((n) => savePartner(store, ring, input({ commissionBps: 700 + n, expectedUpdatedAt: first.updatedAt }), "operator:test")));
+    expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    // Con otra clave el valor no se lee: «ilegible», sin inventar nada
+    const other = keyringFromEnv({ REGISTRY_KEYS: `k1:${crypto.randomBytes(32).toString("base64")}`, REGISTRY_ACTIVE_KEY_ID: "k1" } as NodeJS.ProcessEnv);
+    expect(await loadPartner(store, other)).toMatchObject({ unreadable: true });
+    await expect(issuePartnerLink(store, other, "empresa-a")).rejects.toThrow(/no está abierto/);
+    // Entrega del enlace: solo con la modalidad abierta en la configuración central
+    await expect(issuePartnerLink(store, ring, "empresa-a")).rejects.toThrow(/no está abierto/);
+    const cfg = (await store.getConfig())!;
+    await store.saveConfig({ ...cfg.config, mode: "simulated", modalities: ["existing_account", "partner_link"] }, cfg.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
+    expect(await issuePartnerLink(store, ring, "empresa-a")).toEqual({ url: LINK });
+    expect(await store.listAudit("telephony.partner.link_issued", 5)).toHaveLength(1);
   });
 
   it("reimportaciones simultáneas no duplican; un importe distinto es conflicto; anular libera", async () => {

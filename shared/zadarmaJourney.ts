@@ -85,3 +85,23 @@ export function journey(f: JourneyFacts): JourneyStep[] {
 
 /** El paso en el que está la persona (o null si todo está hecho). */
 export const currentStep = (steps: readonly JourneyStep[]): JourneyStep | null => steps.find((s) => s.state === "current" || s.state === "blocked") ?? null;
+
+/** Cómo se agrupan los diez pasos en las pantallas del asistente (un paso de pantalla puede cubrir varios del recorrido). */
+export const FLOW_GROUPS = [
+  { id: "cuenta", journey: ["choose_account"] },
+  { id: "catalogo", journey: ["catalog"] },
+  { id: "registro", journey: ["register", "contract", "return"] },
+  { id: "vinculacion", journey: ["link"] },
+  { id: "numeros", journey: ["sync_numbers"] },
+  { id: "servicios", journey: ["configure"] },
+  { id: "comprobacion", journey: ["status"] },
+] as const satisfies ReadonlyArray<{ id: string; journey: readonly JourneyStepId[] }>;
+export type FlowGroupId = (typeof FLOW_GROUPS)[number]["id"];
+
+/** Estado de un paso de pantalla (done · todo · error · later) a partir de los pasos del recorrido que cubre. */
+export function flowState(steps: readonly JourneyStep[], ids: readonly JourneyStepId[]): "done" | "todo" | "error" | "later" {
+  const mine = steps.filter((s) => ids.includes(s.id));
+  if (mine.some((s) => s.state === "blocked")) return "error";
+  if (mine.every((s) => s.state === "done" || s.state === "skipped")) return "done";
+  return mine.some((s) => s.state === "current") ? "todo" : "later";
+}

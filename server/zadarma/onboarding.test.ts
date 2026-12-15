@@ -204,6 +204,31 @@ describe("programa de socios: registro y recorrido de diez pasos", () => {
   });
 });
 
+describe("primer piloto corporativo (empresa interna, cuenta propia) en simulación", () => {
+  it("recorre los diez pasos hasta configurar los servicios, sin registro ni contratación desde Elephant", async () => {
+    const { svc, numbers, sim, deps } = setup();
+    expect((await svc.view(ALL)).currentStep).toBe("choose_account");
+    await svc.save({ accountPath: "existing" }, ALL);
+    await svc.save({ catalogViewed: true }, ALL);
+    let v = await svc.view(ALL);
+    expect(v.journey.filter((s) => s.state === "skipped").map((s) => s.id)).toEqual(["register", "contract", "return"]);
+    expect(v.currentStep).toBe("link");
+    // Las claves operativas quedan en la bóveda de ESTA empresa; nada pasa por la configuración de socio
+    await numbers.connectExistingAccount(KEYS);
+    expect(await deps.hasCredentials()).toBe(true);
+    await svc.simulateExternalContract(sim, "+34910000011");
+    v = await svc.check(ALL);
+    expect(v.currentStep).toBe("configure");
+    await svc.save({ services: ["pbx"] }, ALL);
+    await numbers.assign(v.numbers[0].id, "pbx", null, 1);
+    v = await svc.view(ALL);
+    expect(v.currentStep).toBe("status");
+    // Un enlace de socio no se entrega a una cuenta que ya existe
+    await expect(svc.registrationLink()).rejects.toMatchObject({ code: "precondition" });
+    expect(sim.ledger.filter((l) => ["order", "register", "topup"].includes(l.op))).toHaveLength(0);
+  });
+});
+
 describe("panel de telefonía", () => {
   it("la pantalla no consulta al proveedor; «actualizar» guarda saldo, tarifa y consumo", async () => {
     const { svc, sim } = await connected();

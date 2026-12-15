@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 import { Link } from "wouter";
-import { CheckCircle2, ClipboardCheck, Hash, Loader2, PhoneCall, Settings2, UserCheck } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Hash, Link2, ListChecks, Loader2, PhoneCall, Settings2, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
@@ -17,6 +17,9 @@ import { PanelPageHeader, StatusBadge, type Tone } from "@/components/admin/Pane
 import { ModuleSetupFlow, SetupNotice, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
 import { ACCOUNT_STATE_LABELS, NUMBERS_PATH, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
 import type { ServiceState } from "@shared/zadarmaProcess";
+import { FLOW_GROUPS, flowState, type JourneyStepState } from "@shared/zadarmaJourney";
+import { Catalogo } from "./Catalogo";
+import { PartnerRegistration } from "./PartnerRegistration";
 import { AccountPanel } from "./AccountPanel";
 import { ExternalContract } from "./ExternalContract";
 import { NumberOrder } from "./NumberOrder";
@@ -65,6 +68,23 @@ function Summary({ d }: { d: View }) {
   );
 }
 
+const JOURNEY_MARK: Record<JourneyStepState, string> = { done: "bg-success text-background", current: "bg-primary text-background", todo: "border border-border text-muted-foreground", skipped: "border border-dashed border-border text-muted-foreground", blocked: "bg-danger text-background" };
+const JOURNEY_TEXT: Record<JourneyStepState, string> = { done: "hecho", current: "ahora", todo: "pendiente", skipped: "no hace falta", blocked: "bloqueado" };
+
+/** Los diez pasos del recorrido de un vistazo (el estado lo calcula el servidor). */
+function JourneyRail({ steps }: { steps: View["journey"] }) {
+  return (
+    <ol className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-5" aria-label="Recorrido de la telefonía en diez pasos" data-testid="journey-rail">
+      {steps.map((s) => (
+        <li key={s.id} className="flex items-center gap-2">
+          <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-semibold ${JOURNEY_MARK[s.state]}`} aria-hidden="true">{s.n}</span>
+          <span className={s.state === "current" ? "font-semibold text-foreground" : "text-muted-foreground"}>{s.label}<span className="sr-only">: {JOURNEY_TEXT[s.state]}</span></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function TelefoniaAsistente() {
   const utils = trpc.useUtils();
   const q = trpc.zadarma.onboarding.useQuery(undefined, { retry: false });
@@ -88,10 +108,9 @@ export default function TelefoniaAsistente() {
     const connected = d.account.state === "active";
     const path = d.data.accountPath;
     const numberPath = d.data.numberPath;
-    const partner = d.modalities.find((m) => m.id === "partner_link");
     const reseller = d.modalities.find((m) => m.id === "reseller_api");
     const pendingSomething = !!(d.data.accountPath || d.data.numberPath || d.data.services.length) || d.account.state !== "none";
-    const nextPending = (["account", "number", "services", "check"] as const).find((k) => d.steps[k] !== "done") ?? "check";
+    const nextPending = FLOW_GROUPS.find((g) => flowState(d.journey, g.journey) === "todo")?.id ?? "comprobacion";
     const whatsapp = d.commercial.find((c) => c.module === "whatsapp");
     const enabledModalities = d.modalities.filter((m) => m.enabled).map((m) => m.id);
 
@@ -102,35 +121,43 @@ export default function TelefoniaAsistente() {
         ) : (
           <>
             <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tu cuenta de telefonía">
-              <Choice checked={path === "existing"} onClick={() => save.mutate({ accountPath: "existing" })} title="Ya tengo una cuenta de Zadarma" text="La conectas con sus claves." />
-              <Choice checked={path === "create"} onClick={() => save.mutate({ accountPath: "create" })} title="Quiero crear una cuenta" text="La cuenta es tuya y la confirmas tú." />
+              <Choice checked={path === "existing"} onClick={() => save.mutate({ accountPath: "existing" })} title="Ya tengo una cuenta" text="La conectas con sus claves de API." />
+              <Choice checked={path === "create"} onClick={() => save.mutate({ accountPath: "create" })} title="Necesito una cuenta nueva" text="Te registras tú con el enlace de socio de Big Elephant y contratas directamente." />
               <Choice checked={false} disabled={!pendingSomething} onClick={() => goStep(nextPending)} title="Continuar con una configuración pendiente" text={pendingSomething ? "Sigue donde lo dejaste." : "No hay nada a medias."} />
             </div>
             <ul className="space-y-1 text-sm" aria-label="Formas de vincular la cuenta">
-              {d.modalities.map((m) => (
+              {d.modalities.filter((m) => m.primary).map((m) => (
                 <li key={m.id} className={`rounded-lg border border-border p-2 ${m.enabled ? "" : "opacity-60"}`} aria-disabled={!m.enabled}>
-                  <span className="font-medium text-foreground">{m.label}</span>{m.primary && <span className="ml-2 rounded-full bg-success/15 px-2 py-0.5 text-xs text-success">Principal</span>}
-                  {!m.primary && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">{m.id === "reseller_api" ? "Pendiente de activación" : "Pendiente de confirmación"}{m.enabled && d.mode === "simulated" ? " · solo en la prueba" : ""}</span>}
+                  <span className="font-medium text-foreground">{m.label}</span>
+                  {!m.enabled && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">Aún no disponible</span>}
                   <span className="block text-muted-foreground">{m.note}</span>
                 </li>
               ))}
             </ul>
-            {path === "create" && !reseller?.enabled && (
-              <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-                <p className="text-muted-foreground">Crea la cuenta en la web pública de Zadarma, confirma tu correo, recarga saldo y vuelve para conectarla.</p>
-                {partner?.enabled && d.partnerPublicUrl && (
-                  <Button asChild variant="outline" size="sm"><a href={d.partnerPublicUrl} target="_blank" rel="noreferrer" onClick={() => save.mutate({ invitationSent: true })}>Registrarme en Zadarma</a></Button>
-                )}
-                <Button size="sm" onClick={() => save.mutate({ accountPath: "existing", invitationSent: true })}>Ya la he creado: conectarla</Button>
-              </div>
-            )}
+            {d.modalities.filter((m) => m.deferred).map((m) => (
+              <p key={m.id} className="text-xs text-muted-foreground" data-testid="deferred-modality">{m.label}: {m.note}</p>
+            ))}
+            <p className="text-xs text-muted-foreground">Una cuenta que ya tenías no se asocia al programa de socios de Big Elephant: solo se conecta.</p>
           </>
-        )}
-        {(connected || path || d.account.state !== "none") && (
-          <AccountPanel account={d.account} modalities={enabledModalities} view={path === "create" ? "register" : "connect"} onChange={refresh} />
         )}
       </div>
     );
+
+    const registration = path === "create" || d.data.registrationLinkAt ? (
+      <PartnerRegistration open={d.registration.open} issuedAt={d.data.registrationLinkAt} contracted={d.data.contractedOnProvider} simulated={d.mode === "simulated"} onChange={refresh} />
+    ) : <SetupNotice title="No te hace falta">Has indicado que ya tienes cuenta. Ve a «Vincula tu cuenta»; si no la tenías, vuelve al primer paso y elige «Necesito una cuenta nueva».</SetupNotice>;
+
+    const link = (
+      <div className="space-y-3">
+        {!connected && path === "create" && !d.data.contractedOnProvider && <SetupNotice>Primero completa el registro y la contratación en el proveedor. Cuando termines, vuelve aquí con tus claves de API.</SetupNotice>}
+        {!connected && !path && <SetupNotice>Elige antes si ya tienes cuenta o necesitas una nueva.</SetupNotice>}
+        {(connected || path || d.account.state !== "none") && (
+          <AccountPanel account={d.account} modalities={enabledModalities} view={reseller?.enabled && path === "create" && !d.data.contractedOnProvider ? "register" : "connect"} onChange={refresh} />
+        )}
+      </div>
+    );
+
+    const catalog = <Catalogo seen={d.data.catalogViewed} onSeen={() => save.mutate({ catalogViewed: true }, { onSuccess: () => goStep("registro") })} />;
 
     const number = (
       <div className="space-y-3">
@@ -222,14 +249,18 @@ export default function TelefoniaAsistente() {
       </div>
     );
 
+    const st = (id: (typeof FLOW_GROUPS)[number]["id"]) => flowState(d.journey, FLOW_GROUPS.find((g) => g.id === id)!.journey);
     return [
-      { id: "cuenta", label: "Tu cuenta de telefonía", state: d.steps.account, icon: <UserCheck />, intro: "La cuenta de Zadarma es de tu empresa: la confirmas y la recargas tú.", body: account },
-      { id: "numero", label: "Tu número de teléfono", state: d.steps.number, icon: <Hash />, intro: "El número queda a nombre de tu empresa; Elephant lo detecta y lo configura.", body: number },
-      { id: "servicios", label: "Configura tus servicios", state: d.steps.services, icon: <Settings2 />, intro: "Solo puedes elegir lo que permiten tu cuenta, tus números y tu plan.", body: services,
+      { id: "cuenta", label: "Elige tu cuenta", state: st("cuenta"), icon: <UserCheck />, intro: "La cuenta del proveedor es de tu empresa: la confirmas y la recargas tú.", body: account },
+      { id: "catalogo", label: "Explora numeración y tarifas", state: st("catalogo"), icon: <ListChecks />, intro: "Compara países, numeración y tarifas antes de registrarte. Es solo consulta.", body: catalog },
+      { id: "registro", label: "Regístrate y contrata en el proveedor", state: st("registro"), icon: <UserPlus />, intro: "Solo para cuentas nuevas: te registras y contratas tú, directamente con el proveedor.", body: registration },
+      { id: "vinculacion", label: "Vincula tu cuenta", state: st("vinculacion"), icon: <Link2 />, intro: "Conectas la cuenta con sus claves de API; quedan guardadas cifradas en tu empresa.", body: link },
+      { id: "numeros", label: "Sincroniza tus números", state: st("numeros"), icon: <Hash />, intro: "El número queda a nombre de tu empresa; Elephant lo detecta y lo configura.", body: number },
+      { id: "servicios", label: "Configura tus servicios", state: st("servicios"), icon: <Settings2 />, intro: "Solo puedes elegir lo que permiten tu cuenta, tus números y tu plan.", body: services,
         primary: selected.length ? { label: "Continuar a la comprobación", onClick: () => goStep("comprobacion") } : undefined,
       },
       {
-        id: "comprobacion", label: "Comprobación y puesta en marcha", state: d.steps.check, icon: <ClipboardCheck />, intro: "Cada servicio se comprueba por separado.", body: results,
+        id: "comprobacion", label: "Comprueba el estado operativo", state: st("comprobacion"), icon: <ClipboardCheck />, intro: "Cada servicio se comprueba por separado.", body: results,
         primary: { label: "Comprobar ahora", onClick: () => check.mutate(), busy: check.isPending, icon: check.isPending ? <Loader2 /> : <CheckCircle2 className="mr-2 h-4 w-4 shrink-0" /> },
       },
     ];
@@ -238,7 +269,7 @@ export default function TelefoniaAsistente() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-4">
-        <PanelPageHeader className="mb-0" icon={<PhoneCall />} title="Asistente de telefonía" description="Cuatro pasos para poner en marcha el teléfono de tu empresa. Puedes dejarlo y seguir otro día." />
+        <PanelPageHeader className="mb-0" icon={<PhoneCall />} title="Asistente de telefonía" description="Diez pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día." />
         {q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={q.data.mode} />
@@ -248,6 +279,7 @@ export default function TelefoniaAsistente() {
               <Button size="sm" variant="ghost" onClick={() => { window.history.replaceState(window.history.state, "", TELEPHONY_SETUP_PATH); setVisit((v) => v + 1); }}>Ir al paso pendiente</Button>
             </div>
             <Summary d={q.data} />
+            <JourneyRail steps={q.data.journey} />
             <ModuleSetupFlow key={visit} steps={steps(q.data)} />
           </>
         )}

@@ -80,8 +80,10 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const fail = (r: { status: number; json: any }) => ({ status: r.status, message: String(r.json?.error?.json?.message ?? "") });
 
   beforeAll(async () => {
-    for (const k of ["ZADARMA_MODE", "ZADARMA_SMS_ENABLED", "ZADARMA_REAL_ACTIONS", "ZADARMA_PILOT_TENANTS", "ZADARMA_ORDER_COUNTRIES"]) keepEnv[k] = process.env[k];
+    for (const k of ["ZADARMA_MODE", "ZADARMA_SMS_ENABLED", "ZADARMA_REAL_ACTIONS", "ZADARMA_PILOT_TENANTS", "ZADARMA_ORDER_COUNTRIES", "ZADARMA_MODALITIES"]) keepEnv[k] = process.env[k];
     process.env.ZADARMA_MODE = "simulated";
+    // El distribuidor oficial está aplazado y fuera de las modalidades por defecto: estas pruebas ejercitan sus capacidades conservadas
+    process.env.ZADARMA_MODALITIES = "existing_account,reseller_api,partner_link";
     process.env.ZADARMA_SMS_ENABLED = "1";
     delete process.env.ZADARMA_REAL_ACTIONS;
     const u = new URL(URL_!);

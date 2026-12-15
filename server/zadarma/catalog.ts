@@ -14,7 +14,7 @@ import {
 } from "../../shared/zadarmaCatalog";
 import { LOCKED_COUNTRIES } from "../../shared/zadarmaPolicy";
 import { ZadarmaError } from "./client";
-import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
+import { ZadarmaServiceError, type CatalogHandle, type ZadarmaDeps } from "./deps";
 
 const meta = (d: Pick<ZadarmaDeps, "now">, source: CatalogSource): CatalogMeta => ({
   source, sourceLabel: CATALOG_SOURCE_LABELS[source], readAt: d.now().toISOString(), notice: CATALOG_NOTICE, acquisition: "direct_by_customer",
