@@ -46,6 +46,8 @@ vi.mock("@/lib/trpc", () => {
       useUtils: () => ({}),
       auth: { me: { useQuery: () => ({ data: undefined }) } },
       connect: { catalog: { useQuery: () => ({ data: screen.connect }) }, request: { useMutation: idle } },
+      config: { getPublicSettings: { useQuery: () => ({ data: undefined }) } },
+      panel: { navigation: { useQuery: () => ({ data: undefined }) } },
       aiCredits: { status: { useQuery: () => ({ data: null }) } },
       subscription: {
         catalog: { useQuery: () => ({ data: screen.catalog, isLoading: false, isError: false }) },
@@ -58,6 +60,8 @@ vi.mock("@/lib/trpc", () => {
     },
   };
 });
+// La pantalla de licencia corporativa (#1344) envuelve estas páginas y lee la sesión con useAuth; en el entorno de pruebas no hay localStorage
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: null, loading: false, error: null, isAuthenticated: false, logout: async () => undefined }) }));
 vi.mock("@/components/AdminLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => React.createElement("main", null, children) }));
 
 import { router } from "./_core/trpc";
