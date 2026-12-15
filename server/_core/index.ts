@@ -25,7 +25,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createLocalContext } from "./context.local";
-import { createCentralHandoffRouter, createLocalAuthRouter } from "../localAuth";
+import { createCentralHandoffRouter, createCorporateRouter, createLocalAuthRouter } from "../localAuth";
 import { createPasswordResetRouter } from "../passwordReset";
 import { createAuthGuardMiddleware } from "../authGuard";
 import uploadRouter from "../uploadRoutes";
@@ -190,6 +190,8 @@ async function startServer() {
     // Acceso centralizado (CENTRAL_LOGIN_HOST): canje del pase en el host de la empresa
     const handoff = createCentralHandoffRouter();
     if (handoff) app.use(handoff);
+    // Acceso corporativo de los empleados a su empresa interna (no es soporte delegado)
+    app.use(createCorporateRouter());
     app.use(createPasswordResetRouter());
     console.log("[Auth] Modo LOCAL_AUTH activado — usando email+password local");
   } else {

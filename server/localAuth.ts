@@ -20,7 +20,8 @@ import { isCrossOriginUnsafe } from "./_core/requestOrigin";
 import { clearSessionCookies, readSessionToken, setSessionCookie, SESSION_COOKIE_LEGACY } from "./_core/sessionCookie";
 import { centralLoginHost, createHandoffRouter } from "./_core/centralAuth";
 import { loginLockRemaining, recordLoginFailure, recordLoginSuccess } from "./_core/loginThrottle";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { corporateSecret, createCorporateAccessRouter } from "./_core/corporate/access";
 import { opsLog } from "./_core/ops/log";
 import { trackLoginDevice } from "./accountSecurity/devices";
 import { getDb } from "./db";
@@ -283,5 +284,36 @@ export function createCentralHandoffRouter(): Router | null {
       setSessionCookie(req, res, await signSessionToken(user.id, user.passwordHash), COOKIE_MAX_AGE * 1000);
       trackLoginDevice(req, res, user.id);
     },
+  });
+}
+
+/**
+ * Acceso corporativo (empresa interna): canje del pase firmado por el plano de control. Ver `_core/corporate/access.ts`.
+ * Inactivo sin secreto. NO es soporte delegado: sesión habitual, usuario propio y permisos propios.
+ */
+export function createCorporateRouter(): Router {
+  return createCorporateAccessRouter({
+    secret: () => corporateSecret(),
+    async resolveUser({ email, name, role }) {
+      const db = await getDb();
+      if (!db) return null;
+      const mail = email.trim().toLowerCase();
+      const rows = await db.select().from(users).where(eq(users.email, mail)).limit(1);
+      const found = rows[0];
+      // Un usuario que ya existe conserva su rol y sus permisos: aquí no se modifican nunca
+      if (found) return { id: found.id, passwordHash: found.passwordHash ?? null, isActive: !!found.isActive, created: false };
+      await db.insert(users).values({ openId: `corp:${randomUUID()}`, email: mail, name, role, loginMethod: "corporate", isActive: true, inviteAccepted: true });
+      const again = (await db.select().from(users).where(eq(users.email, mail)).limit(1))[0];
+      return again ? { id: again.id, passwordHash: null, isActive: !!again.isActive, created: true } : null;
+    },
+    async touchUser(id) {
+      const db = await getDb();
+      if (db) await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, id));
+    },
+    async issueSession(req, res, user) {
+      setSessionCookie(req, res, await signSessionToken(user.id, user.passwordHash), COOKIE_MAX_AGE * 1000);
+      trackLoginDevice(req, res, user.id);
+    },
+    log: (event, data) => opsLog("info", "CorporateAccess", event, data),
   });
 }

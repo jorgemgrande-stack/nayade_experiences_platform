@@ -30,7 +30,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
   const menu = async () => ((await op("GET", `/internal-tenants/${tenantId}/navigation`)).json.modules as Array<{ id: string; href: string }>).map((m) => m.id);
 
   beforeAll(async () => {
-    s = await startElephantStack(URL_!, { label: "mibe" });
+    s = await startElephantStack(URL_!, { label: "mibe", humanOperators: true, corporateSecret: `corp-${crypto.randomBytes(20).toString("hex")}` });
     companyId = ok(await op("POST", "/crm/companies", { name: "Empresa propia de prueba" }, s.adminToken), 201).company.id;
     const contactId = ok(await op("POST", `/crm/companies/${companyId}/contacts`, { name: "Administración", email: `admin-${s.run}@propia.example` }, s.adminToken), 201).contact.id;
     tenantId = `propia-${s.run}`;
@@ -56,10 +56,13 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     expect(ok(await op("GET", "/internal-tenants")).internal).toEqual([]);
   });
 
-  it("designación (por el almacén, como haría la sesión de superadmin): nada se activa por defecto y no hay facturación", async () => {
-    const { MysqlInternalTenantStore } = await import("./store");
-    const store = new MysqlInternalTenantStore(s.regPool);
-    expect(await store.designate({ tenantId, licenseClass: "corporate_internal", companyId, reason: "Uso propio de la compañía", actor: "operator:superadmin", at: Date.now() })).not.toBeNull();
+  it("designación (superadministrador con su sesión): un administrador no puede; nada se activa por defecto ni hay facturación", async () => {
+    const sara = await s.operatorSession("sara");
+    const denied = await s.cp("PUT", `/internal-tenants/${tenantId}`, { headers: sara.headers, body: { reason: "Uso propio de la compañía", companyId } });
+    expect(denied.status).toBe(403);
+    const root = await s.operatorSession("root");
+    const done = await s.cp("PUT", `/internal-tenants/${tenantId}`, { headers: root.headers, body: { reason: "Uso propio de la compañía", companyId } });
+    expect(done.status, done.raw.slice(0, 300)).toBeLessThan(300);
     const list = ok(await op("GET", "/internal-tenants")).internal;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ tenantId, companyId });
@@ -128,6 +131,84 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     // No es público: la web publicada no cambia
     const pub = await s.q(tenantId, "public.getTenantPage", { slug: SLUG });
     expect(data(pub) ?? null).toBeNull();
+  });
+
+  describe("acceso corporativo (no es soporte delegado)", () => {
+    const enter = async (who: "root" | "sara" | "ana", body: unknown = { path: "/admin/studio" }) => {
+      const sess = await s.operatorSession(who);
+      const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body });
+      return { r, sess };
+    };
+    const redeem = async (enterUrl: string) => {
+      const u = new URL(enterUrl);
+      return s.app(tenantId, "GET", u.pathname + u.search);
+    };
+    const me = (cookieValue: string) => s.app(tenantId, "GET", "/api/auth/me", { cookie: cookieValue });
+
+    it("un token de servicio (sin persona) no entra: el acceso corporativo es de un empleado con su sesión", async () => {
+      const r = await op("POST", `/internal-tenants/${tenantId}/enter`, {});
+      expect(r.status).toBe(409);
+    });
+    it("entra con SU identidad: sesión habitual del panel, sin soporte, sin segunda autenticación y a la pantalla del módulo", async () => {
+      const { r, sess } = await enter("root");
+      expect(r.status, r.raw.slice(0, 300)).toBe(200);
+      expect(r.json.mode).toBe("corporate");
+      expect(r.json.enterUrl).toContain("/_corp/enter?t=");
+      expect(r.json.enterUrl).not.toContain("_support");
+      const red = await redeem(r.json.enterUrl);
+      expect(red.status).toBe(302);
+      expect(red.headers.location).toBe("/admin/studio");
+      expect(red.cookie).toBeTruthy();
+      const who = await me(red.cookie!);
+      expect(who.status).toBe(200);
+      expect(who.json.email).toBe(sess.email);
+      expect(who.json.role).toBe("admin");
+      // El editor original responde con ESA sesión (sin pasar por soporte)
+      const prev = await s.q(tenantId, "cms.pagePreview", { slug: SLUG }, red.cookie);
+      expect(prev.status).toBe(200);
+      // Un solo uso
+      expect((await redeem(r.json.enterUrl)).status).toBe(403);
+    });
+    it("un pase de soporte no sirve aquí ni este como pase de soporte; un pase de otra empresa tampoco", async () => {
+      const { SignJWT } = await import("jose");
+      const fake = await new SignJWT({ typ: "es_support_entry", tid: tenantId, email: "x@big.example", role: "admin" }).setProtectedHeader({ alg: "HS256" }).setExpirationTime("60s").sign(new TextEncoder().encode("a".repeat(40)));
+      expect((await s.app(tenantId, "GET", `/_corp/enter?t=${fake}`)).status).toBe(403);
+      expect((await s.app(tenantId, "GET", "/_corp/enter?t=basura")).status).toBe(403);
+    });
+    it("respeta los permisos individuales: ventas entra como usuario sin privilegios y no abre el editor", async () => {
+      const { r, sess } = await enter("ana");
+      expect(r.status).toBe(200);
+      const red = await redeem(r.json.enterUrl);
+      expect(red.status).toBe(302);
+      const who = await me(red.cookie!);
+      expect(who.json).toMatchObject({ email: sess.email, role: "user" });
+      const save = await s.m(tenantId, "cms.savePageDraft", { slug: SLUG, blocks: [block("Intento de ventas")] }, red.cookie);
+      expect([401, 403]).toContain(save.status);
+    });
+    it("un usuario que ya existe conserva su rol (no se le suben privilegios) y uno desactivado no entra", async () => {
+      const c = await s.tenantConn(tenantId);
+      const ana = (await s.operatorSession("ana")).email;
+      await c.query("UPDATE users SET role = 'readonly' WHERE email = ?", [ana]);
+      const { r } = await enter("ana");
+      const red = await redeem(r.json.enterUrl);
+      expect((await me(red.cookie!)).json.role).toBe("readonly");
+      await c.query("UPDATE users SET isActive = 0 WHERE email = ?", [ana]);
+      const { r: r2 } = await enter("ana");
+      expect((await redeem(r2.json.enterUrl)).status).toBe(403);
+      await c.end();
+    });
+    it("solo se entra a pantallas de módulos activos y rutas del propio panel", async () => {
+      for (const path of ["/admin/marketing/campanas", "//evil.example", "https://evil.example", "/admin/../x"]) {
+        const { r } = await enter("root", { path });
+        expect(r.status, path).toBe(400);
+      }
+      expect((await enter("root", { path: "/admin" })).r.status).toBe(400);
+      expect((await enter("root", {})).r.status).toBe(200);
+    });
+    it("queda registrado en el historial de la empresa y no abre ninguna concesión de soporte", async () => {
+      const [ev] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM tenant_events WHERE tenant_id = ? AND action = 'internal.corporate_access'", [tenantId]);
+      expect(Number(ev[0].n)).toBeGreaterThan(0);
+    });
   });
 
   it("9. Desactiva: se retira la licencia y la entrada del menú; el editor deja de responder", async () => {

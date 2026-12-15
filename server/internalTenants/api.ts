@@ -10,6 +10,8 @@ import { getAuth, requireScope } from "../controlPlane/auth";
 import { InternalTenantError, type InternalTenantService } from "./service";
 import { InternalActivationError, type InternalActivationService } from "./activation";
 import { CourtesyError } from "../courtesy/service";
+import { signCorporateEntry, type CorporateRole } from "../_core/corporate/access";
+import { safeAdminPath } from "../_core/support/session";
 
 const requireSuperadmin: RequestHandler = (req, res, next) => {
   const auth = getAuth(req);
@@ -32,7 +34,17 @@ const linkBody = z.object({ companyId: z.number().int().positive().nullable() })
 const revokeBody = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
 const STATUS: Record<string, number> = { not_found: 404, invalid_input: 400, invalid_state: 409 };
 
-export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService): express.Router {
+/** Acceso corporativo: cómo se emite el pase de entrada al panel de la empresa interna (no es soporte delegado). */
+export interface CorporateAccessPort {
+  secret: string;
+  primaryDomain: (tenantId: string) => Promise<string | null>;
+  record: (tenantId: string, actor: { type: string; id: string }, action: string, details: Record<string, unknown>) => Promise<void>;
+}
+const enterBody = z.object({ path: z.string().max(200).optional() }).strict();
+/** Administración (administrador o superadministrador) → administrador de la empresa interna; el resto → usuario sin privilegios. */
+const corporateRoleOf = (role: string): CorporateRole => (role === "superadmin" || role === "admin" ? "admin" : "user");
+
+export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService, access?: CorporateAccessPort): express.Router {
   const r = express.Router();
   const handle = (run: (req: express.Request) => Promise<unknown>): RequestHandler => async (req, res, next) => {
     try {
@@ -57,6 +69,30 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
     r.get("/internal-tenants/:tenantId/marketplace/:key/preview", requireScope("tenants:read"), handle((req) => activation.preview(t(req), String(req.params.key))));
     r.post("/internal-tenants/:tenantId/marketplace/:key/activate", requireActivator, handle((req) => activation.activate(t(req), String(req.params.key), activateBody.parse(req.body ?? {}), getAuth(req)!.actor)));
     r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", requireActivator, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
+    if (access) {
+      // Entrada cotidiana de un EMPLEADO a su empresa interna: con su identidad, sin suplantar y sin soporte delegado.
+      r.post("/internal-tenants/:tenantId/enter", requireScope("tenants:read"), handle(async (req) => {
+        const auth = getAuth(req)!;
+        if (!auth.operator || auth.actor.type !== "operator") throw new InternalActivationError("invalid_state", "El acceso corporativo exige tu sesión personal del CRM");
+        const email = auth.operator.operator.email?.trim().toLowerCase();
+        if (!email) throw new InternalActivationError("invalid_state", "Tu ficha de operador no tiene correo: pídele a un administrador que lo añada para entrar con tu identidad");
+        const tenantId = t(req);
+        const b = enterBody.parse(req.body ?? {});
+        const mods = await activation.navigation(tenantId);
+        // Solo se entra a pantallas de módulos con licencia activa, o al inicio del panel
+        let path: string | null = null;
+        if (b.path) {
+          path = safeAdminPath(b.path);
+          if (!path || !mods.some((m) => path === m.href || path!.startsWith(m.href + "/"))) throw new InternalActivationError("invalid_input", "Esa pantalla no pertenece a un módulo activo");
+        }
+        const domain = await access.primaryDomain(tenantId);
+        if (!domain) throw new InternalActivationError("invalid_state", "La empresa no tiene dominio principal activo");
+        const role = corporateRoleOf(auth.operator.operator.role);
+        const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path }, access.secret);
+        await access.record(tenantId, auth.actor, "internal.corporate_access", { operatorId: auth.operator.operator.id, role, path });
+        return { enterUrl: `https://${domain}/_corp/enter?t=${token}`, expiresInSeconds: 60, mode: "corporate" };
+      }));
+    }
     r.post("/internal-tenants/:tenantId/marketplace/:key/operational", requireActivator, handle((req) => activation.markOperational(t(req), String(req.params.key), getAuth(req)!.actor)));
   }
   return r;

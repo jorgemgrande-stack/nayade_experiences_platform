@@ -1198,6 +1198,7 @@ async function main() {
     support: new SupportAdmin(pool),
     paymentAccounts: paymentAccountsReady ? new MysqlAccountIndex(pool) : undefined,
     allowedOrigins: (process.env.CP_ALLOWED_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    corporateSecret: process.env.CORPORATE_ACCESS_SECRET && process.env.CORPORATE_ACCESS_SECRET.length >= 32 ? process.env.CORPORATE_ACCESS_SECRET : undefined,
     supportSecret: process.env.SUPPORT_JWT_SECRET && process.env.SUPPORT_JWT_SECRET.length >= 32 ? process.env.SUPPORT_JWT_SECRET : undefined,
     // Accesos de las empresas: el Core por la red privada (el mismo destino que su pasarela), con el secreto compartido
     tenantAccess:

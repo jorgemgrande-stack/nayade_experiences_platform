@@ -361,6 +361,8 @@ export interface ControlPlaneDeps {
   /** Orígenes del navegador autorizados (CORS). Vacío = ninguno. Nunca comodín. */
   allowedOrigins?: string[];
   supportSecret?: string;
+  /** Secreto del acceso corporativo (empleados → empresa interna); por defecto el de soporte. */
+  corporateSecret?: string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
   paymentAccounts?: AccountIndexWriter;
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
@@ -2829,7 +2831,20 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
         // La activación directa reutiliza el sistema de cortesías y el catálogo publicado: sin ellos solo hay designación
         const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")) }) : undefined;
-        router.use(createInternalTenantsRouter(internalSvc, activation));
+        const corpSecret = d.corporateSecret ?? d.supportSecret;
+        router.use(
+          createInternalTenantsRouter(
+            internalSvc,
+            activation,
+            corpSecret
+              ? {
+                  secret: corpSecret,
+                  primaryDomain: async (id) => (await d.reader.listDomains(id)).find((x) => x.isPrimary && x.status === "active")?.domain ?? null,
+                  record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
+                }
+              : undefined,
+          ),
+        );
       }
       const licErr = (res: express.Response, e: unknown) => {
         if (e instanceof LicensingError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_state" ? 409 : 400).json({ error: e.code, message: e.message });
