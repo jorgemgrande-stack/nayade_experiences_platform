@@ -8,6 +8,7 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeEffects } from "../../shared/studio/effects";
+import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
@@ -425,7 +426,8 @@ function normalizeSection(d: Record<string, unknown>, ctx: NormalizeCtx, depth: 
   const n = sectionColumnCount(base.layout);
   const columns = Array.from({ length: n }, (_, i) => ({ blocks: normalizeList(i < n - 1 ? (lists[i] ?? []) : lists.slice(n - 1).flat(), ctx, depth + 1) }));
   const styles = Array.from({ length: n }, (_, i) => columnStyle(Array.isArray(d.columnStyles) ? d.columnStyles[i] : null));
-  return { ...base, columns, ...(styles.some((s) => Object.keys(s).length) ? { columnStyles: styles } : {}) };
+  const devices = normalizeSectionDevices(d.devices, n);
+  return { ...base, columns, ...(styles.some((s) => Object.keys(s).length) ? { columnStyles: styles } : {}), ...(devices ? { devices } : {}) };
 }
 
 /**

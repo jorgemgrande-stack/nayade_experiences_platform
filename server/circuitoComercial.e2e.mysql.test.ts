@@ -403,13 +403,17 @@ describe.skipIf(!URL_)("circuito comercial de punta a punta (MySQL real, Stripe 
     const lines = await invoiceLines.linesOf(inv);
     expect(lines).toEqual([expect.objectContaining({ productKey: "connect-people", proration: true, refundedCents: 0 })]);
     const ch = gw.chargeForInvoice(inv);
-    gw.refund(ch, 250);
+    // El prorrateo del simulador usa el reloj real (gw.now sin fijar): su importe baja con el tiempo, así que el reembolso se acota a la línea
+    const total = lines[0].amountCents + (lines[0].taxCents ?? 0);
+    const refund = Math.min(250, total);
+    expect(refund).toBeGreaterThan(0);
+    gw.refund(ch, refund);
     const mark = gw.events.length;
     gw.emit("charge.refunded", "charge", ch);
     await deliverSince(mark);
-    expect((await invoiceLines.linesOf(inv))[0].refundedCents).toBe(250);
+    expect((await invoiceLines.linesOf(inv))[0].refundedCents).toBe(refund);
     const docs = await stripeStore.listFiscalDocuments({ orderId: purchaseOrder, limit: 10 });
-    expect(docs.map((d) => [d.kind, d.totalCents, d.status])).toEqual(expect.arrayContaining([["rectification", -250, "pending"]]));
+    expect(docs.map((d) => [d.kind, d.totalCents, d.status])).toEqual(expect.arrayContaining([["rectification", -refund, "pending"]]));
     expect(docs.every((d) => d.externalRef === null)).toBe(true);
   });
 
