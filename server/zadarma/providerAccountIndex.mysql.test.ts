@@ -71,12 +71,12 @@ describe.skipIf(!URL_)("índice global de cuentas de telefonía (registro 0022, 
     await expect(idx.claim("ok", "zadarma", "user", "'; DROP TABLE x;--")).rejects.toThrow();
   });
 
-  it("la reversión (down) deja el marcador en 0020 y CONSERVA la tabla; reaplicar no pierde nada", async () => {
+  it("la reversión (down) deja el marcador en 0021 y CONSERVA la tabla; reaplicar no pierde nada", async () => {
     const down = fs.readFileSync(path.resolve(__dirname, "../../db/registry/0022_zadarma_accounts.down.sql"), "utf8");
     const before = (await pool.query("SELECT COUNT(*) AS n FROM tenant_provider_accounts"))[0] as any[];
     await pool.query(down);
     const [v] = await pool.query("SELECT v FROM registry_meta WHERE k = 'schema_version'");
-    expect((v as any[])[0].v).toBe("0020");
+    expect((v as any[])[0].v).toBe("0021");
     const [t] = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'tenant_provider_accounts'");
     expect((t as any[])[0].n).toBe(1);
     await migrateRegistry(pool, path.resolve(__dirname, "../../db/registry"), { dryRun: false });
