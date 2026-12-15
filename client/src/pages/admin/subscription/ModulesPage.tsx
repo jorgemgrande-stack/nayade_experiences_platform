@@ -8,6 +8,7 @@
  * Dar de baja un módulo o reducir una ampliación usa la reducción que ya existe (subscription.reductionPreview →
  * reduce): a fin de periodo, sin abonos y nunca por debajo del uso real (lo comprueba el plano de control).
  */
+import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { randomId } from "@shared/randomId";
@@ -496,6 +497,8 @@ export default function ModulesPage() {
           <h1 className="text-2xl font-bold text-foreground mt-1">{t("subscription.modules.pageTitle")}</h1>
           <p className="text-sm text-muted-foreground">{t("subscription.modules.pageText")}</p>
         </div>
+
+        <AiCreditsCard />
 
         {catalog.isLoading && <PanelLoading label={t("subscription.modules.loading")} />}
         {catalog.isError && <PanelError error={catalog.error} onRetry={() => catalog.refetch()} title={t("subscription.modules.loadError")} />}

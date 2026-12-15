@@ -21,6 +21,7 @@ import { COMPANY_WIDE, type CapabilityGrant, type CapabilityStatus } from "../_c
 import type { CapabilityChange, CapabilityStore } from "../_core/capabilities/store";
 import { CAPABILITY_IDS } from "../catalog/capabilities";
 import { academyTier, studentMark } from "../../shared/academyTiers";
+import { aiCreditMark, aiTier } from "../../shared/aiCredits";
 import type { QuoteCatalog, QuoteCatalogProduct } from "../catalog/quote";
 import type { CrmPort } from "../subscriptions/ports";
 import type { SubscriptionStore } from "../subscriptions/store";
@@ -37,6 +38,8 @@ export function capabilitiesOf(p: QuoteCatalogProduct | undefined, byKey: Map<st
   // Cupo de alumnos de Academy: la marca viaja con la licencia, con su mismo origen (shared/academyTiers.ts)
   const tier = academyTier(p.key);
   if (tier) out.add(studentMark(tier.students));
+  const ai = aiTier(p.key);
+  if (ai) out.add(aiCreditMark(ai.credits));
   if (p.inherits) capabilitiesOf(byKey.get(p.inherits), byKey, out, depth + 1);
   for (const comp of p.bundleOf) capabilitiesOf(byKey.get(comp), byKey, out, depth + 1);
   return out;

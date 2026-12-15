@@ -1,6 +1,7 @@
 import { Metrics, meter } from "./metering";
 import { enforceQuota, reserveQuota } from "./erm/runtime";
-import { AiUnavailableError, resolveAiProvider } from "../ai/provider";
+import { AiUnavailableError } from "../ai/provider";
+import { licensedAiProvider } from "../ai/own";
 import { aiCreditStatus, warnAiCredits } from "../ai/credits";
 import { aiCreditsFor } from "../../shared/aiCredits";
 
@@ -293,7 +294,7 @@ export function estimatePromptTokens(messages: readonly Message[], tools?: reado
 
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   // Proveedor de la empresa en curso (propio, central de Big Elephant o ninguno); nunca la cuenta de otra instalación
-  const provider = resolveAiProvider();
+  const provider = await licensedAiProvider();
   if (!provider) throw new AiUnavailableError();
   // Cuota mensual de tokens de la plataforma (cantidad 0: solo comprueba que no esté ya excedida). Con la cuenta propia
   // de la empresa el coste es suyo y no se frena aquí.

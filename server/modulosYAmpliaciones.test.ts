@@ -46,6 +46,7 @@ vi.mock("@/lib/trpc", () => {
       useUtils: () => ({}),
       auth: { me: { useQuery: () => ({ data: undefined }) } },
       connect: { catalog: { useQuery: () => ({ data: screen.connect }) }, request: { useMutation: idle } },
+      aiCredits: { status: { useQuery: () => ({ data: null }) } },
       subscription: {
         catalog: { useQuery: () => ({ data: screen.catalog, isLoading: false, isError: false }) },
         overview: { useQuery: () => ({ data: { upgradeUrl: "https://precios.example" } }) },

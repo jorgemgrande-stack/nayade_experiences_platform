@@ -2,8 +2,8 @@
  * Proveedor de IA de cada petición (decisión del 23/10/2026).
  *
  * Multiempresa, por orden:
- *  1. Clave propia de la empresa (bóveda, proveedor `ai`). Prevista: el catálogo de integraciones aún no la ofrece,
- *     así que hoy nunca hay ninguna.
+ *  1. Clave propia de OpenAI de la empresa (bóveda, proveedor `ai`), si tiene contratada «Tu propia IA»
+ *     (server/ai/own.ts). La dirección es fija: la empresa nunca decide a qué servidor llama la plataforma.
  *  2. Servicio central de Big Elephant (`ES_AI_API_URL`, `ES_AI_API_KEY`, `ES_AI_MODEL`; compatible con OpenAI).
  *  3. Ninguno: la IA no está disponible para esa empresa.
  * Nunca la cuenta heredada de la instalación original (`BUILT_IN_FORGE_*`). El consumo se mide y se limita por empresa
@@ -30,13 +30,13 @@ const INSTALLATION_MODEL = "gemini-2.5-flash";
 const trim = (v: string | undefined | null) => (v ?? "").trim();
 const chatUrlOf = (base: string) => `${base.replace(/\/+$/, "")}/chat/completions`;
 
-export function resolveAiProvider(): AiProviderConfig | null {
+export function resolveAiProvider(o: { ignoreOwn?: boolean } = {}): AiProviderConfig | null {
   if (isMultiTenant()) {
-    const tenantKey = trim(credentialFor("ai", "apiKey"));
+    const tenantKey = o.ignoreOwn ? "" : trim(credentialFor("ai", "apiKey"));
     if (tenantKey) {
       return {
         source: "tenant",
-        chatUrl: chatUrlOf(trim(credentialFor("ai", "apiUrl")) || "https://api.openai.com/v1"),
+        chatUrl: chatUrlOf("https://api.openai.com/v1"),
         apiKey: tenantKey,
         model: trim(credentialFor("ai", "model")) || DEFAULT_MODEL,
       };
