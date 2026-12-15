@@ -46,6 +46,8 @@ export interface ElephantStack {
   run: string;
   /** Reloj común del plano de control y de las decisiones de licencia. */
   clock: { now: number };
+  /** Con `humanOperators` y `usage`: alertas de consumo de Mi Big Elephant. `raised` = avisos al sistema de alertas administrativas (simulado), `transportCalls` = envíos reales de correo (siempre 0 en pruebas). */
+  resourceAlerts: { raised: Array<{ id: string; key: string }>; transportCalls: number[]; setMode(mode: "off" | "simulated" | "live"): void };
   admin: mysql.Pool;
   regPool: mysql.Pool;
   crmPool: mysql.Pool;
@@ -244,11 +246,38 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     await humanOps.create(root, { username: "ana", email: `ana-${run}@big.example`, displayName: "Ana Ventas", role: "sales", password: HUMAN_PW.ana });
   }
   if (o.usage) await regPool.query("CREATE TABLE IF NOT EXISTS usage_hourly (tenant_id VARCHAR(63) NOT NULL, metric VARCHAR(64) NOT NULL, hour_start TIMESTAMP(3) NOT NULL, quantity DOUBLE NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, metric, hour_start)) ENGINE=InnoDB");
+  // Alertas de «Mis recursos»: el sistema de alertas administrativas se sustituye por un registro, y el transporte de correo real por un contador (debe quedar a 0)
+  const resourceAlerts: ElephantStack["resourceAlerts"] = { raised: [], transportCalls: [], setMode: () => undefined };
+  const internalAlertsKit = humanOps && o.usage
+    ? (await import("./internalTenants/alertsWiring")).buildInternalAlerts({
+        pool: regPool,
+        env: {},
+        mode: "simulated",
+        usage: new (await import("./_core/erm/usage")).MysqlUsageStore(regPool),
+        quotas: new QuotaAdmin(regPool),
+        quotaDefaults: (await import("./_core/erm/quota")).DEFAULT_QUOTAS,
+        budgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool),
+        caps: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool),
+        operators: humanOps,
+        costModel: async () => (await import("./_core/erm/costs")).ESTIMATED_COST_MODEL,
+        allTenantIds: async () => (await store.listTenants()).map((t) => t.id),
+        company: async (id) => id,
+        raise: async (id, f) => {
+          const seen = resourceAlerts.raised.some((x) => x.key === f.key);
+          if (seen) return { status: "duplicate" };
+          resourceAlerts.raised.push({ id, key: f.key });
+          return { status: "sent" };
+        },
+        transport: { send: async () => { resourceAlerts.transportCalls.push(Date.now()); } },
+      })
+    : undefined;
+  if (internalAlertsKit) resourceAlerts.setMode = (mode) => internalAlertsKit.channel.setMode(mode);
   const cpApp = createControlPlaneApp({
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
       ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
       : {}),
+    ...(internalAlertsKit ? { internalAlerts: internalAlertsKit } : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
     ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),
     tokens: [
@@ -389,6 +418,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     adminToken: ADMIN,
     readerToken: READER,
     operatorTokens: OPERATOR,
+    resourceAlerts,
     cpPort,
     operatorSession: async (username) => {
       if (!humanOps) throw new Error("Arranca el stack con humanOperators");

@@ -130,7 +130,7 @@ import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
-import { internalResources } from "../internalTenants/resources";
+import { resourcesProvider } from "../internalTenants/resources";
 import { InternalActivationService } from "../internalTenants/activation";
 import { withoutInternalCompanies } from "../internalTenants/exclusion";
 import type { InternalTenantStore } from "../internalTenants/store";
@@ -367,6 +367,8 @@ export interface ControlPlaneDeps {
   /** Permisos granulares y presupuestos de Mi Big Elephant (registro 0021). Sin ellos rige el criterio anterior por permisos globales. */
   internalCapabilities?: import("../internalTenants/capabilities").CapabilityStore;
   internalBudgets?: import("../internalTenants/budgets").BudgetStore;
+  /** Preferencias de aviso en el servidor y alertas de consumo de Mi Big Elephant (registro 0021). */
+  internalAlerts?: CorporateServices["alerts"];
   /** Solo desarrollo local: origen del panel de una empresa (por defecto `https://<dominio>`). */
   corporateOrigin?: (domain: string) => string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
@@ -2852,21 +2854,19 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                 operators: d.operators,
                 budgets: d.internalBudgets,
                 record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
+                alerts: d.internalAlerts,
                 resources:
                   d.usage && d.internalBudgets
-                    ? async (tenantId, days) => {
-                        const budgets = d.internalBudgets!;
-                        const usage = d.usage!;
-                        const now = Date.now();
-                        const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
-                        const all = (await d.reader.listTenants()).filter((x) => x.status !== "deleted").map((x) => x.id);
-                        return internalResources(
-                          { usage, model, allTenantIds: all, budgets: await budgets.list(tenantId), limits: () => tenantResources({ quotas: d.quotas, usage, defaults: quotaDefaults }, tenantId, now), commercialEquivalent: activation ? () => activation.commercialEquivalent(tenantId) : undefined },
-                          tenantId,
-                          now,
-                          days,
-                        );
-                      }
+                    ? resourcesProvider({
+                        usage: d.usage,
+                        quotas: d.quotas,
+                        quotaDefaults,
+                        budgets: d.internalBudgets,
+                        costModel: async () => activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null }).model,
+                        allTenantIds: async () => (await d.reader.listTenants()).filter((x) => x.status !== "deleted").map((x) => x.id),
+                        thresholds: d.internalAlerts ? async (id) => d.internalAlerts!.prefs.getTenant(id) : undefined,
+                        commercialEquivalent: activation ? (id) => activation.commercialEquivalent(id) : undefined,
+                      })
                     : undefined,
               }
             : undefined;

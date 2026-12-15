@@ -15,6 +15,10 @@ import { safeAdminPath } from "../_core/support/session";
 import { canManageRole } from "../controlPlane/operatorRoles";
 import { CAPABILITY_LABEL, CORPORATE_CAPABILITIES, ROLE_DEFAULT_CAPABILITIES, effectiveCapabilities, entryRequirement, isCapability, panelRoleFor, type CapabilityStore, type CorporateCapability } from "./capabilities";
 import type { BudgetStore } from "./budgets";
+import { localeOf, isLocale } from "./resourceCatalog";
+import { DEFAULT_WARN_PCT, effectivePrefs, normalizeThresholds, type PrefsStore } from "./resourcePrefs";
+import type { ClaimStore, ResourceAlertService } from "./resourceAlerts";
+import type { OutboxStore, ResourceEmailChannel } from "./resourceEmail";
 import { isActiveDesignation } from "./model";
 import { AREAS } from "./resources";
 
@@ -53,12 +57,18 @@ export interface CorporateServices {
   caps: CapabilityStore;
   operators: { list(): Promise<Array<{ id: number; displayName: string; email: string | null; role: string; status?: string }>> };
   budgets?: BudgetStore;
-  resources?: (tenantId: string, days: number) => Promise<unknown>;
+  resources?: (tenantId: string, days: number, lang: "es" | "de") => Promise<unknown>;
+  /** Preferencias de aviso guardadas en el servidor y alertas de consumo (sistema de avisos existente + correo simulado). */
+  alerts?: { prefs: PrefsStore; claims: ClaimStore; outbox: OutboxStore; service: ResourceAlertService; channel: ResourceEmailChannel; emailDowngraded?: boolean };
   record?: (tenantId: string, actor: { type: string; id: string }, action: string, details: Record<string, unknown>) => Promise<void>;
   now?: () => number;
 }
 const permBody = z.object({ capability: z.string(), allowed: z.boolean().nullable() }).strict();
-const budgetBody = z.object({ scope: z.string().regex(/^(total|[a-z_]{2,30})$/), monthlyCents: z.number().int().min(0).max(100_000_000), warnPct: z.number().int().min(1).max(99).default(80) }).strict();
+const budgetBody = z.object({ scope: z.string().regex(/^(total|[a-z_]{2,30})$/), monthlyCents: z.number().int().min(0).max(100_000_000), warnPct: z.number().int().min(1).max(99).optional() }).strict();
+const pct = z.number().int().min(1).max(99);
+const thresholdsBody = z.array(z.number().int().min(1).max(100)).min(1).max(6);
+const tenantPrefsBody = z.object({ warnPct: pct, limitThresholds: thresholdsBody }).strict();
+const mePrefsBody = z.object({ warnPct: pct.nullable(), limitThresholds: thresholdsBody.nullable(), emailAlerts: z.boolean(), locale: z.enum(["es", "de"]).nullable() }).strict();
 
 export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService, access?: CorporateAccessPort, corp?: CorporateServices): express.Router {
   const r = express.Router();
@@ -153,7 +163,58 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         const des = await service.get(t(req));
         if (!isActiveDesignation(des.designation)) throw new InternalActivationError("invalid_state", "La empresa no figura como interna");
         const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
-        return corp.resources(t(req), days);
+        return corp.resources(t(req), days, localeOf(req.query.lang));
+      }));
+      // Preferencias de aviso (en el servidor): las de la empresa y las mías; las de la persona heredan de la empresa si no fijan las suyas
+      const activeInternal = async (req: express.Request) => {
+        const des = await service.get(t(req));
+        if (!isActiveDesignation(des.designation)) throw new InternalActivationError("invalid_state", "La empresa no figura como interna");
+      };
+      r.get("/internal-tenants/:tenantId/resource-prefs", usageView, handle(async (req) => {
+        if (!corp.alerts) throw new InternalActivationError("invalid_state", "Las preferencias de aviso no están disponibles en este entorno");
+        await activeInternal(req);
+        const a = getAuth(req)!;
+        const caps = (await capsOf(req)) ?? new Set<CorporateCapability>();
+        const tenant = await corp.alerts.prefs.getTenant(t(req));
+        const me = a.operator ? await corp.alerts.prefs.getUser(t(req), a.operator.operator.id) : null;
+        return { tenant, mine: me, effective: effectivePrefs(tenant, me), canManageTenant: caps.has("budgets.manage"), emailMode: corp.alerts.channel.mode, emailDowngraded: !!corp.alerts.emailDowngraded, defaults: { warnPct: DEFAULT_WARN_PCT } };
+      }));
+      r.put("/internal-tenants/:tenantId/resource-prefs/tenant", gate(["budgets.manage"], requireActivator), handle(async (req) => {
+        if (!corp.alerts) throw new InternalActivationError("invalid_state", "Las preferencias de aviso no están disponibles en este entorno");
+        await activeInternal(req);
+        const b = tenantPrefsBody.parse(req.body ?? {});
+        const limitThresholds = normalizeThresholds(b.limitThresholds);
+        if (!limitThresholds) throw new InternalActivationError("invalid_input", "Escalones de aviso no válidos");
+        const a = getAuth(req)!;
+        const saved = await corp.alerts.prefs.setTenant(t(req), { warnPct: b.warnPct, limitThresholds }, a.actor.id, now());
+        await corp.record?.(t(req), a.actor, "internal.resource_prefs_set", { warnPct: b.warnPct, limitThresholds });
+        void corp.alerts.service.run(t(req));
+        return { tenant: saved };
+      }));
+      r.put("/internal-tenants/:tenantId/resource-prefs/me", needOp, usageView, handle(async (req) => {
+        if (!corp.alerts) throw new InternalActivationError("invalid_state", "Las preferencias de aviso no están disponibles en este entorno");
+        await activeInternal(req);
+        const b = mePrefsBody.parse(req.body ?? {});
+        const limitThresholds = b.limitThresholds === null ? null : normalizeThresholds(b.limitThresholds);
+        if (b.limitThresholds !== null && !limitThresholds) throw new InternalActivationError("invalid_input", "Escalones de aviso no válidos");
+        const a = getAuth(req)!;
+        const me = await corp.alerts.prefs.setUser(t(req), { operatorId: a.operator!.operator.id, warnPct: b.warnPct, limitThresholds, emailAlerts: b.emailAlerts, locale: isLocale(b.locale) ? b.locale : null }, now());
+        await corp.record?.(t(req), a.actor, "internal.resource_prefs_me", { emailAlerts: b.emailAlerts });
+        const tenant = await corp.alerts.prefs.getTenant(t(req));
+        return { mine: me, effective: effectivePrefs(tenant, me) };
+      }));
+      // Alertas de consumo ya avisadas y mis correos (simulados salvo configuración expresa)
+      r.get("/internal-tenants/:tenantId/resource-alerts", needOp, usageView, handle(async (req) => {
+        if (!corp.alerts) throw new InternalActivationError("invalid_state", "Las alertas de consumo no están disponibles en este entorno");
+        await activeInternal(req);
+        const me = getAuth(req)!.operator!.operator.id;
+        const outbox = (await corp.alerts.outbox.list(t(req), { operatorId: me, limit: 20 })).map(({ to: _to, text: _text, ...row }) => row);
+        return { alerts: await corp.alerts.claims.list(t(req), 30), outbox, emailMode: corp.alerts.channel.mode };
+      }));
+      r.post("/internal-tenants/:tenantId/resource-alerts/run", gate(["budgets.manage"], requireActivator), handle(async (req) => {
+        if (!corp.alerts) throw new InternalActivationError("invalid_state", "Las alertas de consumo no están disponibles en este entorno");
+        await activeInternal(req);
+        return corp.alerts.service.run(t(req));
       }));
       r.put("/internal-tenants/:tenantId/budgets", gate(["budgets.manage"], requireActivator), handle(async (req) => {
         if (!corp.budgets) throw new InternalActivationError("invalid_state", "Los presupuestos no están disponibles en este entorno");
@@ -162,8 +223,10 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         const b = budgetBody.parse(req.body ?? {});
         if (b.scope !== "total" && !AREAS[b.scope]) throw new InternalActivationError("invalid_input", "Área no reconocida");
         const a = getAuth(req)!;
-        await corp.budgets.upsert({ tenantId: t(req), scope: b.scope, monthlyCents: b.monthlyCents, warnPct: b.warnPct, updatedBy: a.actor.id, updatedAt: now() });
-        await corp.record?.(t(req), a.actor, "internal.budget_set", { scope: b.scope, monthlyCents: b.monthlyCents, warnPct: b.warnPct });
+        const warnPct = b.warnPct ?? (corp.alerts ? (await corp.alerts.prefs.getTenant(t(req))).warnPct : DEFAULT_WARN_PCT);
+        await corp.budgets.upsert({ tenantId: t(req), scope: b.scope, monthlyCents: b.monthlyCents, warnPct, updatedBy: a.actor.id, updatedAt: now() });
+        await corp.record?.(t(req), a.actor, "internal.budget_set", { scope: b.scope, monthlyCents: b.monthlyCents, warnPct });
+        if (corp.alerts) await corp.alerts.service.run(t(req));
         return { budgets: await corp.budgets.list(t(req)) };
       }));
       r.delete("/internal-tenants/:tenantId/budgets/:scope", gate(["budgets.manage"], requireActivator), handle(async (req) => {
