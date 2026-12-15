@@ -6,7 +6,7 @@
 --     y una empresa tiene como mucho UN usuario del proveedor (los correos pueden ser varios: corregir un correo mal escrito). Lo escribe solo el plano de control (el Core pide la
 --     reserva por un canal firmado, igual que el índice de cuentas de cobro 0018).
 -- Solo crea tablas nuevas y vacías. Repetible (IF NOT EXISTS). Sin claves foráneas.
--- Reversión: 0021_zadarma_accounts.down.sql (NO ejecutar sin exportar antes: se perdería qué cuenta es de quién).
+-- Reversión: 0022_zadarma_accounts.down.sql (NO ejecutar sin exportar antes: se perdería qué cuenta es de quién).
 
 CREATE TABLE IF NOT EXISTS tenant_provider_accounts (
   provider   VARCHAR(16)  NOT NULL,

@@ -453,7 +453,7 @@ async function main() {
   console.log(JSON.stringify({ ctx: "SharedCosts", enabled: sharedCostsReady, ...(sharedCostsReady ? {} : { reason: "registry_migration_0019_missing" }) }));
   // Excepciones comerciales de cuota con caducidad (registro 0016): sin la migración, solo lo contractual
   // Índice global de cuentas de cobro (registro 0018): sin la tabla, la reserva responde 501 y el Core falla cerrado
-  // Índice global de cuentas de telefonía (registro 0021, Zadarma): sin la tabla, la reserva responde 501 y el Core falla cerrado
+  // Índice global de cuentas de telefonía (registro 0022, Zadarma): sin la tabla, la reserva responde 501 y el Core falla cerrado
   const providerAccountsReady = await pool.query("SELECT 1 FROM tenant_provider_accounts LIMIT 0").then(() => true, () => false);
   const telephonyReady = await pool.query("SELECT 1 FROM telephony_audit LIMIT 0").then(() => true, () => false);
   const paymentAccountsReady = await pool.query("SELECT 1 FROM tenant_payment_accounts LIMIT 0").then(() => true, () => false);

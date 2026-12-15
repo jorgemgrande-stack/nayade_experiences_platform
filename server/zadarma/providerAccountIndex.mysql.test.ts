@@ -14,7 +14,7 @@ const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const run = crypto.randomBytes(3).toString("hex");
 const uid = () => String(100000 + Math.floor(Math.random() * 800000)) + crypto.randomBytes(2).toString("hex");
 
-describe.skipIf(!URL_)("índice global de cuentas de telefonía (registro 0021, MySQL real)", () => {
+describe.skipIf(!URL_)("índice global de cuentas de telefonía (registro 0022, MySQL real)", () => {
   const dbName = `idx_zda_${crypto.randomBytes(3).toString("hex")}`;
   let admin: mysql.Pool;
   let pool: mysql.Pool;
@@ -35,9 +35,9 @@ describe.skipIf(!URL_)("índice global de cuentas de telefonía (registro 0021, 
     await admin?.end();
   });
 
-  it("la migración crea la tabla y el marcador del registro llega a 0021", async () => {
+  it("la migración crea la tabla y el marcador del registro llega a 0022", async () => {
     const [v] = await pool.query("SELECT v FROM registry_meta WHERE k = 'schema_version'");
-    expect(String((v as any[])[0].v) >= "0021").toBe(true);
+    expect(String((v as any[])[0].v) >= "0022").toBe(true);
     const [t] = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'tenant_provider_accounts'");
     expect((t as any[])[0].n).toBe(1);
   });
@@ -72,7 +72,7 @@ describe.skipIf(!URL_)("índice global de cuentas de telefonía (registro 0021, 
   });
 
   it("la reversión (down) deja el marcador en 0020 y CONSERVA la tabla; reaplicar no pierde nada", async () => {
-    const down = fs.readFileSync(path.resolve(__dirname, "../../db/registry/0021_zadarma_accounts.down.sql"), "utf8");
+    const down = fs.readFileSync(path.resolve(__dirname, "../../db/registry/0022_zadarma_accounts.down.sql"), "utf8");
     const before = (await pool.query("SELECT COUNT(*) AS n FROM tenant_provider_accounts"))[0] as any[];
     await pool.query(down);
     const [v] = await pool.query("SELECT v FROM registry_meta WHERE k = 'schema_version'");

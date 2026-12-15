@@ -1,5 +1,5 @@
 /**
- * Persistencia central de la telefonía (registro 0021). La escribe SOLO el plano de control. `telephony_config` la lee además
+ * Persistencia central de la telefonía (registro 0022). La escribe SOLO el plano de control. `telephony_config` la lee además
  * el Core (server/zadarma/centralConfig.ts): la forma de su JSON es un contrato.
  *
  * Cada escritura deja su traza en `telephony_audit` en la MISMA transacción. Los apuntes no se borran: se anulan (con motivo),
@@ -134,7 +134,7 @@ export class MemoryTelephonyStore implements TelephonyStore {
   }
 }
 
-// ─── MySQL (registro 0021) ───────────────────────────────────────────────────
+// ─── MySQL (registro 0022) ───────────────────────────────────────────────────
 
 const json = (v: unknown): Record<string, unknown> => (typeof v === "string" ? JSON.parse(v) : (v ?? {})) as Record<string, unknown>;
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));

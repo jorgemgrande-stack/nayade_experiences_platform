@@ -1,5 +1,5 @@
 /**
- * Índice global de cuentas de telefonía (registro 0021, `tenant_provider_accounts`): a qué empresa pertenece cada usuario de
+ * Índice global de cuentas de telefonía (registro 0022, `tenant_provider_accounts`): a qué empresa pertenece cada usuario de
  * Zadarma y cada correo de titular.
  *
  * La vinculación de cada empresa vive en SU base de datos, así que ninguna restricción local impide que dos empresas guarden

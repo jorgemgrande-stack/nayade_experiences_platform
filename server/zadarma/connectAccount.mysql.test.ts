@@ -1,5 +1,5 @@
 /**
- * «Conectar mi cuenta» sobre el índice global REAL (MySQL, migración 0021 del registro) con Zadarma SIMULADO y almacenes en memoria
+ * «Conectar mi cuenta» sobre el índice global REAL (MySQL, migración 0022 del registro) con Zadarma SIMULADO y almacenes en memoria
  * por empresa (opt-in, REGISTRY_TEST_DATABASE_URL). Demuestra: la carrera entre dos empresas por la misma cuenta la gana una sola,
  * un fallo entre la reserva y el guardado de claves se recupera sin duplicar la vinculación, el cambio de claves solo admite la misma
  * clave de API, y qué garantía NO ofrece el código actual (dos claves distintas de la misma cuenta se ven como dos cuentas).

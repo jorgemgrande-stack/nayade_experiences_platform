@@ -23,11 +23,11 @@ Lo simulado: todo Zadarma (cuenta, números, documentos, centralita, SMS) vive e
 
 ## 3. Orden exacto de activación (entorno aislado)
 
-Comprobado contra la base actual: la última migración de empresa es `0101` (la nuestra, `0102_zadarma_numeracion`, está libre) y la última del registro es `0020` (la nuestra, `0021_zadarma_accounts`, está libre). El número definitivo de ambas se asigna al fusionar, y las migraciones **nunca** corren al arrancar.
+Comprobado contra la base actual: la última migración de empresa es `0101` (la nuestra, `0102_zadarma_numeracion`, está libre) y la última del registro es `0020` (la nuestra, `0022_zadarma_accounts`, está libre). El número definitivo de ambas se asigna al fusionar, y las migraciones **nunca** corren al arrancar.
 
 | Paso | Qué | Cómo | Se comprueba con |
 |---|---|---|---|
-| 1 | Migración del registro `0021` (tabla `tenant_provider_accounts`) | `scripts/registry-migrate.ts` en plan; después `--execute --confirm-database`. Aditiva; tiene `down` | `registry_meta.schema_version` ≥ `0021` y la tabla existe |
+| 1 | Migración del registro `0022` (tabla `tenant_provider_accounts`) | `scripts/registry-migrate.ts` en plan; después `--execute --confirm-database`. Aditiva; tiene `down` | `registry_meta.schema_version` ≥ `0021` y la tabla existe |
 | 2 | Plano de control con el endpoint `POST /cp/v1/internal/provider-accounts/claim` | despliegue normal del plano de control, con el mismo `SUPPORT_JWT_SECRET` que el Core | una reserva de prueba con empresa ficticia devuelve `ok` y una segunda empresa recibe «ya vinculada» |
 | 3 | Migración de empresa `0102` | `scripts/db/migrate.ts verify` y después `up --dir db/migrations` sobre la empresa del piloto | las 11 tablas `zadarma_*` existen |
 | 4 | Core con `ZADARMA_MODE=live`, `PROVIDER_ACCOUNT_CLAIM_URL`, `SUPPORT_JWT_SECRET` | despliegue del Core. Sin `ZADARMA_REAL_ACTIONS` y sin empresa autorizada todo efecto real queda cerrado | el panel muestra «cerrado: falta la autorización de esta empresa» al intentar comprar |

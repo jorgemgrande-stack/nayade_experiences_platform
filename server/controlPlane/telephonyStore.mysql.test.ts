@@ -1,5 +1,5 @@
 /**
- * Tablas centrales de telefonía y sonda de empresa sobre MySQL real (opt-in, REGISTRY_TEST_DATABASE_URL): registro 0021 con el
+ * Tablas centrales de telefonía y sonda de empresa sobre MySQL real (opt-in, REGISTRY_TEST_DATABASE_URL): registro 0022 con el
  * aplicador real, reglas de duplicados y solapes, y la sonda contra una base con la migración 0102 de empresa.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

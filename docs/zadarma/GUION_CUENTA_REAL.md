@@ -10,7 +10,7 @@ PR #1293 (borrador). **Se ejecuta solo cuando Zadarma habilite la cuenta y Direc
 - [ ] Un móvil propio para llamadas y SMS, y una cuenta de Vapi si se prueba R7.
 
 ## 1. Preparar el entorno (sin efectos reales)
-1. Migraciones a mano (`PILOTO.md`, sección 3): registro `0021` y empresa `0102`. Nunca corren al arrancar.
+1. Migraciones a mano (`PILOTO.md`, sección 3): registro `0022` y empresa `0102`. Nunca corren al arrancar.
 2. Plano de control: desplegado con la ruta `/cp/v1/telephony` y, en su servicio, las mismas variables `ZADARMA_*` que el Core (calcula con ellas lo «efectivo»).
 3. Core con `ZADARMA_MODE=live`, `PROVIDER_ACCOUNT_CLAIM_URL`, `SUPPORT_JWT_SECRET` y `ZADARMA_MODALITIES=existing_account`. `ZADARMA_ORDER_COUNTRIES` vacío.
 4. Panel central › Telefonía › Proveedor: modo «simulación», modalidad «cuenta existente», ningún país, ninguna empresa piloto. El modo efectivo es el menor entre entorno y central, así que todavía no hay nada real.

@@ -362,9 +362,9 @@ export interface ControlPlaneDeps {
   supportSecret?: string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
   paymentAccounts?: AccountIndexWriter;
-  /** Índice global de cuentas de telefonía (registro 0021): una cuenta de Zadarma pertenece a una sola empresa. */
+  /** Índice global de cuentas de telefonía (registro 0022): una cuenta de Zadarma pertenece a una sola empresa. */
   providerAccounts?: ProviderAccountIndex;
-  /** Administración central de la telefonía (registro 0021). Sin él, `/telephony/…` no se monta. */
+  /** Administración central de la telefonía (registro 0022). Sin él, `/telephony/…` no se monta. */
   telephony?: { store: TelephonyStore; probe?: TelephonyTenantProbe; env?: NodeJS.ProcessEnv };
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
   tenantAccess?: { client: CoreAccessClient };
