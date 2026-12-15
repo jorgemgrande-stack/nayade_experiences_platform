@@ -119,7 +119,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -231,7 +231,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   let coreBase = "";
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
   const internalTenants = new MysqlInternalTenantStore(regPool);
-  const HUMAN_ORIGIN = "https://crm.elephant.test";
+  const HUMAN_ORIGIN = o.humanOrigin ?? "https://crm.elephant.test";
   const HUMAN_PW = { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821" };
   let humanOps: import("./controlPlane/operatorAuth").OperatorAuthService | undefined;
   if (o.humanOperators) {
@@ -247,6 +247,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const cpApp = createControlPlaneApp({
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
+    ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),
     tokens: [
       { id: "admin", sha256: hashToken(ADMIN), scopes: [...scopes] },
       { id: "reader", sha256: hashToken(READER), scopes: ["tenants:read"] },

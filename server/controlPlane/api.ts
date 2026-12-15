@@ -363,6 +363,8 @@ export interface ControlPlaneDeps {
   supportSecret?: string;
   /** Secreto del acceso corporativo (empleados → empresa interna); por defecto el de soporte. */
   corporateSecret?: string;
+  /** Solo desarrollo local: origen del panel de una empresa (por defecto `https://<dominio>`). */
+  corporateOrigin?: (domain: string) => string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
   paymentAccounts?: AccountIndexWriter;
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
@@ -2846,6 +2848,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             corpSecret
               ? {
                   secret: corpSecret,
+                  origin: d.corporateOrigin,
                   primaryDomain: async (id) => (await d.reader.listDomains(id)).find((x) => x.isPrimary && x.status === "active")?.domain ?? null,
                   record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
                 }

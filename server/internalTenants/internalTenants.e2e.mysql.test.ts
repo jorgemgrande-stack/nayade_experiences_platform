@@ -166,6 +166,9 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       // El editor original responde con ESA sesión (sin pasar por soporte)
       const prev = await s.q(tenantId, "cms.pagePreview", { slug: SLUG }, red.cookie);
       expect(prev.status).toBe(200);
+      // Con esa sesión también se crea una página (sin publicar): el flujo completo del editor
+      const made = await s.m(tenantId, "cms.createSitePage", { title: "Página corporativa", slug: "pagina-corporativa", template: "blank", addToMenu: false }, red.cookie);
+      expect(made.status, made.raw.slice(0, 400)).toBe(200);
       // Un solo uso
       expect((await redeem(r.json.enterUrl)).status).toBe(403);
     });

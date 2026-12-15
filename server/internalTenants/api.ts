@@ -38,6 +38,8 @@ const STATUS: Record<string, number> = { not_found: 404, invalid_input: 400, inv
 export interface CorporateAccessPort {
   secret: string;
   primaryDomain: (tenantId: string) => Promise<string | null>;
+  /** Origen (esquema + host) del panel de ese dominio; por defecto `https://<dominio>` (solo se cambia en desarrollo local). */
+  origin?: (domain: string) => string;
   record: (tenantId: string, actor: { type: string; id: string }, action: string, details: Record<string, unknown>) => Promise<void>;
 }
 const enterBody = z.object({ path: z.string().max(200).optional() }).strict();
@@ -90,7 +92,7 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         const role = corporateRoleOf(auth.operator.operator.role);
         const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path }, access.secret);
         await access.record(tenantId, auth.actor, "internal.corporate_access", { operatorId: auth.operator.operator.id, role, path });
-        return { enterUrl: `https://${domain}/_corp/enter?t=${token}`, expiresInSeconds: 60, mode: "corporate" };
+        return { enterUrl: `${access.origin ? access.origin(domain) : `https://${domain}`}/_corp/enter?t=${token}`, expiresInSeconds: 60, mode: "corporate" };
       }));
     }
     r.post("/internal-tenants/:tenantId/marketplace/:key/operational", requireActivator, handle((req) => activation.markOperational(t(req), String(req.params.key), getAuth(req)!.actor)));

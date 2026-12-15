@@ -202,7 +202,9 @@ export class InternalActivationService {
     const ctx = await this.d.courtesy.context(des.companyId);
     const live = new Set(ctx.grants.filter((g) => g.state === "active").map((g) => g.productKey));
     const blockers = this.moduleDeps(p, byKey).filter((k) => !live.has(k)).map((k) => `Requiere antes «${byKey.get(k)?.name ?? k}».`);
-    return { preview: { product: { key: p.key, name: p.name }, capabilities: this.caps(p, byKey), blockers }, technical: tech(p), thirdPartyCosts: p.thirdPartyCosts, requiresCostAck: !!p.thirdPartyCosts };
+    const capabilities = this.caps(p, byKey);
+    const warnings = [`Concede solo: ${capabilities.join(", ")}. No activa ningún otro producto.`];
+    return { preview: { product: { key: p.key, name: p.name }, capabilities, blockers, warnings }, technical: tech(p), thirdPartyCosts: p.thirdPartyCosts, requiresCostAck: !!p.thirdPartyCosts };
   }
 
   async activate(tenantId: string, productKey: string, input: { acknowledgeExternalCosts?: boolean; reason?: string }, actor: Actor) {
