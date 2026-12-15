@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { CorporateBackButton } from "@/components/CorporateBar";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -880,6 +881,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
+        <CorporateBackButton />
         <div className="hidden shrink-0 items-center gap-2 pr-1 lg:flex">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[13px] font-bold text-primary-foreground" style={{ background: `linear-gradient(135deg, ${ACCENT}, color-mix(in oklab, ${ACCENT} 60%, white))` }} aria-hidden>S</span>
           <span className="hidden text-sm font-semibold tracking-tight min-[1800px]:inline">{tx("Elephant Studio")}</span>

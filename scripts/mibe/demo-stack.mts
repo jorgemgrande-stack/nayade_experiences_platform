@@ -46,6 +46,17 @@ s.tenants.push(tenantId);
 const root = await s.operatorSession("root");
 json(await s.cp("PUT", `/internal-tenants/${tenantId}`, { headers: root.headers, body: { reason: "Uso propio de la compañía", companyId } }), 200);
 
+// Consumo de ejemplo de los últimos 14 días (solo en este entorno aislado) y un presupuesto, para ver «Mis recursos» con datos
+const h0 = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+const seed: Array<[string, string, Date, number]> = [];
+for (let d = 0; d < 14; d++) {
+  const at = new Date(h0 - d * 86_400_000);
+  seed.push([tenantId, "llm.tokens.input", at, 400_000 + d * 35_000], [tenantId, "llm.tokens.output", at, 90_000 + d * 4_000], [tenantId, "email.sent", at, 40 + d], [tenantId, "http.response.bytes", at, 60_000_000 + d * 1_000_000]);
+  if (d % 3 === 0) seed.push([tenantId, "ext.vapi.cost.measured_microusd", at, 250_000]);
+}
+await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES ?", [seed]);
+json(await s.cp("PUT", `/internal-tenants/${tenantId}/budgets`, { headers: root.headers, body: { scope: "total", monthlyCents: 150, warnPct: 80 } }), 200);
+
 // ── Origen único para el navegador ─────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {

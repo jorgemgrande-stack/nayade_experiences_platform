@@ -67,7 +67,6 @@ export default function EssentialHome() {
   const brand = usePanelBrand();
   const [days, setDays] = usePeriod();
   // Estado de configuración: una sola fuente, el asistente (solo quien configura la empresa)
-  const wizard = trpc.setupWizard.status.useQuery(undefined, { enabled: isAdmin, retry: false, staleTime: 60_000 });
   // Prueba en curso: contratar el plan que se prueba desde el propio panel (mismo destino que al terminar la prueba)
   const inTrial = !!data?.trial && data.trial.daysLeft > 0;
   const conversion = trpc.subscription.conversionStatus.useQuery(undefined, { enabled: isAdmin && inTrial, retry: false, staleTime: 300_000 });
@@ -86,6 +85,7 @@ export default function EssentialHome() {
   // Una empresa con otras licencias (p. ej. solo Studio, como Mi Big Elephant) no ve tarjetas que el servidor le denegaría.
   const hasBusiness = canClients || canLeads || canQuotes || canOrders || canInvoices || canCash || (isSales && sub.can("crm-tasks"));
   const showBusiness = isSales && hasBusiness;
+  const wizard = trpc.setupWizard.status.useQuery(undefined, { enabled: isAdmin && hasBusiness, retry: false, staleTime: 60_000 });
   const feed = trpc.notifications.feed.useQuery(undefined, { enabled: showBusiness, refetchInterval: 60_000, refetchIntervalInBackground: false });
   const canTasks = isSales && sub.can("crm-tasks");
   const taskSummary = trpc.crmTasks.summary.useQuery(undefined, { enabled: canTasks, retry: 1 });
@@ -213,7 +213,7 @@ export default function EssentialHome() {
         )}
 
         {/* Módulos activos (el servidor decide si hay Academy) */}
-        <AcademyCard days={days} enabled={isAdmin} />
+        <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
         {s && <ModuleSummaries days={days} summary={s} can={{ clients: canClients }} />}
 
         {/* Al final: actividad, configuración y suscripción */}
@@ -265,7 +265,7 @@ export default function EssentialHome() {
             error={sub.isError}
             onRetry={() => sub.retry()}
             facts={w?.facts ?? null}
-            factsStatus={wizard.isError ? "error" : w ? "ready" : "loading"}
+            factsStatus={!hasBusiness ? "ready" : wizard.isError ? "error" : w ? "ready" : "loading"}
             onRetryFacts={() => void wizard.refetch()}
             can={{ invoices: sub.can("bill-invoices"), catalog: canCatalog && sub.canWrite("shop-catalog"), web: canWeb && (sub.canWrite("cms-pages-forms") || sub.canWrite("cms-editor")), clients: canClients && sub.canWrite("crm-contacts") }}
             contractHref={trialConversionHref(data?.plan?.key, conversion.data?.enabled)}
