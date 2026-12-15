@@ -6,7 +6,7 @@
  */
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
-import { invokeLLM } from "../_core/llm";
+import { invokeLLM, type JsonSchema } from "../_core/llm";
 import { notifyOwner } from "../_core/notification";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { isMultiTenant } from "../_core/tenant";
@@ -18,6 +18,7 @@ import { TenantDbReceptionStore } from "../receptionAi/store";
 import type { DisconnectDeps } from "./disconnect";
 import type { GraphFetch } from "./graph";
 import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
+import { AI_DECISION_SCHEMA } from "./aiDecision";
 import { WhatsappService, type LlmMessage } from "./service";
 import { TenantDbWhatsappStore } from "./store";
 
@@ -95,8 +96,8 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
     store,
     credentials: whatsappCredentials,
     fetch: o.fetch ?? realFetch,
-    llm: async (messages: LlmMessage[]) => {
-      const res = await invokeLLM({ messages, maxTokens: WHATSAPP_MAX_TOKENS });
+    llm: async (messages: LlmMessage[], o?: { structured: "decision" }) => {
+      const res = await invokeLLM({ messages, maxTokens: WHATSAPP_MAX_TOKENS, ...(o?.structured === "decision" ? { responseFormat: { type: "json_schema" as const, json_schema: AI_DECISION_SCHEMA as unknown as JsonSchema } } : {}) });
       return textOf(res.choices?.[0]?.message?.content).trim();
     },
     knowledge,
