@@ -790,6 +790,18 @@ describe("derivación de la IA: decisión estructurada, traspaso ejecutado por e
     expect(k.used.get("2026-11-10")).toBe(1);
   });
 
+  it("el prompt fija la prioridad de derivar sin dato y trae el ejemplo del aparcamiento", async () => {
+    const k = setup({ knowledge: NO_PARKING });
+    await k.svc.saveSettings({ ...DEFAULT_WHATSAPP_SETTINGS, aiMode: "suggest" }, 1);
+    await lastIn(k.svc, { text: "¿Tenéis aparcamiento?" });
+    await k.svc.suggest(1, 5);
+    const prompt: string = k.llmCalls[0][0].content;
+    expect(prompt).toContain("PRIORIDAD");
+    expect(prompt).toContain("¿Tenéis aparcamiento?");
+    expect(prompt).toContain('{"decision": "handoff", "reply": ""}');
+    expect(prompt).toContain("solo si te piden algo ajeno al negocio");
+  });
+
   it("aparcamiento sin datos: la IA decide derivar y el servidor ejecuta el traspaso con un único aviso al cliente", async () => {
     // El texto de «reply» no cuenta: aunque el modelo escriba una negativa, manda la decisión
     const k = setup({ knowledge: NO_PARKING, llm: async () => JSON.stringify({ decision: "handoff", reply: "Lo siento, no tengo información sobre aparcamiento." }) });
