@@ -145,8 +145,10 @@ import type { TermsBillingStore } from "../commercialTerms/billingStore";
 import { StripeNegotiatedGateway, catalogProductsOf } from "../commercialTerms/stripeGateway";
 import { NegotiatedBillingService, mapStripeStatus, createNegotiatedBillingRouter } from "../commercialTerms/stripeBilling";
 import { negotiatedCancelPort } from "../commercialTerms/tenantCancelPort";
+import { negotiatedPlanPort } from "../commercialTerms/tenantPlanChange";
 import { negotiatedTenantAccess } from "../commercialTerms/tenantAccess";
 import { createManagementRequestsRouter } from "../commerce/subscriptionRequests";
+import { createCancellationAuthorizationsRouter } from "../commerce/cancellationAuthorizations";
 import type { TrialConclusionHook } from "../commercialTerms/trialDefer";
 import { TermsLicences, createTermsLicencesRouter } from "../commercialTerms/licences";
 import { CommercialTermsService, type TermsInput } from "../commercialTerms/service";
@@ -185,6 +187,12 @@ import { StripeEventProcessor } from "../stripe/events";
 import type { SubscriptionChangeStore } from "../stripe/changes";
 import type { InvoiceLineStore } from "../stripe/invoiceLines";
 import { ModulePurchaseService } from "../stripe/purchases";
+import { CourtesyModuleService } from "../courtesyModules/service";
+import { BillingMoveService } from "../stripe/billingMove";
+import type { CourtesyModuleStore } from "../courtesyModules/store";
+import type { ModuleAuthorizationStore } from "../courtesyModules/authorizations";
+import { createModuleAuthorizationRouter } from "../courtesyModules/api";
+import { moduleFiscalControls } from "../courtesyModules/fiscal";
 import { DeferredItemsService } from "../stripe/deferredItems";
 import { ExternalService, type ExternalUrls } from "../external/service";
 import type { ExternalStore } from "../external/store";
@@ -482,7 +490,7 @@ export interface ControlPlaneDeps {
      * Compra de módulos y ampliaciones desde la plataforma (CRM 0018). `enabled` (CP_COMMERCE_PURCHASES_ENABLED)
      * apagado por defecto; sin `changes`, ni se monta ni se reconocen suscripciones multipartida.
      */
-    purchases?: { enabled: boolean; changes: SubscriptionChangeStore; internalTenants?: ReadonlySet<string>; /** Solo pruebas (ver PurchaseDeps). */ legacyNetSales?: boolean };
+    purchases?: { enabled: boolean; changes: SubscriptionChangeStore; internalTenants?: ReadonlySet<string>; /** Solo pruebas (ver PurchaseDeps). */ legacyNetSales?: boolean; /** Compra de módulos con plan concedido por cortesía (CRM 0060). Sin él, esas empresas no compran. */ courtesyModules?: { store: CourtesyModuleStore; liveEnabled: boolean; /** CRM 0061: autorizaciones expresas y facturación de estas altas. */ authorizations?: ModuleAuthorizationStore } };
     /** Portal de facturación (CP_BILLING_PORTAL_ENABLED y CP_BILLING_PORTAL_CONFIGURATION): apagado por defecto. */
     billingPortal?: { enabled: boolean; configurationId: string | null };
     /**
@@ -3091,6 +3099,11 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }
     // Cobro de cargos (server/invoicing/chargePayments): lo crea el bloque de facturación; el procesador de Stripe lo consulta
     const chargePaymentsRef: { svc?: ChargePaymentService } = {};
+    const courtesyModulesRef: { svc?: CourtesyModuleService } = {};
+    // El catálogo del panel pregunta a la compra qué puede ofrecer a cada empresa (se monta más abajo)
+    const purchasesRef: { svc?: ModulePurchaseService } = {};
+    // Baja autorizada desde el CRM: el mismo servicio que programa la baja en el sistema de cobros
+    const selfServiceRef: { svc?: SubscriptionSelfService } = {};
     const atRiskStripe: { deps?: AtRiskDeps["stripe"] } = {};
     if (d.orders && d.capabilities) {
       // El modo sale de la configuración de Stripe aunque Stripe no se monte (p. ej. live sin la 0013)
@@ -3232,7 +3245,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               return null;
             }
           : undefined;
-        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined, customTermsOf: d.crm && d.subscriptions ? ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }) : undefined }));
+        router.use("/commerce", createPanelCatalogRouter({ site: () => wa.site("published"), purchasesEnabled: !!d.stripe?.purchases?.enabled, tenantOffer: async (t) => (purchasesRef.svc ? purchasesRef.svc.tenantOffer(t) : null), internalTenants: d.stripe?.purchases?.internalTenants, activation: d.orders ? orderActivation({ crm: d.crm.store, orders: d.orders.store, now: d.subscriptions.now, subscriptions: d.subscriptions.store, billing: panelBilling, processing: (o, ev) => activationRecovery(o, ev) }) : undefined, marketplace: () => wa.marketplace("published"), planOf: d.orders ? orderPlan({ crm: d.crm.store, orders: d.orders.store }) : undefined, customTermsOf: d.crm && d.subscriptions ? ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }) : undefined }));
         // Botón «Reintentar» del panel: reanuda la activación tras el cobro (solo de esa empresa; nunca cobra)
         router.use("/commerce", createPanelRetryRouter({ retry: (t, b, who) => orchestrator.retryActivation(t, b, who), now: d.subscriptions.now }));
         // Solicitudes del marketplace del panel («Solicitar información» y «Me interesa») como solicitudes del CRM
@@ -3272,6 +3285,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const crmForHeld = d.crm.store;
         const heldForSale = saleGuard({
           capabilities: d.capabilities,
+          courtesy: d.courtesy,
           catalog: stripeCatalog,
           companyOfTenant: async (t) => ((await crmForHeld.list("companies", { tenantId: t }, { limit: 2 })) as Array<{ id: number }>)[0]?.id ?? null,
           subscriptions: d.subscriptions.store,
@@ -3391,7 +3405,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           contractingStageOf = (sid) => nb.stage(sid);
         }
         const negotiated = negotiatedBilling;
-        const processor = new StripeEventProcessor({ store: st.store, gateway: st.gateway, orders: d.orders.store, orchestrator, now: d.subscriptions.now, namespace: st.config.namespace, mode: st.config.mode, taxExpectations: st.fiscal?.taxExpectations, vat, catalog: stripeCatalog, changes: st.purchases?.changes, invoiceLines: st.invoiceLines, contractedItems, deferredItems: deferredItems ? (o, s) => deferredItems.attach(o, s) : undefined, negotiated: negotiated ? { handleSession: (id) => negotiated.handleSession(id), handleSubscription: (sub, hint) => negotiated.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => negotiated.handleCharge(c, inv, sub) } : undefined, external: externalSvc && externalStore ? { handleSetupSession: async (id) => ((await externalStore.bySetupSession(id)) ? externalSvc.handleSetupSession(id) : null), handleSubscription: (sub, hint) => externalSvc.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => externalSvc.handleCharge(c, inv, sub) } : undefined, charges: { handleSession: (id) => (chargePaymentsRef.svc ? chargePaymentsRef.svc.handleSession(id) : Promise.resolve(null)) } });
+        const processor = new StripeEventProcessor({ store: st.store, gateway: st.gateway, orders: d.orders.store, orchestrator, now: d.subscriptions.now, namespace: st.config.namespace, mode: st.config.mode, taxExpectations: st.fiscal?.taxExpectations, vat, catalog: stripeCatalog, changes: st.purchases?.changes, invoiceLines: st.invoiceLines, contractedItems, deferredItems: deferredItems ? (o, s) => deferredItems.attach(o, s) : undefined, negotiated: negotiated ? { handleSession: (id) => negotiated.handleSession(id), handleSubscription: (sub, hint) => negotiated.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => negotiated.handleCharge(c, inv, sub) } : undefined, external: externalSvc && externalStore ? { handleSetupSession: async (id) => ((await externalStore.bySetupSession(id)) ? externalSvc.handleSetupSession(id) : null), handleSubscription: (sub, hint) => externalSvc.handleSubscription(sub, hint), handleCharge: (c, inv, sub) => externalSvc.handleCharge(c, inv, sub) } : undefined, charges: { handleSession: (id) => (chargePaymentsRef.svc ? chargePaymentsRef.svc.handleSession(id) : Promise.resolve(null)) }, courtesyModules: { invoicing: !!st.purchases?.courtesyModules?.authorizations, handleSession: (id) => (courtesyModulesRef.svc ? courtesyModulesRef.svc.handleSession(id) : Promise.resolve(null)), handleSubscription: async (sub, hint) => (courtesyModulesRef.svc ? courtesyModulesRef.svc.handleSubscription(sub, hint) : "Módulos de planes concedidos sin montar") } });
         if (externalSvc) {
           router.use("/external", createExternalRouter(externalSvc));
           publicAcceptance = createContractAcceptanceRouter(externalSvc);
@@ -3453,7 +3467,58 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           publicCheckout = pc;
         }
         if (st.purchases) {
+          const customTermsOfTenant = ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now });
+          // Planes estándar pagados fuera de Stripe: pasan a Stripe al contratar su primer módulo
+          const billingMove = new BillingMoveService({
+            namespace: st.config.namespace,
+            automaticTax: st.config.mode === "live" && st.config.taxPolicy === "stripe_tax_exclusive",
+            orchestrator,
+            crmStore: d.crm.store,
+            subscriptions: svc,
+            catalog: stripeCatalog,
+            quote: async (r) => quote(quoteCatalogFromSite(await webAdmin!.site("published")), r),
+            gateway: st.gateway,
+            store: st.store,
+            settle: (subId) => processor.handleSubscription(subId),
+            now: d.subscriptions.now,
+          });
+          // Módulos de empresas con plan concedido por cortesía: suscripción propia de Stripe solo de módulos
+          if (st.purchases.courtesyModules && d.courtesy && d.capabilities && d.platformDomain && webAdmin) {
+            const platformDomain = d.platformDomain;
+            courtesyModulesRef.svc = new CourtesyModuleService({
+              mode: st.config.mode,
+              namespace: st.config.namespace,
+              liveEnabled: st.purchases.courtesyModules.liveEnabled,
+              store: st.purchases.courtesyModules.store,
+              courtesy: d.courtesy,
+              tenantStatus: async (t) => (await d.reader.getTenant(t))?.status ?? null,
+              crmStore: d.crm.store,
+              catalog: stripeCatalog,
+              quoteCatalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")),
+              gateway: st.gateway,
+              stripeStore: st.store,
+              capabilities: d.capabilities,
+              returnUrls: (t) => ({ success: `https://${t}.${platformDomain}/admin/ampliar`, cancel: `https://${t}.${platformDomain}/admin/ampliar` }),
+              customTerms: customTermsOfTenant,
+              billingMove: webAdmin ? billingMove : undefined,
+              internalTenants: st.purchases.internalTenants,
+              // Sin la 0061 no se puede guardar el perfil ni facturar: sin controles (en live, cerrado)
+              fiscal: !st.purchases.courtesyModules.authorizations ? undefined : moduleFiscalControls({
+                mode: st.config.mode,
+                taxPolicy: st.config.taxPolicy,
+                termsVersion: st.termsVersion,
+                consent: st.fiscal?.consent,
+                store: st.store,
+                eligibility: { scenarios: st.fiscal?.scenarios ?? new Set(), taxExpectations: st.fiscal?.taxExpectations ?? new Map(), countries: st.fiscal?.countries ?? new Map(), consumerRates: st.fiscal?.consumerRates ?? new Map(), consent: st.fiscal?.consent },
+                vat,
+                invoicingReady: true,
+                now: d.subscriptions.now,
+              }),
+              now: d.subscriptions.now,
+            });
+          }
           const purchases = new ModulePurchaseService({
+            courtesy: d.courtesy,
             enabled: st.purchases.enabled,
             internalTenants: st.purchases.internalTenants,
             legacyNetSales: st.purchases.legacyNetSales,
@@ -3473,6 +3538,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             customTerms: ((c) => (t: string) => tenantHasCustomTerms(c, t))({ crm: d.crm.store, subscriptions: d.subscriptions.store, now: d.subscriptions.now ?? Date.now }),
             settle: (subId, inv) => processor.handleSubscription(subId, inv),
             capabilities: d.capabilities,
+            courtesyModules: courtesyModulesRef.svc,
             onPaymentPending: customerNotices
               ? async (i) => {
                   const order = await d.orders!.store.get(i.orderId);
@@ -3485,6 +3551,10 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             now: d.subscriptions.now,
           });
           router.use("/commerce", createPurchasesRouter(purchases));
+          purchasesRef.svc = purchases;
+          if (st.purchases.courtesyModules?.authorizations) {
+            router.use("/module-authorizations", createModuleAuthorizationRouter({ store: st.purchases.courtesyModules.authorizations, catalog: stripeCatalog, tenantExists: async (t) => !!(await d.reader.getTenant(t)), now: d.subscriptions.now }));
+          }
         }
         // Portal de facturación de Stripe (solo consulta de facturas y método de pago; apagado por defecto)
         router.use(
@@ -3509,7 +3579,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         router.use(
           "/commerce",
           createSubscriptionSelfServiceRouter(
-            new SubscriptionSelfService({
+            (selfServiceRef.svc = new SubscriptionSelfService({
               // Se leen en cada petición (getters): un cambio de los interruptores se ve sin reconstruir el servicio
               flags: {
                 get cancel() {
@@ -3521,9 +3591,6 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                 get assistedRequests() {
                   return st.selfServiceControls?.assistedRequests ?? false;
                 },
-                get pilotCompanies() {
-                  return st.selfServiceControls?.pilotCompanies ?? new Set<number>();
-                },
               },
               namespace: st.config.namespace,
               crmStore: d.crm.store,
@@ -3532,16 +3599,18 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               gateway: st.gateway,
               catalog: stripeCatalog,
               note: async (companyId, summary, actor) => void (await d.crm!.service.log("company", companyId, "note", summary, actor)),
-              task: async (companyId, summary, dueAt, actor) => void (await d.crm!.service.addTask("company", companyId, summary, dueAt, actor)),
-              openTasks: async (companyId) => (await d.crm!.store.list("activities", { entityType: "company", entityId: companyId, kind: "task" }, { limit: 500 })).filter((a) => a.doneAt === null).map((a) => a.summary),
               // Contratos personalizados cobrados en Stripe (Quantum): la baja usa NegotiatedBillingService.setCancel. Todo se
               // resuelve desde el tenant de la sesión → su empresa → SUS suscripciones; nunca desde un identificador del navegador
               negotiated:
                 negotiated && d.subscriptions.termsBilling?.store
                   ? negotiatedCancelPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billing: d.subscriptions.termsBilling.store, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)(), billingEnabled: () => d.subscriptions?.termsBilling?.enabled === true, negotiated })
                   : undefined,
+              negotiatedPlan:
+                negotiated && commercialTerms && d.subscriptions.termsBilling?.store
+                  ? negotiatedPlanPort({ crmStore: d.crm.store, subscriptions: d.subscriptions.store, billingStore: d.subscriptions.termsBilling.store, terms: commercialTerms, billing: termsBillingSvc!, negotiated, catalog: stripeCatalog, contracts: d.crm.store as never, now: () => (d.subscriptions?.now ?? Date.now)() })
+                  : undefined,
               now: d.subscriptions.now,
-            }),
+            })),
           ),
         );
         // Recuperación de cobros (bandeja «Cobros en riesgo»): Stripe solo para releer, reintentar y el portal
@@ -3564,7 +3633,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             return st.gateway.createPortalSession({ customerId: link.stripeCustomerId, returnUrl: `https://${domain}/admin/suscripcion`, ...(st.billingPortal?.configurationId ? { configuration: st.billingPortal.configurationId } : {}) });
           },
         };
-        router.use("/stripe", createStripeRouter({ config: st.config, store: st.store, gateway: st.gateway, catalog: stripeCatalog, checkout, processor, reconciler, now: d.subscriptions.now, orders: d.orders.store, fiscal: st.fiscal, legalUrls: st.fiscal?.legalUrls }));
+        router.use("/stripe", createStripeRouter({ modulePurchases: () => ({ liveMissing: courtesyModulesRef.svc?.liveMissing() ?? ["courtesy_modules_unmounted"] }), config: st.config, store: st.store, gateway: st.gateway, catalog: stripeCatalog, checkout, processor, reconciler, now: d.subscriptions.now, orders: d.orders.store, fiscal: st.fiscal, legalUrls: st.fiscal?.legalUrls }));
       }
       // Webhook del proveedor de PRUEBAS: autenticado por firma (antes del montaje del router con tokens)
       if (d.orders.payments) app.post("/cp/v1/payments/test/webhook", paymentsWebhookHandler(orchestrator));
@@ -3815,16 +3884,23 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       });
       router.use("/commerce", createTenantPlanRouter(plan, center));
       // Solicitudes de gestión de la suscripción (baja y cambio de plan asistidos): oportunidad del CRM con acuse y estado.
-      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador)
+      // El plan y los módulos actuales salen del centro de suscripción de la empresa (nunca del navegador).
+      // Pedir no cobra ni cambia nada, así que está disponible para cualquier empresa: la baja la autoriza un operador
       router.use(
         "/commerce",
         createManagementRequestsRouter({
-          enabled: () => stripe?.selfServiceControls?.assistedRequests === true,
-          allowed: async (t) => {
-            const pilot = stripe?.selfServiceControls?.pilotCompanies;
-            if (!pilot) return false; // falla cerrado
-            const c = (await crmStore.list("companies", { tenantId: t }, { limit: 2 })).filter((x) => x.tenantId === t);
-            return c.length === 1 && pilot.has(c[0].id);
+          enabled: () => true,
+          onCancelRequest: async (x) => {
+            await adminAlerts?.raise("admin.cancellation_requested", {
+              key: `cancel-request:${x.reference}`,
+              occurredAt: x.createdAt,
+              companyId: x.companyId,
+              company: x.company,
+              summary: "Un administrador de la empresa pide la baja de la suscripción.",
+              status: { label: "Por autorizar", tone: "warning" },
+              reference: x.reference,
+              link: "#/soporte/bajas",
+            });
           },
           crm: d.crm.service,
           store: crmStore,
@@ -3834,6 +3910,15 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             return { planName: c.contracted?.planName ?? null, included: c.included, fee, customTerms: c.customTerms };
           },
           now: d.subscriptions?.now,
+        }),
+      );
+      // Bajas por autorizar (CRM): lista y decisión del operador
+      router.use(
+        "/cancellation-requests",
+        createCancellationAuthorizationsRouter({
+          crm: d.crm.service,
+          store: crmStore,
+          cancel: selfServiceRef.svc ? (t, reason, opts) => selfServiceRef.svc!.authorizedCancel(t, { reason }, opts) : null,
         }),
       );
     }

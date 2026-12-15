@@ -8,11 +8,12 @@
  *   POST /commerce/tenants/:t/cancellation/undo     deshace la baja mientras no haya terminado (idempotente)
  *   GET  /commerce/tenants/:t/plan-change           plan vigente y destinos posibles
  *   POST /commerce/tenants/:t/plan-change/preview   importe prorrateado calculado por Stripe (no cambia nada)
- *   POST /commerce/tenants/:t/plan-change           subida inmediata con cobro del prorrateo; bajada: solicitud registrada
+ *   POST /commerce/tenants/:t/plan-change           cambio inmediato: cobro del prorrateo (subida) o abono (bajada)
  *
  * Reglas:
- *  - Interruptores apagados por defecto: CP_SELF_SERVICE_CANCEL_ENABLED=1 y CP_SELF_SERVICE_PLAN_CHANGE_ENABLED=1.
- *    Apagados: 503 sin tocar nada.
+ *  - Abierto a TODAS las empresas (orden de Dirección, 14/12/2026): no hay lista piloto. La baja sigue tras
+ *    CP_SELF_SERVICE_CANCEL_ENABLED=1; el cambio de plan está encendido salvo CP_SELF_SERVICE_PLAN_CHANGE_ENABLED=0.
+ *    Apagados: 503 sin tocar nada. Con contrato personalizado, el plan nuevo va a precio de catálogo (commercialTerms/tenantPlanChange.ts).
  *  - Aquí NUNCA se cambia un pedido, un contrato ni una licencia: solo se pide el cambio a Stripe. El reflejo en
  *    Elephant llega por el circuito de siempre (webhook → procesador de eventos): baja → `cancel_scheduled`,
  *    deshacer → `reactivate`, cambio de precio → pedido `change` (applyExternalPlanChange) confirmado por el
@@ -21,9 +22,9 @@
  *    servicios externos (`metadata.es_external_id`) no se tocan nunca.
  *  - Cambio de plan: solo a planes «available» del catálogo publicado (misma regla que el autoservicio) y solo con
  *    la suscripción de una sola partida (el plan, sin módulos ni ampliaciones). Subida (plan superior o periodicidad
- *    más larga): ya, con prorrateo `always_invoice` y `pending_if_incomplete` (nada cambia si no se cobra). Bajada:
- *    programarla a fin de periodo exige Subscription Schedules, que el conector no implementa: se registra como
- *    solicitud (tarea en el CRM) para aplicarla al fin del periodo pagado; no cambia nada en Stripe.
+ *    más larga) y bajada: ya, con prorrateo `always_invoice`. La subida cobra la diferencia (`pending_if_incomplete`:
+ *    nada cambia si no se cobra); la bajada deja un abono en el saldo del cliente para la siguiente factura (orden de
+ *    Dirección, 14/12/2026).
  */
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { z } from "zod";
@@ -57,11 +58,6 @@ export interface SelfServiceSubscriptionFlags {
   planChange: boolean;
   /** Solicitudes asistidas de baja y cambio de plan (oportunidades del CRM): control INDEPENDIENTE de los otros dos. */
   assistedRequests?: boolean;
-  /**
-   * Piloto por empresa: ids de empresa (CRM) con acceso a los TRES controles. FALLA CERRADO: ausente, null, vacío o inválido = NINGUNA
-   * empresa pasa; solo las de la lista. El resto recibe «no disponible» en la API y en la interfaz.
-   */
-  pilotCompanies?: ReadonlySet<number> | null;
 }
 
 /** CP_SELF_SERVICE_PILOT_COMPANIES: ids separados por comas. Sin definir, vacío o sin ningún id válido: conjunto VACÍO (nadie pasa). */
@@ -101,6 +97,13 @@ export interface NegotiatedCancelPort {
   setCancel(subscriptionId: number, cancel: boolean, actor: string): Promise<void>;
 }
 
+/** Cambio de plan de un contrato personalizado (commercialTerms/tenantPlanChange.ts). Todo desde el tenant de la sesión. */
+export interface NegotiatedPlanPort {
+  status(tenantId: string): Promise<Pick<PlanChangeView, "current" | "periodEnd" | "options" | "catalogPricing">>;
+  preview(tenantId: string, input: { plan: SelfServicePlan; interval: "month" | "year" }): Promise<PlanChangePreview>;
+  change(tenantId: string, input: { plan: SelfServicePlan; interval: "month" | "year" }, opts: { idempotencyKey: string; actor: string }): Promise<PlanChangeResult>;
+}
+
 export interface SelfServiceSubscriptionDeps {
   flags: SelfServiceSubscriptionFlags;
   namespace: string;
@@ -111,12 +114,10 @@ export interface SelfServiceSubscriptionDeps {
   catalog: CatalogPort;
   /** Nota en la ficha de la empresa del CRM (motivo de la baja, deshacer, cambio pedido). */
   note?: (companyId: number, summary: string, actor: string) => Promise<void>;
-  /** Tarea en la ficha de la empresa del CRM (bajada de plan a aplicar al fin de periodo). */
-  task?: (companyId: number, summary: string, dueAt: number, actor: string) => Promise<void>;
-  /** Tareas pendientes de la empresa (para no duplicar la solicitud de bajada). */
-  openTasks?: (companyId: number) => Promise<string[]>;
   /** Contratos personalizados cobrados en Stripe (baja con la lógica de `NegotiatedBillingService`). Sin él, solo suscripciones estándar. */
   negotiated?: NegotiatedCancelPort;
+  /** Cambio de plan de esos contratos. Sin él, se solicita al equipo. */
+  negotiatedPlan?: NegotiatedPlanPort;
   /** Días de solo lectura tras terminar (política efectiva; por defecto `READ_ONLY_DAYS`). */
   readOnlyDays?: number;
   now?: () => number;
@@ -167,18 +168,25 @@ export interface PlanChangeView {
   current: { plan: string; interval: Interval } | null;
   periodEnd: number | null;
   options: PlanOption[];
+  /** Contrato personalizado: al cambiar de plan pasa a precio de catálogo (se avisa antes de confirmar). */
+  catalogPricing?: boolean;
 }
 export interface PlanChangePreview {
   current: { plan: string; interval: Interval };
   target: { plan: SelfServicePlan; interval: Interval };
   direction: "upgrade" | "downgrade";
   currency: string;
-  /** Subida: prorrateo a pagar ahora (con impuestos si Stripe los calcula). Bajada: 0. */
+  /** Prorrateo a pagar ahora (con impuestos si Stripe los calcula); 0 si sale a favor de la empresa. */
   amountDueCents: number;
+  /** Abono (con impuestos) que queda en su saldo para la siguiente factura. */
+  creditCents?: number;
+  catalogPricing?: boolean;
+  /** Usuarios que permite la contratación resultante (null: sin tope declarado). El Core lo contrasta con los que hay. */
+  userLimit?: number | null;
   subtotalCents: number;
   taxCents: number | null;
   recurringCents: number;
-  /** Desde cuándo: ahora (subida) o el fin del periodo pagado (bajada). ms. */
+  /** Desde cuándo rige (ms). */
   effectiveAt: number | null;
 }
 export interface PlanChangeResult {
@@ -234,19 +242,11 @@ export class SubscriptionSelfService {
     return { company, current, sub };
   }
 
-  /** ¿Está la empresa del tenant en el piloto? Se valida en el servidor, en cada petición (interfaz y API). */
-  private async inPilot(tenantId: string): Promise<boolean> {
-    const list = this.d.flags.pilotCompanies;
-    if (!TENANT_RE.test(tenantId)) throw new SelfServiceSubscriptionError("invalid_input", "Empresa no válida");
-    if (!list) return false;
-    const c = (await this.d.crmStore.list("companies", { tenantId }, { limit: 2 })).filter((x) => (x as { tenantId?: string | null }).tenantId === tenantId);
-    return c.length === 1 && list.has((c[0] as { id: number }).id);
-  }
   private async assertCancel(tenantId: string) {
-    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
+    if (!this.d.flags.cancel) throw new SelfServiceSubscriptionError("disabled", "La baja desde el panel no está disponible todavía: escríbenos y la gestionamos");
   }
   private async assertPlanChange(tenantId: string) {
-    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
+    if (!this.d.flags.planChange) throw new SelfServiceSubscriptionError("disabled", "El cambio de plan desde el panel no está disponible todavía: escríbenos y lo gestionamos");
   }
 
   // ── Baja y reactivación ────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ export class SubscriptionSelfService {
 
   async cancellationStatus(tenantId: string): Promise<CancellationView> {
     const off: CancellationView = { enabled: false, available: false, message: null, scheduled: false, cancelAt: null, periodEnd: null, canCancel: false, canUndo: false, route: null, readOnlyDays: this.readOnlyDays, blocker: null };
-    if (!this.d.flags.cancel || !(await this.inPilot(tenantId))) return off;
+    if (!this.d.flags.cancel) return off;
     try {
       const neg = await this.negotiatedOf(tenantId);
       if (neg) return this.negotiatedView(neg);
@@ -370,6 +370,11 @@ export class SubscriptionSelfService {
   /** Programa el fin al final del periodo pagado. Repetirla no vuelve a llamar a Stripe. */
   async cancel(tenantId: string, input: { reason?: string }, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
     await this.assertCancel(tenantId);
+    return this.authorizedCancel(tenantId, input, opts);
+  }
+
+  /** La misma baja, autorizada por un operador desde el CRM: no depende de que el panel la ofrezca. */
+  async authorizedCancel(tenantId: string, input: { reason?: string }, opts: { idempotencyKey: string; actor: string }): Promise<CancellationResult> {
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
     const neg = await this.negotiatedOf(tenantId);
     if (neg) return this.cancelNegotiated(tenantId, input, opts, neg);
@@ -425,11 +430,13 @@ export class SubscriptionSelfService {
     const price = product.prices.find((p) => p.kind === (interval === "year" ? "yearly" : "monthly") && p.status === "approved" && p.currency.toUpperCase() === "EUR");
     const link = price ? await this.d.stripeStore.priceForWebPrice(price.id) : null;
     if (!price || !link || link.status !== "active") return null;
-    return { stripePriceId: link.stripePriceId, amountCents: price.amountCents, currency: price.currency.toUpperCase() };
+    return { stripePriceId: link.stripePriceId, amountCents: price.amountCents, currency: price.currency.toUpperCase(), userLimit: product.quotas?.find((q) => q.metric === "users")?.included ?? null };
   }
 
   /** Contexto del cambio de plan: suscripción activa, de una sola partida (el plan vigente), sin cambios pendientes. */
   private async planContext(tenantId: string) {
+    // Contrato personalizado sin vía propia de cambio: nunca se toca como una suscripción estándar
+    if (await this.negotiatedOf(tenantId)) throw new SelfServiceSubscriptionError("unavailable", "Tu plan se gestiona con tu contacto comercial");
     const ctx = await this.context(tenantId);
     const { current, sub } = ctx;
     if (current.state !== "active") throw new SelfServiceSubscriptionError("invalid_state", current.state === "cancel_scheduled" ? "La suscripción tiene la baja programada: deshazla antes de cambiar de plan" : "Regulariza el cobro pendiente antes de cambiar de plan");
@@ -452,8 +459,9 @@ export class SubscriptionSelfService {
 
   async planChangeStatus(tenantId: string): Promise<PlanChangeView> {
     const off: PlanChangeView = { enabled: false, available: false, message: null, current: null, periodEnd: null, options: [] };
-    if (!this.d.flags.planChange || !(await this.inPilot(tenantId))) return off;
+    if (!this.d.flags.planChange) return off;
     try {
+      if (this.d.negotiatedPlan && (await this.negotiatedOf(tenantId))) return { enabled: true, available: true, message: null, ...(await this.d.negotiatedPlan.status(tenantId)) };
       const { current, sub } = await this.planContext(tenantId);
       const cur = { plan: current.request.plan, interval: current.request.interval };
       const options: PlanOption[] = [];
@@ -483,22 +491,24 @@ export class SubscriptionSelfService {
   /** Importe del cambio: el prorrateo real lo calcula Stripe (subida); una bajada no cobra ni abona nada. */
   async previewPlanChange(tenantId: string, input: { plan: SelfServicePlan; interval: Interval }): Promise<PlanChangePreview> {
     await this.assertPlanChange(tenantId);
+    if (this.d.negotiatedPlan && (await this.negotiatedOf(tenantId))) return this.d.negotiatedPlan.preview(tenantId, input);
     const t = await this.target(tenantId, input);
-    const base = { current: t.cur, target: { plan: input.plan, interval: input.interval }, direction: t.direction, recurringCents: t.price.amountCents };
-    if (t.direction === "downgrade") return { ...base, currency: t.price.currency, amountDueCents: 0, subtotalCents: 0, taxCents: null, effectiveAt: ms(t.sub.currentPeriodEnd) };
+    const base = { current: t.cur, target: { plan: input.plan, interval: input.interval }, direction: t.direction, recurringCents: t.price.amountCents, userLimit: t.price.userLimit };
     const inv = await this.d.gateway.previewSubscriptionChange({ subscriptionId: t.sub.id, items: [{ id: t.item.id, priceId: t.price.stripePriceId }], prorationBehavior: "always_invoice" });
-    return { ...base, currency: inv.currency, amountDueCents: inv.amountDue, subtotalCents: inv.subtotal, taxCents: inv.taxCents, effectiveAt: this.now() };
+    const total = inv.subtotal + (inv.taxCents ?? 0);
+    return { ...base, currency: inv.currency, amountDueCents: inv.amountDue, creditCents: Math.max(-total, 0), subtotalCents: inv.subtotal, taxCents: inv.taxCents, effectiveAt: this.now() };
   }
 
   /**
-   * Cambio de plan. Subida: Stripe cambia el precio SOLO si cobra el prorrateo; el pedido de cambio y las licencias
-   * llegan por el webhook. Bajada: solicitud registrada en el CRM para el fin del periodo pagado (sin tocar Stripe).
+   * Cambio de plan inmediato. Subida: Stripe cambia el precio SOLO si cobra el prorrateo. Bajada: el prorrateo queda
+   * como abono. El pedido de cambio y las licencias llegan por el webhook.
    * Idempotente: repetirla con el cambio ya hecho no vuelve a llamar a Stripe.
    */
   async changePlan(tenantId: string, input: { plan: SelfServicePlan; interval: Interval }, opts: { idempotencyKey: string; actor: string }): Promise<PlanChangeResult> {
     await this.assertPlanChange(tenantId);
     if (!KEY_RE.test(opts.idempotencyKey ?? "")) throw new SelfServiceSubscriptionError("invalid_input", "Clave de idempotencia no válida");
-    // Repetición de una subida ya aplicada en Stripe (el pedido puede no reflejarlo todavía)
+    if (this.d.negotiatedPlan && (await this.negotiatedOf(tenantId))) return this.d.negotiatedPlan.change(tenantId, input, opts);
+    // Repetición de un cambio ya aplicado en Stripe (el pedido puede no reflejarlo todavía)
     const { sub: live } = await this.context(tenantId);
     const wanted = await this.planPrice(input.plan, input.interval);
     if (wanted && live.status === "active" && live.items?.length === 1 && live.items[0].priceId === wanted.stripePriceId && !live.pendingUpdate) {
@@ -507,43 +517,16 @@ export class SubscriptionSelfService {
     if (live.pendingUpdate) throw new SelfServiceSubscriptionError("conflict", "Hay un cambio pendiente de pago: complétalo con el enlace de pago o espera a que caduque");
     if (live.cancelAtPeriodEnd) throw new SelfServiceSubscriptionError("conflict", "Tienes la baja programada: deshazla antes de cambiar de plan");
     const t = await this.target(tenantId, input);
-    if (t.direction === "downgrade") {
-      const effectiveAt = ms(t.sub.currentPeriodEnd);
-      // Bajada programada en Stripe para el fin del periodo pagado (sin cobro ni abono); si no se puede, tarea del CRM
-      const schedule = this.d.gateway.scheduleItemsAtPeriodEnd;
-      if (schedule) {
-        const summary = `Bajada de plan programada en Stripe desde el panel: de ${label(t.cur)} a ${label(input)}${effectiveAt ? ` el ${new Date(effectiveAt).toISOString().slice(0, 10)}` : ""}`;
-        const open = this.d.openTasks ? await this.d.openTasks(t.company.id) : [];
-        if (live.scheduleId && open.includes(summary)) return { status: "scheduled", paymentUrl: null, amountDueCents: 0, effectiveAt, created: false };
-        try {
-          const r = await schedule.call(this.d.gateway, t.sub.id, [{ priceId: t.price.stripePriceId, quantity: 1 }], input.interval, `es-${this.d.namespace}-bajada-${t.sub.id}-${opts.idempotencyKey}`);
-          const at = ms(r.effectiveAt) ?? effectiveAt;
-          if (this.d.task && !open.includes(summary)) await this.d.task(t.company.id, summary, Math.max(this.now() + 86_400_000, (at ?? this.now()) - 3 * 86_400_000), opts.actor);
-          opsLog("info", "SelfServiceSubscription", "downgrade_scheduled", { tenantId, plan: input.plan, interval: input.interval, scheduleId: r.scheduleId });
-          return { status: "scheduled", paymentUrl: null, amountDueCents: 0, effectiveAt: at, created: true };
-        } catch (e) {
-          // Un calendario ajeno no se toca; otro fallo deja la bajada como solicitud para el equipo comercial
-          if (e instanceof StripeGatewayError && e.code === "conflict") throw new SelfServiceSubscriptionError("conflict", "Tu suscripción ya tiene un cambio programado: escríbenos para modificarlo");
-          opsLog("warn", "SelfServiceSubscription", "downgrade_schedule_failed", { tenantId, error: e instanceof Error ? e.message : String(e) });
-        }
-      }
-      const summary = `Bajada de plan solicitada desde el panel: de ${label(t.cur)} a ${label(input)}, a aplicar al fin del periodo pagado${effectiveAt ? ` (${new Date(effectiveAt).toISOString().slice(0, 10)})` : ""}`;
-      if (!this.d.task) throw new SelfServiceSubscriptionError("unavailable", "La bajada de plan la gestiona tu contacto comercial: escríbenos");
-      const open = this.d.openTasks ? await this.d.openTasks(t.company.id) : [];
-      if (open.includes(summary)) return { status: "requested", paymentUrl: null, amountDueCents: 0, effectiveAt, created: false };
-      const due = Math.max(this.now() + 86_400_000, (effectiveAt ?? this.now()) - 3 * 86_400_000);
-      await this.d.task(t.company.id, summary, due, opts.actor);
-      opsLog("info", "SelfServiceSubscription", "downgrade_requested", { tenantId, plan: input.plan, interval: input.interval });
-      return { status: "requested", paymentUrl: null, amountDueCents: 0, effectiveAt, created: true };
-    }
     if (live.scheduleId) throw new SelfServiceSubscriptionError("conflict", "Tu suscripción tiene un cambio programado para el fin del periodo: escríbenos para modificarlo");
-    const type = await this.d.gateway.paymentMethodTypeOf(t.sub.id);
-    if (!supportsPendingUpdate(type))
+    // Una bajada no cobra nada (deja un abono en el saldo): no depende del método de pago
+    const downgrade = t.direction === "downgrade";
+    const type = downgrade ? null : await this.d.gateway.paymentMethodTypeOf(t.sub.id);
+    if (!downgrade && !supportsPendingUpdate(type))
       throw new SelfServiceSubscriptionError("async_payment_method", type ? "Tu método de pago (adeudo bancario) no permite cambiar de plan en línea: añade una tarjeta o escríbenos" : "No hay método de pago: añade una tarjeta en el portal de facturación");
     let r: Awaited<ReturnType<StripeGateway["updateSubscriptionItems"]>>;
     try {
       r = await this.d.gateway.updateSubscriptionItems(
-        { subscriptionId: t.sub.id, items: [{ id: t.item.id, priceId: t.price.stripePriceId }], prorationBehavior: "always_invoice", paymentBehavior: "pending_if_incomplete" },
+        { subscriptionId: t.sub.id, items: [{ id: t.item.id, priceId: t.price.stripePriceId }], prorationBehavior: "always_invoice", paymentBehavior: downgrade ? "error_if_incomplete" : "pending_if_incomplete" },
         `es-${this.d.namespace}-plan-${t.sub.id}-${opts.idempotencyKey}`,
       );
     } catch (e) {

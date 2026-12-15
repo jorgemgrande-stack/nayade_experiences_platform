@@ -6,6 +6,7 @@
  * El texto con formato pasa por la misma lista blanca que el resto de páginas (`sanitizeRichHtml`). Las direcciones de
  * enlaces e imágenes solo admiten rutas de la propia web, http(s), correo y teléfono.
  */
+import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
@@ -18,6 +19,7 @@ import {
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
+import { normalizeLocalDateTime } from "../../shared/studio/countdown";
 
 export class PageBlocksError extends Error {}
 
@@ -110,6 +112,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Solo una dirección web: el reproductor se elige al pintar (YouTube o Vimeo)
       return { ...v, url: /^https:\/\//i.test(safeLink(v.url)) ? safeLink(v.url) : "" };
     }
+    case "podcast": {
+      const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
+      // El audio, solo por https o desde la propia web
+      return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
+    }
     default:
       // Módulos de Elephant Studio: validados con el esquema de campos del registro (shared/studio/modules.ts)
       return normalizeBySchema(type, d) as PageBlock["data"];
@@ -142,6 +149,10 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     }
     case "icon":
       return oneOf(v, FEATURE_ICON_KEYS, "check");
+    case "color":
+      return typeof v === "string" && BLOCK_COLOR_RE.test(v) ? v.toLowerCase() : "";
+    case "datetime":
+      return normalizeLocalDateTime(v);
     case "category":
       return typeof v === "string" && /^[a-z0-9-]{1,64}$/.test(v) ? v : "";
     case "product":
@@ -149,6 +160,11 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
+    case "checks": {
+      const picked = typeof v === "string" ? v.split(",") : [];
+      const out = f.options.map((o) => o.value).filter((o) => picked.includes(o));
+      return out.length ? out.join(",") : typeof initial === "string" ? initial : "";
+    }
     case "images": {
       const raw = Array.isArray(v) ? v : [];
       if (raw.length > f.max) throw new PageBlocksError(`Una galería admite hasta ${f.max} imágenes.`);
@@ -206,6 +222,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     animation: oneOf(v.animation, BLOCK_ANIMATIONS, "none"),
     minHeight: oneOf(v.minHeight, BLOCK_MIN_HEIGHTS, "auto"),
     minHeightPx: clampInt(v.minHeightPx, 120, 1600, 600),
+    coverFill: v.coverFill === "on" ? "on" : "off",
     minHeightM: v.minHeightM === 0 || v.minHeightM === "0" ? 0 : clampInt(v.minHeightM, 240, 2000, 0),
     contentY: oneOf(v.contentY, BLOCK_CONTENT_YS, "center"),
     contentWidth: oneOf(v.contentWidth, BLOCK_CONTENT_WIDTHS, "auto"),
@@ -312,7 +329,27 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const style = normalizeStyle(b.style);
   const d = isObj(b.data) ? b.data : {};
   const data = type === "section" ? normalizeSection(d, ctx, depth) : type === "modal" ? normalizeModal(d, ctx, depth) : normalizeData(type, d);
-  return { id, type, data, ...(style ? { style } : {}) } as PageBlock;
+  const responsive = normalizeResponsive(b.responsive);
+  // El conjunto solo existe entre bloques de la página
+  const g = depth === 0 && isObj(b.group) ? b.group : null;
+  const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
+  const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}) } as PageBlock;
+}
+
+/** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */
+function withFraming(type: BlockType, raw: Record<string, unknown>, data: Record<string, unknown>): PageBlock["data"] {
+  const extra = (r: Record<string, unknown>, mobileImage: boolean) => {
+    const framing = normalizeFraming(r.framing);
+    const mobileImageUrl = mobileImage ? safeImage(r.mobileImageUrl) : "";
+    return { ...(framing ? { framing } : {}), ...(mobileImageUrl ? { mobileImageUrl } : {}) };
+  };
+  if (type === "hero" || type === "image") return { ...data, ...extra(raw, true) } as unknown as PageBlock["data"];
+  if (type === "slideshow" && Array.isArray(data.slides)) {
+    const sent = (Array.isArray(raw.slides) ? raw.slides : []).filter(isObj);
+    return { ...data, slides: (data.slides as Record<string, unknown>[]).map((s, i) => ({ ...s, ...extra(sent[i] ?? {}, false) })) } as unknown as PageBlock["data"];
+  }
+  return data as unknown as PageBlock["data"];
 }
 
 /** Sección con columnas: tantas columnas como pide su reparto; lo que sobre pasa a la última (no se pierde). */
@@ -394,6 +431,38 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "video":
         parts.push(h(2, b.data.title), link(b.data.url, b.data.caption || b.data.title || "Ver el vídeo"));
+        break;
+      case "before_after":
+        parts.push(h(2, b.data.title), img(b.data.beforeImageUrl, b.data.beforeAlt), img(b.data.afterImageUrl, b.data.afterAlt), b.data.caption ? `<p>${esc(b.data.caption)}</p>` : "");
+        break;
+      case "announcement":
+        parts.push(b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel));
+        break;
+      case "countdown":
+        parts.push(h(2, b.data.title), link(b.data.buttonUrl, b.data.buttonLabel));
+        break;
+      case "podcast":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.episodes.map((e) => `${h(3, e.title)}<p>${esc(e.text)}</p>`));
+        break;
+      case "tabs":
+        parts.push(h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
+        break;
+      case "timeline":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.items.map((t) => `${h(3, [t.date, t.title].filter(Boolean).join(" · "))}<p>${esc(t.text)}</p>`));
+        break;
+      case "comparison":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
+        break;
+      case "icon":
+        parts.push(b.data.linkUrl ? link(b.data.linkUrl, b.data.label || b.data.alt) : b.data.label ? `<p>${esc(b.data.label)}</p>` : "");
+        break;
+      case "spacer":
+        break;
+      case "button_group":
+        parts.push(...b.data.items.map((it) => link(it.url, it.label)));
+        break;
+      case "accordion":
+        parts.push(h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.title)}<p>${esc(it.text)}</p>`));
         break;
       case "products":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", link("/tienda", b.data.buttonLabel));

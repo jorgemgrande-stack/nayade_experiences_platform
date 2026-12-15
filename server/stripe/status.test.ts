@@ -26,6 +26,16 @@ describe("estado público del alta", () => {
     expect(calls).toBe(2);
   });
 
+  it("pedido sustituido por un cambio posterior (superseded): el alta se completó, no es un fallo", async () => {
+    const deps = (state: string) => ({
+      store: { session: async () => ({ ...row, status: "complete" as const }) },
+      orders: { get: async () => ({ id: 9, state, tenantId: "acme" }) as unknown as CommercialOrder },
+      platformDomain: "live.bigelephant.es",
+    });
+    expect(await checkoutStatus(deps("superseded"), SID)).toMatchObject({ state: "ready", accessUrl: "https://acme.live.bigelephant.es" });
+    expect(await checkoutStatus(deps("cancelled"), SID)).toMatchObject({ state: "failed" });
+  });
+
   it("ids de sesión según el modo: cs_test_ en pruebas y cs_live_ en live, nunca el del otro", async () => {
     const LIVE = "cs_live_abcdefgh12345678";
     expect(sessionIdRe()).toBe(SESSION_ID_RE);

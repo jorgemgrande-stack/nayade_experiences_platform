@@ -20,6 +20,7 @@
 import crypto from "node:crypto";
 import { ZodError } from "zod";
 import { CAPABILITY_IDS } from "../catalog/capabilities";
+import { isAcademyTierKey } from "../../shared/academyTiers";
 import { commercialChecks, shapeProblems, textProblems, type CheckEntry, type CommercialCheck } from "../catalog/commercial/checks";
 import { effectiveOffer } from "../catalog/commercial/offer";
 import { rulesStatus } from "../catalog/commercial/rules";
@@ -477,7 +478,7 @@ export class WebAdminService {
    * Tampoco incluye los productos con estado comercial «No publicado» (`withoutUnpublished`).
    */
   async publicSite(mode: "published" | "preview" = "published"): Promise<SiteDocument> {
-    return withoutUnpublished(withoutInternal(await this.site(mode)));
+    return withoutUnpublished(withoutInternal(withoutAcademyTiers(await this.site(mode))));
   }
 
   // ── Política comercial ─────────────────────────────────────────────────────
@@ -772,4 +773,9 @@ export function withoutUnpublished(site: SiteDocument): SiteDocument {
   const catalog = { ...site.catalog, products, promotions, capabilities: capabilitiesAfterHiding(site, products) };
   const version = crypto.createHash("sha256").update(JSON.stringify({ catalog, content: site.content, preview: site.preview })).digest("hex").slice(0, 16);
   return { ...site, catalog, version };
+}
+
+/** Los tramos de alumnos de Academy se eligen dentro de su ficha del panel: no salen como productos sueltos en la web. */
+export function withoutAcademyTiers(site: SiteDocument): SiteDocument {
+  return { ...site, catalog: { ...site.catalog, products: site.catalog.products.filter((p) => !isAcademyTierKey(p.key)) } };
 }

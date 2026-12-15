@@ -21,6 +21,9 @@ import { SUBSCRIPTION_EXTRAS, type ExtraRequestView } from "../../shared/subscri
 import { isCompanyOwnerUser } from "../_core/companyOwner";
 import { getTrustedBaseUrl } from "../_core/publicUrl";
 import { panelModules, type PanelCatalogItemView } from "../panelModules";
+import { buildConnectCatalog, type ChannelCatalogItem } from "../connectMarketplace";
+import { getModuleAccess } from "../_core/modules/runtime";
+import { moduleOpenPath } from "./connectRouter";
 import { getLimitAccess } from "../_core/limits/access";
 import { LIMIT_METRICS } from "../_core/limits/store";
 import type { PanelUsage } from "../commerce/panelUsage";
@@ -39,6 +42,9 @@ const purchaseInput = z
     users: z.number().int().min(0).max(100_000).optional(),
     sites: z.number().int().min(0).max(10_000).optional(),
     storageGb: z.number().int().min(0).max(1_000_000).optional(),
+    // Primera compra suelta de módulos: los valida el plano de control (mismas reglas que el Checkout ordinario)
+    billing: z.record(z.string(), z.unknown()).optional(),
+    consents: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 const reductionInput = z
@@ -173,7 +179,12 @@ export const subscriptionRouter = router({
     try {
       const [catalog, grants] = await Promise.all([client.catalog(getTenantId()) as Promise<{ purchasesEnabled: boolean; items: PanelCatalogItemView[]; plans?: unknown }>, access.list()]);
       // Solo la administración compra: al resto se le muestra el catálogo sin el botón
-      const out = panelModules(catalog, grants, access.currentTime());
+      const now = access.currentTime();
+      // Mismo estado de licencia que Elephant Connect (mismo cálculo y mismos datos)
+      const plan = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now }).plan?.key ?? null;
+      const licensedModules = (await getModuleAccess().isModuleAvailable("learning", getTenantId()).catch(() => false)) ? ["learning"] : [];
+      const connect = buildConnectCatalog(catalog as unknown as { items: ChannelCatalogItem[] }, grants, now, plan, moduleOpenPath(String(ctx.user.role)), { enforcing: access.enforcing(), licensedModules });
+      const out = panelModules(catalog, grants, now, new Map(connect.map((i) => [i.key, i])));
       // Totales contratados hoy (plan + ampliaciones): la compra de unidades pide el NUEVO total. null = sin tope.
       const limitAccess = getLimitAccess();
       const totals: Record<string, number | null> = {};
@@ -182,7 +193,9 @@ export const subscriptionRouter = router({
         if (v !== undefined) totals[m] = v;
       }
       // Planes publicados (comparador de «Suscripción»): solo lectura; un plano de control anterior no los envía → []
-      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null), canPurchase: String(ctx.user.role) === "admin" && out.purchasesEnabled && !(await isTrialTenant()) };
+      return { ...out, plans: parsePanelPlans(catalog.plans), totals, usedUsers: await countPanelUsers().catch(() => null),
+        // El soporte no compra en nombre de la empresa (vetado en el servidor): tampoco se le ofrece
+        canPurchase: String(ctx.user.role) === "admin" && (ctx.user as { loginMethod?: string }).loginMethod !== "support" && out.purchasesEnabled && !(await isTrialTenant()) };
     } catch {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar el catálogo de módulos. Inténtalo de nuevo en unos minutos." });
     }
@@ -216,6 +229,16 @@ export const subscriptionRouter = router({
       const { idempotencyKey, ...what } = input;
       return commerce(String(ctx.user.role), async (c, t) => appliedRefresh(t, await c.purchase(t, what, { idempotencyKey, buyer: `user:${ctx.user.id}` })));
     }),
+  /**
+   * Vuelta del pago: descarta las licencias en memoria de la empresa. La licencia la concede el plano de control (a
+   * menudo antes de que el navegador vuelva) y sin esto el catálogo puede seguir ofreciendo «Contratar» hasta que caduquen.
+   */
+  refreshAccess: protectedProcedure.mutation(({ ctx }) =>
+    commerce(String(ctx.user.role), async (_c, t) => {
+      getCapabilityAccess().invalidate(t);
+      return { ok: true as const };
+    }),
+  ),
   purchaseStatus: protectedProcedure.input(z.object({ orderId: z.number().int().positive() })).query(({ ctx, input }) => commerce(String(ctx.user.role), async (c, t) => appliedRefresh(t, await c.status(t, input.orderId)))),
   /** Bajas y reducciones a fin de periodo: qué cambiaría (sin abonos; nunca por debajo del uso real). */
   reductionPreview: protectedProcedure.input(reductionInput).mutation(async ({ ctx, input }) => {
@@ -282,28 +305,21 @@ export const subscriptionRouter = router({
     return { url: r.url, expiresAt: r.expiresAt };
   }),
   /**
-   * Baja de la suscripción cobrada en Stripe (al final del periodo pagado) y su reactivación: solo la persona
-   * propietaria, fuera de la prueba. `null` si no aplica (sin canal, fuera de multiempresa, en prueba o sin permiso):
+   * Baja programada y su reactivación: la administración de la empresa, fuera de la prueba. La baja no se programa desde
+   * el panel (se solicita con `manageRequest` y la autoriza Big Elephant). `null` si no aplica:
    * la sección no se muestra. El cambio en Elephant llega por el webhook de Stripe; nunca se borran datos.
    */
   cancellationStatus: protectedProcedure.query(async ({ ctx }) => {
-    if (getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isTrialTenant().catch(() => true)) || !(await isCompanyOwnerUser(ctx.user).catch(() => false))) return null;
+    if (getTenantMode() !== "multi" || !commerceClientFromEnv() || (await isTrialTenant().catch(() => true)) || String(ctx.user.role) !== "admin") return null;
     return reach((c, t) => c.cancellationStatus(t)).catch(() => null) as Promise<SelfServiceCancellation | null>;
   }),
-  cancel: protectedProcedure
-    .input(z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/), reason: z.string().trim().max(500).optional() }).strict())
-    .mutation(async ({ ctx, input }) => {
-      await notInTrial();
-      if (!(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede dar de baja la suscripción" });
-      return reach((c, t) => c.cancel(t, { idempotencyKey: input.idempotencyKey, user: `user:${ctx.user.id}`, ...(input.reason ? { reason: input.reason } : {}) }));
-    }),
   undoCancel: protectedProcedure.input(z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).strict()).mutation(async ({ ctx, input }) => {
     await notInTrial();
-    if (!(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede mantener la suscripción" });
+    if (String(ctx.user.role) !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Solo la administración de la empresa puede mantener la suscripción" });
     return reach((c, t) => c.undoCancel(t, { idempotencyKey: input.idempotencyKey, user: `user:${ctx.user.id}` }));
   }),
   /**
-   * Cambio de plan o periodicidad (subida inmediata con prorrateo; bajada como solicitud para el fin del periodo):
+   * Cambio de plan o periodicidad, inmediato (la subida cobra la diferencia; la bajada deja un abono):
    * solo la administración, fuera de la prueba. `null` si no aplica: la sección no se muestra.
    */
   planChangeStatus: protectedProcedure.query(async ({ ctx }) => {
@@ -312,12 +328,19 @@ export const subscriptionRouter = router({
   }),
   planChangePreview: protectedProcedure.input(planTarget).mutation(async ({ ctx, input }) => {
     await notInTrial();
-    return commerce(String(ctx.user.role), (c, t) => c.planChangePreview(t, input), "Solo la administración de la empresa puede cambiar de plan");
+    const preview = (await commerce(String(ctx.user.role), (c, t) => c.planChangePreview(t, input), "Solo la administración de la empresa puede cambiar de plan")) as { userLimit?: number | null };
+    return { ...preview, usedUsers: await countPanelUsers() };
   }),
   changePlan: protectedProcedure
     .input(planTarget.extend({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).strict())
     .mutation(async ({ ctx, input }) => {
       await notInTrial();
+      // Una bajada no puede dejar a la empresa con más usuarios de los que permite el plan nuevo (nunca se borra nada)
+      const preview = (await reach((c, t) => c.planChangePreview(t, { plan: input.plan, interval: input.interval })).catch(() => null)) as { direction?: string; userLimit?: number | null } | null;
+      if (preview?.direction === "downgrade" && typeof preview.userLimit === "number") {
+        const used = await countPanelUsers();
+        if (used !== null && used > preview.userLimit) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Tienes ${used} usuarios y el plan nuevo permite ${preview.userLimit}. Da de baja ${used - preview.userLimit} antes de cambiar.` });
+      }
       const r = (await commerce(String(ctx.user.role), (c, t) => c.changePlan(t, { ...input, user: `user:${ctx.user.id}` }), "Solo la administración de la empresa puede cambiar de plan")) as { paymentUrl?: string | null };
       // Solo se devuelve una página de pago de Stripe (nunca otra dirección que devolviera el canal)
       if (r.paymentUrl && !/^https:\/\/(invoice\.stripe\.com|pay\.stripe\.com)\//.test(r.paymentUrl)) return { ...r, paymentUrl: null };
@@ -388,7 +411,6 @@ export const subscriptionRouter = router({
     .input(z.object({ kind: z.enum(["cancel", "plan_change"]), message: z.string().trim().max(2000).optional() }).strict())
     .mutation(async ({ ctx, input }) => {
       await notInTrial();
-      if (input.kind === "cancel" && !(await isCompanyOwnerUser(ctx.user))) throw new TRPCError({ code: "FORBIDDEN", message: "Solo la persona propietaria de la empresa puede solicitar la baja de la suscripción" });
       const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
       if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
       const name = ((typeof ctx.user.name === "string" && ctx.user.name.trim()) || email).slice(0, 160);

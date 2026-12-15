@@ -62,6 +62,8 @@ export const CATEGORIES = {
   "transfer-proof": { visibility: "private", ...STAFF, maxBytes: 10 * MB, types: PROOFS },
   "partner-proof": { visibility: "private", ...STAFF, maxBytes: 8 * MB, types: PROOFS },
   coupon: { visibility: "private", permission: "crm.view", fallbackRoles: ["admin"], maxBytes: 10 * MB, types: PROOFS },
+  // Adjuntos que envía un visitante en un formulario de la web (factura, CV…): solo el equipo con acceso al CRM
+  "form-attachment": { visibility: "private", ...STAFF, maxBytes: 10 * MB, types: [...PROOFS, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
   // Privados: contabilidad
   expense: { visibility: "private", ...ACCOUNTING, maxBytes: 20 * MB, types: ATTACHMENTS },
   settlement: { visibility: "private", ...ACCOUNTING, maxBytes: 20 * MB, types: GENERATED_DOCS },

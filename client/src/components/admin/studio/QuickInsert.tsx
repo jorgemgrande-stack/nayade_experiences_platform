@@ -1,14 +1,15 @@
 /**
  * Elephant Studio: selector rápido para añadir un módulo en un sitio concreto de la página (el «+» entre bloques, una
  * columna vacía o el final de la página). Los mismos módulos que la biblioteca (solo los de la licencia), con su
- * miniatura, buscador y «Mis diseños», agrupados igual que la biblioteca (elementos y secciones por categoría).
+ * miniatura, buscador y «Mis diseños», agrupados igual que los elementos de la biblioteca.
  */
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { blockLabel, createBlock, type PageBlock } from "@shared/pageBlocks";
-import { LIBRARY_ELEMENTS, LIBRARY_SECTIONS, searchModules, type ModuleDef } from "@shared/studio/modules";
+import type { ModuleDef } from "@shared/studio/modules";
+import { libraryElements } from "@shared/studio/insertion";
 import { BlockThumb } from "./BlockThumb";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
@@ -19,26 +20,27 @@ export function QuickInsert({
   /** Dónde se va a añadir, en palabras («al final de la página», «en la columna 2»…) */
   where: string;
   modules: ModuleDef[];
-  saved: Array<{ id: string; name: string; block: PageBlock }>;
+  saved: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onPick: (payload: string) => void;
   onClose: () => void;
 }) {
   const tx = useStudioText();
   const [q, setQ] = useState("");
-  const found = useMemo(() => searchModules(modules, q), [modules, q]);
+  const groups = libraryElements(modules, q, tx);
   const samples = useMemo(() => new Map(modules.map((m) => [m.type, [createBlock(m.type)] as PageBlock[]])), [modules]);
   const tile = (key: string, label: string, blocks: PageBlock[], payload: string, sub?: string) => (
     <button
       key={key}
       type="button"
-      onClick={() => {
+      onClick={(e) => {
+        if (e.detail > 1) return;
         setQ("");
         onPick(payload);
       }}
       className="flex flex-col gap-1.5 rounded-lg border border-border bg-background p-1.5 text-left transition-colors hover:border-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <BlockThumb blocks={blocks} width={112} ratio={16 / 10} />
-      <span className="px-0.5 text-xs font-medium leading-tight">{label}</span>
+      <span className="hyphens-auto break-words px-0.5 text-[15px] font-medium leading-tight">{label}</span>
       {sub && <span className="-mt-1 px-0.5 text-xs text-muted-foreground">{sub}</span>}
     </button>
   );
@@ -65,20 +67,16 @@ export function QuickInsert({
           {!q.trim() && saved.length > 0 && (
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Mis diseños")}</h3>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{saved.map((s) => tile(s.id, s.name, [s.block], `saved:${s.id}`, tx(blockLabel(s.block.type))))}</div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{saved.map((s) => tile(s.id, s.name, s.blocks, `saved:${s.id}`, s.blocks.length > 1 ? tx("Sección · {blocksN} bloques", { blocksN: s.blocks.length }) : tx("Bloque · {type}", { type: tx(blockLabel(s.block.type)) })))}</div>
             </section>
           )}
-          {[{ key: "elementos", label: "Elementos", types: LIBRARY_ELEMENTS }, ...LIBRARY_SECTIONS].map((group) => {
-            const list = group.types.map((t) => found.find((m) => m.type === t)).filter((m): m is ModuleDef => !!m);
-            if (!list.length) return null;
-            return (
-              <section key={group.key} className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(group.label)}</h3>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{list.map((m) => tile(m.type, tx(m.label), samples.get(m.type) ?? [], `module:${m.type}`))}</div>
-              </section>
-            );
-          })}
-          {!found.length && <p className="text-sm text-muted-foreground">{tx("Ningún módulo coincide con «{q}».", { q: q })}</p>}
+          {groups.map((group) => (
+            <section key={group.key} className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(group.label)}</h3>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{group.list.map((m) => tile(m.type, tx(m.label), samples.get(m.type) ?? [], `module:${m.type}`))}</div>
+            </section>
+          ))}
+          {!groups.length && <p className="text-sm text-muted-foreground">{tx("Ningún módulo coincide con «{q}».", { q: q })}</p>}
         </div>
       </DialogContent>
     </Dialog>

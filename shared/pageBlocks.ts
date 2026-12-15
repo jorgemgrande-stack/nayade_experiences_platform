@@ -8,6 +8,8 @@
  * Aquí solo hay tipos, valores iniciales, plantillas y reglas de la dirección de la página: nada de servidor.
  */
 
+import type { Framing, Responsive } from "./studio/responsive";
+
 export const BLOCK_TYPES = [
   "hero", "text", "image", "gallery", "button", "columns", "contact_form", "separator",
   // Elephant Studio (shared/studio/modules.ts): módulos registrados con su esquema de campos
@@ -28,6 +30,10 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
+  "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
+  // Elementos básicos de diseño
+  "icon", "spacer", "button_group", "accordion",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -43,13 +49,14 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
 export interface BlockDataMap {
   /** Cabecera con imagen de fondo, título, subtítulo y botón */
-  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string };
+  hero: { title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
   image: {
     url: string; alt: string; caption: string; size: "medium" | "wide";
     /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
+    mobileImageUrl?: string; framing?: Framing;
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
@@ -70,6 +77,21 @@ export interface BlockDataMap {
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
   /** Vídeo de YouTube o Vimeo */
   video: { title: string; url: string; caption: string };
+  before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
+  announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
+  countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
+  podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
+  tabs: { title: string; items: Array<{ label: string; text: string }> };
+  timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
+  /** Icono suelto, con texto y enlace opcionales */
+  icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
+  /** Hueco vertical con altura a elegir */
+  spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
+  /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
+  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
+  /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
+  accordion: { title: string; items: Array<{ title: string; text: string }>; firstOpen: OnOff; exclusive: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -101,7 +123,7 @@ export interface BlockDataMap {
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
   carousel: { title: string; images: GalleryImage[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
-  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; items: CardItem[] };
+  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima */ variant?: "standard" | "overlay"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
@@ -201,7 +223,7 @@ export interface StatItem {
   label: string;
 }
 
-export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden"] as const;
+export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden", "file"] as const;
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
 export interface FormFieldItem {
   kind: FormFieldKind;
@@ -218,6 +240,10 @@ export interface FormFieldItem {
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
   showIf: string;
   showValue: string;
+  /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
+  help?: string;
+  accept?: string;
+  maxMb?: string;
 }
 
 export type OnOff = "on" | "off";
@@ -237,6 +263,8 @@ export interface SlideItem {
   valign: "top" | "center" | "bottom";
   /** Punto focal de la imagen (encuadre y origen del zoom); ausente = centro */
   focus?: "center" | "top" | "bottom" | "left" | "right";
+  /** Punto focal propio por dispositivo (ausente = `focus`) */
+  framing?: Framing;
 }
 export interface CardItem {
   imageUrl: string;
@@ -259,6 +287,11 @@ export interface CardItem {
   /** Segundo botón (por ejemplo, «Solicitar información»); el primero pasa a ser el principal */
   button2Label?: string;
   button2Url?: string;
+  /** Variante con contenido superpuesto: icono propio y capa de color sobre la foto (vacío = negro) */
+  iconUrl?: string;
+  overlayColor?: string;
+  /** Opacidad de la capa, en tanto por ciento */
+  overlayOpacity?: string;
 }
 export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as const;
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
@@ -360,6 +393,8 @@ export interface BlockStyle {
   minHeightPx: number;
   /** Altura mínima propia del móvil en píxeles (0 = la misma que en ordenador) */
   minHeightM: number;
+  /** Portada y presentación: la foto llena la altura mínima del bloque. Apagado, se ven como siempre (lo ya publicado no cambia). */
+  coverFill: "off" | "on";
   contentY: (typeof BLOCK_CONTENT_YS)[number];
   contentWidth: (typeof BLOCK_CONTENT_WIDTHS)[number];
   /** Capa sobre la foto: dirección y fuerza (0 = la de la capa elegida) */
@@ -383,7 +418,7 @@ export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
-  minHeight: "auto", minHeightPx: 600, minHeightM: 0, contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
+  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
   bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
 };
@@ -448,7 +483,12 @@ export function cssUrl(url: string): string {
   return url.replace(/["'()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
 }
 
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle } }[BlockType];
+/** Conjunto al que pertenece un bloque de la página (sección prediseñada o diseño de varias piezas). */
+export interface BlockGroup {
+  id: string;
+  name: string;
+}
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
@@ -457,7 +497,7 @@ export const PAGE_LIMITS = { blocks: 60, galleryImages: 24, html: 50_000, title:
 /** Nombre y descripción de cada bloque en el editor (sin términos técnicos). */
 export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; description: string }> = [
   { type: "hero", label: "Cabecera con imagen", description: "Imagen grande con título, subtítulo y botón" },
-  { type: "text", label: "Título y texto", description: "Párrafos con negrita, listas y enlaces" },
+  { type: "text", label: "Texto enriquecido", description: "Título opcional y párrafos con negrita, listas y enlaces" },
   { type: "image", label: "Imagen", description: "Una imagen con su descripción" },
   { type: "gallery", label: "Galería", description: "Varias imágenes en cuadrícula" },
   { type: "button", label: "Botón", description: "Un botón que lleva a otra página" },
@@ -470,6 +510,17 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "faq", label: "Preguntas frecuentes", description: "Preguntas que se despliegan al pulsarlas" },
   { type: "cta", label: "Llamada a la acción", description: "Un mensaje destacado con uno o dos botones" },
   { type: "video", label: "Vídeo", description: "Un vídeo de YouTube o Vimeo" },
+  { type: "before_after", label: "Comparador antes y después", description: "Dos imágenes superpuestas que se comparan deslizando" },
+  { type: "announcement", label: "Barra de anuncio", description: "Una franja con un aviso y, si quieres, un enlace" },
+  { type: "countdown", label: "Cuenta atrás", description: "Los días y horas que faltan para una fecha real" },
+  { type: "podcast", label: "Audio y podcast", description: "Portada y episodios con reproductor" },
+  { type: "tabs", label: "Pestañas", description: "Varios contenidos en el mismo sitio, uno cada vez" },
+  { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
+  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara hasta tres opciones" },
+  { type: "icon", label: "Icono", description: "Un icono suelto, con texto y enlace si quieres" },
+  { type: "spacer", label: "Espaciador", description: "Un hueco entre bloques con la altura que elijas" },
+  { type: "button_group", label: "Grupo de botones", description: "Varios botones juntos en la misma fila" },
+  { type: "accordion", label: "Acordeón", description: "Apartados que se despliegan al pulsarlos" },
   { type: "products", label: "Productos de tu tienda", description: "Tus productos reales, con su foto y su precio" },
   { type: "blog_posts", label: "Entradas del blog", description: "Tus últimas entradas publicadas, con su imagen y su fecha" },
   { type: "slideshow", label: "Presentación de diapositivas", description: "Portada a todo lo ancho con varias diapositivas, botones y transiciones" },
@@ -479,7 +530,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
   { type: "stats", label: "Cifras", description: "Números destacados que se cuentan al aparecer" },
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
-  { type: "section", label: "Sección con columnas", description: "De una a cuatro columnas con módulos dentro" },
+  { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
@@ -535,6 +586,17 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     cta: { title: "¿Hablamos?", text: "Cuéntanos qué necesitas y te respondemos lo antes posible.", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto", secondaryLabel: "", secondaryUrl: "" },
     video: { title: "", url: "", caption: "" },
+    before_after: { title: "", beforeImageUrl: "", beforeAlt: "", beforeLabel: "Antes", afterImageUrl: "", afterAlt: "", afterLabel: "Después", start: "50", caption: "" },
+    announcement: { text: "Escribe aquí tu aviso", linkLabel: "", linkUrl: "", tone: "brand", dismissible: "off" },
+    countdown: { title: "La oferta termina en", endsAt: "", timeZone: "Europe/Madrid", afterEnd: "message", endMessage: "El plazo ha terminado.", buttonLabel: "", buttonUrl: "" },
+    podcast: { title: "Escucha nuestro podcast", intro: "", coverUrl: "", coverAlt: "", episodes: [{ title: "Episodio 1", text: "De qué trata este episodio.", audioUrl: "" }] },
+    tabs: { title: "", items: [{ label: "Primera pestaña", text: "Escribe aquí su contenido." }, { label: "Segunda pestaña", text: "Y aquí el de la segunda." }] },
+    timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
+    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", rows: [{ feature: "Primera característica", a: "sí", b: "sí", c: "" }, { feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
+    icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
+    spacer: { size: "m", mobileSize: "same" },
+    button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
+    accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
     products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
@@ -556,6 +618,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       intro: "",
       layout: "grid",
       columns: "3",
+      variant: "standard",
       items: [newCard("Primera tarjeta"), newCard("Segunda tarjeta"), newCard("Tercera tarjeta")],
     },
     form: {
@@ -622,7 +685,7 @@ export function newSlide(title = "Nueva diapositiva", text = "Escribe aquí el t
 
 /** Campo de formulario nuevo. */
 export function newFormField(kind: FormFieldKind = "text", label = "Nuevo campo", extra: Partial<FormFieldItem> = {}): FormFieldItem {
-  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", ...extra };
+  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", ...extra };
 }
 
 /** Campos de los que puede depender otro: los de opciones y la casilla de sí/no. */
@@ -657,7 +720,7 @@ export function formFieldVisibility(fields: Pick<FormFieldItem, "kind" | "label"
 
 /** Tarjeta nueva con textos genéricos para adaptar. */
 export function newCard(title = "Nueva tarjeta"): CardItem {
-  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "" };
+  return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60" };
 }
 
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {

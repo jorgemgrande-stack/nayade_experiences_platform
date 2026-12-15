@@ -98,7 +98,9 @@ import { NET_LEGACY_LISTINGS_2026_11_10, REVIEW_ID_2026_11_10_NET_LEGACY } from 
 import { REVIEW_ID_2026_12_09_ACADEMY, applyAcademyListing } from "../catalog/review20261209academy";
 import { REVIEW_ID_2026_12_09_ACADEMY_COVER, applyAcademyCover } from "../catalog/review20261209academyCover";
 import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalog/review20261212whatsappSale";
+import { REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, alignWhatsappSeed } from "../catalog/review20261212whatsappLiveAlign";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
+import { REVIEW_ID_2026_12_14_ACADEMY_TIERS, applyAcademyTiers } from "../catalog/review20261214academyTiers";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
@@ -580,6 +582,21 @@ async function main() {
           const svc = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null } });
           const author = `operacion:${REVIEW_ID}`;
           const apply = flag("--apply");
+          // `--solo whatsapp`: solo Elephant WhatsApp AI (alineación de su ficha sembrada y venta del 12/12), en este orden. Para un entorno de
+          // pruebas cuyo catálogo sembrado no admite el resto de la cadena (p. ej. el alta de Life); los demás productos no se tocan
+          const only = opt("--solo");
+          if (only !== undefined && only !== "whatsapp") die(`--solo no válido: ${only} (whatsapp)`);
+          if (only === "whatsapp") {
+            const soloModeRaw = (opt("--stripe-mode") ?? "live").trim().toLowerCase();
+            if (soloModeRaw !== "live" && soloModeRaw !== "test") die(`Modo de Stripe no válido: ${soloModeRaw} (live o test)`);
+            const soloStripe = new MysqlStripeStore(crmPool, soloModeRaw);
+            // La ficha sembrada de live no es la de partida de las revisiones del 09/11 y del 11/12: se lleva a su estado final y se abre la venta
+            const soloAlign = await alignWhatsappSeed(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_ALIGN}` });
+            console.log(`WHATSAPP-ALINEACION ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, ...soloAlign })}`);
+            const soloSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await soloStripe.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
+            console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: soloModeRaw, ...soloSale })}`);
+            break;
+          }
           const rep = await applyStatusReview(svc, webStore, STATUS_REVIEW_2026_10_25, { apply, author });
           const evidence = await fillEvidence(svc, webStore, EVIDENCE_2026_10_25, { apply, author });
           const rep1107 = await applyStatusReview(svc, webStore, STATUS_REVIEW_2026_11_07, { apply, author: `operacion:${REVIEW_ID_2026_11_07}` });
@@ -657,6 +674,9 @@ async function main() {
           // 12/12/2026: Elephant WhatsApp AI en venta directa (29 € al mes + IVA). Misma regla que Academy: solo se abre con su Price de Stripe enlazado
           const repWhatsappSale = await applyWhatsappSale(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_12_WHATSAPP_SALE}` });
           console.log(`WHATSAPP-VENTA ${JSON.stringify({ revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale })}`);
+          // 14/12/2026: Academy por cupo de alumnos. Crea los tramos con el precio en borrador; solo abre los aprobados y enlazados
+          const repAcademyTiers = await applyAcademyTiers(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_14_ACADEMY_TIERS}` });
+          console.log(`ACADEMY-TRAMOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_14_ACADEMY_TIERS, modoStripe: stripeMode, ...repAcademyTiers })}`);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({

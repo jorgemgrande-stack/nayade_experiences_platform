@@ -17,6 +17,8 @@ import { HOME_PAGE_SLUG, resolveHome } from "@/lib/homeRoute";
 import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
+import { siteFontsCss, SITE_FONT_STYLE_ID } from "@shared/siteFonts";
+import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
@@ -46,6 +48,37 @@ function contrast(hex: string): string | null {
 
 export function TenantThemeLoader() {
   const { theme } = useTenantTheme();
+  const [location] = useLocation();
+  // Apariencia de la web: la hoja de estilos (la misma que escribe el servidor); fuera de la web no queda nada
+  useEffect(() => {
+    if (isPanelPath(window.location.pathname)) {
+      const root = document.documentElement;
+      root.classList.remove("site-palette");
+      delete root.dataset.siteMode;
+    }
+  }, [location]);
+  useEffect(() => {
+    if (!theme) return;
+    let style = document.getElementById(SITE_FONT_STYLE_ID);
+    if (!theme.fonts) return void style?.remove();
+    if (!style) {
+      style = document.createElement("style");
+      style.id = SITE_FONT_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = siteFontsCss(theme.fonts);
+  }, [theme]);
+  useEffect(() => {
+    if (!theme) return;
+    let style = document.getElementById(SITE_STYLE_ID);
+    if (!theme.appearance) return void style?.remove();
+    if (!style) {
+      style = document.createElement("style");
+      style.id = SITE_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = siteAppearanceCss(theme.appearance);
+  }, [theme]);
   useEffect(() => {
     if (!theme) return;
     const root = document.documentElement;
@@ -139,10 +172,11 @@ export { RICH_TEXT_CLASS };
 export const startsWithHeading = (html: string) => /^\s*<h1[\s>]/i.test(html);
 
 export function TenantBrand({ theme }: { theme: Theme }) {
+  const logoOnly = !!theme.header?.logoOnly && !!theme.logoUrl;
   return (
     <>
       {theme.logoUrl && <img src={theme.logoUrl} alt={theme.brandName ?? ""} className="h-14 w-auto object-contain" />}
-      {(!theme.logoUrl || theme.brandName) && (
+      {!logoOnly && (!theme.logoUrl || theme.brandName) && (
         <span className="font-heading font-bold text-lg leading-none text-primary">{theme.brandName}</span>
       )}
     </>
@@ -345,7 +379,8 @@ export function TenantFooter({ theme }: { theme: Theme }) {
 
   // Pie con columnas y redes (se activa cuando la empresa define columnas en su menú de pie o redes sociales)
   const accent = theme.accentColor && /^#[0-9a-fA-F]{6}$/.test(theme.accentColor) ? theme.accentColor : null;
-  const logo = (f.style === "dark" ? theme.header?.logoLight : null) ?? theme.logoUrl;
+  const dark = (theme.appearance ? footerIsDark(theme.appearance) : null) ?? f.style === "dark";
+  const logo = (dark ? theme.header?.logoLight : null) ?? theme.logoUrl;
   const headingStyle = accent ? { color: accent } : undefined;
   const ring = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current rounded-sm";
   const wa = c.whatsapp ? `https://wa.me/${c.whatsapp}` : null;

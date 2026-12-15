@@ -11,6 +11,10 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { withPendingOrders } from "@shared/connectMarketplace";
 import {
   beginAttempt,
+  checkoutReturn,
+  returnView,
+  RETURN_REFRESH_MS,
+  RETURN_REFRESH_TIMES,
   browserAttemptStorage,
   loadAttempt,
   openOrders,
@@ -48,7 +52,10 @@ export function useConnectCatalog() {
   const version = useAttemptsVersion();
   const query = trpc.connect.catalog.useQuery(undefined, { retry: 1, staleTime: 60_000 });
   const pending = useMemo(() => new Set(openOrders(storage, scope).map((a) => a.productKey)), [scope, version]);
-  const items = useMemo(() => (query.data ? withPendingOrders(query.data.items, pending) : []), [query.data, pending]);
+  // Quien vuelve de pagar ve «Activándose»; en otro caso, un pedido a la espera del pago se muestra como pendiente
+  const [paidReturn] = useState(() => checkoutReturn(window.location.search).outcome === "ok");
+  const unpaid = useMemo(() => new Set(paidReturn ? [] : openOrders(storage, scope).filter((a) => a.status === "payment_pending").map((a) => a.productKey)), [scope, version, paidReturn]);
+  const items = useMemo(() => (query.data ? withPendingOrders(query.data.items, pending, unpaid) : []), [query.data, pending, unpaid]);
   return { ...query, items, pendingKeys: pending };
 }
 
@@ -63,6 +70,57 @@ export function useRefreshLicences() {
     void utils.connect.catalog.invalidate();
     void utils.subscription.catalog.invalidate();
   }, [utils]);
+}
+
+/**
+ * Al volver de la página de pago: consulta el pedido y relee licencias y catálogo sin recargar, como mucho un minuto.
+ * `view` dice qué contar (null: nada); `retry` vuelve a comprobar cuando se agotó la espera.
+ */
+export function useCheckoutReturn(items: Array<{ key: string; state: string }>, orders: PurchaseAttempt[]) {
+  const refresh = useRefreshLicences();
+  const { mutateAsync } = trpc.subscription.refreshAccess.useMutation();
+  const [outcome] = useState(() => checkoutReturn(window.location.search).outcome);
+  // El pedido del que se vuelve: se recuerda, porque al resolverse desaparece de los pedidos en curso
+  const [order, setOrder] = useState<{ productKey: string; orderId: number } | null>(null);
+  const [ticks, setTicks] = useState(0);
+  useEffect(() => {
+    if (!outcome || order || orders.length === 0) return;
+    const last = orders.reduce((x, y) => (y.startedAt > x.startedAt ? y : x));
+    setOrder({ productKey: last.productKey, orderId: last.orderId! });
+  }, [outcome, order, orders]);
+  const item = order ? items.find((i) => i.key === order.productKey) : undefined;
+  const timedOut = ticks >= RETURN_REFRESH_TIMES;
+  const q = trpc.subscription.purchaseStatus.useQuery({ orderId: order?.orderId ?? 1 }, { enabled: outcome === "ok" && !!order, retry: 1 });
+  const view = returnView({
+    outcome,
+    orderStatus: (q.data as { status: PurchaseStatus } | undefined)?.status ?? null,
+    active: order ? item?.state === "active" : null,
+    timedOut,
+  });
+  const polling = view === "activating";
+  const { refetch } = q;
+  const orderId = order?.orderId ?? null;
+  useEffect(() => {
+    if (!polling) return;
+    const tick = () => {
+      setTicks((n) => n + 1);
+      void mutateAsync()
+        .catch(() => undefined)
+        .then(() => (orderId === null ? undefined : refetch()))
+        .then(refresh);
+    };
+    tick();
+    const timer = setInterval(tick, RETURN_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [polling, orderId, mutateAsync, refetch, refresh]);
+  // Resuelto o agotado: se quitan las marcas de la dirección, para no repetirlo al recargar
+  useEffect(() => {
+    if (!outcome || polling) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + checkoutReturn(window.location.search).rest + window.location.hash);
+  }, [outcome, polling]);
+  // Activado al volver del pago: el producto, para ofrecer su primer paso
+  const activated = outcome === "ok" && item?.state === "active" ? item.key : null;
+  return { view, activated, retry: () => setTicks(0) };
 }
 
 /** Intento de compra de un producto: misma clave de idempotencia hasta un resultado definitivo del backend. */

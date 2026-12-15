@@ -1,6 +1,9 @@
 /** Pantallas del guardián de rutas del panel (carga diferida: no pesan en la web pública). */
 import AdminLayout from "@/components/AdminLayout";
-import { PanelError, PanelNotIncluded } from "@/components/admin/PanelStates";
+import { Clock } from "lucide-react";
+import { Link } from "wouter";
+import { PanelEmpty, PanelError, PanelNotIncluded } from "@/components/admin/PanelStates";
+import { Button } from "@/components/ui/button";
 import { AMPLIAR_PATH, fichaPath, productForCapability } from "@/components/connect/LockedFeature";
 import { useConnectCatalog } from "@/components/connect/useConnect";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -19,7 +22,7 @@ export default function AdminGateScreen({
   canUpgrade,
   capabilities,
 }: {
-  kind: "error" | "not_included";
+  kind: "error" | "not_included" | "pending_activation";
   error?: unknown;
   onRetry: () => void;
   canUpgrade: boolean;
@@ -30,6 +33,21 @@ export default function AdminGateScreen({
     return (
       <AdminLayout title={t("help.gate.panel")} titleAsHeading>
         <PanelError title={t("help.gate.loadError")} error={error} onRetry={onRetry} />
+      </AdminLayout>
+    );
+  }
+  if (kind === "pending_activation") {
+    return (
+      <AdminLayout title={t("panelStates.module.activationTitle")} titleAsHeading>
+        <PanelEmpty
+          icon={<Clock className="h-5 w-5" />}
+          title={t("panelStates.module.activationTitle")}
+          description={t("panelStates.module.activationBody")}
+        >
+          <Button asChild>
+            <Link href="/admin/soporte">{t("panelStates.module.support")}</Link>
+          </Button>
+        </PanelEmpty>
       </AdminLayout>
     );
   }

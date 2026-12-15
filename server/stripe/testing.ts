@@ -4,7 +4,7 @@
  * sesiones se pueden caducar. Registra cada llamada para poder comprobar qué se envió.
  */
 import type { GwPortalConfig } from "./portal";
-import { StripeGatewayError, type CheckoutSessionInput, type CustomerInput, type GwCharge, type GwCheckoutSession, type GwEvent, type GwInvoice, type GwInvoiceLine, type GwInvoicePreview, type GwPrice, type GwProduct, type GwSubscription, type GwSubscriptionItem, type GwSetupSession, type GwPaymentSession, type GwNegotiatedItem, type GwNegotiatedSubscription, type GwInvoiceItem, type InvoiceItemInput, type NegotiatedCheckoutInput, type NegotiatedItemsChange, type PaymentSessionInput, type ServiceSubscriptionInput, type SetupSessionInput, type StripeGateway, type SubscriptionItemsChange } from "./gateway";
+import { StripeGatewayError, type CheckoutSessionInput, type CustomerInput, type GwCharge, type GwCheckoutSession, type GwEvent, type GwInvoice, type GwInvoiceLine, type GwInvoicePreview, type GwPrice, type GwProduct, type GwSubscription, type GwSubscriptionItem, type GwSetupSession, type GwPaymentSession, type GwNegotiatedItem, type GwNegotiatedSubscription, type GwInvoiceItem, type InvoiceItemInput, type NegotiatedCheckoutInput, type NegotiatedItemsChange, type PaymentSessionInput, type PlanSubscriptionInput, type ServiceSubscriptionInput, type SetupSessionInput, type StripeGateway, type SubscriptionItemsChange } from "./gateway";
 import { prorationCents, supportsPendingUpdate } from "./multipart";
 import { addMonthsUTC } from "../subscriptions/pricing";
 
@@ -475,6 +475,22 @@ export class FakeStripeGateway implements StripeGateway {
     this.taxRates.push({ id, bp: t.percentageBp, country: t.country });
     return id;
   }
+  async defaultPaymentMethodOf(subscriptionId: string) {
+    this.guard();
+    const s = this.subscriptions.get(subscriptionId);
+    return s ? `pm_${s.customerId}` : null;
+  }
+  async createPlanSubscription(i: PlanSubscriptionInput, key: string) {
+    this.guard();
+    this.calls.push({ op: "subscriptions.create(plan)", key, input: i });
+    const prev = this.idem.get(`plansub:${key}`);
+    if (prev) return this.subView(this.subscriptions.get(prev)!);
+    const id = this.next("sub");
+    this.subscriptions.set(id, { id, customerId: i.customerId, status: "trialing", cancelAt: null, cancelAtPeriodEnd: false, currentPeriodEnd: i.trialEnd, currentPeriodStart: this.nowSec(), latestInvoiceId: null, priceIds: i.items.map((x) => x.priceId), metadata: { ...i.metadata }, items: i.items.map((x) => ({ id: this.next("si"), priceId: x.priceId, quantity: x.quantity })), pendingUpdate: null, billingMode: "flexible" });
+    this.idem.set(`plansub:${key}`, id);
+    this.emit("customer.subscription.created", "subscription", id);
+    return this.subView(this.subscriptions.get(id)!);
+  }
   async createServiceSubscription(i: ServiceSubscriptionInput, key: string) {
     this.calls.push({ op: "subscriptions.create(service)", key, input: i });
     const prev = this.idem.get(`svcsub:${key}`);
@@ -734,11 +750,39 @@ export class FakeStripeGateway implements StripeGateway {
     if (new Set(items.map((i) => i.interval)).size > 1) throw new StripeGatewayError("invalid_request_error", "Stripe respondió 400 (periodicidades distintas)", false);
     this.idemParams.set(key, params);
     this.idem.set(`neg:${key}`, c.subscriptionId);
+    if (c.prorate) {
+      const net = this.negotiatedDelta(n.items, c);
+      if (net > 0 && (this.paymentOutcome.get(s.customerId) ?? "succeed") !== "succeed") {
+        this.idemParams.delete(key);
+        this.idem.delete(`neg:${key}`);
+        throw new StripeGatewayError("card_declined", "Stripe respondió 402 (card_declined)", false);
+      }
+      const invId = this.addInvoice(s.id, s.customerId, "subscription_update", "paid", net, []);
+      this.emit("invoice.paid", "invoice", invId);
+    }
     this.negotiated.set(c.subscriptionId, { ...n, items });
     // Sin prorrateo: ni factura ni cargo; solo cambian las partidas
     this.subscriptions.set(c.subscriptionId, { ...s, metadata: { ...s.metadata, ...c.metadata }, priceIds: items.map((i) => `price_inline_${i.id}`), items: items.map((i) => ({ id: i.id, priceId: `price_inline_${i.id}`, quantity: 1 })) });
     this.emit("customer.subscription.updated", "subscription", c.subscriptionId);
     return (await this.negotiatedSubscription(c.subscriptionId))!;
+  }
+  /** Prorrateo del periodo en curso de sustituir esas partidas (base sin impuestos; negativo = abono). */
+  private negotiatedDelta(current: Array<{ id: string; unitAmount: number; quantity: number }>, c: NegotiatedItemsChange): number {
+    const s = this.subscriptions.get(c.subscriptionId)!;
+    const at = this.nowSec();
+    const start = s.currentPeriodStart ?? at;
+    const end = s.currentPeriodEnd ?? at;
+    const left = end > start ? Math.max(0, Math.min(1, (end - at) / (end - start))) : 1;
+    const removed = current.filter((i) => c.remove.includes(i.id)).reduce((a, i) => a + i.unitAmount * i.quantity, 0);
+    return Math.round((c.add.reduce((a, i) => a + i.unitAmount, 0) - removed) * left);
+  }
+  async previewNegotiatedItems(c: NegotiatedItemsChange) {
+    this.guard();
+    this.calls.push({ op: "invoices.createPreview(negotiated)", input: c });
+    const n = this.negotiated.get(c.subscriptionId);
+    if (!n || !this.subscriptions.get(c.subscriptionId)) throw new StripeGatewayError("resource_missing", "Stripe respondió 404 (resource_missing)", false);
+    const subtotal = this.negotiatedDelta(n.items, c);
+    return { currency: "EUR", subtotal, taxCents: this.invoiceTaxBp === null ? null : Math.round((subtotal * this.invoiceTaxBp) / 10_000) };
   }
   /** Solo metadatos de una partida: ni factura, ni evento de cambio de precio. */
   async tagSubscriptionItem(itemId: string, metadata: Record<string, string>, key: string) {

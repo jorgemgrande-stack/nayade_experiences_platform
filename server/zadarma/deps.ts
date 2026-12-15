@@ -2,6 +2,7 @@
 import type { ZadarmaApi, ProviderCredentials } from "./client";
 import type { ProviderAccountIndex } from "./accountIndex";
 import type { ZadarmaStore } from "./store";
+import type { EffectivePolicy } from "../../shared/zadarmaPolicy";
 
 export class ZadarmaServiceError extends Error {
   constructor(
@@ -34,6 +35,8 @@ export interface ZadarmaDeps {
    * autorización explícita de ESTA empresa en el servidor (ZADARMA_PILOT_TENANTS). En modo simulado no aplica.
    */
   realActionsOpen: () => boolean;
+  /** Qué países, modalidades y modo están abiertos (entorno ∩ configuración central). */
+  policy: () => Promise<EffectivePolicy>;
   /** Índice global de cuentas: una cuenta de Zadarma (y un correo de titular) pertenece a una sola empresa. */
   accountIndex: ProviderAccountIndex;
   /** Identificador de la empresa en curso (para reservar su cuenta en el índice global). */

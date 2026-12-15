@@ -1,7 +1,7 @@
 /**
  * Elephant Studio — panel izquierdo:
- *   - Añadir: la biblioteca en cuatro grupos plegables (plantillas completas, secciones prediseñadas por categoría,
- *     elementos y Mis diseños) con un buscador común; solo lo que permite la licencia. Se arrastra al lienzo o se añade
+ *   - Añadir: la biblioteca en cuatro grupos plegables (elementos sueltos por categoría, secciones ya compuestas,
+ *     plantillas de página completa y Mis diseños) con un buscador común; solo lo que permite la licencia. Se arrastra al lienzo o se añade
  *     con un clic (detrás del bloque seleccionado).
  *   - Estructura: los bloques de la página en orden; se seleccionan, se reordenan arrastrando, se duplican y se quitan.
  *     Lo que va dentro de una sección con columnas se ve debajo de ella, columna a columna.
@@ -9,15 +9,17 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, PanelsTopLeft, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
 import { blockLabel, createBlock, PAGE_TEMPLATES, templateBlocks, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
-import { LIBRARY_ELEMENTS, LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
+import { LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { moduleIcon } from "./icons";
+import { libraryElements, wasClick } from "@shared/studio/insertion";
+import { groupRun } from "@shared/studio/groups";
 import { BlockThumb } from "./BlockThumb";
 import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
@@ -32,14 +34,24 @@ function startDrag(e: React.DragEvent, payload: string) {
   e.dataTransfer.setData("text/plain", payload);
 }
 
+export type GroupSide = "before" | "inside" | "after";
+type GroupChoice = { value: GroupSide; onChange: (v: GroupSide) => void };
+
 export function LeftPanel(props: {
   tab: LeftTab;
   onTab: (t: LeftTab) => void;
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
+  /** Dónde caerá lo que se añada con un clic, y cómo mandarlo al final si hay un bloque seleccionado */
+  destination: string;
+  onAtEnd?: () => void;
+  /** Con un bloque de un conjunto seleccionado: antes, dentro o después del conjunto */
+  groupSide?: GroupChoice;
+  onUngroup: (groupId: string) => void;
+  onRenameSaved: (id: string, name: string) => void;
   /** Mis diseños: bloques guardados para reutilizar (se inserta una copia) */
-  savedBlocks: Array<{ id: string; name: string; block: PageBlock }>;
+  savedBlocks: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onDeleteSaved: (id: string) => void;
   /** Elegir una plantilla de página completa (el editor pregunta si sustituye o añade) */
   onTemplate: (key: PageTemplateKey) => void;
@@ -55,6 +67,8 @@ export function LeftPanel(props: {
   onOpenPage: (slug: string) => void;
   onGlobalStyle: () => void;
   onSiteChrome: () => void;
+  /** Botón flotante de WhatsApp (configuración de todo el sitio) */
+  onWhatsapp: () => void;
   /** Guía de primeros pasos, encima de la biblioteca */
   guide?: React.ReactNode;
 }) {
@@ -65,7 +79,7 @@ export function LeftPanel(props: {
     { key: "site", label: tx("Sitio") },
   ];
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-studio-library className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-3 gap-1 border-b border-border p-2" role="tablist" aria-label={tx("Panel")}>
         {tabs.map((t) => (
           <button
@@ -82,9 +96,9 @@ export function LeftPanel(props: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
         {props.tab === "structure" && <Structure {...props} />}
-        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} />}
+        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
       </div>
     </div>
   );
@@ -97,12 +111,19 @@ export function LeftPanel(props: {
 function Preview({ blocks, title, description, children }: { blocks: PageBlock[]; title: string; description?: string; children: React.ReactElement }) {
   // Se cierra al pulsar o empezar a arrastrar: no debe quedar encima del diálogo ni de la página
   const [open, setOpen] = useState(false);
+  // Sale más allá del borde del panel: a la derecha de la tarjeta taparía las vecinas y se quedaría con su clic
+  const [offset, setOffset] = useState(12);
+  const place = (e: React.SyntheticEvent<HTMLElement>) => {
+    const tile = e.currentTarget.getBoundingClientRect();
+    const panel = e.currentTarget.closest("[data-studio-library]")?.getBoundingClientRect();
+    if (panel) setOffset(Math.max(12, panel.right - tile.right + 12));
+  };
   return (
     <HoverCard openDelay={300} closeDelay={60} open={open} onOpenChange={setOpen}>
-      <HoverCardTrigger asChild onClickCapture={() => setOpen(false)} onDragStartCapture={() => setOpen(false)}>
+      <HoverCardTrigger asChild onPointerEnter={place} onFocus={place} onClickCapture={() => setOpen(false)} onDragStartCapture={() => setOpen(false)}>
         {children}
       </HoverCardTrigger>
-      <HoverCardContent side="right" align="start" sideOffset={12} collisionPadding={12} className="w-96 space-y-2 p-3">
+      <HoverCardContent side="right" align="start" sideOffset={offset} collisionPadding={12} className="pointer-events-none w-96 space-y-2 p-3">
         <RealPreview blocks={blocks} width={358} maxHeight={blocks.length > 1 ? 460 : 300} />
         <p className="text-sm font-medium">{title}</p>
         {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
@@ -116,9 +137,9 @@ const FULL_TEMPLATES = PAGE_TEMPLATES.filter((t) => t.key !== "blank");
 
 export type GroupKey = "templates" | "sections" | "elements" | "saved";
 const GROUPS: ReadonlyArray<{ key: GroupKey; label: string; hint: string }> = [
+  { key: "elements", label: "Elementos", hint: "Texto, imagen, icono, botones, formularios, galerías…" },
+  { key: "sections", label: "Secciones prediseñadas", hint: "Varios bloques ya compuestos y listos para usar" },
   { key: "templates", label: "Plantillas completas", hint: "Páginas enteras listas para adaptar" },
-  { key: "sections", label: "Secciones prediseñadas", hint: "Portadas, servicios, galerías, opiniones, precios…" },
-  { key: "elements", label: "Elementos", hint: "Texto, imagen, botón, vídeo, formulario…" },
   { key: "saved", label: "Mis diseños", hint: "Lo que has guardado para reutilizar" },
 ];
 const REVEAL_EVENT = "elephant-studio-biblioteca-mostrar";
@@ -134,6 +155,15 @@ function readOpen(): Partial<Record<GroupKey, boolean>> {
     return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}") ?? {};
   } catch {
     return {};
+  }
+}
+
+const COLUMNS_KEY = "elephant-studio-elementos-columnas";
+function readColumns(): 2 | 3 {
+  try {
+    return localStorage.getItem(COLUMNS_KEY) === "3" ? 3 : 2;
+  } catch {
+    return 2;
   }
 }
 
@@ -170,13 +200,18 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty,
+  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, destination, onAtEnd, groupSide, onRenameSaved,
 }: {
+  onWhatsapp: () => void;
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
+  destination: string;
+  onAtEnd?: () => void;
+  groupSide?: GroupChoice;
+  onRenameSaved: (id: string, name: string) => void;
   onTemplate: (key: PageTemplateKey) => void;
-  saved: Array<{ id: string; name: string; block: PageBlock }>;
+  saved: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onDeleteSaved: (id: string) => void;
   /** Con la página vacía, las plantillas se ofrecen desplegadas */
   pageEmpty: boolean;
@@ -184,8 +219,18 @@ function Library({
   const tx = useStudioText();
   const [q, setQ] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [openState, setOpenState] = useState(readOpen);
   const searching = !!q.trim();
+  const [columns, setColumns] = useState(readColumns);
+  const chooseColumns = (n: 2 | 3) => {
+    setColumns(n);
+    try {
+      localStorage.setItem(COLUMNS_KEY, String(n));
+    } catch {
+      /* sin almacenamiento: vale para esta sesión */
+    }
+  };
   useEffect(() => {
     const onReveal = (e: Event) => {
       const k = (e as CustomEvent<GroupKey>).detail;
@@ -196,7 +241,7 @@ function Library({
     window.addEventListener(REVEAL_EVENT, onReveal);
     return () => window.removeEventListener(REVEAL_EVENT, onReveal);
   }, []);
-  const isOpen = (k: GroupKey) => searching || (openState[k] ?? (k === "templates" ? pageEmpty : true));
+  const isOpen = (k: GroupKey) => searching || (openState[k] ?? (k === "templates" ? pageEmpty : k !== "sections"));
   const toggle = (k: GroupKey) => {
     const next = { ...openState, [k]: !isOpen(k) };
     setOpenState(next);
@@ -211,28 +256,43 @@ function Library({
   const presetSamples = useMemo(() => new Map(presets.map((p) => [p.key, p.build()])), [presets]);
   const templateSamples = useMemo(() => new Map(FULL_TEMPLATES.map((t) => [t.key, templateBlocks(t.key, t.label)])), []);
 
-  const byType = useMemo(() => new Map(modules.map((m) => [m.type, m])), [modules]);
   const byPreset = useMemo(() => new Map(presets.map((p) => [p.key, p])), [presets]);
-  const matchModule = (m: ModuleDef) => libraryMatch(q, tx(m.label), tx(m.description), m.keywords, m.label);
   const templates = FULL_TEMPLATES.filter((t) => libraryMatch(q, tx(t.label), tx(t.description), "plantilla pagina", t.label));
   const categories = LIBRARY_SECTIONS.map((c) => ({
     ...c,
     presetList: c.presets.map((k) => byPreset.get(k)).filter((p): p is SectionPreset => !!p && libraryMatch(q, tx(p.label), tx(p.description), tx(c.label), p.label)),
-    moduleList: c.types.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && (matchModule(m) || libraryMatch(q, tx(c.label), c.label))),
-  })).filter((c) => c.presetList.length + c.moduleList.length > 0);
-  const elements = LIBRARY_ELEMENTS.map((t) => byType.get(t)).filter((m): m is ModuleDef => !!m && matchModule(m));
+  })).filter((c) => c.presetList.length > 0);
+  const elements = libraryElements(modules, q, tx);
   const savedList = saved.filter((s) => libraryMatch(q, s.name, tx(blockLabel(s.block.type))));
   const counts: Record<GroupKey, number> = {
     templates: templates.length,
-    sections: categories.reduce((n, c) => n + c.presetList.length + c.moduleList.length, 0),
-    elements: elements.length,
+    sections: categories.reduce((n, c) => n + c.presetList.length, 0),
+    elements: elements.reduce((n, g) => n + g.list.length, 0),
     saved: savedList.length,
   };
-  const nothing = searching && Object.values(counts).every((n) => n === 0);
+  const whatsapp = libraryMatch(q, tx("Botón flotante de WhatsApp"), tx("Contacto directo en una esquina de toda la web"), "whatsapp chat globo burbuja contacto telefono mensaje flotante", "Botón flotante de WhatsApp");
+  const nothing = searching && !whatsapp && Object.values(counts).every((n) => n === 0);
+
+  // Un clic, una copia (un doble clic no añade dos); y un arrastre que no se ha movido cuenta como clic
+  const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const insertable = (payload: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      dragFrom.current = { x: e.clientX, y: e.clientY };
+      startDrag(e, payload);
+    },
+    onDragEnd: (e: React.DragEvent) => {
+      if (wasClick(dragFrom.current, { x: e.clientX, y: e.clientY }, e.dataTransfer.dropEffect)) onInsert(payload);
+      dragFrom.current = null;
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail <= 1) onInsert(payload);
+    },
+  });
 
   const sectionTile = (key: string, label: string, blocks: PageBlock[], payload: string, description: string, sub?: string) => (
     <Preview key={key} blocks={blocks} title={label} description={tx("{description}. Arrástrala a la página o haz clic para añadirla.", { description: description })}>
-      <button type="button" draggable onDragStart={(e) => startDrag(e, payload)} onClick={() => onInsert(payload)} aria-label={tx("{label}: {description}", { label: label, description: description })} className={cn(tileClass, "cursor-grab active:cursor-grabbing")}>
+      <button type="button" {...insertable(payload)} aria-label={tx("{label}: {description}", { label: label, description: description })} className={cn(tileClass, "cursor-grab active:cursor-grabbing")}>
         <BlockThumb blocks={blocks} width={106} ratio={16 / 10} />
         <span className="px-0.5 text-xs font-medium leading-tight">{label}</span>
         {sub && <span className="-mt-1 px-0.5 text-xs leading-tight text-muted-foreground">{sub}</span>}
@@ -247,7 +307,33 @@ function Library({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar: foto, precios, contacto…")} aria-label={tx("Buscar en la biblioteca")} className="h-10 pl-8" />
         </div>
+        <p className="mt-2 flex items-start justify-between gap-2 text-xs leading-snug text-muted-foreground" data-studio-destination>
+          <span>{destination}</span>
+          {onAtEnd && (
+            <button type="button" onClick={onAtEnd} className="shrink-0 rounded font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{tx("Al final")}</button>
+          )}
+        </p>
+        {groupSide && (
+          <div className="mt-2 flex rounded-lg border border-border bg-muted/40 p-0.5" role="radiogroup" aria-label={tx("Dónde añadir respecto al conjunto")}>
+            {([["before", "Antes"], ["inside", "Dentro"], ["after", "Después"]] as const).map(([side, label]) => (
+              <button key={side} type="button" role="radio" aria-checked={groupSide.value === side} onClick={() => groupSide.onChange(side)} className={cn("flex-1 rounded-md px-2 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", groupSide.value === side ? "bg-primary/20 text-foreground ring-1 ring-inset ring-primary/50" : "text-muted-foreground")}>{tx(label)}</button>
+            ))}
+          </div>
+        )}
       </div>
+      {whatsapp && (
+        <div className="border-b border-border p-3">
+          <button type="button" onClick={onWhatsapp} className={cn(tileClass, "w-full flex-row items-center gap-2.5 p-2.5")}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: "#25d366" }} aria-hidden>
+              <MessageCircle className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{tx("Botón flotante de WhatsApp")}</span>
+              <span className="block text-xs text-muted-foreground">{tx("Contacto directo en una esquina de toda la web")}</span>
+            </span>
+          </button>
+        </div>
+      )}
       {nothing && <p className="p-4 text-sm text-muted-foreground">{tx("Nada coincide con «{q}». Prueba con otra palabra, como «foto», «precio» o «contacto».", { q: q })}</p>}
       {GROUPS.map((g) => {
         if (searching && counts[g.key] === 0) return null;
@@ -277,34 +363,48 @@ function Library({
                       const blocks = presetSamples.get(p.key) ?? [];
                       return sectionTile(p.key, tx(p.label), blocks, `preset:${p.key}`, tx(p.description), blocks.length > 1 ? tx("{blocksN} bloques combinados", { blocksN: blocks.length }) : undefined);
                     })}
-                    {c.moduleList.map((m) => sectionTile(m.type, tx(m.label), moduleSamples.get(m.type) ?? [], `module:${m.type}`, tx(m.description)))}
                   </div>
                 </div>
               ))}
             {g.key === "elements" && (
-              <div className="grid grid-cols-3 gap-1.5">
-                {elements.map((m) => {
+              <div className="flex items-center justify-end gap-1" role="group" aria-label={tx("Columnas")}>
+                {([2, 3] as const).map((n) => {
+                  const Icon = n === 2 ? Columns2 : Columns3;
+                  const label = n === 2 ? tx("Vista de dos columnas") : tx("Vista compacta de tres columnas");
+                  return (
+                    <button key={n} type="button" onClick={() => chooseColumns(n)} aria-pressed={columns === n} aria-label={label} title={label} className={cn("flex h-8 w-8 items-center justify-center rounded-md border text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", columns === n ? "border-primary/60 bg-muted text-foreground" : "border-border hover:bg-muted")}>
+                      <Icon className="h-4 w-4" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {g.key === "elements" &&
+              elements.map((cat) => (
+                <div key={cat.key} className="space-y-2">
+                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
+                  <div className={cn("grid", columns === 3 ? "grid-cols-3 gap-1" : "grid-cols-2 gap-2")}>
+                {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
                   return (
                     <Preview key={m.type} blocks={moduleSamples.get(m.type) ?? []} title={tx(m.label)} description={tx("{description}. Arrástralo a la página o haz clic para añadirlo.", { description: tx(m.description) })}>
                       <button
                         type="button"
-                        draggable
-                        onDragStart={(e) => startDrag(e, `module:${m.type}`)}
-                        onClick={() => onInsert(`module:${m.type}`)}
+                        {...insertable(`module:${m.type}`)}
                         aria-label={tx("{label}: {description}", { label: tx(m.label), description: tx(m.description) })}
-                        className={cn(tileClass, "cursor-grab items-center gap-1 px-1 py-2 text-center active:cursor-grabbing")}
+                        className={cn(tileClass, "w-full min-w-0 cursor-grab items-center gap-1.5 py-2.5 text-center active:cursor-grabbing", columns === 3 ? "px-0.5" : "px-1.5")}
                       >
                         <span className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
                           <Icon className="h-4 w-4" />
                         </span>
-                        <span className="text-xs font-medium leading-tight">{tx(m.label)}</span>
+                        <span className="max-w-full hyphens-auto break-words text-[15px] font-medium leading-tight">{tx(m.label)}</span>
                       </button>
                     </Preview>
                   );
                 })}
-              </div>
-            )}
+                  </div>
+                </div>
+              ))}
             {g.key === "saved" &&
               (saved.length === 0 ? (
                 <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Guarda aquí un bloque o una sección con su diseño para reutilizarlo en cualquier página: selecciónalo y pulsa «Guardar en Mis diseños» en el panel derecho.")}</p>
@@ -312,21 +412,38 @@ function Library({
                 <div className="space-y-1.5">
                   {savedList.map((s) => (
                     <div key={s.id} className="flex items-center gap-1 rounded-lg border border-border bg-background pr-1 transition-colors hover:border-primary/60">
-                      <Preview blocks={[s.block]} title={s.name} description={tx("{type} con su diseño. Arrástralo a la página o haz clic para añadir una copia.", { type: tx(blockLabel(s.block.type)) })}>
+                      {renaming?.id === s.id ? (
+                        <form
+                          className="flex min-w-0 flex-1 items-center gap-1 p-1.5"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (renaming.name.trim()) onRenameSaved(s.id, renaming.name.trim());
+                            setRenaming(null);
+                          }}
+                        >
+                          <Input autoFocus value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} aria-label={tx("Nuevo nombre de «{name}»", { name: s.name })} className="h-8" />
+                          <Button type="submit" size="sm" className="h-8 px-2 text-xs">{tx("Guardar")}</Button>
+                        </form>
+                      ) : (
+                      <Preview blocks={s.blocks} title={s.name} description={tx("{type} con su diseño. Arrástralo a la página o haz clic para añadir una copia.", { type: tx(blockLabel(s.block.type)) })}>
                         <button
                           type="button"
-                          draggable
-                          onDragStart={(e) => startDrag(e, `saved:${s.id}`)}
-                          onClick={() => onInsert(`saved:${s.id}`)}
+                          {...insertable(`saved:${s.id}`)}
                           className="flex min-w-0 flex-1 cursor-grab items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                         >
-                          <BlockThumb blocks={[s.block]} width={56} ratio={16 / 10} />
+                          <BlockThumb blocks={s.blocks} width={56} ratio={16 / 10} />
                           <span className="min-w-0">
                             <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{s.name}</span>
-                            <span className="block text-xs text-muted-foreground">{tx(blockLabel(s.block.type))}</span>
+                            <span className="block text-xs text-muted-foreground">{s.blocks.length > 1 ? tx("Sección · {blocksN} bloques", { blocksN: s.blocks.length }) : tx("Bloque · {type}", { type: tx(blockLabel(s.block.type)) })}</span>
                           </span>
                         </button>
                       </Preview>
+                      )}
+                      {renaming?.id !== s.id && (
+                        <button type="button" onClick={() => setRenaming({ id: s.id, name: s.name })} className="rounded p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={tx("Renombrar «{name}»", { name: s.name })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {confirmDelete === s.id ? (
                         <Button type="button" size="sm" variant="destructive" className="h-7 px-2 text-xs" onClick={() => (onDeleteSaved(s.id), setConfirmDelete(null))}>{tx("Quitar")}</Button>
                       ) : (
@@ -345,7 +462,7 @@ function Library({
   );
 }
 
-function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete }: { blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete, onUngroup }: { onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
@@ -392,9 +509,15 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
             }}
             className={cn("group relative", dragId === b.id && "opacity-40")}
           >
+            {groupRun(blocks, i)?.from === i && (
+              <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{tx("Conjunto «{name}»", { name: b.group!.name })}</span>
+                <button type="button" onClick={() => onUngroup(b.group!.id)} className="shrink-0 rounded normal-case text-muted-foreground underline underline-offset-2 hover:text-foreground">{tx("Separar")}</button>
+              </div>
+            )}
             {over?.index === i && <span className="absolute inset-x-1 -top-px h-0.5 rounded bg-primary" aria-hidden />}
             {over?.index === i + 1 && i === blocks.length - 1 && <span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-primary" aria-hidden />}
-            <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
+            <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", b.group && "border-l-2 border-primary/50", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
               <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/60" aria-hidden />
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
@@ -502,7 +625,7 @@ function PageRow({ p, current, onOpen }: { p: SitePage; current: boolean; onOpen
   );
 }
 
-function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void }) {
+function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void }) {
   const tx = useStudioText();
   const byTitle = (a: SitePage, b: SitePage) => a.title.localeCompare(b.title, "es");
   const home = pages.filter((p) => p.isHome);
@@ -546,6 +669,13 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome }: {
           <span>
             <span className="block text-sm font-medium">{tx("Cabecera y pie")}</span>
             <span className="block text-xs text-muted-foreground">{tx("Botón principal, menús que muestran y estilo")}</span>
+          </span>
+        </button>
+        <button type="button" onClick={onWhatsapp} className={settingClass}>
+          <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span>
+            <span className="block text-sm font-medium">{tx("Botón de WhatsApp")}</span>
+            <span className="block text-xs text-muted-foreground">{tx("Botón flotante de contacto en toda la web")}</span>
           </span>
         </button>
         {SITE_SETTINGS.map((l) => (

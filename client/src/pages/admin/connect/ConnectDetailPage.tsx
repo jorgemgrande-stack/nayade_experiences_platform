@@ -19,6 +19,8 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { cn } from "@/lib/utils";
 import { brandHeaders, brandOf, conversionPlanText, conversionSupportText, customTermsText, PURCHASE_BLOCK_TEXT, showsCustomTermsNote } from "@shared/connectMarketplace";
 import { periodLabel, sortPrices, taxLabel, formatMoney } from "@shared/connectCard";
+import { AcademySeats } from "@/components/subscription/AcademyTiers";
+import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation, type PrimaryAction } from "@shared/connectShowcase";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
@@ -118,7 +120,7 @@ export default function ConnectDetailPage() {
                   {(item.key === "connect-whatsapp-ai" || item.key === "connect-voice") && <NumberOptions productKey={item.key} />}
                   <SheetBlocks item={item} items={catalog.items} view={view} onAction={(it, kind) => setRelated({ item: it, kind })} />
                 </div>
-                <ContractPanel item={item} action={action} currentPlan={data.plan?.key ?? null} currentPlanName={data.plan?.name ?? null} canRetryActivation={!!view.canRetryActivation} attemptOrdered={attemptOrdered} showBlock={showBlock} onRun={run} onOpenOrder={() => setDialog("purchase")} />
+                <ContractPanel item={item} action={action} currentPlan={data.plan?.key ?? null} currentPlanName={data.plan?.name ?? null} canRetryActivation={!!view.canRetryActivation} attemptOrdered={attemptOrdered} showBlock={showBlock} onRun={run} onOpenOrder={() => setDialog("purchase")} canUpgrade={view.canPurchase} onUpgrade={() => setDialog("purchase")} />
               </div>
             </article>
           )}
@@ -155,7 +157,7 @@ function Hero({ item, brand }: { item: ConnectCatalogItem; brand: string }) {
           <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">{item.name}</h1>
         </div>
       </div>
-      <StateBadge state={item.state} long inPlan={item.includedInPlan} />
+      <StateBadge state={item.state} long inPlan={item.includedInPlan} unpaid={item.unpaid} />
       {lead && <p className="max-w-2xl text-xl font-bold text-foreground">{lead}</p>}
       {s.valueProposition && s.valueProposition !== lead && <p className="max-w-2xl text-base text-foreground/90">{s.valueProposition}</p>}
       {intro && <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">{intro}</p>}
@@ -300,6 +302,8 @@ function ActivationSteps({ productKey, activation, canRetry, canRetryActivation 
 
 /** Panel de contratación: precio real, periodicidad, IVA, estado, qué se contrata, condiciones y la acción. */
 function ContractPanel({
+  canUpgrade,
+  onUpgrade,
   item,
   action,
   currentPlan,
@@ -310,6 +314,8 @@ function ContractPanel({
   onRun,
   onOpenOrder,
 }: {
+  canUpgrade: boolean;
+  onUpgrade: () => void;
   item: ConnectCatalogItem;
   action: PrimaryAction;
   /** Plan de la empresa (para explicar si el alta pide otro). */
@@ -334,7 +340,7 @@ function ContractPanel({
     <aside id={SHEET_ANCHORS.prices} aria-label={t("connect.sheet.panelAria")} className="cx-glow scroll-mt-20 space-y-5 rounded-3xl border-2 border-primary/60 bg-card p-5 shadow-2xl shadow-black/10 dark:shadow-black/50 sm:p-6 lg:sticky lg:top-16">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 break-words text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.name}</p>
-        <StateBadge state={item.state} inPlan={item.includedInPlan} />
+        <StateBadge state={item.state} inPlan={item.includedInPlan} unpaid={item.unpaid} />
       </div>
       {active ? (
         <p className="flex items-start gap-2 text-base text-foreground">
@@ -352,6 +358,8 @@ function ContractPanel({
           ))}
         </ul>
       )}
+      {item.blockedReason && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-foreground" data-testid="purchase-blocked">{px(item.blockedReason)}</p>}
+      {active && item.key === ACADEMY_PRODUCT_KEY && <AcademySeats tiers={item.tiers} onUpgrade={canUpgrade ? onUpgrade : null} />}
       {item.reasons.length > 0 && (
         <ul className="space-y-1 text-sm text-foreground">
           {item.reasons.map((r) => (

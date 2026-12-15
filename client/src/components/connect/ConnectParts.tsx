@@ -6,6 +6,9 @@
  * Ningún texto comercial vive aquí: nombres, lemas, beneficios y precios salen del catálogo (`connect.catalog`).
  * Colores solo por significado (`@/lib/panelTones`) o de la marca (`primary`).
  */
+import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
+import { ACADEMY_SETUP_HREF, AcademyTierPicker } from "@/components/subscription/AcademyTiers";
+import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
 import { Link, useLocation } from "wouter";
@@ -265,28 +268,28 @@ function useStateTexts(): { long: Record<ConnectState, string>; short: Record<Co
 }
 
 /** Insignia de estado: breve en tarjetas; con `long`, el texto completo (ficha). */
-export function StateBadge({ state, long = false, inPlan = false }: { state: ConnectState; long?: boolean; inPlan?: boolean }) {
+export function StateBadge({ state, long = false, inPlan = false, unpaid = false }: { state: ConnectState; long?: boolean; inPlan?: boolean; unpaid?: boolean }) {
   const meta = STATE_META[state];
   const texts = useStateTexts();
   const { t } = useI18n();
   const Icon = meta.icon;
   return (
-    <StatusBadge tone={meta.tone} icon={<Icon className={cn("shrink-0", state === "activating" && "animate-spin")} aria-hidden="true" />} className="whitespace-normal text-left">
-      {inPlan && state === "active" ? t("connectStrip.states.included") : long ? texts.long[state] : texts.short[state]}
+    <StatusBadge tone={meta.tone} icon={<Icon className={cn("shrink-0", state === "activating" && !unpaid && "animate-spin")} aria-hidden="true" />} className="whitespace-normal text-left">
+      {unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : long ? texts.long[state] : texts.short[state]}
     </StatusBadge>
   );
 }
 
 /** Estado sobre la imagen de la tarjeta: cristal oscuro y punto del color del estado (texto real del catálogo). */
-export function StatePill({ state, className, inPlan = false }: { state: ConnectState; className?: string; inPlan?: boolean }) {
+export function StatePill({ state, className, inPlan = false, unpaid = false }: { state: ConnectState; className?: string; inPlan?: boolean; unpaid?: boolean }) {
   const Icon = STATE_META[state].icon;
   const texts = useStateTexts();
   const { t } = useI18n();
   return (
     <span className={cn("cx-pill inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", className)}>
       <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", `cx-dot-${STATE_TONE[state]}`)} />
-      <Icon className={cn("h-3.5 w-3.5 shrink-0 opacity-90", state === "activating" && "motion-safe:animate-spin")} aria-hidden="true" />
-      <span className="min-w-0 break-words">{inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state]}</span>
+      <Icon className={cn("h-3.5 w-3.5 shrink-0 opacity-90", state === "activating" && !unpaid && "motion-safe:animate-spin")} aria-hidden="true" />
+      <span className="min-w-0 break-words">{unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state]}</span>
     </span>
   );
 }
@@ -476,7 +479,7 @@ export function ProductCard({
         <div aria-hidden="true" className="cx-card-shade absolute inset-0" />
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {item.sheet.promoLabel ? <span className="rounded-full cx-promo px-2.5 py-1 text-xs font-semibold shadow">{item.sheet.promoLabel}</span> : <span />}
-          <StatePill state={item.state} inPlan={item.includedInPlan} className="ml-auto" />
+          <StatePill state={item.state} inPlan={item.includedInPlan} unpaid={item.unpaid} className="ml-auto" />
         </div>
         <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
           <ProductIcon item={item} size="sm" />
@@ -746,7 +749,12 @@ interface Preview {
   lines: PreviewLine[];
   recurringDeltaCents: number;
   interval: "month" | "year";
+  renewal?: { netCents: number; taxCents: number; totalCents: number };
+  planMove?: { planName: string; amountCents: number; interval: "month" | "year"; startsAt: number };
+  /** Plan concedido sin suscripción base: el módulo se cobra aparte, con sus propias fechas. */
+  standalone?: { periodStart: number; periodEnd: number; firstChargeCents: number; buyer?: { termsVersion: string | null; privacyVersion: string | null } };
 }
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
 interface PurchaseResult {
   status: PurchaseStatus;
   orderId: number;
@@ -784,11 +792,19 @@ export function WhatsAppMetaLimit({ className = "" }: { className?: string }) {
 }
 
 export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; onClose: () => void }) {
-  const { attempt, begin, record } = useConnectAttempt(item.key);
+  // Cupo de alumnos (Academy): se elige antes de pedir el importe. Una ampliación es un intento distinto del alta
+  const tiers = item.tiers?.length ? item.tiers : null;
+  const upgrading = !!tiers && item.state === "active";
+  const seats = trpc.learning.admin.seats.useQuery(undefined, { enabled: upgrading, retry: false });
+  const currentLimit = upgrading ? (seats.data?.limit ?? null) : null;
+  const [tier, setTier] = useState<string | null>(null);
+  const what = tiers ? tier : item.key;
+  const { attempt, begin, record } = useConnectAttempt(upgrading ? `${item.key}~${currentLimit ?? 0}` : item.key);
   const refresh = useRefreshLicences();
   const tracking = useOrderTracking(attempt);
   const [accepted, setAccepted] = useState(false);
   const [last, setLast] = useState<PurchaseResult | null>(null);
+  const [billing, setBilling] = useState(emptyModuleBilling);
   // Un pedido ya aceptado (p. ej. al volver de la página de pago) se sigue; no se pide otra vista previa
   const ordered = !!attempt && attempt.orderId !== null;
   const preview = trpc.subscription.purchasePreview.useMutation();
@@ -808,8 +824,8 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   });
   const { mutate: requestPreview } = preview;
   useEffect(() => {
-    if (!ordered) requestPreview({ add: [item.key] });
-  }, [requestPreview, item.key, ordered]);
+    if (!ordered && what) requestPreview({ add: [what] });
+  }, [requestPreview, what, ordered]);
   useEffect(() => {
     trackConnect("purchase_start", { productKey: item.key });
   }, [item.key]);
@@ -818,9 +834,12 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
   const rawPaymentUrl = attempt?.paymentUrl ?? last?.paymentUrl ?? null;
   // Solo se lleva a una página de pago de Stripe (nunca a otra dirección)
   const paymentUrl = rawPaymentUrl && /^https:\/\/(invoice|pay|checkout)\.stripe\.com\//.test(rawPaymentUrl) ? rawPaymentUrl : null;
+  // Primera compra suelta: facturación y condiciones antes de pagar
+  const needs = p?.standalone?.buyer;
+  const buyerData = needs ? moduleBillingPayload(billing, needs) : undefined;
   const confirm = () => {
     const a = begin();
-    buy.mutate({ add: [item.key], idempotencyKey: a.idempotencyKey });
+    buy.mutate({ add: [what!], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
   };
   const per = p?.interval === "year" ? "año" : "mes";
   useEffect(() => {
@@ -830,14 +849,19 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="cx-stage cx-market">
+      <DialogContent className="cx-stage cx-market max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Contratar {item.name}</DialogTitle>
-          <DialogDescription>Revisa el importe antes de confirmar. Lo calcula nuestro sistema de cobros según los días que quedan de tu periodo actual.</DialogDescription>
+          <DialogTitle>{upgrading ? px("Ampliar el cupo de alumnos") : <>Contratar {item.name}</>}</DialogTitle>
+          <DialogDescription>
+            {p?.standalone
+              ? "Revisa el importe y las fechas antes de confirmar. Este módulo se cobra aparte, con su propia suscripción: el plan concedido a tu empresa no cambia."
+              : "Revisa el importe antes de confirmar. Lo calcula nuestro sistema de cobros según los días que quedan de tu periodo actual."}
+          </DialogDescription>
         </DialogHeader>
 
         {!ordered && !status && (
           <>
+            {tiers && <AcademyTierPicker tiers={tiers} value={tier} currentLimit={currentLimit} onChange={(k) => { setTier(k); setAccepted(false); preview.reset(); }} />}
             {preview.isPending && <PanelLoading label="Calculando el importe…" />}
             {preview.isError && <p className="text-sm text-danger">{preview.error.message}</p>}
             {p && (
@@ -852,14 +876,31 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                 </ul>
                 <div className="rounded-xl bg-muted/50 p-3 space-y-1">
                   <p className="flex justify-between gap-3">
-                    <span>A pagar ahora (parte proporcional)</span>
+                    <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
                     <strong>{money(p.amountDueCents, p.currency)}</strong>
                   </p>
+                  {p.standalone && (
+                    <p data-testid="purchase-standalone-dates" className="text-xs text-muted-foreground">
+                      Periodo de este módulo: del {shortDate(p.standalone.periodStart)} al {shortDate(p.standalone.periodEnd)}. Se renueva cada mes{p.taxCents === null ? " (IVA aparte)" : ""}.
+                    </p>
+                  )}
                   {p.taxCents !== null && <p className="text-xs text-muted-foreground">Incluye {money(p.taxCents, p.currency)} de impuestos.</p>}
                   <p className="text-xs text-muted-foreground">
                     Después, {money(Math.abs(p.recurringDeltaCents), p.currency)} {p.recurringDeltaCents < 0 ? "menos" : "más"} por {per} en cada renovación{p.taxCents === null ? " (IVA aparte)" : ""}.
                   </p>
+                  {p.planMove && (
+                    <p data-testid="purchase-plan-move" className="border-t border-border pt-1 text-foreground">
+                      Además, tu plan {p.planMove.planName} ({money(p.planMove.amountCents, p.currency)} {p.planMove.interval === "year" ? "al año" : "al mes"}, IVA aparte) se cobrará con esta misma tarjeta a partir del {shortDate(p.planMove.startsAt)}. Desde entonces no tienes que pagarlo por otra vía.
+                    </p>
+                  )}
+                  {p.renewal && (
+                    <p data-testid="purchase-renewal" className="flex justify-between gap-3 border-t border-border pt-1">
+                      <span>{px("Próxima renovación, IVA incluido")}<span className="block text-xs text-muted-foreground">{money(p.renewal.netCents, p.currency)} + {money(p.renewal.taxCents, p.currency)} {px("de IVA")}</span></span>
+                      <strong>{money(p.renewal.totalCents, p.currency)}</strong>
+                    </p>
+                  )}
                 </div>
+                {needs && <ModuleBillingFields value={billing} onChange={setBilling} requirements={needs} />}
                 <label className="flex items-start gap-2 text-sm">
                   <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
                   <span>Confirmo que quiero contratar {item.name} con este importe para mi empresa.</span>
@@ -878,6 +919,9 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
         )}
 
         {(ordered || status) && <StatusMessage status={status ?? (attempt?.status === "draft" ? null : (attempt?.status ?? null))} name={item.name} />}
+        {tiers && status === "applied" && (
+          <Button type="button" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
+        )}
         {buy.isError && !status && <p className="text-sm text-danger">No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces.</p>}
 
         <DialogFooter className="gap-2">
@@ -885,7 +929,7 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
             {status || ordered ? "Cerrar" : "Cancelar"}
           </Button>
           {!ordered && !status && (
-            <Button type="button" disabled={!p || !accepted || buy.isPending} onClick={confirm}>
+            <Button type="button" disabled={!p || !accepted || buy.isPending || buyerData === null} onClick={confirm}>
               {buy.isPending ? "Procesando…" : buy.isError ? "Reintentar" : "Confirmar y contratar"}
             </Button>
           )}

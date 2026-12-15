@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import { Link } from "wouter";
-import { CheckCircle2, Mail, RefreshCw, Search, Unplug } from "lucide-react";
+import { CheckCircle2, Mail, RefreshCw, Search, Unplug, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
@@ -18,7 +18,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
-import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { BREVO_INTEGRATION, CampaignsModuleHeader, CampaignsSetupFlow, useCampaignsSetup } from "@/components/admin/connect/CampaignsSetup";
+import { SetupNotice } from "@/components/admin/connect/ModuleSetupFlow";
+import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
+import { integrationsHref } from "@shared/connectModuleState";
 import { toastError } from "@/lib/errorMessage";
 
 const SOURCES: Record<string, string> = {
@@ -38,7 +41,7 @@ const TRIGGER: Record<string, string> = { manual: "Manual", job: "Automática", 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-ES") : "—");
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function Connection() {
+function Connection({ pending }: { pending: boolean }) {
   const utils = trpc.useUtils();
   const status = trpc.brevoMarketing.status.useQuery(undefined, { retry: false });
   const connected = !!status.data?.connected;
@@ -46,8 +49,8 @@ function Connection() {
   const [listId, setListId] = useState("");
   const [confirmOff, setConfirmOff] = useState(false);
   const refresh = () => utils.brevoMarketing.invalidate();
-  const test = trpc.brevoMarketing.testConnection.useMutation({ onSuccess: (r) => toast.success(`Conexión correcta${r.account ? ` con ${r.account}` : ""}`), onError: (e) => toastError(e) });
-  const choose = trpc.brevoMarketing.chooseList.useMutation({ onSuccess: (s) => (toast.success(`Lista elegida: ${s.listName}`), refresh()), onError: (e) => toastError(e) });
+  const test = trpc.brevoMarketing.testConnection.useMutation();
+  const choose = trpc.brevoMarketing.chooseList.useMutation({ onSuccess: refresh });
   const auto = trpc.brevoMarketing.setAutoSync.useMutation({ onSuccess: (s) => (toast.success(s.autoSync ? "Sincronización automática activada" : "Sincronización automática desactivada"), refresh()), onError: (e) => toastError(e) });
   const disconnect = trpc.brevoMarketing.disconnect.useMutation({ onSuccess: () => (toast.success("Cuenta de Brevo desconectada"), refresh()), onError: (e) => toastError(e) });
 
@@ -58,7 +61,7 @@ function Connection() {
     return (
       <PanelEmpty icon={<Mail className="h-5 w-5" />} title="Conecta tu cuenta de Brevo" description="Pega la clave API de tu cuenta de Brevo en Ajustes → Integraciones y pulsa «Probar conexión». Después vuelve aquí para elegir la lista.">
         <Button asChild>
-          <Link href="/admin/configuracion/integraciones">Ir a Integraciones</Link>
+          <Link href={integrationsHref(BREVO_INTEGRATION, "brevo")}>Ir a Integraciones</Link>
         </Button>
       </PanelEmpty>
     );
@@ -79,6 +82,8 @@ function Connection() {
           </Button>
         </div>
       </div>
+      {test.data && !test.error && <SetupNotice tone="success">Conexión correcta{test.data.account ? ` con ${test.data.account}` : ""}.</SetupNotice>}
+      {(test.error || choose.error) && <SetupNotice tone="danger">{(test.error ?? choose.error)!.message}</SetupNotice>}
       <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="space-y-1.5 text-sm font-medium text-foreground">
           <span>Lista de Brevo {s.listName && <Badge variant="outline">Actual: {s.listName}</Badge>}</span>
@@ -98,9 +103,10 @@ function Connection() {
       </div>
       {lists.error && <p className="text-sm text-destructive">No se han podido leer las listas de Brevo. Comprueba la clave en Integraciones.</p>}
       <label className="flex flex-wrap items-center gap-3 text-sm text-foreground">
-        <Switch checked={s.autoSync} disabled={!s.listId || auto.isPending} onCheckedChange={(on) => auto.mutate({ on })} aria-label="Sincronización automática" />
+        <Switch checked={s.autoSync} disabled={pending || !s.listId || auto.isPending} onCheckedChange={(on) => auto.mutate({ on })} aria-label="Sincronización automática" />
         Sincronización automática (cada hora)
       </label>
+      {pending && <p className="text-xs text-muted-foreground">La sincronización se activa con el módulo ya activo, para que ningún cliente se copie a Brevo sin que lo confirmes.</p>}
       <p className="text-xs text-muted-foreground">
         Consentimientos registrados: {s.consents.granted} concedidos · {s.consents.withdrawn} retirados. Solo se envían a Brevo los concedidos; las bajas de la lista de Brevo retiran el consentimiento aquí.
       </p>
@@ -326,13 +332,44 @@ function Consents() {
 }
 
 export default function BrevoMarketing() {
+  const licence = useModuleLicence("email-campaigns");
+  const pending = licence === "pending_setup";
+  const setup = useCampaignsSetup();
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-6">
-        <PanelPageHeader icon={<Mail />} title="Email marketing con Brevo" description="Envía tus campañas desde tu propia cuenta de Brevo a los clientes que han aceptado recibirlas. Las bajas que se produzcan en Brevo se respetan aquí." actions={<Link href="/admin/marketing/campanas" className="text-sm font-medium text-primary underline-offset-4 hover:underline"> Redactar y enviar campañas desde el panel </Link>} />
-        <Connection />
-        <Runs />
-        <Consents />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        <CampaignsModuleHeader setup={setup} title="Email marketing con Brevo" description="Envía tus campañas desde tu propia cuenta de Brevo a los clientes que han aceptado recibirlas. Las bajas que se produzcan en Brevo se respetan aquí." extra={{ label: "Redactar campañas", href: "/admin/marketing/campanas" }} />
+        {licence === "loading" ? (
+          <PanelLoading />
+        ) : !setup.isAdmin ? (
+          <PanelEmpty icon={<UserRound className="h-5 w-5" />} title="No tienes permiso para las campañas" description="Las gestiona una persona con permiso de administración." />
+        ) : (
+          <>
+            {setup.configuring ? (
+              <CampaignsSetupFlow setup={setup} back="brevo" />
+            ) : setup.phase === null && !setup.status.error ? (
+              <PanelLoading />
+            ) : (
+              <Connection pending={pending} />
+            )}
+            {pending && setup.verified && setup.configuring && (
+              <details className="rounded-xl border border-border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-medium text-foreground">Revisar o desconectar la cuenta</summary>
+                <div className="mt-3">
+                  <Connection pending />
+                </div>
+              </details>
+            )}
+            {pending ? (
+              <p className="text-sm text-muted-foreground">La sincronización y el registro de consentimientos se abren cuando el módulo esté activo.</p>
+            ) : (
+              <>
+                <Runs />
+                <Consents />
+              </>
+            )}
+          </>
+        )}
       </div>
     </AdminLayout>
   );

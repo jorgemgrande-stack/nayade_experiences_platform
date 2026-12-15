@@ -17,6 +17,7 @@ import {
 import { createHash } from "node:crypto";
 import { ProviderIndexUnavailable, emailRef, type RefKind } from "./accountIndex";
 import { ZadarmaError, type Destination, type ProviderNumber, type RegistrationResult } from "./client";
+import { orderRule } from "../../shared/zadarmaPolicy";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import type { DocGroupRow, NumberInput, OrderRow } from "./store";
 
@@ -100,6 +101,7 @@ export class NumbersService {
     if (cur.state === "active" || cur.state === "pending_code" || cur.state === "pending_link") throw new ZadarmaServiceError("conflict", "La empresa ya tiene una cuenta de telefonía en curso.");
     if (cur.state === "disconnected") throw new ZadarmaServiceError("conflict", "La cuenta de telefonía está desconectada: reconéctala con la misma clave de API (sigue reservada para esta empresa).");
     assertRealActions(this.d, "El alta de la cuenta de telefonía");
+    if (!(await this.d.policy()).modalities.includes("reseller_api")) throw new ZadarmaServiceError("forbidden", "El alta desde Elephant no está habilitada: conecta una cuenta de Zadarma que ya tengas.");
     const partner = await this.d.partnerApi();
     if (!partner) throw new ZadarmaServiceError("precondition", "El acceso de distribuidor de Zadarma aún no está activo (solicitud #907940). Mientras tanto solo funciona el recorrido de prueba.");
     await this.claim("email", emailRef(holder.email));
@@ -138,6 +140,7 @@ export class NumbersService {
     // Reconexión: la cuenta sigue reservada; solo vale la MISMA clave de API (lo único que la identifica sin acceso de distribuidor).
     if (cur.state === "disconnected" && cur.providerUserId !== keyRef(userKey)) throw new ZadarmaServiceError("conflict", "Esa clave de API no es la de la cuenta que había conectada y no se puede acreditar que sea la misma cuenta. Contacta con soporte para cambiar de cuenta.");
     if (cur.state === "pending_code" || cur.state === "pending_link" || cur.state === "registering") throw new ZadarmaServiceError("conflict", "Hay un alta de cuenta en curso: termínala o espera a que se resuelva antes de conectar otra.");
+    if (!(await this.d.policy()).modalities.includes("existing_account")) throw new ZadarmaServiceError("forbidden", "La conexión de cuentas está deshabilitada en este momento.");
     assertRealActions(this.d, "La conexión de la cuenta de telefonía");
     let bal: { balance: number; currency: string };
     try {
@@ -309,6 +312,10 @@ export class NumbersService {
     if (!/^\+\d{6,15}$/.test(i.e164)) throw new ZadarmaServiceError("invalid_input", "Número no válido.");
     const acc = await this.d.store.account();
     if (acc.state !== "active") throw new ZadarmaServiceError("precondition", "Antes hay que activar la cuenta de telefonía de la empresa.");
+    // Antes de cualquier otra cosa: ni con la cuenta propia se pide un número donde no está permitido (España, entre otros).
+    const rule = orderRule(await this.d.policy(), (i.country ?? acc.holder?.country ?? "ES").toUpperCase(), i.e164);
+    const already = await this.d.store.numberByE164(i.e164);
+    if (!rule.orderable && !(already && already.status !== "released" && already.status !== "failed")) throw new ZadarmaServiceError("forbidden", rule.reason!);
     assertRealActions(this.d, "La contratación de números");
     const existing = await this.d.store.numberByE164(i.e164);
     if (existing && existing.status !== "released" && existing.status !== "failed") {

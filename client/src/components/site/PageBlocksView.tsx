@@ -6,6 +6,9 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
+import { groupRun } from "@shared/studio/groups";
+import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -23,11 +26,12 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
+import { AnnouncementBar, BeforeAfter, Comparison, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type BlockOf, type BlockStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { formatEuros, productPath } from "@shared/storefront";
 import { isPurchasable } from "@shared/shopOrders";
@@ -71,6 +75,9 @@ export interface StudioEdit {
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
   onText: (id: string, key: string, value: string) => void;
+  /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
+  itemFocus?: { blockId: string; index: number } | null;
+  onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
   onAction: (id: string, action: StudioBlockAction) => void;
@@ -460,10 +467,15 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
   return (
     <section className={cn("relative overflow-hidden", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "bg-primary")}>
-      {d.imageUrl && <img src={d.imageUrl} alt={d.imageAlt} className="absolute inset-0 h-full w-full object-cover" />}
+      {d.imageUrl && (
+        <picture>
+          {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
+          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" className="absolute inset-0 h-full w-full object-cover" />
+        </picture>
+      )}
       {d.imageUrl && <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
       <BackgroundImageButton blockId={b.id} k="imageUrl" />
-      <div className={cn("relative container flex flex-col justify-center gap-4 py-16 md:py-24 text-white", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground")}>
+      <div data-qr-height data-qr-box className={cn("relative container flex flex-col justify-center gap-4 py-16 md:py-24 text-white", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground")}>
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="max-w-3xl break-words font-heading text-3xl md:text-5xl font-bold leading-tight" placeholder="Tu titular" />
         <Txt k="subtitle" value={d.subtitle} as="p" multiline className="max-w-2xl text-lg md:text-xl opacity-90" placeholder="Subtítulo" />
         {showButton && (
@@ -542,7 +554,10 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
           ) : showBroken ? (
             <EmptyMedia>No se puede mostrar la imagen elegida. Haz clic para elegir otra.</EmptyMedia>
           ) : (
-            <img src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
+            <picture>
+              {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
+              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
+            </picture>
           )}
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
@@ -583,7 +598,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
           ))}
         </div>
       ) : layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={b.data.title || "Galería"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {images.map((g, i) => thumb(g, i, "aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"))}
         </Carousel>
       ) : (
@@ -608,7 +623,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
       {d.images.length ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} autoplay={d.autoplay === "on" && !ed}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed}>
           {d.images.map((g, i) => (
             <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(i) : undefined} />
           ))}
@@ -631,7 +646,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
   return (
     <Slideshow
       slides={d.slides}
-      height={d.height}
+      height={isCustomized(b, "height") ? "custom" : d.height}
       transition={d.transition}
       autoplay={d.autoplay === "on"}
       intervalMs={(Number(d.interval) || 6) * 1000}
@@ -642,6 +657,8 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
       editing={!!ed}
+      activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+      onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
       renderContent={(s, i) => {
         const Title = first && i === 0 ? "h1" : "h2";
         return (
@@ -678,10 +695,50 @@ const CARD_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid
 
 const CARD_FOCUS_Y: Record<string, string> = { top: "0%", upper: "25%", center: "50%", lower: "75%", bottom: "100%" };
 
+/** Tarjeta con la foto de fondo, una capa de color y el icono, el texto y el botón encima. */
+function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: number; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const color = /^#[0-9a-f]{6}$/i.test(c.overlayColor ?? "") ? (c.overlayColor as string) : "#000000";
+  const opacity = Number(c.overlayOpacity ?? "60") / 100;
+  const link = itemButton(ed, b.id, c.buttonLabel, c.buttonUrl);
+  const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
+  const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
+  return (
+    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay">
+      <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
+        {c.imageUrl ? (
+          <img src={c.imageUrl} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+        ) : null}
+      </ImageSlot>
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
+        {c.iconUrl && <img src={c.iconUrl} alt="" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+        <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
+        <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
+        {(link || second) && (
+          <div className="flex flex-wrap justify-center gap-2 pt-2 [text-shadow:none]">
+            {link && (
+              <Button asChild variant="outline" size="sm" className={button}>
+                <SmartLink href={c.buttonUrl || "#"} preview={preview}><Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" /></SmartLink>
+              </Button>
+            )}
+            {second && (
+              <Button asChild variant="outline" size="sm" className={button}>
+                <SmartLink href={c.button2Url || "#"} preview={preview}><Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" /></SmartLink>
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const d = b.data;
   const cards = d.items.map((c, i) => {
+    if (d.variant === "overlay") return <OverlayCard key={i} b={b} c={c} i={i} preview={preview} />;
     const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
     const hasPrice = !!c.price?.trim();
     return (
@@ -750,7 +807,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Tarjetas"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : (
@@ -1078,6 +1135,104 @@ function SeparatorBlock({ b }: { b: BlockOf<"separator"> }) {
   );
 }
 
+const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-12 w-12", icon: "h-6 w-6" }, m: { box: "h-16 w-16", icon: "h-9 w-9" }, l: { box: "h-24 w-24", icon: "h-14 w-14" } };
+
+function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check;
+  const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
+  const body = (
+    <>
+      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))}>
+        <Icon className={size.icon} aria-hidden />
+      </span>
+      <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
+    </>
+  );
+  const box = cn("inline-flex flex-col items-center gap-2", d.linkUrl && "min-h-11 min-w-11");
+  return (
+    <section className={cn("container py-4", d.align === "center" && "text-center")}>
+      {d.linkUrl && !ed ? (
+        <SmartLink href={d.linkUrl} preview={preview} className={box}>
+          {body}
+          {!d.label && <span className="sr-only">{d.alt || "Ver más"}</span>}
+        </SmartLink>
+      ) : (
+        <span className={box} {...(!d.label && d.alt ? { role: "img", "aria-label": d.alt } : {})}>{body}</span>
+      )}
+    </section>
+  );
+}
+
+const SPACER: Record<string, { full: string; half: string }> = {
+  s: { full: "h-4 md:h-6", half: "h-2 md:h-6" },
+  m: { full: "h-8 md:h-12", half: "h-4 md:h-12" },
+  l: { full: "h-16 md:h-24", half: "h-8 md:h-24" },
+  xl: { full: "h-24 md:h-40", half: "h-12 md:h-40" },
+};
+
+function SpacerBlock({ b }: { b: BlockOf<"spacer"> }) {
+  const ed = useContext(StudioEditContext);
+  const size = SPACER[b.data.size] ?? SPACER.m;
+  const height = b.data.mobileSize === "half" ? size.half : size.full;
+  // En el lienzo se marca el hueco, para poder verlo y seleccionarlo
+  return <div className={cn(height, !!ed && "mx-4 flex items-center justify-center rounded border border-dashed border-border text-xs text-muted-foreground")} aria-hidden>{ed ? "Espaciador" : null}</div>;
+}
+
+function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const shown = d.items.map((it, i) => ({ it, i })).filter(({ it }) => itemButton(ed, b.id, it.label, it.url));
+  if (!shown.length && !ed) return null;
+  return (
+    <section className="container py-6">
+      <div className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+        {shown.map(({ it, i }) => {
+          const link = (
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+              <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
+            </SmartLink>
+          );
+          return it.variant === "link" ? (
+            <Fragment key={i}>{link}</Fragment>
+          ) : (
+            <Button key={i} asChild size="lg" variant={it.variant === "outline" ? "outline" : "default"} className="h-12 rounded-[5px] px-8 text-base max-sm:w-full">
+              {link}
+            </Button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AccordionBlock({ b, first }: { b: BlockOf<"accordion">; first: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const selected = ed?.selectedId === b.id;
+  if (!d.items.length && !ed) return null;
+  return (
+    <section className="container py-8 md:py-10">
+      <div className="mx-auto max-w-3xl">
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
+        <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
+          {d.items.map((it, i) => (
+            // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
+            <details key={`${i}-${d.firstOpen}`} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || (i === 0 && d.firstOpen === "on")}>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
+                <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
 function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
@@ -1094,7 +1249,7 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   );
 }
 
-const FEATURE_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
+const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
@@ -1126,6 +1281,59 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           );
         })}
       </div>
+    </section>
+  );
+}
+
+function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announcement" | "countdown" | "podcast" | "tabs" | "timeline" | "comparison">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>
+      {children}
+    </SmartLink>
+  );
+  if (b.type === "announcement") {
+    if (!b.data.text && !ed) return null;
+    return <AnnouncementBar d={b.data} editing={!!ed || !!preview} renderLink={renderLink} text={<Txt k="text" value={b.data.text} as="span" placeholder="Texto del aviso" />} />;
+  }
+  const title = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
+  if (b.type === "countdown") return <Countdown d={b.data} editing={!!ed} renderLink={renderLink} heading={title} />;
+  const empty = (text: string) => (ed ? <EmptyMedia>{text}</EmptyMedia> : null);
+  let body: ReactNode = null;
+  if (b.type === "before_after") {
+    const imgs = [b.data.beforeImageUrl, b.data.afterImageUrl].filter(Boolean);
+    body = imgs.length === 2 ? (
+      <BeforeAfter d={b.data} />
+    ) : ed ? (
+      // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
+      <div className="mx-auto max-w-xl space-y-3">
+        {imgs[0] && <img src={imgs[0]} alt="" className="aspect-video w-full rounded-2xl object-cover" />}
+        <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
+      </div>
+    ) : null;
+  }
+  if (b.type === "podcast") {
+    const playable = b.data.episodes.some((e) => e.audioUrl);
+    body = playable ? (
+      <Podcast d={b.data} />
+    ) : ed ? (
+      <div className="mx-auto max-w-xl space-y-3 text-center">
+        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
+      </div>
+    ) : null;
+  }
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs items={b.data.items} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  // Sin contenido, en la web publicada no queda un hueco con solo el título
+  if (!body) return null;
+  const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : null;
+  return (
+    <section className="container py-8 text-center md:py-10">
+      {title}
+      {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
+      <div className="text-left">{body}</div>
     </section>
   );
 }
@@ -1208,7 +1416,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         </div>
       )}
       {d.layout === "carousel" ? (
-        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"}>
+        <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Opiniones"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}>
           {cards}
         </Carousel>
       ) : editorial ? (
@@ -1381,7 +1589,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <ShoppingBag className="h-7 w-7" aria-hidden />
-          Aquí aparecerán tus productos publicados en la tienda. Ahora mismo no hay ninguno {d.categorySlug ? "en esta categoría" : "publicado"}.
+          Aquí aparecerán tus productos publicados en la tienda. Ahora mismo no hay ninguno {d.categorySlug ? "en esta categoría" : "publicado"}. Créalo o publícalo en Productos{d.categorySlug ? ", o elige otra categoría en el panel de la derecha" : ""}; mientras tanto este módulo no se verá en la web.
         </div>
       ) : offerCards ? (
         <ul className={cn("grid grid-cols-1 gap-6", items.length > 1 && "sm:grid-cols-2", items.length > 2 && "lg:grid-cols-3")}>
@@ -1554,7 +1762,7 @@ function BlogPostsBlock({ b, first, preview }: { b: BlockOf<"blog_posts">; first
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <Newspaper className="h-7 w-7" aria-hidden />
-          {posts.error ? "Tu plan no incluye el blog: este módulo no se mostrará en la web." : "Aquí aparecerán tus últimas entradas del blog. Escríbelas en Web › Blog; ahora mismo no hay ninguna publicada."}
+          {posts.error ? "Tu plan no incluye el blog: este módulo no se mostrará en la web." : "Aquí aparecerán tus últimas entradas del blog. Escríbelas en Web › Blog; ahora mismo no hay ninguna publicada, así que este módulo no se verá en la web."}
         </div>
       ) : d.layout === "carousel" ? (
         <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={d.title || "Entradas del blog"}>
@@ -1724,6 +1932,12 @@ function ImageLayers({ s }: { s: BlockStyle }) {
 const CONTENT_WIDTH: Record<BlockStyle["contentWidth"], string> = { auto: "", narrow: "max-w-xl", medium: "max-w-3xl", wide: "max-w-5xl" };
 const CONTENT_Y: Record<BlockStyle["contentY"], string> = { top: "justify-start", center: "justify-center", bottom: "justify-end" };
 
+/**
+ * En una portada o presentación, la altura mínima del bloque es la de la foto: cada capa hasta ella crece y la llena
+ * (si no, el contenedor crece y la diapositiva se queda con su altura, dejando un hueco). Solo con `coverFill`.
+ */
+const FILL_COVER = "[&_:has([data-qr-height])]:flex [&_:has([data-qr-height])]:flex-col [&_:has([data-qr-height])]:flex-1 [&_[data-qr-height]]:flex-1";
+
 /** Composición del bloque: altura mínima, colocación vertical y ancho del contenido. */
 function compositionOf(s: BlockStyle): { outerStyle?: CSSProperties; outerCls?: string; wrapCls: string } {
   const tall = s.minHeight !== "auto" || s.minHeightM > 0;
@@ -1790,9 +2004,27 @@ function hiddenClasses(s: BlockStyle): string {
   return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
 }
 
-function StyleFrame({ style, edit, children }: { style?: BlockStyle; edit: boolean; children: ReactNode }) {
-  if (!style) return <>{children}</>;
-  const s = { ...DEFAULT_BLOCK_STYLE, ...style };
+/** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
+function DeviceCss({ block, css, children }: { block: PageBlock; css: string; children: ReactNode }) {
+  if (!css) return <>{children}</>;
+  return (
+    <div data-qr={block.id}>
+      <style>{css}</style>
+      {children}
+    </div>
+  );
+}
+
+function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const css = blockDeviceCss(block);
+  if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
+  // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
+  if (isCustomized(block, "headingSize")) s.headingSize = "auto";
+  if (isCustomized(block, "textSize")) s.textSize = "auto";
+  if (isCustomized(block, "align")) { s.align = "auto"; s.mobileAlign = "auto"; }
+  if (isCustomized(block, "padTop")) s.padTop = "0";
+  if (isCustomized(block, "padBottom")) s.padBottom = "0";
   const bg = backgroundOf(s);
   const less = s.mobileSpacing === "less";
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom]);
@@ -1800,20 +2032,23 @@ function StyleFrame({ style, edit, children }: { style?: BlockStyle; edit: boole
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const comp = compositionOf(s);
-  const boxCls = cn(bg.cls, comp.outerCls, pads, typographyClasses(s));
+  const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;
+  const boxCls = cn(bg.cls, comp.outerCls, cover && FILL_COVER, pads, typographyClasses(s));
   const boxStyle = comp.outerStyle ? { ...bg.outer, ...comp.outerStyle } : bg.outer;
   // El contenido va en su propia capa sobre la foto, y se acota cuando hay ancho máximo o altura mínima
   const body = bg.layers || comp.outerStyle || s.contentWidth !== "auto" ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
-      <div id={s.anchor || undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+        {css && <style>{css}</style>}
         {body}
       </div>
     );
   }
   // Caja: dentro del ancho de la página, con su borde, esquinas y sombra (el fondo va dentro de la caja)
   return (
-    <div id={s.anchor || undefined} className={cn(outerCls, "container")}>
+    <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
+      {css && <style>{css}</style>}
       <div className={cn("overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
         {body}
       </div>
@@ -2222,6 +2457,22 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <StatsBlock b={b} first={first} />;
     case "logos":
       return <LogosBlock b={b} first={first} />;
+    case "before_after":
+    case "announcement":
+    case "countdown":
+    case "podcast":
+    case "tabs":
+    case "timeline":
+    case "comparison":
+      return <ExtraBlock b={b} first={first} preview={preview} />;
+    case "icon":
+      return <IconBlock b={b} preview={preview} />;
+    case "spacer":
+      return <SpacerBlock b={b} />;
+    case "button_group":
+      return <ButtonGroupBlock b={b} preview={preview} />;
+    case "accordion":
+      return <AccordionBlock b={b} first={first} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":
@@ -2377,6 +2628,28 @@ function ModalBlockView({ b, preview, pageTitle }: { b: BlockOf<"modal">; previe
 }
 
 /** Una lista de bloques: la página o una columna de una sección. */
+/** Principio o fin de un conjunto de bloques, en el lienzo. */
+function GroupEdge({ label, end }: { label: string; end?: boolean }) {
+  return (
+    <div data-studio-group-edge={end ? "end" : "start"} aria-hidden className={cn("pointer-events-none flex select-none items-center justify-center gap-2 border-primary/50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary", end ? "border-b-2" : "border-t-2", "border-dashed")}>
+      {label}
+    </div>
+  );
+}
+
+/** Bloques a los que apunta un botón de la misma página: solo ellos llevan `id`. */
+const LinkedCtx = createContext<ReadonlySet<string>>(new Set());
+/** El destino del salto, con margen para que la cabecera fija no tape su título. */
+function LinkedTarget({ id, children }: { id: string; children: ReactNode }) {
+  return useContext(LinkedCtx).has(id) ? (
+    <div id={`bloque-${id}`} className="scroll-mt-24">
+      {children}
+    </div>
+  ) : (
+    <>{children}</>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -2384,20 +2657,30 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
       {blocks.map((b, i) => {
         const content = (
           <BlockCtx.Provider value={b}>
+            <LinkedTarget id={b.id}>
             {/* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */}
             {b.type === "modal" ? (
               renderBlock(b, false, preview || !!ed, pageTitle)
             ) : (
-              <StyleFrame style={b.style} edit={!!ed}>
+              <StyleFrame block={b} edit={!!ed}>
                 {renderBlock(b, i === firstTitled, preview || !!ed, pageTitle)}
               </StyleFrame>
             )}
+            </LinkedTarget>
           </BlockCtx.Provider>
         );
+        const run = ed && parent === null ? groupRun(blocks, i) : null;
         return ed ? (
-          <EditFrame key={b.id} ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
-            {content}
-          </EditFrame>
+          <Fragment key={b.id}>
+            {/* Límites de un conjunto (solo en el editor) */}
+            {run?.from === i && <GroupEdge label={`Conjunto «${run.name}»`} />}
+            <div className={run ? "border-x-2 border-dashed border-primary/50" : "contents"}>
+              <EditFrame ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
+                {content}
+              </EditFrame>
+            </div>
+            {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
+          </Fragment>
         ) : (
           <Fragment key={b.id}>{content}</Fragment>
         );
@@ -2417,7 +2700,9 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const firstTitled = ownH1 ? -1 : blocks.findIndex(hasTitle);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
+  const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
   return (
+    <LinkedCtx.Provider value={linked}>
     <HoverCtx.Provider value={hover}>
       <div
         className={blocks[blocks.length - 1]?.style?.background === "color" ? undefined : "pb-8"}
@@ -2429,5 +2714,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>
+    </LinkedCtx.Provider>
   );
 }

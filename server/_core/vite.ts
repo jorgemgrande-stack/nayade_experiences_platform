@@ -10,6 +10,8 @@ import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenant
 import { applyHtmlLang, applyLocaleSeo } from "./i18nHtml";
 import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
+import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
+import { applySiteAppearanceHtml, isPanelPath, parseSiteAppearance, SITE_APPEARANCE_KEYS } from "../../shared/siteAppearance";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -273,6 +275,15 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
       else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);
       if (isMultiTenant()) html = tenantSiteHtml(html, escapeHtml(brandName));
+      // Paleta propia de la web pública: va en el HTML para que no haya un primer renderizado en blanco
+      if (!isPanelPath(pathname)) {
+        const values = await Promise.all(SITE_APPEARANCE_KEYS.map(async (k) => [k, await getSystemSetting(k, "")] as const));
+        const appearance = parseSiteAppearance((k) => values.find(([key]) => key === k)?.[1] || undefined);
+        if (appearance) html = applySiteAppearanceHtml(html, appearance);
+        const fontValues = await Promise.all(SITE_FONT_KEYS.map(async (k) => [k, await getSystemSetting(k, "")] as const));
+        const fonts = parseSiteFonts((k) => fontValues.find(([key]) => key === k)?.[1] || undefined);
+        if (fonts) html = html.replace(/<\/head>/, () => `<style id="${SITE_FONT_STYLE_ID}">${siteFontsCss(fonts)}</style></head>`);
+      }
       if (route.status === 404) html = html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />');
       // Web oculta a los buscadores (empresa de demostración o web en preparación)
       if (multi) {

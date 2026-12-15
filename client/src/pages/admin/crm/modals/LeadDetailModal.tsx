@@ -144,6 +144,23 @@ export function LeadDetailModal({
         {/* Solicitud web estructurada (solo leads que vienen de la ficha de un producto) */}
         <LeadWebRequestBlock request={data.webRequest} />
 
+        {/* Documentos adjuntos desde un formulario de la web (almacenamiento privado) */}
+        {data.attachments.length > 0 && (
+          <CrmFormSection title={t("crmLeads.archivosAdjuntos")} className="space-y-2">
+            <ul className="space-y-2">
+              {data.attachments.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-foreground/[0.05] px-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-foreground">{a.field || a.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{a.name} · {Math.max(1, Math.round(a.sizeBytes / 1024))} KB · {format.dateTime(new Date(a.createdAt).toISOString(), DT_FULL)}</span>
+                  </span>
+                  <a href={a.url} target="_blank" rel="noopener noreferrer" className="shrink-0 font-medium underline underline-offset-4">{t("crmLeads.abrirArchivo")}</a>
+                </li>
+              ))}
+            </ul>
+          </CrmFormSection>
+        )}
+
         {/* Request details */}
         <CrmFormSection title={t("crmOpps.seccionSolicitud")} className="space-y-2">
           {lead.selectedCategory && (

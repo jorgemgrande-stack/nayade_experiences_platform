@@ -8,7 +8,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { completeSignup, continueSignup, metaPlatform, signupEnabledFor, readState, signState, signupProgress } from "./metaSignup";
@@ -43,17 +43,17 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const gate = async (type: string) => {
+const gate = async (type: string, path: string) => {
   if (!isMultiTenant()) throw new TRPCError({ code: "FORBIDDEN", message: "WhatsApp Business no está disponible en esta instalación." });
-  const d = await getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write: type === "mutation" });
+  const d = await checkConnectLicence(WHATSAPP_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "WhatsApp Business con IA no está incluido en tu plan" });
 };
-const admin = adminProcedure.use(async ({ type, next }) => {
-  await gate(type);
+const admin = adminProcedure.use(async ({ type, path, next }) => {
+  await gate(type, path);
   return next();
 });
-const staff = staffProcedure.use(async ({ type, next }) => {
-  await gate(type);
+const staff = staffProcedure.use(async ({ type, path, next }) => {
+  await gate(type, path);
   return next();
 });
 
@@ -118,7 +118,14 @@ export const whatsappCloudRouter = router({
         timezone: z.string().max(40).default("Europe/Madrid"),
       }),
     )
-    .mutation(({ ctx, input }) => handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id))),
+    .mutation(async ({ ctx, input }) => {
+      // Pendiente de configuración: se preparan los ajustes, pero la respuesta automática no se deja armada para que
+      // empiece sola al activar la licencia (mismo criterio que la sincronización automática de Brevo)
+      if (input.aiMode === "auto" && !(await checkConnectLicence(WHATSAPP_CAPABILITY, { type: "mutation", path: "whatsappCloud.reply" })).allowed) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Podrás activar la respuesta automática cuando el módulo esté activo." });
+      }
+      return handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id));
+    }),
 
   // ── Bandeja (administración y ventas) ────────────────────────────────────────
   conversations: staff

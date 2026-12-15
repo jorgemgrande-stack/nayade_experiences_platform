@@ -97,13 +97,13 @@ export async function getPublishedBlocks(slug: string): Promise<PageBlock[] | nu
 }
 
 export function rowToBlock(r: Record<string, unknown>): unknown {
-  const { id, type, _style, ...data } = r;
-  return { id, type, data, style: _style };
+  const { id, type, _style, _responsive, _group, ...data } = r;
+  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}) };
 }
 
 /** Fila publicada de un bloque: sus datos con el identificador y, si lo tiene, su diseño. */
 export function blockToRowData(b: PageBlock): Record<string, unknown> {
-  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}) };
+  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}) };
 }
 
 async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null } | null> {
@@ -548,7 +548,9 @@ const SAVED_NAME_MAX = 60;
 export interface SavedBlock {
   id: string;
   name: string;
+  /** El primero (lo único que tenían los diseños guardados antes de admitir varios) */
   block: PageBlock;
+  blocks: PageBlock[];
   savedAt: string;
 }
 
@@ -567,10 +569,11 @@ async function readSavedBlocks(): Promise<SavedBlock[]> {
     if (!it || typeof it !== "object") continue;
     const o = it as Record<string, unknown>;
     // Lectura tolerante: un bloque que ya no se reconoce se omite sin romper la lista
-    const [block] = readStoredBlocks([o.block]);
+    const blocks = readStoredBlocks(Array.isArray(o.blocks) && o.blocks.length ? o.blocks : [o.block]);
+    const [block] = blocks;
     const name = typeof o.name === "string" ? o.name.trim().slice(0, SAVED_NAME_MAX) : "";
     if (!block || !name || typeof o.id !== "string") continue;
-    out.push({ id: o.id, name, block, savedAt: typeof o.savedAt === "string" ? o.savedAt : "" });
+    out.push({ id: o.id, name, block, blocks, savedAt: typeof o.savedAt === "string" ? o.savedAt : "" });
   }
   return out;
 }
@@ -586,16 +589,34 @@ export async function listSavedBlocks(): Promise<SavedBlock[]> {
   return readSavedBlocks();
 }
 
-export async function saveReusableBlock(nameRaw: string, raw: unknown): Promise<SavedBlock> {
-  const name = nameRaw.trim();
+const SAVED_DESIGN_BLOCKS_MAX = 12;
+
+function savedName(raw: string): string {
+  const name = raw.trim();
   if (!name) throw new PageBlocksError("Ponle un nombre al bloque.");
   if (name.length > SAVED_NAME_MAX) throw new PageBlocksError(`El nombre admite hasta ${SAVED_NAME_MAX} caracteres.`);
-  const [block] = normalizeBlocks([raw]);
+  return name;
+}
+
+export async function saveReusableBlock(nameRaw: string, raw: unknown[]): Promise<SavedBlock> {
+  const name = savedName(nameRaw);
+  if (!raw.length || raw.length > SAVED_DESIGN_BLOCKS_MAX) throw new PageBlocksError(`Un diseño guarda de 1 a ${SAVED_DESIGN_BLOCKS_MAX} bloques.`);
+  // La marca de conjunto es de la página donde estaba: cada copia recibe la suya al insertarse
+  const blocks = normalizeBlocks(raw).map(({ group: _g, ...b }) => b as PageBlock);
+  const [block] = blocks;
   const list = await readSavedBlocks();
   if (list.length >= SAVED_BLOCKS_MAX) throw new PageBlocksError(`Puedes guardar hasta ${SAVED_BLOCKS_MAX} bloques. Quita alguno para guardar otro.`);
-  const item: SavedBlock = { id: newBlockId(), name, block, savedAt: new Date().toISOString() };
+  const item: SavedBlock = { id: newBlockId(), name, block, blocks, savedAt: new Date().toISOString() };
   await writeSavedBlocks([item, ...list]);
   return item;
+}
+
+export async function renameSavedBlock(id: string, nameRaw: string) {
+  const name = savedName(nameRaw);
+  const list = await readSavedBlocks();
+  if (!list.some((b) => b.id === id)) throw new PageBlocksError("Ese diseño ya no existe.");
+  await writeSavedBlocks(list.map((b) => (b.id === id ? { ...b, name } : b)));
+  return { success: true };
 }
 
 export async function deleteSavedBlock(id: string) {

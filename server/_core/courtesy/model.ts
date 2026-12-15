@@ -3,8 +3,8 @@
  *
  * Reglas:
  *  - Viven APARTE de las licencias (`tenant_capabilities`) y de los límites contratados (`tenant_entitlement_limits`):
- *    se superponen AL LEER, en el Core. Los motores de cobro no las ven: no las pisan, ellas no pisan nada y no
- *    impiden vender el mismo producto.
+ *    se superponen AL LEER, en el Core. Los motores de cobro no las escriben: no las pisan y ellas no pisan nada.
+ *    Sí cuentan para no vender dos veces: lo concedido y vigente no se vende (server/licensing/heldCapabilities).
  *  - Retirar o vencer una concesión deja exactamente lo que la empresa tenga por otro plan, contrato o compra.
  *  - La vigencia se decide por fecha en cada lectura (`endsAt` null = sin vencimiento).
  *  - Un producto que necesita puesta en marcha (conector asistido) queda «concedido» (`pending_setup`) hasta que el

@@ -4,9 +4,13 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
+import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
+import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
+import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
+import { carryKey, itemKey, patchByKey } from "@shared/studio/itemKeys";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -35,6 +39,9 @@ type SetField = (key: string, value: FieldValue, coalesce?: boolean) => void;
 export type { InspectorTab };
 const TAB_LABEL: Record<InspectorTab, string> = { content: "Contenido", design: "Diseño", behavior: "Comportamiento", advanced: "Avanzado" };
 
+/** El punto focal de la imagen se ajusta ahora con «Encuadre». */
+const LEGACY_FOCUS = new Set(["focusX", "focusY"]);
+
 export function BlockInspector({
   block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null,
 }: {
@@ -62,7 +69,11 @@ export function BlockInspector({
     }, coalesce ? `${block.id}:${key}` : undefined);
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
-      const next = { ...DEFAULT_BLOCK_STYLE, ...b.style, ...patch };
+      const cur = { ...DEFAULT_BLOCK_STYLE, ...b.style };
+      const next = { ...cur, ...patch };
+      // Poner altura a una portada que no la tenía ya es pedir que la foto la llene; si ya la tenía, se decide en su control
+      const tall = (s: BlockStyle) => s.minHeight !== "auto" || s.minHeightM > 0;
+      if ((b.type === "hero" || b.type === "slideshow") && tall(cur) !== tall(next)) next.coverFill = tall(next) ? "on" : "off";
       const { style: _old, ...rest } = b;
       return (isDefaultStyle(next) ? rest : { ...rest, style: next }) as PageBlock;
     }, `${block.id}:style:${Object.keys(patch).join()}`);
@@ -112,7 +123,7 @@ export function BlockInspector({
       {current === "advanced" ? (
         <div className="space-y-4">
           {advancedFields.map(control)}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="advanced" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="advanced" />
         </div>
       ) : current === "behavior" ? (
         <div className="space-y-5">
@@ -121,15 +132,28 @@ export function BlockInspector({
               {behaviorFields.map(control)}
             </StyleGroup>
           )}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="behavior" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="behavior" />
         </div>
       ) : current === "content" ? (
         <div className="space-y-4">
+          <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
               <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              )}
+              {((block.type === "hero" && f.key === "imageUrl") || (block.type === "image" && f.key === "url")) && !!data[f.key] && (
+                <FramingField
+                  blockId={block.id}
+                  frame={0}
+                  imageUrl={String(data[f.key])}
+                  mobileImageUrl={data.mobileImageUrl as string | undefined}
+                  framing={data.framing as Framing | undefined}
+                  legacy={block.type === "image" ? { x: Number(data.focusX ?? 50), y: Number(data.focusY ?? 50) } : SLIDE_FOCUS.center}
+                  onChange={(v) => set("framing", v)}
+                  onMobileImage={(url) => set("mobileImageUrl", url || undefined, false)}
+                />
               )}
             </div>
           ))}
@@ -140,8 +164,10 @@ export function BlockInspector({
         </div>
       ) : (
         <div className="space-y-5">
-          {designFields.length > 0 && <StyleGroup title={tx("Distribución")}>{designFields.map(control)}</StyleGroup>}
-          <StyleEditor style={style} setStyle={setStyle} pro={pro} part="design" />
+          <DeviceDesign block={block} update={update} />
+          <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
+          {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="design" />
         </div>
       )}
     </div>
@@ -290,6 +316,13 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
           <RichTextEditor key={blockId} value={str} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
         </div>
       );
+    case "datetime":
+      return (
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium">{tx(f.label)}</span>
+          <Input type="datetime-local" value={str} onChange={(e) => set(f.key, e.target.value, false)} />
+        </label>
+      );
     case "image":
       return <ImageUploader label={tx(f.label)} value={str} onChange={(url) => set(f.key, siteRelativeFileUrl(url), false)} />;
     case "link":
@@ -300,6 +333,19 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       ) : (
         <Segmented label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       );
+    case "color":
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium">{tx(f.label)}</span>
+            <div className="flex items-center gap-2">
+              {str && <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => set(f.key, "", false)}>{tx("Quitar")}</Button>}
+              <input type="color" aria-label={tx(f.label)} value={/^#[0-9a-fA-F]{6}$/.test(str) ? str : "#000000"} onChange={(e) => set(f.key, e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-input bg-transparent p-0.5" />
+            </div>
+          </div>
+          {f.hint && <p className="text-xs text-muted-foreground">{tx(f.hint)}</p>}
+        </div>
+      );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "category":
@@ -307,7 +353,28 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
     case "product":
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
-      return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} />;
+      return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
+    case "checks": {
+      const picked = str ? str.split(",") : [];
+      return (
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tx(f.label)}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {f.options.map((o) => (
+              <label key={o.value} className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--primary)]"
+                  checked={picked.includes(o.value)}
+                  onChange={(e) => set(f.key, f.options.map((x) => x.value).filter((v) => (v === o.value ? e.target.checked : picked.includes(v))).join(","), false)}
+                />
+                {o.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      );
+    }
     case "list":
       return <ListEditor field={f} value={Array.isArray(value) ? (value as Array<Record<string, string>>) : []} set={set} targets={targets} blockId={blockId} pro={pro} />;
   }
@@ -417,23 +484,29 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
 type Img = { url: string; alt: string };
 const asImages = (v: unknown): Img[] => (Array.isArray(v) ? (v as Img[]) : []);
 
-function ImagesEditor({ field, value, set }: { field: Extract<FieldDef, { kind: "images" }>; value: Img[]; set: SetField }) {
+function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "images" }>; value: Img[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
-  const update = (i: number, patch: Partial<Img>) => set(field.key, (cur: unknown) => asImages(cur).map((g, j) => (j === i ? { ...g, ...patch } : g)), !("url" in patch));
+  // Por identidad del elemento, no por posición: una subida tardía no cae en la imagen que ahora ocupa su sitio
+  const update = (key: string, patch: Partial<Img>) => set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, () => patch), !("url" in patch));
+  const { setFocus } = useContext(ItemFocusContext);
   return (
     <div className="space-y-3">
       <span className="text-sm font-medium">{tx(field.label)}</span>
-      {value.map((g, i) => (
-        <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+      {value.map((g, i) => {
+        const key = itemKey(g);
+        const show = () => blockId && setFocus({ blockId, index: i });
+        return (
+        <div key={key} className="space-y-2 rounded-lg border border-border p-3" onPointerDownCapture={show} onFocusCapture={show}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">{tx("Imagen {v}", { v: i + 1 })}</span>
-            <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((_, j) => j !== i), false)}>
+            <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((it) => itemKey(it) !== key), false)}>
               <Trash2 className="mr-1 h-3.5 w-3.5" />{" "}{tx("Quitar")}</Button>
           </div>
-          <ImageUploader value={g.url} onChange={(url) => update(i, { url: siteRelativeFileUrl(url) })} />
-          <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(i, { alt: e.target.value })} />
+          <ImageUploader value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+          <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
         </div>
-      ))}
+        );
+      })}
       {value.length < field.max && (
         <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => set(field.key, (cur: unknown) => [...asImages(cur), { url: "", alt: "" }], false)}>
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir imagen")}</Button>
@@ -444,7 +517,21 @@ function ImagesEditor({ field, value, set }: { field: Extract<FieldDef, { kind: 
 
 function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extract<FieldDef, { kind: "list" }>; value: Array<Record<string, string>>; set: SetField; targets: LinkTarget[]; blockId: string; pro: boolean }) {
   const tx = useStudioText();
-  const [open, setOpen] = useState<number | null>(null);
+  const { focus, setFocus } = useContext(ItemFocusContext);
+  // Abierto por identidad: al reordenar o deshacer sigue abierto el mismo elemento
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const openAt = value.findIndex((it) => itemKey(it) === openKey);
+  const open = openAt < 0 ? null : openAt;
+  const setOpen = (i: number | null) => setOpenKey(i === null || !value[i] ? null : itemKey(value[i]));
+  // Lo que se navega en el lienzo se abre aquí…
+  const focused = focus?.blockId === blockId ? focus.index : null;
+  useEffect(() => {
+    if (focused !== null && value[focused]) setOpenKey(itemKey(value[focused]));
+  }, [focused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // …y lo que se abre (o cambia de posición) aquí se ve en el lienzo
+  useEffect(() => {
+    if (open !== null && open !== focused) setFocus({ blockId, index: open });
+  }, [openKey, open]); // eslint-disable-line react-hooks/exhaustive-deps
   type Items = Array<Record<string, string>>;
   const asItems = (v: unknown): Items => (Array.isArray(v) ? (v as Items) : []);
   const write = (fn: (cur: Items) => Items, coalesce = false) => set(field.key, (cur: unknown) => fn(asItems(cur)), coalesce);
@@ -456,7 +543,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
-    setOpen(j);
+    setOpenKey(itemKey(value[i]));
   };
   // Nombre de cada elemento en la lista: su titular, pregunta, nombre… (no la descripción de la imagen)
   const textKeys = field.fields.filter((f) => f.kind === "text").map((f) => f.key);
@@ -467,8 +554,9 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
       <span className="text-sm font-medium">{tx(field.label)}</span>
       {value.map((item, i) => {
         const expanded = open === i;
+        const key = itemKey(item);
         return (
-          <div key={i} className="overflow-hidden rounded-lg border border-border bg-background">
+          <div key={key} className="overflow-hidden rounded-lg border border-border bg-background">
             <div className="flex items-center gap-1 px-2 py-1.5">
               <button type="button" className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : i)}>
                 <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} />
@@ -480,24 +568,37 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Bajar")} disabled={i === value.length - 1} onClick={() => move(i, 1)}>
                 <ArrowDown className="h-3.5 w-3.5" />
               </Button>
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => write((cur) => cur.filter((_, j) => j !== i))}>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => write((cur) => cur.filter((it) => itemKey(it) !== key))}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => (pro || !sub.advanced) && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                  sub.key === "focus" ? (
+                    <FramingField
+                      key={sub.key}
+                      blockId={blockId}
+                      frame={i}
+                      imageUrl={item.imageUrl ?? ""}
+                      mobileImageUrl={item.mobileImageUrl}
+                      framing={(item as unknown as { framing?: Framing }).framing}
+                      legacy={SLIDE_FOCUS[item.focus ?? "center"] ?? SLIDE_FOCUS.center}
+                      onChange={(v) => write((cur) => patchByKey(cur, key, () => ({ framing: v as unknown as string })), true)}
+                    />
+                  ) : (
                   <FieldControl
                     key={sub.key}
                     field={sub}
                     value={item[sub.key]}
                     targets={targets}
-                    blockId={`${blockId}-${i}`}
+                    blockId={`${blockId}-${key}`}
                     ctx={{ items: value, index: i }}
                     set={(k, v, coalesce = true) =>
-                      write((cur) => cur.map((it, j) => (j === i ? { ...it, [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string } : it)), coalesce)
+                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
                     }
                   />
+                  )
                 ))}
               </div>
             )}
@@ -511,8 +612,9 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
           size="sm"
           className="w-full border-dashed"
           onClick={() => {
-            write((cur) => [...cur, { ...field.newItem }]);
-            setOpen(value.length);
+            const added = { ...field.newItem };
+            write((cur) => [...cur, added]);
+            setOpenKey(itemKey(added));
           }}
         >
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir {item}", { item: tx.lower(tx(field.itemLabel)) })}
@@ -591,7 +693,7 @@ const DEVICE_OPTIONS: ReadonlyArray<{ value: Device; label: string; icon: typeof
 ];
 
 /** Diseño (fondo, texto, caja, espacios), Comportamiento (animación) o Avanzado (dispositivos y móvil, ancla). */
-function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced" }) {
+function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced"; cover?: boolean }) {
   const tx = useStudioText();
   const anchorId = useId();
   const [anchor, setAnchor] = useState(style.anchor);
@@ -750,6 +852,20 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
         />
         {style.minHeight === "custom" && <RangeField label={tx("Altura")} value={style.minHeightPx} min={120} max={1600} step={20} unit=" px" onChange={(n) => setStyle({ minHeightPx: n })} />}
         <RangeField label={tx("Altura mínima en el móvil")} value={style.minHeightM} min={0} max={2000} step={50} unit=" px" zeroLabel={tx("La misma que en ordenador")} onChange={(n) => setStyle({ minHeightM: n === 0 ? 0 : Math.max(240, n) })} />
+        {cover && (style.minHeight !== "auto" || style.minHeightM > 0) && (
+          <>
+            <Segmented
+              label={tx("La foto llena la altura")}
+              value={style.coverFill}
+              options={[
+                { value: "on", label: tx("Sí") },
+                { value: "off", label: tx("No") },
+              ]}
+              onChange={(v) => setStyle({ coverFill: v as BlockStyle["coverFill"] })}
+            />
+            {style.coverFill !== "on" && <p className="text-xs text-muted-foreground">{tx("La portada conserva su propia altura y puede quedar un hueco. Elige «Sí» para que la foto ocupe toda la altura mínima.")}</p>}
+          </>
+        )}
         {(style.minHeight !== "auto" || style.minHeightM > 0) && (
           <Segmented
             label={tx("Posición vertical del contenido")}
@@ -776,44 +892,10 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
         {style.contentWidth !== "auto" && <p className="text-xs text-muted-foreground">{tx("El contenido se coloca según la alineación del texto: a la izquierda, centrado o a la derecha.")}</p>}
       </StyleGroup>
 
-      <StyleGroup title={tx("Texto")}>
-        <Segmented
-          label={tx("Alineación")}
-          value={style.align}
-          options={[
-            { value: "auto", label: tx("La de serie") },
-            { value: "left", label: tx("Izquierda") },
-            { value: "center", label: tx("Centro") },
-            { value: "right", label: tx("Derecha") },
-          ]}
-          onChange={(v) => setStyle({ align: v as BlockStyle["align"] })}
-        />
-        <SelectField
-          label={tx("Tamaño de los títulos")}
-          value={style.headingSize}
-          options={[
-            { value: "auto", label: tx("El de serie") },
-            { value: "s", label: tx("Pequeño") },
-            { value: "m", label: tx("Mediano") },
-            { value: "l", label: tx("Grande") },
-            { value: "xl", label: tx("Muy grande") },
-          ]}
-          onChange={(v) => setStyle({ headingSize: v as BlockStyle["headingSize"] })}
-        />
-        {pro && (
+      {pro && <StyleGroup title={tx("Texto")}>
           <>
             <SelectField label={tx("Tipo de letra de los títulos")} value={style.headingFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ headingFont: v as BlockStyle["headingFont"] })} />
             <SelectField label={tx("Tipo de letra del texto")} value={style.textFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ textFont: v as BlockStyle["textFont"] })} />
-            <Segmented
-              label={tx("Tamaño del texto")}
-              value={style.textSize}
-              options={[
-                { value: "s", label: tx("Pequeño") },
-                { value: "auto", label: tx("Normal") },
-                { value: "l", label: tx("Grande") },
-              ]}
-              onChange={(v) => setStyle({ textSize: v as BlockStyle["textSize"] })}
-            />
             <Segmented
               label={tx("Color de los títulos")}
               value={style.headingColor}
@@ -825,8 +907,7 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
               onChange={(v) => setStyle({ headingColor: v as BlockStyle["headingColor"] })}
             />
           </>
-        )}
-      </StyleGroup>
+      </StyleGroup>}
 
       {pro && (
         <StyleGroup title={tx("Caja")}>
@@ -870,8 +951,6 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
 
       {pro && (
         <StyleGroup title={tx("Espacios")}>
-          <SelectField label={tx("Espacio interior arriba")} value={style.padTop} options={SPACINGS} onChange={(v) => setStyle({ padTop: v as BlockStyle["padTop"] })} />
-          <SelectField label={tx("Espacio interior abajo")} value={style.padBottom} options={SPACINGS} onChange={(v) => setStyle({ padBottom: v as BlockStyle["padBottom"] })} />
           <Segmented label={tx("Separación con el bloque de arriba")} value={style.marginTop} options={MARGINS} onChange={(v) => setStyle({ marginTop: v as BlockStyle["marginTop"] })} />
           <Segmented label={tx("Separación con el bloque de abajo")} value={style.marginBottom} options={MARGINS} onChange={(v) => setStyle({ marginBottom: v as BlockStyle["marginBottom"] })} />
         </StyleGroup>
@@ -935,25 +1014,6 @@ function StyleEditor({ style, setStyle, pro, part }: { style: BlockStyle; setSty
                 </div>
               </div>
             </div>
-            <Segmented
-              label={tx("Alineación en el móvil")}
-              value={style.mobileAlign}
-              options={[
-                { value: "auto", label: tx("Como en el ordenador") },
-                { value: "left", label: tx("Izquierda") },
-                { value: "center", label: tx("Centro") },
-              ]}
-              onChange={(v) => setStyle({ mobileAlign: v as BlockStyle["mobileAlign"] })}
-            />
-            <Segmented
-              label={tx("Espacios en el móvil")}
-              value={style.mobileSpacing}
-              options={[
-                { value: "same", label: tx("Iguales") },
-                { value: "less", label: tx("La mitad") },
-              ]}
-              onChange={(v) => setStyle({ mobileSpacing: v as BlockStyle["mobileSpacing"] })}
-            />
           </StyleGroup>
           <StyleGroup title={tx("Enlace")}>
             <div className="space-y-1.5">

@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { AUTOMATIONS_CAPABILITY, RULE_TEMPLATES, ruleInputSchema, templateWarning } from "../../shared/automations";
 import { AutomationError } from "./service";
 import { automationService, coreReminders, editorOptions, mailStatus } from "./runtime";
@@ -24,8 +24,8 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const licensed = adminProcedure.use(async ({ type, next }) => {
-  const d = await getCapabilityAccess().check(AUTOMATIONS_CAPABILITY, { write: type === "mutation" });
+const licensed = adminProcedure.use(async ({ type, path, next }) => {
+  const d = await checkConnectLicence(AUTOMATIONS_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "Las automatizaciones avanzadas no están incluidas en tu plan" });
   return next();
 });

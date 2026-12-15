@@ -38,6 +38,10 @@ const THEME_LABEL: Record<string, string> = {
   analytics_ga4_id: "Google Analytics 4", analytics_meta_pixel_id: "Pixel de Meta",
   site_header_cta: "Botón de la cabecera", site_header_cta_label: "Texto del botón de la cabecera", site_header_cta_url: "Enlace del botón de la cabecera",
   site_header_style: "Estilo de la cabecera", site_header_tone: "Color del texto de la cabecera", site_header_logo_light: "Logotipo para fondo oscuro", site_finish: "Acabado de la web", site_footer_style: "Estilo del pie", site_footer_text: "Texto del pie", site_footer_contact: "Datos de contacto en el pie", site_footer_social: "Redes sociales del pie", site_header_cart: "Carrito en la cabecera",
+  site_header_brand: "Logotipo de la cabecera", site_header_phone: "Teléfono en la cabecera", site_header_contact: "Enlace «Contacto» automático",
+  site_font_heading: "Fuente de los titulares de la web", site_font_body: "Fuente del texto de la web",
+  site_appearance: "Apariencia de la web", site_bg_color: "Fondo de la web", site_text_color: "Texto de la web", site_muted_color: "Texto secundario de la web", site_accent_color: "Acento de la web",
+  site_header_bg_color: "Fondo de la cabecera", site_header_text_color: "Texto de la cabecera", site_footer_bg_color: "Fondo del pie", site_footer_text_color: "Texto del pie (color)",
 };
 /** Colores que el asistente antiguo y Configuración guardan como `brand_*`: se muestran si no hay `theme_*`. */
 const COLOR_FALLBACK: Record<string, string> = { theme_primary_color: "brand_primary_color", theme_accent_color: "brand_accent_color" };
@@ -60,7 +64,8 @@ async function integrationVisibility(): Promise<VisibilityInput> {
     const access = getCapabilityAccess();
     const o = buildSubscriptionOverview({ mode: getTenantMode(), enforcing: access.enforcing(), grants: await access.list(), now: access.currentTime() });
     if (o.licensing !== "capabilities") return { licensed: false, can: () => true };
-    const visible = new Set(o.visible);
+    // Un módulo Connect contratado y pendiente de configurar enseña su conexión: es justo donde se configura
+    const visible = new Set([...o.visible, ...o.setupPending]);
     return { licensed: true, can: (id) => visible.has(id) };
   } catch {
     return { licensed: false, can: () => true };

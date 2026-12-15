@@ -51,9 +51,9 @@ export function SimReview({ groupId, onDone }: { groupId: number; onDone?: () =>
 }
 
 /** `lockedGroupId`: el grupo ya está vinculado a un pedido; solo se puede completar o corregir (subir, comprobar), no elegir otro. */
-export function DocsWizard({ directionId, value, onChange, lockedGroupId }: { directionId: string; value: number | null; onChange: (id: number | null) => void; lockedGroupId?: number }) {
+export function DocsWizard({ directionId, value, onChange, lockedGroupId, country = "ES" }: { country?: string; directionId: string; value: number | null; onChange: (id: number | null) => void; lockedGroupId?: number }) {
   const utils = trpc.useUtils();
-  const req = trpc.zadarma.docRequirements.useQuery({ country: "ES", directionId }, { retry: false });
+  const req = trpc.zadarma.docRequirements.useQuery({ country, directionId }, { retry: false });
   const groups = trpc.zadarma.docGroups.useQuery(undefined, { retry: false });
   const [h, setH] = useState({ salutation: "COMPANY" as "MR" | "MS" | "COMPANY", firstName: "", lastName: "", organization: "", organizationRegNumber: "", email: "", phone: "", country: "ES", city: "", address: "", zipCode: "", street: "", buildingNumber: "" });
   const [type, setType] = useState<DocType>("passport");
@@ -98,7 +98,7 @@ export function DocsWizard({ directionId, value, onChange, lockedGroupId }: { di
             <Field label="Ciudad"><Input value={h.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></Field>
             <Field label="Código postal"><Input value={h.zipCode} onChange={(e) => set("zipCode", e.target.value)} maxLength={20} /></Field>
           </div>
-          <Button variant="outline" disabled={!ready || create.isPending} onClick={() => create.mutate({ directionId, holder: { ...h, organization: h.organization || null, organizationRegNumber: h.organizationRegNumber || null } })}>
+          <Button variant="outline" disabled={!ready || create.isPending} onClick={() => create.mutate({ country, directionId, holder: { ...h, organization: h.organization || null, organizationRegNumber: h.organizationRegNumber || null } })}>
             {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Crear grupo de documentos
           </Button>
         </div>

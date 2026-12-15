@@ -7,7 +7,7 @@ import {
   Bell, User, BedDouble, Sparkles, UtensilsCrossed, AlertCircle,
   UserPlus, FileCheck, ChevronRight, Receipt, Truck, Monitor, Tag, Ticket,
   Sun, Moon, ExternalLink, Target, MessageCircle, Bot, Mail, Building2,
-  Briefcase, Globe, CreditCard, ShoppingCart, Rocket, ArrowUpRight, HelpCircle, RefreshCw, Coins, MoreHorizontal,
+  Briefcase, Globe, CreditCard, ShoppingCart, Rocket, ArrowUpRight, HelpCircle, RefreshCw, Coins, MoreHorizontal, Settings2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -27,7 +27,7 @@ import { panelChromeQueries } from "@shared/panelChrome";
 import { SubscriptionRecoveryBanner } from "./admin/SubscriptionRecoveryBanner";
 import { isPanelReadOnlyState } from "@shared/subscriptionRecovery";
 import {
-  LEGACY_SECTIONS, TASK_NAV, resolveNav,
+  LEGACY_SECTIONS, MODULE_HEADER_ROUTES, TASK_NAV, resolveNav, routeAccess,
   type NavIcon, type ResolvedItem, type ResolvedSection,
 } from "@shared/adminNav";
 import { helpForLocation } from "@shared/helpCenter";
@@ -254,8 +254,11 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           isFlagVisible,
           isModuleVisible,
           capabilityState: subscription.mode === "tasks" ? subscription.capabilityState : () => "active",
+          setupPending: subscription.mode === "tasks" ? subscription.setupPending : undefined,
         }, subscription.extensions), locale);
   const isTaskNav = subscription.mode === "tasks";
+  // Módulo pendiente de configurar en una pantalla sin cabecera propia: su estado va arriba del contenido
+  const pendingStrip = isTaskNav && !MODULE_HEADER_ROUTES.has(location.split("?")[0]) && routeAccess(location, subscription.capabilityState, subscription.extensionRoutes, subscription.setupPending) === "pending_setup";
   // Prueba o suscripción terminada (o restringida): todo el panel en consulta (shared/subscriptionRecovery.ts)
   const panelReadOnly = isTaskNav && isPanelReadOnlyState(subscription.data?.state);
   // «Nuevo» en las extensiones recién activadas hasta que la persona entra en ellas (shared/panelNews.ts)
@@ -443,6 +446,38 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     }
 
     const leafActive = item.href.includes("?") ? isChildActive(item.href) : active;
+    if (item.pendingSetup) {
+      return (
+        <li key={id}>
+          <Link
+            href={item.href}
+            aria-current={leafActive ? "page" : undefined}
+            title={showLabels ? undefined : `${item.label} · ${t("panelStates.module.menuPending")}`}
+            data-testid="nav-pending-setup"
+            className={cn(
+              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
+              focusRing,
+              leafActive
+                ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            )}
+          >
+            <NavIconWithDot Icon={Icon} dot={!showLabels} />
+            {showLabels ? (
+              <span className="min-w-0 flex-1">
+                <span className="block">{item.label}</span>
+                <span className="mt-0.5 flex items-center gap-1 text-[11px] font-normal opacity-80">
+                  <Settings2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {t("panelStates.module.menuPending")}
+                </span>
+              </span>
+            ) : (
+              <span className="sr-only">{item.label} · {t("panelStates.module.menuPending")}</span>
+            )}
+          </Link>
+        </li>
+      );
+    }
     return (
       <li key={id}>
         <Link
@@ -931,6 +966,15 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         {/* Page Content */}
         <main id="contenido-principal" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
+          {pendingStrip && (
+            <p role="status" data-testid="pending-setup-notice" className="mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
+              <Settings2 className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+              <span>
+                <span className="block font-medium">{t("panelStates.pendingSetup.title")}</span>
+                <span className="text-muted-foreground">{t("panelStates.pendingSetup.body")}</span>
+              </span>
+            </p>
+          )}
           {children}
         </main>
         <ConfirmHost />

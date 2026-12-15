@@ -44,6 +44,10 @@ export interface ConnectItem {
   monthly: PanelCatalogItemView["monthly"];
   /** El catálogo lo permite comprar en línea hoy (no dice nada de esta persona: ver `canPurchase`). */
   purchasable: boolean;
+  /** Cupos de alumnos entre los que se elige al contratar o ampliar (Elephant Academy). */
+  tiers?: PanelCatalogItemView["tiers"];
+  /** Por qué no se puede contratar en línea (se muestra en la ficha, antes de abrir nada). */
+  blockedReason?: string;
   tagline: string | null;
   description: string | null;
   includes: string[];
@@ -241,8 +245,14 @@ export function buildConnectCatalog(
     const noOrder = (k: string) => parseActivation(byKey.get(k)?.activation)?.state === "none";
     const bundleKeys = item.kind === "module" && !np && noOrder(item.key) ? seedBundleOf(item.key) : [];
     const unlicensed = (c: string) => { const s = capabilityStatus(c); return s === null || s === "cancelled"; };
-    const looseKeys = bundleKeys.filter((k) => noOrder(k) && productActive(k));
-    const missingKeys = bundleKeys.filter((k) => !contracted(k) && !productActive(k));
+    // Tenido por licencia: activo o pendiente de configurar (13/12: con un solo componente pendiente, el paquete salía
+    // «Contratado · falta configurar» sin estarlo)
+    const productHeld = (k: string) => {
+      const caps = capsOf(k);
+      return caps.length > 0 && caps.every((c) => { const s = capabilityStatus(c); return s === "active" || s === "pending_setup"; });
+    };
+    const looseKeys = bundleKeys.filter((k) => noOrder(k) && productHeld(k));
+    const missingKeys = bundleKeys.filter((k) => !contracted(k) && !productHeld(k));
     // Solo si lo que falta no tiene pedido ni licencia alguna: algo suspendido, vencido o a medias sigue siendo incidencia
     const heldLoose = looseKeys.length > 0 && missingKeys.length > 0 && missingKeys.every((k) => noOrder(k) && capsOf(k).length > 0 && capsOf(k).every(unlicensed));
     // Contratación anterior por extensiones que ya da TODAS las funciones del producto: equivale al producto (sin
@@ -325,6 +335,8 @@ export function buildConnectCatalog(
       // Con un componente tenido por licencia y sin pedido, el paquete no se compra en línea: la compra no vería esa
       // licencia y cobraría el paquete entero (lo gestiona el equipo comercial)
       purchasable: item.purchasable && state === "available" && !isLegacy(item) && !heldLoose,
+      ...(item.tiers?.length && !includedInPlan ? { tiers: item.tiers } : {}),
+      ...(item.blockedReason && state === "available" && !includedInPlan ? { blockedReason: item.blockedReason } : {}),
       tagline: card?.tagline ?? (d?.tagline || null),
       // Net: la descripción y lo incluido son los del producto unificado (no los de los antiguos submódulos)
       description: np ? np.summary : (card?.description ?? (d?.description || null)),

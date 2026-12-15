@@ -12,6 +12,7 @@
  */
 import { DOC_FILE_LIMIT_BYTES, DOC_FILE_MIMES, DOC_TYPES, type DocGroup, type DocGroupState, type DocIssue, type DocType } from "../../shared/zadarma";
 import { ZadarmaError, type DocumentGroupInput } from "./client";
+import { countryRule } from "../../shared/zadarmaPolicy";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import { sanitizeGroup } from "./numbers";
 import type { DocGroupRow } from "./store";
@@ -76,6 +77,9 @@ export class DocumentsService {
   /** Qué exige un destino: lo que dice el proveedor (texto literal) y los límites de subida de Elephant. */
   async requirements(country: string, directionId: string) {
     if (!/^[A-Za-z]{2}$/.test(country) || !/^[\w-]{1,40}$/.test(directionId)) throw new ZadarmaServiceError("invalid_input", "Destino no válido.");
+    const rule = countryRule(await this.d.policy(), country.toUpperCase());
+    // Donde no se contrata desde Elephant tampoco se pide ni se explica documentación.
+    if (!rule.documents) return { required: false, upload: [], specify: [], types: DOC_TYPES, maxBytes: DOC_FILE_LIMIT_BYTES, mimes: DOC_FILE_MIMES };
     const dest = (await this.api((a) => a.destinations(country.toUpperCase(), directionId)))[0];
     if (!dest) throw new ZadarmaServiceError("not_found", "Ese destino no existe.");
     return { required: dest.restrictions.upload.length > 0, upload: dest.restrictions.upload, specify: dest.restrictions.specify, types: DOC_TYPES, maxBytes: DOC_FILE_LIMIT_BYTES, mimes: DOC_FILE_MIMES };
@@ -85,11 +89,13 @@ export class DocumentsService {
 
   async get(id: number): Promise<DocGroup> { return sanitizeGroup(await this.must(id)); }
 
-  async create(directionId: string, holder: DocHolderInput, actor: number | null): Promise<DocGroup> {
+  async create(directionId: string, holder: DocHolderInput, actor: number | null, country = "ES"): Promise<DocGroup> {
     if (!/^[\w-]{1,40}$/.test(directionId)) throw new ZadarmaServiceError("invalid_input", "Destino no válido.");
     const bad = validateDocHolder(holder);
     if (bad) throw new ZadarmaServiceError("invalid_input", bad);
     await this.requireAccount();
+    // La documentación es del país del DESTINO; sin país explícito no se sabe a cuál corresponde y no se recoge.
+    await this.assertDocuments(country, directionId);
     assertRealActions(this.d, "El envío de documentación del titular");
     const { groupId } = await this.api((a) => a.documentGroupCreate(toProviderInput(holder, directionId)));
     const label = (clean(holder.organization) || `${clean(holder.firstName)} ${clean(holder.lastName)}`).slice(0, 160);
@@ -99,6 +105,7 @@ export class DocumentsService {
 
   /** Corrige los datos del titular (p. ej. tras un rechazo por dirección). Solo mientras el grupo no esté aprobado. */
   async update(id: number, holder: DocHolderInput): Promise<DocGroup> {
+    await this.assertDocumentsOpen();
     const g = await this.must(id);
     if (g.state === "approved") throw new ZadarmaServiceError("precondition", "La documentación ya está aprobada y no se puede modificar.");
     const bad = validateDocHolder(holder);
@@ -111,6 +118,7 @@ export class DocumentsService {
 
   /** Sube (o sustituye) un documento. `dataBase64` es el archivo; se valida su tamaño y su contenido real. */
   async upload(id: number, type: DocType, fileName: string, dataBase64: string): Promise<DocGroup> {
+    await this.assertDocumentsOpen();
     const g = await this.must(id);
     if (!(DOC_TYPES as readonly string[]).includes(type)) throw new ZadarmaServiceError("invalid_input", "Tipo de documento no válido.");
     if (g.state === "approved") throw new ZadarmaServiceError("precondition", "La documentación ya está aprobada: no hace falta subir más.");
@@ -161,6 +169,17 @@ export class DocumentsService {
     // El almacén es de la empresa en curso: un grupo de otra empresa simplemente no existe aquí.
     if (!g || !g.providerGroupId) throw new ZadarmaServiceError("not_found", "Ese grupo de documentos no es de tu empresa.");
     return g;
+  }
+  /** El país declarado tiene que admitir documentación y el destino tiene que ser de ese país. */
+  private async assertDocuments(country: string, directionId: string) {
+    const code = country.toUpperCase();
+    const rule = countryRule(await this.d.policy(), code);
+    if (!rule.documents) throw new ZadarmaServiceError("forbidden", rule.reason ?? "En este país la documentación no se entrega desde Elephant.");
+    if (!(await this.api((a) => a.destinations(code, directionId))).length) throw new ZadarmaServiceError("invalid_input", "Ese destino no pertenece al país indicado.");
+  }
+  private async assertDocumentsOpen() {
+    const p = await this.d.policy();
+    if (!p.orderingCountries.some((c) => countryRule(p, c).documents)) throw new ZadarmaServiceError("forbidden", "La documentación del titular no se entrega desde Elephant: se presenta directamente en Zadarma.");
   }
   private async requireAccount() {
     if ((await this.d.store.account()).state !== "active") throw new ZadarmaServiceError("precondition", "Antes hay que activar la cuenta de telefonía de la empresa.");

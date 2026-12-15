@@ -2,6 +2,7 @@
 import type { ZadarmaHolder } from "../../shared/zadarma";
 import type { ProviderCredentials } from "./client";
 import type { ZadarmaDeps } from "./deps";
+import type { EffectivePolicy } from "../../shared/zadarmaPolicy";
 import { MemoryProviderAccountIndex, type ProviderAccountIndex } from "./accountIndex";
 import type { NumbersService } from "./numbers";
 import { SimDirectory, SimulatedZadarmaClient } from "./simulated";
@@ -18,7 +19,9 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
   const world = o.world ?? makeWorld();
   const sim = new SimulatedZadarmaClient(undefined, world.directory);
   let creds: ProviderCredentials | null = null;
-  const flags = { open: o.realActionsOpen ?? false };
+  // Las pruebas de la mecánica de pedidos usan el catálogo simulado (+34), así que abren España SOLO aquí; la política real,
+  // con España bloqueada, se prueba aparte (policy.test.ts).
+  const flags = { open: o.realActionsOpen ?? false, policy: { mode: o.mode ?? "simulated", modalities: ["existing_account", "reseller_api", "partner_link"], orderingCountries: ["ES"], lockedCountries: {}, partnerPublicUrl: null, centralAvailable: true } as EffectivePolicy };
   const contacts = new Map<string, { ref: string; name: string }>();
   const deps: ZadarmaDeps = {
     store,
@@ -32,6 +35,7 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
     clearCredentials: async () => { creds = null; },
     hasCredentials: async () => !!creds,
     mode: () => o.mode ?? "simulated",
+    policy: async () => flags.policy,
     realActionsOpen: () => flags.open,
     accountIndex: world.index,
     tenantId: () => o.tenant ?? "empresa-uno",

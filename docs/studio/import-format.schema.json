@@ -147,7 +147,18 @@
                     "section",
                     "modal",
                     "upcoming_dates",
-                    "newsletter"
+                    "newsletter",
+                    "before_after",
+                    "announcement",
+                    "countdown",
+                    "podcast",
+                    "tabs",
+                    "timeline",
+                    "comparison",
+                    "icon",
+                    "spacer",
+                    "button_group",
+                    "accordion"
                   ]
                 },
                 "data": {

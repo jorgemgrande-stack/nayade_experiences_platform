@@ -17,19 +17,49 @@ import { MemoryProviderAccountIndex, httpProviderIndexClient, type ProviderAccou
 import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type ZadarmaApi } from "./client";
 import { contactByPhone } from "./contacts";
 import type { ZadarmaDeps } from "./deps";
+import { currentCentralConfig, loadCentralConfig } from "./centralConfig";
+import { LINK_MODALITIES, effectivePolicy, type EffectivePolicy, type LinkModality, type TelephonyEnvLimits } from "../../shared/zadarmaPolicy";
 import { SimDirectory, SimulatedZadarmaClient } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
 
 export type ZadarmaMode = "off" | "simulated" | "live";
-export const zadarmaMode = (): ZadarmaMode => {
+const envMode = (): ZadarmaMode => {
   const m = (process.env.ZADARMA_MODE ?? "").trim().toLowerCase();
   return m === "simulated" || m === "live" ? m : "off";
 };
+const envList = (name: string) => (process.env[name] ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+
+/**
+ * Límites del entorno. ZADARMA_ORDER_COUNTRIES: países en los que el servidor permite contratar (ninguno por defecto; España
+ * está bloqueada en código). ZADARMA_MODALITIES: modalidades de vinculación permitidas; por defecto, solo la cuenta existente
+ * (en simulación, todas, para poder recorrerlas).
+ */
+export function envLimits(): TelephonyEnvLimits {
+  const mode = envMode();
+  const wanted = envList("ZADARMA_MODALITIES").filter((m): m is LinkModality => (LINK_MODALITIES as readonly string[]).includes(m));
+  return {
+    mode,
+    modalities: wanted.length ? wanted : mode === "simulated" ? [...LINK_MODALITIES] : ["existing_account"],
+    orderingCountries: envList("ZADARMA_ORDER_COUNTRIES").map((c) => c.toUpperCase()),
+    realActions: globalRealActionsOpen(),
+    pilotTenants: [...pilotTenants()],
+    partnerCredentials: !!partnerCredentials(),
+  };
+}
+/** Política vigente con la última configuración central leída. */
+export const currentPolicy = (): EffectivePolicy => effectivePolicy(envLimits(), currentCentralConfig());
+export const loadPolicy = async (): Promise<EffectivePolicy> => effectivePolicy(envLimits(), await loadCentralConfig());
+/** El modo del entorno, que la configuración central solo puede rebajar. */
+export const zadarmaMode = (): ZadarmaMode => (envMode() === "off" ? "off" : currentPolicy().mode);
 /** Empresas autorizadas para el piloto con efectos reales (variable de la plataforma, no editable por la empresa). */
 export const pilotTenants = (): Set<string> => new Set((process.env.ZADARMA_PILOT_TENANTS ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean));
 export const globalRealActionsOpen = () => process.env.ZADARMA_REAL_ACTIONS === "1";
 /** Barrera global + autorización explícita de la empresa. */
-export const realActionsOpen = (tenant: string = getTenantId()) => globalRealActionsOpen() && pilotTenants().has(tenant.toLowerCase());
+export const realActionsOpen = (tenant: string = getTenantId()) => {
+  const central = currentCentralConfig();
+  if (central === "unavailable" || (central && !central.pilotTenants.includes(tenant.toLowerCase()))) return false;
+  return globalRealActionsOpen() && pilotTenants().has(tenant.toLowerCase());
+};
 export const smsEnabled = () => process.env.ZADARMA_SMS_ENABLED === "1";
 
 /** Estado simulado por empresa (en memoria del proceso: se pierde al reiniciar; solo para el recorrido de prueba). */
@@ -68,6 +98,7 @@ export function zadarmaDeps(): ZadarmaDeps {
   return {
     store,
     mode: () => (mode === "live" ? "live" : "simulated"),
+    policy: loadPolicy,
     realActionsOpen: () => realActionsOpen(tenant),
     accountIndex: mode === "simulated" ? simIndex : liveIndex,
     tenantId: () => tenant,
@@ -111,6 +142,7 @@ export interface ModuleAccess { module: ZadarmaModule; allowed: boolean; reason:
 /** ¿Qué módulos tiene abiertos la empresa en curso? (licencia + interruptor técnico + instalación multiempresa). */
 export async function moduleAccess(write: boolean): Promise<Record<ZadarmaModule, ModuleAccess>> {
   const out = {} as Record<ZadarmaModule, ModuleAccess>;
+  await loadCentralConfig();
   const off = zadarmaMode() === "off" || !isMultiTenant();
   for (const m of ZADARMA_MODULES) {
     if (off) { out[m] = { module: m, allowed: false, reason: "La telefonía no está disponible en esta instalación." }; continue; }

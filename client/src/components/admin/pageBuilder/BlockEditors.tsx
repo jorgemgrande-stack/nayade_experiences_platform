@@ -7,13 +7,16 @@ import { useId } from "react";
 import { Label } from "@/components/ui/label";
 // Campos que muestran los datos de la empresa ({{nombre}}…) como distintivos legibles
 import { TokenInput as Input } from "./TokenFields";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BLOCK_HASH } from "@shared/studio/groups";
 import type { PageBlock } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
 export interface LinkTarget {
   label: string;
   url: string;
+  /** Una sección de la página que se está editando */
+  section?: boolean;
 }
 
 const OTHER = "__otra__";
@@ -23,7 +26,9 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
   const tx = useStudioText();
   const id = useId();
   const known = targets.some((t) => t.url === value);
-  const mode = !value ? "" : known ? value : OTHER;
+  // Apuntaba a una sección que ya no está: se dice, en lugar de enseñar la dirección técnica
+  const missing = !known && value.startsWith(BLOCK_HASH) && targets.some((t) => t.section);
+  const mode = !value || missing ? "" : known ? value : OTHER;
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label ?? tx("A dónde lleva")}</Label>
@@ -35,14 +40,25 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
           <SelectValue placeholder={tx("Elige una página de tu web")} />
         </SelectTrigger>
         <SelectContent>
-          {targets.map((t) => (
+          {targets.filter((t) => !t.section).map((t) => (
             <SelectItem key={t.url} value={t.url}>
               {t.label}
             </SelectItem>
           ))}
+          {targets.some((t) => t.section) && (
+            <SelectGroup>
+              <SelectLabel>{tx("Una sección de esta página")}</SelectLabel>
+              {targets.filter((t) => t.section).map((t) => (
+                <SelectItem key={t.url} value={t.url}>
+                  {t.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
           <SelectItem value={OTHER}>{tx("Otra dirección (otra web, correo o teléfono)")}</SelectItem>
         </SelectContent>
       </Select>
+      {missing && <p role="alert" className="text-xs font-medium text-destructive">{tx("La sección a la que llevaba ya no está en la página. Elige otro destino.")}</p>}
       {mode === OTHER && (
         <Input
           aria-label={tx("Dirección del enlace")}
@@ -107,6 +123,28 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("{n} planes", { n: b.data.plans.length });
     case "stats":
       return b.data.title || b.data.items.map((i) => i.value + i.suffix).join(" · ");
+    case "before_after":
+      return b.data.title || "Comparador antes y después";
+    case "announcement":
+      return b.data.text || "Barra de anuncio";
+    case "countdown":
+      return b.data.title || "Cuenta atrás";
+    case "podcast":
+      return b.data.title || "Audio y podcast";
+    case "tabs":
+      return b.data.title || b.data.items.map((i) => i.label).join(" · ");
+    case "timeline":
+      return b.data.title || "Línea temporal";
+    case "comparison":
+      return b.data.title || "Comparativa de planes";
+    case "icon":
+      return b.data.label || b.data.alt || "Icono";
+    case "spacer":
+      return "Espacio vertical";
+    case "button_group":
+      return b.data.items.map((i) => i.label).filter(Boolean).join(" · ") || "Grupo de botones";
+    case "accordion":
+      return b.data.title || b.data.items.map((i) => i.title).join(" · ");
     case "logos":
       return b.data.title || t("{n} logos", { n: b.data.logos.length });
     case "section": {

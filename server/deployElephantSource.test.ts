@@ -9,10 +9,11 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { DRILL_ALLOWED, EXCLUDED_FROM_EXPORT, describeStorageVar, guard, isAllowedDrill, scrub, storageReferences, testTenantDomains, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, type DeployConfig } from "../scripts/deploy/esRailwayLib";
+import { DRILL_ALLOWED, EXCLUDED_FROM_EXPORT, ORDINARY_PRODUCTION_ACTIONS, describeStorageVar, guard, isAllowedDrill, scrub, storageReferences, testTenantDomains, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, type DeployConfig } from "../scripts/deploy/esRailwayLib";
 
 const cfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../deploy/railway/elephant-source.deploy.json"), "utf8")) as DeployConfig;
-const wf = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/deploy-elephant-source.yml"), "utf8");
+const lf = (p: string) => fs.readFileSync(path.resolve(__dirname, p), "utf8").replace(/\r\n/g, "\n");
+const wf = lf("../.github/workflows/deploy-elephant-source.yml");
 const scope = { projectId: cfg.projectId, environmentId: "env-1", environmentName: "live", services: ["core", "controlplane", "restore-drill", "backup-job", "core-gateway"] };
 
 describe("guardia del token", () => {
@@ -57,7 +58,15 @@ describe("órdenes de operación permitidas", () => {
       "node .mig/run.cjs registry status; rm -rf /",
     ])
       expect(isAllowedDrill(bad), bad).toBe(false);
-    expect(DRILL_ALLOWED.length).toBe(14);
+    // Lista cerrada: añadir una orden obliga a pasar por aquí y justificarla
+    expect(DRILL_ALLOWED.length).toBe(19);
+    // La purga de empresas de prueba nunca se aplica sin la huella autorizada y la referencia de auditoría
+    const hash = "a".repeat(64);
+    expect(isAllowedDrill("node dist-cp/backup-job.js purge-test-companies")).toBe(true);
+    expect(isAllowedDrill(`node dist-cp/backup-job.js purge-test-companies --apply --expected-plan-hash=${hash} --audit-ref=1:jorge`)).toBe(true);
+    for (const bad of ["--apply", `--apply --expected-plan-hash=${hash}`, "--apply --audit-ref=1:jorge"]) {
+      expect(isAllowedDrill(`node dist-cp/backup-job.js purge-test-companies ${bad}`), bad).toBe(false);
+    }
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-commercial-publish")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-commercial-publish --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-commercial-revert --apply")).toBe(true);
@@ -70,6 +79,10 @@ describe("órdenes de operación permitidas", () => {
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply --force")).toBe(false);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --stripe-mode test")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply --stripe-mode test --solo whatsapp")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --stripe-mode prod")).toBe(false);
+    expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --solo otra")).toBe(false);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js tpv-acquired-rights --apply --force")).toBe(false);
@@ -111,9 +124,19 @@ describe("export y flujo", () => {
     expect(wf).toMatch(/^on:\n {2}workflow_dispatch:/m);
     expect(wf).not.toMatch(/^\s+(push|pull_request|schedule|workflow_run):/m);
     expect(wf).toContain('"refs/heads/integration/elephant-source"');
-    expect(wf).toContain(
-      "environment: ${{ inputs.environment == 'production' && (inputs.action == 'publicar' || startsWith(inputs.action, 'revertir-')) && 'elephant-source-production-despliegue' || format('elephant-source-{0}', inputs.environment) }}",
-    );
+    // Entorno protegido: en production solo quedan sin aprobación las acciones ORDINARIAS (lista oficial) y «revertir-*»
+    const env = wf.match(/^ {4}environment: \$\{\{ inputs\.environment == 'production' && \(contains\(fromJSON\('(\[[^']*\])'\), inputs\.action\) \|\| startsWith\(inputs\.action, 'revertir-'\)\) && 'elephant-source-production-despliegue' \|\| format\('elephant-source-\{0\}', inputs\.environment\) \}\}$/m);
+    expect(env, "expresión de environment del job").not.toBeNull();
+    expect(JSON.parse(env![1])).toEqual([...ORDINARY_PRODUCTION_ACTIONS]);
+    for (const protectedAction of ["migraciones-aplicar", "migraciones-plataforma-aplicar", "purgar-empresas-prueba", "aplicar-production", "preparar-production", "desplegar-core", "desplegar-controlplane", "almacenamiento-referencias", "correo-production-activar", "connect-canal-activar"]) {
+      expect(JSON.parse(env![1]), protectedAction).not.toContain(protectedAction);
+    }
+    // La única llamada desde otro flujo (workflow_call) es la publicación ordinaria
+    const callers = fs.readdirSync(path.resolve(__dirname, "../.github/workflows")).filter((f) => lf(`../.github/workflows/${f}`).includes("uses: ./.github/workflows/deploy-elephant-source.yml"));
+    expect(callers).toEqual(["publicacion.yml"]);
+    const calls = lf("../.github/workflows/publicacion.yml").split("uses: ./.github/workflows/deploy-elephant-source.yml").slice(1);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call.split("secrets: inherit")[0]).toMatch(/\n {6}action: publicar\n/);
     expect(wf).toMatch(/RAILWAY_TOKEN: \$\{\{ secrets\.RAILWAY_TOKEN \}\}/);
     // Las entradas solo en env:, nunca dentro de run:
     const runBlocks = wf.split(/\n\s+run: /).slice(1).map((b) => b.split(/\n\s{6}- /)[0]);
@@ -185,9 +208,12 @@ describe("órdenes de restore-drill", () => {
   it("una orden que no termina en SUCCESS hace fallar el paso (detectado: copia de production CRASHED dada por buena)", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "../scripts/deploy/esRailway.ts"), "utf8");
     const body = src.slice(src.indexOf('if (cmd === "drill") {'));
-    expect(body).toMatch(/if \(d\.status !== "SUCCESS"\) \{[\s\S]*?process\.exit\(1\);/);
+    // Cualquier estado distinto de SUCCESS (o la marca «Orden fallida») sale con error
+    expect(body).toMatch(/if \(d\.status !== "SUCCESS" \|\| failed\) \{\s*console\.error\([^\n]*\);\s*process\.exit\(1\);\s*\}/);
+    // Y una orden que no termina a tiempo, también
+    expect(body).toMatch(/if \(d\.status === "TIMEOUT"\) \{[^}]*?console\.error\([^\n]*\);\s*process\.exit\(1\);/);
     // Siempre se devuelve el servicio a «list» antes de fallar
-    expect(body.indexOf("await setAndDeploy(DRILL_IDLE);")).toBeLessThan(body.indexOf('if (d.status !== "SUCCESS")'));
+    expect(body.indexOf("await setAndDeploy(DRILL_IDLE);")).toBeLessThan(body.indexOf('if (d.status !== "SUCCESS" || failed)'));
   });
 });
 

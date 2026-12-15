@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
@@ -37,20 +38,28 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { prePublishIssues } from "@shared/studio/prePublish";
+import { sectionTargets } from "@shared/studio/sectionLinks";
+import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
+import { destinationOf, type Destination } from "@shared/studio/insertion";
 import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
+import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
-import { WhatsAppButtonEditor } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
+import { normalizeWhatsapp } from "@shared/whatsappButton";
+import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
 import { BrandIdentityEditor } from "@/components/brand/BrandIdentityEditor";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -100,6 +109,11 @@ function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
   const tx = useStudioText();
+  // Tipografía propia del editor; va en body para que llegue a los diálogos. El lienzo es otro documento
+  useEffect(() => {
+    document.body.classList.add("studio-ui");
+    return () => document.body.classList.remove("studio-ui");
+  }, []);
   /** Idioma adicional que se edita (null: versión principal). */
   const lang = content.translation;
   const langName = content.multilingual ? localeAutonym(content.locale) : "";
@@ -137,6 +151,38 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const presets = useMemo(() => SECTION_PRESETS.filter((p) => !p.capability || (subReady && subscription.can(p.capability))), [subReady, subscription.mode, subscription.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
+  // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
+  const [waOpen, setWaOpen] = useState(false);
+  const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
+  // Lo guardado del botón (borrador o, si no hay, lo publicado) es lo que pinta el lienzo; el borrador lo publica «Publicar»
+  const waSaved = trpc.whatsappButton.get.useQuery(undefined, { retry: false, refetchOnWindowFocus: false }).data;
+  const waPending = !!waSaved?.pending;
+  const waShown = useMemo<WhatsappDraft | null>(() => {
+    if (waDraft || !waSaved) return waDraft;
+    const { whatsapp, ...config } = fromServer(waSaved);
+    return { config, whatsapp: normalizeWhatsapp(whatsapp) ?? "" };
+  }, [waDraft, waSaved]);
+  const publishWhatsapp = trpc.whatsappButton.publish.useMutation();
+  const openWhatsapp = () => {
+    setChromeOpen(false);
+    setWaOpen(true);
+    setSelectedId(null);
+    if (typeof window !== "undefined" && window.innerWidth < 1024) setLeftOpenRaw(false);
+  };
+  const pagePath = (lang ? version?.path : page && !page.isHome ? `/${page.slug}` : "/") ?? "/";
+  const waPages = useMemo(
+    () =>
+      localized.map((p) => {
+        const versions = (overview.data?.pages ?? []).find((o) => o.slug === p.slug)?.versions ?? [];
+        const paths = [p.isHome ? "/" : `/${p.slug}`, ...versions.map((v) => v.path).filter((x): x is string => !!x)];
+        return { id: p.id, title: p.title, paths: Array.from(new Set(paths)) };
+      }),
+    [localized, overview.data],
+  );
+  // Página vigente: un cambio que termina tarde (una subida) no se aplica a otra página
+  const slugNow = useRef(slug);
+  slugNow.current = slug;
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
@@ -172,6 +218,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [globalOpen, setGlobalOpen] = useState(false);
   const [pickImage, setPickImage] = useState<{ id: string; key: string } | null>(null);
   const [saveName, setSaveName] = useState<string | null>(null);
+  const [saveIds, setSaveIds] = useState<string[]>([]);
   const [addAt, setAddAt] = useState<Place | null>(null);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
@@ -184,6 +231,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     },
     onError: (e) => toast.error(e.message),
   });
+  const renameSaved = trpc.cms.renameSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
@@ -249,6 +297,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (modules.some((m) => m.type === "products")) list.push({ label: tx("Tienda"), url: "/tienda" });
     // Las ventanas emergentes de esta página, para abrirlas desde cualquier botón, tarjeta o enlace eligiéndolas por su nombre
     for (const m of pageModals(blocks)) list.push({ label: tx("Abrir la ventana «{title}»", { title: m.title.trim() || m.slug }), url: modalHref(m.slug) });
+    for (const s of sectionTargets(blocks, tx)) list.push({ label: s.label, url: s.url, section: true } as LinkTarget);
     return list;
   }, [localized, pages, modules, blocks]);
 
@@ -302,9 +351,48 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       return at;
     }
     if (!found) return { parent: null, col: 0, index: blocks.length };
-    const after: Place = { parent: found.parent, col: found.col, index: found.index + 1 };
+    const after = clickPlace;
     return placeProblem(blocks, after, added) ? { parent: null, col: 0, index: topIndex(found.block.id) + 1 } : after;
   };
+
+  /** Nombre de un bloque para hablar de él: su tipo y, si lo tiene, su texto. */
+  const nameOf = (b: PageBlock) => {
+    const text = blockSummary(b, tx);
+    return text ? `${tx(blockLabel(b.type))} · ${text.length > 28 ? text.slice(0, 27) + "…" : text}` : tx(blockLabel(b.type));
+  };
+  /** Lo que se guardaría en «Mis diseños»: los marcados (en el orden de la página) o el bloque de dentro de una columna. */
+  const saveChosen = !selected ? [] : found?.parent === null && blocks.length > 1 ? blocks.filter((b) => saveIds.includes(b.id)) : [selected];
+  // Al abrir el diálogo vienen marcados el bloque o, si es de un conjunto, todas sus piezas
+  const saving = saveName !== null;
+  useEffect(() => {
+    if (!saving || !found) return;
+    const run = found.parent === null ? groupRun(blocks, found.index) : null;
+    setSaveIds(run ? blocks.slice(run.from, run.to + 1).map((b) => b.id) : [found.block.id]);
+  }, [saving]);
+  const destinationText = (d: Destination) => {
+    if (d.kind === "end") return tx("al final de la página");
+    if (d.kind === "start") return tx("al principio de la página");
+    if (d.kind === "after") return tx("después de «{name}»", { name: nameOf(d.block) });
+    return d.after
+      ? tx("dentro de «{section}», columna {col}, después de «{name}»", { section: tx(blockLabel(d.section.type)), col: d.col + 1, name: nameOf(d.after) })
+      : tx("dentro de «{section}», columna {col}", { section: tx(blockLabel(d.section.type)), col: d.col + 1 });
+  };
+  /** Con un bloque de un conjunto seleccionado, lo nuevo va antes, dentro (tras el bloque) o después del conjunto. */
+  const [groupSide, setGroupSide] = useState<GroupSide>("after");
+  useEffect(() => setGroupSide("after"), [selectedId]);
+  const selectedRun = found && found.parent === null ? groupRun(blocks, found.index) : null;
+  /** Sitio de lo que se añade con un clic, con el bloque seleccionado de ahora. */
+  const clickPlace: Place = !found
+    ? { parent: null, col: 0, index: blocks.length }
+    : selectedRun && groupSide !== "inside"
+      ? { parent: null, col: 0, index: groupSide === "before" ? selectedRun.from : selectedRun.to + 1 }
+      : { parent: found.parent, col: found.col, index: found.index + 1 };
+  const clickDestination =
+    selectedRun && groupSide !== "inside"
+      ? tx(groupSide === "before" ? "antes del conjunto «{name}»" : "después del conjunto «{name}»", { name: selectedRun.name })
+      : selectedRun
+        ? tx("dentro del conjunto «{name}», después de «{block}»", { name: selectedRun.name, block: nameOf(found!.block) })
+        : destinationText(destinationOf(blocks, clickPlace));
 
   const insert = (payload: string, at?: Place) => {
     const p = parseDragPayload(payload);
@@ -316,23 +404,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     } else if (p.what === "preset") {
       const preset = presets.find((x) => x.key === p.value);
       if (!preset) return;
-      added = preset.build();
+      added = asGroup(preset.build(), tx(preset.label));
     } else if (p.what === "saved") {
       const s = savedBlocks.find((x) => x.id === p.value);
       if (!s) return;
       // Todo lo que lleva dentro tiene que estar disponible en el plan (p. ej. productos sin tienda)
       const types = new Set<string>();
-      walk([s.block], (f) => types.add(f.block.type));
+      walk(s.blocks, (f) => types.add(f.block.type));
       if (Array.from(types).some((t) => !modules.some((m) => m.type === t))) return toast.error(tx("Ese bloque usa un módulo que no está disponible en tu plan."));
-      added = [duplicateBlock(s.block)];
+      added = asGroup(copyBlocks(s.blocks, blocks), s.name);
     } else return;
     added = withUniqueModalSlugs(added, blocks);
     if (tooMany(countBlocks(added))) return;
     const place = placeFor(added, at);
     if (!place) return;
+    // Los conjuntos son de la página: dentro de una columna las piezas van sueltas, y en medio de un conjunto se suman a él
+    added = place.parent ? added.map(ungrouped) : joinGroupAt(blocks, place.index, added);
     doc.change(insertBlocks(blocks, place, added));
     select(added[0].id);
     markGuide("start");
+    const where = at ? destinationText(destinationOf(blocks, place)) : clickDestination;
+    toast.success(added.length > 1 ? tx("{blocksN} bloques añadidos {where}.", { blocksN: added.length, where }) : tx("«{type}» añadido {where}.", { type: tx(blockLabel(added[0].type)), where }), { id: "studio-insercion", action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   /** Plantilla de página completa: sustituye el contenido o se añade al final (un solo paso de deshacer). */
@@ -472,10 +564,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         setCanvasReady(true);
         break;
       case "select":
+        if (m.id) setWaOpen(false);
         if (!viewing) select(m.id);
         break;
       case "text":
         if (!viewing) setText(m.id, m.key, m.value);
+        break;
+      case "whatsapp":
+        openWhatsapp();
+        break;
+      case "item":
+        if (!viewing) {
+          setSelectedId(m.id);
+          setItemFocus({ blockId: m.id, index: m.index });
+        }
         break;
       case "pickImage":
         if (!viewing && doc.loaded) setPickImage({ id: m.id, key: m.key });
@@ -569,9 +671,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
       pageTitle,
       readOnly: !!viewing,
+      itemFocus: viewing ? null : itemFocus,
+      pagePath,
+      whatsapp: waShown,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -588,16 +693,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   useEffect(() => () => void saveRef.current(), []);
 
   // ── Publicación e historial ──
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks) : []), [confirmPublish, blocks]);
   const doPublish = async () => {
     if (!slug) return;
     if (settingsPending.current) {
       setConfirmPublish(false);
       return void toast.error(tx("Guarda antes los ajustes de la página que has cambiado."));
     }
+    if (waDraft) {
+      setConfirmPublish(false);
+      return void toast.error(tx("Guarda o descarta antes los cambios del botón de WhatsApp."));
+    }
     try {
-      if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
-      else await publish.mutateAsync({ slug, blocks });
-      doc.markSaved(false);
+      if (pagePending) {
+        if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
+        else await publish.mutateAsync({ slug, blocks });
+        doc.markSaved(false);
+      }
+      if (waPending) {
+        utils.whatsappButton.get.setData(undefined, await publishWhatsapp.mutateAsync());
+        await utils.public.getTheme.invalidate();
+      }
       setConfirmPublish(false);
       markGuide("publish");
       let url: string | null = page?.isHome ? "/" : `/${slug}`;
@@ -675,7 +791,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const source = doc.editor.data?.source;
   const isPublished = lang ? !!version?.hasPublished && version.state !== "draft" : !!page?.isPublished;
   const editable = !!page && !missingVersion;
-  const pendingPublish = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
+  const pagePending = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
+  // El botón de WhatsApp es de todo el sitio: su borrador se publica aunque la página no haya cambiado
+  const pendingPublish = pagePending || (editable && waPending);
   const status = !editable
     ? null
     : doc.status === "saving"
@@ -757,7 +875,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </Button>
         <div className="hidden shrink-0 items-center gap-2 pr-1 lg:flex">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[13px] font-bold text-primary-foreground" style={{ background: `linear-gradient(135deg, ${ACCENT}, color-mix(in oklab, ${ACCENT} 60%, white))` }} aria-hidden>S</span>
-          <span className="hidden text-sm font-semibold tracking-tight xl:inline">{tx("Elephant Studio")}</span>
+          <span className="hidden text-sm font-semibold tracking-tight min-[1800px]:inline">{tx("Elephant Studio")}</span>
         </div>
         <span className="hidden h-6 w-px bg-border lg:block" aria-hidden />
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", leftOpen && "bg-muted")} onClick={() => setLeftOpen((v) => !v)} aria-label={leftOpen ? tx("Ocultar panel izquierdo") : tx("Mostrar panel izquierdo")} title={tx("Panel izquierdo")}>
@@ -765,7 +883,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-9 min-w-0 max-w-[112px] gap-1.5 px-2 sm:max-w-[150px] sm:px-2.5 lg:max-w-[220px]">
+            <Button variant="ghost" className="h-9 min-w-0 max-w-[112px] shrink gap-1.5 px-2 sm:max-w-[150px] sm:px-2.5 lg:max-w-[220px]">
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium">{langName ? `${pageTitle} · ${langName}` : pageTitle}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </Button>
@@ -786,7 +904,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ContentLanguageSelect compact languages={content.languages} value={content.locale} onChange={requestLanguage} />
+        <ContentLanguageSelect compact className="lg:[&_select]:max-w-[9rem] 2xl:[&_select]:max-w-[13rem]" languages={content.languages} value={content.locale} onChange={requestLanguage} />
         {status && (
           <span
             className={cn(
@@ -799,15 +917,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             title={doc.error ?? (doc.savedAt ? tx("Borrador guardado a las {time}", { time: format.time(doc.savedAt) }) : undefined)}
             role={status.tone === "error" ? "alert" : "status"}
           >
-            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden" aria-hidden />}
-            <span className="sr-only md:not-sr-only">{status.label}</span>
+            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden lg:inline-block xl:hidden" aria-hidden />}
+            <span className="sr-only md:not-sr-only lg:sr-only xl:not-sr-only">{status.label}</span>
           </span>
         )}
         {doc.status === "error" && (
           <Button variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado")))} title={doc.error ?? undefined}>{tx("Reintentar")}</Button>
         )}
 
-        <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:basis-auto lg:flex-1">
+        <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:min-w-max lg:basis-auto lg:flex-1">
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.undo} disabled={!doc.canUndo || !!viewing} aria-label={tx("Deshacer")} title={tx("Deshacer (Ctrl+Z)")}>
             <Undo2 className="h-4 w-4" />
           </Button>
@@ -854,7 +972,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <Button
             variant="ghost"
             size="icon"
-            className="hidden h-9 w-9 md:inline-flex"
+            className="hidden h-9 w-9 md:inline-flex lg:hidden xl:inline-flex"
             onClick={toggleFocus}
             aria-pressed={focusMode}
             aria-label={focusMode ? tx("Salir del modo concentrado y mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: ampliar el lienzo ocultando los paneles (Ctrl + .)")}
@@ -864,7 +982,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </Button>
         </div>
 
-        <div className="hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="radiogroup" aria-label={tx("Modo de edición")}>
+        <div className="hidden items-center rounded-lg bg-muted p-0.5 min-[1800px]:flex" role="radiogroup" aria-label={tx("Modo de edición")}>
           {[
             { v: false, label: tx("Sencillo") },
             { v: true, label: tx("Profesional") },
@@ -907,7 +1025,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               <DropdownMenuItem onSelect={() => window.open(publicUrl, "_blank", "noopener")}>
                 <ExternalLink className="mr-2 h-4 w-4" />{" "}{tx("Ver la página publicada")}</DropdownMenuItem>
             )}
-            <DropdownMenuItem className="2xl:hidden" onSelect={() => setPro(!pro)}>
+            <DropdownMenuItem className="min-[1800px]:hidden" onSelect={() => setPro(!pro)}>
               {pro ? tx("Pasar al modo sencillo") : tx("Pasar al modo profesional")}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -930,21 +1048,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </DropdownMenu>
         <span className="mx-0.5 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
         <Button variant="ghost" size="sm" className="hidden h-9 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!editable || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
-          <Save className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Guardar")}</span>
+          <Save className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Guardar")}</span>
         </Button>
         <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={openPreview} disabled={!editable} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
-          <Eye className="h-4 w-4 2xl:mr-1.5" /> <span className="hidden 2xl:inline">{tx("Vista previa")}</span>
+          <Eye className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Vista previa")}</span>
         </Button>
         <Button
           size="sm"
           className="h-9 text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending}
+          disabled={!editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
           aria-label={tx("Publicar")}
         >
-          <Upload className="h-4 w-4 sm:mr-1.5" />{" "}<span className="hidden sm:inline">{tx("Publicar")}</span></Button>
+          <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{tx("Publicar")}</span></Button>
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", rightOpen && "bg-muted")} onClick={() => setRightOpen((v) => !v)} aria-label={rightOpen ? tx("Ocultar inspector") : tx("Mostrar inspector")} title={tx("Inspector")}>
           <PanelRight className="h-4 w-4" />
         </Button>
@@ -964,8 +1082,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               modules={modules}
               presets={presets}
               onInsert={(p) => insert(p)}
+              destination={tx("Se añadirá {where}.", { where: clickDestination })}
+              groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
+              onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
+              onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
+              onRenameSaved={(id, name) => renameSaved.mutate({ id, name })}
               onTemplate={(key) => setTemplateKey(key)}
               blocks={blocks}
               selectedId={selectedId}
@@ -978,6 +1101,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               currentSlug={slug ?? ""}
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
+              onWhatsapp={openWhatsapp}
               onSiteChrome={() => setChromeOpen(true)}
               guide={
                 !viewing && (
@@ -1092,7 +1216,23 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </main>
 
         {/* ── Inspector ── */}
-        {rightOpen && (
+        {waOpen && (
+          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[300px] lg:shadow-none 2xl:w-[340px]" aria-label={tx("Botón flotante de WhatsApp")}>
+            <div className="flex shrink-0 items-start gap-2 border-b border-border px-4 py-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold">{tx("Botón flotante de WhatsApp")}</h2>
+                <p className="text-xs text-muted-foreground">{tx("Uno para toda la web. El visitante decide si envía el mensaje.")}</p>
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => setWaOpen(false)} aria-label={tx("Cerrar el panel de WhatsApp")}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
+              <WhatsAppButtonEditor pages={waPages} onDraft={setWaDraft} pro={pro} />
+            </div>
+          </aside>
+        )}
+        {rightOpen && !waOpen && (
           <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")}>
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
               {selected && ModuleIcon ? (
@@ -1151,10 +1291,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 {selected.type === "products" && content.multilingual && (
                   <p role="note" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("Precio, inventario y reserva pertenecen al producto y son los mismos en todos los idiomas.")}</p>
                 )}
+                <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
+                <StudioDeviceContext.Provider value={device}>
                 <BlockInspector
                   key={selected.id}
                   block={selected}
-                  update={(fn, k) => doc.updateBlock(selected.id, fn, k)}
+                  update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
                   targets={targets}
                   pro={pro}
                   tab={inspTab}
@@ -1164,6 +1306,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </StudioDeviceContext.Provider>
+                </ItemFocusContext.Provider>
                 </>
               ) : page && !missingVersion ? (
                 <div className="space-y-5">
@@ -1266,12 +1410,28 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <AlertDialogDescription>
               {tx("Los cambios se verán en tu web en cuanto publiques. Guardamos esta publicación en el historial para que puedas volver a cualquier versión anterior.")}
               {content.multilingual ? ` ${tx("Solo se publica la versión en {language}; las demás no cambian.", { language: langName })}` : ""}
+              {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmPublish && publishIssues.length > 0 && (
+            <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
+              <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
+              <ul className="max-h-56 space-y-1 overflow-y-auto">
+                {publishIssues.map((i, n) => (
+                  <li key={n}>
+                    <button type="button" className="w-full rounded-lg border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setConfirmPublish(false); openInspector(i.blockId, "content"); }}>
+                      <span className="block text-xs font-semibold text-muted-foreground">{tx(i.block)}</span>
+                      {tx(i.message, i.params)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending}
+              disabled={publish.isPending || publishWhatsapp.isPending}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {
@@ -1366,14 +1526,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 setCanvasKey((k) => k + 1);
               }}
             />
-            <WhatsAppButtonEditor />
+            <div className="border-t border-border py-4">
+              <p className="mb-2 text-sm font-semibold">{tx("Botón de WhatsApp")}</p>
+              <p className="mb-2 text-xs text-muted-foreground">{tx("Destino, modelo, color, posición y en qué páginas se ve.")}</p>
+              <Button type="button" variant="outline" size="sm" onClick={openWhatsapp}>{tx("Configurar el botón de WhatsApp")}</Button>
+            </div>
           </div>
         </SheetContent>
       </Sheet>
 
       <QuickInsert
         open={!!addAt}
-        where={!addAt ? "" : addAt.parent ? tx("en la columna {v}", { v: addAt.col + 1 }) : addAt.index >= blocks.length ? tx("al final de la página") : tx("en la página")}
+        where={addAt ? destinationText(destinationOf(blocks, addAt)) : ""}
         modules={addAt?.parent ? modules.filter((m) => !NOT_NESTABLE.includes(m.type) && m.type !== "section") : modules}
         saved={savedBlocks}
         onClose={() => setAddAt(null)}
@@ -1394,14 +1558,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!selected || !saveName?.trim()) return;
-              saveBlock.mutate({ name: saveName.trim(), block: selected });
+              if (!selected || !saveName?.trim() || !saveChosen.length) return;
+              saveBlock.mutate({ name: saveName.trim(), blocks: saveChosen });
             }}
           >
             <Input value={saveName ?? ""} maxLength={60} onChange={(e) => setSaveName(e.target.value)} aria-label={tx("Nombre del bloque")} autoFocus />
+            {found?.parent === null && blocks.length > 1 && (
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">{tx("Bloques que incluye este diseño")}</legend>
+                <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1.5">
+                  {blocks.map((b) => (
+                    <label key={b.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
+                      <input type="checkbox" checked={saveIds.includes(b.id)} onChange={(e) => setSaveIds((ids) => (e.target.checked ? [...ids, b.id] : ids.filter((id) => id !== b.id)))} />
+                      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{nameOf(b)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setSaveName(null)}>{tx("Cancelar")}</Button>
-              <Button type="submit" disabled={!saveName?.trim() || saveBlock.isPending}>
+              <Button type="submit" disabled={!saveName?.trim() || !saveChosen.length || saveBlock.isPending}>
                 {saveBlock.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{" "}{tx("Guardar")}</Button>
             </div>
           </form>

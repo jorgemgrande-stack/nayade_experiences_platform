@@ -7,7 +7,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
-import { getCapabilityAccess } from "../_core/capabilities/access";
+import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { isMultiTenant } from "../_core/tenant";
 import {
   KNOWLEDGE_KINDS,
@@ -40,17 +40,17 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const gate = async (type: string) => {
+const gate = async (type: string, path: string) => {
   if (!isMultiTenant()) throw new TRPCError({ code: "FORBIDDEN", message: "La recepcionista virtual no está disponible en esta instalación." });
-  const d = await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write: type === "mutation" });
+  const d = await checkConnectLicence(RECEPTION_CAPABILITY, { type, path });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "La recepcionista virtual no está incluida en tu plan" });
 };
-const admin = adminProcedure.use(async ({ type, next }) => {
-  await gate(type);
+const admin = adminProcedure.use(async ({ type, path, next }) => {
+  await gate(type, path);
   return next();
 });
-const staff = staffProcedure.use(async ({ type, next }) => {
-  await gate(type);
+const staff = staffProcedure.use(async ({ type, path, next }) => {
+  await gate(type, path);
   return next();
 });
 

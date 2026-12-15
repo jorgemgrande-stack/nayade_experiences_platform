@@ -128,7 +128,7 @@ export const zadarmaRouter = router({
   // ── Documentación del titular (grupos de documentos) ─────────────────────────────
   docRequirements: adminFor(...ANY).input(z.object({ country: z.string().length(2).default("ES"), directionId: z.string().max(40) })).query(({ input }) => handle(() => docs().requirements(input.country, input.directionId))),
   docGroups: adminFor(...ANY).query(() => handle(() => docs().list())),
-  createDocGroup: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), holder: docHolder })).mutation(({ ctx, input }) => handle(() => docs().create(input.directionId, input.holder, ctx.user.id))),
+  createDocGroup: adminFor(...ANY).input(z.object({ directionId: z.string().max(40), holder: docHolder, country: z.string().length(2).default("ES") })).mutation(({ ctx, input }) => handle(() => docs().create(input.directionId, input.holder, ctx.user.id, input.country))),
   updateDocGroup: adminFor(...ANY).input(z.object({ id, holder: docHolder })).mutation(({ input }) => handle(() => docs().update(input.id, input.holder))),
   // El archivo viaja en base64 (hasta 6 MB) y no se guarda en Elephant: se envía a Zadarma.
   uploadDoc: adminFor(...ANY).input(z.object({ id, type: z.enum(DOC_TYPES), fileName: z.string().min(1).max(200), dataBase64: z.string().min(8).max(8_800_000) })).mutation(({ input }) => handle(async () => { const g = await docs().upload(input.id, input.type, input.fileName, input.dataBase64); await syncAfterDocs(); return g; })),

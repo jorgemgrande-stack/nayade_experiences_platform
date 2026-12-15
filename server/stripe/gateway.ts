@@ -290,6 +290,10 @@ export interface StripeGateway {
   ensureTaxRate?(input: { percentageBp: number; displayName: string; country: string; description: string }): Promise<string>;
   /** Suscripción recurrente sin cargo hasta `trialEnd` (primer vencimiento), con el método y el IVA indicados. */
   createServiceSubscription?(input: ServiceSubscriptionInput, idempotencyKey: string): Promise<GwSubscription>;
+  /** Id del método de pago guardado en la suscripción (o el predeterminado de su cliente); null si no hay. */
+  defaultPaymentMethodOf?(subscriptionId: string): Promise<string | null>;
+  /** Suscripción de un plan ya pagado hasta `trialEnd`: sin cargo hasta ese día, con Prices del catálogo (./billingMove). */
+  createPlanSubscription?(input: PlanSubscriptionInput, idempotencyKey: string): Promise<GwSubscription>;
   // ── Cobro único de un cargo extraordinario o gasto variable (server/invoicing/chargePayments) ──
   /** Checkout en modo `payment`: UN cobro por el importe sin IVA del cargo, con el tipo de IVA fijo indicado. */
   createPaymentSession?(input: PaymentSessionInput, idempotencyKey: string): Promise<GwPaymentSession>;
@@ -302,6 +306,8 @@ export interface StripeGateway {
    * ni modifica un Price público. Sin prorrateo (`proration_behavior=none`) y con Idempotency-Key.
    */
   replaceNegotiatedItems?(change: NegotiatedItemsChange, idempotencyKey: string): Promise<GwNegotiatedSubscription>;
+  /** Vista previa del prorrateo de ese mismo cambio (base sin impuestos; negativa = abono). No cambia nada. */
+  previewNegotiatedItems?(change: NegotiatedItemsChange): Promise<{ currency: string; subtotal: number; taxCents: number | null }>;
   /** Facturas de una suscripción, de cualquier estado (también anuladas), las más recientes primero, hasta `max`. Solo lectura. */
   invoicesOfSubscription?(subscriptionId: string, max?: number): Promise<GwInvoice[]>;
   /** Importes (sin impuestos) de TODAS las líneas de una factura, paginado. Solo lectura. */
@@ -385,6 +391,11 @@ export interface NegotiatedItemsChange {
   /** Partidas nuevas: precio en línea sobre un Product existente, cantidad 1, importe sin impuestos. */
   add: Array<{ productId: string; unitAmount: number; currency: string; interval: "month" | "year"; metadata: Record<string, string> }>;
   metadata: Record<string, string>;
+  /**
+   * Cambio de plan pedido por la empresa: se factura el prorrateo AHORA (cargo, o abono en el saldo del cliente para la
+   * siguiente factura) y, si el cobro falla, no cambia nada. Sin indicarlo, el cambio rige desde la próxima factura.
+   */
+  prorate?: boolean;
 }
 export interface InvoiceItemInput {
   customerId: string;
@@ -495,6 +506,16 @@ export interface ServiceSubscriptionInput {
   defaultPaymentMethod: string;
   metadata: Record<string, string>;
   description: string;
+}
+
+export interface PlanSubscriptionInput {
+  customerId: string;
+  items: Array<{ priceId: string; quantity: number }>;
+  /** Primer cargo (segundos desde epoch). */
+  trialEnd: number;
+  defaultPaymentMethod: string;
+  automaticTax: boolean;
+  metadata: Record<string, string>;
 }
 
 export class StripeGatewayError extends Error {
@@ -987,10 +1008,24 @@ export function stripeGateway(
             ...c.add.map((a) => ({ price_data: { currency: a.currency.toLowerCase(), product: a.productId, unit_amount: a.unitAmount, recurring: { interval: a.interval }, tax_behavior: "exclusive" as const }, quantity: 1, metadata: a.metadata })),
           ],
           // Sin efectos retroactivos: el cambio rige desde la próxima factura, sin cargos ni abonos por lo ya facturado
-          proration_behavior: "none" as const,
+          proration_behavior: c.prorate ? ("always_invoice" as const) : ("none" as const),
+          ...(c.prorate ? { payment_behavior: "error_if_incomplete" as const } : {}),
           metadata: c.metadata,
         };
         return toNegotiatedSubscription(await client.subscriptions.update(c.subscriptionId, params as Stripe.SubscriptionUpdateParams, { idempotencyKey }), mode);
+      } catch (e) {
+        wrapError(e);
+      }
+    },
+    async previewNegotiatedItems(c) {
+      try {
+        const items = [
+          ...c.remove.map((id) => ({ id, deleted: true })),
+          ...c.add.map((a) => ({ price_data: { currency: a.currency.toLowerCase(), product: a.productId, unit_amount: a.unitAmount, recurring: { interval: a.interval }, tax_behavior: "exclusive" as const }, quantity: 1 })),
+        ];
+        const inv = await client.invoices.createPreview({ subscription: c.subscriptionId, subscription_details: { items, proration_behavior: "always_invoice" } } as Stripe.InvoiceCreatePreviewParams);
+        const g = toInvoice(inv as Stripe.Invoice, mode);
+        return { currency: g.currency, subtotal: g.subtotal ?? 0, taxCents: g.taxCents ?? null };
       } catch (e) {
         wrapError(e);
       }
@@ -1315,6 +1350,40 @@ export function stripeGateway(
         return pm?.type ?? null;
       } catch (e) {
         if (notFound(e)) return null;
+        wrapError(e);
+      }
+    },
+    async defaultPaymentMethodOf(subscriptionId) {
+      try {
+        const s = await client.subscriptions.retrieve(subscriptionId, { expand: ["customer"] });
+        assertModeObject(s, mode);
+        const idOfPm = (x: unknown) => (typeof x === "string" ? x : ((x as { id?: string } | null)?.id ?? null));
+        return idOfPm(s.default_payment_method) ?? idOfPm((s.customer as unknown as { invoice_settings?: { default_payment_method?: unknown } } | null)?.invoice_settings?.default_payment_method);
+      } catch (e) {
+        if (notFound(e)) return null;
+        wrapError(e);
+      }
+    },
+    async createPlanSubscription(i, idempotencyKey) {
+      try {
+        const s = await client.subscriptions.create(
+          {
+            customer: i.customerId,
+            items: i.items.map((x) => ({ price: x.priceId, quantity: x.quantity })),
+            default_payment_method: i.defaultPaymentMethod,
+            trial_end: i.trialEnd,
+            proration_behavior: "none",
+            collection_method: "charge_automatically",
+            off_session: true,
+            payment_behavior: "allow_incomplete",
+            billing_mode: { type: "flexible" },
+            ...(i.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+            metadata: i.metadata,
+          } as Stripe.SubscriptionCreateParams,
+          { idempotencyKey },
+        );
+        return toSubscription(s, mode);
+      } catch (e) {
         wrapError(e);
       }
     },

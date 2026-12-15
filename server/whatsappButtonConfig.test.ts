@@ -45,7 +45,7 @@ describe("botón de WhatsApp configurable", () => {
 
   it("lectura defensiva del ajuste y validación de lo que se guarda", () => {
     expect(parseWhatsappButtonConfig("{roto")).toEqual(DEFAULT_WHATSAPP_BUTTON);
-    expect(parseWhatsappButtonConfig(JSON.stringify({ position: "arriba", messages: { "<x>": "a", es: "  hola  ", de: 3 } }))).toEqual({ enabled: true, position: "right", messages: { es: "hola" } });
+    expect(parseWhatsappButtonConfig(JSON.stringify({ position: "arriba", messages: { "<x>": "a", es: "  hola  ", de: 3 } }))).toEqual({ ...DEFAULT_WHATSAPP_BUTTON, messages: { es: "hola" } });
     expect(whatsappButtonInput.safeParse({ enabled: true, whatsapp: "+491742013503", position: "right", messages: { de: DE, es: ES } }).success).toBe(true);
     expect(whatsappButtonInput.safeParse({ enabled: true, whatsapp: "+491742013503", position: "top", messages: {} }).success).toBe(false);
     expect(whatsappButtonInput.safeParse({ enabled: true, whatsapp: "+491742013503", position: "right", messages: { de: "x".repeat(301) } }).success).toBe(false);

@@ -8,10 +8,12 @@
  *    contacto de siempre: no hay una segunda base de contactos. El mensaje lleva todas las respuestas.
  *  - Antispam sin servicios externos: campo trampa invisible, tiempo mínimo de relleno y límite de envíos por
  *    visitante. A un envío automático se le responde como si hubiera ido bien (no se le da pista), sin guardarlo.
- *  - Sin adjuntos de archivos (aún no disponibles) ni nada ejecutable: solo texto, con límites de tamaño.
+ *  - Los campos de archivo admiten solo los formatos elegidos (comprobados por contenido) y con límite de tamaño.
  */
 import { safeLink } from "./pageBlocks";
 import { createHash } from "node:crypto";
+import { detectContentType } from "./files/contentType";
+import { attachmentName, fileFormatNames, fileMaxBytes, formatOfName, FORM_FILES_MAX, FORM_FILES_TOTAL_BYTES } from "../../shared/formFiles";
 import { DEFAULT_FORM_CONSENT_TEXT, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "../../shared/pageBlocks";
 
 export class FormSubmitError extends Error {}
@@ -23,8 +25,23 @@ const PHONE_RE = /^[+0-9 ().-]{6,25}$/;
 
 export type FormValues = Record<string, string | string[] | boolean | undefined>;
 
+/** Archivo que llega con un envío (clave del campo, nombre original y contenido). */
+export interface FormFileInput {
+  key: string;
+  name: string;
+  data: Buffer;
+}
+
+/** Archivo aceptado, listo para guardarse: `storedName` lleva delante la etiqueta de su campo. */
+export interface FormAttachment {
+  storedName: string;
+  contentType: string;
+  data: Buffer;
+}
+
 export interface FormSubmission {
   values: FormValues;
+  files?: FormFileInput[];
   consent?: boolean;
   /** Campo trampa: las personas no lo ven; si llega relleno, es un envío automático */
   website?: string;
@@ -33,7 +50,7 @@ export interface FormSubmission {
 }
 
 export type FormEvaluation =
-  | { kind: "ok"; lead: { name: string; email: string; phone?: string; company?: string; message: string }; consent: FormConsent | null }
+  | { kind: "ok"; lead: { name: string; email: string; phone?: string; company?: string; message: string }; consent: FormConsent | null; files: FormAttachment[] }
   | { kind: "spam" }
   | { kind: "invalid"; errors: Record<string, string> };
 
@@ -110,6 +127,7 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
   let company = "";
   let email = "";
   let phone = "";
+  const files: FormAttachment[] = [];
   // Un campo que no se muestra por su condición no se valida ni se guarda (aunque el navegador lo mande)
   const visible = formFieldVisibility(form.fields, input.values);
   form.fields.forEach((f, i) => {
@@ -119,6 +137,22 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
     const label = f.label.trim() || `Campo ${i + 1}`;
     let value = "";
     switch (f.kind) {
+      case "file": {
+        const up = input.files?.find((x) => x.key === key);
+        if (!up) break;
+        const format = formatOfName(up.name, f.accept);
+        const max = fileMaxBytes(f.maxMb);
+        // La extensión debe estar admitida Y el contenido tiene que ser de verdad de ese tipo
+        if (!format || !up.data.length || detectContentType(up.data, format.mime) !== format.mime) {
+          errors[key] = `Adjunta un archivo válido (${fileFormatNames(f.accept)}).`;
+        } else if (up.data.length > max) {
+          errors[key] = `El archivo supera el máximo de ${max / (1024 * 1024)} MB.`;
+        } else {
+          value = up.name.replace(/[\u0000-\u001f<>]/g, "").slice(0, 120);
+          files.push({ storedName: attachmentName(label, up.name), contentType: format.mime, data: up.data });
+        }
+        break;
+      }
       case "hidden":
         value = text(f.value, 200);
         break;
@@ -176,6 +210,7 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
     if (f.role === "phone" && value) phone = value;
     if (value) answers.push([label, value]);
   });
+  if (files.length > FORM_FILES_MAX || files.reduce((n, x) => n + x.data.length, 0) > FORM_FILES_TOTAL_BYTES) errors.files = "Los archivos superan el máximo permitido por envío.";
   if (form.consent === "on" && !input.consent) errors.consent = "Para enviarlo, acepta la política de privacidad.";
   if (Object.keys(errors).length) return { kind: "invalid", errors };
   if (!email) {
@@ -190,7 +225,7 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
   // Consentimiento: el texto que la persona vio y aceptó (el del formulario traducido, si lo hay), no el del idioma principal
   const consent = form.consent === "on" ? formConsentText(ctx.localized?.consentText?.trim() ? ctx.localized : form) : null;
   const message = [`Formulario: ${form.title || "Formulario de la web"}`, `Página: /${ctx.slug}`, "", ...answers.map(([l, v]) => `${l}: ${v}`)].join("\n").slice(0, 8000);
-  return { kind: "ok", lead: { name: name || email.split("@")[0], email, ...(phone ? { phone } : {}), ...(company ? { company } : {}), message }, consent };
+  return { kind: "ok", lead: { name: name || email.split("@")[0], email, ...(phone ? { phone } : {}), ...(company ? { company } : {}), message }, consent, files };
 }
 
 /** Destino tras enviar: solo una página de la propia web (nunca otra web). */

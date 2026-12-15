@@ -13,6 +13,8 @@
  *   la web y el acceso: el fondo, por defecto, es la imagen principal de la web (`brand_hero_image_url`);
  *   `login_background_url` lo sustituye por otra imagen o, con «none», lo retira.
  */
+import { isSiteFont, parseSiteFonts, SITE_FONT_KEYS, type SiteFonts } from "../../shared/siteFonts";
+import { parseSiteAppearance, SITE_APPEARANCE_KEYS, SITE_APPEARANCE_MODES, type SiteAppearance } from "../../shared/siteAppearance";
 import { parseFooterSocial, validateFooterSocial, type SocialLink } from "../../shared/footer";
 import { normalizeWhatsapp, parseWhatsappButtonConfig, WHATSAPP_BUTTON_SETTING, type WhatsappButtonConfig } from "../../shared/whatsappButton";
 
@@ -31,7 +33,7 @@ export const HEADER_TONES = ["dark", "light"] as const;
 export const SITE_FINISHES = ["standard", "editorial"] as const;
 export const HEADER_CTA_LABEL_MAX = 40;
 export const FOOTER_TEXT_MAX = 240;
-export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart"] as const;
+export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", ...SITE_APPEARANCE_KEYS, ...SITE_FONT_KEYS] as const;
 
 /** Enlace del botón de la cabecera: página de la web (/contacto), ancla, http(s), correo o teléfono. */
 export function siteLink(v: string | undefined | null): string | null {
@@ -84,7 +86,11 @@ export interface PublicTheme {
   /** Analítica propia de la empresa (multiempresa). Sin identificador, desactivada: nunca la de otra cuenta. */
   analytics: { ga4Id: string | null; metaPixelId: string | null };
   /** Botón destacado de la cabecera: «auto» es el de serie (presupuesto, si está contratado) */
-  header: { cta: (typeof HEADER_CTA_MODES)[number]; ctaLabel: string | null; ctaUrl: string | null; style: (typeof HEADER_STYLES)[number]; tone: (typeof HEADER_TONES)[number]; logoLight: string | null; /** Icono del carrito (si la tienda está contratada); se oculta en una web sin compra en línea. */ showCart: boolean };
+  header: { cta: (typeof HEADER_CTA_MODES)[number]; ctaLabel: string | null; ctaUrl: string | null; style: (typeof HEADER_STYLES)[number]; tone: (typeof HEADER_TONES)[number]; logoLight: string | null; /** Icono del carrito (si la tienda está contratada); se oculta en una web sin compra en línea. */ showCart: boolean; /** Solo el logotipo (ya incluye el nombre) */ logoOnly: boolean; /** Teléfono en la cabecera */ showPhone: boolean; /** Enlace «Contacto» automático cuando el menú no lo tiene */ autoContact: boolean };
+  /** Paleta y modo de la web pública; null = como hasta ahora */
+  appearance: SiteAppearance | null;
+  /** Fuentes de titulares y cuerpo de la web; null = las de serie */
+  fonts: SiteFonts | null;
   footer: { style: (typeof FOOTER_STYLES)[number]; text: string | null; showContact: boolean; /** Teléfono en el bloque de contacto del pie (false lo retira sin tocar los datos de la empresa) */ showPhone: boolean; /** Redes sociales del pie (enlaces https de cada red) */ social: SocialLink[] };
   finish: (typeof SITE_FINISHES)[number];
 }
@@ -217,8 +223,11 @@ export function cleanThemeValues(values: Record<string, string>): Record<string,
     if (k === "site_header_style" && !(HEADER_STYLES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Estilo no válido");
     if (k === "site_header_tone" && !(HEADER_TONES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Opción no válida");
     if (k === "site_footer_style" && !(FOOTER_STYLES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Estilo no válido");
+    if ((SITE_FONT_KEYS as readonly string[]).includes(k) && !isSiteFont(val)) throw new ThemeValueError(k, "Tipografía no válida");
+    if (k === "site_appearance" && !(SITE_APPEARANCE_MODES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Opción no válida");
+    if (k === "site_header_brand" && val !== "logo" && val !== "logo_name") throw new ThemeValueError(k, "Opción no válida");
     if (k === "site_finish" && !(SITE_FINISHES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Acabado no válido");
-    if ((k === "site_footer_contact" || k === "site_footer_phone" || k === "site_header_cart") && val !== "true" && val !== "false") throw new ThemeValueError(k, "Opción no válida");
+    if ((k === "site_footer_contact" || k === "site_footer_phone" || k === "site_header_cart" || k === "site_header_phone" || k === "site_header_contact") && val !== "true" && val !== "false") throw new ThemeValueError(k, "Opción no válida");
     if (k === "site_footer_social") {
       const r = validateFooterSocial(val);
       if (!r.ok) throw new ThemeValueError(k, r.error);
@@ -286,14 +295,16 @@ export function buildTheme(
 }
 
 /** Cabecera y pie: un botón propio sin texto o sin enlace válidos se comporta como el de serie. */
-function siteChrome(get: (key: string) => string | undefined): Pick<PublicTheme, "header" | "footer" | "finish"> {
+function siteChrome(get: (key: string) => string | undefined): Pick<PublicTheme, "header" | "footer" | "finish" | "appearance" | "fonts"> {
   const pick = <T extends string>(v: string | undefined, allowed: readonly T[], fallback: T): T => ((allowed as readonly string[]).includes(v ?? "") ? (v as T) : fallback);
   const label = text(get("site_header_cta_label"), HEADER_CTA_LABEL_MAX);
   const url = siteLink(get("site_header_cta_url"));
   let cta = pick(get("site_header_cta"), HEADER_CTA_MODES, "auto");
   if (cta === "custom" && (!label || !url)) cta = "auto";
   return {
-    header: { cta, ctaLabel: cta === "custom" ? label : null, ctaUrl: cta === "custom" ? url : null, style: pick(get("site_header_style"), HEADER_STYLES, "classic"), tone: pick(get("site_header_tone"), HEADER_TONES, "dark"), logoLight: safeHttpUrl(get("site_header_logo_light")), showCart: get("site_header_cart") !== "false" },
+    header: { cta, ctaLabel: cta === "custom" ? label : null, ctaUrl: cta === "custom" ? url : null, style: pick(get("site_header_style"), HEADER_STYLES, "classic"), tone: pick(get("site_header_tone"), HEADER_TONES, "dark"), logoLight: safeHttpUrl(get("site_header_logo_light")), showCart: get("site_header_cart") !== "false", logoOnly: get("site_header_brand") === "logo", showPhone: get("site_header_phone") === "true", autoContact: get("site_header_contact") !== "false" },
+    appearance: parseSiteAppearance(get),
+    fonts: parseSiteFonts(get),
     footer: { style: pick(get("site_footer_style"), FOOTER_STYLES, "dark"), text: text(get("site_footer_text"), FOOTER_TEXT_MAX), showContact: get("site_footer_contact") !== "false", showPhone: get("site_footer_phone") !== "false", social: parseFooterSocial(get("site_footer_social")) },
     finish: pick(get("site_finish"), SITE_FINISHES, "standard"),
   };

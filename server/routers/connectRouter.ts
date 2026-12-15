@@ -62,7 +62,7 @@ export interface ConnectCatalogView {
 }
 
 /** Ruta real de cada módulo instalado (portada de su entrada de menú). Si algo falla, sin «Abrir módulo». */
-function moduleOpenPath(role: string): (capabilities: string[]) => string | null {
+export function moduleOpenPath(role: string): (capabilities: string[]) => string | null {
   try {
     const byManifest = openPathResolver(panelExtensionSources().map((s) => ({ capability: s.capability, panel: s.manifest.panel ?? null })));
     const byNav = navOpenPathResolver(TASK_NAV, role);
@@ -160,13 +160,15 @@ export const connectRouter = router({
     const access = getCapabilityAccess();
     try {
       const tenantId = getTenantId();
-      const [catalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
+      const [catalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; authorized?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
       // Los módulos se compran en línea con Essential, Business y Enterprise (el plano de control rechaza el resto); el plan Enterprise, con su gestor
-      const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "");
-      const purchaseBlock: PurchaseBlock = role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
+      // Con condiciones personalizadas la compra no depende del plan
+      const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "") || catalog.authorized === true;
+      // Soporte: el servidor veta la compra (server/_core/support/policy.ts), así que tampoco se ofrece
+      const purchaseBlock: PurchaseBlock = supportAssist(ctx.user) ? "support" : role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
       // En la prueba (ya implica administración) los módulos se contratan en el alta, con el plan, si el plano de
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
       const conversion: ConnectConversionView | null =

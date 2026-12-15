@@ -37,6 +37,7 @@ import type { StripeMode } from "./config";
 import type { GwCharge, GwInvoice, GwSubscription, StripeGateway } from "./gateway";
 import type { StripeEventRow, StripeStore } from "./store";
 import { checkInvoiceTax, classifyTerritory, territoryGroup, type FiscalScenario, type TaxTreatment } from "./buyerProfile";
+import { isCourtesyPurchaseId } from "../courtesyModules/store";
 import { invoiceDocumentOf, invoiceRecordOf, invoiceSourceKey, pendingSink, rectificationOf, type FiscalDocument, type FiscalDocumentSink, type InvoicePurpose } from "./fiscalDocuments";
 import type { CatalogPort } from "../subscriptions/ports";
 import { CHECKOUT_PLANS, desiredCatalog } from "./catalog";
@@ -150,7 +151,21 @@ export interface ProcessorDeps {
     handleSubscription(sub: GwSubscription, hint?: GwInvoice): Promise<string>;
     handleCharge(c: GwCharge, inv: GwInvoice, sub: GwSubscription): Promise<string>;
   };
+  /**
+   * Módulos de una empresa con plan concedido por cortesía (server/courtesyModules): su suscripción de Stripe solo de
+   * módulos lleva `metadata.es_courtesy_module` y no es de ningún pedido. Concede o retira las licencias del origen
+   * `module-purchase:<suscripción>`. null en `handleSession`: la sesión no es suya.
+   */
+  courtesyModules?: {
+    /** CRM 0061: sus cobros entran en el registro de facturas y documentos fiscales. */
+    invoicing?: boolean;
+    handleSession(sessionId: string): Promise<string | null>;
+    handleSubscription(sub: GwSubscription, hint?: GwInvoice): Promise<string>;
+  };
 }
+
+/** ¿Es la suscripción de módulos de una empresa con plan concedido? (marca; nunca la de un pedido ni de un servicio externo). */
+export const isCourtesyModules = (sub: Pick<GwSubscription, "metadata">) => sub.metadata.es_courtesy_module === "1" && !sub.metadata.es_order_id && !sub.metadata.es_external_id;
 
 /** ¿Es la suscripción de unas condiciones personalizadas? (marca de `commercialTerms/stripeGateway.ts`; nunca la de un pedido). */
 export const isNegotiated = (sub: Pick<GwSubscription, "metadata">) => sub.metadata.es_negotiated === "1" && !sub.metadata.es_order_id && !sub.metadata.es_external_id;
@@ -248,6 +263,17 @@ export class StripeEventProcessor {
     if (first.sub.metadata.es_external_id) {
       if (!this.d.external?.handleCharge || first.sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
       return { outcome: "processed", detail: await this.d.external.handleCharge(first.c, first.inv, first.sub) };
+    }
+    // Reembolso o disputa de módulos de una empresa con plan concedido: queda registrado y lo revisa el equipo
+    if (isCourtesyModules(first.sub)) {
+      opsLog("warn", "StripeEvents", "courtesy_modules_charge_review", { chargeId: id, subscriptionId: first.sub.id });
+      // El reembolso deja su rectificativa pendiente, como en cualquier cobro; las licencias las revisa el equipo
+      const module = this.moduleIdOf(first.sub);
+      if (module !== null) {
+        const previous = (await this.d.store.invoiceRecord(first.inv.id).catch(() => null))?.amountRefundedCents ?? 0;
+        if (first.c.amountRefunded > previous) await this.recordRefund(module, first.inv, first.c, previous);
+      }
+      return { outcome: "ignored", detail: "Cargo de módulos de un plan concedido: lo revisa el equipo" };
     }
     // Cargo de unas condiciones personalizadas: tampoco es de un pedido; lo aplica su módulo
     if (isNegotiated(first.sub)) {
@@ -447,6 +473,14 @@ export class StripeEventProcessor {
       if (charge !== null) return { outcome: "processed", detail: charge };
       const negotiated = this.d.negotiated ? await this.d.negotiated.handleSession(id) : null;
       if (negotiated !== null) return { outcome: "processed", detail: negotiated };
+      const modules = this.d.courtesyModules ? await this.d.courtesyModules.handleSession(id) : null;
+      if (modules !== null) {
+        // La factura también se registra al completar la sesión (idempotente): no depende de que llegue `invoice.paid`
+        const subId = (await this.d.gateway.checkoutSession(id))?.subscriptionId;
+        const sub = subId ? await this.d.gateway.subscription(subId) : null;
+        if (sub && isCourtesyModules(sub)) await this.recordModuleInvoice(sub);
+        return { outcome: "processed", detail: modules };
+      }
       return { outcome: "ignored", detail: "Sesión no creada por Elephant Source" };
     }
     const s = await this.d.gateway.checkoutSession(id);
@@ -473,6 +507,13 @@ export class StripeEventProcessor {
     if (sub.metadata.es_external_id) {
       if (!this.d.external || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
       return { outcome: "processed", detail: await this.d.external.handleSubscription(sub, hint) };
+    }
+    // Módulos de una empresa con plan concedido: sin pedido ni plan base; solo licencias de módulos
+    if (isCourtesyModules(sub)) {
+      if (!this.d.courtesyModules || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Módulos de otro entorno o sin módulo" };
+      const detail = await this.d.courtesyModules.handleSubscription(sub, hint);
+      await this.recordModuleInvoice(sub, hint);
+      return { outcome: "processed", detail };
     }
     // Condiciones personalizadas: precios en línea (no del catálogo enlazado) y sin pedido. Nunca pasan por la
     // comprobación de precios del circuito ordinario (sería una discordancia) ni este toca sus partidas
@@ -587,6 +628,24 @@ export class StripeEventProcessor {
     // Siempre (idempotente): si un intento anterior se cortó tras guardar el pago, el reintento lo completa
     await this.recordInvoice(order.id, inv, purpose);
     return { created: r.created, purpose, invoiceId: inv.id, paymentId: r.payment.id };
+  }
+
+  /** Id del alta de módulos sueltos de una suscripción de este entorno (identifica su perfil fiscal y sus facturas). */
+  private moduleIdOf(sub: Pick<GwSubscription, "metadata">): number | null {
+    if (!this.d.courtesyModules?.invoicing) return null;
+    const id = Number(sub.metadata.es_courtesy_module_id);
+    return sub.metadata.es_env === this.namespace && isCourtesyPurchaseId(id) ? id : null;
+  }
+
+  /** Factura cobrada de módulos sueltos: mismo registro y documento fiscal que un pedido (idempotente). */
+  private async recordModuleInvoice(sub: GwSubscription, hint?: GwInvoice) {
+    const id = this.moduleIdOf(sub);
+    if (id === null) return;
+    const inv = hint ?? (sub.latestInvoiceId ? await this.d.gateway.invoice(sub.latestInvoiceId) : null);
+    if (!inv || inv.status !== "paid" || inv.amountPaid <= 0 || inv.subscriptionId !== sub.id || inv.customerId !== sub.customerId) return;
+    const purpose: InvoicePurpose = inv.billingReason === "subscription_cycle" ? "renewal" : inv.billingReason === "subscription_update" ? "change" : "initial";
+    await this.recordInvoice(id, inv, purpose);
+    await this.checkBuyer(id, inv, purpose);
   }
 
   /**

@@ -38,7 +38,8 @@ export const DRILL_ALLOWED: RegExp[] = [
   // Recursos huérfanos del aprovisionamiento (solo lectura)
   new RegExp(`^${BJ} orphans$`),
   // Revisión de estados comerciales del catálogo por el flujo del CRM (simulación o --apply; nunca precios ni licencias)
-  new RegExp(`^${BJ} catalog-review( --apply)?$`),
+  // Con el modo de Stripe explícito (live o test) y, solo para el entorno de pruebas, la variante `--solo whatsapp` (sus tres revisiones)
+  new RegExp(`^${BJ} catalog-review( --apply)?( --stripe-mode (live|test))?( --solo whatsapp)?$`),
   // Fichas comerciales en borradores (simulación o --apply; nunca publica, ni precios ni licencias)
   new RegExp(`^${BJ} catalog-commercial-import( --apply)?$`),
   // Publicación por lotes de las fichas o reversión del último lote (simulación o --apply; solo fichas ya publicadas)

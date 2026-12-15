@@ -43,7 +43,7 @@ import { checkoutStatusView, type CheckoutStatusView } from "../stripe/status";
 import type { StripeStore } from "../stripe/store";
 import { needsVies, type VatVerifier } from "../stripe/vies";
 import type { SubscriptionStore } from "../subscriptions/store";
-import { SyncBusy, type BillingLink, type BillingPlan, type NegotiatedBillingGateway, type TermsBillingService } from "./billing";
+import { SyncBusy, type BillingLink, type BillingPlan, type NegotiatedBillingGateway, type NegotiatedItem, type TermsBillingService } from "./billing";
 import type { BillingNoticeEvent } from "./billingNotices";
 import { BillingStoreConflict, LINKED_STATES, type BillingState, type CheckoutOffer, type TermsBillingPatch, type TermsBillingRow, type TermsBillingStore } from "./billingStore";
 import { requireCustomPricing } from "./permission";
@@ -357,6 +357,45 @@ export class NegotiatedBillingService {
    * el primer pago del Checkout (allí no llevan metadato propio; constan en la oferta de la sesión, cuyo importe se
    * contrastó con la primera factura).
    */
+  /** Prorrateo de dejar la suscripción con esas partidas (cambio de plan pedido por la empresa). No cambia nada. */
+  async previewItemsChange(subscriptionId: number, currency: string, items: NegotiatedItem[]) {
+    const { adapter, link } = await this.changeTarget(subscriptionId);
+    return adapter.previewItems({ subscriptionId: link.subscriptionId, currency, items });
+  }
+
+  /**
+   * Cambio de plan inmediato: PRIMERO se cobra (o abona) el prorrateo en Stripe y solo entonces `commit` cambia las
+   * condiciones internas. Si el cobro falla no cambia nada; si falla `commit`, Stripe vuelve a las partidas anteriores
+   * con el prorrateo inverso. Todo con el arrendamiento de la contratación: ni webhooks ni conciliación se cruzan.
+   */
+  async chargeItemsChange(subscriptionId: number, currency: string, items: NegotiatedItem[], previous: NegotiatedItem[], key: string, commit: () => Promise<void>): Promise<void> {
+    await this.withLease(
+      subscriptionId,
+      async () => {
+        const { adapter, link } = await this.changeTarget(subscriptionId);
+        const metadata = { es_subscription: String(subscriptionId) };
+        await adapter.chargeItems({ subscriptionId: link.subscriptionId, currency, items, metadata }, `ct:s${subscriptionId}:plan:${key}`);
+        try {
+          await commit();
+        } catch (e) {
+          opsLog("error", "CommercialTerms", "plan_change_commit_failed", { subscriptionId });
+          recordFailure("stripe.negotiated_invoice_mismatch");
+          await adapter.chargeItems({ subscriptionId: link.subscriptionId, currency, items: previous, metadata }, `ct:s${subscriptionId}:plan:${key}:undo`).catch(() => opsLog("error", "CommercialTerms", "plan_change_undo_failed", { subscriptionId }));
+          throw e;
+        }
+        await this.d.billing.syncIfOpen(subscriptionId, this.actor, { locked: true });
+      },
+      () => new NegotiatedBillingError("conflict", "Tu suscripción se está procesando ahora mismo: inténtalo de nuevo en un minuto"),
+    );
+  }
+
+  private async changeTarget(subscriptionId: number) {
+    const adapter = this.d.adapter as NegotiatedBillingGateway & Partial<Pick<StripeNegotiatedGateway, "chargeItems" | "previewItems">>;
+    const link = await this.link(subscriptionId);
+    if (!this.d.enabled || !link || !adapter.chargeItems || !adapter.previewItems) throw new NegotiatedBillingError("unavailable", "El cambio en línea no está disponible para tu suscripción: escríbenos");
+    return { adapter: adapter as NegotiatedBillingGateway & Pick<StripeNegotiatedGateway, "chargeItems" | "previewItems">, link };
+  }
+
   gatewayFor(): NegotiatedBillingGateway {
     const a = this.d.adapter;
     return {

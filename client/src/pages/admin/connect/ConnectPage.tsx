@@ -20,7 +20,9 @@ import { cn } from "@/lib/utils";
 import { ProductCard, RequestDialog, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { AccessTiles, NeutralHero, ShowcaseCarousel, type AccessId } from "@/components/connect/Showcase";
 import { fichaPath } from "@/components/connect/LockedFeature";
-import { useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
+import { ACADEMY_SETUP_HREF } from "@/components/subscription/AcademyTiers";
+import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
+import { useCheckoutReturn, useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
 import { PilotCards } from "@/components/connect/CommsPilot";
@@ -80,6 +82,7 @@ export default function ConnectPage() {
   const all = catalog.items;
   // Productos heredados (09/11/2026): solo en «Mis módulos», para quien los tiene; nunca en el escaparate
   const items = useMemo(() => (state === "mine" ? all : all.filter((i) => !i.legacy)), [all, state]);
+  const back = useCheckoutReturn(all, orders);
   const brands = data?.brands ?? brandHeaders(null);
   const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
   const shown = useMemo(() => filterConnectItems(items, { query, category, state }), [items, query, category, state]);
@@ -176,7 +179,31 @@ export default function ConnectPage() {
             </section>
           )}
 
-          {orders.length > 0 && (
+          {back.activated === ACADEMY_PRODUCT_KEY && (
+            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-success/40 bg-card p-4 text-sm text-foreground">
+              <p className="min-w-[14rem] flex-1">
+                <span className="block font-semibold">{px("Elephant Academy ya está activa")}</span>
+                <span className="text-muted-foreground">{px("Empieza creando tu primer curso.")}</span>
+              </p>
+              <Button type="button" size="sm" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
+            </div>
+          )}
+
+          {back.view && (
+            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm text-foreground">
+              <div className="min-w-[14rem] flex-1">
+                <p className="font-semibold">{t(`connect.paymentReturn.${back.view}.title`)}</p>
+                <p className="text-muted-foreground">{t(`connect.paymentReturn.${back.view}.text`)}</p>
+              </div>
+              {back.view === "unconfirmed" && (
+                <Button type="button" variant="outline" size="sm" onClick={back.retry}>
+                  {t("connect.paymentReturn.check")}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {orders.length > 0 && back.view !== "activating" && (
             <section className="space-y-2" aria-labelledby="cx-orders">
               <h2 id="cx-orders" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {t("connect.page.ordersTitle")}

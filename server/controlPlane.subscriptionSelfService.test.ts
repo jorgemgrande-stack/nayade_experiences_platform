@@ -68,7 +68,7 @@ gw.now = Math.floor(clock / 1000);
 const stripeStore = new MemoryStripeStore();
 /** Interruptores (los lee el servicio en cada petición). */
 const flags = { cancel: true, planChange: true };
-/** Controles nuevos: solicitudes asistidas y piloto por empresa (FALLA CERRADO: sin lista o vacía, ninguna empresa pasa). */
+/** Controles: solicitudes asistidas y lista piloto (ya sin efecto sobre la baja y el cambio de plan). */
 const ALL = { has: () => true } as unknown as ReadonlySet<number>;
 const controls: { assistedRequests: boolean; pilotCompanies: ReadonlySet<number> | null } = { assistedRequests: true, pilotCompanies: ALL };
 
@@ -296,7 +296,7 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect(stripeCalls("subscriptions.update")).toBe(updates);
   });
 
-  it("subida con autenticación pendiente: nada cambia y no se admite otra; bajada: programada en Stripe y reflejada al cambiar de fase", async () => {
+  it("subida con autenticación pendiente: nada cambia y no se admite otra; bajada: inmediata, con abono y reflejada por el webhook", async () => {
     const a = await activeCompany("Plan Pendiente SL");
     gw.paymentOutcome.set(a.customerId, "requires_action");
     const pricesBefore = [...gw.subscriptions.get(a.subId)!.priceIds];
@@ -309,47 +309,20 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     gw.paymentOutcome.delete(a.customerId);
 
     const b = await activeCompany("Baja Plan SL", "business", "year");
-    const subBefore = JSON.stringify(gw.subscriptions.get(b.subId));
-    const calls = gw.calls.length;
     const p = (await ok(call("POST", `${T(b.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "essential", interval: "year" } }))).preview;
-    expect(p).toMatchObject({ direction: "downgrade", amountDueCents: 0, effectiveAt: gw.subscriptions.get(b.subId)!.currentPeriodEnd! * 1000 });
-    const periodEnd = gw.subscriptions.get(b.subId)!.currentPeriodEnd! * 1000;
-    const d = await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 201);
-    expect(d.planChange).toMatchObject({ status: "scheduled", created: true, amountDueCents: 0, effectiveAt: periodEnd });
-    expect((await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 200)).planChange).toMatchObject({ status: "scheduled", created: false });
-    expect(gw.calls.slice(calls).filter((c) => c.op === "subscription_schedules.update")).toHaveLength(1);
-    const tasks = await crmStore.list("activities", { entityType: "company", entityId: b.companyId, kind: "task" });
-    expect(tasks.filter((t) => t.summary.startsWith("Bajada de plan programada en Stripe desde el panel"))).toHaveLength(1);
-    // Hasta el fin del periodo nada cambia: ni partidas, ni facturas, ni el pedido
-    const { scheduleId, ...rest } = gw.subscriptions.get(b.subId)!;
-    expect(scheduleId).toMatch(/^sub_sched_/);
-    expect(rest.priceIds).toEqual(JSON.parse(subBefore).priceIds);
-    expect(rest.items).toEqual(JSON.parse(subBefore).items);
-    expect(gw.calls.slice(calls).filter((c) => c.op === "subscriptions.update")).toHaveLength(0);
-    expect((await liveOrder(b.companyId)).request.plan).toBe("business");
-    // Fin del periodo: Stripe pasa a la fase siguiente y el webhook lo refleja (pedido de cambio y licencias)
+    expect(p).toMatchObject({ direction: "downgrade", amountDueCents: 0 });
+    expect(p.creditCents).toBeGreaterThan(0);
     const mark = gw.events.length;
-    gw.advanceSchedule(b.subId);
+    const d = await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 201);
+    expect(d.planChange).toMatchObject({ status: "applied", created: true });
+    expect((await ok(changePlan(b.tenantId, { plan: "essential", interval: "year" }), 200)).planChange).toMatchObject({ status: "applied", created: false });
     await deliverSince(mark);
     await settled();
     expect(await liveOrder(b.companyId)).toMatchObject({ kind: "change", state: "active", request: { plan: "essential", interval: "year" } });
     expect(await capsOf(b.tenantId)).not.toContain(capabilitiesOfTier("business").find((c) => !capabilitiesOfTier("essential").includes(c)));
   });
 
-  it("bajada sin poder programarla en Stripe: solicitud para el CRM; un calendario ajeno no se toca", async () => {
-    const a = await activeCompany("Bajada Manual SL", "business", "month");
-    const orig = gw.scheduleItemsAtPeriodEnd;
-    gw.scheduleItemsAtPeriodEnd = async () => {
-      throw new StripeGatewayError("permission_error", "Stripe respondió 403 (permission_error)", false);
-    };
-    try {
-      const r = await ok(changePlan(a.tenantId, { plan: "essential", interval: "month" }), 201);
-      expect(r.planChange).toMatchObject({ status: "requested", created: true });
-      const tasks = await crmStore.list("activities", { entityType: "company", entityId: a.companyId, kind: "task" });
-      expect(tasks.filter((t) => t.summary.startsWith("Bajada de plan solicitada desde el panel"))).toHaveLength(1);
-    } finally {
-      gw.scheduleItemsAtPeriodEnd = orig;
-    }
+  it("con un calendario ajeno en Stripe el cambio no se toca", async () => {
     const b = await activeCompany("Calendario Ajeno SL", "business", "month");
     const sub = gw.subscriptions.get(b.subId)!;
     gw.schedules.set("sub_sched_ajeno", { subscriptionId: b.subId, items: [], effectiveAt: null, ours: false });
@@ -364,9 +337,8 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await cancel(a.tenantId, {}, ADMIN)).status).toBe(403);
     expect((await cancel(a.tenantId, {}, null)).status).toBe(401);
     // Empresa inexistente o con forma no válida
-    // Una empresa que no existe no está en el piloto: falla cerrado (503), sin revelar si existe
-    expect((await cancel("no-existe")).status).toBe(503);
-    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(503);
+    expect((await cancel("no-existe")).status).toBe(404);
+    expect((await changePlan("no-existe", { plan: "business", interval: "month" })).status).toBe(404);
     expect((await cancel("Mala_Forma")).status).toBe(400);
     // Empresa con plataforma pero sin cobro en Stripe: error claro, nada llamado
     const c = await crm.createCompany({ name: "Sin Stripe SL" }, "operator:test");
@@ -398,55 +370,20 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     expect((await liveOrder(a.companyId)).state).toBe("active");
   });
 
-  it("piloto que FALLA CERRADO por la API directa: lista ausente, vacía o inválida → todas fuera; dentro funciona; fuera no; solicitudes asistidas con su propio control", async () => {
-    const inside = await activeCompany("Piloto Dentro SL");
-    const outside = await activeCompany("Piloto Fuera SL");
+  it("sin lista piloto (orden de Dirección, 14/12/2026): la lista ausente, vacía o inválida no cierra la baja ni el cambio de plan", async () => {
+    const a = await activeCompany("Sin Piloto SL");
     const { parsePilotCompanies } = await import("./stripe/subscriptionSelfService");
-    const reqBody = { kind: "cancel", requester: { name: "Persona Ficticia", email: "ficticia@example.invalid" } };
-    const attempts = async (t: { tenantId: string }) => ({
-      status: (await call("GET", `${T(t.tenantId)}/cancellation`, { token: CORE })).json.cancellation as { enabled: boolean },
-      planStatus: (await call("GET", `${T(t.tenantId)}/plan-change`, { token: CORE })).json.planChange as { enabled: boolean },
-      cancel: (await cancel(t.tenantId)).status,
-      undo: (await undo(t.tenantId)).status,
-      preview: (await call("POST", `${T(t.tenantId)}/plan-change/preview`, { token: CORE, body: { plan: "business", interval: "month" } })).status,
-      change: (await changePlan(t.tenantId, { plan: "business", interval: "month" })).status,
-      request: (await call("POST", `${T(t.tenantId)}/management-requests`, { token: CORE, body: reqBody })).status,
-    });
-    const closed = { cancel: 503, undo: 503, preview: 503, change: 503, request: 503 };
     try {
-      for (const [why, list] of [["ausente", null], ["vacía", new Set<number>()], ["inválida", parsePilotCompanies("abc,-1,x")], ["vacía en texto", parsePilotCompanies("  ")]] as const) {
+      for (const list of [null, new Set<number>(), parsePilotCompanies("abc,-1,x")]) {
         controls.pilotCompanies = list as never;
-        for (const co of [inside, outside]) {
-          const r = await attempts(co);
-          expect(r, `lista ${why}`).toMatchObject(closed);
-          expect(r.status.enabled).toBe(false);
-          expect(r.planStatus.enabled).toBe(false);
-        }
+        const cancellation = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
+        const planChange = (await ok(call("GET", `${T(a.tenantId)}/plan-change`, { token: CORE }))).planChange;
+        expect([cancellation.enabled, planChange.enabled, planChange.available]).toEqual([true, true, true]);
       }
-      expect(gw.subscriptions.get(inside.subId)!.cancelAtPeriodEnd).toBe(false);
-      expect(gw.subscriptions.get(outside.subId)!.cancelAtPeriodEnd).toBe(false);
-      expect(await crmStore.list("opportunities", { companyId: inside.companyId }, {})).toHaveLength(0);
-      // Solo la empresa DENTRO de la lista pasa; la de fuera sigue rechazada
-      controls.pilotCompanies = new Set([inside.companyId]);
-      const out = await attempts(outside);
-      expect(out).toMatchObject(closed);
-      expect((await attempts({ tenantId: "no-existe" })).cancel).toBe(503);
-      const inn = await attempts(inside);
-      expect(inn.status.enabled).toBe(true);
-      expect(inn.cancel).toBe(201);
-      expect(inn.request).toBe(201);
-      // Las solicitudes asistidas tienen su propio control: apagado, ni dentro del piloto
-      controls.assistedRequests = false;
-      expect((await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: { ...reqBody, kind: "plan_change" } })).status).toBe(503);
-      expect((await call("GET", `${T(inside.tenantId)}/management-requests`, { token: CORE })).json.enabled).toBe(false);
-      controls.assistedRequests = true;
-      // Doble clic: una sola oportunidad abierta por empresa y tipo
-      const again = await call("POST", `${T(inside.tenantId)}/management-requests`, { token: CORE, body: reqBody });
-      expect(again.status).toBe(200);
-      expect((await crmStore.list("opportunities", { companyId: inside.companyId }, {})).filter((o) => o.title.endsWith("Baja de la suscripción"))).toHaveLength(1);
+      expect((await cancel(a.tenantId)).status).toBe(201);
+      expect((await undo(a.tenantId)).status).toBeLessThan(300);
     } finally {
       controls.pilotCompanies = ALL;
-      controls.assistedRequests = true;
     }
   });
 
@@ -454,8 +391,9 @@ describe("autoservicio de la suscripción cobrada en Stripe", () => {
     const a = await activeCompany("Baja con Cambio SL", "business", "year");
     const view = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
     expect(view).toMatchObject({ enabled: true, available: true, route: "standard", readOnlyDays: 30, canCancel: true, blocker: null });
-    // Bajada de plan programada a fin de periodo (Subscription Schedule)
-    expect((await ok(changePlan(a.tenantId, { plan: "essential", interval: "year" }), 201)).planChange.status).toBe("scheduled");
+    // Un cambio programado en Stripe (Subscription Schedule), p. ej. una bajada anterior al cambio inmediato
+    gw.schedules.set("sub_sched_previo", { subscriptionId: a.subId, items: [], effectiveAt: null, ours: true });
+    gw.subscriptions.set(a.subId, { ...gw.subscriptions.get(a.subId)!, scheduleId: "sub_sched_previo" });
     const blocked = (await ok(call("GET", `${T(a.tenantId)}/cancellation`, { token: CORE }))).cancellation;
     expect(blocked).toMatchObject({ scheduled: false, canCancel: false, blocker: "scheduled_change" });
     const writes = stripeCalls("subscriptions.update(cancel_at_period_end)");

@@ -22,3 +22,12 @@ CREATE TABLE IF NOT EXISTS tenant_provider_accounts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- El marcador de versión (registry_meta) lo fija el aplicador tras verificar las tablas: sin UPDATE aquí.
+
+-- Configuración central del proveedor de telefonía (la escribe SOLO el plano de control; el Core la lee). Sin secretos.
+CREATE TABLE IF NOT EXISTS telephony_config (
+  provider   VARCHAR(16)  NOT NULL,
+  config     JSON         NOT NULL,
+  updated_at BIGINT       NOT NULL,
+  updated_by VARCHAR(120) NOT NULL,
+  PRIMARY KEY (provider)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

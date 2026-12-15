@@ -13,7 +13,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
-import { routeAccess, routeCapabilities } from "@shared/adminNav";
+import { CONNECT_SETUP_SCREENS, routeAccess, routeCapabilities } from "@shared/adminNav";
 
 const AdminGateScreen = lazy(() => import("./AdminGateScreen"));
 
@@ -35,9 +35,15 @@ function PanelGate({ location, children }: { location: string; children: ReactNo
   // Sin sesión o comprobándola: la propia pantalla (su AdminLayout) lleva al inicio de sesión
   if (loading || !isAuthenticated) return <>{children}</>;
   const role = (user as { role?: string } | null)?.role ?? "user";
-  let screen: "error" | "not_included" | null = null;
+  let screen: "error" | "not_included" | "pending_activation" | null = null;
   if (sub.mode === "error") screen = "error";
-  else if (sub.mode === "tasks" && routeAccess(location, sub.capabilityState, sub.extensionRoutes) === "not_included") screen = "not_included";
+  else if (sub.mode === "tasks") {
+    const access = routeAccess(location, sub.capabilityState, sub.extensionRoutes, sub.setupPending);
+    if (access === "not_included") screen = "not_included";
+    // Pendiente y sin pantalla propia de configuración: se explica, sin abrir una pantalla que solo recibiría rechazos.
+    // Las que sí la tienen se abren, y su estado va dentro de la página (cabecera del módulo o banda del panel)
+    else if (access === "pending_setup" && !routeCapabilities(location, sub.extensionRoutes)?.some((c) => CONNECT_SETUP_SCREENS.has(c))) screen = "pending_activation";
+  }
   if (!screen) return <>{children}</>;
   return (
     <Suspense fallback={null}>

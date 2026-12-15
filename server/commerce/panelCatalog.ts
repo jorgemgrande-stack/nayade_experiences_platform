@@ -20,6 +20,7 @@ import { mediaSrcset } from "../web/media";
 import { NO_ACTIVATION, type PanelActivation } from "./panelActivation";
 import { panelMarketplace, type PanelMarketplace } from "./panelMarketplace";
 import type { MarketplaceDocument } from "../web/service";
+import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, isAcademyTierKey } from "../../shared/academyTiers";
 import { isNetLegacyExtension } from "../../shared/netProducts";
 import { shownInShowcase } from "../../shared/connectMarketplace";
 import { isPersonalPlan } from "../../shared/personalPlans";
@@ -40,6 +41,10 @@ export interface PanelCatalogItem {
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
   /** Se puede comprar desde el panel ahora mismo (compra en línea encendida y producto a la venta). */
   purchasable: boolean;
+  /** Cupos de alumnos de Academy entre los que se elige al contratar o ampliar. */
+  tiers?: Array<{ key: string; name: string; students: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
+  /** Por qué no se puede contratar en línea, cuando el motivo es de esta empresa. */
+  blockedReason?: string;
   /** Ficha publicada del marketplace (null: el producto no tiene ficha publicada). */
   card: PanelCard | null;
   /** Estado de activación de ESTA empresa (null: no se pudo consultar; el panel usa lo que sepa por su cuenta). */
@@ -331,13 +336,31 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
     if (p) i.card = panelCard(p, visible);
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
+  attachAcademyTiers(items);
   return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
+}
+
+/**
+ * Los tramos de alumnos de Academy no salen como productos sueltos: van dentro de la ficha de Academy, que es la que
+ * se contrata (eligiendo cupo) en cuanto hay alguno a la venta. Sin tramos en el catálogo, todo queda como estaba.
+ */
+export function attachAcademyTiers(items: PanelCatalogItem[]): void {
+  const found = new Map<string, PanelCatalogItem>();
+  for (let n = items.length - 1; n >= 0; n--) if (isAcademyTierKey(items[n].key)) found.set(items[n].key, items.splice(n, 1)[0]);
+  const parent = items.find((i) => i.key === ACADEMY_PRODUCT_KEY);
+  if (!parent || !found.size) return;
+  parent.tiers = ACADEMY_TIERS.flatMap((t) => {
+    const i = found.get(t.key);
+    return i ? [{ key: t.key, name: i.name, students: t.students, monthly: i.monthly, purchasable: i.purchasable && !!i.monthly }] : [];
+  });
+  // Con algún tramo a la venta, la ficha se contrata eligiendo cupo
+  if (parent.tiers.some((t) => t.purchasable)) parent.purchasable = true;
 }
 
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 /** Rutas del Core (montar bajo /commerce), con el mismo token de servicio que la compra. */
-export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean> }): Router {
+export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; tenantOffer?: (tenantId: string) => Promise<{ closed: boolean; anyPlan: boolean } | null> }): Router {
   const r = express.Router();
   r.get("/tenants/:tenantId/catalog", requireScope("commerce:purchase"), (req: Request, res: Response, _next: NextFunction) => {
     const parsed = tenant.safeParse(req.params.tenantId);
@@ -359,12 +382,33 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
     const plan = soft(d.planOf?.(parsed.data), "panel_plan_failed");
     // Si no se puede leer, el catálogo llega sin el aviso y la compra se rechaza igualmente en el servidor con el mismo texto
     const custom = soft(d.customTermsOf?.(parsed.data), "panel_custom_terms_failed");
-    Promise.all([d.site(), activation, market, plan, custom])
-      .then(([site, act, doc, planKey, customTerms]) => {
+    // Lo que la compra admitiría para esta empresa; si no se puede comprobar, no se ofrece contratar
+    const offer = d.tenantOffer
+      ? d.tenantOffer(parsed.data).catch((e) => {
+          opsLog("warn", "Commerce", "panel_tenant_offer_failed", { error: e instanceof Error ? e.name : "error" });
+          return { closed: true, anyPlan: false };
+        })
+      : Promise.resolve(null);
+    Promise.all([d.site(), activation, market, plan, custom, offer])
+      .then(([site, act, doc, planKey, customTerms, mine]) => {
         const visible = d.internalTenants?.has(parsed.data) ? site : withoutInternal(site);
         const c = quoteCatalogFromSite(visible);
         res.setHeader("Cache-Control", "no-store");
-        res.json({ catalog: panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled, customTerms: customTerms === true, site: visible, activation: act, marketplace: { doc, plan: planKey } }) });
+        // Condiciones personalizadas con el pago abierto: contrata en línea cualquier módulo disponible, sin mirar su plan
+        const authorized = !!mine && mine.anyPlan && !mine.closed;
+        const catalog = panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !mine?.closed, customTerms: customTerms === true && !authorized, site: visible, activation: act, marketplace: { doc, plan: planKey } });
+        if (mine) {
+          // Compra suelta (plan concedido o condiciones personalizadas): el producto con cupo propio solo se vende por sus tramos
+          for (const i of catalog.items.filter((x) => x.key === ACADEMY_PRODUCT_KEY)) {
+            const sellsTiers = !!i.tiers?.some((t) => t.purchasable);
+            if (!sellsTiers) {
+              i.purchasable = false;
+              i.blockedReason = "Los cupos de alumnos todavía no están a la venta en línea: contacta con tu gestor.";
+            }
+            if (mine.closed) i.blockedReason = "La contratación en línea todavía no está disponible para tu empresa: contacta con tu gestor.";
+          }
+        }
+        res.json({ catalog: authorized ? { ...catalog, authorized: true } : catalog });
       })
       .catch((e) => {
         opsLog("error", "Commerce", "panel_catalog_failed", { error: e instanceof Error ? e.name : "error" });
