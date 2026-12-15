@@ -33,9 +33,9 @@ export interface CorporateEntryClaims {
   jti: string;
 }
 
-/** Secreto del acceso corporativo (≥32 caracteres); por defecto, el del resto de accesos operativos del plano de control. */
+/** Secreto del acceso corporativo (≥32 caracteres). Específico e independiente del de soporte delegado: sin él, el acceso corporativo queda cerrado (nunca se reutiliza SUPPORT_JWT_SECRET). */
 export const corporateSecret = (env: NodeJS.ProcessEnv = process.env): string | undefined => {
-  const s = env.CORPORATE_ACCESS_SECRET || env.SUPPORT_JWT_SECRET;
+  const s = env.CORPORATE_ACCESS_SECRET;
   return s && s.length >= 32 ? s : undefined;
 };
 
