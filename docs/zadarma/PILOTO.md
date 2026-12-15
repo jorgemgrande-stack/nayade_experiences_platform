@@ -2,6 +2,8 @@
 
 PR #1293, en borrador y sin fusionar. Todo lo de este documento está **implementado y probado en simulación**; **nada se ha verificado con Zadarma real**. Los tres estados se mantienen separados: *implementado* (código + pruebas) · *probado en simulación* (recorrido completo contra el simulador) · *verificado con Zadarma real* (ninguno todavía).
 
+> **15/12/2026:** la compra de numeración +34 desde Elephant queda **bloqueada en el servidor** (la contrata la propia empresa en Zadarma). El orden y las pruebas vigentes están en [GUION_CUENTA_REAL.md](GUION_CUENTA_REAL.md); las filas E7, P1 y el paso 3 de la sección 6 de este documento son anteriores.
+
 ## 1. Entorno de pruebas local (reproducible, datos ficticios)
 
 | Pieza | Cómo |

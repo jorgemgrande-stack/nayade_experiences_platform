@@ -3,17 +3,14 @@
 Para retomar: rama `feat/zadarma-connect` (PR #1293, borrador). Nada se fusiona ni se despliega sin autorización de Dirección.
 
 ## Hecho
-- Rama actualizada con la base (`integration/elephant-source`); conflicto de `WhatsAppCloud.tsx` resuelto conservando el asistente por pasos.
-- Política de aprovisionamiento en el servidor (`shared/zadarmaPolicy.ts`): modos, modalidades, países; España bloqueada en código.
-- Estados del proceso y conflictos de número compartido (`shared/zadarmaProcess.ts`).
-- Configuración central leída del registro (`server/zadarma/centralConfig.ts`, tabla `telephony_config` en 0021).
-- Pedido y documentación bloqueados en el servidor (`server/zadarma/policy.test.ts`).
+- Base actualizada y política de aprovisionamiento en el servidor; España bloqueada.
+- Asistente de 4 pasos, panel de la empresa, WhatsApp AI y Voice AI.
+- Sección central (API + CRM `feat/zadarma-central`), comisiones, métricas, protección de consumo y simulador.
+- Textos de la web (#77), recorrido en navegador (escritorio y móvil), documentación.
 
 ## Pendiente
-- Recorrido del cliente (asistente por pasos y panel), estados persistentes, WhatsApp AI y Voice AI.
-- Sección central (API del plano de control + CRM en `wt-crm-zadarma`), economía y liquidaciones.
-- Métricas en Resource Manager, protección de consumo, escenarios del simulador.
-- Textos de la web (#77), recorridos en navegador con capturas, documentación, CI e informe final.
+- Autorización de Dirección para fusionar; validación real (`GUION_CUENTA_REAL.md`).
+- Lista de límites y bloqueantes: `ENTREGA.md`.
 
 ## Variables nuevas (entorno del Core)
 - `ZADARMA_ORDER_COUNTRIES`: países donde se permite contratar (ninguno por defecto; ES nunca).

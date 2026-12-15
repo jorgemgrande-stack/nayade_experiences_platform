@@ -1,4 +1,51 @@
-# Zadarma en Elephant Connect — entrega (12/12/2026, tercera misión y noche de cierre)
+# Zadarma en Elephant Connect — estado a 15/12/2026
+
+PR #1293 **en borrador, sin fusionar**, todo en simulación. Nada verificado con Zadarma real. Sin compras, recargas, SMS, llamadas ni despliegues. Este apartado sustituye a lo que sigue debajo donde difiera (la sección anterior describe la compra del +34, hoy bloqueada).
+
+## Qué hace ahora
+- **Servidor:** política de aprovisionamiento (`shared/zadarmaPolicy.ts`). Modo efectivo = el menor entre entorno y configuración central. España bloqueada en código para pedidos y documentación, también llamando directamente a los procedimientos.
+- **Empresa:** asistente de 4 pasos reanudable (cuenta, número, servicios, comprobación), panel (conexión, saldo, tarifa, números, consumo, llamadas, SMS, centralita, incidencias, aviso de saldo bajo), número reutilizable en WhatsApp AI y Voice AI.
+- **Central:** proveedor, empresas, comisiones y liquidaciones (`/cp/v1/telephony`, pantallas en el CRM, rama `feat/zadarma-central`), métricas de telefonía en Resource Manager.
+- **Simulador:** escenarios con `ZADARMA_SIM_SCENARIO`.
+
+## Matriz de capacidades
+| Capacidad | Simulación | Zadarma real | Depende de |
+|---|---|---|---|
+| Conectar cuenta existente | Sí | No probado | claves de la empresa; identificador estable (R2) |
+| Alta por API de distribuidor | Sí | No disponible | ticket #907940 |
+| Alta por enlace de socio | Parcial: queda «pendiente de confirmación» | No | confirmación de Zadarma y una forma de verificar la titularidad |
+| Número +34 contratado por la empresa y sincronizado | Sí | No probado | la empresa lo contrata en Zadarma |
+| Pedido desde Elephant (otros países) | Cerrado salvo país habilitado | No | validación por país |
+| Panel, saldo, llamadas, consumo | Sí | No probado | campos de tarifa y estadísticas sin verificar |
+| Centralita | Sí | No probado | forma real de grupos y colas |
+| Telefonía del CRM (teléfono web) | Preparada | No probado | cuenta con extensión |
+| SMS | Sí | No probado | numeración compatible y saldo |
+| WhatsApp AI con número sincronizado | Sí | No probado | aprobación de Meta |
+| Voice AI con número y SIP | Sí | No probado | troncal en Vapi y audio real |
+| Comisiones y liquidaciones | Sí, datos ficticios | No probado | condiciones confirmadas y formato del fichero |
+
+## Bloqueantes antes de producción (dependen del proveedor)
+1. Modalidad de distribución y permisos efectivos.
+2. Identificador estable de cuenta (y con él, impedir que dos empresas conecten la misma cuenta con claves distintas).
+3. Firma de los avisos (webhooks).
+4. Condiciones de las recargas y formato de las liquidaciones.
+5. Contratación y documentación por país.
+6. Compatibilidad real con Vapi y Meta.
+
+## Pendiente de decisión de Dirección
+- Si Voice AI y Centralita pueden compartir número: el servidor lo admite; las pantallas nuevas lo impiden y lo marcan como incidencia.
+
+## Límites conocidos
+El estado del simulador se pierde al reiniciar; los límites de peticiones no se comparten entre réplicas; la modalidad de alta en el listado central es inferida; el listado central consulta cada empresa sin caché ni paginación; el panel central no prueba la comunicación con la API; las pantallas nuevas de la empresa están solo en español.
+
+## Variables
+`ZADARMA_MODE`, `ZADARMA_REAL_ACTIONS`, `ZADARMA_PILOT_TENANTS`, `ZADARMA_SMS_ENABLED`, `ZADARMA_ORDER_COUNTRIES`, `ZADARMA_MODALITIES`, `ZADARMA_SIM_SCENARIO` (solo simulación), `ZADARMA_PARTNER_KEY/SECRET`, `PROVIDER_ACCOUNT_CLAIM_URL`. El plano de control necesita las mismas `ZADARMA_*`.
+
+---
+
+# Histórico (12/12/2026)
+
+## Entrega del 12/12/2026
 
 PR #1293 **en borrador, sin fusionar**. Rama `feat/zadarma-connect`, base `integration/elephant-source` (última fusión: `f4d90f58`, incluye #1284 «Conectar con Meta»). SHA final y enlaces de CI: ver el último comentario del PR (se actualizan en cada push). Todo está **apagado** salvo que se defina `ZADARMA_MODE=simulated|live`. No se ha comprado numeración, recargado saldo, enviado SMS ni hecho llamadas; no se tocó el cobro, los interruptores de compra ni el Price de Stripe Live.
 
