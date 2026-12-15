@@ -813,7 +813,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img src={icon} alt="" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <img src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
