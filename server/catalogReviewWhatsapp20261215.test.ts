@@ -8,6 +8,7 @@ import { applyListingReview } from "./catalog/review20261108fichas";
 import { WHATSAPP_LISTING_2026_11_09 } from "./catalog/review20261109whatsapp";
 import { WHATSAPP_LISTING_2026_12_11 } from "./catalog/review20261211whatsapp";
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "./catalog/review20261215whatsappIa";
+import { WHATSAPP_SALE_COPY } from "./catalog/review20261212whatsappSale";
 import { productDraft } from "./web/schemas";
 import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
@@ -26,6 +27,12 @@ async function production(directSale = false) {
   const commercial: Record<string, unknown> = { ...(d.commercial ?? {}), cta: "contact" };
   for (const [f, v] of Object.entries(WHATSAPP_LISTING_2026_11_09[0].fields)) commercial[f] = v!.to;
   for (const [f, v] of Object.entries(WHATSAPP_LISTING_2026_12_11[0].fields)) commercial[f] = v!.to;
+  // La venta del 12/12 (applyWhatsappSale) cambia las primeras preguntas: sus tres y, detrás, las del 11/12 que no son de implantación acompañada
+  const faq1211 = commercial.faq as Array<{ q: string; a: string }>;
+  commercial.faq = [
+    ...WHATSAPP_SALE_COPY.faq.map((x) => ({ ...x })),
+    ...faq1211.filter((f) => !WHATSAPP_SALE_COPY.faq.some((q) => q.q === f.q) && !/implantaci[óo]n acompa|solicitud/i.test(`${f.q} ${f.a}`)),
+  ];
   const draft = {
     ...d,
     technicalStatus: directSale ? ("available" as const) : ("partial" as const),
@@ -56,7 +63,7 @@ describe("revisión del 15/12/2026: Elephant WhatsApp AI y la IA", () => {
     expect(faq.a).toBe(
       "Sí. Si tu empresa tiene activada Elephant IA y dispone de créditos, WhatsApp AI puede responder automáticamente. Cada respuesta consume créditos del saldo mensual de tu empresa",
     );
-    expect(d.commercial!.faq).toHaveLength(5);
+    expect(d.commercial!.faq).toHaveLength(7);
     expect((await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: WHATSAPP_LISTING_2026_12_15 })).changed).toEqual([]);
   });
   it("también la aplica con la ficha ya en venta directa, sin tocar estado ni precios", async () => {
