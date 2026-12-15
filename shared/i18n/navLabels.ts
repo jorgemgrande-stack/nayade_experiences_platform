@@ -113,6 +113,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   Sedes: "Standorte",
   Ajustes: "Einstellungen",
   "Ajustes generales": "Allgemeine Einstellungen",
+  "Comprobar cookies": "Cookies prüfen",
   "Integraciones y pagos": "Integrationen und Zahlungen",
   "Cobros con Stripe": "Zahlungen mit Stripe",
   "Correo transaccional (Postmark)": "Transaktions-E-Mail (Postmark)",

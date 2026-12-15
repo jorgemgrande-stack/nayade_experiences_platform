@@ -31,6 +31,8 @@ export type ToCanvas = {
   /** Ruta pública de la página (alcance del botón de WhatsApp) y su configuración aún sin guardar, si se edita */
   pagePath: string;
   whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
+  /** Prueba de efectos: en marcha como en la web, o una orden de reproducir */
+  fx?: { live: boolean; play: { nonce: number; blockId: string; step?: number; effectId?: string } | null };
 };
 
 /** Del lienzo al editor */

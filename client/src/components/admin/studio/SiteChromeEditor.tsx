@@ -21,7 +21,7 @@ import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
-const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
+const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
@@ -53,6 +53,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
       site_header_brand: d.site_header_brand || "logo_name",
       site_header_phone: d.site_header_phone || "false",
       site_header_contact: d.site_header_contact || "true",
+      site_header_overlay: d.site_header_overlay || "false",
       site_header_bg_color: d.site_header_bg_color ?? "",
       site_header_text_color: d.site_header_text_color ?? "",
       site_footer_bg_color: d.site_footer_bg_color ?? "",
@@ -124,10 +125,36 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
           <Label htmlFor="chrome-header-brand" className="font-normal">{tx("Solo el logotipo (ya incluye el nombre)")}</Label>
           <Switch id="chrome-header-brand" checked={v.site_header_brand === "logo"} onCheckedChange={(x) => set({ site_header_brand: x ? "logo" : "logo_name" })} />
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="chrome-header-phone" className="font-normal">{tx("Mostrar el teléfono en la cabecera")}</Label>
-          <Switch id="chrome-header-phone" checked={v.site_header_phone === "true"} onCheckedChange={(x) => set({ site_header_phone: x ? "true" : "false" })} />
-        </div>
+        <Segmented
+          label={tx("Teléfono en la cabecera")}
+          value={v.site_header_phone}
+          options={[
+            { value: "false", label: tx("No") },
+            { value: "true", label: tx("Con número") },
+            { value: "icon", label: tx("Solo icono") },
+          ]}
+          onChange={(x) => set({ site_header_phone: x })}
+        />
+        {v.site_header_style === "classic" && (
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="chrome-header-overlay" className="font-normal">{tx("Transparente sobre la portada")}</Label>
+            <Switch id="chrome-header-overlay" checked={v.site_header_overlay === "true"} onCheckedChange={(x) => set({ site_header_overlay: x ? "true" : "false" })} />
+          </div>
+        )}
+        {v.site_header_style === "classic" && v.site_header_overlay === "true" && (
+          <>
+            <Segmented
+              label={tx("Texto sobre la portada")}
+              value={v.site_header_tone}
+              options={[
+                { value: "dark", label: tx("Oscuro (portada clara)") },
+                { value: "light", label: tx("Claro (portada oscura)") },
+              ]}
+              onChange={(x) => set({ site_header_tone: x })}
+            />
+            {v.site_header_tone === "light" && <ImageUploader label={tx("Logotipo para fondo oscuro (opcional)")} value={v.site_header_logo_light} onChange={(u) => set({ site_header_logo_light: u })} />}
+          </>
+        )}
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="chrome-header-contact" className="font-normal">{tx("Añadir «Contacto» si el menú no lo tiene")}</Label>
           <Switch id="chrome-header-contact" checked={v.site_header_contact !== "false"} onCheckedChange={(x) => set({ site_header_contact: x ? "true" : "false" })} />

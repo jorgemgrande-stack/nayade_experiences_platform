@@ -180,6 +180,7 @@ const Settings = lazy(() => import("./pages/admin/settings/Settings"));
 const BrandTheme = lazy(() => import("./pages/admin/settings/BrandTheme"));
 const CustomDomains = lazy(() => import("./pages/admin/settings/CustomDomains"));
 const IntegrationsSettings = lazy(() => import("./pages/admin/settings/Integrations"));
+const CookieCheck = lazy(() => import("./pages/admin/settings/CookieCheck"));
 const CobrosSettings = lazy(() => import("./pages/admin/settings/Cobros"));
 const PostmarkSettings = lazy(() => import("./pages/admin/settings/PostmarkSettings"));
 const AdvancedSettings = lazy(() => import("./pages/admin/settings/AdvancedSettings"));
@@ -656,6 +657,7 @@ function Router() {
       <Route path="/admin/configuracion">{() => <Suspense fallback={<AdminLoadingFallback />}><ConfigPanel /></Suspense>}</Route>
       <Route path="/admin/configuracion/marca">{() => <Suspense fallback={<AdminLoadingFallback />}><BrandTheme /></Suspense>}</Route>
       <Route path="/admin/configuracion/dominios">{() => <Suspense fallback={<AdminLoadingFallback />}><CustomDomains /></Suspense>}</Route>
+      <Route path="/admin/configuracion/cookies">{() => <Suspense fallback={<AdminLoadingFallback />}><CookieCheck /></Suspense>}</Route>
       <Route path="/admin/configuracion/integraciones">{() => <Suspense fallback={<AdminLoadingFallback />}><IntegrationsSettings /></Suspense>}</Route>
       <Route path="/admin/configuracion/cobros">{() => <Suspense fallback={<AdminLoadingFallback />}><CobrosSettings /></Suspense>}</Route>
       <Route path="/admin/configuracion/postmark">{() => <Suspense fallback={<AdminLoadingFallback />}><PostmarkSettings /></Suspense>}</Route>

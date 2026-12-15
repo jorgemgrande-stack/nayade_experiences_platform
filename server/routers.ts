@@ -234,6 +234,7 @@ import { ticketingRouter } from "./routers/ticketing";
 import { cancellationsRouter } from "./routers/cancellations";
 import { emailTemplatesRouter } from "./routers/emailTemplatesRouter";
 import { pdfTemplatesRouter } from "./routers/pdfTemplatesRouter";
+import { cookieAuditRouter } from "./routers/cookieAudit";
 import { integrationsRouter } from "./routers/integrations";
 import { modulesRouter } from "./routers/modulesRouter";
 import { panelRouter } from "./routers/panelRouter";
@@ -382,6 +383,7 @@ export const appRouter = router({
   fiscalAudit: fiscalAuditRouter,
   pdfTemplates: pdfTemplatesRouter,
   integrations: integrationsRouter,
+  cookieAudit: cookieAuditRouter,
   modules: modulesRouter,
   panel: panelRouter,
   subscription: subscriptionRouter,

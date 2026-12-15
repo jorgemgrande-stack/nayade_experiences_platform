@@ -20,7 +20,7 @@
 import crypto from "node:crypto";
 import { ZodError } from "zod";
 import { CAPABILITY_IDS } from "../catalog/capabilities";
-import { isAcademyTierKey } from "../../shared/academyTiers";
+import { isTierKey } from "../../shared/productTiers";
 import { commercialChecks, shapeProblems, textProblems, type CheckEntry, type CommercialCheck } from "../catalog/commercial/checks";
 import { effectiveOffer } from "../catalog/commercial/offer";
 import { rulesStatus } from "../catalog/commercial/rules";
@@ -777,5 +777,5 @@ export function withoutUnpublished(site: SiteDocument): SiteDocument {
 
 /** Los tramos de alumnos de Academy se eligen dentro de su ficha del panel: no salen como productos sueltos en la web. */
 export function withoutAcademyTiers(site: SiteDocument): SiteDocument {
-  return { ...site, catalog: { ...site.catalog, products: site.catalog.products.filter((p) => !isAcademyTierKey(p.key)) } };
+  return { ...site, catalog: { ...site.catalog, products: site.catalog.products.filter((p) => !isTierKey(p.key)) } };
 }

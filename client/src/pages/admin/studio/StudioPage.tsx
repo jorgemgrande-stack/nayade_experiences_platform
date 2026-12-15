@@ -50,6 +50,8 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
+import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
@@ -220,6 +222,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [saveName, setSaveName] = useState<string | null>(null);
   const [saveIds, setSaveIds] = useState<string[]>([]);
   const [addAt, setAddAt] = useState<Place | null>(null);
+  // Prueba de efectos en el lienzo
+  const [fxLive, setFxLive] = useState(false);
+  const [fxPlay, setFxPlay] = useState<FxPlay | null>(null);
+
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const savedBlocks = savedQ.data ?? [];
@@ -674,9 +680,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       itemFocus: viewing ? null : itemFocus,
       pagePath,
       whatsapp: waShown,
+      fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1301,6 +1308,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   pro={pro}
                   tab={inspTab}
                   onTab={setInspTab}
+                  effects={
+                    <EffectsPanel
+                      block={selected}
+                      blocks={blocks}
+                      live={fxLive}
+                      onLive={setFxLive}
+                      onPlay={(p) => setFxPlay({ ...p, nonce: Date.now() })}
+                      onChange={(effects) => slugNow.current === slug && doc.updateBlock(selected.id, (b) => { const { effects: _old, ...rest } = b; return (effects.length ? { ...rest, effects } : rest) as PageBlock; })}
+                    />
+                  }
                   columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}
                   onAddToColumn={(col, type) => addToColumn(selected.id, col, type)}
                   onSelectBlock={select}

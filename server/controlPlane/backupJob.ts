@@ -81,6 +81,7 @@ import { CAMPAIGNS_LISTING_2026_11_08, FINANCE_SYNC_DIRECT_SALE, REVIEW_ID_2026_
 import { MARKETING_LISTINGS_2026_11_09, REVIEW_ID_2026_11_09_MARKETING } from "../catalog/review20261109marketing";
 import { REVIEW_ID_2026_11_09_WHATSAPP, WHATSAPP_LISTING_2026_11_09 } from "../catalog/review20261109whatsapp";
 import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../catalog/review20261211whatsapp";
+import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
 import { AUTOMATIONS_LISTING_2026_11_09, REVIEW_ID_2026_11_09_AUTOMATIONS } from "../catalog/review20261109automations";
 import { PACK_MARKETING_LISTING_2026_11_09, REVIEW_ID_2026_11_09_PACK_MARKETING } from "../catalog/review20261109packmarketing";
 import { REVIEW_ID_2026_11_09_TPV, TPV_LISTINGS_2026_11_09 } from "../catalog/review20261109tpv";
@@ -101,6 +102,7 @@ import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalo
 import { REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, alignWhatsappSeed } from "../catalog/review20261212whatsappLiveAlign";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
 import { REVIEW_ID_2026_12_14_ACADEMY_TIERS, applyAcademyTiers } from "../catalog/review20261214academyTiers";
+import { REVIEW_ID_2026_12_15_ELEPHANT_IA, applyElephantIa } from "../catalog/review20261215elephantIa";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
@@ -625,6 +627,9 @@ async function main() {
           const repWhatsapp = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_11_09 });
           // 11/12/2026: Elephant WhatsApp AI, solo lo que hoy se puede usar (la IA deja de figurar como disponible)
           const repWhatsapp1211 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_11_WHATSAPP}`, changes: WHATSAPP_LISTING_2026_12_11 });
+          // 15/12/2026: Elephant WhatsApp AI vuelve a contar que la IA responde (con Elephant IA y créditos); solo textos
+          const repWhatsapp1215 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_15_WHATSAPP_IA}`, changes: WHATSAPP_LISTING_2026_12_15 });
+          console.log(`WHATSAPP-IA ${JSON.stringify({ revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 })}`);
           // 09/11/2026: Automatizaciones avanzadas en implantación acompañada (motor de reglas por empresa, migración 0062)
           const repAutomations = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_AUTOMATIONS}`, changes: AUTOMATIONS_LISTING_2026_11_09 });
           // 09/11/2026: Paquete Marketing en implantación acompañada (sus cuatro componentes ya se contratan; sin Price de Stripe)
@@ -677,6 +682,9 @@ async function main() {
           // 14/12/2026: Academy por cupo de alumnos. Crea los tramos con el precio en borrador; solo abre los aprobados y enlazados
           const repAcademyTiers = await applyAcademyTiers(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_14_ACADEMY_TIERS}` });
           console.log(`ACADEMY-TRAMOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_14_ACADEMY_TIERS, modoStripe: stripeMode, ...repAcademyTiers })}`);
+          // 15/12/2026: Elephant IA. Crea la ficha, los tramos y la clave propia con el precio en borrador; solo abre lo aprobado y enlazado
+          const repElephantIa = await applyElephantIa(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_15_ELEPHANT_IA}` });
+          console.log(`ELEPHANT-IA ${JSON.stringify({ revision: REVIEW_ID_2026_12_15_ELEPHANT_IA, modoStripe: stripeMode, ...repElephantIa })}`);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({
@@ -690,6 +698,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_09_MARKETING, ...repMarketing },
                 { revision: REVIEW_ID_2026_11_09_WHATSAPP, ...repWhatsapp },
                 { revision: REVIEW_ID_2026_12_11_WHATSAPP, ...repWhatsapp1211 },
+                { revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 },
                 { revision: REVIEW_ID_2026_11_09_AUTOMATIONS, ...repAutomations },
                 { revision: REVIEW_ID_2026_11_09_PACK_MARKETING, ...repPackMarketing },
                 { revision: REVIEW_ID_2026_11_08_CONNECT, modoStripe: stripeMode, ...repConnect, preciosIntactos: pricesIntactConnect },

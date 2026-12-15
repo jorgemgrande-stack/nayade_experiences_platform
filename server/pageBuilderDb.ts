@@ -18,7 +18,7 @@ import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/s
 import { getDb, savePageBlocks } from "./db";
 import { findBlock } from "../shared/studio/tree";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
-import { HOME_PAGE_SETTING_KEY, HOME_SLUG, newBlockId, pageSlugProblem, templateBlocks, duplicateBlock, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
+import { HOME_PAGE_SETTING_KEY, HOME_SLUG, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
 
@@ -97,13 +97,13 @@ export async function getPublishedBlocks(slug: string): Promise<PageBlock[] | nu
 }
 
 export function rowToBlock(r: Record<string, unknown>): unknown {
-  const { id, type, _style, _responsive, _group, ...data } = r;
-  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}) };
+  const { id, type, _style, _responsive, _group, _effects, ...data } = r;
+  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}), ...(_effects ? { effects: _effects } : {}) };
 }
 
 /** Fila publicada de un bloque: sus datos con el identificador y, si lo tiene, su diseño. */
 export function blockToRowData(b: PageBlock): Record<string, unknown> {
-  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}) };
+  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}) };
 }
 
 async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null } | null> {
@@ -488,7 +488,7 @@ export async function duplicateSitePage(slug: string) {
   const d = await db();
   const title = `${editor.page.title} (copia)`.slice(0, 200);
   await d.insert(staticPages).values({ slug: candidate, title, content: "", isPublished: false, metaTitle: editor.page.metaTitle, metaDescription: editor.page.metaDescription });
-  await writeDraft(candidate, editor.blocks.map(duplicateBlock));
+  await writeDraft(candidate, duplicateBlocks(editor.blocks));
   return { success: true, slug: candidate, title };
 }
 

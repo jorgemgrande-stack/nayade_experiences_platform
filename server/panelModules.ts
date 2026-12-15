@@ -20,7 +20,7 @@ export interface PanelCatalogItemView {
   monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null;
   purchasable: boolean;
   /** Cupos de alumnos de Academy entre los que se elige. */
-  tiers?: Array<{ key: string; name: string; students: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
+  tiers?: Array<{ key: string; name: string; students?: number; credits?: number; monthly: { amountCents: number; currency: string; taxIncluded: boolean; unit: string | null } | null; purchasable: boolean }>;
   /** Por qué no se puede contratar en línea. */
   blockedReason?: string;
 }

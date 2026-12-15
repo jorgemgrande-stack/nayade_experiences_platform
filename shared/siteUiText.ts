@@ -109,6 +109,10 @@ export const SITE_UI_TEXT = {
     mapNotice: "El mapa lo ofrece {provider}, que puede instalar sus propias cookies al cargarlo.",
     videoNotice: "El vídeo lo ofrece {provider}, que puede instalar sus propias cookies al cargarlo.",
     videoLoad: "Cargar vídeo",
+    videoPause: "Pausar el vídeo de fondo",
+    videoPlay: "Reproducir el vídeo de fondo",
+    fxPause: "Pausar las animaciones",
+    fxPlay: "Reanudar las animaciones",
 
     mapOpen: "Abrir mapa",
     nextImage: "Imagen siguiente",
@@ -618,6 +622,10 @@ export const SITE_UI_TEXT = {
     mapNotice: "Die Karte wird von {provider} bereitgestellt. Beim Laden können eigene Cookies gesetzt werden.",
     videoNotice: "Das Video stammt von {provider}. Beim Laden können eigene Cookies gesetzt werden.",
     videoLoad: "Video laden",
+    videoPause: "Hintergrundvideo anhalten",
+    videoPlay: "Hintergrundvideo abspielen",
+    fxPause: "Animationen anhalten",
+    fxPlay: "Animationen fortsetzen",
 
     mapOpen: "Karte öffnen",
     nextImage: "Nächstes Bild",
@@ -1120,6 +1128,12 @@ export const SITE_UI_TEXT = {
     mapNotice: "The map is provided by {provider}, which may set its own cookies when loaded.",
     videoNotice: "The video is provided by {provider}, which may set its own cookies when loaded.",
     videoLoad: "Load video",
+
+    videoPause: "Pause the background video",
+
+    videoPlay: "Play the background video",
+    fxPause: "Pause animations",
+    fxPlay: "Resume animations",
 
     mapOpen: "Open map",
     nextImage: "Next image",

@@ -110,6 +110,15 @@ const DE: Record<string, string> = {
   "Número de teléfono": "Telefonnummer",
   "Conectado el": "Verbunden am",
 
+  // Tu propia IA
+  "Tu propia IA": "Deine eigene KI",
+  "Usa la clave de IA de tu empresa; el consumo te lo factura tu proveedor.": "Nutze den KI-Schlüssel deines Unternehmens; den Verbrauch rechnet dein Anbieter ab.",
+  "Clave de API": "API-Schlüssel",
+  "Créala en platform.openai.com › API keys. Ponle un límite de gasto en tu cuenta.": "Erstelle ihn auf platform.openai.com › API keys. Lege in deinem Konto ein Ausgabenlimit fest.",
+  "Modelo (opcional)": "Modell (optional)",
+  "Si lo dejas vacío se usa gpt-4o-mini.": "Wenn leer, wird gpt-4o-mini verwendet.",
+  "Solo letras, números, puntos y guiones.": "Nur Buchstaben, Ziffern, Punkte und Bindestriche.",
+
   // WhatsApp Business
   "WhatsApp Business": "WhatsApp Business",
   "Atiende el WhatsApp de tu empresa desde el panel, con plantillas y respuestas con IA.": "Beantworte das WhatsApp deines Unternehmens direkt im Panel, mit Vorlagen und KI-Antworten.",

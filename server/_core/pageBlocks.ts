@@ -7,10 +7,11 @@
  * enlaces e imágenes solo admiten rutas de la propia web, http(s), correo y teléfono.
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
+import { normalizeEffects } from "../../shared/studio/effects";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
-import {
+import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
@@ -77,8 +78,15 @@ function blockId(v: unknown): string {
 /** Datos de un bloque, completos y saneados. */
 function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["data"] {
   switch (type) {
-    case "hero":
-      return { title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl) };
+    case "hero": {
+      const extra = optionalFields("hero", d);
+      if (typeof extra.videoUrl === "string") {
+        const video = safeHeroVideo(extra.videoUrl);
+        if (video) extra.videoUrl = video;
+        else delete extra.videoUrl;
+      }
+      return { title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl), ...extra };
+    }
     case "text":
       return { title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
     case "image":
@@ -86,6 +94,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
         url: safeImage(d.url), alt: str(d.alt), caption: str(d.caption), size: oneOf(d.size, ["medium", "wide"] as const, "medium"),
         ratio: oneOf(d.ratio, IMAGE_RATIOS, "auto"), ratioMobile: oneOf(d.ratioMobile, IMAGE_RATIOS, "auto"),
         focusX: oneOf(d.focusX, IMAGE_FOCUS, "50"), focusY: oneOf(d.focusY, IMAGE_FOCUS, "50"),
+        ...optionalFields("image", d),
       };
     case "gallery": {
       const raw = Array.isArray(d.images) ? d.images : [];
@@ -136,7 +145,40 @@ export function normalizeBySchema(type: BlockType, d: Record<string, unknown>): 
   if (!def) throw new PageBlocksError("La página tiene un bloque que no se reconoce.");
   const initial = defaultBlockData(type) as unknown as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const f of def.fields) out[f.key] = normalizeField(f, d[f.key], initial[f.key]);
+  for (const f of def.fields) if (!isOptional(f)) out[f.key] = normalizeField(f, d[f.key], initial[f.key]);
+  return { ...out, ...optionalFields(type, d) };
+}
+
+const isOptional = (f: FieldDef): boolean => "optional" in f && !!f.optional;
+
+/** Campos opcionales: solo se guardan si dicen algo distinto de «como de serie». */
+function optionalFields(type: BlockType, d: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of moduleDef(type)?.fields ?? []) {
+    if (!isOptional(f) || d[f.key] === undefined) continue;
+    const unset = f.kind === "select" ? f.options[0].value : "";
+    const value = normalizeField(f, d[f.key], unset);
+    if (value !== "" && value !== unset) out[f.key] = value;
+  }
+  return out;
+}
+
+/** Vídeo de fondo: YouTube o Vimeo, o un archivo de vídeo propio o por https. */
+function safeHeroVideo(value: string): string {
+  if (videoEmbedUrl(value)) return value;
+  const link = safeLink(value);
+  return /^(https:\/\/|\/(?![\/\\]))[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(link) ? link : "";
+}
+
+function columnStyle(raw: unknown): ColumnStyle {
+  const v = isObj(raw) ? raw : {};
+  const out: ColumnStyle = {};
+  if (typeof v.bg === "string" && BLOCK_COLOR_RE.test(v.bg)) out.bg = v.bg.toLowerCase();
+  for (const k of ["padX", "padY"] as const) {
+    const p = v[k];
+    if (p !== "0" && COLUMN_PADS.includes(p as never)) out[k] = p as ColumnStyle["padX"];
+  }
+  if (v.valign !== "top" && COLUMN_VALIGNS.includes(v.valign as never)) out.valign = v.valign as ColumnStyle["valign"];
   return out;
 }
 
@@ -353,11 +395,12 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const d = isObj(b.data) ? b.data : {};
   const data = type === "section" ? normalizeSection(d, ctx, depth) : type === "modal" ? normalizeModal(d, ctx, depth) : normalizeData(type, d);
   const responsive = normalizeResponsive(b.responsive);
+  const effects = normalizeEffects(b.effects);
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}) } as PageBlock;
 }
 
 /** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */
@@ -381,7 +424,8 @@ function normalizeSection(d: Record<string, unknown>, ctx: NormalizeCtx, depth: 
   const lists = (Array.isArray(d.columns) ? d.columns : []).map((c) => (isObj(c) && Array.isArray(c.blocks) ? (c.blocks as unknown[]) : []));
   const n = sectionColumnCount(base.layout);
   const columns = Array.from({ length: n }, (_, i) => ({ blocks: normalizeList(i < n - 1 ? (lists[i] ?? []) : lists.slice(n - 1).flat(), ctx, depth + 1) }));
-  return { ...base, columns };
+  const styles = Array.from({ length: n }, (_, i) => columnStyle(Array.isArray(d.columnStyles) ? d.columnStyles[i] : null));
+  return { ...base, columns, ...(styles.some((s) => Object.keys(s).length) ? { columnStyles: styles } : {}) };
 }
 
 /**

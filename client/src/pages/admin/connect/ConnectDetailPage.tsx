@@ -10,6 +10,8 @@
  * activar» reutiliza la compra existente (vista previa → confirmación explícita → compra idempotente → seguimiento) y
  * solo aparece si el producto se vende en línea y las compras están abiertas para esta persona.
  */
+import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
+import { AI_PRODUCT_KEY } from "@shared/aiCredits";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Clock, Loader2, Lock, PackagePlus } from "lucide-react";
@@ -360,6 +362,12 @@ function ContractPanel({
       )}
       {item.blockedReason && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-foreground" data-testid="purchase-blocked">{px(item.blockedReason)}</p>}
       {active && item.key === ACADEMY_PRODUCT_KEY && <AcademySeats tiers={item.tiers} onUpgrade={canUpgrade ? onUpgrade : null} />}
+      {item.key === AI_PRODUCT_KEY && <AiCreditsCard />}
+      {active && item.key === AI_PRODUCT_KEY && canUpgrade && !!item.tiers?.length && (
+        <Button type="button" variant="outline" className="w-full" onClick={onUpgrade}>
+          {px("Ampliar créditos de IA")}
+        </Button>
+      )}
       {item.reasons.length > 0 && (
         <ul className="space-y-1 text-sm text-foreground">
           {item.reasons.map((r) => (

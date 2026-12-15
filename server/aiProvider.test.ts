@@ -96,7 +96,7 @@ describe("proveedor de IA por empresa", () => {
       setResolvedCredentials({});
       return resolveAiProvider();
     });
-    expect(a).toMatchObject({ source: "tenant", apiKey: "clave-de-a", chatUrl: "https://ia.empresa-a.example/v1/chat/completions" });
+    expect(a).toMatchObject({ source: "tenant", apiKey: "clave-de-a", chatUrl: "https://api.openai.com/v1/chat/completions" });
     expect(b).toMatchObject({ source: "central", apiKey: "clave-central" });
   });
 

@@ -182,6 +182,19 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    // Elephant IA · «Tu propia IA»: la clave de la empresa sustituye al servicio de IA de Big Elephant (server/ai/provider.ts)
+    id: "ai",
+    name: "Tu propia IA (OpenAI)",
+    description: "La IA de la plataforma funciona con la cuenta de OpenAI de tu empresa: sin consumo de créditos de Elephant IA.",
+    capabilities: ["Generar las respuestas y textos de la IA de la plataforma con la cuenta de tu empresa"],
+    check: "Consulta de los modelos disponibles para la clave (solo lectura, sin coste)",
+    panel: { group: "customer", title: "Tu propia IA", summary: "Usa la clave de IA de tu empresa; el consumo te lo factura tu proveedor.", requires: ["ai-own-key"] },
+    fields: [
+      { key: "apiKey", label: "Clave de API de OpenAI", secret: true, required: true, pattern: TOKEN_RE, panel: { label: "Clave de API", help: "Créala en platform.openai.com › API keys. Ponle un límite de gasto en tu cuenta.", formatMessage: "Cópiala completa, sin espacios." } },
+      { key: "model", label: "Modelo", secret: false, pattern: /^[A-Za-z0-9._-]{2,60}$/, hint: "gpt-4o-mini", panel: { label: "Modelo (opcional)", help: "Si lo dejas vacío se usa gpt-4o-mini.", formatMessage: "Solo letras, números, puntos y guiones." } },
+    ],
+  },
+  {
     id: "redsys",
     name: "Redsys (TPV virtual)",
     description: "Cobros con tarjeta en la cuenta de la propia empresa.",

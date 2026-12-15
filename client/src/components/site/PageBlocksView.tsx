@@ -6,6 +6,9 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { effectAnchors } from "@shared/studio/effects";
+import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
+import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
@@ -31,7 +34,7 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -92,6 +95,8 @@ export interface StudioEdit {
   dragTypes: (types: readonly string[]) => boolean;
   /** Lo que se suelta (módulo, sección o bloque), o vacío */
   readDrop: (dt: DataTransfer) => string;
+  /** Efectos en el lienzo: en marcha (como en la web) o a petición */
+  fx?: { live: boolean; play: FxPlay | null };
 }
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
@@ -115,18 +120,18 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
  * directamente (texto simple, sin formato). Si el texto lleva datos de la empresa ({{telefono}}…), al editarlo se ven
  * los marcadores y, al salir, otra vez los datos.
  */
-function Txt({ k, value, as: Tag = "span", className, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; multiline?: boolean; placeholder?: string }) {
+function Txt({ k, value, as: Tag = "span", className, style, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
-  if (!ed || !block) return value ? <Tag className={className}>{value}</Tag> : null;
-  return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} multiline={multiline} placeholder={placeholder} />;
+  if (!ed || !block) return value ? <Tag className={className} style={style}>{value}</Tag> : null;
+  return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} style={style} multiline={multiline} placeholder={placeholder} />;
 }
 
 const rawField = (ed: StudioEdit, block: PageBlock, k: string, fallback: string) => {
   return readBlockText(ed.raw.get(block.id)?.data, k) ?? fallback;
 };
 
-function EditableText({ ed, block, k, value, as: Tag, className, multiline, placeholder }: { ed: StudioEdit; block: PageBlock; k: string; value: string; as: TagName; className?: string; multiline?: boolean; placeholder?: string }) {
+function EditableText({ ed, block, k, value, as: Tag, className, style, multiline, placeholder }: { ed: StudioEdit; block: PageBlock; k: string; value: string; as: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ref = useRef<HTMLElement | null>(null);
   const cancelled = useRef(false);
   const editable = ed.selectedId === block.id && !ed.readOnly;
@@ -147,6 +152,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, multiline, plac
         ref.current = el;
         if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
       }}
+      style={style}
       className={cn(className, editable && "studio-editable")}
       contentEditable={editable || undefined}
       suppressContentEditableWarning
@@ -465,33 +471,92 @@ function itemButton(ed: StudioEdit | null, blockId: string, label: string, url: 
 
 // ─── Bloques ──────────────────────────────────────────────────────────────────
 
+const HERO_GAP: Record<string, string> = { "0": "0px", s: "8px", m: "24px", l: "40px", xl: "64px" };
+const HERO_WIDTH: Record<string, string> = { narrow: "max-w-xl", medium: "max-w-3xl", wide: "max-w-5xl", full: "max-w-none" };
+const HERO_PAD: Record<string, string> = { none: "!max-w-none !px-0", s: "!max-w-none !px-4", l: "!max-w-none !px-6 md:!px-16 lg:!px-24" };
+
+/** Separación propia sobre el subtítulo o el botón, por dispositivo (lo que no se elige se hereda del mayor). */
+function heroGap(desktop?: string, tablet?: string, mobile?: string): { className: string; style?: CSSProperties } {
+  const px = (v?: string) => (v ? HERO_GAP[v] : undefined);
+  if (!px(desktop) && !px(tablet) && !px(mobile)) return { className: "" };
+  const d = px(desktop) ?? "16px";
+  const t = px(tablet) ?? d;
+  return { className: "!mt-[var(--g-m)] md:!mt-[var(--g-t)] lg:!mt-[var(--g)]", style: { "--g": d, "--g-t": t, "--g-m": px(mobile) ?? t } as CSSProperties };
+}
+
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
   const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
+  const media = !!(d.imageUrl || d.videoUrl);
+  // El ancho del contenido estrecha el texto, nunca la foto
+  const inherited = media && b.style?.contentWidth && b.style.contentWidth !== "auto" ? b.style.contentWidth : undefined;
+  const width = d.textWidth ?? inherited;
+  const align = b.style?.align;
+  const boxed = !!width;
+  const column = width ? cn("flex w-full flex-col", HERO_WIDTH[width], align === "center" ? "mx-auto" : align === "right" ? "ml-auto" : "mr-auto") : "";
+  const gaps = [d.gapSubtitle, d.gapSubtitleTablet, d.gapSubtitleMobile, d.gapButton, d.gapButtonTablet, d.gapButtonMobile].some(Boolean);
+  const sub = heroGap(d.gapSubtitle, d.gapSubtitleTablet, d.gapSubtitleMobile);
+  const btn = heroGap(d.gapButton, d.gapButtonTablet, d.gapButtonMobile);
+  const stack = gaps ? "gap-0 [&>*+*]:mt-4" : "gap-4";
+  const content = (
+    <>
+      <HeroTitle d={d} first={first} className={cn("break-words font-heading text-3xl md:text-5xl font-bold leading-tight", !boxed && "max-w-3xl")} />
+      <Txt k="subtitle" value={d.subtitle} as="p" multiline className={cn("text-lg md:text-xl opacity-90", !boxed && "max-w-2xl", sub.className)} style={sub.style} placeholder="Subtítulo" />
+      {showButton && (
+        <div className={btn.className} style={btn.style}>
+          <Button asChild size="lg" className={media ? undefined : "bg-white text-primary hover:bg-white/90"}>
+            <SmartLink href={d.buttonUrl || "#"} preview={preview}>
+              <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
+            </SmartLink>
+          </Button>
+        </div>
+      )}
+    </>
+  );
   return (
-    <section className={cn("relative overflow-hidden", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "bg-primary")}>
+    <section className={cn("relative overflow-hidden", media ? "min-h-[360px] md:min-h-[460px]" : "bg-primary", !d.imageUrl && d.videoUrl && "bg-black")}>
       {d.imageUrl && (
         <picture>
           {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
           <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
-      {d.imageUrl && <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
+      {d.videoUrl && !ed && <HeroVideo url={d.videoUrl} poster={d.imageUrl} labels={{ pause: ui.videoPause, play: ui.videoPlay }} />}
+      {media && <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
       <BackgroundImageButton blockId={b.id} k="imageUrl" />
-      <div data-qr-height data-qr-box className={cn("relative container flex flex-col justify-center gap-4 py-16 md:py-24 text-white", d.imageUrl ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground")}>
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="max-w-3xl break-words font-heading text-3xl md:text-5xl font-bold leading-tight" placeholder="Tu titular" />
-        <Txt k="subtitle" value={d.subtitle} as="p" multiline className="max-w-2xl text-lg md:text-xl opacity-90" placeholder="Subtítulo" />
-        {showButton && (
-          <div>
-            <Button asChild size="lg" className={d.imageUrl ? undefined : "bg-white text-primary hover:bg-white/90"}>
-              <SmartLink href={d.buttonUrl || "#"} preview={preview}>
-                <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
-              </SmartLink>
-            </Button>
-          </div>
+      <div
+        data-qr-height
+        data-qr-box={boxed ? undefined : true}
+        className={cn(
+          "relative container flex flex-col py-16 md:py-24 text-white",
+          !boxed && stack,
+          d.textY === "top" ? "justify-start" : d.textY === "bottom" ? "justify-end" : "justify-center",
+          d.textPad && HERO_PAD[d.textPad],
+          media ? "min-h-[360px] md:min-h-[460px]" : "text-primary-foreground",
         )}
+      >
+        {boxed ? <div data-qr-box className={cn(column, stack)}>{content}</div> : content}
       </div>
     </section>
+  );
+}
+
+/** Un solo titular (H1 si es lo primero), con una segunda parte opcional de otro color y en su propia línea. */
+function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
+  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
+  const Tag = first ? "h1" : "h2";
+  return (
+    <Tag className={className}>
+      <Txt k="title" value={d.title} as="span" style={d.titleColor ? { color: d.titleColor } : undefined} placeholder="Tu titular" />
+      {d.titleHighlight ? (
+        <>
+          {" "}
+          <Txt k="titleHighlight" value={d.titleHighlight} as="span" className={d.titleBreak === "inline" ? undefined : "block"} style={{ color: d.highlightColor || "var(--primary)" }} />
+        </>
+      ) : null}
+    </Tag>
   );
 }
 
@@ -547,7 +612,7 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure className={cn("mx-auto", b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
+      <figure className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -559,7 +624,7 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
           ) : (
             <picture>
               {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
-              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"])} loading="lazy" onError={() => setBroken(b.data.url)} />
+              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading="lazy" onError={() => setBroken(b.data.url)} />
             </picture>
           )}
         </ImageSlot>
@@ -595,7 +660,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
       ) : layout === "masonry" ? (
         <div className="columns-2 gap-3 md:columns-3 md:gap-4 [&>*]:mb-3 md:[&>*]:mb-4">
           {images.map((g, i) => (
-            <div key={i} className="break-inside-avoid">
+            <div key={i} data-fx="item" className="break-inside-avoid">
               {thumb(g, i, "h-auto w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]")}
             </div>
           ))}
@@ -749,15 +814,15 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
   return (
-    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay">
+    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item">
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
           <img src={c.imageUrl} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+      <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
+        {c.iconUrl && <img data-fx="icon" src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -813,7 +878,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <img data-fx="icon" src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -845,7 +910,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
     );
   };
   return (
-    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-flipped={flipped}>
+    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-fx="item" data-flipped={flipped}>
       <div className="grid flex-1 [perspective:1200px]">
         <div className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
           {face(false)}
@@ -874,7 +939,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
     const hasPrice = !!c.price?.trim();
     return (
-      <article key={i} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:shadow-md">
+      <article key={i} data-fx="item" className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:shadow-md">
         <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl}>
           <div className="relative">
             {c.imageUrl ? (
@@ -896,7 +961,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             )}
           </div>
         </ImageSlot>
-        <div className="flex flex-1 flex-col gap-2 p-5">
+        <div data-fx="layer" className="flex flex-1 flex-col gap-2 p-5">
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
           <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="flex-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
@@ -1167,7 +1232,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           const hl = p.highlighted === "on";
           const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
           return (
-            <article key={i} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
+            <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
               {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
               <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
               <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
@@ -1242,7 +1307,7 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título (opcional)" />
       <dl className={cn("grid gap-6 text-center", d.items.length > 1 && "sm:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3", d.items.length > 3 && "lg:grid-cols-4")}>
         {d.items.map((s, i) => (
-          <div key={i} className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
+          <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
             <dt className="sr-only">{s.label}</dt>
             <dd className="font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
@@ -1266,7 +1331,7 @@ function LogosBlock({ b, first }: { b: BlockOf<"logos">; first: boolean }) {
       {d.logos.length ? (
         <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-6">
           {d.logos.map((g, i) => (
-            <li key={i}>
+            <li key={i} data-fx="item">
               <img src={g.url} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
             </li>
           ))}
@@ -1423,32 +1488,41 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
 
 const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
+const FEATURE_ICON_BOX: Record<string, { box: string; icon: string }> = { s: { box: "h-9 w-9", icon: "h-4 w-4" }, m: { box: "h-12 w-12", icon: "h-6 w-6" }, l: { box: "h-16 w-16", icon: "h-8 w-8" } };
+
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
+  const rows = d.variant === "rows";
+  const shape = d.iconShape ?? (rows ? "circle" : "auto");
+  const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
+  const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
+  const badgeStyle: CSSProperties = { ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
-        <div className="mx-auto mb-8 max-w-2xl text-center md:mb-10">
+        <div className={cn("mb-8 md:mb-10", !rows && "mx-auto max-w-2xl text-center")}>
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <div className={cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
+      <div className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
         {d.items.map((it, i) => {
           const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
           return (
-            <div key={i} className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
-              <span className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Icon className="h-5 w-5" aria-hidden />
+            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : "rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm"}>
+              <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+                <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
+              <div className="min-w-0">
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título" />
-              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
                   {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
                 </SmartLink>
               ) : null}
+              </div>
             </div>
           );
         })}
@@ -1526,6 +1600,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       return (
         <figure
           key={i}
+          data-fx="item"
           className={cn(
             "relative flex h-full flex-col rounded-2xl border border-primary/15 bg-[color-mix(in_oklab,var(--primary)_7%,var(--card))] p-7 text-card-foreground shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] md:p-8",
             stripe && "lg:-translate-y-2 lg:border-primary/30 lg:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]",
@@ -1553,7 +1628,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       );
     }
     return (
-      <figure key={i} className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+      <figure key={i} data-fx="item" className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
         {stars > 0 ? (
           <p className="mb-3 flex gap-0.5 text-amber-500" role="img" aria-label={`Valoración: ${stars} de 5`}>
             {Array.from({ length: 5 }, (_, s) => (
@@ -2079,7 +2154,7 @@ function ImageLayers({ s }: { s: BlockStyle }) {
     "--mx": `${s.bgXM}%`, "--my": `${s.bgYM}%`, "--mz": s.bgZoomM / 100,
   } as CSSProperties;
   const img = (
-    <img src={s.bgImage} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
+    <img data-fx="background" src={s.bgImage} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
   );
   return (
     <>
@@ -2199,12 +2274,13 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
   const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
-  const comp = compositionOf(s);
+  const ownWidth = block.type === "hero" && !!(block.data.imageUrl || block.data.videoUrl);
+  const comp = compositionOf(ownWidth ? { ...s, contentWidth: "auto" } : s);
   const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;
   const boxCls = cn(bg.cls, comp.outerCls, cover && FILL_COVER, pads, typographyClasses(s));
   const boxStyle = comp.outerStyle ? { ...bg.outer, ...comp.outerStyle } : bg.outer;
   // El contenido va en su propia capa sobre la foto, y se acota cuando hay ancho máximo o altura mínima
-  const body = bg.layers || comp.outerStyle || s.contentWidth !== "auto" ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
+  const body = bg.layers || comp.outerStyle || (s.contentWidth !== "auto" && !ownWidth) ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
       <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
@@ -2654,7 +2730,7 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
 
 // ─── Sección con columnas ─────────────────────────────────────────────────────
 
-const SECTION_GAP: Record<string, string> = { s: "gap-4 md:gap-6", m: "gap-6 md:gap-10", l: "gap-8 md:gap-16" };
+const SECTION_GAP: Record<string, string> = { none: "gap-0", s: "gap-4 md:gap-6", m: "gap-6 md:gap-10", l: "gap-8 md:gap-16" };
 const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: "md:items-center", bottom: "md:items-end", stretch: "md:items-stretch" };
 /**
  * «Misma altura, botón al pie»: cada columna se estira a la altura de la fila y todo lo que envuelve a su botón
@@ -2662,7 +2738,28 @@ const SECTION_VALIGN: Record<string, string> = { top: "md:items-start", center: 
  * pie aunque el texto de al lado sea más largo. Solo desde tableta: en el móvil las columnas van una debajo de otra.
  */
 const COLUMN_STRETCH = "md:flex md:flex-col md:[&_:has(.studio-cta)]:flex md:[&_:has(.studio-cta)]:flex-col md:[&_:has(.studio-cta)]:flex-1 md:[&_.studio-cta]:mt-auto";
-const SECTION_WIDTH: Record<string, string> = { normal: "container", wide: "container max-w-[1400px]", full: "w-full px-4 md:px-8" };
+const SECTION_WIDTH: Record<string, string> = { normal: "container", wide: "container max-w-[1400px]", full: "w-full px-4 md:px-8", bleed: "w-full" };
+const SECTION_OVERLAP: Record<string, number> = { s: 64, m: 120, l: 180, xl: 240 };
+
+/** Solape sobre el bloque anterior: en el móvil, el mismo (hasta 120 px), poco o ninguno. */
+function overlapOf(data: BlockOf<"section">["data"]): { className: string; style?: CSSProperties } {
+  const px = SECTION_OVERLAP[data.overlap ?? ""];
+  if (!px) return { className: "" };
+  const mobile = data.overlapMobile === "off" ? 0 : data.overlapMobile === "s" ? 40 : Math.min(px, 120);
+  return { className: "relative z-10 !pt-0 -mt-[var(--ov-m)] md:-mt-[var(--ov)]", style: { "--ov": `${px}px`, "--ov-m": `${mobile}px` } as CSSProperties };
+}
+
+/** Fondo, relleno y alineación de una columna; el texto se aclara u oscurece según el fondo. */
+function columnLook(st: ColumnStyle | undefined): { className: string; style?: CSSProperties } {
+  if (!st || !Object.keys(st).length) return { className: "" };
+  const x = Number(st.padX ?? 0);
+  const y = Number(st.padY ?? 0);
+  const ink = st.bg ? (isLightColor(st.bg) ? ["#27251d", "#4d493f"] : ["#ffffff", "rgba(255,255,255,0.84)"]) : null;
+  return {
+    className: cn((st.padX || st.padY) && "px-[var(--cx-m)] py-[var(--cy-m)] md:px-[var(--cx)] md:py-[var(--cy)]", st.valign && cn("flex flex-col", st.valign === "center" ? "justify-center" : "justify-end")),
+    style: { "--cx": `${x}px`, "--cy": `${y}px`, "--cx-m": `${Math.min(x, 24)}px`, "--cy-m": `${Math.min(y, 40)}px`, ...(ink ? { backgroundColor: st.bg, "--foreground": ink[0], "--muted-foreground": ink[1], color: ink[0] } : {}) } as CSSProperties,
+  };
+}
 /** Espacio vertical propio de la sección: normal (el de siempre), reducido o ninguno. Solo cambia si la persona lo elige. */
 const SECTION_VSPACE: Record<string, string> = { normal: "py-8 md:py-10", compact: "py-3 md:py-4", none: "py-0" };
 /**
@@ -2689,7 +2786,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         : "md:grid-cols-2 lg:[grid-template-columns:var(--studio-cols)]";
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
-      <div key={i} className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
+      <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
         {children}
       </div>
     );
@@ -2706,8 +2803,9 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
       </section>
     );
   }
+  const overlap = overlapOf(b.data);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)}>
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
       <div
         className={cn(
           b.data.mobile === "reverse" ? cn("flex flex-col-reverse", tablet === "stack" ? "lg:grid" : "md:grid") : "grid grid-cols-1",
@@ -2720,8 +2818,10 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         {b.data.columns.map((c, i) => (
           <div
             key={i}
-            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH)}
+            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className)}
+            style={columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
+            data-fx="column"
             role={ed?.a11y ? "group" : undefined}
             aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
           >
@@ -2820,6 +2920,19 @@ function LinkedTarget({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+const FxCtx = createContext<{ marked: Set<string>; waiting: Set<string> } | null>(null);
+
+/** Marca del bloque para el motor de efectos (solo los que tienen alguno o son objetivo de otro). */
+function FxTarget({ id, children }: { id: string; children: ReactNode }) {
+  const fx = useContext(FxCtx);
+  if (!fx?.marked.has(id)) return <>{children}</>;
+  return (
+    <div data-fx-block={id} data-fx-wait={fx.waiting.has(id) ? "" : undefined}>
+      {children}
+    </div>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -2827,6 +2940,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
       {blocks.map((b, i) => {
         const content = (
           <BlockCtx.Provider value={b}>
+            <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
             {/* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */}
             {b.type === "modal" ? (
@@ -2837,6 +2951,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
               </StyleFrame>
             )}
             </LinkedTarget>
+            </FxTarget>
           </BlockCtx.Provider>
         );
         const run = ed && parent === null ? groupRun(blocks, i) : null;
@@ -2871,11 +2986,20 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
+  // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
+  const rootRef = useRef<HTMLDivElement>(null);
+  const ui = siteUiText(useSiteLocale().locale);
+  const running = useEffectsRuntime(rootRef, blocks, { enabled: !editing || !!editing.fx?.live || !!editing.fx?.play, labels: { pause: ui.fxPause, play: ui.fxPlay }, play: editing?.fx?.play });
+  const anchors = useMemo(() => (running ? effectAnchors(blocks) : null), [blocks, running]);
+  // En el lienzo no se oculta nada mientras se edita
+  const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
   return (
+    <FxCtx.Provider value={fx}>
     <LinkedCtx.Provider value={linked}>
     <HoverCtx.Provider value={hover}>
       <div
-        className={blocks[blocks.length - 1]?.style?.background === "color" ? undefined : "pb-8"}
+        ref={rootRef}
+        className={cn(blocks[blocks.length - 1]?.style?.background !== "color" && "pb-8", running && "[overflow-x:clip]")}
         role={editing?.a11y ? "tree" : undefined}
         aria-label={editing?.a11y?.treeLabel}
         onMouseLeave={() => setHoverId(null)}
@@ -2885,5 +3009,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
       </div>
     </HoverCtx.Provider>
     </LinkedCtx.Provider>
+    </FxCtx.Provider>
   );
 }
