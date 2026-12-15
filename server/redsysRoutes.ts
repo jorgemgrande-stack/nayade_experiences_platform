@@ -8,6 +8,7 @@ import express from "express";
 import { publicBaseUrl } from "./_core/productIdentity";
 import { validateRedsysNotification } from "./redsys";
 import { sendCapiEvent } from "./metaCapiRoute";
+import { hadAdConsent } from "../shared/consent";
 import { updateReservationPayment, getReservationByMerchantOrder, getAllReservationsByMerchantOrder, createReavExpedient, attachReavDocument, upsertClientFromReservation, postConfirmOperation, createVentaPerdidaLead, getGHLCredentials } from "./db";
 import { calcularREAVSimple, validarConfiguracionREAV } from "./reav";
 import { quotes, leads, invoices, reservations, transactions, paymentInstallments, bookings, clients } from "../drizzle/schema";
@@ -318,7 +319,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     }
 
     // -- Meta CAPI — Purchase server-side (deduplicado con el cliente por event_id) --
-    if (result.isAuthorized && !recovering && updatedReservation?.id) {
+    if (result.isAuthorized && !recovering && updatedReservation?.id && hadAdConsent(updatedReservation as { fbp?: string | null; fbc?: string | null })) {
       try {
         const valueEur = (updatedReservation.amountTotal ?? 0) / 100;
         const resv = updatedReservation as any;

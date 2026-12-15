@@ -17,6 +17,7 @@
  *
  * Sin CP_TOKENS válidos el servicio NO arranca (nunca queda abierto).
  */
+import { REPOSITORIES } from "../../shared/repositories";
 import path from "node:path";
 import mysql from "mysql2/promise";
 import { EntitlementAdmin } from "../_core/modules/mysqlEntitlements";
@@ -1026,7 +1027,7 @@ async function main() {
           },
         })
       : null;
-    const deploys = watch(process.env.CP_DEPLOY_WATCH) ? new DeployWatcher({ get: githubGet(), repo: "jorgemgrande-stack/nayade_experiences_platform", branch: "integration/elephant-source", store: alertStore, raise }) : null;
+    const deploys = watch(process.env.CP_DEPLOY_WATCH) ? new DeployWatcher({ get: githubGet(), repo: `jorgemgrande-stack/${REPOSITORIES.core}`, branch: "integration/elephant-source", store: alertStore, raise }) : null;
     // Consumo del Resource Manager (umbrales ERM_ADMIN_ALERT_THRESHOLDS, anomalías, coste e integraciones externas)
     const usageStore = usage;
     const quotaDefaults = parseDefaultQuotas(process.env.ERM_DEFAULT_QUOTAS) ?? DEFAULT_QUOTAS;

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
 import { useMarketingConsent } from '@/hooks/useMarketingConsent';
+import { applyConsent, readGranted } from '@/lib/consent';
 import { isTenantSite } from '@/lib/tenantSite';
 import { useTenantTheme } from '@/components/TenantTheme';
 
@@ -33,6 +34,11 @@ export function MetaPixelLoader() {
   // Web de una empresa: solo su propio pixel (si no lo tiene, no se carga ninguno)
   const { theme } = useTenantTheme();
   const PIXEL_ID = isTenantSite() ? (theme?.analytics?.metaPixelId ?? null) : INSTALLATION_PIXEL_ID;
+
+  // Retirar (o volver a dar) el permiso se traslada al píxel ya cargado; también si se cambia en otra pestaña
+  useEffect(() => {
+    applyConsent(readGranted());
+  }, [hasConsent]);
 
   // ── Efecto 0: capturar fbclid de la URL al montar (antes del consent) ────
   // Almacena el valor en memoria para escribir la cookie cuando llegue el consent.

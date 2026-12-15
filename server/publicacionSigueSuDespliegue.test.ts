@@ -3,15 +3,16 @@
  * el despliegue subido (f0bde492) pasó la comprobación de salud, pero un despliegue nativo posterior (be0fb32b,
  * esperando a su CI) lo sustituyó; la espera seguía «al último», se agotó y volvió atrás lo que estaba bien.
  */
+import { REPOSITORIES } from "../shared/repositories";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { ownDeployState } from "../scripts/deploy/esRailwayLib";
 
-const OWN = "nayade_experiences_platform f0bde4924a0f3dda2676c9174c4ccc833b576e1e";
+const OWN = `${REPOSITORIES.core} f0bde4924a0f3dda2676c9174c4ccc833b576e1e`;
 const up = (id: string, status: string, mark = OWN) => ({ id, status, meta: { reason: "deploy", cliMessage: mark } });
-const native = (id: string, status: string, sha = "be0fb32bf49711ef406d9a9ded347c47f5e3ba8b") => ({ id, status, meta: { reason: "deploy", repo: "jorgemgrande-stack/nayade_experiences_platform", commitHash: sha, branch: "integration/elephant-source" } });
-const prev = { id: "b017225e", status: "SUCCESS", meta: { cliMessage: "nayade_experiences_platform 884dad23a4d8446a3ece931b8539f451c7734933" } };
+const native = (id: string, status: string, sha = "be0fb32bf49711ef406d9a9ded347c47f5e3ba8b") => ({ id, status, meta: { reason: "deploy", repo: `jorgemgrande-stack/${REPOSITORIES.core}`, commitHash: sha, branch: "integration/elephant-source" } });
+const prev = { id: "b017225e", status: "SUCCESS", meta: { cliMessage: `${REPOSITORIES.core} 884dad23a4d8446a3ece931b8539f451c7734933` } };
 
 describe("la publicación sigue su propio despliegue", () => {
   it("caso normal: espera mientras compila y termina con el estado del propio", () => {
@@ -32,7 +33,7 @@ describe("la publicación sigue su propio despliegue", () => {
   });
 
   it("solo cuenta la subida con el mensaje de esta publicación y posterior al punto de partida", () => {
-    const otherUp = up("x1", "SUCCESS", "nayade_experiences_platform 1111111111111111111111111111111111111111");
+    const otherUp = up("x1", "SUCCESS", `${REPOSITORIES.core} 1111111111111111111111111111111111111111`);
     expect(ownDeployState([otherUp, prev], { after: "b017225e", mark: OWN })).toEqual({ state: "pending", id: null });
     // Sin el punto de partida entre los consultados, se sigue esperando (nunca se toma una subida antigua)
     expect(ownDeployState([up("viejo", "SUCCESS")], { after: "b017225e", mark: OWN })).toEqual({ state: "pending", id: null });

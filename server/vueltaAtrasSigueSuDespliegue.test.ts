@@ -7,17 +7,18 @@
  * Metadatos reales de Railway (core de live, 10/11/2026): la vuelta atrás 238fd6fe al despliegue nativo b017225e copia
  * su origen (repo, commitHash, imageDigest) y lleva `reason: "rollback"`; Railway no devuelve su identificador.
  */
+import { REPOSITORIES } from "../shared/repositories";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { isRollbackOf, ownDeployState } from "../scripts/deploy/esRailwayLib";
 
-const REPO = "jorgemgrande-stack/nayade_experiences_platform";
+const REPO = `jorgemgrande-stack/${REPOSITORIES.core}`;
 const SHA_PREV = "884dad23a4d8446a3ece931b8539f451c7734933";
 const SHA_NEW = "be0fb32bf49711ef406d9a9ded347c47f5e3ba8b";
 const IMG_PREV = "sha256:4f2c815f37a21b1f6a8102fa0d3a371f08cbee2fea6ebc73184412852e93068d";
 const nativeMeta = (sha: string, image?: string) => ({ reason: "deploy", repo: REPO, commitHash: sha, branch: "integration/elephant-source", ...(image ? { imageDigest: image } : {}) });
-const upMeta = (sha: string, image?: string) => ({ reason: "deploy", cliMessage: `nayade_experiences_platform ${sha}`, ...(image ? { imageDigest: image } : {}) });
+const upMeta = (sha: string, image?: string) => ({ reason: "deploy", cliMessage: `${REPOSITORIES.core} ${sha}`, ...(image ? { imageDigest: image } : {}) });
 const node = (id: string, status: string, meta: unknown) => ({ id, status, meta });
 
 // Destino de la vuelta atrás (nativo, ya retirado) y lo que había justo antes de pedirla
@@ -54,7 +55,7 @@ describe("la vuelta atrás sigue su propio despliegue", () => {
     expect(ownDeployState([rb("REMOVED"), incoming("SUCCESS"), failed, target], want)).toEqual({ state: "superseded", id: "238fd6fe", by: "df94ec1c" });
     expect(ownDeployState([rb("REMOVED"), incoming("DEPLOYING"), failed, target], want)).toEqual({ state: "superseded", id: "238fd6fe", by: "df94ec1c" });
     // Lo mismo para una subida con marca (publicación) y para una orden seguida por identificador
-    const mark = "nayade_experiences_platform f0bde4924a0f3dda2676c9174c4ccc833b576e1e";
+    const mark = `${REPOSITORIES.core} f0bde4924a0f3dda2676c9174c4ccc833b576e1e`;
     const up = node("af9a29ed", "REMOVED", { reason: "deploy", cliMessage: mark });
     expect(ownDeployState([up, incoming("SUCCESS"), target], { after: "b017225e", mark })).toEqual({ state: "superseded", id: "af9a29ed", by: "df94ec1c" });
     expect(ownDeployState([up, incoming("SUCCESS"), target], { after: "b017225e", id: "af9a29ed" })).toEqual({ state: "superseded", id: "af9a29ed", by: "df94ec1c" });
@@ -93,7 +94,7 @@ describe("la vuelta atrás sigue su propio despliegue", () => {
   });
 
   it("la subida con mensaje nunca toma por propia una vuelta atrás a una subida con el mismo mensaje", () => {
-    const mark = `nayade_experiences_platform ${SHA_PREV}`;
+    const mark = `${REPOSITORIES.core} ${SHA_PREV}`;
     const rollbackToUp = node("r1", "SUCCESS", { ...upMeta(SHA_PREV), reason: "rollback" });
     expect(ownDeployState([rollbackToUp, failed], { after: "af9a29ed", mark })).toEqual({ state: "pending", id: null });
   });
