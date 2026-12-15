@@ -1,6 +1,8 @@
 import { Metrics, meter } from "./metering";
 import { enforceQuota, reserveQuota } from "./erm/runtime";
 import { AiUnavailableError, resolveAiProvider } from "../ai/provider";
+import { aiCreditStatus, warnAiCredits } from "../ai/credits";
+import { aiCreditsFor } from "../../shared/aiCredits";
 
 export type Role = "system" | "user" | "assistant" | "tool" | "function";
 
@@ -350,12 +352,16 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   // IA de la plataforma: reserva atómica entre réplicas de la entrada estimada y de una salida moderada; tras la llamada
   // se liquida con lo que devuelve el proveedor (lo no usado vuelve; lo que exceda entra por la medición)
-  const reserveIn = provider.source !== "tenant" ? estimatePromptTokens(messages, tools) : 0;
-  const inRes = provider.source !== "tenant" ? await reserveQuota(Metrics.LLM_TOKENS_INPUT, reserveIn) : null;
+  // Elephant IA: antes de llamar se aparta 1 crédito (sin bolsa no se llama); después se cuenta lo realmente gastado
+  const creditsBefore = provider.source === "central" ? await aiCreditStatus() : null;
+  const creditRes = provider.source === "central" ? await reserveQuota(Metrics.AI_CREDITS, 1) : null;
+  let spent = 0;
+  let inRes: Awaited<ReturnType<typeof reserveQuota>> | null = null;
   let outRes: Awaited<ReturnType<typeof reserveQuota>> | null = null;
   let usage: { prompt_tokens?: number; completion_tokens?: number } | undefined;
   let result: InvokeResult;
   try {
+    inRes = provider.source !== "tenant" ? await reserveQuota(Metrics.LLM_TOKENS_INPUT, estimatePromptTokens(messages, tools)) : null;
     outRes = provider.source !== "tenant" ? await reserveQuota(Metrics.LLM_TOKENS_OUTPUT, LLM_OUTPUT_RESERVE) : null;
     const response = await fetch(provider.chatUrl, {
       method: "POST",
@@ -384,11 +390,17 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     } else {
       if (usage?.prompt_tokens) meter(Metrics.LLM_TOKENS_INPUT, usage.prompt_tokens, "token");
       if (usage?.completion_tokens) meter(Metrics.LLM_TOKENS_OUTPUT, usage.completion_tokens, "token");
+      if (provider.source === "central") {
+        spent = aiCreditsFor(usage?.prompt_tokens ?? 0, usage?.completion_tokens ?? 0);
+        meter(Metrics.AI_CREDITS, spent, "credit");
+        warnAiCredits(creditsBefore, spent);
+      }
     }
   } finally {
     // Sin respuesta (error o excepción) el consumo medido es 0: se devuelve toda la reserva
     await inRes?.settle(usage?.prompt_tokens ?? 0);
     await outRes?.settle(usage?.completion_tokens ?? 0);
+    await creditRes?.settle(spent);
   }
   return result;
 }

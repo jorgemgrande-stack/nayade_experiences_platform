@@ -7,6 +7,7 @@
  * - En un solo tenant (producción actual) `neutralSite` es falso y nada cambia.
  */
 import { useEffect } from "react";
+import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useContentDocumentLang } from "@/lib/documentLang";
 import { useStorefront } from "@/components/StorefrontRoute";
@@ -280,6 +281,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
               ),
             )}
             {legalLinks.map((l) => <Link key={l.url} href={l.url} className={legal}>{l.label}</Link>)}
+            <CookieSettingsButton className={legal} />
           </>
         }
         poweredBy={<PoweredBy theme={theme} className="inline-flex min-h-11 items-center text-white/55 hover:text-white" label={poweredLabel} />}
@@ -334,6 +336,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
             <nav aria-label={ui.footerLegalLabel} className="flex flex-wrap items-center gap-x-5">
               {footerLinks.map((l) => <span key={l.id} className={small}>{linkEl(l)}</span>)}
               {legalLinks.map((l) => <Link key={l.url} href={l.url} className={small}>{l.label}</Link>)}
+              <CookieSettingsButton className={small} />
               <span className="text-xs text-white/40">© {new Date().getFullYear()} {theme.brandName}</span>
               <PoweredBy theme={theme} className="text-xs text-white/40" label={poweredLabel} />
             </nav>
@@ -370,6 +373,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
             <p className={`${st.faint} text-xs`}>
               © {new Date().getFullYear()} {theme.brandName}
             </p>
+            <CookieSettingsButton className={`text-xs ${st.hover}`} />
             <PoweredBy theme={theme} className={st.powered} label={poweredLabel} />
           </div>
         </div>
@@ -443,6 +447,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
       <div className={`border-t ${st.border}`}>
         <div className="container py-4 flex flex-col md:flex-row items-center justify-between gap-3">
           <p className={`${st.faint} text-xs`}>© {new Date().getFullYear()} {theme.brandName}</p>
+          <CookieSettingsButton className={`text-xs ${st.softer} ${st.hover} ${ring}`} />
           {(footerLinks.length > 0 || legalLinks.length > 0) && (
             <nav aria-label={ui.footerLegalLabel} className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs ${st.softer}`}>
               {footerLinks.map((l) => linkEl(l))}
@@ -507,6 +512,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   }
   if (redirectTo) return <Redirect href={redirectTo} replace />;
   if (!data) return <NotFound />;
+  const cookiePolicy = legalKindOfUrl(`/${slug}`) === "cookies";
   // Página hecha con el constructor: sus bloques (el mismo componente que la vista previa del panel)
   if (data.blocks) {
     return (
@@ -517,6 +523,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
           </p>
         )}
         <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+        {cookiePolicy && <p className="container pb-10"><CookieSettingsButton /></p>}
       </PublicLayout>
     );
   }
@@ -526,6 +533,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
         {!startsWithHeading(data.html) && <h1>{data.title}</h1>}
         {/* HTML saneado en servidor con lista blanca (server/_core/htmlSanitize.ts) */}
         <div dangerouslySetInnerHTML={{ __html: data.html }} />
+        {cookiePolicy && <p><CookieSettingsButton /></p>}
       </article>
     </PublicLayout>
   );

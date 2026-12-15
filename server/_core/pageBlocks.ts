@@ -14,8 +14,10 @@ import {
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
-  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock,
+  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
+import { videoEmbedUrl } from "../../shared/videoEmbed";
+import { safeMapEmbed, safeMapLink } from "../../shared/mapEmbed";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
@@ -117,6 +119,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // El audio, solo por https o desde la propia web
       return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
     }
+    case "map": {
+      const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
+      // Proveedores y formatos cerrados: lo que no sea un mapa admitido no se guarda
+      return { ...m, embedUrl: safeMapEmbed(m.embedUrl)?.src ?? "", linkUrl: safeMapLink(m.linkUrl), locationSlug: /^[a-z0-9-]{1,128}$/.test(m.locationSlug) ? m.locationSlug : "" };
+    }
     default:
       // Módulos de Elephant Studio: validados con el esquema de campos del registro (shared/studio/modules.ts)
       return normalizeBySchema(type, d) as PageBlock["data"];
@@ -157,6 +164,22 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return typeof v === "string" && /^[a-z0-9-]{1,64}$/.test(v) ? v : "";
     case "product":
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "location":
+      return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "media": {
+      const raw = Array.isArray(v) ? v : [];
+      if (raw.length > f.max) throw new PageBlocksError(`El carrusel admite hasta ${f.max} fotos y vídeos.`);
+      return raw
+        .map((i): CarouselMedia | null => {
+          if (!isObj(i)) return null;
+          const base = { url: safeImage(i.url), alt: str(i.alt) };
+          if (i.kind !== "video") return base.url ? base : null;
+          const link = str(i.videoUrl, 500);
+          const videoUrl = videoEmbedUrl(link) ? link : "";
+          return videoUrl || base.url ? { ...base, kind: "video", videoUrl, title: str(i.title, PAGE_LIMITS.title) } : null;
+        })
+        .filter((i): i is CarouselMedia => !!i);
+    }
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
@@ -482,11 +505,14 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         );
         break;
       case "carousel":
-        parts.push(h(2, b.data.title), ...b.data.images.map((g) => img(g.url, g.alt)));
+        parts.push(h(2, b.data.title), ...b.data.images.map((g) => (g.kind === "video" ? img(g.url, g.alt) + link(g.videoUrl ?? "", g.title || "Vídeo") : img(g.url, g.alt))));
+        break;
+      case "map":
+        parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));
         break;
       case "cards":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
-        b.data.items.forEach((c) => parts.push(h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel)));
+        b.data.items.forEach((c) => parts.push(h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel), ...(b.data.variant === "flip" ? [h(4, c.backTitle ?? ""), c.backText ? `<p>${esc(c.backText)}</p>` : "", img(c.backImageUrl ?? "", c.backImageAlt ?? ""), link(c.backButtonUrl ?? "", c.backButtonLabel ?? "")] : [])));
         break;
       case "form":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");

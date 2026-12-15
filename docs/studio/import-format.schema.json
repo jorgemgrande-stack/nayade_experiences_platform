@@ -158,7 +158,8 @@
                     "icon",
                     "spacer",
                     "button_group",
-                    "accordion"
+                    "accordion",
+                    "map"
                   ]
                 },
                 "data": {

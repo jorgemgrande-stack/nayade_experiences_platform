@@ -1,9 +1,11 @@
 import { isTenantSite } from '@/lib/tenantSite';
+import { applyConsent, readGranted } from '@/lib/consent';
 
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
     dataLayer?: unknown[];
+    __elephantGa4Id?: string;
   }
 }
 
@@ -23,6 +25,7 @@ export function initGA4(tenantMeasurementId?: string | null): void {
   if (!MEASUREMENT_ID) return;
   if (ga4Configured) return;
   ga4Configured = true;
+  window.__elephantGa4Id = MEASUREMENT_ID;
 
   // Si el HTML no inyectó el stub (entorno de desarrollo sin index.html), lo creamos aquí.
   if (!window.gtag) {
@@ -38,6 +41,7 @@ export function initGA4(tenantMeasurementId?: string | null): void {
     });
   }
 
+  applyConsent(readGranted());
   window.gtag('js', new Date());
   window.gtag('config', MEASUREMENT_ID, {
     anonymize_ip: true,
@@ -53,20 +57,11 @@ export function initGA4(tenantMeasurementId?: string | null): void {
   }
 }
 
-export function updateGA4Consent(granted: boolean): void {
-  if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
-  const state = granted ? 'granted' : 'denied';
-  window.gtag('consent', 'update', {
-    analytics_storage: state,
-    ad_storage: state,
-    ad_user_data: state,
-    ad_personalization: state,
-  });
-}
+const measuring = () => typeof window !== 'undefined' && typeof window.gtag === 'function' && readGranted().analytics;
 
 export function trackPageView(path: string, title: string): void {
-  if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
-  window.gtag('event', 'page_view', {
+  if (!measuring()) return;
+  window.gtag!('event', 'page_view', {
     page_path: path,
     page_title: title,
     page_location: window.location.href,
@@ -74,6 +69,6 @@ export function trackPageView(path: string, title: string): void {
 }
 
 export function trackEvent(name: string, params?: Record<string, unknown>): void {
-  if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
-  window.gtag('event', name, params);
+  if (!measuring()) return;
+  window.gtag!('event', name, params);
 }

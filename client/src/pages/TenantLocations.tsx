@@ -3,6 +3,7 @@
  * y sus propios lugares de servicio (Productos → Lugares de servicio) con mapa y contacto. Nada de otra empresa: sin
  * página ni lugares, «no encontrada».
  */
+import { ThirdPartyEmbed } from "@/components/site/ThirdPartyEmbed";
 import { Link, useParams } from "wouter";
 import { MapPin, Navigation, Phone, Mail } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -42,7 +43,11 @@ function LocationCard({ loc, detail }: { loc: Location; detail: boolean }) {
         {loc.description && <p className="text-muted-foreground whitespace-pre-line">{loc.description}</p>}
         {embed && (
           <div className="rounded-xl overflow-hidden border border-border/50">
-            <iframe src={embed} width="100%" height={detail ? 420 : 260} style={{ border: 0, display: "block" }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" title={`Mapa de ${loc.name}`} />
+            <div style={{ height: detail ? 420 : 260 }}>
+              <ThirdPartyEmbed action="Cargar mapa" notice="El mapa lo ofrece Google Maps, que puede instalar sus propias cookies al cargarlo.">
+                <iframe src={embed} width="100%" height="100%" style={{ border: 0, display: "block" }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" title={`Mapa de ${loc.name}`} />
+              </ThirdPartyEmbed>
+            </div>
           </div>
         )}
         {link && (

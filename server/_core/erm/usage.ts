@@ -296,6 +296,7 @@ export const SHARED_COUNTER_METRICS: readonly string[] = [
   Metrics.STORAGE_WRITE_BYTES,
   Metrics.LLM_TOKENS_INPUT,
   Metrics.LLM_TOKENS_OUTPUT,
+  Metrics.AI_CREDITS,
   Metrics.AI_IMAGES,
   Metrics.AI_AUDIO_SECONDS,
   Metrics.DATA_EXPORT_RUNS,

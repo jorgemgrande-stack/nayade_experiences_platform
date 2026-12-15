@@ -116,6 +116,12 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           {b.type === "video" && <span className="h-0 w-0 border-y-[4px] border-l-[6px] border-y-transparent border-l-white" />}
         </span>
       );
+    case "map":
+      return (
+        <span className="relative mx-auto flex aspect-[16/7] w-[80%] items-center justify-center rounded-[2px]" style={{ background: C.media }}>
+          <span className="h-[7px] w-[7px] rounded-full" style={{ background: C.accent }} />
+        </span>
+      );
     case "gallery":
     case "carousel":
       return (

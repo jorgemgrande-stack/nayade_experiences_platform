@@ -13,7 +13,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MoreHorizontal, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
+import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,8 +31,11 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
+import { videoEmbedUrl } from "@shared/videoEmbed";
+import { resolveMap } from "@shared/mapEmbed";
+import { ThirdPartyEmbed, useConsentWithdrawal } from "@/components/site/ThirdPartyEmbed";
 import { formatEuros, productPath } from "@shared/storefront";
 import { isPurchasable } from "@shared/shopOrders";
 import { offerModeOf, publicOfferBadge, showsPrice } from "@shared/offerMode";
@@ -616,23 +619,65 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const ed = useContext(StudioEditContext);
   const [open, setOpen] = useState<number | null>(null);
   const d = b.data;
-  if (!d.images.length && !ed) return null;
+  const [playing, setPlaying] = useState<number | null>(null);
+  // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
+  const items = ed ? d.images : d.images.filter((g) => g.kind !== "video" || videoEmbedUrl(g.videoUrl ?? ""));
+  if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
+  const photos = items.filter((g) => g.kind !== "video");
   const per = Number(d.perView) || 3;
   return (
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
-      {d.images.length ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed}>
-          {d.images.map((g, i) => (
-            <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(i) : undefined} />
-          ))}
+      {items.length ? (
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null}>
+          {items.map((g, i) =>
+            g.kind === "video" ? (
+              <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
+            ) : (
+              <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+            ),
+          )}
         </Carousel>
       ) : (
         <EmptyMedia>Añade las imágenes en el panel de la derecha</EmptyMedia>
       )}
-      {zoom && <Lightbox images={d.images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
+      {zoom && <Lightbox images={photos} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** Vídeo dentro del carrusel: su portada y, solo al pulsar, el reproductor. Se detiene al salir de la vista. */
+function CarouselVideo({ item, playing, disabled, onPlay, onStop }: { item: CarouselMedia; playing: boolean; disabled: boolean; onPlay: () => void; onStop: () => void }) {
+  const ui = siteUiText(useSiteLocale().locale);
+  const box = useRef<HTMLDivElement>(null);
+  const stop = useRef(onStop);
+  stop.current = onStop;
+  const [halt] = useState(() => () => stop.current());
+  useConsentWithdrawal(halt);
+  const src = videoEmbedUrl(item.videoUrl ?? "");
+  const title = item.title || item.alt || ui.video;
+  useEffect(() => {
+    const el = box.current;
+    if (!playing || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => entry.intersectionRatio < 0.5 && stop.current(), { threshold: [0, 0.5] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [playing]);
+  return (
+    <div ref={box} className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-neutral-900" data-media="video">
+      {playing && src ? (
+        <iframe src={`${src}${src.includes("?") ? "&" : "?"}autoplay=1&rel=0`} title={title} className="absolute inset-0 h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+      ) : (
+        <button type="button" onClick={disabled ? undefined : onPlay} aria-label={`${ui.playVideo}: ${title}`} className="group absolute inset-0 flex h-full w-full items-center justify-center text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary">
+          {item.url && <img src={item.url} alt={item.alt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />}
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/70 shadow-lg transition group-hover:scale-105 motion-reduce:transition-none">
+            <Play className="h-6 w-6 translate-x-0.5 fill-current" aria-hidden />
+          </span>
+          {item.title && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-8 text-left text-sm font-medium">{item.title}</span>}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -712,7 +757,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img src={c.iconUrl} alt="" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+        {c.iconUrl && <img src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -734,11 +779,98 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   );
 }
 
+/** Tarjeta con anverso y reverso: las dos caras ocupan la misma celda y gira al pulsar su botón. */
+function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: number; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const ui = siteUiText(useSiteLocale().locale);
+  const [flipped, setFlipped] = useState(false);
+  const front = itemButton(ed, b.id, c.buttonLabel, c.buttonUrl);
+  const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
+  const back = itemButton(ed, b.id, c.backButtonLabel ?? "", c.backButtonUrl ?? "");
+  const face = (isBack: boolean) => {
+    const image = isBack ? c.backImageUrl : c.imageUrl;
+    const imageKey = isBack ? "backImageUrl" : "imageUrl";
+    const icon = isBack ? c.backIconUrl : c.iconUrl;
+    const titleKey = isBack ? "backTitle" : "title";
+    const textKey = isBack ? "backText" : "text";
+    const hidden = flipped !== isBack;
+    return (
+      <div
+        className={cn("flex min-h-[18rem] min-w-0 flex-col overflow-hidden rounded-t-2xl bg-card [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [grid-area:1/1]", isBack && "[transform:rotateY(180deg)]")}
+        data-face={isBack ? "back" : "front"}
+        inert={hidden}
+        aria-hidden={hidden}
+      >
+        {(image || (ed && !ed.readOnly && ed.selectedId === b.id)) && (
+          <ImageSlot k={`items.${i}.${imageKey}`} filled={!!image}>
+            {image ? (
+              <img src={image} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+            ) : (
+              <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60" aria-hidden>
+                <ImageIcon className="h-7 w-7" />
+              </div>
+            )}
+          </ImageSlot>
+        )}
+        <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
+          {icon && <img src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
+          <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
+          {(isBack ? back : front || second) && (
+            <div className="mt-auto flex flex-wrap justify-center gap-2 pt-2">
+              {isBack
+                ? back && (
+                    <Button asChild size="sm">
+                      <SmartLink href={c.backButtonUrl || "#"} preview={preview}><Txt k={`items.${i}.backButtonLabel`} value={c.backButtonLabel ?? ""} placeholder="Botón (opcional)" /></SmartLink>
+                    </Button>
+                  )
+                : (
+                    <>
+                      {front && (
+                        <Button asChild size="sm">
+                          <SmartLink href={c.buttonUrl || "#"} preview={preview}><Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" /></SmartLink>
+                        </Button>
+                      )}
+                      {second && (
+                        <Button asChild size="sm" variant="outline">
+                          <SmartLink href={c.button2Url || "#"} preview={preview}><Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" /></SmartLink>
+                        </Button>
+                      )}
+                    </>
+                  )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-flipped={flipped}>
+      <div className="grid flex-1 [perspective:1200px]">
+        <div className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
+          {face(false)}
+          {face(true)}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setFlipped((f) => !f)}
+        aria-pressed={flipped}
+        className="flex min-h-11 items-center justify-center gap-2 rounded-b-2xl border-t border-border px-4 text-sm font-semibold text-accent-text transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      >
+        <RotateCw className="h-4 w-4" aria-hidden />
+        {flipped ? ui.cardShowFront : ui.cardShowBack}
+      </button>
+    </article>
+  );
+}
+
 function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const d = b.data;
   const cards = d.items.map((c, i) => {
     if (d.variant === "overlay") return <OverlayCard key={i} b={b} c={c} i={i} preview={preview} />;
+    if (d.variant === "flip") return <FlipCard key={i} b={b} c={c} i={i} preview={preview} />;
     const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
     const hasPrice = !!c.price?.trim();
     return (
@@ -812,6 +944,46 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
         </Carousel>
       ) : (
         <div className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"])}>{cards}</div>
+      )}
+    </section>
+  );
+}
+
+const MAP_HEIGHT: Record<string, string> = { s: "h-[240px]", m: "h-[360px]", l: "h-[480px] max-h-[75vh]", xl: "h-[640px] max-h-[75vh]" };
+
+/**
+ * Mapa de una sede o de las oficinas de la empresa. Es contenido de un tercero: quien visita la web lo carga al pulsar,
+ * salvo que ya haya aceptado las cookies de publicidad en el aviso. En el editor se carga directamente.
+ */
+function MapBlock({ b, first }: { b: BlockOf<"map">; first: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const site = useSiteLocale();
+  const ui = siteUiText(site.locale);
+  const d = b.data;
+  const locations = trpc.public.getLocations.useQuery(site.prefix ? { locale: site.prefix } : undefined, { enabled: d.source === "sede", retry: false });
+  const map = resolveMap(d, (locations.data ?? []) as Array<{ slug: string; name: string; address?: string | null; latitude?: string | null; longitude?: string | null }>);
+  if (!map && !ed) return null;
+  const title = d.title || map?.name || ui.map;
+  const height = MAP_HEIGHT[d.height] ?? MAP_HEIGHT.m;
+  return (
+    <section className="container py-8 md:py-10">
+      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-5 block")} placeholder="Título (opcional)" />
+      {map ? (
+        <>
+          <div className={cn("overflow-hidden rounded-2xl border border-border bg-muted", height)}>
+            <ThirdPartyEmbed editing={!!ed} action={ui.mapLoad} icon={<MapPin className="h-8 w-8 text-muted-foreground" aria-hidden />} notice={ui.mapNotice.replace("{provider}", map.provider === "osm" ? "OpenStreetMap" : "Google Maps")}>
+              <iframe src={map.src} title={title} className={cn("block h-full w-full border-0", ed && "pointer-events-none")} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+            </ThirdPartyEmbed>
+          </div>
+          <a href={map.link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-accent-text hover:underline" onClick={ed ? (e) => e.preventDefault() : undefined}>
+            <Navigation className="h-4 w-4" aria-hidden /> {d.linkLabel || ui.mapOpen}
+          </a>
+        </>
+      ) : (
+        <EmptyMedia>
+          <MapPin className="h-8 w-8" aria-hidden />
+          Elige una sede o pega tu mapa en el panel de la derecha
+        </EmptyMedia>
       )}
     </section>
   );
@@ -1307,7 +1479,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     ) : ed ? (
       // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
       <div className="mx-auto max-w-xl space-y-3">
-        {imgs[0] && <img src={imgs[0]} alt="" className="aspect-video w-full rounded-2xl object-cover" />}
+        {imgs[0] && <img src={imgs[0]} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
         <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
       </div>
     ) : null;
@@ -1318,7 +1490,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       <Podcast d={b.data} />
     ) : ed ? (
       <div className="mx-auto max-w-xl space-y-3 text-center">
-        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
         <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
       </div>
     ) : null;
@@ -1490,18 +1662,12 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   );
 }
 
-/** Reproductor de YouTube (sin cookies) o Vimeo a partir del enlace que pega la empresa; otro enlace, nada. */
-export function videoEmbedUrl(url: string): string | null {
-  const yt = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/.exec(url);
-  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`;
-  const vimeo = /^https:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{5,12})/.exec(url);
-  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
-  return null;
-}
+export { videoEmbedUrl };
 
 function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const src = videoEmbedUrl(b.data.url);
+  const ui = siteUiText(useSiteLocale().locale);
   if (!src && !ed) return null;
   return (
     <section className="container py-8 md:py-10">
@@ -1509,14 +1675,16 @@ function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
         <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-5 block")} placeholder="Título (opcional)" />
         {src ? (
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-sm">
-            <iframe
-              src={src}
-              title={b.data.title || "Vídeo"}
-              className={cn("absolute inset-0 h-full w-full", ed && "pointer-events-none")}
-              loading="lazy"
-              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-            />
+            <ThirdPartyEmbed editing={!!ed} action={ui.videoLoad} icon={<Play className="h-8 w-8 text-muted-foreground" aria-hidden />} notice={ui.videoNotice.replace("{provider}", src.includes("vimeo") ? "Vimeo" : "YouTube")}>
+              <iframe
+                src={src}
+                title={b.data.title || "Vídeo"}
+                className={cn("absolute inset-0 h-full w-full", ed && "pointer-events-none")}
+                loading="lazy"
+                allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
+            </ThirdPartyEmbed>
           </div>
         ) : (
           <EmptyMedia>
@@ -2447,6 +2615,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <SlideshowBlock b={b} first={first} preview={preview} />;
     case "carousel":
       return <CarouselBlock b={b} first={first} />;
+    case "map":
+      return <MapBlock b={b} first={first} />;
     case "cards":
       return <CardsBlock b={b} first={first} preview={preview} />;
     case "form":

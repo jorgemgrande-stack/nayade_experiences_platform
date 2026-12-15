@@ -211,6 +211,7 @@ import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
+import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
@@ -3457,6 +3458,7 @@ export const appRouter = router({
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,
+  aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
   copilot: copilotRouter,
   automations: automationsRouter,

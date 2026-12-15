@@ -2,6 +2,7 @@
  * Publicación continua de Elephant Source (docs/elephant-source/PROTOCOLO_PUBLICACION.md): live automático tras el CI,
  * production ordinario sin aprobación pero solo con lo superado en live y nada que exija el procedimiento protegido.
  */
+import { REPOSITORIES } from "../shared/repositories";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -49,12 +50,12 @@ describe("publicación continua", () => {
 
   it("lee el commit del mensaje del despliegue y no inventa uno", () => {
     const sha = "d67516fc2c47a2b5b8ef3a8b0f6c3a1c0d9e8f71";
-    expect(shaFromDeployMeta({ commitMessage: `nayade_experiences_platform ${sha}` }, "nayade_experiences_platform")).toBe(sha);
-    expect(shaFromDeployMeta({ reason: "redeploy" }, "nayade_experiences_platform")).toBeNull();
-    expect(shaFromDeployMeta({ commitMessage: "otro-repo " + sha }, "nayade_experiences_platform")).toBeNull();
+    expect(shaFromDeployMeta({ commitMessage: `${REPOSITORIES.core} ${sha}` }, REPOSITORIES.core)).toBe(sha);
+    expect(shaFromDeployMeta({ reason: "redeploy" }, REPOSITORIES.core)).toBeNull();
+    expect(shaFromDeployMeta({ commitMessage: "otro-repo " + sha }, REPOSITORIES.core)).toBeNull();
     // Despliegue nativo de Railway desde GitHub
-    expect(shaFromDeployMeta({ repo: "jorgemgrande-stack/nayade_experiences_platform", commitHash: sha, commitMessage: "Merge pull request #1" }, "nayade_experiences_platform")).toBe(sha);
-    expect(shaFromDeployMeta({ repo: "jorgemgrande-stack/big-elephant-crm", commitHash: sha }, "nayade_experiences_platform")).toBeNull();
+    expect(shaFromDeployMeta({ repo: `jorgemgrande-stack/${REPOSITORIES.core}`, commitHash: sha, commitMessage: "Merge pull request #1" }, REPOSITORIES.core)).toBe(sha);
+    expect(shaFromDeployMeta({ repo: "jorgemgrande-stack/big-elephant-crm", commitHash: sha }, REPOSITORIES.core)).toBeNull();
   });
 
   it("comprobaciones funcionales en los dos entornos; las de live con la credencial de la pasarela", () => {

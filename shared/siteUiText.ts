@@ -93,6 +93,24 @@ export const SITE_UI_TEXT = {
     excludes: "No incluye",
     requirements: "Requisitos",
     previousImage: "Imagen anterior",
+
+    video: "Vídeo",
+
+    playVideo: "Reproducir vídeo",
+
+    cardShowBack: "Ver más",
+
+    cardShowFront: "Volver",
+
+    map: "Mapa",
+
+    mapLoad: "Cargar mapa",
+
+    mapNotice: "El mapa lo ofrece {provider}, que puede instalar sus propias cookies al cargarlo.",
+    videoNotice: "El vídeo lo ofrece {provider}, que puede instalar sus propias cookies al cargarlo.",
+    videoLoad: "Cargar vídeo",
+
+    mapOpen: "Abrir mapa",
     nextImage: "Imagen siguiente",
     imageN: "Imagen {n}",
     productNotFound: "Producto no encontrado",
@@ -584,6 +602,24 @@ export const SITE_UI_TEXT = {
     excludes: "Nicht inklusive",
     requirements: "Voraussetzungen",
     previousImage: "Vorheriges Bild",
+
+    video: "Video",
+
+    playVideo: "Video abspielen",
+
+    cardShowBack: "Mehr anzeigen",
+
+    cardShowFront: "Zurück",
+
+    map: "Karte",
+
+    mapLoad: "Karte laden",
+
+    mapNotice: "Die Karte wird von {provider} bereitgestellt. Beim Laden können eigene Cookies gesetzt werden.",
+    videoNotice: "Das Video stammt von {provider}. Beim Laden können eigene Cookies gesetzt werden.",
+    videoLoad: "Video laden",
+
+    mapOpen: "Karte öffnen",
     nextImage: "Nächstes Bild",
     imageN: "Bild {n}",
     productNotFound: "Produkt nicht gefunden",
@@ -1068,6 +1104,24 @@ export const SITE_UI_TEXT = {
     excludes: "Not included",
     requirements: "Requirements",
     previousImage: "Previous image",
+
+    video: "Video",
+
+    playVideo: "Play video",
+
+    cardShowBack: "Show more",
+
+    cardShowFront: "Back",
+
+    map: "Map",
+
+    mapLoad: "Load map",
+
+    mapNotice: "The map is provided by {provider}, which may set its own cookies when loaded.",
+    videoNotice: "The video is provided by {provider}, which may set its own cookies when loaded.",
+    videoLoad: "Load video",
+
+    mapOpen: "Open map",
     nextImage: "Next image",
     imageN: "Image {n}",
     productNotFound: "Product not found",
