@@ -24,6 +24,8 @@ const ANSWER =
 export const WHATSAPP_LISTING_2026_12_15: readonly ListingChange[] = [
   {
     key: KEY,
+    // Ya está en venta directa (29 € + IVA): la revisión solo toca textos y se lo aplica igualmente
+    inDirectSale: true,
     fields: {
       excludes: { from: EXCLUDES_FROM, to: EXCLUDES_FROM.filter((x) => x !== STALE_EXCLUDE) },
       faq: { from: FAQ_FROM, to: FAQ_FROM.map((f) => (f.q === QUESTION ? { q: f.q, a: ANSWER } : f)) },

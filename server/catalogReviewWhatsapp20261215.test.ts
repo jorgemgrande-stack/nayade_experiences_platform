@@ -17,7 +17,7 @@ const KEY = "connect-whatsapp-ai";
 const AUTHOR = `operacion:${REVIEW_ID_2026_12_15_WHATSAPP_IA}`;
 
 /** Como production tras la revisión del 11/12/2026. */
-async function production() {
+async function production(directSale = false) {
   const store = new MemoryWebStore();
   const svc = new WebAdminService({ store, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => 1_797_000_000_000 });
   await seedElephantSource(svc, store);
@@ -28,9 +28,11 @@ async function production() {
   for (const [f, v] of Object.entries(WHATSAPP_LISTING_2026_12_11[0].fields)) commercial[f] = v!.to;
   const draft = {
     ...d,
-    technicalStatus: "partial" as const,
+    technicalStatus: directSale ? ("available" as const) : ("partial" as const),
     activation: { kind: "feature" as const, ref: null },
-    catalog: { ...d.catalog, commercialStatus: "on_request" as const, implementationLevel: 1 },
+    catalog: directSale
+      ? { ...d.catalog, commercialStatus: "available" as const, implementationLevel: 1, offer: { modality: "immediate" as const, trial: false, checkout: true, cta: "checkout" as const } }
+      : { ...d.catalog, commercialStatus: "on_request" as const, implementationLevel: 1 },
     commercial,
   };
   const saved = await svc.save("product", KEY, { draft: productDraft.parse(draft), expectedVersion: e.draftVersion }, "operator:1");
@@ -56,5 +58,18 @@ describe("revisión del 15/12/2026: Elephant WhatsApp AI y la IA", () => {
     );
     expect(d.commercial!.faq).toHaveLength(5);
     expect((await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: WHATSAPP_LISTING_2026_12_15 })).changed).toEqual([]);
+  });
+  it("también la aplica con la ficha ya en venta directa, sin tocar estado ni precios", async () => {
+    const k = await production(true);
+    const prices = JSON.stringify(await k.store.listPrices());
+    const r = await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: WHATSAPP_LISTING_2026_12_15 });
+    expect(r.conflicts.join(" | ")).toBe("");
+    expect(r.changed).toHaveLength(1);
+    expect(JSON.stringify(await k.store.listPrices())).toBe(prices);
+    const d = productDraft.parse((await k.store.getEntry("product", KEY))!.draft);
+    expect(d.catalog.commercialStatus).toBe("available");
+    expect(d.catalog.offer?.modality).toBe("immediate");
+    expect(d.commercial!.excludes!.join(" ")).not.toMatch(/Respuestas con IA/);
+    expect(d.commercial!.faq!.find((f) => f.q === "¿Responde la inteligencia artificial?")!.a).toMatch(/^Sí\. Si tu empresa tiene activada Elephant IA/);
   });
 });
