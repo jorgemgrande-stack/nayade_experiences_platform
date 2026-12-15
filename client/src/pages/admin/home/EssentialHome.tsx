@@ -82,14 +82,18 @@ export default function EssentialHome() {
   const canCatalog = isAdmin && sub.can("shop-catalog");
   const canWeb = isAdmin && (sub.can("cms-pages-forms") || sub.can("cms-editor"));
 
-  const feed = trpc.notifications.feed.useQuery(undefined, { enabled: isSales, refetchInterval: 60_000, refetchIntervalInBackground: false });
+  // Cuadro de mando del negocio (indicadores, pendientes, actividad): solo con alguna capacidad comercial contratada.
+  // Una empresa con otras licencias (p. ej. solo Studio, como Mi Big Elephant) no ve tarjetas que el servidor le denegaría.
+  const hasBusiness = canClients || canLeads || canQuotes || canOrders || canInvoices || canCash || (isSales && sub.can("crm-tasks"));
+  const showBusiness = isSales && hasBusiness;
+  const feed = trpc.notifications.feed.useQuery(undefined, { enabled: showBusiness, refetchInterval: 60_000, refetchIntervalInBackground: false });
   const canTasks = isSales && sub.can("crm-tasks");
   const taskSummary = trpc.crmTasks.summary.useQuery(undefined, { enabled: canTasks, retry: 1 });
-  const recent = trpc.coreHome.recentActivity.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000 });
-  const summary = trpc.coreHome.summary.useQuery({ days }, { enabled: isSales, retry: 1, staleTime: 30_000, placeholderData: (prev) => prev });
-  const own = trpc.coreHome.pending.useQuery(undefined, { enabled: isSales, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
+  const recent = trpc.coreHome.recentActivity.useQuery(undefined, { enabled: showBusiness, retry: 1, staleTime: 30_000 });
+  const summary = trpc.coreHome.summary.useQuery({ days }, { enabled: showBusiness, retry: 1, staleTime: 30_000, placeholderData: (prev) => prev });
+  const own = trpc.coreHome.pending.useQuery(undefined, { enabled: showBusiness, retry: 1, staleTime: 30_000, refetchInterval: 120_000, refetchIntervalInBackground: false });
   // Inscripciones por revisar (solo administración, como sus pantallas)
-  const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin, retry: 1, staleTime: 30_000 });
+  const ops = trpc.coreHome.operations.useQuery(undefined, { enabled: isAdmin && hasBusiness, retry: 1, staleTime: 30_000 });
 
   const recentTitle = (kind: keyof typeof RECENT_ICONS, title: string) => {
     const p = recentActivityTitleParts(kind, title);
@@ -185,12 +189,12 @@ export default function EssentialHome() {
 
         {/* Primera pantalla. En móvil: pendientes, indicadores, agenda */}
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
-          {isSales && (
+          {showBusiness && (
             <div className="order-2 min-w-0 empty:hidden lg:order-1 lg:col-span-2">
               <KpiRow days={days} summary={s} loading={summary.isLoading} error={summary.isError ? summary.error : undefined} onRetry={() => summary.refetch()} can={{ collected: canOrders || canCash, receivable: canInvoices, requests: canLeads }} />
             </div>
           )}
-          {isSales && (
+          {showBusiness && (
             <div className="order-1 min-w-0 lg:order-2">
               <AttentionBar items={attention} loading={feed.isLoading || own.isLoading} error={feed.isError ? feed.error : own.isError ? own.error : undefined} onRetry={() => { void feed.refetch(); void own.refetch(); }} />
             </div>
@@ -214,7 +218,7 @@ export default function EssentialHome() {
 
         {/* Al final: actividad, configuración y suscripción */}
             {/* Actividad reciente */}
-            {isSales && (
+            {showBusiness && (
               <Section id="home-recent" title={t("home.recent.title")}>
                 {recent.isError ? (
                   <PanelError error={recent.error} onRetry={() => recent.refetch()} title={t("home.recent.loadError")} />

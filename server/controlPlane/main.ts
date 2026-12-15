@@ -55,6 +55,8 @@ import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
 import { MysqlInternalTenantStore } from "../internalTenants/store";
+import { MysqlCapabilityStore } from "../internalTenants/capabilities";
+import { MysqlBudgetStore } from "../internalTenants/budgets";
 import { MysqlTrialStore } from "../trials/store";
 import { TrialService } from "../trials/service";
 import { MysqlTrialFunnelCounter } from "../trials/funnel";
@@ -448,6 +450,8 @@ async function main() {
   const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
   const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
   internalStoreRef.current = internalTenants;
+  const internalCapabilities = internalReady ? new MysqlCapabilityStore(pool) : undefined;
+  const internalBudgets = internalReady ? new MysqlBudgetStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "InternalTenants", enabled: internalReady, ...(internalReady ? {} : { reason: "registry_migration_0021_missing" }) }));
   // Tarifas del Resource Manager editables (registro 0014): sin la migración, solo las del entorno o la estimación
   const costRatesReady = await pool.query("SELECT 1 FROM erm_cost_model LIMIT 0").then(() => true, () => false);
@@ -1198,6 +1202,8 @@ async function main() {
     support: new SupportAdmin(pool),
     paymentAccounts: paymentAccountsReady ? new MysqlAccountIndex(pool) : undefined,
     allowedOrigins: (process.env.CP_ALLOWED_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    internalCapabilities,
+    internalBudgets,
     corporateSecret: process.env.CORPORATE_ACCESS_SECRET && process.env.CORPORATE_ACCESS_SECRET.length >= 32 ? process.env.CORPORATE_ACCESS_SECRET : undefined,
     supportSecret: process.env.SUPPORT_JWT_SECRET && process.env.SUPPORT_JWT_SECRET.length >= 32 ? process.env.SUPPORT_JWT_SECRET : undefined,
     // Accesos de las empresas: el Core por la red privada (el mismo destino que su pasarela), con el secreto compartido

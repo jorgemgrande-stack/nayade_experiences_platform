@@ -134,6 +134,34 @@ export class InternalActivationService {
     return { byKey, products, find: (k: string) => products.find((p) => p.key === k) };
   }
 
+  /** Historial de activaciones y desactivaciones de módulos (todas las licencias internas, vigentes o retiradas). */
+  async history(tenantId: string): Promise<Array<{ id: number; productKey: string; name: string; state: string; at: number; by: string; reason: string; closedReason: string | null; closedAt: number | null }>> {
+    const des = await this.designation(tenantId);
+    if (des.companyId === null) return [];
+    const ctx = await this.d.courtesy.context(des.companyId);
+    return ctx.grants
+      .map((g) => ({ id: g.id, productKey: g.productKey, name: g.productName, state: g.state, at: g.createdAt, by: g.createdBy, reason: g.reason, closedReason: g.closedReason, closedAt: g.state === "active" ? null : g.updatedAt }))
+      .sort((a, b) => b.at - a.at);
+  }
+
+  /** Valor de lista mensual de los módulos activos (referencia analítica: la empresa interna no paga ni factura). Solo si el catálogo tiene precio. */
+  async commercialEquivalent(tenantId: string): Promise<{ monthlyCents: number | null; items: Array<{ key: string; name: string; monthlyCents: number | null }>; note: string }> {
+    const des = await this.designation(tenantId);
+    const note = "Referencia analítica con el precio de lista mensual del catálogo (sin IVA incluido). La empresa propia no paga ni se factura.";
+    if (des.companyId === null) return { monthlyCents: null, items: [], note };
+    const ctx = await this.d.courtesy.context(des.companyId);
+    const { byKey } = await this.offer();
+    const items = ctx.grants
+      .filter((g) => g.state === "active")
+      .map((g) => {
+        const p = byKey.get(g.productKey);
+        const price = p?.prices.find((x) => x.kind === "monthly");
+        return { key: g.productKey, name: p?.name ?? g.productName, monthlyCents: price ? price.amountCents : null };
+      });
+    const priced = items.filter((i) => i.monthlyCents !== null);
+    return { monthlyCents: priced.length ? priced.reduce((s, i) => s + (i.monthlyCents ?? 0), 0) : null, items, note };
+  }
+
   /** Capacidades que concede ESTE producto, solo las suyas (incluidos sus componentes si es un paquete). */
   private caps(p: QuoteCatalogProduct, byKey: Map<string, QuoteCatalogProduct>): string[] {
     return Array.from(capabilitiesOf(p, byKey)).sort();

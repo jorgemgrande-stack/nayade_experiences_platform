@@ -129,7 +129,8 @@ import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "..
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { InternalTenantService } from "../internalTenants/service";
-import { createInternalTenantsRouter } from "../internalTenants/api";
+import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
+import { internalResources } from "../internalTenants/resources";
 import { InternalActivationService } from "../internalTenants/activation";
 import { withoutInternalCompanies } from "../internalTenants/exclusion";
 import type { InternalTenantStore } from "../internalTenants/store";
@@ -363,6 +364,9 @@ export interface ControlPlaneDeps {
   supportSecret?: string;
   /** Secreto del acceso corporativo (empleados → empresa interna); por defecto el de soporte. */
   corporateSecret?: string;
+  /** Permisos granulares y presupuestos de Mi Big Elephant (registro 0021). Sin ellos rige el criterio anterior por permisos globales. */
+  internalCapabilities?: import("../internalTenants/capabilities").CapabilityStore;
+  internalBudgets?: import("../internalTenants/budgets").BudgetStore;
   /** Solo desarrollo local: origen del panel de una empresa (por defecto `https://<dominio>`). */
   corporateOrigin?: (domain: string) => string;
   /** Índice global de cuentas de cobro por empresa (registro 0018). Sin él, la ruta de reserva responde 501. */
@@ -2840,7 +2844,32 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
         // La activación directa reutiliza el sistema de cortesías y el catálogo publicado: sin ellos solo hay designación
         const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")) }) : undefined;
-        const corpSecret = d.corporateSecret ?? d.supportSecret;
+        const corpSecret = d.corporateSecret; // específico: nunca se reutiliza el de soporte delegado
+        const corpServices: CorporateServices | undefined =
+          d.operators && d.internalCapabilities
+            ? {
+                caps: d.internalCapabilities,
+                operators: d.operators,
+                budgets: d.internalBudgets,
+                record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
+                resources:
+                  d.usage && d.internalBudgets
+                    ? async (tenantId, days) => {
+                        const budgets = d.internalBudgets!;
+                        const usage = d.usage!;
+                        const now = Date.now();
+                        const { model } = activeCostModel(d.costModelStore ? await d.costModelStore.get() : null, d.costModel ?? { model: ESTIMATED_COST_MODEL, error: null });
+                        const all = (await d.reader.listTenants()).filter((x) => x.status !== "deleted").map((x) => x.id);
+                        return internalResources(
+                          { usage, model, allTenantIds: all, budgets: await budgets.list(tenantId), limits: () => tenantResources({ quotas: d.quotas, usage, defaults: quotaDefaults }, tenantId, now), commercialEquivalent: activation ? () => activation.commercialEquivalent(tenantId) : undefined },
+                          tenantId,
+                          now,
+                          days,
+                        );
+                      }
+                    : undefined,
+              }
+            : undefined;
         router.use(
           createInternalTenantsRouter(
             internalSvc,
@@ -2853,6 +2882,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
                   record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
                 }
               : undefined,
+            corpServices,
           ),
         );
       }

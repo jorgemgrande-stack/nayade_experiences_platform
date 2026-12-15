@@ -10,8 +10,13 @@ import { getAuth, requireScope } from "../controlPlane/auth";
 import { InternalTenantError, type InternalTenantService } from "./service";
 import { InternalActivationError, type InternalActivationService } from "./activation";
 import { CourtesyError } from "../courtesy/service";
-import { signCorporateEntry, type CorporateRole } from "../_core/corporate/access";
+import { safeReturnUrl, signCorporateEntry, type CorporateRole } from "../_core/corporate/access";
 import { safeAdminPath } from "../_core/support/session";
+import { canManageRole } from "../controlPlane/operatorRoles";
+import { CAPABILITY_LABEL, CORPORATE_CAPABILITIES, ROLE_DEFAULT_CAPABILITIES, effectiveCapabilities, entryRequirement, isCapability, panelRoleFor, type CapabilityStore, type CorporateCapability } from "./capabilities";
+import type { BudgetStore } from "./budgets";
+import { isActiveDesignation } from "./model";
+import { AREAS } from "./resources";
 
 const requireSuperadmin: RequestHandler = (req, res, next) => {
   const auth = getAuth(req);
@@ -32,7 +37,7 @@ const deactivateBody = z.object({ reason: z.string().trim().min(5).max(300) }).s
 const body = z.object({ reason: z.string().trim().min(5).max(300), licenseClass: z.literal("corporate_internal").optional(), companyId: z.number().int().positive().nullable().optional() }).strict();
 const linkBody = z.object({ companyId: z.number().int().positive().nullable() }).strict();
 const revokeBody = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
-const STATUS: Record<string, number> = { not_found: 404, invalid_input: 400, invalid_state: 409 };
+const STATUS: Record<string, number> = { not_found: 404, invalid_input: 400, invalid_state: 409, forbidden_capability: 403 };
 
 /** Acceso corporativo: cómo se emite el pase de entrada al panel de la empresa interna (no es soporte delegado). */
 export interface CorporateAccessPort {
@@ -42,12 +47,43 @@ export interface CorporateAccessPort {
   origin?: (domain: string) => string;
   record: (tenantId: string, actor: { type: string; id: string }, action: string, details: Record<string, unknown>) => Promise<void>;
 }
-const enterBody = z.object({ path: z.string().max(200).optional() }).strict();
-/** Administración (administrador o superadministrador) → administrador de la empresa interna; el resto → usuario sin privilegios. */
-const corporateRoleOf = (role: string): CorporateRole => (role === "superadmin" || role === "admin" ? "admin" : "user");
+const enterBody = z.object({ path: z.string().max(200).optional(), returnTo: z.string().max(300).optional() }).strict();
+/** Servicios de lo corporativo que dependen de más piezas del plano de control (permisos granulares, presupuestos, recursos). */
+export interface CorporateServices {
+  caps: CapabilityStore;
+  operators: { list(): Promise<Array<{ id: number; displayName: string; email: string | null; role: string; status?: string }>> };
+  budgets?: BudgetStore;
+  resources?: (tenantId: string, days: number) => Promise<unknown>;
+  record?: (tenantId: string, actor: { type: string; id: string }, action: string, details: Record<string, unknown>) => Promise<void>;
+  now?: () => number;
+}
+const permBody = z.object({ capability: z.string(), allowed: z.boolean().nullable() }).strict();
+const budgetBody = z.object({ scope: z.string().regex(/^(total|[a-z_]{2,30})$/), monthlyCents: z.number().int().min(0).max(100_000_000), warnPct: z.number().int().min(1).max(99).default(80) }).strict();
 
-export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService, access?: CorporateAccessPort): express.Router {
+export function createInternalTenantsRouter(service: InternalTenantService, activation?: InternalActivationService, access?: CorporateAccessPort, corp?: CorporateServices): express.Router {
   const r = express.Router();
+  const now = () => (corp?.now ?? Date.now)();
+  const capsOf = async (req: express.Request): Promise<Set<CorporateCapability> | null> => {
+    const a = getAuth(req);
+    if (!corp || !a?.operator || a.actor.type !== "operator") return null;
+    return effectiveCapabilities(a.operator.operator.role, await corp.caps.get(a.operator.operator.id));
+  };
+  /**
+   * Una persona con sesión necesita alguna de las capacidades corporativas (no un permiso global de administración SaaS);
+   * un token de servicio o un despliegue sin permisos granulares conserva el criterio anterior (`legacy`).
+   */
+  const gate = (any: CorporateCapability[], legacy: RequestHandler): RequestHandler => async (req, res, next) => {
+    try {
+      const caps = await capsOf(req);
+      if (!caps) return legacy(req, res, next);
+      if (!any.some((c) => caps.has(c))) return void res.status(403).json({ error: "forbidden", capability: any[0], message: `Te falta el permiso corporativo «${CAPABILITY_LABEL[any[0]].label}»` });
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+  const view = gate(["modules.view"], requireScope("tenants:read"));
+  const manage = gate(["modules.manage"], requireActivator);
   const handle = (run: (req: express.Request) => Promise<unknown>): RequestHandler => async (req, res, next) => {
     try {
       res.json(await run(req));
@@ -66,14 +102,81 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
   r.delete("/internal-tenants/:tenantId", requireSuperadmin, handle((req) => service.revoke(String(req.params.tenantId), revokeBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
   if (activation) {
     const t = (req: express.Request) => String(req.params.tenantId);
-    r.get("/internal-tenants/:tenantId/marketplace", requireScope("tenants:read"), handle((req) => activation.marketplace(t(req))));
-    r.get("/internal-tenants/:tenantId/navigation", requireScope("tenants:read"), handle(async (req) => ({ modules: await activation.navigation(t(req)) })));
-    r.get("/internal-tenants/:tenantId/marketplace/:key/preview", requireScope("tenants:read"), handle((req) => activation.preview(t(req), String(req.params.key))));
-    r.post("/internal-tenants/:tenantId/marketplace/:key/activate", requireActivator, handle((req) => activation.activate(t(req), String(req.params.key), activateBody.parse(req.body ?? {}), getAuth(req)!.actor)));
-    r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", requireActivator, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
+    r.get("/internal-tenants/:tenantId/marketplace", view, handle((req) => activation.marketplace(t(req))));
+    r.get("/internal-tenants/:tenantId/history", view, handle(async (req) => ({ history: await activation.history(t(req)) })));
+    r.get("/internal-tenants/:tenantId/navigation", view, handle(async (req) => ({ modules: await activation.navigation(t(req)) })));
+    r.get("/internal-tenants/:tenantId/marketplace/:key/preview", view, handle((req) => activation.preview(t(req), String(req.params.key))));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/activate", manage, handle(async (req) => {
+      const b = activateBody.parse(req.body ?? {});
+      // Aceptar costes de terceros es una autorización propia: no basta con poder activar módulos
+      if (b.acknowledgeExternalCosts) {
+        const caps = await capsOf(req);
+        if (caps && !caps.has("cost.authorize")) throw new InternalActivationError("forbidden_capability", `Te falta el permiso corporativo «${CAPABILITY_LABEL["cost.authorize"].label}»`);
+      }
+      return activation.activate(t(req), String(req.params.key), b, getAuth(req)!.actor);
+    }));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", manage, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
+    if (corp) {
+      const needOp: RequestHandler = (req, res, next) => (getAuth(req)?.operator ? next() : void res.status(403).json({ error: "operator_session_required", message: "Esta acción exige tu sesión personal del CRM" }));
+      // Permisos corporativos: catálogo, los míos y (para quien administra personas) los de cada operador
+      r.get("/internal-tenants/:tenantId/permissions", needOp, handle(async (req) => {
+        const a = getAuth(req)!;
+        const mine = (await capsOf(req))!;
+        const canManagePeople = a.operator!.operator.role === "superadmin" || a.scopes.has("operators:write");
+        const operators = canManagePeople
+          ? await Promise.all((await corp.operators.list()).map(async (o) => {
+              const overrides = await corp.caps.get(o.id);
+              return { id: o.id, name: o.displayName, email: o.email, role: o.role, active: o.status === undefined || o.status === "active", overrides, effective: Array.from(effectiveCapabilities(o.role, overrides)), canEdit: o.role !== "superadmin" && canManageRole(a.operator!.operator.role as never, o.role as never) };
+            }))
+          : [];
+        return { capabilities: CORPORATE_CAPABILITIES.map((c) => ({ key: c, ...CAPABILITY_LABEL[c] })), defaults: ROLE_DEFAULT_CAPABILITIES, mine: Array.from(mine), canManagePeople, operators };
+      }));
+      r.put("/internal-tenants/:tenantId/permissions/:operatorId", needOp, handle(async (req) => {
+        const a = getAuth(req)!;
+        const op = a.operator!.operator;
+        if (!(op.role === "superadmin" || a.scopes.has("operators:write"))) throw new InternalActivationError("forbidden_capability", "Gestionar los permisos de las personas es de administración");
+        const b = permBody.parse(req.body ?? {});
+        if (!isCapability(b.capability)) throw new InternalActivationError("invalid_input", "Permiso no reconocido");
+        const targetId = Number(req.params.operatorId);
+        const target = (await corp.operators.list()).find((o) => o.id === targetId);
+        if (!target) throw new InternalActivationError("not_found", "Persona no encontrada");
+        if (target.role === "superadmin" || (target.id !== op.id ? !canManageRole(op.role as never, target.role as never) : op.role !== "superadmin")) throw new InternalActivationError("forbidden_capability", "No puedes cambiar los permisos de esa persona");
+        await corp.caps.set(targetId, b.capability, b.allowed, a.actor.id, now());
+        await corp.record?.(t(req), a.actor, "internal.permission_changed", { operatorId: targetId, capability: b.capability, allowed: b.allowed });
+        const overrides = await corp.caps.get(targetId);
+        return { id: targetId, overrides, effective: Array.from(effectiveCapabilities(target.role, overrides)) };
+      }));
+      // Consumos, presupuestos y alertas (Resource Manager)
+      const usageView = gate(["usage.view"], requireScope("usage:read"));
+      r.get("/internal-tenants/:tenantId/resources", usageView, handle(async (req) => {
+        if (!corp.resources) throw new InternalActivationError("invalid_state", "El Resource Manager no está disponible en este entorno");
+        const des = await service.get(t(req));
+        if (!isActiveDesignation(des.designation)) throw new InternalActivationError("invalid_state", "La empresa no figura como interna");
+        const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+        return corp.resources(t(req), days);
+      }));
+      r.put("/internal-tenants/:tenantId/budgets", gate(["budgets.manage"], requireActivator), handle(async (req) => {
+        if (!corp.budgets) throw new InternalActivationError("invalid_state", "Los presupuestos no están disponibles en este entorno");
+        const des = await service.get(t(req));
+        if (!isActiveDesignation(des.designation)) throw new InternalActivationError("invalid_state", "La empresa no figura como interna");
+        const b = budgetBody.parse(req.body ?? {});
+        if (b.scope !== "total" && !AREAS[b.scope]) throw new InternalActivationError("invalid_input", "Área no reconocida");
+        const a = getAuth(req)!;
+        await corp.budgets.upsert({ tenantId: t(req), scope: b.scope, monthlyCents: b.monthlyCents, warnPct: b.warnPct, updatedBy: a.actor.id, updatedAt: now() });
+        await corp.record?.(t(req), a.actor, "internal.budget_set", { scope: b.scope, monthlyCents: b.monthlyCents, warnPct: b.warnPct });
+        return { budgets: await corp.budgets.list(t(req)) };
+      }));
+      r.delete("/internal-tenants/:tenantId/budgets/:scope", gate(["budgets.manage"], requireActivator), handle(async (req) => {
+        if (!corp.budgets) throw new InternalActivationError("invalid_state", "Los presupuestos no están disponibles en este entorno");
+        const a = getAuth(req)!;
+        const removed = await corp.budgets.remove(t(req), String(req.params.scope));
+        if (removed) await corp.record?.(t(req), a.actor, "internal.budget_removed", { scope: String(req.params.scope) });
+        return { removed, budgets: await corp.budgets.list(t(req)) };
+      }));
+    }
     if (access) {
       // Entrada cotidiana de un EMPLEADO a su empresa interna: con su identidad, sin suplantar y sin soporte delegado.
-      r.post("/internal-tenants/:tenantId/enter", requireScope("tenants:read"), handle(async (req) => {
+      r.post("/internal-tenants/:tenantId/enter", view, handle(async (req) => {
         const auth = getAuth(req)!;
         if (!auth.operator || auth.actor.type !== "operator") throw new InternalActivationError("invalid_state", "El acceso corporativo exige tu sesión personal del CRM");
         const email = auth.operator.operator.email?.trim().toLowerCase();
@@ -89,13 +192,21 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         }
         const domain = await access.primaryDomain(tenantId);
         if (!domain) throw new InternalActivationError("invalid_state", "La empresa no tiene dominio principal activo");
-        const role = corporateRoleOf(auth.operator.operator.role);
-        const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path }, access.secret);
+        const caps = (await capsOf(req)) ?? effectiveCapabilities(auth.operator.operator.role);
+        // Cada pantalla exige su capacidad (Studio: administrar, editar o publicar; comunicaciones: gestionarlas)
+        const need = entryRequirement(path);
+        if (need && !need.some((c) => caps.has(c))) throw new InternalActivationError("forbidden_capability", `Te falta el permiso corporativo «${CAPABILITY_LABEL[need[0]].label}» para abrir esa pantalla`);
+        const role: CorporateRole = panelRoleFor(caps);
+        // Vuelta al CRM: solo si la dirección es del mismo origen que la petición (el CRM que hizo clic)
+        let ret: string | null = null;
+        const back = safeReturnUrl(b.returnTo);
+        if (back && String(req.headers.origin ?? "") === new URL(back).origin) ret = back;
+        const token = await signCorporateEntry({ tid: tenantId, email, name: auth.operator.operator.displayName, role, path, ret }, access.secret);
         await access.record(tenantId, auth.actor, "internal.corporate_access", { operatorId: auth.operator.operator.id, role, path });
         return { enterUrl: `${access.origin ? access.origin(domain) : `https://${domain}`}/_corp/enter?t=${token}`, expiresInSeconds: 60, mode: "corporate" };
       }));
     }
-    r.post("/internal-tenants/:tenantId/marketplace/:key/operational", requireActivator, handle((req) => activation.markOperational(t(req), String(req.params.key), getAuth(req)!.actor)));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/operational", gate(["connectors.configure"], requireActivator), handle((req) => activation.markOperational(t(req), String(req.params.key), getAuth(req)!.actor)));
   }
   return r;
 }

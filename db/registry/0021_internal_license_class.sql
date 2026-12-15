@@ -34,4 +34,25 @@ CREATE TABLE IF NOT EXISTS tenant_license_class_events (
   KEY idx_license_class_events_tenant (tenant_id, at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Permisos granulares de Mi Big Elephant (ajustes por persona sobre lo que da su rol del CRM; sin fila = lo que da el rol).
+CREATE TABLE IF NOT EXISTS internal_corporate_capabilities (
+  operator_id BIGINT       NOT NULL,
+  capability  VARCHAR(40)  NOT NULL,
+  allowed     TINYINT(1)   NOT NULL,
+  updated_by  VARCHAR(100) NOT NULL,
+  updated_at  BIGINT       NOT NULL,
+  PRIMARY KEY (operator_id, capability)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Presupuestos mensuales de consumo de la empresa interna (total o por área): solo informan y alertan.
+CREATE TABLE IF NOT EXISTS internal_budgets (
+  tenant_id     VARCHAR(63)  NOT NULL,
+  scope         VARCHAR(40)  NOT NULL,
+  monthly_cents INT          NOT NULL,
+  warn_pct      TINYINT      NOT NULL DEFAULT 80,
+  updated_by    VARCHAR(100) NOT NULL,
+  updated_at    BIGINT       NOT NULL,
+  PRIMARY KEY (tenant_id, scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- El marcador de versión (registry_meta) lo fija el aplicador tras verificar las tablas: sin UPDATE aquí.

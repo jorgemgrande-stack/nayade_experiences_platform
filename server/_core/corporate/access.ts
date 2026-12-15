@@ -21,7 +21,7 @@ import { peekTenantContext } from "../tenant";
 const TYP = "es_corporate_entry";
 const AUD = "corporate-access";
 export const CORPORATE_ENTRY_TTL_SECONDS = 60;
-export type CorporateRole = "admin" | "user";
+export type CorporateRole = "admin" | "agente" | "readonly" | "user";
 
 export interface CorporateEntryClaims {
   tid: string;
@@ -30,6 +30,8 @@ export interface CorporateEntryClaims {
   role: CorporateRole;
   /** Ruta del panel a la que entrar (ya validada con `safeAdminPath`); null → inicio. */
   path: string | null;
+  /** URL del CRM central a la que vuelve el empleado (solo https o localhost); null → sin barra de regreso. */
+  ret: string | null;
   jti: string;
 }
 
@@ -40,7 +42,7 @@ export const corporateSecret = (env: NodeJS.ProcessEnv = process.env): string | 
 };
 
 export async function signCorporateEntry(c: Omit<CorporateEntryClaims, "jti">, secret: string): Promise<string> {
-  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}) })
+  return new SignJWT({ typ: TYP, tid: c.tid, email: c.email, name: c.name, role: c.role, ...(c.path ? { p: c.path } : {}), ...(c.ret ? { r: c.ret } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(AUD)
     .setJti(crypto.randomBytes(12).toString("hex"))
@@ -56,8 +58,47 @@ export async function verifyCorporateEntry(token: string, secret: string): Promi
     if (payload.typ !== TYP) return null;
     const { tid, email, name, role, jti, exp } = payload as Record<string, unknown>;
     if (typeof tid !== "string" || typeof email !== "string" || typeof jti !== "string" || typeof exp !== "number") return null;
-    if (role !== "admin" && role !== "user") return null;
-    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), jti, exp };
+    if (role !== "admin" && role !== "agente" && role !== "readonly" && role !== "user") return null;
+    return { tid, email, name: typeof name === "string" ? name : email, role, path: safeAdminPath(payload.p as string | undefined), ret: safeReturnUrl(payload.r), jti, exp };
+  } catch {
+    return null;
+  }
+}
+
+/** Solo se vuelve a un CRM por https (o localhost/127.0.0.1 en desarrollo); nunca a otro esquema ni con credenciales. */
+export function safeReturnUrl(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 300) return null;
+  try {
+    const u = new URL(v);
+    if (u.username || u.password) return null;
+    const local = u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1");
+    return u.protocol === "https:" || local ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const CTX_COOKIE = "es_corp_ctx";
+const CTX_TYP = "es_corporate_ctx";
+const CTX_TTL = 12 * 3600;
+
+async function signContext(c: { ret: string; name: string; email: string; tid: string }, secret: string): Promise<string> {
+  return new SignJWT({ typ: CTX_TYP, ret: c.ret, name: c.name, email: c.email, tid: c.tid })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(AUD)
+    .setIssuedAt()
+    .setExpirationTime(`${CTX_TTL}s`)
+    .sign(new TextEncoder().encode(secret));
+}
+
+async function readContext(req: Request, secret: string, tenant: string): Promise<{ ret: string; name: string; email: string } | null> {
+  const raw = String(req.headers.cookie ?? "").split(/;\s*/).find((p) => p.startsWith(`${CTX_COOKIE}=`))?.slice(CTX_COOKIE.length + 1);
+  if (!raw) return null;
+  try {
+    const { payload } = await jwtVerify(decodeURIComponent(raw), new TextEncoder().encode(secret), { algorithms: ["HS256"], audience: AUD });
+    const ret = safeReturnUrl(payload.ret);
+    if (payload.typ !== CTX_TYP || payload.tid !== tenant || !ret) return null;
+    return { ret, name: String(payload.name ?? ""), email: String(payload.email ?? "") };
   } catch {
     return null;
   }
@@ -108,11 +149,33 @@ export function createCorporateAccessRouter(d: CorporateAccessDeps): Router {
       await d.touchUser(user.id);
       await d.issueSession(req, res, user);
       d.log("corporate_enter", { tenantId: tenant, userId: user.id, created: user.created });
+      // Contexto corporativo (barra con «Volver al CRM»): cookie firmada y HttpOnly; no concede nada, solo recuerda a dónde volver
+      if (claims.ret) {
+        const secure = req.secure || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0] === "https";
+        res.cookie(CTX_COOKIE, await signContext({ ret: claims.ret, name: claims.name, email: claims.email, tid: tenant }, secret), { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: CTX_TTL * 1000 });
+      }
       res.redirect(302, claims.path ?? "/admin");
     } catch {
       d.log("corporate_error", { tenantId: tenant });
       if (!res.headersSent) res.status(500).type("text/plain").send("No se pudo abrir el acceso. Inténtalo de nuevo.");
     }
+  });
+  /** Contexto corporativo de la sesión actual (para la barra del panel): corporate=false si no se entró desde Mi Big Elephant. */
+  r.get("/_corp/context", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const secret = d.secret();
+    const tenant = peekTenantContext()?.tenantId;
+    const ctx = secret && tenant ? await readContext(req, secret, tenant) : null;
+    res.json(ctx ? { corporate: true, returnUrl: ctx.ret, name: ctx.name } : { corporate: false });
+  });
+  /** «Volver al CRM»: olvida el contexto y devuelve la dirección del CRM. La sesión del panel no se cierra. */
+  r.post("/_corp/exit", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const secret = d.secret();
+    const tenant = peekTenantContext()?.tenantId;
+    const ctx = secret && tenant ? await readContext(req, secret, tenant) : null;
+    res.clearCookie(CTX_COOKIE, { path: "/" });
+    res.json({ returnUrl: ctx?.ret ?? null });
   });
   return r;
 }

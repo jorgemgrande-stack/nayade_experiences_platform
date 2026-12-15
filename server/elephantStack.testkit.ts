@@ -246,6 +246,9 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   if (o.usage) await regPool.query("CREATE TABLE IF NOT EXISTS usage_hourly (tenant_id VARCHAR(63) NOT NULL, metric VARCHAR(64) NOT NULL, hour_start TIMESTAMP(3) NOT NULL, quantity DOUBLE NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, metric, hour_start)) ENGINE=InnoDB");
   const cpApp = createControlPlaneApp({
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
+    ...(humanOps
+      ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
+      : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
     ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),
     tokens: [

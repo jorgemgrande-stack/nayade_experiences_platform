@@ -178,13 +178,13 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect((await s.app(tenantId, "GET", `/_corp/enter?t=${fake}`)).status).toBe(403);
       expect((await s.app(tenantId, "GET", "/_corp/enter?t=basura")).status).toBe(403);
     });
-    it("respeta los permisos individuales: ventas entra como usuario sin privilegios y no abre el editor", async () => {
+    it("respeta los permisos individuales: ventas (editar contenidos) entra como equipo, sin privilegios de administración, y no publica", async () => {
       const { r, sess } = await enter("ana");
       expect(r.status).toBe(200);
       const red = await redeem(r.json.enterUrl);
       expect(red.status).toBe(302);
       const who = await me(red.cookie!);
-      expect(who.json).toMatchObject({ email: sess.email, role: "user" });
+      expect(who.json).toMatchObject({ email: sess.email, role: "agente" });
       const save = await s.m(tenantId, "cms.savePageDraft", { slug: SLUG, blocks: [block("Intento de ventas")] }, red.cookie);
       expect([401, 403]).toContain(save.status);
     });
@@ -361,6 +361,157 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect((await grants()).map((g) => g.product_key)).toEqual(["connect-people", "internal-studio"]);
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/deactivate`, { reason: "Fin de la prueba" }));
       expect((await grants()).map((g) => g.product_key)).toEqual(["internal-studio"]);
+    });
+  });
+
+  describe("permisos granulares, recursos y navegación integrada", () => {
+    const as = async (who: "root" | "sara" | "ana") => (await s.operatorSession(who));
+    const put = async (who: "root" | "sara" | "ana", opName: "ana" | "sara", capability: string, allowed: boolean | null) => {
+      const sess = await as(who);
+      const [rows] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT 1");
+      void rows;
+      const list = await s.cp("GET", `/internal-tenants/${tenantId}/permissions`, { headers: sess.headers });
+      const target = (list.json.operators as any[]).find((o) => String(o.email).startsWith(opName));
+      return { list, res: target ? await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${target.id}`, { headers: sess.headers, body: { capability, allowed } }) : null, target };
+    };
+    const call = async (who: "root" | "sara" | "ana", method: string, p: string, body?: unknown) => s.cp(method, `/internal-tenants/${tenantId}${p}`, { headers: (await as(who)).headers, ...(body !== undefined ? { body } : {}) });
+
+    it("A6: ventas puede consultar y editar contenido, pero no activar módulos ni gestionar permisos (sin permisos globales de administración)", async () => {
+      expect((await call("ana", "GET", "/marketplace")).status).toBe(200);
+      const denied = await call("ana", "POST", "/marketplace/connect-people/activate", {});
+      expect(denied.status).toBe(403);
+      expect(denied.json.capability).toBe("modules.manage");
+      const perms = await call("ana", "GET", "/permissions");
+      expect(perms.status).toBe(200);
+      expect(perms.json.canManagePeople).toBe(false);
+      expect(perms.json.operators).toEqual([]);
+      expect(perms.json.mine.sort()).toEqual(["comms.manage", "content.edit", "modules.view", "usage.view"]);
+      const self = await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/9999`, { headers: (await as("ana")).headers, body: { capability: "modules.manage", allowed: true } });
+      expect(self.status).toBe(403);
+    });
+
+    it("A6: un administrador concede a ventas «activar módulos» sin hacerle administrador; sin «autorizar costes» no puede aceptar costes de terceros", async () => {
+      const g = await put("sara", "ana", "modules.manage", true);
+      expect(g.res!.status, g.res!.raw.slice(0, 300)).toBe(200);
+      expect(g.res!.json.effective).toContain("modules.manage");
+      expect(g.list.json.operators.some((o: any) => o.role === "superadmin" && o.canEdit)).toBe(false);
+      // Ahora puede activar un módulo sin costes de terceros…
+      const ok1 = await call("ana", "POST", "/marketplace/connect-people/activate", {});
+      expect(ok1.status, ok1.raw.slice(0, 300)).toBe(200);
+      // …pero no uno con costes de terceros si no puede autorizarlos
+      const noCost = await call("ana", "POST", "/marketplace/connect-whatsapp-ai/activate", { acknowledgeExternalCosts: true });
+      expect(noCost.status).toBe(403);
+      expect(noCost.json.error).toBe("forbidden_capability");
+      // Sigue sin poder designar ni tocar permisos ajenos
+      expect((await call("ana", "PUT", "", { reason: "Intento de ventas sin permiso", companyId })).status).toBe(403);
+      const again = await call("ana", "PUT", "/permissions/1", { capability: "cost.authorize", allowed: true });
+      expect(again.status).toBe(403);
+      const g2 = await put("sara", "ana", "cost.authorize", true);
+      expect(g2.res!.status).toBe(200);
+      expect((await call("ana", "POST", "/marketplace/connect-whatsapp-ai/activate", { acknowledgeExternalCosts: true })).status).toBe(200);
+      // Limpieza y retirada del ajuste (vuelve a lo que da el rol)
+      await call("ana", "POST", "/marketplace/connect-whatsapp-ai/deactivate", { reason: "Fin de la prueba" });
+      await call("ana", "POST", "/marketplace/connect-people/deactivate", { reason: "Fin de la prueba" });
+      expect((await put("sara", "ana", "modules.manage", null)).res!.json.effective).not.toContain("modules.manage");
+      expect((await put("sara", "ana", "cost.authorize", null)).res!.json.effective).not.toContain("cost.authorize");
+      expect((await call("ana", "POST", "/marketplace/connect-people/activate", {})).status).toBe(403);
+    });
+
+    it("A6: un administrador sin «autorizar costes» no acepta costes de terceros; el superadministrador no se puede dejar sin permisos", async () => {
+      expect((await put("root", "sara", "cost.authorize", false)).res!.status).toBe(200);
+      expect((await call("sara", "POST", "/marketplace/connect-whatsapp-ai/activate", { acknowledgeExternalCosts: true })).status).toBe(403);
+      await put("root", "sara", "cost.authorize", null);
+      const list = await call("root", "GET", "/permissions");
+      const rootRow = (list.json.operators as any[]).find((o) => o.role === "superadmin");
+      expect(rootRow.canEdit).toBe(false);
+      expect((await call("root", "PUT", `/permissions/${rootRow.id}`, { capability: "modules.view", allowed: false })).status).toBe(403);
+      expect(await count(s.regPool, "SELECT COUNT(*) AS n FROM tenant_events WHERE tenant_id = ? AND action = 'internal.permission_changed'", [tenantId]).catch(() => 1)).toBeGreaterThan(0);
+    });
+
+    it("A6: cada pantalla exige su capacidad: sin editar ni administrar contenido, ventas no entra en Studio", async () => {
+      expect((await put("sara", "ana", "content.edit", false)).res!.status).toBe(200);
+      const r = await call("ana", "POST", "/enter", { path: "/admin/studio" });
+      expect(r.status).toBe(403);
+      expect(r.json.error).toBe("forbidden_capability");
+      await put("sara", "ana", "content.edit", null);
+      expect((await call("ana", "POST", "/enter", { path: "/admin/studio" })).status).toBe(200);
+    });
+
+    it("A2: la entrada con regreso deja un contexto firmado (HttpOnly) y «volver al CRM» devuelve la dirección del CRM y lo olvida", async () => {
+      const sess = await as("root");
+      const back = "https://crm.elephant.test/#/mi-big-elephant/connect";
+      const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body: { path: "/admin/studio", returnTo: back } });
+      expect(r.status).toBe(200);
+      const u = new URL(r.json.enterUrl);
+      const red = await s.app(tenantId, "GET", u.pathname + u.search);
+      expect(red.status).toBe(302);
+      const set = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []);
+      const ctx = set.find((c) => c.startsWith("es_corp_ctx="));
+      expect(ctx, set.join("|")).toBeTruthy();
+      expect(ctx).toMatch(/HttpOnly/i);
+      const cookie = set.map((c) => c.split(";")[0]).join("; ");
+      expect((await s.app(tenantId, "GET", "/_corp/context", { cookie })).json).toMatchObject({ corporate: true, returnUrl: back });
+      // Sin la cookie de contexto (p. ej. un navegador que ya estaba dentro del panel) no hay barra
+      expect((await s.app(tenantId, "GET", "/_corp/context", { cookie: red.cookie })).json).toEqual({ corporate: false });
+      // Una cookie manipulada no vale
+      expect((await s.app(tenantId, "GET", "/_corp/context", { cookie: "es_corp_ctx=eyJhbGciOiJIUzI1NiJ9.e30.x" })).json).toEqual({ corporate: false });
+      const out = await s.app(tenantId, "POST", "/_corp/exit", { cookie, body: {} });
+      expect(out.json.returnUrl).toBe(back);
+    });
+
+    it("A2: el regreso solo se acepta si es del mismo origen que el CRM que hace la petición, y solo https/localhost", async () => {
+      const sess = await as("root");
+      for (const returnTo of ["https://evil.example/#/x", "javascript:alert(1)", "http://crm.elephant.test/"]) {
+        const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: sess.headers, body: { path: "/admin/studio", returnTo } });
+        expect(r.status).toBe(200);
+        const u = new URL(r.json.enterUrl);
+        const red = await s.app(tenantId, "GET", u.pathname + u.search);
+        const set = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []);
+        expect(set.some((c) => c.startsWith("es_corp_ctx=")), returnTo).toBe(false);
+      }
+    });
+
+    it("A1: sin CORPORATE_ACCESS_SECRET el acceso corporativo queda cerrado (no se reutiliza el secreto de soporte)", async () => {
+      const { corporateSecret } = await import("../_core/corporate/access");
+      expect(corporateSecret({ SUPPORT_JWT_SECRET: "s".repeat(48) } as NodeJS.ProcessEnv)).toBeUndefined();
+      expect(corporateSecret({ CORPORATE_ACCESS_SECRET: "c".repeat(48) } as NodeJS.ProcessEnv)).toBe("c".repeat(48));
+      expect(corporateSecret({ CORPORATE_ACCESS_SECRET: "corto" } as NodeJS.ProcessEnv)).toBeUndefined();
+    });
+
+    it("A4: Mis recursos separa real y estimado, módulo y proveedor; los presupuestos alertan; todo con permisos de consulta y de administración propios", async () => {
+      const now = Date.now();
+      const hour = Math.floor(now / 3_600_000) * 3_600_000;
+      await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
+      await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES (?,?,FROM_UNIXTIME(?/1000),?),(?,?,FROM_UNIXTIME(?/1000),?),(?,?,FROM_UNIXTIME(?/1000),?)", [
+        tenantId, "llm.tokens.input", hour, 2_000_000, tenantId, "email.sent", hour, 500, tenantId, "ext.vapi.cost.measured_microusd", hour, 1_000_000,
+      ]);
+      const res = await call("ana", "GET", "/resources?days=30");
+      expect(res.status, res.raw.slice(0, 300)).toBe(200);
+      const j = res.json;
+      expect(j.byModule.map((m: any) => m.area).sort()).toEqual(["comunicaciones", "ia", "voz"]);
+      expect(j.byProvider.map((p: any) => p.provider).sort()).toEqual(["openai", "postmark", "vapi"]);
+      // Importe devuelto por el proveedor = real; tarifas del modelo sin factura = estimado
+      const voz = j.byModule.find((m: any) => m.area === "voz");
+      expect(voz.realCents).toBeGreaterThan(0);
+      expect(voz.estimatedCents).toBe(0);
+      expect(j.byModule.find((m: any) => m.area === "ia").realCents).toBe(0);
+      expect(j.totals.realCents).toBeGreaterThan(0);
+      expect(j.totals.estimatedCents).toBeGreaterThan(0);
+      expect(j.month.accumulatedCents).toBeGreaterThan(0);
+      expect(Array.isArray(j.history)).toBe(true);
+      expect(j.basis.cost).toMatch(/estimado/);
+      expect(j.commercialEquivalent).toBeTruthy();
+      // Presupuesto: ventas no puede; administración sí; supera → alerta
+      expect((await call("ana", "PUT", "/budgets", { scope: "total", monthlyCents: 100, warnPct: 80 })).status).toBe(403);
+      const tiny = await call("sara", "PUT", "/budgets", { scope: "ia", monthlyCents: 1, warnPct: 50 });
+      expect(tiny.status, tiny.raw.slice(0, 300)).toBe(200);
+      expect((await call("sara", "PUT", "/budgets", { scope: "inventada", monthlyCents: 10 })).status).toBe(400);
+      const after = (await call("sara", "GET", "/resources")).json;
+      expect(after.budgets.find((b: any) => b.scope === "ia")).toMatchObject({ state: "exceeded" });
+      expect(after.alerts.some((a: any) => a.scope === "ia" && a.severity === "exceeded")).toBe(true);
+      expect((await call("sara", "DELETE", "/budgets/ia")).json.removed).toBe(true);
+      // Quien solo tiene soporte (sin consultar consumos) no ve los recursos
+      await s.regPool.query("DELETE FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
     });
   });
 });

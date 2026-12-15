@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { SupportModeBar, exitSupportMode, isSupportUser } from "@/components/SupportModeBar";
+import { CorporateBar } from "@/components/CorporateBar";
 import { WhatsAppNotification } from "./WhatsAppNotification";
 import { WhatsAppHandoffNotice } from "./WhatsAppHandoffNotice";
 import { cn } from "@/lib/utils";
@@ -711,6 +712,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       {/* Main Content */}
       <div className={cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
         {/* Top Bar */}
+        <CorporateBar />
         <header className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
           {/* Hamburguesa — solo en móvil */}
           <button
