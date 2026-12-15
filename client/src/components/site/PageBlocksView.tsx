@@ -818,7 +818,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img src={c.iconUrl} alt="" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+        {c.iconUrl && <img src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -874,7 +874,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img src={icon} alt="" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <img src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -1549,7 +1549,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     ) : ed ? (
       // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
       <div className="mx-auto max-w-xl space-y-3">
-        {imgs[0] && <img src={imgs[0]} alt="" className="aspect-video w-full rounded-2xl object-cover" />}
+        {imgs[0] && <img src={imgs[0]} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
         <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
       </div>
     ) : null;
@@ -1560,7 +1560,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       <Podcast d={b.data} />
     ) : ed ? (
       <div className="mx-auto max-w-xl space-y-3 text-center">
-        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
         <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
       </div>
     ) : null;

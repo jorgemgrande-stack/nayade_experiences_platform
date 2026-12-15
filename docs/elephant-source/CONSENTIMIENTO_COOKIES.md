@@ -36,3 +36,16 @@ Consecuencia: quien no acepte analítica no aparece en GA4, ni de forma agregada
 - Las cookies que un proveedor guarda en su propio dominio (p. ej. `__cf_bm` de Vimeo) no puede borrarlas la web; al retirar el permiso se descarga el contenido incrustado.
 - El código de un proveedor ya cargado sigue en la página hasta que se recarga; queda frenado por su propio mecanismo de consentimiento.
 - La verificación anti-robots (Turnstile) de un formulario, si la empresa la activa, se considera de seguridad.
+
+## «Comprobar cookies» (Ajustes del panel)
+
+Recorre la web pública de la propia empresa (portada, política de cookies y hasta tres páginas más del mapa del sitio) con un navegador limpio por escenario: antes de decidir, rechazar, solo analítica, solo publicidad y retirar.
+
+Límites:
+
+- Solo dominios verificados de la empresa; las redirecciones fuera de ellos y las direcciones privadas o sin https se cortan.
+- Los envíos de datos a proveedores se registran y se cortan, para no ensuciar sus estadísticas.
+- Si una página no carga, el escenario queda como «Incompleto»: la ausencia de cookies no se da por buena.
+- Una ejecución a la vez en el servidor y una por minuto y empresa, con tiempo máximo de cuatro minutos.
+- Se guarda solo el último resultado (nombres, dominios, duraciones y destinos; nunca valores de cookies ni parámetros).
+- Queda un riesgo residual de cambio de DNS entre la validación y la petición.

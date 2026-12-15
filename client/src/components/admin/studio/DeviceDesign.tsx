@@ -171,7 +171,7 @@ export function FramingField({
             }}
             onPointerMove={(e) => e.buttons === 1 && fromEvent(e)}
           >
-            <img src={src} alt="" draggable={false} className="block h-auto w-full" onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+            <img src={src} alt="" aria-hidden="true" draggable={false} className="block h-auto w-full" onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
             {area && !whole && (
               <div
                 aria-hidden
@@ -200,7 +200,7 @@ export function FramingField({
               <span className="text-xs text-muted-foreground">{whole ? tx("En este tamaño la foto se ve entera. Para recortarla, elige una proporción.") : tx("Así quedará visible:")}</span>
               {!whole && (
                 <div className="overflow-hidden rounded-md border border-border" style={{ aspectRatio: `${box.w} / ${box.h}`, width: box.w >= box.h ? "100%" : `${Math.max(40, (box.w / box.h) * 100)}%` }}>
-                  <img src={src} alt="" data-framing-preview className="h-full w-full object-cover" style={{ objectPosition: `${point.x}% ${point.y}%` }} />
+                  <img src={src} alt="" aria-hidden="true" data-framing-preview className="h-full w-full object-cover" style={{ objectPosition: `${point.x}% ${point.y}%` }} />
                 </div>
               )}
             </div>

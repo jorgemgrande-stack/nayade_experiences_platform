@@ -210,6 +210,7 @@ import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
+import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
@@ -232,6 +233,7 @@ import { ticketingRouter } from "./routers/ticketing";
 import { cancellationsRouter } from "./routers/cancellations";
 import { emailTemplatesRouter } from "./routers/emailTemplatesRouter";
 import { pdfTemplatesRouter } from "./routers/pdfTemplatesRouter";
+import { cookieAuditRouter } from "./routers/cookieAudit";
 import { integrationsRouter } from "./routers/integrations";
 import { modulesRouter } from "./routers/modulesRouter";
 import { panelRouter } from "./routers/panelRouter";
@@ -380,6 +382,7 @@ export const appRouter = router({
   fiscalAudit: fiscalAuditRouter,
   pdfTemplates: pdfTemplatesRouter,
   integrations: integrationsRouter,
+  cookieAudit: cookieAuditRouter,
   modules: modulesRouter,
   panel: panelRouter,
   subscription: subscriptionRouter,
@@ -3454,6 +3457,7 @@ export const appRouter = router({
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
   whatsappCloud: whatsappCloudRouter,
+  aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
   copilot: copilotRouter,
   automations: automationsRouter,
