@@ -54,6 +54,7 @@ import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
+import { REGISTRY_FEATURE_TABLES, missingTables, watchLateMigrations } from "./lateMigrations";
 import { MysqlInternalTenantStore } from "../internalTenants/store";
 import { MysqlCorporateCapabilityStore } from "../internalTenants/capabilities";
 import { MysqlBudgetStore } from "../internalTenants/budgets";
@@ -188,6 +189,8 @@ async function main() {
   // Tamaños de los pools fijos configurables por entorno (ver docs/runbooks/OPERACIONES_MULTITENANT.md)
   const pool = mysql.createPool({ uri: regUrl, ...fixedPoolOptions("CP_REGISTRY_POOL_CONNECTIONS", 5) });
   const store = new MysqlTenantRegistryStore(pool);
+  // Instantánea de las migraciones del registro que aún faltan: si se aplican después del arranque (LIVE), se reinicia solo (ver lateMigrations.ts)
+  const missingRegistryTables = await missingTables(pool, REGISTRY_FEATURE_TABLES).catch(() => [] as string[]);
   const ring = keyringFromEnv(process.env);
   // Dominios de plataforma: CP_PLATFORM_DOMAINS (lista; el primero para las altas) o CP_PLATFORM_DOMAIN
   const platformDomains = platformDomainsFromEnv(process.env);
@@ -1309,6 +1312,17 @@ async function main() {
   // La conclusión prueba → pago de los acuerdos aceptados no depende del worker de Stripe ni de la tarea de pruebas (CP_TERMS_AUTO_CONCLUDE=0 la apaga)
   startAgreementConclusion({ conclusion: trialConclusion });
   app.listen(port, () => console.log(JSON.stringify({ ctx: "ControlPlane", event: "listening", port })));
+  // Una migración del registro aplicada tras el arranque reinicia el servicio (política ON_FAILURE) para montar sus funciones sin intervención manual
+  watchLateMigrations({
+    db: pool,
+    missingAtStart: missingRegistryTables,
+    intervalMs: Number(process.env.CP_LATE_MIGRATION_POLL_MS ?? 30_000),
+    log: (l) => console.log(l),
+    onAppeared: (appeared) => {
+      console.log(JSON.stringify({ ctx: "LateMigrations", event: "migration_applied_after_start_restarting", tables: appeared }));
+      setTimeout(() => process.exit(1), 2_000).unref?.();
+    },
+  });
 }
 
 main().catch((e) => {
