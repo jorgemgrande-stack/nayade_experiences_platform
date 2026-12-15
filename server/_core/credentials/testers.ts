@@ -192,6 +192,10 @@ async function testProviderRaw(provider: string, v: Record<string, string>, fetc
         return { ok: false, message: e instanceof Error && e.name === "GraphError" ? e.message : "No se pudo contactar con Meta", ...(rejected ? { outcome: "rejected" as const } : {}) };
       }
     }
+    case "ai": {
+      if (!v.apiKey) return { ok: false, message: "Falta la clave de API" };
+      return get(fetchImpl, "https://api.openai.com/v1/models", { Authorization: `Bearer ${v.apiKey}` });
+    }
     case "brevo_marketing": {
       if (!v.apiKey) return { ok: false, message: "Falta la clave API" };
       return get(fetchImpl, "https://api.brevo.com/v3/account", { "api-key": v.apiKey, accept: "application/json" });

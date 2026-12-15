@@ -62,3 +62,39 @@ describe("Elephant IA: créditos", () => {
     expect(isAiExhausted(new Error("x"))).toBe(false);
   });
 });
+
+import { AI_TIERS } from "../shared/aiCredits";
+import { tierReplacesOf, twoOfOneFamily } from "../shared/productTiers";
+import { elephantIaItems } from "./catalog/review20261215elephantIa";
+import { capabilitiesOf } from "./licensing/service";
+
+describe("Elephant IA: tramos", () => {
+  it("precios aprobados y venta cerrada de salida", () => {
+    expect(AI_TIERS.map((t) => [t.credits, t.monthlyCents])).toEqual([[3000, 1900], [10_000, 4900], [30_000, 9900]]);
+    expect(elephantIaItems().map((i) => i.draft.catalog.commercialStatus)).toEqual(Array(5).fill("coming_soon"));
+  });
+
+  it("un tramo sustituye a la ficha y a los inferiores; no se compran dos de la misma familia", () => {
+    expect(tierReplacesOf("connect-ai-3000")).toEqual([]);
+    expect(tierReplacesOf("connect-ai-30000")).toEqual(["connect-ai", "connect-ai-3000", "connect-ai-10000"]);
+    expect(twoOfOneFamily(["connect-ai-3000", "connect-ai-10000"])).toBe(true);
+    expect(twoOfOneFamily(["connect-ai-3000", "connect-academy-50"])).toBe(false);
+  });
+
+  it("la licencia del tramo lleva la marca de créditos", () => {
+    const p = { key: "connect-ai-3000", capabilities: ["ai-plus"], inherits: null, bundleOf: [] } as any;
+    expect(Array.from(capabilitiesOf(p, new Map()))).toEqual(["ai-plus", "ai-credits-3000"]);
+  });
+});
+
+import { testProvider } from "./_core/credentials/testers";
+
+describe("Elephant IA: clave propia", () => {
+  it("se comprueba con una consulta de solo lectura a OpenAI, con la clave en la cabecera", async () => {
+    const calls: Array<[string, any]> = [];
+    const r = await testProvider("ai", { apiKey: "sk-prueba-0000" }, (async (url: string, o: any) => (calls.push([url, o]), { ok: true, status: 200, json: async () => ({}), text: async () => "" })) as any);
+    expect(r.ok).toBe(true);
+    expect(calls[0][0]).toBe("https://api.openai.com/v1/models");
+    expect(calls[0][1].headers.Authorization).toBe("Bearer sk-prueba-0000");
+  });
+});

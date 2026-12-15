@@ -56,6 +56,7 @@ import { alreadyHeld, heldMessage } from "../licensing/heldCapabilities";
 import type { BuyerProfileInput, ConsentInput } from "./buyerProfile";
 import { customTermsText } from "../../shared/connectMarketplace";
 import { ACADEMY_PRODUCT_KEY, ACADEMY_TIERS, isAcademyTierKey } from "../../shared/academyTiers";
+import { productTier, twoOfOneFamily } from "../../shared/productTiers";
 import type { CourtesyModuleService } from "../courtesyModules/service";
 import { isCourtesyPurchaseId } from "../courtesyModules/store";
 
@@ -356,7 +357,7 @@ export class ModulePurchaseService {
     }
     // Academy se contrata por cupo de alumnos: con los tramos a la venta, el producto suelto no se vende
     if (add.includes(ACADEMY_PRODUCT_KEY) && (await this.tiersOnSale())) throw new PurchaseError("invalid_input", "Elige un cupo de alumnos para contratar Elephant Academy");
-    if (add.filter(isAcademyTierKey).length > 1) throw new PurchaseError("invalid_input", "Elige un solo cupo de alumnos");
+    if (twoOfOneFamily(add)) throw new PurchaseError("invalid_input", "Elige un solo tramo de cada producto");
     // Quien contrató Academy antes de los tramos no tiene límite: un tramo se lo recortaría
     if (add.some(isAcademyTierKey) && have.has(ACADEMY_PRODUCT_KEY)) throw new PurchaseError("invalid_input", "Tu Academy no tiene límite de alumnos: no hace falta contratar un cupo");
     // Doble cobro: lo que la empresa ya tiene activo por OTRO origen (no la suscripción de este pedido) no se vende
@@ -637,8 +638,8 @@ export class ModulePurchaseService {
   private async planReduction(current: CommercialOrder, sub: GwSubscription, input: ReductionInput) {
     const have = new Set(current.request.items.map((i) => i.key));
     // «Dar de baja Academy» quita el tramo de alumnos que se tenga
-    const tierHeld = Array.from(have).find(isAcademyTierKey);
-    const remove = Array.from(new Set((input.remove ?? []).map((k) => String(k).trim()).filter(Boolean).map((k) => (k === ACADEMY_PRODUCT_KEY && !have.has(k) ? (tierHeld ?? k) : k))));
+    const tierOf = (parent: string) => Array.from(have).find((k) => productTier(k)?.parent === parent);
+    const remove = Array.from(new Set((input.remove ?? []).map((k) => String(k).trim()).filter(Boolean).map((k) => (!have.has(k) ? (tierOf(k) ?? k) : k))));
     for (const key of remove) {
       if (key === current.request.plan) throw new PurchaseError("invalid_input", "El plan no se quita: cambia de plan o cancela la suscripción");
       if (!have.has(key)) throw new PurchaseError("invalid_input", `«${key}» no está contratado`);

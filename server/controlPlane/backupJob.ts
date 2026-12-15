@@ -101,6 +101,7 @@ import { REVIEW_ID_2026_12_12_WHATSAPP_SALE, applyWhatsappSale } from "../catalo
 import { REVIEW_ID_2026_12_12_WHATSAPP_ALIGN, alignWhatsappSeed } from "../catalog/review20261212whatsappLiveAlign";
 import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/review20261210academySale";
 import { REVIEW_ID_2026_12_14_ACADEMY_TIERS, applyAcademyTiers } from "../catalog/review20261214academyTiers";
+import { REVIEW_ID_2026_12_15_ELEPHANT_IA, applyElephantIa } from "../catalog/review20261215elephantIa";
 import { MediaService, MysqlMediaStore } from "../web/media";
 
 const args = process.argv.slice(2);
@@ -677,6 +678,9 @@ async function main() {
           // 14/12/2026: Academy por cupo de alumnos. Crea los tramos con el precio en borrador; solo abre los aprobados y enlazados
           const repAcademyTiers = await applyAcademyTiers(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_14_ACADEMY_TIERS}` });
           console.log(`ACADEMY-TRAMOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_14_ACADEMY_TIERS, modoStripe: stripeMode, ...repAcademyTiers })}`);
+          // 15/12/2026: Elephant IA. Crea la ficha, los tramos y la clave propia con el precio en borrador; solo abre lo aprobado y enlazado
+          const repElephantIa = await applyElephantIa(svc, webStore, async (id) => !!(await stripeStore.priceForWebPrice(id)), { apply, author: `operacion:${REVIEW_ID_2026_12_15_ELEPHANT_IA}` });
+          console.log(`ELEPHANT-IA ${JSON.stringify({ revision: REVIEW_ID_2026_12_15_ELEPHANT_IA, modoStripe: stripeMode, ...repElephantIa })}`);
           // Una sola línea (el registro de Railway la guarda en los atributos si es JSON)
           console.log(
             JSON.stringify({

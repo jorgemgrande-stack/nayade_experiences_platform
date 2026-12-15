@@ -41,7 +41,8 @@ import { capabilitiesOf } from "../licensing/service";
 import type { CatalogPort } from "../subscriptions/ports";
 import type { BillingMoveService, PlanMove } from "../stripe/billingMove";
 import { MODULE_PURCHASE_PLANS, PURCHASABLE_FAMILIES } from "../stripe/catalog";
-import { academyTier, isAcademyTierKey, offerKeyOf } from "../../shared/academyTiers";
+import { offerKeyOf } from "../../shared/academyTiers";
+import { isTierKey, productTier, twoOfOneFamily } from "../../shared/productTiers";
 import type { StripeMode } from "../stripe/config";
 import type { GwInvoice, GwSubscription, StripeGateway } from "../stripe/gateway";
 import type { PurchaseInput, PurchasePreview, PurchaseResult, ReductionInput } from "../stripe/purchases";
@@ -223,17 +224,17 @@ export class CourtesyModuleService {
     const out: Line[] = [];
     for (const key of add) out.push(await this.line(tenantId, key, byKey));
     const have = new Set((sub?.items ?? []).map((i) => i.priceId));
-    if (add.filter(isAcademyTierKey).length > 1) throw new PurchaseError("invalid_input", "Elige un solo cupo de alumnos");
+    if (twoOfOneFamily(add)) throw new PurchaseError("invalid_input", "Elige un solo tramo de cada producto");
     // Ampliación de cupo: el tramo inferior contratado aquí se sustituye; nunca se baja de tramo por esta vía
     if (sub) {
       const mine = await this.productsOf(sub);
-      for (const l of out.filter((x) => isAcademyTierKey(x.productKey))) {
-        const students = academyTier(l.productKey)!.students;
+      for (const l of out.filter((x) => isTierKey(x.productKey))) {
+        const wanted = productTier(l.productKey)!;
         for (const i of sub.items ?? []) {
           const heldKey = mine.get(i.priceId);
-          const tier = heldKey ? academyTier(heldKey) : undefined;
-          if (!tier || i.quantity <= 0) continue;
-          if (tier.students > students) throw new PurchaseError("invalid_input", `Ya tienes contratado «${tier.name}», con un cupo mayor`);
+          const tier = heldKey ? productTier(heldKey) : undefined;
+          if (!tier || tier.parent !== wanted.parent || i.quantity <= 0) continue;
+          if (tier.size > wanted.size) throw new PurchaseError("invalid_input", `Ya tienes contratado «${tier.name}», con un cupo mayor`);
           const current = await this.priceOf(tier.key);
           l.replaces = { itemId: i.id, productKey: tier.key, name: tier.name, stripePriceId: i.priceId, unitAmountCents: current };
         }

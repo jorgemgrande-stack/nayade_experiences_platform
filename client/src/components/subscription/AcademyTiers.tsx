@@ -13,22 +13,27 @@ export const ACADEMY_SETUP_HREF = "/admin/formacion";
 export type Tier = NonNullable<ConnectCatalogItem["tiers"]>[number];
 const euros = (cents: number, currency: string) => new Intl.NumberFormat(panelTagNow(), { style: "currency", currency }).format(cents / 100);
 
+/** Tamaño del cupo de un tramo: alumnos (Academy) o créditos al mes (Elephant IA). */
+export const tierSize = (t: Tier) => t.students ?? t.credits ?? 0;
+export const isCreditTiers = (tiers: Tier[]) => tiers.some((t) => t.credits !== undefined);
+
 /** Tramos que se pueden elegir: a la venta y por encima del cupo que ya se tiene. */
-export const selectableTiers = (tiers: Tier[], currentLimit: number | null) => tiers.filter((t) => t.purchasable && !!t.monthly && (currentLimit === null || t.students > currentLimit));
+export const selectableTiers = (tiers: Tier[], currentLimit: number | null) => tiers.filter((t) => t.purchasable && !!t.monthly && (currentLimit === null || tierSize(t) > currentLimit));
 
 export function AcademyTierPicker({ tiers, value, onChange, currentLimit }: { tiers: Tier[]; value: string | null; onChange: (key: string) => void; currentLimit: number | null }) {
   const open = new Set(selectableTiers(tiers, currentLimit).map((t) => t.key));
+  const credits = isCreditTiers(tiers);
   return (
     <fieldset className="space-y-2" data-testid="academy-tiers">
-      <legend className="text-sm font-semibold text-foreground">{px("Elige el cupo de alumnos")}</legend>
+      <legend className="text-sm font-semibold text-foreground">{credits ? px("Elige cuántos créditos al mes") : px("Elige el cupo de alumnos")}</legend>
       {tiers.map((t) => (
         <label key={t.key} className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${value === t.key ? "border-primary bg-primary/5" : "border-border"} ${open.has(t.key) ? "cursor-pointer" : "opacity-60"}`}>
           <input type="radio" name="academy-tier" value={t.key} checked={value === t.key} disabled={!open.has(t.key)} onChange={() => onChange(t.key)} />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-foreground">{t.name}</span>
             <span className="block text-muted-foreground">
-              {px("Alumnos activos como máximo")}: {t.students}
-              {currentLimit === t.students ? ` · ${px("Tu cupo actual")}` : ""}
+              {credits ? px("Créditos al mes") : px("Alumnos activos como máximo")}: {tierSize(t).toLocaleString(panelTagNow())}
+              {currentLimit === tierSize(t) ? ` · ${px("Tu cupo actual")}` : ""}
             </span>
           </span>
           {t.monthly && (
@@ -40,7 +45,9 @@ export function AcademyTierPicker({ tiers, value, onChange, currentLimit }: { ti
         </label>
       ))}
       <p className="text-xs text-muted-foreground">
-        {px("Cuenta como alumno cada persona con una matrícula activa que no ha vencido, también si aún no ha empezado, esté en uno o en varios cursos. No cuentan las demostraciones ni las matrículas vencidas, suspendidas o revocadas.")}
+        {credits
+          ? px("Un crédito equivale a una respuesta corriente de la IA. Los créditos se renuevan cada mes y los no usados no se acumulan.")
+          : px("Cuenta como alumno cada persona con una matrícula activa que no ha vencido, también si aún no ha empezado, esté en uno o en varios cursos. No cuentan las demostraciones ni las matrículas vencidas, suspendidas o revocadas.")}
       </p>
     </fieldset>
   );

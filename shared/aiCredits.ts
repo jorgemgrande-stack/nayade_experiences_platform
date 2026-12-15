@@ -44,3 +44,19 @@ export interface AiCreditStatus {
   /** Primer día del mes siguiente (ISO), cuando se renueva la bolsa. */
   resetsAt: string;
 }
+
+/** Ficha de Elephant IA en el catálogo y sus capacidades. */
+export const AI_PRODUCT_KEY = "connect-ai";
+export const AI_CAPABILITY = "ai-plus";
+export const AI_OWN_PRODUCT_KEY = "connect-ai-own";
+export const AI_OWN_CAPABILITY = "ai-own-key";
+export const AI_OWN_MONTHLY_CENTS = 900;
+
+/** Tramos de créditos al mes. Precios sin IVA, aprobados por Dirección el 15/12/2026. */
+export const AI_TIERS = [
+  { key: "connect-ai-3000", name: "IA Plus", credits: 3000, monthlyCents: 1900 },
+  { key: "connect-ai-10000", name: "IA Pro", credits: 10_000, monthlyCents: 4900 },
+  { key: "connect-ai-30000", name: "IA Escala", credits: 30_000, monthlyCents: 9900 },
+] as const;
+
+export const aiTier = (key: string) => AI_TIERS.find((t) => t.key === key);
