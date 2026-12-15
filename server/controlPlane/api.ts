@@ -2038,6 +2038,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       ...r,
       // Coste operativo de las empresas internas, aparte del análisis comercial (sin ingresos ni margen comercial)
       internalOperating: internalR ? { totals: internalR.totals, tenants: internalR.tenants, monthly: internalR.monthly, daily: internalR.daily } : null,
+      // Lo que cuesta mantener Big Elephant: coste de los clientes + coste propio (los ingresos solo son los de clientes)
+      globalOperating: {
+        measuredCents: Math.round((r.totals.measuredCents + (internalR?.totals.measuredCents ?? 0)) * 100) / 100,
+        estimatedCents: Math.round((r.totals.estimatedCents + (internalR?.totals.estimatedCents ?? 0)) * 100) / 100,
+        totalCostCents: Math.round((r.totals.totalCostCents + (internalR?.totals.totalCostCents ?? 0)) * 100) / 100,
+        internalShareCents: internalR?.totals.totalCostCents ?? 0,
+      },
       // Con una empresa concreta, los clientes externos no se listan
       tenants: only ? [...r.tenants, ...(internalR?.tenants ?? [])].filter((t) => t.tenantId === only) : r.tenants,
     };

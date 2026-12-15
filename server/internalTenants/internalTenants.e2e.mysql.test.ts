@@ -30,7 +30,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
   const menu = async () => ((await op("GET", `/internal-tenants/${tenantId}/navigation`)).json.modules as Array<{ id: string; href: string }>).map((m) => m.id);
 
   beforeAll(async () => {
-    s = await startElephantStack(URL_!, { label: "mibe", humanOperators: true, corporateSecret: `corp-${crypto.randomBytes(20).toString("hex")}` });
+    s = await startElephantStack(URL_!, { label: "mibe", humanOperators: true, usage: true, corporateSecret: `corp-${crypto.randomBytes(20).toString("hex")}` });
     companyId = ok(await op("POST", "/crm/companies", { name: "Empresa propia de prueba" }, s.adminToken), 201).company.id;
     const contactId = ok(await op("POST", `/crm/companies/${companyId}/contacts`, { name: "Administración", email: `admin-${s.run}@propia.example` }, s.adminToken), 201).contact.id;
     tenantId = `propia-${s.run}`;
@@ -256,5 +256,108 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     expect(metrics.payingCompanies ?? 0).toBe(0);
     const dash = ok(await op("GET", "/crm/dashboard"));
     expect(dash.metrics.customersWithPlatform).toBe(0);
+  });
+
+  describe("rentabilidad y recursos: se excluyen los ingresos comerciales y se incluye el coste de operar", () => {
+    let rootHeaders: Record<string, string> = {};
+    const root = (path: string) => s.cp("GET", path, { headers: rootHeaders }).then((r) => ok(r));
+    const hour = () => Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3_600_000;
+    const seed = async (tid: string, rows: Record<string, number>) => {
+      const { MysqlUsageStore } = await import("../_core/erm/usage");
+      await new MysqlUsageStore(s.regPool).add(Object.entries(rows).map(([metric, quantity]) => ({ tenantId: tid, metric, hourStart: hour(), quantity })));
+    };
+    const rowOf = (rep: any, tid: string) => (rep.tenants as any[]).find((x) => x.tenantId === tid);
+    let customerId = "";
+    const stable = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "generatedAt" || k === "now" ? undefined : v)));
+
+    it("un cliente comercial real con consumo propio sirve de referencia", async () => {
+      rootHeaders = (await s.operatorSession("root")).headers;
+      const cid = ok(await op("POST", "/crm/companies", { name: "Cliente comercial de prueba" }, s.adminToken), 201).company.id;
+      const contact = ok(await op("POST", `/crm/companies/${cid}/contacts`, { name: "Cliente", email: `cliente-${s.run}@cliente.example` }, s.adminToken), 201).contact.id;
+      customerId = `cliente-${s.run}`;
+      ok(await op("POST", `/crm/companies/${cid}/onboard`, { tenantId: customerId, adminContactId: contact }, s.adminToken), 201);
+      s.tenants.push(customerId);
+      await seed(customerId, { "llm.tokens.input": 2e6, "http.response.bytes": 5e9, "email.sent": 100 });
+      const rep = await root("/resources/profitability?days=30");
+      expect(rowOf(rep, customerId).cost.totalCents).toBeGreaterThan(0);
+    }, 60_000);
+
+    it("el consumo real de la empresa interna cuenta como coste operativo y no altera ni los ingresos ni las métricas de los clientes", async () => {
+      const before = await root("/resources/profitability?days=30");
+      const metricsBefore = await root("/revenue/metrics");
+      const dashBefore = await root("/crm/dashboard");
+      const customerBefore = rowOf(before, customerId);
+
+      // Consumo REAL registrado: IA, tráfico, proveedor externo (estimado, sin llamar a nadie) y correo
+      await seed(tenantId, { "llm.tokens.input": 4e6, "http.response.bytes": 10e9, "ext.vapi.cost.estimated_microusd": 2e6, "email.sent": 50 });
+      const usage = await root(`/usage/${tenantId}?days=30`);
+      expect(usage.totals).toMatchObject({ "llm.tokens.input": 4e6, "http.response.bytes": 10e9, "email.sent": 50 });
+
+      const after = await root("/resources/profitability?days=30");
+      // 1) Fuera del análisis comercial: ni fila de cliente ni ingresos
+      expect(rowOf(after, tenantId)).toBeUndefined();
+      expect(after.totals.billedCents).toBe(before.totals.billedCents);
+      expect(after.totals.saasCompanies).toBe(before.totals.saasCompanies);
+      expect(after.totals.totalCostCents).toBe(before.totals.totalCostCents);
+      // 2) Dentro del coste operativo: 56 (IA) + 46 (tráfico) + 184 (proveedor) + 7 (correo) = 293 céntimos
+      const internal = rowOf({ tenants: after.internalOperating.tenants }, tenantId);
+      expect(internal.revenue.billedCents).toBe(0);
+      expect(Number(internal.revenue.entries?.length ?? internal.revenue.entries ?? 0)).toBe(0);
+      expect(Math.round(internal.cost.totalCents)).toBe(293);
+      expect(Math.round(after.internalOperating.totals.totalCostCents)).toBe(293);
+      // 3) Cuánto cuesta mantener Big Elephant: clientes + propio
+      expect(Math.round(after.globalOperating.totalCostCents)).toBe(Math.round(before.totals.totalCostCents) + 293);
+      expect(Math.round(after.globalOperating.internalShareCents)).toBe(293);
+      // 4) Las métricas y la fila del cliente no cambian
+      expect(rowOf(after, customerId)).toEqual(customerBefore);
+      expect(stable(await root("/revenue/metrics"))).toEqual(stable(metricsBefore));
+      expect(stable(await root("/crm/dashboard"))).toEqual(stable(dashBefore));
+      // 5) Con la empresa concreta, el informe la devuelve (consulta directa del coste propio)
+      const only = await root(`/resources/profitability?days=30&tenant=${tenantId}`);
+      expect(only.tenants).toHaveLength(1);
+      expect(Math.round(only.tenants[0].cost.totalCents)).toBe(293);
+      // 6) El Resource Manager sigue viéndola entera (costes y recursos)
+      const costs = await root("/resources/costs?days=30");
+      expect(JSON.stringify(costs)).toContain(tenantId);
+    });
+
+    it("sin ingresos ficticios: ni suscripción, ni pedido, ni factura, ni cobro de la empresa interna", async () => {
+      for (const table of ["subscriptions", "commercial_orders"]) {
+        expect(await count(s.crmPool, `SELECT COUNT(*) AS n FROM ${table} WHERE company_id = ?`, [companyId])).toBe(0);
+      }
+      const rep = await root("/resources/profitability?days=365");
+      expect(rep.internalOperating.tenants.every((x: any) => x.revenue.billedCents === 0)).toBe(true);
+    });
+  });
+
+  describe("generalización: módulo opcional y conector externo, sin contratar ni generar costes", () => {
+    const grants = async () => ((await s.regPool.query<mysql.RowDataPacket[]>("SELECT product_key, capabilities, setup_pending FROM tenant_courtesy_grants WHERE tenant_id = ? AND status = 'active' ORDER BY product_key", [tenantId]))[0] as mysql.RowDataPacket[]);
+    const usageRows = async () => count(s.regPool, "SELECT COUNT(*) AS n FROM usage_hourly WHERE tenant_id = ?", [tenantId]);
+
+    it("conector externo (WhatsApp AI, con costes de Meta e IA): exige reconocer los costes, concede solo su capacidad y no llama a nadie", async () => {
+      const before = await usageRows();
+      const blockedBefore = s.blockedFetches.length;
+      const refused = await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-whatsapp-ai/activate`, {});
+      expect(refused.status).toBe(400);
+      expect(refused.json.details?.thirdPartyCosts).toBeTruthy();
+      ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-whatsapp-ai/activate`, { acknowledgeExternalCosts: true }));
+      const active = (await grants()).find((g) => g.product_key === "connect-whatsapp-ai")!;
+      expect(JSON.parse(String(active.capabilities))).toEqual(["whatsapp-ai"]);
+      // Activar no configura ni consume: sigue pendiente de configuración, sin consumo nuevo ni llamadas salientes
+      expect(await item("connect-whatsapp-ai")).toMatchObject({ action: "complete_setup", states: { license: "active", operational: false } });
+      expect(await usageRows()).toBe(before);
+      expect(s.blockedFetches.length).toBe(blockedBefore);
+      expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
+    });
+
+    it("módulo opcional (Elephant People) junto al conector y a Studio: cada licencia concede solo lo suyo y se retiran por separado", async () => {
+      ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/activate`, {}));
+      const caps = Object.fromEntries((await grants()).map((g) => [g.product_key, JSON.parse(String(g.capabilities))]));
+      expect(caps).toEqual({ "connect-people": ["people-hr"], "connect-whatsapp-ai": ["whatsapp-ai"], "internal-studio": ["cms-editor", "cms-pages-forms"] });
+      ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-whatsapp-ai/deactivate`, { reason: "Fin de la prueba" }));
+      expect((await grants()).map((g) => g.product_key)).toEqual(["connect-people", "internal-studio"]);
+      ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/deactivate`, { reason: "Fin de la prueba" }));
+      expect((await grants()).map((g) => g.product_key)).toEqual(["internal-studio"]);
+    });
   });
 });

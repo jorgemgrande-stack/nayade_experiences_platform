@@ -119,7 +119,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -243,6 +243,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     await humanOps.create(root, { username: "sara", email: `sara-${run}@big.example`, displayName: "Sara Admin", role: "admin", password: HUMAN_PW.sara });
     await humanOps.create(root, { username: "ana", email: `ana-${run}@big.example`, displayName: "Ana Ventas", role: "sales", password: HUMAN_PW.ana });
   }
+  if (o.usage) await regPool.query("CREATE TABLE IF NOT EXISTS usage_hourly (tenant_id VARCHAR(63) NOT NULL, metric VARCHAR(64) NOT NULL, hour_start TIMESTAMP(3) NOT NULL, quantity DOUBLE NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, metric, hour_start)) ENGINE=InnoDB");
   const cpApp = createControlPlaneApp({
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
@@ -276,6 +277,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     limits: new MysqlTenantLimitStore(regPool),
     courtesy: new MysqlCourtesyStore(regPool),
     internalTenants,
+    ...(o.usage ? { usage: new (await import("./_core/erm/usage")).MysqlUsageStore(regPool) } : {}),
     organization: new MysqlOrganizationStore(regPool),
     quotaExceptions: new MysqlQuotaExceptionStore(regPool),
     trials: {
