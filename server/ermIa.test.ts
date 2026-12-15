@@ -25,7 +25,7 @@ async function run(source: "central" | "tenant") {
 
 describe("medición de la IA", () => {
   it("cuenta de la plataforma: tokens de entrada y salida (coste de la plataforma)", async () => {
-    expect(await run("central")).toEqual([[Metrics.LLM_TOKENS_INPUT, 1200], [Metrics.LLM_TOKENS_OUTPUT, 300]]);
+    expect(await run("central")).toEqual([[Metrics.LLM_TOKENS_INPUT, 1200], [Metrics.LLM_TOKENS_OUTPUT, 300], [Metrics.AI_CREDITS, 1]]);
   });
   it("cuenta propia de la empresa: se mide aparte y no entra en las métricas con coste", async () => {
     expect(await run("tenant")).toEqual([[Metrics.LLM_OWN_TOKENS, 1500]]);

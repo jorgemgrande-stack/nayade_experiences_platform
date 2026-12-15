@@ -210,6 +210,7 @@ import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
+import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
@@ -3456,6 +3457,7 @@ export const appRouter = router({
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
   whatsappCloud: whatsappCloudRouter,
+  aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
   copilot: copilotRouter,
   automations: automationsRouter,
