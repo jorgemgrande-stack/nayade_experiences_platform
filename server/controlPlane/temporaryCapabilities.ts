@@ -30,6 +30,8 @@ export const TEMPORARY_CAPABILITY_IDS: readonly string[] = [
   "bill-cash",
   "bill-reports",
   "bill-invoices",
+  // Prueba de extremo a extremo de WhatsApp AI con Elephant IA en la empresa de pruebas (15/12); sin cargos, caduca en 24 h
+  "whatsapp-ai",
 ];
 export const TEMPORARY_SOURCE = "operator";
 export const EXPIRY_ACTOR = "system:expiry";
