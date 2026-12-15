@@ -17,6 +17,8 @@ export interface AlertDeps {
   entitlements?: { listEntitlements(tenantId: string): Promise<Entitlement[]> };
   /** Último respaldo verificado por tenant (ms epoch). */
   lastBackupAt?: () => Promise<Record<string, number>>;
+  /** ¿Algún intento de copia de la empresa terminó en fallo? Solo se consulta si aún no tiene ninguna copia correcta. */
+  firstBackupFailed?: (tenantId: string) => Promise<boolean>;
   /** Tenants con alta fallida. */
   failedProvisioning?: () => Promise<string[]>;
   /**
@@ -81,16 +83,20 @@ export async function runAlerts(d: AlertDeps): Promise<AlertRunResult> {
 
     if (backups && (t.status === "active" || t.status === "trial" || t.status === "grace")) {
       const last = backups[t.id];
-      const age = last ? now - last : Infinity;
-      if (age > maxAge) {
-        await raise(
-          `backup.stale:${t.id}`,
-          "backup.stale",
-          age > 2 * maxAge ? "critical" : "warning",
-          `Sin copia reciente: ${t.displayName}`,
-          t.id,
-          { ageHours: last ? Math.round(age / 3_600_000) : null },
-        );
+      if (last) {
+        const age = now - last;
+        if (age > maxAge) {
+          await raise(`backup.stale:${t.id}`, "backup.stale", age > 2 * maxAge ? "critical" : "warning", `Sin copia reciente: ${t.displayName}`, t.id, { ageHours: Math.round(age / 3_600_000) });
+        }
+      } else {
+        // Empresa sin ninguna copia: se espera a su primera ejecución programada, con el mismo plazo máximo desde el alta
+        const failed = d.firstBackupFailed ? await d.firstBackupFailed(t.id) : false;
+        const deadline = t.createdAt.getTime() + maxAge;
+        if (!failed && now <= deadline) {
+          await raise(`backup.first_pending:${t.id}`, "backup.first_pending", "info", `Primera copia pendiente: ${t.displayName}`, t.id, { hoursLeft: Math.ceil((deadline - now) / 3_600_000) });
+        } else {
+          await raise(`backup.stale:${t.id}`, "backup.stale", "critical", `${failed ? "Primera copia fallida" : "Primera copia fuera de plazo"}: ${t.displayName}`, t.id, { ageHours: null });
+        }
       }
     }
 

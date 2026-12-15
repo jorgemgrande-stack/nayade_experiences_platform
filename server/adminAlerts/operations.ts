@@ -10,7 +10,8 @@
  *    recuperación, como hecho distinto, cuando vuelve a responder.
  *  - Publicación automática (`admin.deploy_failed`): la API pública de GitHub Actions del repositorio (sin token: el
  *    repositorio es público). Una ejecución terminada en fallo cuyo trabajo «Publicar en live» o «Publicar en
- *    production» falló es un hecho; cada intento de cada ejecución, una sola vez.
+ *    production» falló es un hecho; cada intento de cada ejecución, una sola vez. No avisa si la ejecución solo repite
+ *    una publicación de production ya completa (Core, CRM y web): la anota en el registro como «Ya publicada».
  */
 import crypto from "node:crypto";
 import { opsLog } from "../_core/ops/log";
@@ -243,6 +244,44 @@ export function deployFailureAlert(run: GhRun, jobs: GhJob[], now: number): { id
   };
 }
 
+/** Commit del CRM que sirve production (el que publica su `version.txt`). */
+export const CRM_VERSION_URL = "https://admin.bigelephant.es/version.txt";
+
+export function crmVersionGet(url: string = CRM_VERSION_URL): () => Promise<string | null> {
+  return async () => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000), cache: "no-store" });
+    const sha = r.status === 200 ? (await r.text()).trim() : "";
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  };
+}
+
+interface GhStatus { context: string; state: string; description: string | null; created_at: string }
+
+/**
+ * ¿La ejecución fallida repite una publicación de production que ya está completa? (pura) Ante cualquier duda, false.
+ *  - Core: ANTES de empezar la ejecución ya constaba «PUBLICADO y verificado» y nada posterior lo desmiente (un bloqueo
+ *    del procedimiento protegido deja el estado en `pending`).
+ *  - CRM: production sirve el último commit del CRM que superó live con esta versión del Core.
+ *  - Web (no publica su commit): el último que superó live es el mismo que había al publicarse production.
+ */
+export function alreadyPublished(run: Pick<GhRun, "head_sha" | "created_at">, statuses: GhStatus[], crmServed: string | null): boolean {
+  const at = (s: GhStatus) => Date.parse(s.created_at);
+  const of = (context: string) => statuses.filter((s) => s.context === context).sort((a, b) => at(a) - at(b));
+  const verified = (s: GhStatus) => s.state === "success" && s.description === `production: PUBLICADO y verificado en ${run.head_sha}`;
+  const production = of("elephant-source/production");
+  const prior = production.filter((s) => verified(s) && at(s) < Date.parse(run.created_at)).pop();
+  if (!prior || production.some((s) => at(s) > at(prior) && !verified(s))) return false;
+
+  const commit = (s: GhStatus | undefined, name: "crm" | "web") => new RegExp(`^${name} ([0-9a-f]{40})$`).exec(s?.description ?? "")?.[1] ?? null;
+  const crm = commit(of("elephant-source/crm-live").filter((s) => s.state === "success").pop(), "crm");
+  if (!crm || crm !== crmServed) return false;
+
+  const web = of("elephant-source/web-live").filter((s) => s.state === "success");
+  if (!web.length) return true;
+  const published = commit(web.filter((s) => at(s) <= at(prior)).pop(), "web");
+  return !!published && commit(web[web.length - 1], "web") === published;
+}
+
 /**
  * Consulta periódica (cada `everyMs`) de las ejecuciones terminadas de la publicación en la rama de integración.
  * Solo las creadas desde la activación; cada intento se revisa una vez por proceso (y `raise` es idempotente).
@@ -258,10 +297,30 @@ export class DeployWatcher {
       workflows?: readonly string[];
       store: StateStore;
       raise: Raise;
+      /** Commit del CRM que sirve production. Sin él no se descarta ningún aviso. */
+      crmVersion?: () => Promise<string | null>;
       everyMs?: number;
       now?: () => number;
     },
   ) {}
+
+  /** Solo fallos de production: si ya se comprobó que repetía una publicación completa, se recuerda entre reinicios. */
+  private async isRepeat(run: GhRun, jobs: GhJob[], now: number): Promise<boolean> {
+    if (!this.d.crmVersion || jobs.some((j) => j.conclusion === "failure" && DEPLOY_JOB.exec(j.name)?.[1] === "live")) return false;
+    const key = `deploy_repeat:${run.id}:${run.run_attempt ?? 1}`;
+    if (await this.d.store.getState(key)) return true;
+    try {
+      const res = await this.d.get(`/repos/${this.d.repo}/commits/${run.head_sha}/statuses?per_page=100`);
+      if (res.status !== 200 || !Array.isArray(res.body)) return false;
+      if (!alreadyPublished(run, res.body as GhStatus[], await this.d.crmVersion())) return false;
+    } catch (e) {
+      opsLog("warn", "AdminAlerts", "deploy_repeat_check_failed", { runId: run.id, error: e instanceof Error ? e.name : "error" });
+      return false;
+    }
+    await this.d.store.setState(key, now, now);
+    opsLog("info", "AdminAlerts", "deploy_already_published", { result: "Ya publicada", runId: run.id, commit: run.head_sha.slice(0, 12) });
+    return true;
+  }
 
   async tick(): Promise<number> {
     const now = (this.d.now ?? Date.now)();
@@ -286,8 +345,9 @@ export class DeployWatcher {
         const jr = await this.d.get(`/repos/${this.d.repo}/actions/runs/${run.id}/attempts/${run.run_attempt ?? 1}/jobs?per_page=100`);
         if (jr.status !== 200) continue; // se reintenta en la siguiente consulta
         this.seen.add(id);
-        const a = deployFailureAlert(run, (jr.body as { jobs?: GhJob[] })?.jobs ?? [], now);
-        if (!a) continue;
+        const jobs = (jr.body as { jobs?: GhJob[] })?.jobs ?? [];
+        const a = deployFailureAlert(run, jobs, now);
+        if (!a || (await this.isRepeat(run, jobs, now))) continue;
         await this.d.raise(a.id, a.facts);
         raised++;
       }

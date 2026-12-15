@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_ALERTS } from "./adminAlerts/catalog";
 import { AdminAlertService, type AlertMailer } from "./adminAlerts/service";
 import { MemoryAdminAlertStore } from "./adminAlerts/store";
-import { DeployWatcher, RESTORE_STALE_MS, RestoreDrillWatcher, UptimeMonitor, deployFailureAlert, isTestTenant, restoreDrillAlerts, type GithubGet } from "./adminAlerts/operations";
+import { DeployWatcher, RESTORE_STALE_MS, RestoreDrillWatcher, UptimeMonitor, alreadyPublished, deployFailureAlert, isTestTenant, restoreDrillAlerts, type GithubGet } from "./adminAlerts/operations";
 import { runAlertCycle } from "./adminAlerts/runtime";
 import { MemorySettingsStore } from "./crm/leadNotices";
 import { DataRequestService, dataRequestDeadlineAlerts, LEGAL_DEADLINE_DAYS } from "./dataRequests/service";
@@ -241,5 +241,90 @@ describe("publicación automática (admin.deploy_failed)", () => {
     tick(11 * MIN);
     await w.tick();
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("publicación repetida: casos reales de dcae649a (11/12/2026)", () => {
+  const SHA = "dcae649a16f6d42bdd13afec5297fc712d3ea5a2";
+  const CRM_ANTERIOR = "bf3cd9c890b986e9bb60ab6a0ed755b33462099e";
+  const CRM_NUEVO = "b95f39cca2f9738d4d0559b3e301788a603ae8a7";
+  const WEB = "7ef285e52ec373a9fe7add3320a4eed729e78966";
+  const s = (created_at: string, context: string, state: string, description: string) => ({ created_at, context: `elephant-source/${context}`, state, description });
+  const publicado = (t: string) => s(t, "production", "success", `production: PUBLICADO y verificado en ${SHA}`);
+  // Estados del commit tal como constan en GitHub
+  const HISTORIA = [
+    s("2026-12-11T00:09:37Z", "crm-live", "success", `crm ${CRM_ANTERIOR}`),
+    s("2026-12-11T00:09:43Z", "web-live", "success", `web ${WEB}`),
+    s("2026-12-11T00:10:53Z", "production", "pending", "production: NO PUBLICADO — bloqueado (bloqueado-protegido); requiere el procedimiento protegido o verificación"),
+    publicado("2026-12-11T03:22:12Z"),
+    s("2026-12-11T03:25:46Z", "crm-live", "success", `crm ${CRM_NUEVO}`),
+    s("2026-12-11T04:17:33Z", "crm-live", "success", `crm ${CRM_NUEVO}`),
+    s("2026-12-11T04:17:39Z", "web-live", "success", `web ${WEB}`),
+    publicado("2026-12-11T04:19:42Z"),
+  ];
+  const hasta = (t: string) => HISTORIA.filter((x) => x.created_at <= t);
+  const bloqueo = { head_sha: SHA, created_at: "2026-12-11T00:08:58Z" }; // aviso de las 01:17 (Madrid)
+  const repeticion = { head_sha: SHA, created_at: "2026-12-11T03:24:47Z" }; // aviso de las 04:35 (Madrid)
+
+  it("01:17, bloqueo por el procedimiento protegido: conserva el aviso, también si se revisa más tarde", () => {
+    expect(alreadyPublished(bloqueo, hasta("2026-12-11T00:17:00Z"), CRM_ANTERIOR)).toBe(false);
+    expect(alreadyPublished(bloqueo, HISTORIA, CRM_NUEVO)).toBe(false);
+  });
+
+  it("04:35 con el estado de ese momento (Core publicado, CRM nuevo todavía no): conserva el aviso", () => {
+    expect(alreadyPublished(repeticion, hasta("2026-12-11T03:35:00Z"), CRM_ANTERIOR)).toBe(false);
+  });
+
+  it("04:35 con todo ya en production: ya publicada", () => {
+    expect(alreadyPublished(repeticion, hasta("2026-12-11T03:24:00Z"), CRM_ANTERIOR)).toBe(true);
+    expect(alreadyPublished(repeticion, HISTORIA, CRM_NUEVO)).toBe(true);
+  });
+
+  it("ante cualquier duda conserva el aviso", () => {
+    const base = hasta("2026-12-11T03:24:00Z");
+    expect(alreadyPublished(repeticion, base, null)).toBe(false); // no se sabe qué CRM sirve production
+    expect(alreadyPublished(repeticion, [...base, s("2026-12-11T03:30:00Z", "production", "failure", "production: NO PUBLICADO o parcial — fallido")], CRM_ANTERIOR)).toBe(false);
+    expect(alreadyPublished(repeticion, [publicado("2026-12-11T03:22:12Z")], CRM_ANTERIOR)).toBe(false); // sin dato del CRM
+    expect(alreadyPublished(repeticion, [...base, s("2026-12-11T03:25:00Z", "web-live", "success", `web ${"c".repeat(40)}`)], CRM_ANTERIOR)).toBe(false); // web nueva
+    const parcial = base.map((x) => (x.context === "elephant-source/production" && x.state === "success" ? { ...x, description: `production: Core PUBLICADO y verificado en ${SHA}; CRM o web NO (ver el trabajo)` } : x));
+    expect(alreadyPublished(repeticion, parcial, CRM_ANTERIOR)).toBe(false);
+  });
+
+  const vigilante = (statuses: unknown, crm: string, o: { live?: boolean; status?: number } = {}) => {
+    const x = setup();
+    const created_at = new Date(T0 + MIN).toISOString();
+    const shift = (list: typeof HISTORIA) => list.map((e) => ({ ...e, created_at: new Date(T0 + (Date.parse(e.created_at) - Date.parse(repeticion.created_at))).toISOString() }));
+    const get: GithubGet = async (path) => {
+      if (path.includes("/jobs")) return { status: 200, body: { jobs: [{ name: o.live ? "Publicar en live / publicar (live)" : "Publicar en production (ordinario) / publicar (production)", conclusion: "failure" }] } };
+      if (path.includes("/statuses")) return { status: o.status ?? 200, body: shift(statuses as typeof HISTORIA) };
+      return { status: 200, body: { workflow_runs: [{ id: 48705587618, run_attempt: 1, conclusion: "failure", status: "completed", created_at, head_sha: SHA, html_url: "https://github.com/x/y/actions/runs/1" }] } };
+    };
+    const nuevo = () => new DeployWatcher({ get, repo: "x/y", branch: "integration/elephant-source", workflows: ["publicacion.yml"], store: x.store, raise: x.raise, now: x.clock, crmVersion: async () => crm });
+    return { ...x, nuevo };
+  };
+  const revisar = async (v: ReturnType<typeof vigilante>) => {
+    const w = v.nuevo();
+    await v.store.setState("deploy_runs_since", T0, T0);
+    v.tick(11 * MIN);
+    return w.tick();
+  };
+
+  it("el vigilante no envía nada si ya está publicada, y lo recuerda tras reiniciarse", async () => {
+    const v = vigilante(hasta("2026-12-11T03:24:00Z"), CRM_ANTERIOR);
+    expect(await revisar(v)).toBe(0);
+    v.tick(11 * MIN);
+    expect(await v.nuevo().tick()).toBe(0);
+    expect(v.sent).toHaveLength(0);
+  });
+
+  it("el vigilante avisa si queda algo pendiente, si falló live o si GitHub no da los estados", async () => {
+    for (const v of [
+      vigilante(hasta("2026-12-11T03:35:00Z"), CRM_ANTERIOR),
+      vigilante(hasta("2026-12-11T03:24:00Z"), CRM_ANTERIOR, { live: true }),
+      vigilante(hasta("2026-12-11T03:24:00Z"), CRM_ANTERIOR, { status: 403 }),
+    ]) {
+      expect(await revisar(v)).toBe(1);
+      expect(v.sent).toHaveLength(1);
+    }
   });
 });
