@@ -9,7 +9,7 @@ import type { CapabilityReader } from "../_core/capabilities/store";
 import { Metrics } from "../_core/metering";
 import { opsLog } from "../_core/ops/log";
 import { getTenantId, getTenantMode } from "../_core/tenant";
-import { resolveAiProvider } from "./provider";
+import { licensedAiProvider } from "./own";
 
 /** Topes de tokens que acompañan a un tramo, para que nunca corten antes que los créditos. */
 const TOKENS_PER_CREDIT = { input: 8000, output: 2000 };
@@ -49,7 +49,7 @@ const nextMonth = (now: number) => {
 /** Consumo del mes de la empresa en curso; null si no hay nada que medir (una sola empresa o sin Resource Manager). */
 export async function aiCreditStatus(now: number = Date.now()): Promise<AiCreditStatus | null> {
   if (getTenantMode() !== "multi") return null;
-  if (resolveAiProvider()?.source === "tenant") return { source: "own", used: 0, limit: null, resetsAt: nextMonth(now) };
+  if ((await licensedAiProvider())?.source === "tenant") return { source: "own", used: 0, limit: null, resetsAt: nextMonth(now) };
   try {
     const erm = getErm();
     if (!erm) return null;

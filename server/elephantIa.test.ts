@@ -86,3 +86,15 @@ describe("Elephant IA: tramos", () => {
     expect(Array.from(capabilitiesOf(p, new Map()))).toEqual(["ai-plus", "ai-credits-3000"]);
   });
 });
+
+import { testProvider } from "./_core/credentials/testers";
+
+describe("Elephant IA: clave propia", () => {
+  it("se comprueba con una consulta de solo lectura a OpenAI, con la clave en la cabecera", async () => {
+    const calls: Array<[string, any]> = [];
+    const r = await testProvider("ai", { apiKey: "sk-prueba-0000" }, (async (url: string, o: any) => (calls.push([url, o]), { ok: true, status: 200, json: async () => ({}), text: async () => "" })) as any);
+    expect(r.ok).toBe(true);
+    expect(calls[0][0]).toBe("https://api.openai.com/v1/models");
+    expect(calls[0][1].headers.Authorization).toBe("Bearer sk-prueba-0000");
+  });
+});
