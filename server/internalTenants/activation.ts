@@ -10,6 +10,7 @@ import type { QuoteCatalog, QuoteCatalogProduct } from "../catalog/quote";
 import type { Actor } from "../_core/tenantRegistry/service";
 import type { CourtesyPreview, CourtesyView, GrantableProduct } from "../courtesy/service";
 import { isActiveDesignation } from "./model";
+import { activeInternalModules, type InternalModuleEntry } from "./modules";
 import type { InternalTenantStore } from "./store";
 
 export class InternalActivationError extends Error {
@@ -198,6 +199,16 @@ export class InternalActivationService {
     if (dependents.length) throw new InternalActivationError("conflict", `Desactiva antes: ${dependents.map((x) => x.name).join(", ")}.`, { dependents });
     const r = await this.d.courtesy.revoke(grant.id, reason.trim() || `Desactivación interna de «${grant.productName}»`, actor);
     return { grant: r, dataKept: true };
+  }
+
+  /** Menú dinámico de Mi Big Elephant: los módulos cuya licencia está activa, con la ruta de su pantalla original. */
+  async navigation(tenantId: string): Promise<InternalModuleEntry[]> {
+    const des = await this.designation(tenantId);
+    if (des.companyId === null) return [];
+    const ctx = await this.d.courtesy.context(des.companyId);
+    const granted = new Set<string>();
+    for (const g of ctx.grants) if (g.state === "active") for (const c of g.capabilities) granted.add(c);
+    return activeInternalModules(granted);
   }
 
   async markOperational(tenantId: string, productKey: string, actor: Actor) {

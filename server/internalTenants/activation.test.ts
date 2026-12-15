@@ -89,3 +89,38 @@ describe("Elephant Connect corporativo: activación directa", () => {
     await expect(svc.marketplace("otra")).rejects.toMatchObject({ code: "invalid_state" });
   });
 });
+
+describe("menú dinámico y contrato de módulos", () => {
+  it("cada módulo del contrato apunta a una pantalla que existe en la navegación del panel", async () => {
+    const { INTERNAL_MODULES } = await import("./modules");
+    const { TASK_NAV } = await import("../../shared/adminNav");
+    const hrefs = new Set<string>();
+    for (const s of TASK_NAV) for (const i of s.items as any[]) { hrefs.add(i.href); for (const c of i.children ?? []) hrefs.add(c.href); }
+    for (const m of INTERNAL_MODULES) expect(hrefs.has(m.href), m.id).toBe(true);
+    expect(new Set(INTERNAL_MODULES.map((m) => m.id)).size).toBe(INTERNAL_MODULES.length);
+  });
+  it("un módulo aparece al activar su licencia y desaparece al desactivarla", async () => {
+    const { activeInternalModules } = await import("./modules");
+    expect(activeInternalModules(new Set()).length).toBe(0);
+    expect(activeInternalModules(new Set(["cms-pages-forms", "cms-editor"])).map((m) => m.id)).toEqual(["studio"]);
+    expect(activeInternalModules(new Set(["cms-editor"])).length).toBe(0);
+  });
+  it("la navegación sale de las licencias activas de la empresa interna", async () => {
+    const { svc, grants } = await setup();
+    expect(await svc.navigation("t")).toEqual([]);
+    await svc.activate("t", "essential", {}, actor);
+    grants[0].capabilities = ["cms-pages-forms", "cms-editor"];
+    expect((await svc.navigation("t")).map((m) => m.id)).toEqual(["studio"]);
+    grants[0].state = "revoked";
+    expect(await svc.navigation("t")).toEqual([]);
+  });
+});
+
+describe("destino tras entrar en el panel", () => {
+  it("solo admite rutas del propio panel", async () => {
+    const { safeAdminPath } = await import("../_core/support/session");
+    expect(safeAdminPath("/admin/studio")).toBe("/admin/studio");
+    expect(safeAdminPath("/admin")).toBe("/admin");
+    for (const bad of ["//evil.example", "https://evil.example", "/administrador", "/admin/../etc", "/admin//x", "/x", "", undefined, "/admin/a?b=1", "/admin/%2e%2e"]) expect(safeAdminPath(bad), String(bad)).toBeNull();
+  });
+});

@@ -53,6 +53,7 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
   if (activation) {
     const t = (req: express.Request) => String(req.params.tenantId);
     r.get("/internal-tenants/:tenantId/marketplace", requireScope("tenants:read"), handle((req) => activation.marketplace(t(req))));
+    r.get("/internal-tenants/:tenantId/navigation", requireScope("tenants:read"), handle(async (req) => ({ modules: await activation.navigation(t(req)) })));
     r.get("/internal-tenants/:tenantId/marketplace/:key/preview", requireScope("tenants:read"), handle((req) => activation.preview(t(req), String(req.params.key))));
     r.post("/internal-tenants/:tenantId/marketplace/:key/activate", requireActivator, handle((req) => activation.activate(t(req), String(req.params.key), activateBody.parse(req.body ?? {}), getAuth(req)!.actor)));
     r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", requireActivator, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
