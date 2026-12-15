@@ -1,6 +1,7 @@
 /**
  * Protección del proveedor, por cuenta de Zadarma:
- *  - límites documentados: 100 peticiones/min y 3/min en los métodos de estadísticas (si se superan, no se envía nada);
+ *  - límites de la cuenta (por defecto los de la cuenta propia: 100 peticiones/min y 10/min en estadísticas; configurables con
+ *    ZADARMA_RATE_PER_MINUTE y ZADARMA_STATS_PER_MINUTE). Si se superan, no se envía nada;
  *  - las lecturas idénticas simultáneas se hacen una sola vez, y los catálogos y estadísticas se guardan un rato;
  *  - reintentos acotados con espera SOLO en lecturas sin efectos. Pedidos, recargas, SMS, llamadas y cualquier escritura se
  *    envían una única vez.
@@ -11,7 +12,21 @@ import { ZadarmaError, type ZadarmaApi } from "./client";
 import { paramsString, type Params } from "./signing";
 import { meterProviderAttempt, meterRetry } from "./usageMeter";
 
-export const PROVIDER_LIMITS = { perMinute: 100, statisticsPerMinute: 3 } as const;
+export interface ProviderLimits { perMinute: number; statisticsPerMinute: number }
+/** Valores confirmados en el panel de la cuenta propia (15/12/2026). Otra cuenta o tarifa puede tener otros: se ajustan por entorno. */
+export const DEFAULT_PROVIDER_LIMITS: ProviderLimits = { perMinute: 100, statisticsPerMinute: 10 };
+
+/** Límites de la cuenta desde el entorno; un valor no válido (no entero entre 1 y 10000) se ignora y manda el predeterminado. */
+export function providerLimitsFromEnv(env: Record<string, string | undefined> = process.env): ProviderLimits {
+  const read = (v: string | undefined, fallback: number) => {
+    const n = Number(v);
+    return v !== undefined && v.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= 10_000 ? n : fallback;
+  };
+  return {
+    perMinute: read(env.ZADARMA_RATE_PER_MINUTE, DEFAULT_PROVIDER_LIMITS.perMinute),
+    statisticsPerMinute: read(env.ZADARMA_STATS_PER_MINUTE, DEFAULT_PROVIDER_LIMITS.statisticsPerMinute),
+  };
+}
 
 export interface GuardedRequest {
   /** Cuenta a la que se aplica el límite (nunca la clave en claro). */
@@ -39,12 +54,15 @@ export interface ProviderGuardOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Esperas entre reintentos; su longitud es el máximo de reintentos. */
   backoffMs?: number[];
+  /** Límites por minuto; sin indicar, los del entorno. */
+  limits?: ProviderLimits;
 }
 
 export class ProviderGuard {
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly backoff: number[];
+  private readonly limits: ProviderLimits;
   private readonly hits = new Map<string, number[]>();
   private readonly cache = new Map<string, { until: number; value: unknown }>();
   private readonly inflight = new Map<string, Promise<unknown>>();
@@ -53,6 +71,7 @@ export class ProviderGuard {
     this.now = o.now ?? Date.now;
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.backoff = o.backoffMs ?? [250, 1_000];
+    this.limits = o.limits ?? providerLimitsFromEnv();
   }
 
   async run<T>(req: GuardedRequest, exec: () => Promise<T>): Promise<T> {
@@ -98,8 +117,8 @@ export class ProviderGuard {
   /** Apunta la petición en la ventana de un minuto o la rechaza sin enviarla. */
   private take(req: GuardedRequest) {
     const t = this.now();
-    const buckets: Array<[string, number]> = [[req.account, PROVIDER_LIMITS.perMinute]];
-    if (req.path.startsWith("/v1/statistics/")) buckets.push([`${req.account}|statistics`, PROVIDER_LIMITS.statisticsPerMinute]);
+    const buckets: Array<[string, number]> = [[req.account, this.limits.perMinute]];
+    if (req.path.startsWith("/v1/statistics/")) buckets.push([`${req.account}|statistics`, this.limits.statisticsPerMinute]);
     const windows = buckets.map(([key, max]) => {
       const list = (this.hits.get(key) ?? []).filter((x) => x > t - 60_000);
       this.hits.set(key, list);
@@ -133,7 +152,7 @@ export class ProviderGuard {
         const kind = e instanceof ZadarmaError ? e.kind : null;
         // Un timeout ya ha hecho esperar mucho: un solo reintento. El resto de errores no se arregla repitiendo.
         const max = kind === "unavailable" ? this.backoff.length : kind === "timeout" ? Math.min(1, this.backoff.length) : 0;
-        // Las estadísticas tienen 3 peticiones por minuto: no se gastan en reintentos.
+        // Las estadísticas tienen pocas peticiones por minuto: no se gastan en reintentos.
         if (i >= max || req.path.startsWith("/v1/statistics/")) throw e;
         meterRetry();
         await this.sleep(this.backoff[i]);

@@ -39,7 +39,7 @@ PR #1293 **en borrador, sin fusionar**, todo en simulación. Nada verificado con
 El estado del simulador se pierde al reiniciar; los límites de peticiones no se comparten entre réplicas; la modalidad de alta en el listado central es inferida; el listado central consulta cada empresa sin caché ni paginación; el panel central no prueba la comunicación con la API; las pantallas nuevas de la empresa están solo en español.
 
 ## Variables
-`ZADARMA_MODE`, `ZADARMA_REAL_ACTIONS`, `ZADARMA_PILOT_TENANTS`, `ZADARMA_SMS_ENABLED`, `ZADARMA_ORDER_COUNTRIES`, `ZADARMA_MODALITIES`, `ZADARMA_SIM_SCENARIO` (solo simulación), `ZADARMA_PARTNER_KEY/SECRET`, `PROVIDER_ACCOUNT_CLAIM_URL`. El plano de control necesita las mismas `ZADARMA_*`.
+`ZADARMA_MODE`, `ZADARMA_REAL_ACTIONS`, `ZADARMA_PILOT_TENANTS`, `ZADARMA_SMS_ENABLED`, `ZADARMA_ORDER_COUNTRIES`, `ZADARMA_MODALITIES`, `ZADARMA_SIM_SCENARIO` (solo simulación), `ZADARMA_RATE_PER_MINUTE` y `ZADARMA_STATS_PER_MINUTE` (límites de la cuenta; 100 y 10), `ZADARMA_PARTNER_KEY/SECRET`, `PROVIDER_ACCOUNT_CLAIM_URL`. El plano de control necesita las mismas `ZADARMA_*`.
 
 ---
 

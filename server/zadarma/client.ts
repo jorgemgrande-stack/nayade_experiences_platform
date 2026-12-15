@@ -165,7 +165,7 @@ export interface ZadarmaApi {
   price(number: string): Promise<{ prefix: string; description: string; price: number; currency: string }>;
   /** `null` si Zadarma no informa de ninguna tarifa. */
   tariff(): Promise<TariffInfo | null>;
-  /** Llamadas del periodo (Zadarma recorta a un mes como máximo; hasta 1000 por consulta; 3 peticiones por minuto). */
+  /** Llamadas del periodo (Zadarma recorta a un mes como máximo; hasta 1000 por consulta; 10 peticiones por minuto en la cuenta propia, configurable). */
   statistics(from: Date, to: Date): Promise<CallStat[]>;
   // Numeración
   countries(): Promise<Array<{ iso: string; name: string; code: string }>>;

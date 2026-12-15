@@ -13,7 +13,7 @@ function setup(answer: (path: string, n: number) => { status?: number; body?: un
     if (a instanceof Error) throw a;
     return { status: a.status ?? 200, text: async () => JSON.stringify(a.body ?? { status: "success", balance: 5, currency: "EUR", info: [], stats: [] }) };
   };
-  const guard = new ProviderGuard({ now: () => clock.t, sleep: async () => {} });
+  const guard = new ProviderGuard({ now: () => clock.t, sleep: async () => {}, limits: { perMinute: 100, statisticsPerMinute: 3 } });
   return { sent, clock, guard, api: new HttpZadarmaClient({ credentials, fetch, guard }) };
 }
 
@@ -79,5 +79,24 @@ describe("formas del proveedor", () => {
     expect(await s.api.statistics(new Date("2026-12-01"), new Date("2026-12-02"))).toEqual([
       { id: "c", startedAt: "2026-12-01T10:00:00.000Z", direction: "out", seconds: 61, cost: 0.4, currency: "USD", disposition: "missed", from: "100", to: "34600000000" },
     ]);
+  });
+});
+
+describe("límites configurables", () => {
+  it("los predeterminados son los de la cuenta propia y el entorno los cambia", async () => {
+    const { DEFAULT_PROVIDER_LIMITS, providerLimitsFromEnv } = await import("./protection");
+    expect(DEFAULT_PROVIDER_LIMITS).toEqual({ perMinute: 100, statisticsPerMinute: 10 });
+    expect(providerLimitsFromEnv({})).toEqual({ perMinute: 100, statisticsPerMinute: 10 });
+    expect(providerLimitsFromEnv({ ZADARMA_RATE_PER_MINUTE: "50", ZADARMA_STATS_PER_MINUTE: "3" })).toEqual({ perMinute: 50, statisticsPerMinute: 3 });
+    // Valores no válidos: se ignoran
+    expect(providerLimitsFromEnv({ ZADARMA_RATE_PER_MINUTE: "0", ZADARMA_STATS_PER_MINUTE: "abc" })).toEqual({ perMinute: 100, statisticsPerMinute: 10 });
+    expect(providerLimitsFromEnv({ ZADARMA_RATE_PER_MINUTE: "1.5", ZADARMA_STATS_PER_MINUTE: "-2" })).toEqual({ perMinute: 100, statisticsPerMinute: 10 });
+  });
+  it("sin indicar límites, el guarda usa los del entorno", async () => {
+    const { ProviderGuard } = await import("./protection");
+    const g = new ProviderGuard({ sleep: async () => {} });
+    const exec = async () => "ok";
+    for (let i = 0; i < 10; i++) await g.run({ account: "x", method: "POST", path: "/v1/x/", params: { i } }, exec);
+    await expect(g.run({ account: "x", method: "GET", path: "/v1/statistics/", params: { n: 1 } }, exec)).resolves.toBe("ok");
   });
 });
