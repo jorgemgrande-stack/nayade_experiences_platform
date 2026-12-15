@@ -164,7 +164,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
   );
 }
 
-export interface HeaderOverlayState { centered: boolean; overHero: boolean; scrolled: boolean }
+export interface HeaderOverlayState { centered: boolean; classic?: boolean; overHero: boolean; scrolled: boolean }
 
 export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -188,6 +188,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const tone = tenantTheme?.header?.tone ?? "dark";
   // Con color de cabecera propio no hay cabecera transparente sobre la portada
   const solid = !centered || !overlay?.overHero || overlay.scrolled || isOpen || !!tenantTheme?.appearance?.headerBg;
+  // Cabecera clásica transparente: solo arriba del todo y con el menú cerrado
+  const clear = !!overlay?.classic && overlay.overHero && !overlay.scrolled && !isOpen;
   // Selector claro/oscuro: con apariencia propia, solo si la web lo ofrece
   const look = useSiteAppearanceState();
   const showToggle = !look || look.choice;
@@ -195,9 +197,10 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const toggleMode = look ? look.toggle : togglePublicTheme;
   // Teléfono en la cabecera, si la empresa lo pide
   const headerPhone = headerCta?.showPhone ? tenantTheme?.contact.phone ?? null : null;
+  const phoneIcon = !!headerCta?.phoneIcon;
   const phoneLink = (className: string) => headerPhone && (
-    <a href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", className)}>
-      <Phone className="h-4 w-4" aria-hidden />{headerPhone}
+    <a href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} aria-label={phoneIcon ? headerPhone : undefined} title={phoneIcon ? headerPhone : undefined} className={cn(phoneIcon ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90" : "inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", !phoneIcon && className)}>
+      <Phone className="h-4 w-4" aria-hidden />{phoneIcon ? null : headerPhone}
     </a>
   );
   const modeButton = (className: string) => showToggle && (
@@ -308,9 +311,10 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     <>
     <header
       data-site-header
+      data-over-hero={clear ? tone : undefined}
       className={cn(
         "fixed top-0 left-0 right-0 z-50",
-        !centered && "bg-white shadow-md border-b border-border/50",
+        !centered && (clear ? "bg-transparent transition-[background] duration-300" : "bg-white shadow-md border-b border-border/50"),
         centered && "transition-[background,box-shadow] duration-300",
         centered && solid && "bg-muted shadow-[0_1px_14px_rgba(60,40,10,0.07)] border-b border-border/40",
         centered && !solid && (tone === "dark" ? "bg-gradient-to-b from-white/70 via-white/35 to-transparent" : "bg-gradient-to-b from-black/55 via-black/25 to-transparent"),
@@ -384,7 +388,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Logo */}
           <Link href={site18n.home} className="flex items-center gap-2.5 cursor-pointer">
             {tenantTheme?.neutralSite ? (
-              <TenantBrand theme={tenantTheme} />
+              <TenantBrand theme={clear && tone === "light" && tenantTheme.header?.logoLight ? { ...tenantTheme, logoUrl: tenantTheme.header.logoLight } : tenantTheme} />
             ) : (
               <>
             <img
@@ -493,6 +497,13 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           </div>
           {/* Botón hamburguesa mobile */}
           <div className={cn("flex items-center gap-1", !collapsed && "lg:hidden")}>
+          {/* Con el teléfono como icono o la cabecera sobre la portada, lo principal sigue a la vista junto al menú */}
+          {phoneIcon && phoneLink("")}
+          {(phoneIcon || overlay?.classic) && customCta && (
+            <Button asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-white shadow-md hover:bg-accent/90 sm:inline-flex">
+              {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{customCta.label}</a> : <Link href={customCta.href}>{customCta.label}</Link>}
+            </Button>
+          )}
           {/* Sin sitio para el escritorio, el carrito sigue a la vista junto al menú */}
           {fitted && showCart && <CartIcon />}
           <button

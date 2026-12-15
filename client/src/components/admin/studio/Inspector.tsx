@@ -22,7 +22,7 @@ import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/adm
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
-import { ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, blockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type CarouselMedia, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
+import { COLUMN_PADS, type ColumnStyle, ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, blockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type CarouselMedia, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, type ModuleDef } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
@@ -164,7 +164,7 @@ export function BlockInspector({
             </div>
           ))}
           {(block.type === "section" || block.type === "modal") && (
-            <SectionColumns block={block} modules={columnModules} onAdd={onAddToColumn} onSelect={onSelectBlock} />
+            <SectionColumns block={block} modules={columnModules} onAdd={onAddToColumn} onSelect={onSelectBlock} set={set} targets={targets} />
           )}
           {def.note && <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{def.note}</p>}
         </div>
@@ -182,8 +182,23 @@ export function BlockInspector({
 }
 
 /** Lo que lleva cada columna de una sección: sus módulos (se seleccionan con un clic) y un selector para añadir otro. */
-function SectionColumns({ block, modules, onAdd, onSelect }: { block: Extract<PageBlock, { type: "section" | "modal" }>; modules: ModuleDef[]; onAdd?: (col: number, type: string) => void; onSelect?: (id: string) => void }) {
+const PAD_OPTIONS = COLUMN_PADS.map((v) => ({ value: v, label: v === "0" ? "Sin relleno" : `${v} px` }));
+const COLUMN_FIELDS: FieldDef[] = [
+  { key: "bg", label: "Fondo de la columna", kind: "color" },
+  { key: "padX", label: "Relleno a los lados", kind: "select", optional: true, options: PAD_OPTIONS },
+  { key: "padY", label: "Relleno arriba y abajo", kind: "select", optional: true, options: PAD_OPTIONS },
+  { key: "valign", label: "Contenido de la columna", kind: "select", optional: true, options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }] },
+];
+
+function SectionColumns({ block, modules, onAdd, onSelect, set, targets }: { block: Extract<PageBlock, { type: "section" | "modal" }>; modules: ModuleDef[]; onAdd?: (col: number, type: string) => void; onSelect?: (id: string) => void; set: SetField; targets: LinkTarget[] }) {
   const tx = useStudioText();
+  const styles = block.type === "section" ? (block.data.columnStyles ?? []) : [];
+  const setColumn = (col: number): SetField => (key, value) =>
+    set("columnStyles", (cur: unknown) => {
+      const list = Array.from({ length: block.data.columns.length }, (_, i) => ({ ...((cur as ColumnStyle[] | undefined)?.[i] ?? {}) }));
+      list[col] = { ...list[col], [key]: typeof value === "function" ? (value as (c: unknown) => unknown)(list[col][key as keyof ColumnStyle]) : value };
+      return list;
+    });
   return (
     <div className="space-y-3">
       <span className="text-sm font-medium">{block.type === "modal" ? tx("Contenido de la ventana") : tx("Contenido de las columnas")}</span>
@@ -204,6 +219,16 @@ function SectionColumns({ block, modules, onAdd, onSelect }: { block: Extract<Pa
               <span className="text-muted-foreground"> · {blockSummary(child, tx) || tx("Sin texto todavía")}</span>
             </button>
           ))}
+          {block.type === "section" && (
+            <details className="rounded-md border border-border px-2 py-1.5">
+              <summary className="cursor-pointer text-xs font-medium">{tx("Fondo y relleno de la columna {v}", { v: i + 1 })}</summary>
+              <div className="space-y-3 pt-2">
+                {COLUMN_FIELDS.map((f) => (
+                  <FieldControl key={f.key} field={f} value={(styles[i] as Record<string, unknown> | undefined)?.[f.key]} set={setColumn(i)} targets={targets} blockId={block.id} />
+                ))}
+              </div>
+            </details>
+          )}
           {onAdd && (
             <Select value="" onValueChange={(v) => v && onAdd(i, v)}>
               <SelectTrigger className="h-8 text-xs" aria-label={block.type === "modal" ? tx("Añadir a la ventana") : tx("Añadir a la columna {v}", { v: i + 1 })}>
@@ -277,7 +302,8 @@ type ListCtx = { items: Array<Record<string, string>>; index: number };
 
 function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
   const tx = useStudioText();
-  const str = typeof value === "string" ? value : "";
+  // Un campo opcional sin guardar muestra su valor «de serie», el primero
+  const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
   switch (f.kind) {
     case "fieldRef": {
       // Solo campos anteriores de opciones o de sí/no, con su pregunta escrita

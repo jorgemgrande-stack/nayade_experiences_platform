@@ -1154,3 +1154,7 @@ html[data-admin-panel] table :is(button, a, input, select, [role="button"], [rol
   outline-offset: 2px;
   box-shadow: none;
 }
+
+/* Cabecera transparente sobre la portada con texto claro: menú e iconos en blanco (no los botones de color ni los desplegables) */
+header[data-over-hero="light"] :is(a, button, span, svg):not([data-site-surface] *, .bg-primary, .bg-primary *) { color: #fff !important; text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
+header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-primary):hover { background-color: rgb(255 255 255 / 0.12); }

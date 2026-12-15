@@ -98,9 +98,9 @@ export function siteAppearanceCss(a: SiteAppearance): string {
   // Cabecera (con su desplegable y el menú móvil) y pie: su color propio o el de la paleta
   const headerBg = a.headerBg ?? bg;
   const headerText = a.headerText ?? (a.headerBg ? textOn(a.headerBg) : null);
-  if (headerBg) rules.push(`html.site-palette [data-site-header],html.site-palette [data-site-surface]{background:${headerBg}!important}`);
+  if (headerBg) rules.push(`html.site-palette [data-site-header]:not([data-over-hero]),html.site-palette [data-site-surface]{background:${headerBg}!important}`);
   if (headerText) {
-    rules.push(`html.site-palette [data-site-header]{${decl([["--foreground", headerText], ["--muted-foreground", headerText], ["color", headerText]])}}`);
+    rules.push(`html.site-palette [data-site-header]:not([data-over-hero]){${decl([["--foreground", headerText], ["--muted-foreground", headerText], ["color", headerText]])}}`);
   }
   const footerBg = a.footerBg ?? (bg && text ? mixHex(bg, text, 0.07) : null);
   const footerText = a.footerText ?? (a.footerBg ? textOn(a.footerBg) : footerBg ? text : null);
