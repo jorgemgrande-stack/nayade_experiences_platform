@@ -12,6 +12,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PanelError } from "@/components/admin/PanelStates";
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import CmsSectionNav from "./CmsSectionNav";
+import { StudioPermissionNotice } from "@/hooks/useStudioPermissions";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { SlideTranslations } from "@/components/admin/content/SlideTranslations";
@@ -180,6 +181,7 @@ export default function SlideshowManager() {
     <AdminLayout title={tx("Carrusel de portada")}>
       <div className="py-6">
         <CmsSectionNav />
+        <StudioPermissionNotice level="publish" />
         <PanelPageHeader
           icon={<SlidersHorizontal />}
           title={tx("Carrusel de portada")}

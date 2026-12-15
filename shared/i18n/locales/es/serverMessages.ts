@@ -201,4 +201,7 @@ export default {
   noOpenClockIn: "No tienes ningún fichaje abierto. Ficha entrada primero.",
   sentFromAddress: "No se ha podido enviar el formulario desde esta dirección.",
   phoneWhatsappRequired: "Para mostrar el botón hace falta el número de WhatsApp de la empresa",
+  studioNeedEdit: "Necesitas permiso de edición de contenidos",
+  studioNeedPublish: "Necesitas permiso de publicación",
+  studioNeedAdmin: "Necesitas permiso de administración de Studio",
 };

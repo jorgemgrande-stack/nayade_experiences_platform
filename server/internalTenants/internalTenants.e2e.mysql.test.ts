@@ -178,15 +178,22 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect((await s.app(tenantId, "GET", `/_corp/enter?t=${fake}`)).status).toBe(403);
       expect((await s.app(tenantId, "GET", "/_corp/enter?t=basura")).status).toBe(403);
     });
-    it("respeta los permisos individuales: ventas (editar contenidos) entra como equipo, sin privilegios de administración, y no publica", async () => {
+    it("respeta los permisos individuales: ventas (editar contenidos) entra como equipo, sin privilegios de administración; edita y guarda borradores pero no publica", async () => {
       const { r, sess } = await enter("ana");
       expect(r.status).toBe(200);
       const red = await redeem(r.json.enterUrl);
       expect(red.status).toBe(302);
       const who = await me(red.cookie!);
       expect(who.json).toMatchObject({ email: sess.email, role: "agente" });
+      // Solo la sesión, sin las capacidades firmadas (cookie borrada): sin permisos de administración no hay acceso a Studio
       const save = await s.m(tenantId, "cms.savePageDraft", { slug: SLUG, blocks: [block("Intento de ventas")] }, red.cookie);
       expect([401, 403]).toContain(save.status);
+      // Con sus capacidades (la sesión completa del navegador): edita y guarda borradores, pero no publica
+      const set = ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []);
+      const full = set.map((c) => c.split(";")[0]).join("; ");
+      expect(set.find((c) => c.startsWith("es_corp_caps="))).toMatch(/HttpOnly/i);
+      expect((await s.m(tenantId, "cms.savePageDraft", { slug: "pagina-corporativa", blocks: [block("Borrador de ventas")] }, full)).status).toBe(200);
+      expect((await s.m(tenantId, "cms.publishPage", { slug: "pagina-corporativa" }, full)).status).toBe(403);
     });
     it("un usuario que ya existe conserva su rol (no se le suben privilegios) y uno desactivado no entra", async () => {
       const c = await s.tenantConn(tenantId);
@@ -435,6 +442,85 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect(r.json.error).toBe("forbidden_capability");
       await put("sara", "ana", "content.edit", null);
       expect((await call("ana", "POST", "/enter", { path: "/admin/studio" })).status).toBe(200);
+    });
+
+    it("separación editar/publicar: el editor edita y guarda borradores; publicar, despublicar, eliminar y dominios exigen su capacidad, y un pase nuevo reescribe las capacidades", async () => {
+      const ana = (await as("ana")).email;
+      const c = await s.tenantConn(tenantId);
+      await c.query("DELETE FROM users WHERE email = ?", [ana]); // se vuelve a crear al entrar, con el rol que dan sus capacidades
+      await c.end();
+      const jar = (red: Res) => ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []).map((x) => x.split(";")[0]).join("; ");
+      const enterAs = async (who: "root" | "sara" | "ana") => {
+        const r = await call(who, "POST", "/enter", { path: "/admin/studio" });
+        expect(r.status, r.raw.slice(0, 200)).toBe(200);
+        const u = new URL(r.json.enterUrl);
+        const red = await s.app(tenantId, "GET", u.pathname + u.search);
+        expect(red.status).toBe(302);
+        return jar(red);
+      };
+      const forbidden = async (r: Res, level: string) => {
+        expect(r.status, r.raw.slice(0, 300)).toBe(403);
+        expect(r.raw).toContain("STUDIO_CAPABILITY_REQUIRED");
+        expect(r.raw).toContain(`"requiredLevel":"${level}"`);
+      };
+      const P = "pagina-del-editor";
+      const q = (proc: string, input: unknown, ck: string) => s.q(tenantId, proc, input, ck);
+      const m = (proc: string, input: unknown, ck: string) => s.m(tenantId, proc, input, ck);
+
+      // 1) Solo editar (ventas): crea, edita, guarda borrador y previsualiza; no publica ni borra ni toca dominios ni ajustes críticos
+      const ed = await enterAs("ana");
+      expect((await s.app(tenantId, "GET", "/api/auth/me", { cookie: ed })).json).toMatchObject({ email: ana, role: "agente" });
+      expect(data(await q("cms.studioPermissions", undefined, ed))).toEqual({ restricted: true, edit: true, publish: false, admin: false });
+      expect((await m("cms.createSitePage", { title: "Página del editor", slug: P, template: "blank", addToMenu: false }, ed)).status).toBe(200);
+      expect((await m("cms.savePageDraft", { slug: P, blocks: [block("Texto del editor")] }, ed)).status).toBe(200);
+      expect((await m("cms.setPageMeta", { slug: P, metaTitle: "Título" }, ed)).status).toBe(200);
+      expect(JSON.stringify(data(await q("cms.pagePreview", { slug: P }, ed)))).toContain("Texto del editor");
+      expect((await m("cms.duplicateSitePage", { slug: P }, ed)).status).toBe(200);
+      await forbidden(await m("cms.publishPage", { slug: P }, ed), "publish");
+      await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: true }, ed), "publish");
+      await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: false }, ed), "publish");
+      await forbidden(await m("cms.setHomePage", { slug: P }, ed), "publish");
+      await forbidden(await m("whatsappButton.publish", undefined, ed), "publish");
+      await forbidden(await m("cms.deleteSitePage", { slug: P }, ed), "admin");
+      await forbidden(await q("cms.getSiteSettings", undefined, ed), "admin");
+      await forbidden(await q("domains.status", undefined, ed), "admin");
+      await forbidden(await q("redirects.list", undefined, ed), "admin");
+      // Lo guardado sigue siendo borrador: la web pública no cambia
+      expect(data(await s.q(tenantId, "public.getTenantPage", { slug: P })) ?? null).toBeNull();
+
+      // 2) Editar + publicar: publica y despublica; sigue sin eliminar ni administrar dominios
+      expect((await put("sara", "ana", "content.publish", true)).res!.status).toBe(200);
+      const pub = await enterAs("ana");
+      expect(data(await q("cms.studioPermissions", undefined, pub))).toEqual({ restricted: true, edit: true, publish: true, admin: false });
+      expect((await m("cms.publishPage", { slug: P }, pub)).status).toBe(200);
+      expect((await m("cms.setPagePublished", { slug: P, isPublished: false }, pub)).status).toBe(200);
+      await forbidden(await m("cms.deleteSitePage", { slug: P }, pub), "admin");
+      await forbidden(await q("domains.status", undefined, pub), "admin");
+
+      // 3) Administrar Studio: todo, incluido el borrado definitivo y los dominios
+      expect((await put("sara", "ana", "studio.admin", true)).res!.status).toBe(200);
+      const adm = await enterAs("ana");
+      expect(data(await q("cms.studioPermissions", undefined, adm))).toEqual({ restricted: true, edit: true, publish: true, admin: true });
+      expect((await m("cms.savePageDraft", { slug: P, blocks: [block("Texto del administrador")] }, adm)).status).toBe(200);
+      expect((await m("cms.publishPage", { slug: P }, adm)).status).toBe(200);
+      expect((await q("domains.status", undefined, adm)).raw).not.toContain("STUDIO_CAPABILITY_REQUIRED");
+      expect((await m("cms.deleteSitePage", { slug: P }, adm)).status).toBe(200);
+
+      // 4) Retirar las capacidades y volver a entrar reescribe las de la sesión (nunca quedan las de antes)
+      await put("sara", "ana", "studio.admin", null);
+      await put("sara", "ana", "content.publish", null);
+      const again = await enterAs("ana");
+      expect(data(await q("cms.studioPermissions", undefined, again))).toEqual({ restricted: true, edit: true, publish: false, admin: false });
+      await forbidden(await m("cms.publishPage", { slug: SLUG }, again), "publish");
+
+      // 5) Sin regresión: la sesión habitual del administrador de la empresa no cambia, y una cookie ajena o manipulada ni restringe ni concede
+      await tenantLogin();
+      expect(data(await q("cms.studioPermissions", undefined, cookie))).toEqual({ restricted: false, edit: true, publish: true, admin: true });
+      expect((await m("cms.savePageDraft", { slug: SLUG, blocks: [block("Borrador del administrador")] }, cookie)).status).toBe(200);
+      const caps = again.split("; ").find((x) => x.startsWith("es_corp_caps="))!;
+      expect(data(await q("cms.studioPermissions", undefined, `${cookie}; ${caps}`))).toMatchObject({ restricted: false });
+      expect(data(await q("cms.studioPermissions", undefined, `${cookie}; es_corp_caps=basura`))).toMatchObject({ restricted: false });
+      expect((await m("cms.setPagePublished", { slug: SLUG, isPublished: false }, `${cookie}; ${caps}`)).status).toBe(200);
     });
 
     it("A2: la entrada con regreso deja un contexto firmado (HttpOnly) y «volver al CRM» devuelve la dirección del CRM y lo olvida", async () => {

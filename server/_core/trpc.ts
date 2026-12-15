@@ -8,6 +8,7 @@ import { ModuleError } from "./modules/contract";
 import type { ModuleAccess } from "./modules/entitlements";
 import { QuotaExceededError } from "./erm/types";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
+import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
@@ -38,6 +39,11 @@ function looksInternal(error: TRPCError): boolean {
 export function sanitizeErrorShape<S extends { message: string; data: object }>(shape: S, error: TRPCError): S {
   const data: Record<string, unknown> = { ...(shape.data as Record<string, unknown>) };
   if (process.env.NODE_ENV !== "development") delete data.stack;
+  // Falta de capacidad corporativa en Studio: código estable para que la interfaz explique el permiso que falta
+  if (error.cause instanceof StudioCapabilityError) {
+    data.appCode = STUDIO_ERROR_CODE;
+    data.requiredLevel = error.cause.level;
+  }
   if (error.code === "INTERNAL_SERVER_ERROR" && looksInternal(error)) {
     return { ...shape, message: "Error interno. Inténtalo más tarde.", data };
   }
@@ -57,6 +63,23 @@ const readOnlyGuard = t.middleware(({ ctx, type, path, next }) => {
   }
   return next();
 });
+
+/**
+ * Sesión corporativa (entrada desde Mi Big Elephant): Elephant Studio, dominios, redirecciones y SEO exigen la capacidad
+ * corporativa de su nivel (editar → content.edit, publicar/despublicar → content.publish, borrado definitivo, dominios y
+ * ajustes críticos → studio.admin). Solo restringe a quien lleva capacidades firmadas en su sesión; el resto no cambia.
+ */
+const corporateStudioGate = t.middleware(({ ctx, path, next }) => {
+  const level = studioLevelFor(path);
+  if (level && ctx.corporate && !studioLevelAllowed(ctx.corporate.caps, level)) {
+    const cause = new StudioCapabilityError(level);
+    throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
+  }
+  return next();
+});
+
+/** Sesión corporativa que ya superó `corporateStudioGate` en un procedimiento de Studio: la capacidad sustituye al permiso de panel. */
+const hasCorporateStudioGrant = (ctx: { corporate?: unknown }, path: string) => !!ctx.corporate && studioLevelFor(path) !== null;
 
 /**
  * Una cuota dura superada (Resource Manager) se devuelve como 429 TOO_MANY_REQUESTS con un mensaje
@@ -108,7 +131,7 @@ const supportGate = t.middleware(async ({ ctx, path, type, next, getRawInput }) 
   return r;
 });
 
-const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate);
+const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate).use(corporateStudioGate);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {
@@ -135,7 +158,9 @@ export const adminProcedure = baseProcedure.use(
     if (!ctx.user) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
     }
-    const allowed = await checkRbacOrLegacy(
+    // Sesión corporativa con capacidad suficiente para este procedimiento de Studio (la guarda anterior ya la comprobó):
+    // el rol de panel no es lo que decide aquí. Fuera de ese caso, el permiso de siempre.
+    const allowed = hasCorporateStudioGrant(ctx, opts.path) || await checkRbacOrLegacy(
       ctx.user.id,
       ctx.user.role as string,
       "settings.manage",
@@ -191,10 +216,12 @@ export const staffProcedure = baseProcedure.use(
  * @param fallbackRoles  Roles legacy que tienen acceso si RBAC falla
  */
 export function permissionProcedure(permissionKey: string, fallbackRoles: string[]) {
-  return baseProcedure.use(async ({ ctx, next }) => {
+  return baseProcedure.use(async ({ ctx, next, path }) => {
     if (!ctx.user) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
     }
+    // Studio con sesión corporativa: decide la capacidad (ya comprobada por `corporateStudioGate`), no el rol de panel
+    if (hasCorporateStudioGrant(ctx, path)) return next({ ctx: { ...ctx, user: ctx.user } });
     // Rol propio (Business, roles-custom) encima de la comprobación de siempre; sin él, idéntico a checkRbacOrLegacy
     const allowed = await checkPermission(
       ctx.user.id,
