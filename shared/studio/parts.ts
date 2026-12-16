@@ -180,3 +180,53 @@ export function resetPartStyle<T extends WithParts>(block: T, key: string): T {
 }
 
 export const hiddenParts = (block: WithParts): string[] => Object.entries(block.parts ?? {}).filter(([, p]) => p.hidden).map(([k]) => k);
+
+/** Partes de texto de un bloque con contenido (más las quitadas), en orden de lectura: las que se listan en Estructura. */
+export function blockParts(block: { data: unknown } & WithParts): string[] {
+  const data = block.data as Record<string, unknown>;
+  const out: string[] = [];
+  const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field];
+  for (const [k, v] of Object.entries(data)) {
+    if (ok(k, v) && ((v as string).trim() || block.parts?.[k]?.hidden)) out.push(k);
+    else if (Array.isArray(v) && v.length <= 99) {
+      v.forEach((item, i) => {
+        if (!item || typeof item !== "object") return;
+        for (const [f, fv] of Object.entries(item as Record<string, unknown>)) {
+          const key = `${k}.${i}.${f}`;
+          if (ok(f, fv) && PART_KEY_RE.test(key) && ((fv as string).trim() || block.parts?.[key]?.hidden)) out.push(key);
+        }
+      });
+    }
+  }
+  return out;
+}
+
+// ─── Copiar y pegar estilo ───────────────────────────────────────────────────
+
+/** Estilo de todas las partes de un elemento repetido (por nombre de campo), sin el contenido ni lo quitado. */
+export type StyleClip = Record<string, PartStyle>;
+
+const split = (key: string) => /^([a-zA-Z0-9]+)\.(\d+)\.([a-zA-Z0-9]+)$/.exec(key);
+
+export function copyItemStyle(block: WithParts, listKey: string, index: number): StyleClip {
+  const clip: StyleClip = {};
+  for (const [key, p] of Object.entries(block.parts ?? {})) {
+    const m = split(key);
+    if (!m || m[1] !== listKey || Number(m[2]) !== index) continue;
+    const { hidden: _h, ...style } = p;
+    if (Object.keys(style).length) clip[m[3]] = style;
+  }
+  return clip;
+}
+
+/** Aplica el estilo copiado a otro elemento: el texto y los enlaces de destino no se tocan. */
+export function pasteItemStyle<T extends WithParts>(block: T, listKey: string, index: number, clip: StyleClip): T {
+  let next = block;
+  for (const [field, style] of Object.entries(clip)) {
+    const key = `${listKey}.${index}.${field}`;
+    if (!PART_KEY_RE.test(key)) continue;
+    const cur = next.parts?.[key];
+    next = withPart(next, key, clean({ ...style, ...(cur?.hidden ? { hidden: true as const } : {}) }));
+  }
+  return next;
+}

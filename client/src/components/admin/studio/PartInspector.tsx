@@ -2,16 +2,19 @@
  * Elephant Studio: controles de la PARTE seleccionada (titular, subtítulo, texto de un botón…) y ruta de selección.
  * Lo que se selecciona decide lo que se edita: aquí solo hay ajustes de esa parte; los del bloque siguen en su inspector.
  */
-import { useContext } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronRight, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { createContext, useContext, useState } from "react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_SIZE, PART_TOKENS, hiddenParts, isPartColor, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
-  type PartAlign, type PartSize,
+  PART_ALIGN, PART_SIZE, PART_TOKENS, blockParts, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
+
+/** Estilo copiado de un elemento (diapositiva, tarjeta…): vale para pegarlo en otro del mismo tipo de lista */
+let styleClip: { listKey: string; label: string; clip: StyleClip } | null = null;
 
 type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
 
@@ -66,6 +69,7 @@ function Reset({ onClick, label }: { onClick: () => void; label: string }) {
 export function PartInspector({ block, partKey, update, onBlock }: { block: PageBlock; partKey: string; update: Update; onBlock: () => void }) {
   const tx = useStudioText();
   const device = useContext(StudioDeviceContext);
+  const [, setClipLabel] = useState("");
   const style = block.parts?.[partKey];
   const path = partPath(block.type, partKey);
   const name = tx(path.part);
@@ -153,6 +157,25 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
         <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar tableta o móvil sin tocar escritorio.")}</p>
       </section>
 
+      {path.item && path.itemIndex !== null && (() => {
+        const listKey = partKey.split(".")[0];
+        const item = `${tx(path.item.replace(/ \d+$/, ""))} ${path.itemIndex + 1}`;
+        const canPaste = !!styleClip && styleClip.listKey === listKey;
+        return (
+          <section className="space-y-2 border-t border-border pt-3" aria-label={tx("Copiar estilo")} data-copy-style>
+            <button type="button" onClick={() => { styleClip = { listKey, label: item, clip: copyItemStyle(block, listKey, path.itemIndex!) }; setClipLabel(item); }}
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted">
+              <Copy className="h-4 w-4" aria-hidden />{tx("Copiar estilo de «{v}»", { v: item })}
+            </button>
+            <button type="button" disabled={!canPaste} onClick={() => update((b) => pasteItemStyle(b, listKey, path.itemIndex!, styleClip!.clip), `${block.id}:part:${listKey}.${path.itemIndex}:paste`)}
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40">
+              <ClipboardPaste className="h-4 w-4" aria-hidden />{canPaste ? tx("Pegar estilo de «{from}» en «{v}»", { from: styleClip!.label, v: item }) : tx("Pegar estilo en «{v}»", { v: item })}
+            </button>
+            <p className="text-xs text-muted-foreground">{tx("Solo se copia el aspecto: el texto y los enlaces de destino no cambian.")}</p>
+          </section>
+        );
+      })()}
+
       <section className="space-y-2 border-t border-border pt-3" aria-label={tx("Acciones")}>
         <button type="button" disabled={!custom} onClick={() => set((b) => resetPartStyle(b, partKey), "reset")}
           className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40">
@@ -189,5 +212,34 @@ export function HiddenParts({ block, update }: { block: PageBlock; update: Updat
         );
       })}
     </section>
+  );
+}
+
+/** Parte seleccionada y cómo seleccionarla: lo comparten el lienzo, el panel lateral y Estructura. */
+export const PartSelectionContext = createContext<{ part: { blockId: string; key: string } | null; select: (blockId: string, key: string) => void } | null>(null);
+
+/** Las partes de un bloque como filas de Estructura (agrupadas por elemento repetido). */
+export function PartRows({ block }: { block: PageBlock }) {
+  const tx = useStudioText();
+  const ctx = useContext(PartSelectionContext);
+  const keys = blockParts(block);
+  if (!ctx || keys.length < 1) return null;
+  return (
+    <ul className="ml-6 border-l border-border pl-2" aria-label={tx("Partes del bloque")} data-structure-parts>
+      {keys.map((k) => {
+        const p = partPath(block.type, k);
+        const gone = !!block.parts?.[k]?.hidden;
+        const active = ctx.part?.blockId === block.id && ctx.part.key === k;
+        return (
+          <li key={k}>
+            <button type="button" onClick={() => ctx.select(block.id, k)} aria-current={active || undefined} data-part-row={k}
+              className={cn("flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs hover:bg-muted", active && "bg-primary/10 font-semibold", gone && "text-muted-foreground line-through")}>
+              <span className="truncate">{p.item ? `${tx(p.item.replace(/ \d+$/, ""))} ${p.itemIndex! + 1} · ${tx(p.part)}` : tx(p.part)}</span>
+              {gone && <EyeOff className="h-3 w-3 shrink-0" aria-label={tx("Quitada")} />}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

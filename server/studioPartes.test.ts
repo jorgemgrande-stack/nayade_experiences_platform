@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBlock, duplicateBlock, type PageBlock } from "../shared/pageBlocks";
-import { hiddenParts, normalizeParts, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
+import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
 import { normalizeBlocks } from "./_core/pageBlocks";
 
 const slideshow = () => ({ ...createBlock("slideshow"), id: "s1" }) as PageBlock;
@@ -71,5 +71,28 @@ describe("ajustes por parte", () => {
     expect(copy.id).not.toBe(out[0].id);
     // una página sin partes se guarda igual que antes
     expect(normalizeBlocks([slideshow()])[0].parts).toBeUndefined();
+  });
+  it("copiar el estilo de una tarjeta a otra conserva el texto y el enlace de destino", () => {
+    let c = { ...createBlock("cards"), id: "c1" } as PageBlock & { data: { items: Array<Record<string, string>> } };
+    c = { ...c, data: { ...c.data, items: [{ ...c.data.items[0], title: "Uno", buttonUrl: "/uno" }, { ...c.data.items[0], title: "Dos", buttonUrl: "/dos" }] } } as typeof c;
+    let b: PageBlock = setPartColor(c, "items.0.title", "#ff0000");
+    b = setPartDevice(b, "items.0.title", "mobile", "align", "center");
+    b = setPartHidden(b, "items.0.text", true);
+    const clip = copyItemStyle(b, "items", 0);
+    expect(clip).toEqual({ title: { color: "#ff0000", mobile: { align: "center" } } });
+    const before = JSON.stringify((b as typeof c).data);
+    const pasted = pasteItemStyle(b, "items", 1, clip);
+    expect(pasted.parts?.["items.1.title"]).toEqual({ color: "#ff0000", mobile: { align: "center" } });
+    expect(JSON.stringify((pasted as typeof c).data)).toBe(before);
+    expect(pasted.parts?.["items.1.text"]).toBeUndefined();
+  });
+
+  it("Estructura lista las partes con contenido y las quitadas, agrupadas por elemento", () => {
+    const b = setPartHidden(slideshow(), "slides.0.title", true);
+    const keys = blockParts(b);
+    expect(keys).toContain("slides.0.title");
+    expect(keys).toContain("slides.1.title");
+    expect(keys).toContain("slides.0.buttonLabel");
+    expect(keys.indexOf("slides.0.title")).toBeLessThan(keys.indexOf("slides.1.title"));
   });
 });

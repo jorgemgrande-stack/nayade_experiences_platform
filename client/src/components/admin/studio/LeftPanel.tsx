@@ -25,6 +25,7 @@ import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
 import type { SitePage } from "./PageSettings";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { PartRows } from "@/components/admin/studio/PartInspector";
 
 export type LeftTab = "add" | "structure" | "site";
 
@@ -536,6 +537,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
                 </button>
               </span>
             </div>
+            {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
             {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} />}
           </li>
         );
@@ -577,6 +579,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                       </button>
                     </span>
                   </div>
+                  {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
                   {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} />}
                 </li>
               );

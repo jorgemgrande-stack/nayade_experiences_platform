@@ -52,7 +52,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
-import { HiddenParts, PartInspector, SelectionPath } from "@/components/admin/studio/PartInspector";
+import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
@@ -1104,6 +1104,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         {/* ── Panel izquierdo ── */}
         {leftOpen && (
           <aside className="absolute inset-y-0 left-0 z-30 w-[min(88vw,300px)] shrink-0 overflow-hidden border-r border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-left-3 motion-reduce:animate-none lg:static lg:w-[244px] lg:shadow-none xl:w-[264px] 2xl:w-[280px]" aria-label={tx("Biblioteca y estructura")}>
+            <PartSelectionContext.Provider value={{ part: selectedPart, select: (blockId, key) => handlerRef.current({ kind: "part", id: blockId, key }) }}>
             <LeftPanel
               tab={leftTab}
               onTab={setLeftTab}
@@ -1145,6 +1146,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 )
               }
             />
+            </PartSelectionContext.Provider>
           </aside>
         )}
 
