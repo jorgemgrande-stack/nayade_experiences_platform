@@ -42,6 +42,10 @@ export const supportRouter = router({
   reply: protectedProcedure
     .input(ticketId.extend({ text: z.string().trim().min(1).max(5000) }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.replyTicket(t, input.id, { text: input.text, requestedBy: email }))),
+  /** La empresa abre el hilo: deja de constar como «respuesta nueva» (idempotente). */
+  markRead: protectedProcedure
+    .input(ticketId.strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.readTicket(t, input.id, { requestedBy: email }))),
   reopen: protectedProcedure
     .input(ticketId.extend({ reason: z.string().trim().min(3).max(2000) }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.reopenTicket(t, input.id, { reason: input.reason, requestedBy: email }))),
