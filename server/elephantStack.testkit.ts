@@ -238,7 +238,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const crmStore = new MysqlCrmStore(crmPool);
   const port = memoryEmailPort();
   const provider = new SignedTestProvider({ webhookSecret: PAY_SECRET });
-  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : []), ...(o.support ? (["commerce:purchase", "tickets:read", "tickets:write"] as const) : [])] as const;
+  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : []), ...(o.support ? (["commerce:purchase", "tickets:read", "tickets:write", "operators:write"] as const) : [])] as const;
   // El Core escucha después que el plano de control: su dirección se resuelve al llamar
   let coreBase = "";
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
@@ -300,6 +300,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     supportKit = { tickets, mailStore, provider, mailer };
   }
   const cpApp = createControlPlaneApp({
+    ...(supportKit ? { supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
