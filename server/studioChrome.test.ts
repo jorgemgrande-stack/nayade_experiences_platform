@@ -48,13 +48,13 @@ describe("partes de cabecera y pie", () => {
     b = setPartExtra(b, "headerPhone", "hoverColor", "#112233");
     b = setPartColor(b, "footerLinks", "#445566");
     const css = chromeCss(b.parts);
-    expect(css).toContain(":is(header nav a, header nav button){color:var(--accent)!important}");
+    expect(css).toContain(':is(header nav a, header nav button, header [data-chrome="nav"]){color:var(--accent)!important}');
     expect(css).toContain("font-weight:700!important");
-    expect(css).toMatch(/max-width:767\.98px\)\{.*?:is\(header nav a, header nav button\)\{font-size:/);
+    expect(css).toMatch(/max-width:767\.98px\)\{.*?:is\(header nav a, header nav button, header \[data-chrome="nav"\]\)\{font-size:/);
     expect(css).toMatch(/min-width:1024px\)\{.*?:is\(header img\)\{height:4rem!important/);
     expect(css).toMatch(/max-width:767\.98px\)\{.*?:is\(header img\)\{height:2\.25rem!important/);
-    expect(css).toContain(':is(header [data-slot="button"]){background-color:var(--primary)!important');
-    expect(css).toContain(':is(header [data-slot="button"]):is(:hover,:focus-visible){background-color:var(--accent)!important');
+    expect(css).toContain(':is(header [data-chrome="cta"]){background-color:var(--primary)!important');
+    expect(css).toContain(':is(header [data-chrome="cta"]):is(:hover,:focus-visible){background-color:var(--accent)!important');
     expect(css).toContain(':is(header a[href^="tel:"]):is(:hover,:focus-visible){color:#112233!important}');
     expect(css).toContain("{color:#445566!important}");
     expect(css).not.toMatch(/[<>]|javascript|url\(/);
@@ -74,7 +74,7 @@ describe("renderizado inicial del servidor", () => {
     const html = "<html><head><title>x</title></head><body></body></html>";
     expect(applyChromeHtml(html, undefined)).toBe(html);
     const out = applyChromeHtml(html, setPartColor(base(), "headerNav", "accent").parts);
-    expect(out).toContain('<style id="site-chrome-parts">:is(header nav a, header nav button){color:var(--accent)!important}</style></head>');
+    expect(out).toContain('<style id="site-chrome-parts">:is(header nav a, header nav button, header [data-chrome="nav"]){color:var(--accent)!important}</style></head>');
     expect(out.replace(/<style id="site-chrome-parts">.*?<\/style>/, "")).toBe(html);
   });
 });
