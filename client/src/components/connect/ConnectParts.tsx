@@ -86,6 +86,8 @@ import { toast } from "sonner";
 import { CONNECT_STATE_SHORT, customTermsText, showsCustomTermsNote, type ConnectState, type PurchaseBlock } from "@shared/connectMarketplace";
 import { formatMoney, headlinePrice, periodLabel, sortPrices, taxLabel, type ConnectImage, type ConnectPrice } from "@shared/connectCard";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation } from "@shared/connectShowcase";
+import { CORPORATE_STATE_SHORT, corporatePriceNote, type CorporateConnectView } from "@shared/connectCorporate";
+import { createContext, useContext } from "react";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { STATE_TONE, toneOf } from "@shared/marketplaceVisual";
 import { trackConnect, useViewTracking } from "./useConnectTracking";
@@ -240,9 +242,14 @@ const STATE_META: Record<ConnectState, { icon: LucideIcon; tone: Tone }> = {
   incident: { icon: AlertTriangle, tone: "danger" },
 };
 
+/** Contexto corporativo del escaparate: lo provee la página cuando el servidor devuelve `corporate`. */
+export const CorporateConnectContext = createContext<CorporateConnectView | null>(null);
+
 /** Texto del estado en el idioma de la interfaz (largo: ficha; corto: tarjetas). */
 function useStateTexts(): { long: Record<ConnectState, string>; short: Record<ConnectState, string> } {
   const { t } = useI18n();
+  const corporate = useContext(CorporateConnectContext);
+  if (corporate) return { long: CORPORATE_STATE_SHORT, short: CORPORATE_STATE_SHORT };
   return {
     long: {
       available: t("connectStrip.states.available"),
@@ -342,6 +349,8 @@ export function PriceList({ prices }: { prices: ConnectPrice[] }) {
 
 /** Lo que la tarjeta y la ficha necesitan saber de la persona para elegir la acción. */
 export interface ConnectView {
+  /** Contexto corporativo (empresa interna): lo decide el servidor; null/ausente = cliente comercial. */
+  corporate?: CorporateConnectView | null;
   canPurchase: boolean;
   interestEnabled: boolean;
   /** Puede «Reintentar» una activación fallida (solo la administración). */
@@ -351,6 +360,18 @@ export interface ConnectView {
 }
 
 /** Precio destacado: importe grande, periodicidad e IVA (todo del catálogo). Sin precio: «Precio a consultar». */
+/** Precio en contexto corporativo: «Incluido en tu licencia corporativa», valor de referencia y costes externos (datos del catálogo). */
+export function CorporatePrice({ item, size = "md", className }: { item: ConnectCatalogItem; size?: "md" | "lg"; className?: string }) {
+  const note = corporatePriceNote(item);
+  return (
+    <div className={cn("min-w-0", className)} data-testid="corporate-price">
+      <p className={cn("font-semibold text-foreground", size === "lg" ? "text-lg" : "text-sm")}>{px(note.included)}</p>
+      {note.reference && <p className="text-xs text-muted-foreground">{px("Valor comercial de referencia")}: {formatMoney(note.reference.amountCents, note.reference.currency)}{periodLabel(note.reference.kind)}</p>}
+      {note.externalCosts && <p className="text-xs text-muted-foreground">{px("Costes externos aplicables")}: {note.externalCosts}</p>}
+    </div>
+  );
+}
+
 export function BigPrice({ prices, size = "md", showFrom = true, className }: { prices: ConnectPrice[]; size?: "md" | "lg"; showFrom?: boolean; className?: string }) {
   const h = headlinePrice(prices);
   if (!h) return <p className={cn("text-sm text-muted-foreground", className)}>{px("Precio a consultar")}</p>;
@@ -435,6 +456,11 @@ export function goTo(href: string, navigate: (to: string) => void) {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     return;
   }
+  // Destino fuera del panel (p. ej. el CRM en la acción corporativa): navegación completa
+  if (/^https?:\/\//i.test(href)) {
+    window.location.assign(href);
+    return;
+  }
   navigate(href);
 }
 
@@ -508,6 +534,8 @@ export function ProductCard({
               <CheckCircle2 className="h-4 w-4 shrink-0 cx-tone-text" aria-hidden="true" />
               {item.includedIn ? `${px("Incluido en")} ${item.includedIn.name}` : item.includedInPlan ? px("Incluido en tu plan") : px("Ya forma parte de tu plataforma")}
             </p>
+          ) : view.corporate ? (
+            <CorporatePrice item={item} />
           ) : (
             <BigPrice prices={item.prices} />
           )}

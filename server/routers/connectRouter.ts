@@ -26,6 +26,7 @@ import { resolveSupportContact } from "../supportContact";
 import { isTrialTenant } from "../trialPayments";
 import { MODULE_PURCHASE_PLANS, SELF_SERVICE_PLANS } from "../stripe/catalog";
 import { buildConnectCatalog, type ChannelCatalogItem, type ConnectItem } from "../connectMarketplace";
+import { corporateChannelItems } from "../connectCorporateCatalog";
 import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
 import { CONNECT_EVENT_TYPES, autoplayDelay, resolveSlides, type ActivationRetryOutcome, type ResolvedSlide } from "../../shared/connectShowcase";
@@ -35,8 +36,11 @@ import { panelExtensionSources } from "../_core/modules/panelNavigation";
 import { getModuleAccess } from "../_core/modules/runtime";
 
 export interface ConnectCatalogView {
-  /** Solo la empresa corporativa interna: no hay compra ni planes; la pantalla lo explica y remite a Mi Big Elephant. */
-  corporate?: boolean;
+  /**
+   * Solo la empresa corporativa interna: el MISMO marketplace sin compra (la acción de cada producto es corporativa y la
+   * activación vive en el CRM). Ausente en una empresa comercial: nada cambia para ella.
+   */
+  corporate?: { canManage: boolean };
   /** false: fuera de multiempresa (la página lo explica y ofrece contacto). En multiempresa, sin canal es un error. */
   available: boolean;
   purchasesEnabled: boolean;
@@ -151,10 +155,10 @@ export const connectRouter = router({
     const supportEmail = (await resolveSupportContact().catch(() => ({ email: null }))).email;
     const client = commerceClientFromEnv();
     const base = { upgradeUrl: safeUpgradeUrl(upgradeUrl), supportEmail };
-    // La empresa corporativa interna no contrata: sus módulos se activan desde Mi Big Elephant (sin catálogo de compra en su panel)
-    if (getTenantMode() === "multi" && (await isCorporateInternal())) {
-      return { available: false, corporate: true, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), slides: [], autoplayMs: autoplayDelay(null), conversion: null, upgradeUrl: null, supportEmail };
-    }
+    // La empresa corporativa interna usa el mismo marketplace: sin compra, con acciones corporativas (shared/connectCorporate.ts)
+    const corporate = getTenantMode() === "multi" && (await isCorporateInternal());
+    // Gestionar módulos: el permiso corporativo de la sesión (si entró por Mi Big Elephant) o, sin él, ser administración
+    const canManage = corporate && (ctx.corporate ? ctx.corporate.caps.has("modules.manage") : role === "admin");
     if (getTenantMode() !== "multi") {
       return { available: false, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), slides: [], autoplayMs: autoplayDelay(null), conversion: null, ...base };
     }
@@ -167,7 +171,9 @@ export const connectRouter = router({
     const access = getCapabilityAccess();
     try {
       const tenantId = getTenantId();
-      const [catalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; authorized?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
+      const [rawCatalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; authorized?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
+      // Empresa interna: la oferta corporativa del mismo catálogo (sin planes base ni ampliaciones; con Elephant Studio)
+      const catalog = corporate ? { ...rawCatalog, items: corporateChannelItems(rawCatalog.items) } : rawCatalog;
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
@@ -175,7 +181,7 @@ export const connectRouter = router({
       // Con condiciones personalizadas la compra no depende del plan
       const selfService = (MODULE_PURCHASE_PLANS as readonly string[]).includes(currentPlan ?? "") || catalog.authorized === true;
       // Soporte: el servidor veta la compra (server/_core/support/policy.ts), así que tampoco se ofrece
-      const purchaseBlock: PurchaseBlock = supportAssist(ctx.user) ? "support" : role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
+      const purchaseBlock: PurchaseBlock = corporate ? "unavailable" : supportAssist(ctx.user) ? "support" : role !== "admin" ? "role" : (await isTrialTenant()) ? "trial" : !selfService ? "plan" : catalog.customTerms === true ? "custom_terms" : !catalog.purchasesEnabled ? "closed" : null;
       // En la prueba (ya implica administración) los módulos se contratan en el alta, con el plan, si el plano de
       // control la ofrece (la misma consulta que `subscription.conversionStatus`; si falla, no se promete)
       const conversion: ConnectConversionView | null =
@@ -191,14 +197,16 @@ export const connectRouter = router({
       const showcase = parseMarketplaceRoot(catalog.marketplace);
       return {
         available: true,
-        purchasesEnabled: catalog.purchasesEnabled,
+        ...(corporate ? { corporate: { canManage } } : {}),
+        purchasesEnabled: corporate ? false : catalog.purchasesEnabled,
         canPurchase: purchaseBlock === null,
         purchaseBlock,
-        canRetryActivation: role === "admin",
+        canRetryActivation: role === "admin" && !corporate,
         plan: overview.plan,
         items,
-        requestsEnabled: true,
-        interestEnabled,
+        // La empresa interna no manda solicitudes comerciales a su propio CRM
+        requestsEnabled: !corporate,
+        interestEnabled: corporate ? false : interestEnabled,
         brands: brandHeaders(parseMarketplaceHeaders(catalog.marketplace)),
         slides: resolveSlides(showcase.slides, { items, canPurchase: purchaseBlock === null, now: Date.now() }),
         autoplayMs: autoplayDelay(showcase.autoplayMs),

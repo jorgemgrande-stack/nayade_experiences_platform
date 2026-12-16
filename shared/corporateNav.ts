@@ -45,6 +45,12 @@ export function activeInternalModules(granted: ReadonlySet<string>, modules: rea
   return modules.filter((m) => m.capabilities.every((c) => granted.has(c)));
 }
 
+/**
+ * El marketplace de Elephant Connect (el mismo de los clientes): es la puerta para activar módulos, así que se abre aunque aún no
+ * haya ningún módulo activo. Lista cerrada: el escaparate y la ficha de un producto, nunca otra ruta.
+ */
+export const isConnectShowcasePath = (p: string | null): boolean => !!p && /^\/admin\/ampliar(\/[a-z0-9][a-z0-9_-]{0,79})?$/.test(p);
+
 /** Módulos corporativos con licencia activa según una consulta de capacidades reales (`can`): nunca una lista fija. */
 export function modulesWhere(can: (capabilityId: string) => boolean, modules: readonly InternalModuleEntry[] = INTERNAL_MODULES): InternalModuleEntry[] {
   return modules.filter((m) => m.capabilities.every((c) => can(c)));
@@ -104,13 +110,13 @@ export function crmLinks(returnUrl: string, caps: readonly string[]): Array<{ ta
 }
 
 /**
- * Menú del panel de la empresa corporativa: sin «Amplía tu empresa» y con la entrada de suscripción convertida en su
- * licencia corporativa (misma ruta). Genérico sobre las secciones ya resueltas; no toca el resto del menú.
+ * Menú del panel de la empresa corporativa: con la entrada de suscripción convertida en su licencia corporativa (misma ruta)
+ * y «Amplía tu empresa» como «Elephant Connect»: el MISMO marketplace de los clientes, en contexto corporativo. Genérico sobre las secciones ya resueltas; no toca el resto del menú.
  */
 export function corporateNavSections<S extends { id: string; label: string | null; items: Array<{ key?: string; label: string }> }>(sections: S[], labels: { sectionLabel: string; itemLabel: string }): S[] {
   return sections.map((s) =>
     s.id !== "suscripcion"
       ? s
-      : { ...s, label: labels.sectionLabel, items: s.items.filter((i) => i.key !== "t-ampliar").map((i) => (i.key === "t-suscripcion" ? { ...i, label: labels.itemLabel } : i)) },
+      : { ...s, label: labels.sectionLabel, items: s.items.map((i) => (i.key === "t-suscripcion" ? { ...i, label: labels.itemLabel } : i.key === "t-ampliar" ? { ...i, label: "Elephant Connect" } : i)) },
   );
 }

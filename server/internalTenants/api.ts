@@ -14,6 +14,7 @@ import { safeReturnUrl, signCorporateEntry, type CorporateRole } from "../_core/
 import { safeAdminPath } from "../_core/support/session";
 import { canManageRole } from "../controlPlane/operatorRoles";
 import { CAPABILITY_LABEL, CORPORATE_CAPABILITIES, ROLE_DEFAULT_CAPABILITIES, effectiveCapabilities, entryRequirement, isCapability, panelRoleFor, type CapabilityStore, type CorporateCapability } from "./capabilities";
+import { isConnectShowcasePath } from "../../shared/corporateNav";
 import type { BudgetStore } from "./budgets";
 import { localeOf, isLocale } from "./resourceCatalog";
 import { DEFAULT_WARN_PCT, effectivePrefs, normalizeThresholds, type PrefsStore } from "./resourcePrefs";
@@ -251,7 +252,7 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
         let path: string | null = null;
         if (b.path) {
           path = safeAdminPath(b.path);
-          if (!path || !mods.some((m) => path === m.href || path!.startsWith(m.href + "/"))) throw new InternalActivationError("invalid_input", "Esa pantalla no pertenece a un módulo activo");
+          if (!path || !(isConnectShowcasePath(path) || mods.some((m) => path === m.href || path!.startsWith(m.href + "/")))) throw new InternalActivationError("invalid_input", "Esa pantalla no pertenece a un módulo activo");
         }
         const domain = await access.primaryDomain(tenantId);
         if (!domain) throw new InternalActivationError("invalid_state", "La empresa no tiene dominio principal activo");
