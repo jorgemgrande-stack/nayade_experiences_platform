@@ -1,0 +1,53 @@
+/** Fase 2: colas («Sin asignar», «Mis tickets», «Cliente esperando») y aviso al equipo. Uso: node recorrido-fase2.mjs <empresaA> <correoA> */
+import { chromium } from "@playwright/test";
+import fs from "node:fs";
+const PORT = 8095, PW = "Panel-Segura-2026-qa!", OP = { user: "sara", pw: "Monte-Gestion-Roble-7731" };
+const [TA, EA] = process.argv.slice(2);
+const OUT = process.env.OUT ?? "../entrega_soporte_fase2/capturas"; fs.mkdirSync(OUT, { recursive: true });
+const A = `http://${TA}.localhost:${PORT}`, CRM = `http://localhost:${PORT}`;
+const res = []; const ok = (n, c, d = "") => { res.push({ n, ok: !!c, d }); console.log(`${c ? "PASS" : "FAIL"} · ${n}${d ? " · " + d : ""}`); };
+const mail = async () => (await fetch(`http://localhost:${PORT}/__qa/mail`)).json();
+const b = await chromium.launch();
+const cc = await b.newContext({ viewport: { width: 1440, height: 900 } }); const cp = await cc.newPage();
+await cp.goto(`${A}/admin/login`);
+await cp.evaluate(async ([e, pw]) => fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: e, password: pw }) }), [EA, PW]);
+const open = async (title) => { await cp.goto(`${A}/admin/soporte`); await cp.getByRole("button", { name: /Nueva incidencia/ }).click(); await cp.fill("#soporte-titulo", title); await cp.fill("#soporte-detalle", "Detalle de " + title); await cp.getByRole("button", { name: /^Enviar$/ }).click(); await cp.waitForURL(/\/admin\/soporte\/\d+/); return Number(cp.url().match(/soporte\/(\d+)/)[1]); };
+const RUN = String(Date.now()).slice(-4); const id1 = await open(`Cola 1 sin asignar ${RUN}`), id2 = await open(`Cola 2 para sara ${RUN}`);
+const oc = await b.newContext({ viewport: { width: 1440, height: 900 } }); const op = await oc.newPage();
+await op.goto(`${CRM}/`); await op.fill("#login-user", OP.user); await op.fill("#login-password", OP.pw);
+await op.getByRole("button", { name: /entrar|acceder|iniciar/i }).first().click(); await op.waitForSelector("#login-user", { state: "detached" });
+const bandeja = async () => { await op.goto(`${CRM}/#/soporte`); await op.reload(); await op.waitForTimeout(2500); };
+const rows = async () => (await op.locator("tbody tr").allInnerTexts()).join(" | ").replace(/\s+/g, " ");
+await bandeja();
+ok("«Mis tickets» aparece con la sesión de operador", /Mis tickets\s*\d/.test((await op.locator("body").innerText()).replace(/\s+/g, " ")));
+// asignarme el ticket 2
+await op.locator("tr", { hasText: `Cola 2 para sara ${RUN}` }).first().click(); await op.waitForSelector(".so-comment-form");
+await op.getByRole("button", { name: "Asignármelo" }).click(); await op.waitForTimeout(1500);
+ok("«Asignármelo» guarda operator:sara", /operator:sara/.test(await op.locator("input[aria-label='Persona asignada']").inputValue()));
+ok("el botón se desactiva cuando ya es tuyo", await op.getByRole("button", { name: "Asignármelo" }).isDisabled());
+await bandeja();
+await op.getByRole("button", { name: /Mis tickets/ }).click(); await op.waitForTimeout(1500);
+let r = await rows(); ok("cola «Mis tickets»: solo el asignado", /Cola 2/.test(r) && !/Cola 1/.test(r), r.slice(0, 100));
+await op.screenshot({ path: `${OUT}/01-cola-mis-tickets-1440.png` });
+await op.getByRole("button", { name: /Sin responsable/ }).click(); await op.waitForTimeout(1500);
+r = await rows(); ok("cola «Sin asignar»: solo el no asignado (filtrado en servidor)", /Cola 1/.test(r) && !/Cola 2/.test(r), r.slice(0, 100));
+await op.screenshot({ path: `${OUT}/02-cola-sin-asignar-1440.png` });
+// el equipo responde al ticket 2; la empresa contesta → aviso al equipo + «Cliente esperando»
+await bandeja(); await op.locator("tr", { hasText: `Cola 2 para sara ${RUN}` }).first().click(); await op.waitForSelector(".so-comment-form");
+await op.fill(".so-comment-form textarea", "Lo estamos mirando."); await op.getByRole("button", { name: "Responder al cliente", exact: true }).click(); await op.waitForTimeout(1500);
+const before = (await mail()).rows.filter((x) => x.key.includes(`ticket:${id2}:customer_reply`)).length;
+await cp.goto(`${A}/admin/soporte/${id2}`); await cp.waitForTimeout(1500);
+const send = async (t) => { await cp.locator("textarea").first().fill(t); await cp.getByRole("button", { name: /Enviar respuesta/ }).click(); await cp.waitForTimeout(1800); };
+await send("Sigue sin funcionar");
+const m1 = (await mail()).rows.filter((x) => x.key.includes(`ticket:${id2}:customer_reply`));
+ok("la respuesta de la empresa avisa al equipo", m1.length === before + 1, JSON.stringify(m1.map((x) => [x.to, x.status])));
+ok("el aviso va al equipo y no a la empresa", m1.every((x) => /^e\*\*\*@example\.com$/.test(x.to)));
+await send("Y ahora tampoco");
+const m2 = (await mail()).rows.filter((x) => x.key.includes(`ticket:${id2}:customer_reply`));
+ok("un segundo mensaje sin respuesta del equipo no repite el aviso", m2.length === m1.length);
+await bandeja(); await op.getByRole("button", { name: /Cliente esperando/ }).first().click(); await op.waitForTimeout(1500);
+r = await rows(); ok("cola «Cliente esperando» (incluye el ticket nuevo aún sin respuesta)", /Cola 2/.test(r) && /Cola 1/.test(r), r.slice(0, 100));
+await op.screenshot({ path: `${OUT}/03-cola-cliente-esperando-1440.png` });
+for (const [tag, w, h] of [["768", 768, 1024], ["390", 390, 844]]) { await op.setViewportSize({ width: w, height: h }); await op.waitForTimeout(600); await op.screenshot({ path: `${OUT}/04-colas-${tag}.png` }); }
+fs.writeFileSync(`${OUT}/resultados.json`, JSON.stringify(res, null, 1));
+console.log(`${res.filter((x) => x.ok).length}/${res.length}`); await b.close();

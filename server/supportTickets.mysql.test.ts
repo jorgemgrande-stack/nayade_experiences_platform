@@ -77,7 +77,7 @@ d("tickets de soporte (MySQL)", () => {
     const x = await svc.create({ tenantId: "acme", title: "cola-x", description: "x" }, "crm:agent");
     const y = await svc.create({ tenantId: "acme", title: "cola-y", description: "x" }, "crm:agent");
     await svc.assign(x.id, "operator:sara", "crm:agent");
-    const un = await svc.list({ tenantId: "acme", unassigned: true, q: "cola-" });
+    const un = await svc.list({ tenantId: "acme", unassigned: true, active: true, q: "cola-" });
     expect(un.items.map((t) => t.id)).toEqual([y.id]);
     const mine = await svc.list({ assignee: "operator:sara", q: "cola-" });
     expect(mine.items.map((t) => t.id)).toEqual([x.id]);

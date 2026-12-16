@@ -48,6 +48,8 @@ export interface TicketFilter {
   assignee?: string;
   /** Solo los que no tienen responsable (cola «Sin asignar»). Prevalece sobre . */
   unassigned?: boolean;
+  /** Solo los que siguen en curso (abierto, en curso o esperando al cliente). */
+  active?: boolean;
   /** Texto en título/descripción. */
   q?: string;
   limit?: number;
@@ -190,6 +192,7 @@ export class MemoryTicketStore implements TicketStore {
         (r) =>
           (!f.tenantId || r.tenantId === f.tenantId) &&
           (!f.status || r.status === f.status) &&
+          (!f.active || ACTIVE_STATUSES.includes(r.status)) &&
           (!f.priority || r.priority === f.priority) &&
           (f.unassigned ? !r.assignee : !f.assignee || r.assignee === f.assignee) &&
           (!q || r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)),
@@ -271,6 +274,7 @@ export class MysqlTicketStore implements TicketStore {
     const args: unknown[] = [];
     if (f.tenantId) (where.push("tenant_id = ?"), args.push(f.tenantId));
     if (f.status) (where.push("status = ?"), args.push(f.status));
+    if (f.active) where.push("status IN ('open','in_progress','waiting_customer')");
     if (f.priority) (where.push("priority = ?"), args.push(f.priority));
     if (f.unassigned) where.push("(assignee IS NULL OR assignee = '')");
     else if (f.assignee) (where.push("assignee = ?"), args.push(f.assignee));

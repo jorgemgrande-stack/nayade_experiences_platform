@@ -38,6 +38,7 @@ export const listQuery = z.object({
   priority: priority.optional(),
   assignee: z.string().min(1).max(100).optional(),
   unassigned: z.enum(["1", "true"]).optional().transform((v) => (v ? true : undefined)),
+  active: z.enum(["1", "true"]).optional().transform((v) => (v ? true : undefined)),
   q: z.string().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),

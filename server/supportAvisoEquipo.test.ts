@@ -50,5 +50,7 @@ describe("colas por responsable", () => {
     expect((await svc.list({ unassigned: true })).items.map((t) => t.id).sort()).toEqual([ids[2], ids[3]].sort());
     expect((await svc.list({ assignee: "operator:sara" })).items.map((t) => t.id)).toEqual([ids[0]]);
     expect((await svc.list({ unassigned: true, limit: 1 })).total).toBe(2);
+    await svc.setStatus(ids[2], "closed", "operator:root");
+    expect((await svc.list({ unassigned: true, active: true })).items.map((t) => t.id)).toEqual([ids[3]]);
   });
 });

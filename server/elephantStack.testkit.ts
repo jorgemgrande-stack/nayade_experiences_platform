@@ -295,7 +295,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     const provider = memoryProvider();
     const policy = mailPolicyFromEnv({ MAIL_MODE: "sandbox", MAIL_SENDING_DOMAIN: "bigelephant.es", MAIL_SANDBOX_ALLOWLIST: "example.com,bigelephant.es" } as NodeJS.ProcessEnv);
     const mailService = new MailService({ lane: "platform", store: mailStore, provider, policy, now: () => Date.now() });
-    const mailer = new PlatformMailer(mailService, policy, { opsRecipients: [] });
+    const mailer = new PlatformMailer(mailService, policy, { opsRecipients: process.env.QA_OPS_RECIPIENT ? [process.env.QA_OPS_RECIPIENT] : [] });
     const tickets = new TicketService(new MysqlTicketStore(regPool), async (id) => (await store.getTenant(id)) !== null, Date.now, mailer.ticketNotifier());
     supportKit = { tickets, mailStore, provider, mailer };
   }
