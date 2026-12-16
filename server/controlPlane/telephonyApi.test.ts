@@ -246,11 +246,14 @@ describe("programa de socios", () => {
     const raw = (await store.getPartnerCipher())!;
     expect(raw.cipher).not.toContain("zadarma");
     expect(raw.cipher).not.toContain("PRUEBA");
-    const audit = JSON.stringify(await store.listAudit("telephony.partner", 10));
+    const entries = await store.listAudit("telephony.partner", 10);
+    const audit = JSON.stringify(entries);
+    // Los valores se buscan solo en el detalle: la marca de tiempo puede contener «700» por casualidad
+    const detalle = JSON.stringify(entries.map((e: { details?: unknown }) => e.details ?? null));
     expect(audit).toContain("telephony.partner.update");
     expect(audit).not.toContain("PRUEBA-0000");
-    expect(audit).not.toContain("700");
-    expect(audit).not.toContain("ficticias");
+    expect(detalle).not.toContain("700");
+    expect(detalle).not.toContain("ficticias");
   });
 
   it("sin enviar el enlace se conserva; null lo quita; editar una versión antigua da conflicto", async () => {
