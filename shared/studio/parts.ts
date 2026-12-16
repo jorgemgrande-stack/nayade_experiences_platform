@@ -119,10 +119,12 @@ export function partValue(p: PartStyle | undefined, prop: "align" | "size", devi
   return own ? { value: own, own: true } : { value: p?.[prop], own: false };
 }
 
-export type PartKind = "text" | "button" | "image" | "icon";
+export type PartKind = "text" | "button" | "image" | "icon" | "logo";
 /** Qué clase de parte es, por el nombre de su campo: decide los controles y a qué elemento va el CSS. */
 export function partKind(key: string): PartKind {
   const field = key.split(".").pop() ?? key;
+  if (key === "headerLogo") return "logo";
+  if (key === "headerCta") return "button";
   if (/^(imageUrl|photoUrl|backImageUrl)$/.test(field)) return "image";
   if (/^(iconUrl|backIconUrl)$/.test(field)) return "icon";
   if (/^(button\d?|backButton)Label$/.test(field)) return "button";
@@ -134,15 +136,23 @@ const LEADING = { tight: 1.1, normal: 1.5, loose: 1.8 } as const;
 const RADIUS = { none: "0", s: "0.375rem", m: "0.75rem", l: "1.5rem", full: "9999px" } as const;
 const PAD = { s: "0.375rem 0.875rem", m: "0.625rem 1.25rem", l: "0.875rem 1.75rem" } as const;
 const VEIL = { none: "transparent", soft: "rgb(0 0 0 / .2)", medium: "rgb(0 0 0 / .45)", strong: "rgb(0 0 0 / .65)" } as const;
+const LOGO_SIZE: Record<PartSize, number> = { s: 2.25, m: 3, l: 4, xl: 6 };
 const ICON_SIZE: Record<PartSize, number> = { s: 2, m: 3.5, l: 5, xl: 7 };
 
 export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): string {
   if (!block.parts || !SAFE_ID.test(block.id)) return "";
+  return partCssWith(block.parts, (key) => ({ sel: `[data-qr="${block.id}"] [data-part="${key}"]`, btn: `[data-qr="${block.id}"] a:has(>[data-part="${key}"])`, veil: `[data-qr="${block.id}"] [data-veil="${key}"]` }));
+}
+
+/** Lo mismo para partes que no son de un bloque (cabecera y pie): quien llama dice a qué elementos se aplica cada clave. */
+export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: string; btn?: string; veil?: string } | null): string {
   const byDevice: Record<Device, string> = { desktop: "", tablet: "", mobile: "" };
   let base = "";
-  for (const [key, p] of Object.entries(block.parts)) {
+  for (const [key, p] of Object.entries(parts)) {
     if (!PART_KEY_RE.test(key)) continue;
-    const sel = `[data-qr="${block.id}"] [data-part="${key}"]`;
+    const res = resolve(key);
+    if (!res) continue;
+    const sel = res.sel;
     const kind = partKind(key);
     if (p.color && (kind === "text" || kind === "button")) base += `${sel}{color:${partColorCss(p.color)}!important}`;
     if (kind === "text" || kind === "button") {
@@ -156,7 +166,7 @@ export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): 
       if (t) base += `${sel}{${t}}`;
     }
     if (kind === "button") {
-      const btn = `[data-qr="${block.id}"] a:has(>[data-part="${key}"])`;
+      const btn = res.btn ?? sel;
       let b = "";
       if (p.bg) b += `background-color:${partColorCss(p.bg)}!important;border-color:${partColorCss(p.bg)}!important;`;
       if (p.radius) b += `border-radius:${RADIUS[p.radius]}!important;`;
@@ -176,11 +186,12 @@ export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): 
       if (p.radius) i += `border-radius:${RADIUS[p.radius]}!important;overflow:hidden;`;
       if (i) base += `${sel}{${i}}`;
       if (p.fit) base += `${sel},${sel} img{object-fit:${p.fit}!important}`;
-      if (p.veil) base += `[data-qr="${block.id}"] [data-veil="${key}"]{background:${VEIL[p.veil]}!important}`;
+      if (p.veil && res.veil) base += `${res.veil}{background:${VEIL[p.veil]}!important}`;
     }
     const rule = (d: PartDeviceStyle, big: number) => {
       let css = "";
-      if (d.size && kind === "icon") css += `width:${ICON_SIZE[d.size]}rem!important;height:${ICON_SIZE[d.size]}rem!important;`;
+      if (d.size && kind === "logo") css += `height:${LOGO_SIZE[d.size]}rem!important;width:auto!important;max-height:none!important;`;
+      else if (d.size && kind === "icon") css += `width:${ICON_SIZE[d.size]}rem!important;height:${ICON_SIZE[d.size]}rem!important;`;
       else if (d.size && kind !== "image") css += `font-size:${SIZE[d.size][big]}rem!important;${p.leading ? "" : "line-height:1.2!important;"}`;
       if (d.align) {
         const self = d.align === "left" ? "flex-start" : d.align === "right" ? "flex-end" : "center";
@@ -208,6 +219,8 @@ const PART_NAMES: Record<string, string> = {
   title: "Titular", subtitle: "Subtítulo", titleHighlight: "Línea destacada del titular", eyebrow: "Antetítulo", text: "Texto", intro: "Introducción",
   buttonLabel: "Botón", button2Label: "Segundo botón", backButtonLabel: "Botón del reverso", label: "Texto", caption: "Pie de foto", badge: "Etiqueta",
   meta: "Datos clave", price: "Precio", priceLabel: "Antes del precio", priceNote: "Aclaración del precio", name: "Nombre", description: "Descripción",
+  headerLogo: "Logotipo de la cabecera", headerNav: "Navegación de la cabecera", headerPhone: "Teléfono de la cabecera", headerCta: "Botón de la cabecera",
+  footerLinks: "Enlaces del pie", footerContact: "Contacto del pie",
   period: "Periodo", backTitle: "Título del reverso", backText: "Texto del reverso",
 };
 const ITEM_NAMES: Record<string, string> = { slides: "Diapositiva", items: "Elemento", plans: "Plan", images: "Imagen", fields: "Campo", questions: "Pregunta", steps: "Paso" };

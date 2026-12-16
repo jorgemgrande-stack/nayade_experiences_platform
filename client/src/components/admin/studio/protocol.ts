@@ -8,6 +8,7 @@
  */
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import type { WhatsappButtonConfig } from "@shared/whatsappButton";
+import type { PartStyles } from "@shared/studio/parts";
 import type { SiteTokens } from "./tokens";
 
 export const STUDIO_CANVAS_PATH = "/admin/studio-lienzo";
@@ -30,6 +31,9 @@ export type ToCanvas = {
   itemFocus: { blockId: string; index: number } | null;
   /** Parte seleccionada (titular, subtítulo, botón…) dentro del bloque seleccionado */
   selectedPart?: { blockId: string; key: string } | null;
+  /** Ajustes de cabecera y pie (de toda la web, aún sin guardar si se editan) y la parte seleccionada */
+  chromeParts?: PartStyles | null;
+  chromeSelected?: string | null;
   /** Ruta pública de la página (alcance del botón de WhatsApp) y su configuración aún sin guardar, si se edita */
   pagePath: string;
   whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
@@ -46,6 +50,8 @@ export type FromCanvas =
   | { kind: "item"; id: string; index: number }
   /** Se ha pulsado una parte (texto) de un bloque: titular, subtítulo, botón… */
   | { kind: "part"; id: string; key: string }
+  /** Se ha pulsado una parte de la cabecera o del pie (logotipo, navegación, teléfono, botón, enlaces) */
+  | { kind: "chromePart"; key: string }
   | { kind: "whatsapp" }
   /** Elegir una imagen de la biblioteca multimedia para el campo `key` del bloque (pulsando la imagen o su hueco) */
   | { kind: "pickImage"; id: string; key: string }

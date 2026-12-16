@@ -21,6 +21,7 @@ import { renderTokens } from "@/components/admin/studio/tokens";
 import { findBlock, walk } from "@shared/studio/tree";
 import { fallbackFocus, firstBlockId, moveStep, movedTo, navTarget, type NavKey } from "@shared/studio/canvasNav";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
+import { CHROME_PARTS, chromeCss, chromePartOf } from "@shared/studio/chrome";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
 const EDITABLE_CSS = `
@@ -147,6 +148,15 @@ export default function StudioCanvas() {
   // Enlaces de la cabecera y el pie: no navegan dentro del lienzo; el editor abre esa página si es de la web
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
+      // Una parte de la cabecera o del pie: se selecciona (sus ajustes) en vez de abrir su enlace
+      const target = e.target as Element | null;
+      const chrome = target && !target.closest("[data-studio-block]") ? chromePartOf(target) : null;
+      if (chrome) {
+        e.preventDefault();
+        e.stopPropagation();
+        post({ kind: "chromePart", key: chrome });
+        return;
+      }
       const a = (e.target as Element | null)?.closest?.("a[href]");
       if (!a) return;
       e.preventDefault();
@@ -289,6 +299,16 @@ export default function StudioCanvas() {
     };
   }, [state, rovingId, tx, onItemKey]);
 
+  // Cabecera y pie: sus ajustes propios (con los cambios sin guardar) y el contorno de la parte seleccionada
+  const chromeParts = state?.chromeParts ?? null;
+  const chromeSelected = state?.chromeSelected ?? null;
+  const chromeStyle = useMemo(() => {
+    const items = (k: string) => CHROME_PARTS.find((p) => p.key === k)?.items ?? "";
+    const hover = CHROME_PARTS.map((p) => `:is(${p.items}):hover`).join(",");
+    const sel = chromeSelected ? `:is(${items(chromeSelected)}){outline:2px solid #5b5bf6!important;outline-offset:3px}` : "";
+    return `${chromeCss(chromeParts ?? undefined)}${hover}{outline:1px dashed #5b5bf6;outline-offset:2px;cursor:pointer}${sel}`;
+  }, [chromeParts, chromeSelected]);
+
   const edit: StudioEdit | null = useMemo(() => {
     if (!state) return null;
     return {
@@ -332,6 +352,7 @@ export default function StudioCanvas() {
       }}
     >
       <style>{EDITABLE_CSS}</style>
+      <style data-chrome-live>{chromeStyle}</style>
       <button
         type="button"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded-md focus:px-3 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"

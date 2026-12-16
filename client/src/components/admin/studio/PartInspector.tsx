@@ -253,7 +253,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           </div>
           <p className="text-xs text-muted-foreground">{size.value ? (size.own ? tx("Propio de {v}", { v: device3 }) : device === "desktop" ? tx("Valor base") : tx("Hereda el valor base")) : tx("El del bloque")}</p>
         </div>
-        <div className="space-y-1" data-part-prop="align">
+        {block.id !== "chrome" && <div className="space-y-1" data-part-prop="align">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">{tx("Alineación")}</span>
             {align.own && <Reset label={tx("Restablecer la alineación en {v}", { v: device3 })} onClick={() => set((b) => setPartDevice(b, partKey, device, "align", undefined), `align:${device}`)} />}
@@ -271,7 +271,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
             })}
           </div>
           <p className="text-xs text-muted-foreground">{align.value ? (align.own ? tx("Propia de {v}", { v: device3 }) : device === "desktop" ? tx("Valor base") : tx("Hereda el valor base")) : tx("La del bloque")}</p>
-        </div>
+        </div>}
         <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar tableta o móvil sin tocar escritorio.")}</p>
       </section>}
 
@@ -299,11 +299,11 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40">
           <RotateCcw className="h-4 w-4" aria-hidden />{tx("Restablecer estilo de «{v}»", { v: where })}
         </button>
-        <button type="button" onClick={() => { update((b) => setPartHidden(b, partKey, true), `${block.id}:part:${partKey}:hide`); onBlock(); }}
+        {block.id !== "chrome" && <button type="button" onClick={() => { update((b) => setPartHidden(b, partKey, true), `${block.id}:part:${partKey}:hide`); onBlock(); }}
           className="flex w-full items-center justify-center gap-2 rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
           <EyeOff className="h-4 w-4" aria-hidden />{tx("Quitar «{v}»", { v: where })}
-        </button>
-        <p className="text-xs text-muted-foreground">{tx("Quitar no borra el contenido: se puede recuperar desde el bloque. El resto del bloque no cambia.")}</p>
+        </button>}
+        {block.id !== "chrome" && <p className="text-xs text-muted-foreground">{tx("Quitar no borra el contenido: se puede recuperar desde el bloque. El resto del bloque no cambia.")}</p>}
       </section>
     </div>
   );

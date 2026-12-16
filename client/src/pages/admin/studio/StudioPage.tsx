@@ -62,6 +62,9 @@ import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
+import { ChromePartPanel } from "@/components/admin/studio/ChromePartPanel";
+import { parseChromeParts, serializeChromeParts } from "@shared/studio/chrome";
+import type { PartStyles } from "@shared/studio/parts";
 import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
 import { normalizeWhatsapp } from "@shared/whatsappButton";
 import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
@@ -249,6 +252,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
+  // Cabecera y pie: parte seleccionada en el lienzo y sus ajustes (de toda la web; se guardan aparte de la página)
+  const [chromeSel, setChromeSel] = useState<string | null>(null);
+  const themeSettings = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false, retry: false });
+  const chromeSaved = useMemo(() => parseChromeParts((themeSettings.data as Record<string, string> | undefined)?.site_chrome_parts), [themeSettings.data]);
+  const [chromeDraft, setChromeDraft] = useState<PartStyles | undefined>(undefined);
+  const [chromeLoaded, setChromeLoaded] = useState(false);
+  useEffect(() => { if (themeSettings.data && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeLoaded(true); } }, [themeSettings.data, chromeSaved, chromeLoaded]);
+  const chromeDirty = chromeLoaded && serializeChromeParts(chromeDraft) !== serializeChromeParts(chromeSaved);
+  const chromeSave = trpc.integrations.themeSave.useMutation();
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
   const [canvasKey, setCanvasKey] = useState(0);
   const [canvasReady, setCanvasReady] = useState(false);
@@ -322,6 +334,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
     setSelectedPart((p) => (p && p.blockId === id ? p : null));
+    if (id) setChromeSel(null);
     if (id) {
       setInspTab("content");
       if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
@@ -594,6 +607,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           setItemFocus({ blockId: m.id, index: m.index });
         }
         break;
+      case "chromePart":
+        if (!viewing && chromeLoaded) {
+          setWaOpen(false);
+          setSelectedId(null);
+          setSelectedPart(null);
+          setChromeSel(m.key);
+          if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
+        }
+        break;
       case "part":
         if (!viewing) {
           setWaOpen(false);
@@ -698,12 +720,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       readOnly: !!viewing,
       itemFocus: viewing ? null : itemFocus,
       selectedPart: viewing || selectedPart?.blockId !== selectedId ? null : selectedPart,
+      chromeParts: chromeDraft ?? null,
+      chromeSelected: viewing ? null : chromeSel,
       pagePath,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1311,7 +1335,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               )}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              {viewing ? (
+              {chromeSel && !selected && !viewing ? (
+                <StudioDeviceContext.Provider value={device}>
+                <ChromePartPanel
+                  partKey={chromeSel}
+                  parts={chromeDraft}
+                  dirty={chromeDirty}
+                  saving={chromeSave.isPending}
+                  onChange={setChromeDraft}
+                  onDiscard={() => setChromeDraft(chromeSaved)}
+                  onClose={() => setChromeSel(null)}
+                  onSave={async () => {
+                    try {
+                      await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) } });
+                      await utils.integrations.themeGet.invalidate();
+                      await utils.public.getTheme.invalidate();
+                      toast.success(tx("Ajustes de la cabecera y el pie guardados: ya se ven en toda tu web."));
+                    } catch (e) {
+                      toast.error((e as Error).message || tx("No se ha podido guardar"));
+                    }
+                  }}
+                />
+                </StudioDeviceContext.Provider>
+              ) : viewing ? (
                 <p className="text-sm text-muted-foreground">{tx("Mientras ves una versión anterior no se puede editar.")}</p>
               ) : selected ? (
                 <>
