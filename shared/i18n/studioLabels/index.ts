@@ -9,8 +9,9 @@ import { STUDIO_DE_CATALOG } from "./catalog";
 import { STUDIO_DE_STUDIO } from "./studio";
 import { STUDIO_DE_CMS } from "./cms";
 import { STUDIO_DE_ESTADOS } from "./estados";
+import { STUDIO_DE_IMPORTAR } from "./importar";
 
-export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS };
+export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
 export const studioText = (es: string, locale: Locale): string => (locale === "de" ? STUDIO_DE[es] ?? es : es);

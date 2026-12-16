@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -70,6 +70,8 @@ export function LeftPanel(props: {
   onSiteChrome: () => void;
   /** Botón flotante de WhatsApp (configuración de todo el sitio) */
   onWhatsapp: () => void;
+  /** Importar un fragmento HTML como bloques en este borrador */
+  onImportHtml?: () => void;
   /** Guía de primeros pasos, encima de la biblioteca */
   guide?: React.ReactNode;
 }) {
@@ -97,7 +99,7 @@ export function LeftPanel(props: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} onImportHtml={props.onImportHtml} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
         {props.tab === "structure" && <Structure {...props} />}
         {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
       </div>
@@ -201,9 +203,10 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, destination, onAtEnd, groupSide, onRenameSaved,
+  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, onImportHtml, destination, onAtEnd, groupSide, onRenameSaved,
 }: {
   onWhatsapp: () => void;
+  onImportHtml?: () => void;
   modules: ModuleDef[];
   presets: typeof SECTION_PRESETS;
   onInsert: (payload: string) => void;
@@ -322,6 +325,17 @@ function Library({
           </div>
         )}
       </div>
+      {onImportHtml && (
+        <div className="border-b border-border p-3">
+          <button type="button" onClick={onImportHtml} data-import-html-open className={cn(tileClass, "w-full flex-row items-center gap-2.5 p-2.5")}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted" aria-hidden><FileUp className="h-5 w-5" /></span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{tx("Importar sección HTML")}</span>
+              <span className="block text-xs text-muted-foreground">{tx("Pega o sube HTML y conviértelo en bloques")}</span>
+            </span>
+          </button>
+        </div>
+      )}
       {whatsapp && (
         <div className="border-b border-border p-3">
           <button type="button" onClick={onWhatsapp} className={cn(tileClass, "w-full flex-row items-center gap-2.5 p-2.5")}>

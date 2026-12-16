@@ -122,7 +122,7 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
                   <button type="button" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded p-1 text-left text-sm">
                     <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open === e.id ? "" : "-rotate-90"}`} aria-hidden />
                     <span className="min-w-0 truncate">{tx(FX_PRESET_DEFS[e.preset].label)} · {tx(FX_PART_LABEL[e.target.part])}</span>
-                    {!exists(e.target) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label={tx("El objetivo ya no existe")} />}
+                    {!exists(e.target) && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" aria-label={tx("El objetivo ya no existe")} />}
                   </button>
                   <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-30" disabled={i === 0} onClick={() => move(e.id, -1)} aria-label={tx("Subir en la secuencia")}><ArrowUp className="h-3.5 w-3.5" /></button>
                   <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-30" disabled={i === group.length - 1} onClick={() => move(e.id, 1)} aria-label={tx("Bajar en la secuencia")}><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -131,7 +131,7 @@ export function EffectsPanel({ block, blocks, onChange, onPlay, live, onLive }: 
                   )}
                   <button type="button" className="rounded p-1 text-muted-foreground hover:text-destructive" onClick={() => onChange(effects.filter((x) => x.id !== e.id))} aria-label={tx("Quitar el efecto")}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
-                {!exists(e.target) && <p className="px-3 pb-2 text-xs text-amber-700">{tx("El bloque al que apuntaba se ha eliminado. Elige otro objetivo o quita el efecto; en tu web no se ejecuta.")}</p>}
+                {!exists(e.target) && <p className="px-3 pb-2 text-xs text-warning">{tx("El bloque al que apuntaba se ha eliminado. Elige otro objetivo o quita el efecto; en tu web no se ejecuta.")}</p>}
                 {open === e.id && <EffectFields effect={e} first={i === 0} blockId={block.id} others={others} groups={groups} onPatch={(fn) => patch(e.id, fn)} />}
               </li>
             ))}
