@@ -414,7 +414,7 @@ function ContractPanel({
       </div>
       {!contracted && (
         <div className="space-y-2 border-t border-border pt-4">
-          <p className="text-sm font-semibold text-foreground">{t("connect.sheet.whatYouHire")}</p>
+          <p className="text-sm font-semibold text-foreground">{corp ? px("Qué activas") : t("connect.sheet.whatYouHire")}</p>
           <ul className="space-y-1.5 text-sm text-foreground">
             <li className="flex items-start gap-2">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />

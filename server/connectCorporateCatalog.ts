@@ -31,7 +31,7 @@ export function internalStudioChannelItem(): ChannelCatalogItem {
     card: {
       tagline: "Crea y publica las páginas de tu web, sin programar.",
       description: "El editor visual de Elephant Core: páginas, secciones, formularios, biblioteca de medios y publicación con control de versiones. Es el mismo Studio que usan nuestros clientes.",
-      includes: ["Editor visual de páginas y secciones", "Formularios y su bandeja de solicitudes", "Biblioteca de medios", "Borradores, vista previa y publicación", "Permisos de edición y de publicación por empleado"],
+      includes: ["Editor visual de páginas y secciones", "Formularios y su bandeja de solicitudes", "Biblioteca de medios", "Blog y gestión editorial", "Web multidioma", "Dominio propio", "SEO técnico integrado", "Borradores, vista previa, publicación y versionado", "Permisos de edición y de publicación por empleado"],
       requirements: ["Dominio técnico de la empresa activo"],
       dependencies: [],
       thirdPartyCosts: null,

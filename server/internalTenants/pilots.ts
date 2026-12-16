@@ -19,7 +19,16 @@ export interface InternalPilot {
   reviewedAt: string;
 }
 
-export const INTERNAL_PILOTS: readonly InternalPilot[] = [];
+/**
+ * Revisión del 16/12/2026 (matriz de pilotos): solo los productos «planned» necesitan figurar aquí. Ski Net, Restaurant Net y
+ * Social Token Net ya son activables por la vía normal y no se listan.
+ */
+export const INTERNAL_PILOTS: readonly InternalPilot[] = [
+  { key: "connect-copilot", reviewedAt: "2026-12-16", scope: "Solo con IA disponible y créditos propios; sin capacidades de datos no ofrece herramientas de consulta." },
+  { key: "extra-accounting", reviewedAt: "2026-12-16", scope: "Solo con datos de prueba: no es la contabilidad oficial de la empresa." },
+  { key: "extra-multichannel", reviewedAt: "2026-12-16", scope: "Solo enlace con token y exportación CSV con productos reservables; los conectores con marketplaces no están verificados." },
+  { key: "life-net", reviewedAt: "2026-12-16", scope: "El hogar es la propia empresa; los recordatorios por correo son reales (se desactivan con el ajuste life_net_reminders_enabled)." },
+];
 
 const BY_KEY = new Map(INTERNAL_PILOTS.map((p) => [p.key, p] as const));
 export const pilotOf = (key: string): InternalPilot | null => BY_KEY.get(key) ?? null;

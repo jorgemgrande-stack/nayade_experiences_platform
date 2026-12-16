@@ -147,6 +147,11 @@ export const RETRY_ERRORS: Record<number, { code: TRPCError["code"]; message: st
   429: { code: "TOO_MANY_REQUESTS", message: "Ya lo has intentado hace muy poco. Espera unos minutos antes de volver a reintentar." },
 };
 
+/** La empresa corporativa interna no hace solicitudes comerciales a su propio CRM ni reintenta activaciones comerciales: lo veta el servidor. */
+async function denyInCorporate(): Promise<void> {
+  if (getTenantMode() === "multi" && (await isCorporateInternal())) throw new TRPCError({ code: "FORBIDDEN", message: "La empresa corporativa interna no hace solicitudes comerciales: activa y gestiona los productos desde Mi Big Elephant." });
+}
+
 export const connectRouter = router({
   catalog: protectedProcedure.query(async ({ ctx }): Promise<ConnectCatalogView> => {
     const role = String(ctx.user.role);
@@ -263,6 +268,7 @@ export const connectRouter = router({
     .input(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/), type: z.enum(["info", "waitlist", "contact", "implementation"]), message: z.string().trim().max(2000).optional() }).strict())
     .mutation(async ({ ctx, input }): Promise<ConnectRequestResult> => {
       if (!(PANEL_ROLES as readonly string[]).includes(String(ctx.user.role))) throw new TRPCError({ code: "FORBIDDEN" });
+      await denyInCorporate();
       const client = commerceClientFromEnv();
       if (getTenantMode() !== "multi" || !client) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Las solicitudes desde el panel no están disponibles: escríbenos por correo." });
       const assist = supportAssist(ctx.user);
@@ -333,6 +339,7 @@ export const connectRouter = router({
     .input(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/) }).strict())
     .mutation(async ({ ctx, input }): Promise<{ outcome: ActivationRetryOutcome; message: string }> => {
       if (String(ctx.user.role) !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Solo la administración de la empresa puede reintentar la activación" });
+      await denyInCorporate();
       const client = commerceClientFromEnv();
       if (getTenantMode() !== "multi" || !client?.retryActivation) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El reintento de la activación no está disponible en este momento. Escríbenos y lo revisamos." });
       const tenantId = getTenantId();
