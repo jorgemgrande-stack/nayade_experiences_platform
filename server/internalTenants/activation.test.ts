@@ -204,8 +204,16 @@ describe("estado operativo real del conector", () => {
     expect(it0.readiness.kind).toBe("ready");
     expect(it0.states.operational).toBe(true);
   });
-  it("Voice con solo la telefonía conectada: se puede terminar la configuración, pero no se muestra operativo (falta la IA)", async () => {
+  it("Voice con solo la telefonía conectada: ni se completa la configuración ni se muestra operativo (falta la IA)", async () => {
     const { svc } = await withHealth(async () => [{ provider: "zadarma", connection: "connected" }]);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await expect(svc.markOperational("t", "voice", actor)).rejects.toMatchObject({ code: "invalid_state" });
+    const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
+    expect(it0.readiness.kind).toBe("not_ready");
+    expect(it0.states.operational).toBe(false);
+  });
+  it("Voice con la IA conectada y sin telefonía: configuración completa, pero no se muestra operativo", async () => {
+    const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "connected" }]);
     await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
     await svc.markOperational("t", "voice", actor);
     const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;

@@ -116,10 +116,10 @@ describe("simulador de contratación y compatibilidades (16 escenarios)", () => 
 });
 
 describe("telefonía convencional independiente de Voice AI (capacidad «phone»)", () => {
-  it("centralita y SMS se abren con voice-ai (como hasta ahora) o con phone; Voice y WhatsApp conservan la suya", async () => {
+  it("centralita y SMS se abren con phone o con voice-ai (que la incluye); Voice y WhatsApp conservan la suya", async () => {
     const { capabilitiesFor, PHONE_CAPABILITY } = await import("@shared/zadarma");
-    expect(capabilitiesFor("pbx")).toEqual(["voice-ai", PHONE_CAPABILITY]);
-    expect(capabilitiesFor("sms")).toEqual(["voice-ai", PHONE_CAPABILITY]);
+    expect(capabilitiesFor("pbx")).toEqual([PHONE_CAPABILITY, "voice-ai"]);
+    expect(capabilitiesFor("sms")).toEqual([PHONE_CAPABILITY, "voice-ai"]);
     expect(capabilitiesFor("voice")).toEqual(["voice-ai"]);
     expect(capabilitiesFor("whatsapp")).toEqual(["whatsapp-ai"]);
   });

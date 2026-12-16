@@ -28,32 +28,32 @@ export const MODULE_LABELS: Record<ZadarmaModule, string> = {
 };
 
 /**
- * Capacidad de licencia que abre cada módulo. Centralita se apoya en `voice-ai` («Centralita y llamadas IA», ya existente);
- * SMS no tiene capacidad propia en el catálogo oficial: hasta que Dirección decida su producto, solo se abre con el
- * interruptor técnico `ZADARMA_SMS_ENABLED` (apagado por defecto) y con `voice-ai`. Ninguno cambia el estado comercial.
+ * Capacidad de licencia que abre cada módulo (16/12/2026, Elephant Phone):
+ *  - Centralita y SMS son telefonía convencional: los abre `phone` (Elephant Phone), que funciona SIN inteligencia artificial.
+ *  - Elephant Voice (`voice-ai`) INCLUYE la telefonía convencional: abre también Centralita y SMS, de modo que quien ya tenía
+ *    Voice conserva todo sin cambiar su licencia, y quien tiene Voice y Phone no duplica nada (basta una de las dos).
+ *  - El módulo de voz con IA solo lo abre `voice-ai`: Phone no concede inteligencia artificial.
+ *  - SMS exige además el interruptor técnico `ZADARMA_SMS_ENABLED` (apagado por defecto).
+ * Desactivar un producto solo retira lo que ese producto concedía: si la otra licencia sigue vigente, la telefonía sigue abierta.
  */
+export const PHONE_CAPABILITY = "phone";
 export const MODULE_CAPABILITY: Record<ZadarmaModule, string> = {
   voice: "voice-ai",
   whatsapp: "whatsapp-ai",
-  pbx: "voice-ai",
-  sms: "voice-ai",
+  pbx: PHONE_CAPABILITY,
+  sms: PHONE_CAPABILITY,
 };
-
-/**
- * Desacoplamiento de la telefonía convencional (Elephant Phone) de Voice AI: la centralita y los SMS se abren con
- * `voice-ai` (como hasta ahora, sin cambiar nada a quien ya lo tiene) O con la capacidad `phone`. `phone` aún no la concede
- * ningún producto del catálogo: existirá cuando Dirección apruebe la ficha de Elephant Phone. Hasta entonces nadie la tiene
- * y el comportamiento actual no cambia. Voice y WhatsApp AI conservan su capacidad propia.
- */
-export const PHONE_CAPABILITY = "phone";
+/** Otras capacidades que también abren el módulo (productos que INCLUYEN la telefonía convencional). */
 export const MODULE_CAPABILITY_ALTERNATIVES: Record<ZadarmaModule, readonly string[]> = {
   voice: [],
   whatsapp: [],
-  pbx: [PHONE_CAPABILITY],
-  sms: [PHONE_CAPABILITY],
+  pbx: ["voice-ai"],
+  sms: ["voice-ai"],
 };
 /** Capacidades que abren un módulo, por orden de preferencia. */
 export const capabilitiesFor = (m: ZadarmaModule): readonly string[] => [MODULE_CAPABILITY[m], ...MODULE_CAPABILITY_ALTERNATIVES[m]];
+/** Capacidades que abren la telefonía convencional: la propia y las de los productos que la incluyen. */
+export const PHONE_SATISFIED_BY: readonly string[] = [PHONE_CAPABILITY, "voice-ai"];
 
 // ── Estado del número ──────────────────────────────────────────────────────────────
 
