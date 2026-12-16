@@ -90,3 +90,75 @@ export function telephonyUsageRows(usage: UsageLike | null, activeNumbers: numbe
     { resource: "numbers", value: activeNumbers },
   ];
 }
+
+// ── Ciclo de vida de la numeración ─────────────────────────────────────────────────
+
+export type NumberLifecycle = "requested" | "contracted" | "active" | "cancelled";
+
+/**
+ * Solicitado: pedido enviado, sin respuesta definitiva · contratado: el proveedor lo tiene a nombre de la cuenta pero aún
+ * no se usa (documentos, reserva, activación en curso o suspendido) · activo: en uso · cancelado: liberado o pedido fallido.
+ */
+export function numberLifecycle(status: string): NumberLifecycle {
+  switch (status) {
+    case "active": return "active";
+    case "docs_pending": case "reserved": case "pending_activation": case "suspended": return "contracted";
+    case "released": case "failed": return "cancelled";
+    default: return "requested";
+  }
+}
+
+export interface NumberLike { status: string; monthlyCostMinor?: number | null; currency?: string | null }
+
+export interface NumberSummary {
+  requested: number; contracted: number; active: number; cancelled: number;
+  /**
+   * Coste recurrente mensual de la numeración que el proveedor haya acreditado para los números que se pagan (contratados y
+   * activos). Si falta el dato de CUALQUIERA de ellos no se estima nada: `null` y `available: false` («No disponible»).
+   */
+  recurring: { available: boolean; amountMinor: number | null; currency: string | null };
+}
+
+export function summarizeNumbers(numbers: readonly NumberLike[]): NumberSummary {
+  const out: NumberSummary = { requested: 0, contracted: 0, active: 0, cancelled: 0, recurring: { available: false, amountMinor: null, currency: null } };
+  let total = 0;
+  let paid = 0;
+  let known = 0;
+  const currencies = new Set<string>();
+  for (const n of numbers) {
+    const l = numberLifecycle(n.status);
+    out[l] += 1;
+    if (l !== "contracted" && l !== "active") continue;
+    paid += 1;
+    if (typeof n.monthlyCostMinor === "number" && n.monthlyCostMinor >= 0 && n.currency) {
+      known += 1;
+      total += n.monthlyCostMinor;
+      currencies.add(n.currency);
+    }
+  }
+  // Sin números de pago no hay coste que mostrar; con datos incompletos o en monedas distintas, tampoco se suma.
+  if (paid > 0 && known === paid && currencies.size === 1) out.recurring = { available: true, amountMinor: total, currency: [...currencies][0] };
+  return out;
+}
+
+// ── Una llamada, un consumo por recurso ────────────────────────────────────────────
+
+export interface CallConsumption { callId: string; resource: TelephonyResource; minutes: number }
+
+/**
+ * Totales por recurso contando cada pareja (llamada, recurso) UNA sola vez, aunque la llamada llegue por la centralita, por Voice AI o
+ * por Reception AI, o el aviso se repita. Los minutos de la línea (Zadarma) y los del asistente de voz (Vapi) son costes de
+ * proveedores distintos: se muestran por separado y nunca se suman entre sí.
+ */
+export function consumptionByResource(rows: readonly CallConsumption[]): Partial<Record<TelephonyResource, number>> {
+  const seen = new Set<string>();
+  const out: Partial<Record<TelephonyResource, number>> = {};
+  for (const r of rows) {
+    if (!Number.isFinite(r.minutes) || r.minutes < 0) continue;
+    const k = `${r.callId}\u0000${r.resource}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out[r.resource] = (out[r.resource] ?? 0) + r.minutes;
+  }
+  return out;
+}

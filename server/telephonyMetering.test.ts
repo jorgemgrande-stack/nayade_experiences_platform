@@ -80,3 +80,34 @@ describe("emisión al Resource Manager", () => {
     expect(got.some((g) => /cost/.test(g.metric))).toBe(false);
   });
 });
+
+describe("ciclo de vida de la numeración y consumos sin duplicar", () => {
+  it("separa solicitados, contratados, activos y cancelados", async () => {
+    const { numberLifecycle } = await import("../shared/telephonyMetering");
+    expect(["requested", "docs_pending", "reserved", "pending_activation", "active", "suspended", "failed", "released", "otro"].map(numberLifecycle)).toEqual([
+      "requested", "contracted", "contracted", "contracted", "active", "contracted", "cancelled", "cancelled", "requested",
+    ]);
+  });
+  it("el coste recurrente solo se muestra si el proveedor lo acredita para todos los números de pago", async () => {
+    const { summarizeNumbers } = await import("../shared/telephonyMetering");
+    const ok = summarizeNumbers([{ status: "active", monthlyCostMinor: 300, currency: "EUR" }, { status: "reserved", monthlyCostMinor: 200, currency: "EUR" }, { status: "released" }, { status: "requested" }]);
+    expect(ok).toMatchObject({ requested: 1, contracted: 1, active: 1, cancelled: 1, recurring: { available: true, amountMinor: 500, currency: "EUR" } });
+    const falta = summarizeNumbers([{ status: "active", monthlyCostMinor: 300, currency: "EUR" }, { status: "active" }]);
+    expect(falta.recurring).toEqual({ available: false, amountMinor: null, currency: null });
+    const mezcla = summarizeNumbers([{ status: "active", monthlyCostMinor: 1, currency: "EUR" }, { status: "active", monthlyCostMinor: 1, currency: "USD" }]);
+    expect(mezcla.recurring.available).toBe(false);
+    expect(summarizeNumbers([{ status: "released" }, { status: "requested" }]).recurring.available).toBe(false);
+    expect(summarizeNumbers([]).recurring).toEqual({ available: false, amountMinor: null, currency: null });
+  });
+  it("cada llamada cuenta una vez por recurso y la línea y el asistente de voz no se suman", async () => {
+    const { consumptionByResource } = await import("../shared/telephonyMetering");
+    const r = consumptionByResource([
+      { callId: "a", resource: "call_minutes", minutes: 4 },
+      { callId: "a", resource: "call_minutes", minutes: 4 },
+      { callId: "a", resource: "voice_ai_minutes", minutes: 3 },
+      { callId: "b", resource: "call_minutes", minutes: 2 },
+      { callId: "c", resource: "call_minutes", minutes: -1 },
+    ]);
+    expect(r).toEqual({ call_minutes: 6, voice_ai_minutes: 3 });
+  });
+});
