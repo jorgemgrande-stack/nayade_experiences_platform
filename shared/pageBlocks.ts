@@ -14,7 +14,7 @@ import { remapEffects, type BlockEffect } from "./studio/effects";
 export const BLOCK_TYPES = [
   "hero", "text", "image", "gallery", "button", "columns", "contact_form", "separator",
   // Elephant Studio (shared/studio/modules.ts): módulos registrados con su esquema de campos
-  "heading", "features", "testimonials", "faq", "cta", "video", "products",
+  "heading", "features", "testimonials", "faq", "cta", "video", "products", "html",
   // Contenido del CMS
   "blog_posts",
   // Carruseles y presentación
@@ -98,6 +98,8 @@ export interface BlockDataMap {
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
   /** Vídeo de YouTube o Vimeo */
   video: { title: string; url: string; caption: string };
+  /** Código HTML estático (saneado en servidor): `removed` recoge lo que se retiró al pegarlo */
+  html: { html: string; removed: string[] };
   before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
@@ -563,6 +565,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "faq", label: "Preguntas frecuentes", description: "Preguntas que se despliegan al pulsarlas" },
   { type: "cta", label: "Llamada a la acción", description: "Un mensaje destacado con uno o dos botones" },
   { type: "video", label: "Vídeo", description: "Un vídeo de YouTube o Vimeo" },
+  { type: "html", label: "Código HTML", description: "Pega un fragmento HTML estático: títulos, tablas, listas, enlaces e imágenes" },
   { type: "before_after", label: "Comparador antes y después", description: "Dos imágenes superpuestas que se comparan deslizando" },
   { type: "announcement", label: "Barra de anuncio", description: "Una franja con un aviso y, si quieres, un enlace" },
   { type: "countdown", label: "Cuenta atrás", description: "Los días y horas que faltan para una fecha real" },
@@ -640,6 +643,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     cta: { title: "¿Hablamos?", text: "Cuéntanos qué necesitas y te respondemos lo antes posible.", buttonLabel: "Contacta con nosotros", buttonUrl: "/contacto", secondaryLabel: "", secondaryUrl: "" },
     video: { title: "", url: "", caption: "" },
+    html: { html: "<p>Pega aquí tu código HTML.</p>", removed: [] },
     before_after: { title: "", beforeImageUrl: "", beforeAlt: "", beforeLabel: "Antes", afterImageUrl: "", afterAlt: "", afterLabel: "Después", start: "50", caption: "" },
     announcement: { text: "Escribe aquí tu aviso", linkLabel: "", linkUrl: "", tone: "brand", dismissible: "off" },
     countdown: { title: "La oferta termina en", endsAt: "", timeZone: "Europe/Madrid", afterEnd: "message", endMessage: "El plazo ha terminado.", buttonLabel: "", buttonUrl: "" },

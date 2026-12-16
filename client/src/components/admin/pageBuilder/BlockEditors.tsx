@@ -103,6 +103,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title;
     case "video":
       return b.data.title || (b.data.url ? t("Vídeo") : t("Sin vídeo todavía"));
+    case "html":
+      return b.data.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || t("Sin código todavía");
     case "products":
       return b.data.title || t("Productos de tu tienda");
     case "blog_posts":

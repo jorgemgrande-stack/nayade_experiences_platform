@@ -479,6 +479,11 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect((await m("cms.setPageMeta", { slug: P, metaTitle: "Título" }, ed)).status).toBe(200);
       expect(JSON.stringify(data(await q("cms.pagePreview", { slug: P }, ed)))).toContain("Texto del editor");
       expect((await m("cms.duplicateSitePage", { slug: P }, ed)).status).toBe(200);
+      // Bloque «Código HTML»: el editor lo guarda en borrador (saneado, con el aviso de lo retirado) y no puede publicarlo
+      const htmlSaved = data(await m("cms.savePageDraft", { slug: P, blocks: [{ ...block("Antes"), id: "t1" }, { id: "h1", type: "html", data: { html: "<table><tr><td>Dato</td></tr></table><script>alert(1)</script>", removed: [] } }, { ...block("Después"), id: "t2" }] }, ed));
+      expect(htmlSaved.blocks.map((b: { type: string }) => b.type)).toEqual(["text", "html", "text"]);
+      expect(htmlSaved.blocks[1].data.html).toBe("<table><tr><td>Dato</td></tr></table>");
+      expect(htmlSaved.blocks[1].data.removed.join(" ")).toContain("JavaScript");
       await forbidden(await m("cms.publishPage", { slug: P }, ed), "publish");
       await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: true }, ed), "publish");
       await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: false }, ed), "publish");
