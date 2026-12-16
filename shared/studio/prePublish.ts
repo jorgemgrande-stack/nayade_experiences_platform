@@ -45,13 +45,13 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
     const a = block.style?.anchor;
     if (a) anchorOwners.set(a, [...(anchorOwners.get(a) ?? []), block.id]);
   });
-  for (const [anchor, ids] of anchorOwners) {
-    if (ids.length < 2) continue;
+  anchorOwners.forEach((ids, anchor) => {
+    if (ids.length < 2) return;
     for (const id of ids.slice(1)) {
       const found = findBlock(blocks, id)?.block;
       if (found) issues.push({ blockId: id, block: blockLabel(found.type), message: "La ancla «{anchor}» ya la usa otro bloque de la página: los enlaces irían siempre al primero. Cámbiala.", params: { anchor }, blocking: true });
     }
-  }
+  });
   walk(blocks, ({ block }) => {
     const add = (message: string, params?: PublishIssue["params"]) => {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
