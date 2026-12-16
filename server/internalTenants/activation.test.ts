@@ -66,7 +66,9 @@ describe("Elephant Connect corporativo: activación directa", () => {
   it("Studio concede solo sus dos capacidades; un conector no necesita plan base ni Studio", async () => {
     const { svc, grants } = await setup();
     await svc.activate("t", "internal-studio", {}, actor);
-    expect(grants[0].capabilities).toEqual(["cms-editor", "cms-pages-forms"]);
+    expect(grants[0].capabilities).toEqual(["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"]);
+    // Independencia: ni tienda, ni CRM, ni facturación, ni SEO Control (producto aparte)
+    for (const c of grants[0].capabilities) expect(c).not.toMatch(/^(shop|crm|bill|seo-control)/);
     await svc.activate("t", "people", {}, actor);
     expect(grants[1].capabilities).toEqual(["people-hr"]);
     await svc.activate("t", "needs-plan", {}, actor);

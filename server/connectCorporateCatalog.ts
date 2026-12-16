@@ -8,6 +8,7 @@
  * Nada de esto se aplica a una empresa comercial. Puro: sin consultas.
  */
 import type { ChannelCatalogItem } from "./connectMarketplace";
+import { INTERNAL_STUDIO_CAPABILITIES } from "./internalTenants/activation";
 
 export const INTERNAL_STUDIO_KEY = "internal-studio";
 
@@ -24,7 +25,7 @@ export function internalStudioChannelItem(): ChannelCatalogItem {
     metric: null,
     step: null,
     commercialStatus: "available",
-    capabilities: ["cms-pages-forms", "cms-editor"],
+    capabilities: [...INTERNAL_STUDIO_CAPABILITIES],
     monthly: null,
     purchasable: false,
     card: {

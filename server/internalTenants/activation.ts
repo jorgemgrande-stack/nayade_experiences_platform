@@ -77,8 +77,18 @@ const LABEL: Record<ItemAction, string> = {
 };
 
 /**
+ * Capacidades del constructor web (Elephant Studio) en la licencia interna. Todas las propias del constructor, sin depender
+ * de un plan comercial (decisión de Dirección 16/12/2026): editor visual, páginas y formularios, multimedia, blog y gestión
+ * editorial, multidioma, dominio propio y SEO técnico integrado (previsualización, publicación y versionado van con el
+ * editor). Quedan FUERA, por tener licencia propia: tienda y catálogo de productos (shop-*), CRM, facturación, y los
+ * productos de marketing como «SEO Control». Auditoría de dependencias: ninguna de estas capacidades declara otra; el
+ * dominio propio y el multidioma comprueban además su propio estado comercial en el servicio que los atiende.
+ */
+export const INTERNAL_STUDIO_CAPABILITIES = ["cms-pages-forms", "cms-editor", "cms-blog", "cms-domain", "cms-seo", "web-multilang"] as const;
+
+/**
  * Módulos propios de la casa que no son un producto de catálogo. Elephant Studio (CMS y editor) hoy solo se vende dentro
- * de los planes base; internamente se activa por sí solo con las dos capacidades que gobiernan su pantalla y NADA más
+ * de los planes base; internamente se activa por sí solo con las capacidades del constructor web y NADA más
  * (sin CRM, tienda, facturación ni el resto del plan).
  */
 export const INTERNAL_VIRTUAL_PRODUCTS: readonly QuoteCatalogProduct[] = [
@@ -88,7 +98,7 @@ export const INTERNAL_VIRTUAL_PRODUCTS: readonly QuoteCatalogProduct[] = [
     family: "internal_module",
     technicalStatus: "partial",
     commercialStatus: "available",
-    capabilities: ["cms-pages-forms", "cms-editor"],
+    capabilities: [...INTERNAL_STUDIO_CAPABILITIES],
     inherits: null,
     group: "web",
     scope: "company",
