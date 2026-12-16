@@ -28,6 +28,8 @@ import { MODULE_PURCHASE_PLANS, SELF_SERVICE_PLANS } from "../stripe/catalog";
 import { buildConnectCatalog, type ChannelCatalogItem, type ConnectItem } from "../connectMarketplace";
 import { corporateChannelItems } from "../connectCorporateCatalog";
 import { corporateStateOf } from "../../shared/connectCorporate";
+import { readinessOf, serviceReady } from "../../shared/connectReadiness";
+import { integrationHealth } from "../_core/credentials/health";
 import { isInternalPilot } from "../internalTenants/pilots";
 import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
@@ -201,11 +203,13 @@ export const connectRouter = router({
         return { ...i, checkoutVia, conversionPlan: checkoutVia === "conversion" ? conversionPlan : null };
       });
       // Empresa interna: el estado refleja su licencia (piloto interno, dependencias...), no el estado comercial de los clientes
+      // Estado real de los conectores (solo lectura): una licencia concedida no basta para decir «Activo»
+      const health = corporate ? await integrationHealth().then((h) => (h.available ? h.providers : null)).catch(() => null) : null;
       const activeKeys = new Set(items0.filter((i) => i.state === "active" || i.state === "pending_setup").map((i) => i.key));
       const items = corporate
         ? items0.map((i) => {
-            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null }, isInternalPilot(i.key), (k) => activeKeys.has(k));
-            return { ...i, state: r.state, corporateLabel: r.label };
+            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null, serviceReady: serviceReady(readinessOf(catalog.items.find((c) => c.key === i.key)?.capabilities ?? [], health, { display: true })) }, isInternalPilot(i.key), (k) => activeKeys.has(k));
+            return { ...i, state: r.state, corporateLabel: r.label, corporateKind: r.kind };
           })
         : items0;
       const interestEnabled = !knownUnsupported() && (advertisesRequests(catalog) || knownSupported());

@@ -20,6 +20,8 @@ export interface InternalModuleEntry {
   icon: string;
   /** Todas deben estar concedidas (licencia activa) para que aparezca. */
   capabilities: string[];
+  /** Capacidades de otros productos que INCLUYEN este módulo: con cualquiera de ellas también aparece. */
+  alternatives?: string[];
   /** Ruta del panel de la plataforma. */
   href: string;
 }
@@ -33,6 +35,8 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
   { id: "studio", label: "Elephant Studio", icon: "sparkles", capabilities: ["cms-pages-forms", "cms-editor"], href: "/admin/studio" },
   { id: "whatsapp-ai", label: "WhatsApp AI", icon: "message", capabilities: ["whatsapp-ai"], href: "/admin/atencion-comercial/whatsapp-business" },
   { id: "voice-ai", label: "Voice AI", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
+  // Telefonía (cuenta del proveedor, catálogo de numeración, números y servicios): la abre Elephant Phone, o Elephant Voice, que la incluye
+  { id: "telephony", label: "Telefonía", icon: "phone", capabilities: ["phone"], alternatives: ["voice-ai"], href: "/admin/atencion-comercial/telefonia" },
   { id: "reception-ai", label: "Recepcionista IA", icon: "bot", capabilities: ["reception-ai"], href: "/admin/atencion-comercial/recepcionista" },
   { id: "copilot", label: "Elephant IA", icon: "sparkles", capabilities: ["copilot-advanced"], href: "/admin/copilot" },
   { id: "campaigns", label: "Campaigns", icon: "mail", capabilities: ["email-campaigns"], href: "/admin/marketing/campanas" },
@@ -42,7 +46,7 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
 
 /** Módulos que corresponden a las capacidades concedidas (orden del contrato). */
 export function activeInternalModules(granted: ReadonlySet<string>, modules: readonly InternalModuleEntry[] = INTERNAL_MODULES): InternalModuleEntry[] {
-  return modules.filter((m) => m.capabilities.every((c) => granted.has(c)));
+  return modules.filter((m) => m.capabilities.every((c) => granted.has(c)) || !!m.alternatives?.some((c) => granted.has(c)));
 }
 
 /**
@@ -113,9 +117,15 @@ export function crmLinks(returnUrl: string, caps: readonly string[]): Array<{ ta
  * Menú del panel de la empresa corporativa: con la entrada de suscripción convertida en su licencia corporativa (misma ruta)
  * y «Amplía tu empresa» como «Elephant Connect»: el MISMO marketplace de los clientes, en contexto corporativo. Genérico sobre las secciones ya resueltas; no toca el resto del menú.
  */
+/** Título de la sección de módulos en la empresa interna (en los clientes comerciales sigue siendo «Módulos contratados»). */
+export const CORPORATE_ACTIVATED_SECTION = "Módulos activados";
+
 export function corporateNavSections<S extends { id: string; label: string | null; items: Array<{ key?: string; label: string }> }>(sections: S[], labels: { sectionLabel: string; itemLabel: string }): S[] {
   return sections.map((s) =>
-    s.id !== "suscripcion"
+    // La empresa interna no «contrata» (no hay compra): sus módulos se activan
+    s.id === "contratados" && s.label !== null
+      ? { ...s, label: CORPORATE_ACTIVATED_SECTION }
+      : s.id !== "suscripcion"
       ? s
       : { ...s, label: labels.sectionLabel, items: s.items.map((i) => (i.key === "t-suscripcion" ? { ...i, label: labels.itemLabel } : i.key === "t-ampliar" ? { ...i, label: "Elephant Connect" } : i)) },
   );

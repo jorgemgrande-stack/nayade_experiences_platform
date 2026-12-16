@@ -9,6 +9,7 @@ const catalog = {
   products: [
     prod("essential", { family: "core_plan", technicalStatus: "available", commercialStatus: "available", capabilities: ["crm-contacts", "cms-editor", "cms-pages-forms", "shop-store", "bill-invoices"] }),
     prod("voice", { capabilities: ["voice-ai"], thirdPartyCosts: "Minutos aparte" }),
+    prod("phone", { capabilities: ["phone"], thirdPartyCosts: "Numeración, minutos y SMS del proveedor" }),
     prod("people", { capabilities: ["people-hr"] }),
     prod("voice-plus", { capabilities: ["reception-ai"], dependencies: ["voice"] }),
     prod("needs-plan", { capabilities: ["tax-filings"], dependencies: ["essential"] }),
@@ -49,6 +50,12 @@ async function setup(companyId: number | null = 7) {
   const c = fakeCourtesy();
   return { svc: new InternalActivationService({ designations, courtesy: c.port, catalog: async () => catalog as any }), ...c };
 }
+const withHealth = async (health: ((t: string) => Promise<any>) | undefined) => {
+  const designations = new MemoryInternalTenantStore();
+  await designations.designate({ tenantId: "t", licenseClass: "corporate_internal", companyId: 7, reason: "uso propio", actor: "x", at: 1 });
+  const c = fakeCourtesy();
+  return { svc: new InternalActivationService({ designations, courtesy: c.port, catalog: async () => catalog as any, health }), ...c };
+};
 const item = async (svc: InternalActivationService, key: string) => (await svc.marketplace("t")).items.find((i) => i.key === key)!;
 
 describe("Elephant Connect corporativo: activación directa", () => {
@@ -178,5 +185,89 @@ describe("actualización controlada de licencias internas antiguas", () => {
     grants.push({ id: 93, productKey: "internal-studio", productName: "Elephant Studio", state: "active", setupPending: true, endsAt: null, reason: "x", capabilities: ["cms-editor"] });
     await svc.refreshCapabilities("t", "internal-studio", actor);
     expect(grants.filter((g) => g.state === "active")[0].setupPending).toBe(true);
+  });
+});
+
+describe("estado operativo real del conector", () => {
+  it("sin conexión del proveedor, aunque la configuración se diera por hecha, no es operativo y no se puede marcar como tal", async () => {
+    const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "not_checked" }]);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
+    expect(it0.readiness.kind).toBe("not_ready");
+    expect(it0.states.operational).toBe(false);
+    await expect(svc.markOperational("t", "voice", actor)).rejects.toThrow(/No se puede marcar como operativo/);
+  });
+  it("con el proveedor conectado se puede marcar operativo y lo es", async () => {
+    const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "connected" }, { provider: "zadarma", connection: "connected" }]);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await svc.markOperational("t", "voice", actor);
+    const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
+    expect(it0.readiness.kind).toBe("ready");
+    expect(it0.states.operational).toBe(true);
+  });
+  it("Voice con solo la telefonía conectada: ni se completa la configuración ni se muestra operativo (falta la IA)", async () => {
+    const { svc } = await withHealth(async () => [{ provider: "zadarma", connection: "connected" }]);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await expect(svc.markOperational("t", "voice", actor)).rejects.toMatchObject({ code: "invalid_state" });
+    const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
+    expect(it0.readiness.kind).toBe("not_ready");
+    expect(it0.states.operational).toBe(false);
+  });
+  it("Voice con la IA conectada y sin telefonía: configuración completa, pero no se muestra operativo", async () => {
+    const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "connected" }]);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await svc.markOperational("t", "voice", actor);
+    const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
+    expect(it0.readiness.kind).toBe("ready");
+    expect(it0.fullReadiness.kind).toBe("not_ready");
+    expect(it0.states.operational).toBe(false);
+  });
+  it("si no se pudo consultar el estado, no se contradice la licencia", async () => {
+    const { svc } = await withHealth(async () => null);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await svc.markOperational("t", "voice", actor);
+    expect((await svc.marketplace("t")).items.find((i) => i.key === "voice")!.states.operational).toBe(true);
+  });
+});
+
+describe("Elephant Phone corporativo: telefonía sin IA, independiente de Voice", () => {
+  it("se activa solo con el reconocimiento de costes externos y concede únicamente la capacidad `phone`", async () => {
+    const { svc, grants } = await setup();
+    await expect(svc.activate("t", "phone", {}, actor)).rejects.toMatchObject({ code: "invalid_input" });
+    expect(grants.length).toBe(0);
+    await svc.activate("t", "phone", { acknowledgeExternalCosts: true }, actor);
+    expect(grants.map((g) => g.capabilities)).toEqual([["phone"]]);
+  });
+  it("una conexión con la IA de voz no acredita la telefonía; la de telefonía sí", async () => {
+    const a = await withHealth(async () => [{ provider: "vapi", connection: "connected" }]);
+    await a.svc.activate("t", "phone", { acknowledgeExternalCosts: true }, actor);
+    const it0 = (await a.svc.marketplace("t")).items.find((i) => i.key === "phone")!;
+    expect(it0.readiness.kind).toBe("not_ready");
+    expect(it0.states.operational).toBe(false);
+    const b = await withHealth(async () => [{ provider: "zadarma", connection: "connected" }]);
+    await b.svc.activate("t", "phone", { acknowledgeExternalCosts: true }, actor);
+    await b.svc.markOperational("t", "phone", actor);
+    expect((await b.svc.marketplace("t")).items.find((i) => i.key === "phone")!.states.operational).toBe(true);
+  });
+  it("activar y desactivar Voice no toca la licencia de Phone (ni al revés)", async () => {
+    const { svc, grants } = await setup();
+    await svc.activate("t", "phone", { acknowledgeExternalCosts: true }, actor);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await svc.deactivate("t", "voice", "prueba", actor);
+    expect(grants.find((g) => g.productKey === "phone")!.state).toBe("active");
+    expect(grants.find((g) => g.productKey === "voice")!.state).toBe("revoked");
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
+    await svc.deactivate("t", "phone", "prueba", actor);
+    expect(grants.filter((g) => g.productKey === "voice" && g.state === "active").length).toBe(1);
+  });
+});
+
+/** Contrato con el CRM (copia manual del tipo en `src/miBigElephant.ts`): si cambian los campos, hay que actualizar ambos. */
+export const MARKETPLACE_ITEM_CONTRACT = ["action", "actionLabel", "blockers", "capabilityUpdate", "dependencies", "family", "grantId", "group", "key", "name", "needsSetup", "pilot", "fullReadiness", "readiness", "states", "commercialStatus", "thirdPartyCosts"].sort();
+describe("contrato del elemento de marketplace con el CRM", () => {
+  it("los campos que envía el servidor son exactamente los que el CRM declara", async () => {
+    const { svc } = await setup();
+    const it0 = (await svc.marketplace("t")).items[0];
+    expect(Object.keys(it0).sort()).toEqual(MARKETPLACE_ITEM_CONTRACT);
   });
 });

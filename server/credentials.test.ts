@@ -142,3 +142,15 @@ describe("pruebas de proveedor", () => {
     expect((await testProvider("redsys", { merchantCode: "1", merchantKey: "AAAA" })).ok).toBe(false);
   });
 });
+
+describe("integraciones cuyos datos gestiona otra pantalla", () => {
+  it("Zadarma no aparece en el panel general de integraciones (sus claves se conectan desde Telefonía)", async () => {
+    const { panelIntegrations } = await import("./_core/credentials/presentation");
+    const { PROVIDERS } = await import("./_core/credentials/catalog");
+    const zad = PROVIDERS.find((p) => p.id === "zadarma")!;
+    expect(zad.fields.every((f) => f.panel?.hidden)).toBe(true);
+    const statuses = PROVIDERS.map((p) => ({ id: p.id, name: p.name, configured: false, fields: p.fields.map((f) => ({ key: f.key, label: f.label, required: !!f.required, secret: f.secret, set: false, display: null, updatedAt: null })) })) as never;
+    const list = panelIntegrations(statuses, { licensed: false, can: () => true } as never, []);
+    expect(list.find((i) => i.id === "zadarma")).toBeUndefined();
+  });
+});

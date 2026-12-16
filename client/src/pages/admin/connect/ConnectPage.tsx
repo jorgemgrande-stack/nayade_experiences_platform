@@ -14,6 +14,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
+import { CORPORATE_FILTERS, filterByCorporateKind, type CorporateFilter } from "@shared/connectCorporate";
 import { CONNECT_BRANDS, CONNECT_CATEGORIES, PURCHASE_BLOCK_TEXT, TRIAL_CONVERSION_TEXT, brandHeaders, brandOf, categoryOf, filterConnectItems, type ConnectCategoryId, type ConnectStateFilter } from "@shared/connectMarketplace";
 import type { SlideNav } from "@shared/connectShowcase";
 import type { PurchaseAttempt } from "@shared/connectPurchase";
@@ -26,6 +27,7 @@ import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { useCheckoutReturn, useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
+import { PilotCards } from "@/components/connect/CommsPilot";
 import type { MarketTone } from "@shared/marketplaceVisual";
 import { useI18n } from "@/i18n/I18nProvider";
 import { panelTextNow as px } from "@/i18n/usePanelText";
@@ -69,6 +71,8 @@ function ConnectPageCommercial() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ConnectCategoryId | "all">("all");
   const [state, setState] = useState<ConnectStateFilter>("all");
+  // Empresa interna: filtros por situación de la licencia (los comerciales no aplican)
+  const [corpKind, setCorpKind] = useState<CorporateFilter>("all");
   const [dialog, setDialog] = useState<{ item: ConnectCatalogItem; kind: RequestKind } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggleExpanded = (id: string) =>
@@ -87,15 +91,16 @@ function ConnectPageCommercial() {
   const corpCtx = useCorporateContext();
   const corporate = data?.corporate ? { canManage: data.corporate.canManage, manageBase: corpCtx?.links?.find((l) => l.target === "connect")?.href ?? null } : null;
   const view: ConnectView = { corporate, canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
-  const shown = useMemo(() => filterConnectItems(items, { query, category, state }), [items, query, category, state]);
+  const shown = useMemo(() => filterByCorporateKind(filterConnectItems(items, { query, category, state }), corporate ? corpKind : "all"), [items, query, category, state, corpKind, corporate]);
   const categories = useMemo(() => CONNECT_CATEGORIES.filter((c) => items.some((i) => categoryOf(i) === c.id)), [items]);
-  const filtering = query.trim() !== "" || category !== "all" || state !== "all";
+  const filtering = query.trim() !== "" || category !== "all" || state !== "all" || (!!corporate && corpKind !== "all");
   const featured = filtering ? [] : items.filter((i) => i.highlight && i.state !== "active");
   const nameOf = (key: string) => items.find((i) => i.key === key)?.name ?? key;
   const reset = () => {
     setQuery("");
     setCategory("all");
     setState("all");
+    setCorpKind("all");
   };
   const mineCount = useMemo(() => filterConnectItems(all, { state: "mine" }).length, [all]);
   const tiles = [
@@ -109,6 +114,7 @@ function ConnectPageCommercial() {
 
   const select = useCallback((id: AccessId | "category", cat?: ConnectCategoryId) => {
     setQuery("");
+    setCorpKind("all");
     if (id === "mine") {
       setCategory("all");
       setState("mine");
@@ -230,19 +236,39 @@ function ConnectPageCommercial() {
                   <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("connect.page.searchPlaceholder")} className="h-12 rounded-full border-border bg-card pl-11 shadow-sm" />
                 </label>
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("connect.page.stateAria")}>
-                  {STATE_FILTERS.map((o) => (
-                    <Button
-                      key={o.id}
-                      type="button"
-                      size="sm"
-                      variant={state === o.id ? "default" : "outline"}
-                      aria-pressed={state === o.id}
-                      className={cn("h-10 rounded-full px-4 font-semibold", state !== o.id && "bg-card shadow-sm")}
-                      onClick={() => setState(o.id)}
-                    >
-                      {t(o.label)}
-                    </Button>
-                  ))}
+                  {corporate
+                    ? CORPORATE_FILTERS.map((o) => {
+                        const on = o.id === "all" ? corpKind === "all" && state !== "mine" : corpKind === o.id;
+                        return (
+                          <Button
+                            key={o.id}
+                            type="button"
+                            size="sm"
+                            variant={on ? "default" : "outline"}
+                            aria-pressed={on}
+                            className={cn("h-10 rounded-full px-4 font-semibold", !on && "bg-card shadow-sm")}
+                            onClick={() => {
+                              setCorpKind(o.id);
+                              setState("all");
+                            }}
+                          >
+                            {t(o.label)}
+                          </Button>
+                        );
+                      })
+                    : STATE_FILTERS.map((o) => (
+                        <Button
+                          key={o.id}
+                          type="button"
+                          size="sm"
+                          variant={state === o.id ? "default" : "outline"}
+                          aria-pressed={state === o.id}
+                          className={cn("h-10 rounded-full px-4 font-semibold", state !== o.id && "bg-card shadow-sm")}
+                          onClick={() => setState(o.id)}
+                        >
+                          {t(o.label)}
+                        </Button>
+                      ))}
                 </div>
                 {categories.length > 1 && (
                   <label className="xl:ml-auto">
@@ -337,6 +363,12 @@ function ConnectPageCommercial() {
                           )}
                         </div>
                       ))}
+                      {b.id === "connect" && !filtering && !all.some((i) => i.key === "connect-phone") && (
+                        <div className="space-y-3" data-testid="pilot-segment">
+                          <h3 className="text-base font-semibold text-foreground sm:text-lg">{px("Con tu número de teléfono · en piloto")}</h3>
+                          <PilotCards />
+                        </div>
+                      )}
                     </section>
                   );
                 })}
