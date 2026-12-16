@@ -93,25 +93,28 @@ export function telephonyUsageRows(usage: UsageLike | null, activeNumbers: numbe
 
 // ── Ciclo de vida de la numeración ─────────────────────────────────────────────────
 
-export type NumberLifecycle = "requested" | "contracted" | "active" | "cancelled";
+export type NumberLifecycle = "requested" | "contracted" | "active" | "cancelled" | "failed" | "unknown";
 
 /**
  * Solicitado: pedido enviado, sin respuesta definitiva · contratado: el proveedor lo tiene a nombre de la cuenta pero aún
- * no se usa (documentos, reserva, activación en curso o suspendido) · activo: en uso · cancelado: liberado o pedido fallido.
+ * no se usa (documentos, reserva, activación en curso o suspendido) · activo: en uso · cancelado: dejó de ser de la empresa ·
+ * fallido: el pedido no prosperó (nunca fue de la empresa) · desconocido: estado que no reconocemos (no se interpreta ni se cuenta como pago).
  */
 export function numberLifecycle(status: string): NumberLifecycle {
   switch (status) {
     case "active": return "active";
     case "docs_pending": case "reserved": case "pending_activation": case "suspended": return "contracted";
-    case "released": case "failed": return "cancelled";
-    default: return "requested";
+    case "released": return "cancelled";
+    case "failed": return "failed";
+    case "requested": return "requested";
+    default: return "unknown";
   }
 }
 
 export interface NumberLike { status: string; monthlyCostMinor?: number | null; currency?: string | null }
 
 export interface NumberSummary {
-  requested: number; contracted: number; active: number; cancelled: number;
+  requested: number; contracted: number; active: number; cancelled: number; failed: number; unknown: number;
   /**
    * Coste recurrente mensual de la numeración que el proveedor haya acreditado para los números que se pagan (contratados y
    * activos). Si falta el dato de CUALQUIERA de ellos no se estima nada: `null` y `available: false` («No disponible»).
@@ -120,7 +123,7 @@ export interface NumberSummary {
 }
 
 export function summarizeNumbers(numbers: readonly NumberLike[]): NumberSummary {
-  const out: NumberSummary = { requested: 0, contracted: 0, active: 0, cancelled: 0, recurring: { available: false, amountMinor: null, currency: null } };
+  const out: NumberSummary = { requested: 0, contracted: 0, active: 0, cancelled: 0, failed: 0, unknown: 0, recurring: { available: false, amountMinor: null, currency: null } };
   let total = 0;
   let paid = 0;
   let known = 0;

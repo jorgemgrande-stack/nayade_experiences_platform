@@ -85,13 +85,13 @@ describe("ciclo de vida de la numeración y consumos sin duplicar", () => {
   it("separa solicitados, contratados, activos y cancelados", async () => {
     const { numberLifecycle } = await import("../shared/telephonyMetering");
     expect(["requested", "docs_pending", "reserved", "pending_activation", "active", "suspended", "failed", "released", "otro"].map(numberLifecycle)).toEqual([
-      "requested", "contracted", "contracted", "contracted", "active", "contracted", "cancelled", "cancelled", "requested",
+      "requested", "contracted", "contracted", "contracted", "active", "contracted", "failed", "cancelled", "unknown",
     ]);
   });
   it("el coste recurrente solo se muestra si el proveedor lo acredita para todos los números de pago", async () => {
     const { summarizeNumbers } = await import("../shared/telephonyMetering");
     const ok = summarizeNumbers([{ status: "active", monthlyCostMinor: 300, currency: "EUR" }, { status: "reserved", monthlyCostMinor: 200, currency: "EUR" }, { status: "released" }, { status: "requested" }]);
-    expect(ok).toMatchObject({ requested: 1, contracted: 1, active: 1, cancelled: 1, recurring: { available: true, amountMinor: 500, currency: "EUR" } });
+    expect(ok).toMatchObject({ requested: 1, contracted: 1, active: 1, cancelled: 1, failed: 0, unknown: 0, recurring: { available: true, amountMinor: 500, currency: "EUR" } });
     const falta = summarizeNumbers([{ status: "active", monthlyCostMinor: 300, currency: "EUR" }, { status: "active" }]);
     expect(falta.recurring).toEqual({ available: false, amountMinor: null, currency: null });
     const mezcla = summarizeNumbers([{ status: "active", monthlyCostMinor: 1, currency: "EUR" }, { status: "active", monthlyCostMinor: 1, currency: "USD" }]);

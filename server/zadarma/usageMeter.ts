@@ -42,7 +42,7 @@ export function meterSms(direction: "in" | "out", count: number): void {
  * Aviso de Zadarma ya verificado y procesado. Llamadas y minutos se cuentan solo con el aviso de fin APLICADO (un aviso
  * repetido no vuelve a contar).
  */
-export function meterWebhook(body: Record<string, unknown>, outcome: string): void {
+export function meterWebhook(body: Record<string, unknown>, outcome: string, billable?: { newCall: boolean; extraSeconds: number } | null): void {
   safe(() => {
     meter(TELEPHONY_METRICS.WEBHOOKS);
     if (outcome === "duplicate") return void meter(TELEPHONY_METRICS.WEBHOOK_DUPLICATES);
@@ -50,8 +50,10 @@ export function meterWebhook(body: Record<string, unknown>, outcome: string): vo
     if (body.event === "SMS") return meterSms("in", 1);
     if (body.event !== "NOTIFY_END" && body.event !== "NOTIFY_OUT_END") return;
     const out = body.event === "NOTIFY_OUT_END";
-    meter(out ? TELEPHONY_METRICS.CALLS_OUT : TELEPHONY_METRICS.CALLS_IN);
-    const seconds = Number(body.duration);
-    if (body.disposition === "answered" && Number.isFinite(seconds) && seconds > 0) meter(out ? TELEPHONY_METRICS.MINUTES_OUT : TELEPHONY_METRICS.MINUTES_IN, seconds / 60);
+    // Con el detalle del servicio de llamadas (camino real) solo se mide lo nuevo: un segundo aviso de fin de la misma llamada no la
+    // vuelve a contar y sus minutos solo suman la diferencia. Sin detalle (llamadas sueltas de prueba) se mide el aviso entero.
+    const seconds = billable ? billable.extraSeconds : Number(body.duration);
+    if (!billable || billable.newCall) meter(out ? TELEPHONY_METRICS.CALLS_OUT : TELEPHONY_METRICS.CALLS_IN);
+    if ((billable || body.disposition === "answered") && Number.isFinite(seconds) && seconds > 0) meter(out ? TELEPHONY_METRICS.MINUTES_OUT : TELEPHONY_METRICS.MINUTES_IN, seconds / 60);
   });
 }
