@@ -107,7 +107,7 @@ export function inspectOffice(b: Buffer): OfficeResult {
   if (FORBIDDEN_TYPE.test(types)) return reject("tipo_de_contenido_prohibido");
   for (const [name, rels] of Array.from(xml)) {
     if (name === "[Content_Types].xml") continue;
-    for (const m of rels.matchAll(/<Relationship\b[^>]*>/gi)) {
+    for (const m of Array.from(rels.matchAll(/<Relationship\b[^>]*>/gi))) {
       const tag = m[0];
       const type = /\bType="([^"]*)"/i.exec(tag)?.[1] ?? "";
       if (FORBIDDEN_REL.test(type) || FORBIDDEN_REL.test(/\bTarget="([^"]*)"/i.exec(tag)?.[1] ?? "")) return reject("relacion_prohibida");
