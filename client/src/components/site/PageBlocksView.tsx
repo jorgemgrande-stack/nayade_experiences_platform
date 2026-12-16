@@ -30,6 +30,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from "@/lib/utils";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
+import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
@@ -1792,12 +1793,20 @@ export { videoEmbedUrl };
  */
 function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
   const ed = useContext(StudioEditContext);
-  const html = useMemo(() => sanitizeHtmlBlock(b.data.html).html, [b.data.html]);
+  // El <style> del fragmento (ya saneado) se acota a ESTE bloque: no toca a los vecinos ni al resto de la página
+  const { html, css } = useMemo(() => {
+    const clean = sanitizeHtmlBlock(b.data.html).html;
+    const m = /^<style>([\s\S]*?)<\/style>/.exec(clean);
+    const sheet = m ? sanitizeCss(m[1], `[data-html-scope="${b.id.replace(/[^\w-]/g, "")}"]`).css : "";
+    return { html: m ? clean.slice(m[0].length) : clean, css: sheet };
+  }, [b.data.html, b.id]);
   if (!html && !ed) return null;
   return (
     <section className="container py-6 md:py-8" data-html-block="">
+      {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
       {html ? (
         <div
+          data-html-scope={b.id.replace(/[^\w-]/g, "")}
           className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
           // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
           dangerouslySetInnerHTML={{ __html: html }}

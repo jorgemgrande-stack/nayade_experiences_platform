@@ -509,7 +509,8 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(h(2, b.data.title), b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.buttonUrl, b.data.buttonLabel), link(b.data.secondaryUrl, b.data.secondaryLabel));
         break;
       case "html":
-        parts.push(b.data.html);
+        // Sin la hoja de estilos: aquí solo importa el contenido
+        parts.push(b.data.html.replace(/^<style>[\s\S]*?<\/style>/, ""));
         break;
       case "video":
         parts.push(h(2, b.data.title), link(b.data.url, b.data.caption || b.data.title || "Ver el vídeo"));
