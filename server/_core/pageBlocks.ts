@@ -15,7 +15,7 @@ import { sanitizeRichHtml } from "./htmlSanitize";
 import { sanitizeHtmlBlock } from "../../shared/studio/htmlBlock";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
 import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
-  ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
+  ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
   BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
@@ -168,7 +168,8 @@ function optionalFields(type: BlockType, d: Record<string, unknown>): Record<str
     if (!isOptional(f) || d[f.key] === undefined) continue;
     const unset = f.kind === "select" ? f.options[0].value : "";
     const value = normalizeField(f, d[f.key], unset);
-    if (value !== "" && value !== unset) out[f.key] = value;
+    // Una lista opcional vacía tampoco se guarda (las páginas anteriores no cambian al volver a guardarse)
+    if (Array.isArray(value) ? value.length > 0 : value !== "" && value !== unset) out[f.key] = value;
   }
   return out;
 }
@@ -252,7 +253,17 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       if (raw.length > Math.min(f.max, PAGE_LIMITS.listItems)) throw new PageBlocksError(`«${f.label}» admite hasta ${f.max} elementos.`);
       return raw.filter(isObj).map((item) => {
         const o: Record<string, unknown> = {};
-        for (const sub of f.fields) o[sub.key] = normalizeField(sub, item[sub.key], f.newItem[sub.key]);
+        for (const sub of f.fields) {
+          if ("sparse" in sub && sub.sparse) {
+            // Sub-campo disperso: solo se guarda si dice algo distinto de «como de serie»
+            if (item[sub.key] === undefined) continue;
+            const unset = sub.kind === "select" ? sub.options[0].value : "";
+            const value = normalizeField(sub, item[sub.key], unset);
+            if (value !== "" && value !== unset) o[sub.key] = value;
+            continue;
+          }
+          o[sub.key] = normalizeField(sub, item[sub.key], f.newItem[sub.key]);
+        }
         return o;
       });
     }
@@ -273,6 +284,12 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     background: oneOf(v.background, BLOCK_BACKGROUNDS, "none"),
     bgColor: typeof v.bgColor === "string" && BLOCK_COLOR_RE.test(v.bgColor) ? v.bgColor.toLowerCase() : "",
     gradient: oneOf(v.gradient, BLOCK_GRADIENTS, "brand"),
+    bgColor2: typeof v.bgColor2 === "string" && BLOCK_COLOR_RE.test(v.bgColor2) ? v.bgColor2.toLowerCase() : "",
+    gradAngle: oneOf(v.gradAngle, BLOCK_GRAD_ANGLES, "180"),
+    textColor: typeof v.textColor === "string" && BLOCK_COLOR_RE.test(v.textColor) ? v.textColor.toLowerCase() : "",
+    accentColor: typeof v.accentColor === "string" && BLOCK_COLOR_RE.test(v.accentColor) ? v.accentColor.toLowerCase() : "",
+    tone: oneOf(v.tone, BLOCK_TONES, "auto"),
+    padX: oneOf(v.padX, BLOCK_SPACINGS, "0"),
     bgImage: safeImage(v.bgImage),
     overlay: oneOf(v.overlay, BLOCK_OVERLAYS, "dark"),
     padTop: oneOf(v.padTop, BLOCK_SPACINGS, "0"),
@@ -317,7 +334,11 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
   };
   // Degradado, imagen y capa solo se guardan con su fondo
   if (style.background !== "gradient") style.gradient = DEFAULT_BLOCK_STYLE.gradient;
-  if (style.background !== "color") style.bgColor = "";
+  if (style.background !== "color") {
+    style.bgColor = "";
+    style.bgColor2 = "";
+  }
+  if (!style.bgColor2) style.gradAngle = DEFAULT_BLOCK_STYLE.gradAngle;
   if (style.background !== "image") {
     style.bgImage = "";
     style.overlay = DEFAULT_BLOCK_STYLE.overlay;
