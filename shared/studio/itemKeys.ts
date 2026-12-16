@@ -19,6 +19,15 @@ export function carryKey<T extends object>(from: object, to: T): T {
   return to;
 }
 
+const copies = new WeakMap<object, object>();
+
+/** La copia nace de otro elemento: lo que éste tenga propio (estilos de sus partes) se copia con ella. */
+export function markCopy<T extends object>(copy: T, source: object): T {
+  copies.set(copy, source);
+  return copy;
+}
+export const copySource = (item: object): object | undefined => copies.get(item);
+
 /** Cambia el elemento con esa clave; si ya no está (se quitó), la lista queda como estaba. */
 export function patchByKey<T extends object>(list: T[], key: string, patch: (item: T) => Partial<T>): T[] {
   const i = list.findIndex((it) => itemKey(it) === key);
