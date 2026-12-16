@@ -319,6 +319,7 @@ export default function StudioCanvas() {
       raw: rawMap(state.blocks),
       onSelect: select,
       onText: (id, key, value) => post({ kind: "text", id, key, value }),
+      onTyping: (pending) => post({ kind: "typing", pending }),
       itemFocus: state.itemFocus,
       selectedPart: state.selectedPart ?? null,
       onPart: (id, key) => post({ kind: "part", id, key }),
