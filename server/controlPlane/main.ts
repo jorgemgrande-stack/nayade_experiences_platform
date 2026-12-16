@@ -1196,8 +1196,12 @@ async function main() {
   console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
-  const supportAttachments = (await attachmentsTableReady(pool)) ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
-  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments }));
+  // Los adjuntos de soporte están APAGADOS por defecto: se activan con CP_SUPPORT_ATTACHMENTS=on una vez resueltas las
+  // salvaguardas de seguridad (análisis antivirus, retirada, CSV seguro). Sin el interruptor no hay rutas ni subida.
+  const attachmentsSwitch = (process.env.CP_SUPPORT_ATTACHMENTS ?? "").trim().toLowerCase() === "on";
+  const attachmentsTable = await attachmentsTableReady(pool);
+  const supportAttachments = attachmentsSwitch && attachmentsTable ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable }));
   // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
   if (supportAttachments) {
     const purge = () => void supportAttachments.purgePending().catch(() => undefined);
