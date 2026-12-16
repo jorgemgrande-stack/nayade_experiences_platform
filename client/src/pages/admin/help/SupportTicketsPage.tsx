@@ -259,7 +259,7 @@ function TicketDetail({ id }: { id: number }) {
                     className="sr-only"
                     data-testid="soporte-adjuntar"
                     disabled={upload.isPending || pending.length >= 5}
-                    accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.log"
+                    accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.docx,.xlsx,.txt,.csv,.log"
                     onChange={(ev) => {
                       void pick(ev.target.files);
                       ev.target.value = "";

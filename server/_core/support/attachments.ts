@@ -1,7 +1,8 @@
 /**
  * Adjuntos de tickets de soporte. Reglas:
- *  - Tipo por el CONTENIDO (cabecera real), nunca por la extensión ni el tipo declarado. Solo imágenes (PNG, JPEG,
- *    WebP, GIF), PDF y texto plano/CSV. Sin SVG, HTML, ejecutables ni ofimática con macros.
+ *  - Tipo por el CONTENIDO (cabecera real), nunca por la extensión ni el tipo declarado. Imágenes (PNG, JPEG, WebP,
+ *    GIF), PDF, texto plano/CSV y Word/Excel de Open XML (DOCX, XLSX) inspeccionados a fondo (officeFiles.ts). Sin SVG,
+ *    HTML, ejecutables, macros, OLE/ActiveX ni formatos binarios antiguos (.doc, .xls).
  *  - Límites: 5 MB por archivo, 5 por mensaje, 20 y 25 MB por ticket.
  *  - Dos pasos: se sube (queda «pendiente», solo de quien lo subió) y se adjunta al enviar el mensaje; hereda su
  *    visibilidad (pública o nota interna). Un adjunto pendiente o interno no lo ve la empresa.
@@ -9,8 +10,9 @@
  */
 import crypto from "node:crypto";
 import type mysql from "mysql2/promise";
+import { DOCX_MIME, XLSX_MIME, inspectOffice } from "./officeFiles";
 
-export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000 } as const;
+export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, linkMarginMs: 10 * 60_000 } as const;
 
 export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit";
 export class AttachmentError extends Error {
@@ -41,6 +43,8 @@ const MIME_EXT: Record<string, string[]> = {
   "image/gif": ["gif"],
   "application/pdf": ["pdf"],
   "text/plain": ["txt", "log", "csv"],
+  [DOCX_MIME]: ["docx"],
+  [XLSX_MIME]: ["xlsx"],
 };
 
 /** Tipo real por la cabecera del archivo (null = no admitido). */
@@ -50,6 +54,10 @@ export function sniffMime(b: Buffer): string | null {
   if (b.length >= 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
   if (b.length >= 6 && (b.toString("ascii", 0, 6) === "GIF87a" || b.toString("ascii", 0, 6) === "GIF89a")) return "image/gif";
   if (b.length >= 5 && b.toString("ascii", 0, 5) === "%PDF-") return "application/pdf";
+  if (b.length >= 4 && b.readUInt32LE(0) === 0x04034b50) {
+    const k = inspectOffice(b).kind;
+    return k === "docx" ? DOCX_MIME : k === "xlsx" ? XLSX_MIME : null;
+  }
   // Texto: UTF-8 válido, sin bytes nulos ni marcado HTML/script en la cabecera (no se sirve nunca como página)
   const head = b.subarray(0, 8192);
   if (head.length && !head.includes(0)) {
@@ -156,7 +164,7 @@ export class AttachmentService {
     if (!file.data.length) throw new AttachmentError("invalid_input", "El archivo está vacío");
     if (file.data.length > ATTACHMENT_LIMITS.fileBytes) throw new AttachmentError("too_large", `El archivo supera ${ATTACHMENT_LIMITS.fileBytes / 1024 / 1024} MB`);
     const mime = sniffMime(file.data);
-    if (!mime) throw new AttachmentError("unsupported", "Tipo de archivo no admitido: solo imágenes (PNG, JPG, WebP, GIF), PDF y texto");
+    if (!mime) throw new AttachmentError("unsupported", "Tipo de archivo no admitido: imágenes (PNG, JPG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), texto y CSV; sin macros ni formatos antiguos");
     const existing = (await this.store.forTicket(t.id)).filter((a) => a.eventId !== null || a.createdAt >= this.now() - ATTACHMENT_LIMITS.pendingTtlMs);
     if (existing.length >= ATTACHMENT_LIMITS.perTicket) throw new AttachmentError("limit", `Un ticket admite hasta ${ATTACHMENT_LIMITS.perTicket} adjuntos`);
     if (existing.reduce((s, a) => s + a.sizeBytes, 0) + file.data.length > ATTACHMENT_LIMITS.ticketBytes) throw new AttachmentError("limit", "Se alcanzó el tamaño máximo de adjuntos del ticket");
@@ -171,6 +179,8 @@ export class AttachmentService {
     for (const id of ids) {
       const a = await this.store.get(id);
       if (!a || a.ticketId !== ticketId || a.eventId !== null || a.uploadedBy !== actor.slice(0, 100)) throw new AttachmentError("not_found", "Adjunto no encontrado o ya usado");
+      // Un pendiente a punto de caducar ya no se acepta: así la purga nunca puede borrarlo entre esta comprobación y el envío
+      if (a.createdAt < this.now() - (ATTACHMENT_LIMITS.pendingTtlMs - ATTACHMENT_LIMITS.linkMarginMs)) throw new AttachmentError("not_found", "El archivo ha caducado: vuelve a adjuntarlo");
     }
   }
 

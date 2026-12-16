@@ -61,4 +61,23 @@ d("adjuntos de tickets (MySQL)", () => {
     const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM support_ticket_attachments WHERE ticket_id = ?", [a.id]);
     expect(Number(rows[0].n)).toBe(0);
   });
+
+  it("purga con varias réplicas a la vez: borra registro y contenido de los caducados, respeta lo enviado y lo reciente, sin errores", async () => {
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const t = await tickets.create({ tenantId: "acme", title: "p", description: "x" }, "customer:acme/x@example.com");
+    const r1 = new AttachmentService(new MysqlAttachmentStore(pool));
+    const r2 = new AttachmentService(new MysqlAttachmentStore(mysql.createPool({ uri: url!, connectionLimit: 2 })));
+    const old = [] as number[];
+    for (let i = 0; i < 4; i++) old.push((await r1.upload({ id: t.id, tenantId: "acme" }, { name: `o${i}.png`, data: PNG }, "u")).id);
+    const sent = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "s.png", data: PNG }, "u");
+    const ev = await tickets.reply(t.id, "enviado", "operator:sara", { internal: false });
+    await r1.link([sent.id], ev.eventId, false);
+    const fresh = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "f.png", data: PNG }, "u");
+    await pool.query(`UPDATE support_ticket_attachments SET created_at = 1 WHERE id IN (${old.join(",")}, ${sent.id})`); // el enviado también «antiguo»
+    const res = await Promise.all([r1.purgePending(), r2.purgePending(), r1.purgePending()]);
+    expect(res.reduce((a, b) => a + b, 0)).toBe(4);
+    const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id, event_id, LENGTH(data) AS n FROM support_ticket_attachments WHERE ticket_id = ? ORDER BY id", [t.id]);
+    expect(rows.map((x) => Number(x.id))).toEqual([sent.id, fresh.id]); // los caducados desaparecen con su contenido
+    expect(Number(rows[0].n)).toBe(PNG.length); // lo enviado conserva su archivo
+  });
 });
