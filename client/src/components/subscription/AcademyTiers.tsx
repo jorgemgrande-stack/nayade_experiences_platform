@@ -46,7 +46,7 @@ export function AcademyTierPicker({ tiers, value, onChange, currentLimit }: { ti
       ))}
       <p className="text-xs text-muted-foreground">
         {credits
-          ? px("Cada respuesta de la IA consume créditos según su longitud y la información que maneja. Los créditos se renuevan cada mes y los no usados no se acumulan.")
+          ? px("Cada respuesta de la IA consume créditos según su longitud y la información que maneja. El cupo de créditos se reinicia el día 1 de cada mes y los no usados no se acumulan. La suscripción se cobra en su fecha mensual de facturación.")
           : px("Cuenta como alumno cada persona con una matrícula activa que no ha vencido, también si aún no ha empezado, esté en uno o en varios cursos. No cuentan las demostraciones ni las matrículas vencidas, suspendidas o revocadas.")}
       </p>
     </fieldset>

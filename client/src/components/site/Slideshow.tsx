@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SlideItem } from "@shared/pageBlocks";
+import type { PartStyles } from "@shared/studio/parts";
 import { prefersReducedMotion } from "./Carousel";
 
 const HEIGHT: Record<string, string> = {
@@ -39,6 +40,8 @@ export interface SlideshowProps {
   zoomAmount?: number;
   zoomSeconds?: number;
   editing?: boolean;
+  /** Ajustes propios de las partes del bloque (imagen de fondo y velo de cada diapositiva) */
+  parts?: PartStyles;
   /** En el editor: la diapositiva en la que se está trabajando, y aviso cuando se navega sobre la página */
   activeIndex?: number;
   onIndexChange?: (index: number) => void;
@@ -46,7 +49,7 @@ export interface SlideshowProps {
   renderContent: (slide: SlideItem, index: number) => ReactNode;
 }
 
-export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
+export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, parts, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
   const [index, setIndex] = useState(activeIndex ?? 0);
   const [paused, setPaused] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -125,11 +128,12 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
                 fade && (active ? "opacity-100" : "pointer-events-none opacity-0"),
               )}
             >
-              {s.imageUrl ? (
+              {s.imageUrl && !parts?.[`slides.${i}.imageUrl`]?.hidden ? (
                 <picture>
                   {s.mobileImageUrl && <source media="(max-width: 767px)" srcSet={s.mobileImageUrl} />}
                   <img
                     data-qs-frame={i}
+                    data-part={parts?.[`slides.${i}.imageUrl`] ? `slides.${i}.imageUrl` : undefined}
                     src={s.imageUrl}
                     alt={s.imageAlt}
                     className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && `slide-zoom-active slide-zoom-t${zs.tick % 2}`, zoom && !active && i === zs.prev && `slide-zoom-active slide-zoom-t${(zs.tick + 1) % 2}`)}
@@ -142,7 +146,9 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/80 to-slate-900" aria-hidden />
               )}
-              {s.imageUrl && OVERLAY[overlay] && <div className={cn("absolute inset-0", OVERLAY[overlay])} aria-hidden />}
+              {s.imageUrl && !parts?.[`slides.${i}.imageUrl`]?.hidden && (OVERLAY[overlay] || parts?.[`slides.${i}.imageUrl`]?.veil) && (
+                <div data-veil={`slides.${i}.imageUrl`} className={cn("absolute inset-0", OVERLAY[overlay])} aria-hidden />
+              )}
               <div className={cn("container relative flex h-full flex-col py-16 md:py-20", V_ALIGN[s.valign] ?? V_ALIGN.center)}>
                 <div data-qr-box className={cn("flex max-w-2xl flex-col gap-4", H_ALIGN[s.align] ?? H_ALIGN.left)}>{renderContent(s, i)}</div>
               </div>

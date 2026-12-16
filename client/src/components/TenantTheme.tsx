@@ -23,6 +23,7 @@ import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@sh
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
+import { chromeCss, CHROME_STYLE_ID } from "@shared/studio/chrome";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
 import { siteUiText } from "@shared/siteUiText";
 import { SocialIcon } from "@/components/site/SocialIcon";
@@ -69,6 +70,19 @@ export function TenantThemeLoader() {
     }
     style.textContent = siteFontsCss(theme.fonts);
   }, [theme]);
+  // Ajustes propios de cabecera y pie (Studio): solo en la web; el lienzo de Studio pinta los suyos, aún sin guardar
+  useEffect(() => {
+    if (!theme) return;
+    let style = document.getElementById(CHROME_STYLE_ID);
+    const css = isPanelPath(window.location.pathname) ? "" : chromeCss(theme.chromeParts ?? undefined);
+    if (!css) return void style?.remove();
+    if (!style) {
+      style = document.createElement("style");
+      style.id = CHROME_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = css;
+  }, [theme, location]);
   useEffect(() => {
     if (!theme) return;
     let style = document.getElementById(SITE_STYLE_ID);

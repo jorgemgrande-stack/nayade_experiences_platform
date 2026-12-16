@@ -449,7 +449,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Texto de introducción", kind: "text", max: 500, multiline: true, inline: true },
     {
       key: "fields", label: "Campos", kind: "list", max: 20, itemLabel: "Campo",
-      newItem: { kind: "text", label: "Nuevo campo", placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5" },
+      newItem: { kind: "text", label: "Nuevo campo", placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", widthTablet: "auto", widthMobile: "auto" },
       fields: [
         {
           key: "kind", label: "Tipo de campo", kind: "select",
@@ -473,6 +473,8 @@ export const MODULES: readonly ModuleDef[] = [
           options: [{ value: "none", label: "Ninguno" }, { value: "name", label: "Nombre completo" }, { value: "first_name", label: "Nombre (solo el nombre)" }, { value: "last_name", label: "Apellidos" }, { value: "email", label: "Correo" }, { value: "phone", label: "Teléfono" }, { value: "company", label: "Empresa" }],
         },
         { key: "width", label: "Ancho", kind: "select", options: [{ value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
+        { key: "widthTablet", label: "Ancho en tableta", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
+        { key: "widthMobile", label: "Ancho en móvil", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true },
         { key: "showIf", label: "Mostrar solo si la pregunta…", kind: "fieldRef", advanced: true },
         { key: "showValue", label: "…tiene la respuesta", kind: "fieldValue", refKey: "showIf", advanced: true },
