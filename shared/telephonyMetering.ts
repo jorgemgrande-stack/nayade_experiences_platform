@@ -140,7 +140,7 @@ export function summarizeNumbers(numbers: readonly NumberLike[]): NumberSummary 
     }
   }
   // Sin números de pago no hay coste que mostrar; con datos incompletos o en monedas distintas, tampoco se suma.
-  if (paid > 0 && known === paid && currencies.size === 1) out.recurring = { available: true, amountMinor: total, currency: [...currencies][0] };
+  if (paid > 0 && known === paid && currencies.size === 1) out.recurring = { available: true, amountMinor: total, currency: Array.from(currencies)[0] };
   return out;
 }
 
