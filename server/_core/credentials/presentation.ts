@@ -94,6 +94,8 @@ export function panelIntegrations(statuses: ProviderStatus[], v: VisibilityInput
       if (!status) continue;
       if (!integrationVisible(p, status.configured, v)) continue;
       const fields = panelFields(p, status);
+      // Una integración cuyos datos gestiona otra pantalla (todos ocultos) no tiene nada que editar aquí
+      if (!fields.length) continue;
       const st = integrationState(
         status.fields.map((f) => ({ label: fields.find((x) => x.key === f.key)?.label ?? f.label, required: f.required, set: f.set, updatedAt: f.updatedAt })),
         health.find((h) => h.provider === p.id),

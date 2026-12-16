@@ -128,7 +128,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; support?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -322,6 +322,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
       ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
       : {}),
     ...(internalAlertsKit ? { internalAlerts: internalAlertsKit } : {}),
+    ...(o.telephony ? { telephony: { store: new (await import("./controlPlane/telephonyStore")).MysqlTelephonyStore(regPool), ring: () => ring } } : {}),
     ...(o.corporateSecret ? { corporateSecret: o.corporateSecret } : {}),
     ...(o.corporateOrigin ? { corporateOrigin: o.corporateOrigin } : {}),
     tokens: [
