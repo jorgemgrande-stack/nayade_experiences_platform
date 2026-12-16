@@ -3,7 +3,7 @@
  * eliminar con confirmación, elegir portada); cada página se edita en Elephant Studio (/admin/studio/<dirección>).
  * Lógica de servidor en server/pageBuilderDb.ts; modelo de bloques en shared/pageBlocks.ts.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { Check, CornerDownRight, Copy, Eye, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
@@ -29,6 +29,7 @@ import type { SitePage } from "@/components/admin/studio/PageSettings";
 import { cn } from "@/lib/utils";
 import { PAGE_TEMPLATES, SEO_LIMITS, pageSlugProblem, slugFromTitle, type PageTemplateKey } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { StudioPermissionNotice, useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { localeAutonym } from "@/hooks/useSiteLocale";
@@ -50,6 +51,7 @@ export default function PagesManager() {
   const list = trpc.cms.sitePages.useQuery();
   const pages = (list.data ?? []) as SitePage[];
   const [creating, setCreating] = useState(() => readParam("nueva") === "1");
+  const [importing, setImporting] = useState(false);
   const [toDelete, setToDelete] = useState<SitePage | null>(null);
   const [settingsFor, setSettingsFor] = useState<SitePage | null>(null);
   const [query, setQuery] = useState("");
@@ -202,9 +204,23 @@ export default function PagesManager() {
         )}
       </div>
 
+      <ImportPageFlow
+        open={importing}
+        pages={pages}
+        onClose={() => setImporting(false)}
+        onCreated={(slug) => {
+          setImporting(false);
+          void utils.cms.sitePages.invalidate();
+          void utils.cms.pagesOverview.invalidate();
+          content.setLocale(content.defaultLocale);
+          edit(slug);
+        }}
+      />
+
       <CreatePageDialog
         open={creating}
         pages={pages}
+        onImport={() => { setCreating(false); setImporting(true); }}
         onClose={() => setCreating(false)}
         onCreated={(slug) => {
           setCreating(false);
@@ -378,7 +394,40 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
   return <PanelDataList rows={rows} columns={columns} rowKey={(r) => r.p.slug} caption={tx("Páginas de tu web")} tableFrom="lg" />;
 }
 
-function CreatePageDialog({ open, pages, onClose, onCreated }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void }) {
+/**
+ * Importar HTML al crear una página: crea el borrador y guarda los bloques. Reintentar tras un fallo NO duplica nada:
+ * si la página ya se creó, solo se vuelve a guardar su borrador.
+ */
+function ImportPageFlow({ open, pages, onClose, onCreated }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void }) {
+  const tx = useStudioText();
+  const createdSlug = useRef<string | null>(null);
+  const createPage = trpc.cms.createSitePage.useMutation();
+  const saveDraft = trpc.cms.savePageDraft.useMutation();
+  useEffect(() => { if (open) createdSlug.current = null; }, [open]);
+  return (
+    <ImportHtmlDialog
+      open={open}
+      mode="page"
+      onClose={onClose}
+      onConfirm={async ({ blocks, title }) => {
+        if (!createdSlug.current) {
+          const taken = new Set(pages.map((p) => p.slug));
+          const base = slugFromTitle(title).slice(0, 56) || "pagina-importada";
+          let slug = base;
+          for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+          // Sin entrada en el menú: la página queda en borrador y nadie la ve hasta publicarla
+          const r = await createPage.mutateAsync({ title, slug, template: "blank", addToMenu: false });
+          createdSlug.current = r.slug;
+        }
+        await saveDraft.mutateAsync({ slug: createdSlug.current, blocks });
+        toast.success(tx("Borrador creado con los bloques importados. Revisa lo señalado y publícalo cuando esté listo."));
+        onCreated(createdSlug.current);
+      }}
+    />
+  );
+}
+
+function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void; onImport?: () => void }) {
   const tx = useStudioText();
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
@@ -477,6 +526,7 @@ function CreatePageDialog({ open, pages, onClose, onCreated }: { open: boolean; 
           </div>
         </div>
         <DialogFooter>
+          {onImport && <Button variant="outline" className="sm:mr-auto" onClick={onImport}>{tx("Importar HTML")}</Button>}
           <Button variant="outline" onClick={onClose}>{tx("Cancelar")}</Button>
           <Button
             disabled={!title.trim() || !slug || !!slugError || create.isPending}

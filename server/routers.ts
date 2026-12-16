@@ -1540,6 +1540,14 @@ export const appRouter = router({
         return pageBuilderCall(() => setPageMeta(input.slug, { metaTitle: input.metaTitle, metaDescription: input.metaDescription }));
       }),
 
+    /** Importar HTML: analiza y valida sin guardar nada; el cliente confirma y guarda por el flujo habitual del borrador. */
+    importHtmlPreview: adminProcedure
+      .input(z.object({ html: z.string().min(1, "Pega o sube algún HTML").max(500_000, "El HTML es demasiado largo (máximo 500 000 caracteres)"), baseUrl: z.string().trim().max(500).optional(), mode: z.enum(["page", "section"]).default("section") }))
+      .mutation(async ({ input }) => {
+        const { previewHtmlImport } = await import("./studioHtmlImport");
+        return previewHtmlImport(input.html, { baseUrl: input.baseUrl, mode: input.mode });
+      }),
+
     savePageDraft: adminProcedure
       .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
       .mutation(async ({ input }) => {
