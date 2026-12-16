@@ -14,8 +14,12 @@ describe("estado operativo real de los conectores", () => {
     const nc = readinessOf(["whatsapp-ai"], [h("whatsapp_cloud", "not_checked")]);
     expect(nc.kind).toBe("not_ready");
     expect(readinessOf(["whatsapp-ai"], []).kind).toBe("not_ready");
-    const rej = readinessOf(["voice-ai"], [h("vapi", "disconnected")]);
+    const rej = readinessOf(["voice-ai"], [h("vapi", "disconnected"), h("zadarma", "not_checked")]);
     expect(rej.kind === "not_ready" && rej.reason).toContain("rechazó las credenciales");
+  });
+  it("la telefonía (Zadarma) basta para Voice: se comprueba con las lecturas y sincronizaciones reales", () => {
+    expect(readinessOf(["voice-ai"], [h("zadarma", "connected")]).kind).toBe("ready");
+    expect(readinessOf(["voice-ai"], [h("zadarma", "error")]).kind).toBe("not_ready");
   });
   it("basta un proveedor de la lista; sin poder consultar no se afirma nada", () => {
     expect(readinessOf(["email-campaigns"], [h("postmark", "error"), h("brevo_marketing", "connected")]).kind).toBe("ready");

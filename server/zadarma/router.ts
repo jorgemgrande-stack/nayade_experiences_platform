@@ -10,6 +10,7 @@ import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
 import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
+import { recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
@@ -35,6 +36,22 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
   } catch (e) {
     if (e instanceof ZadarmaServiceError) throw new TRPCError({ code: CODES[e.code], message: e.message });
     if (e instanceof ZadarmaNotInstalled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: e.message });
+    throw e;
+  }
+}
+
+/**
+ * Comprobación automática de la conexión: cada lectura o sincronización REAL con el proveedor deja constancia del
+ * resultado (sin datos de la cuenta ni secretos: solo un mensaje fijo). Es lo que Elephant Connect usa para decir
+ * «Activo» o «Activado»: una configuración confirmada a mano no basta si el proveedor no responde.
+ */
+async function tracked<T>(what: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    const r = await fn();
+    await recordSync("zadarma", true, `${what}: correcta`).catch(() => undefined);
+    return r;
+  } catch (e) {
+    await recordSync("zadarma", false, `${what}: no se pudo completar`).catch(() => undefined);
     throw e;
   }
 }
@@ -120,12 +137,12 @@ export const zadarmaRouter = router({
 
   // ── Cuenta ───────────────────────────────────────────────────────────────────────
   registerAccount: adminSetup(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
-  connectExistingAccount: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().connectExistingAccount(input))),
+  connectExistingAccount: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => tracked("Vinculación de la cuenta", () => numbers().connectExistingAccount(input)))),
   replaceCredentials: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
   disconnectAccount: adminSetup(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
   confirmAccount: adminSetup(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
-  refreshAccount: adminSetup(...ANY).mutation(() => handle(() => numbers().refreshAccount())),
-  refreshBalance: adminSetup(...ANY).mutation(() => handle(() => numbers().refreshBalance())),
+  refreshAccount: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura de la cuenta", () => numbers().refreshAccount()))),
+  refreshBalance: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura del saldo", () => numbers().refreshBalance()))),
 
   // ── Catálogo y pedidos ───────────────────────────────────────────────────────────
   destinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2).default("ES") })).query(({ input }) => handle(() => numbers().destinations(input.country))),
@@ -139,7 +156,7 @@ export const zadarmaRouter = router({
 
   // ── Mis números ──────────────────────────────────────────────────────────────────
   numbers: staffSetup(...ANY).query(() => handle(() => numbers().numbers())),
-  syncNumbers: adminSetup(...ANY).mutation(() => handle(() => numbers().syncNumbers())),
+  syncNumbers: adminSetup(...ANY).mutation(() => handle(() => tracked("Sincronización de números", () => numbers().syncNumbers()))),
   assign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum, target: z.string().max(160).nullable().default(null) })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ ctx, input }) => handle(() => numbers().assign(input.numberId, input.module, input.target, ctx.user.id))),
   unassign: adminFor(...ANY).input(z.object({ numberId: id, module: moduleEnum })).use(async ({ input, next }) => { await needModule(input.module, true); return next(); }).mutation(({ input }) => handle(() => numbers().unassign(input.numberId, input.module))),
   setAutorenew: adminFor(...ANY).input(z.object({ numberId: id, on: z.boolean() })).mutation(({ input }) => handle(() => numbers().setAutorenew(input.numberId, input.on))),
@@ -176,7 +193,7 @@ export const zadarmaRouter = router({
   catalogCountries: adminSetup(...ANY).query(() => handle(() => catalog().countries())),
   catalogDestinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
-  checkServices: adminSetup(...ANY).mutation(() => handle(async () => onboarding().check(await moduleAccess(true)))),
+  checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
     handle(async () => {

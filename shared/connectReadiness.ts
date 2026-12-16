@@ -11,7 +11,8 @@
 /** Capacidad que concede el producto → proveedores de los que depende (basta con que uno esté conectado). */
 export const CAPABILITY_CONNECTORS: Readonly<Record<string, { anyOf: readonly string[]; name: string }>> = {
   "whatsapp-ai": { anyOf: ["whatsapp_cloud"], name: "WhatsApp Business" },
-  "voice-ai": { anyOf: ["vapi"], name: "el proveedor de voz" },
+  // Voz con IA (Vapi) o telefonía (Zadarma: números, centralita, llamadas): basta con que responda una de las dos
+  "voice-ai": { anyOf: ["vapi", "zadarma"], name: "el proveedor de voz o la telefonía" },
   "reception-ai": { anyOf: ["vapi"], name: "el proveedor de voz" },
   "email-campaigns": { anyOf: ["postmark", "brevo_marketing", "mail_smtp"], name: "el servicio de correo" },
   "ads-manager": { anyOf: ["google_ads", "meta"], name: "la cuenta de publicidad" },
