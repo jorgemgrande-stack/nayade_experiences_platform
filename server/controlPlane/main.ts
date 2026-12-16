@@ -33,6 +33,8 @@ import { tenantResources } from "../_core/erm/overview";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
 import { MysqlTenantRegistryStore } from "../_core/tenantRegistry/mysqlStore";
 import { MysqlAccountIndex } from "../paymentsConnect/accountIndex";
+import { MysqlProviderAccountIndex } from "../zadarma/accountIndex";
+import { MysqlTelephonyStore } from "./telephonyStore";
 import { TenantRegistryService } from "../_core/tenantRegistry/service";
 import { platformDomainsFromEnv } from "../_core/tenantRegistry/platformDomains";
 import { ProvisioningService } from "../_core/provisioning/service";
@@ -466,6 +468,11 @@ async function main() {
   console.log(JSON.stringify({ ctx: "SharedCosts", enabled: sharedCostsReady, ...(sharedCostsReady ? {} : { reason: "registry_migration_0019_missing" }) }));
   // Excepciones comerciales de cuota con caducidad (registro 0016): sin la migración, solo lo contractual
   // Índice global de cuentas de cobro (registro 0018): sin la tabla, la reserva responde 501 y el Core falla cerrado
+  // Índice global de cuentas de telefonía (registro 0022, Zadarma): sin la tabla, la reserva responde 501 y el Core falla cerrado
+  const providerAccountsReady = await pool.query("SELECT 1 FROM tenant_provider_accounts LIMIT 0").then(() => true, () => false);
+  const telephonyReady = await pool.query("SELECT 1 FROM telephony_audit LIMIT 0").then(() => true, () => false);
+  // El programa de socios (registro 0023) es opcional: sin su tabla, el resto de la telefonía central sigue funcionando
+  const telephonyPartnerReady = telephonyReady && (await pool.query("SELECT 1 FROM telephony_partner_program LIMIT 0").then(() => true, () => false));
   const paymentAccountsReady = await pool.query("SELECT 1 FROM tenant_payment_accounts LIMIT 0").then(() => true, () => false);
   const quotaExceptionsReady = await pool.query("SELECT 1 FROM tenant_quota_exceptions LIMIT 0").then(() => true, () => false);
   const quotaExceptions = quotaExceptionsReady ? new MysqlQuotaExceptionStore(pool) : undefined;
@@ -1229,6 +1236,8 @@ async function main() {
     platformDomain,
     support: new SupportAdmin(pool),
     paymentAccounts: paymentAccountsReady ? new MysqlAccountIndex(pool) : undefined,
+    providerAccounts: providerAccountsReady ? new MysqlProviderAccountIndex(pool) : undefined,
+    telephony: telephonyReady ? { store: new MysqlTelephonyStore(pool), ring: telephonyPartnerReady ? () => ring : undefined } : undefined,
     allowedOrigins: (process.env.CP_ALLOWED_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
     internalCapabilities,
     internalBudgets,

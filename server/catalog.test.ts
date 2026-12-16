@@ -25,13 +25,13 @@ async function seeded() {
 }
 
 describe("registro de capacidades", () => {
-  it("76 capacidades con id único: 29 Essential, 15 Business, 3 Enterprise y 29 Extras (28 + learning)", () => {
-    expect(CAPABILITIES).toHaveLength(78);
-    expect(new Set(CAPABILITY_IDS).size).toBe(78);
+  it("79 capacidades con id único (las 76 del catálogo v1, más `phone` y las incorporaciones posteriores)", () => {
+    expect(CAPABILITIES).toHaveLength(79);
+    expect(new Set(CAPABILITY_IDS).size).toBe(79);
     expect(capabilitiesOfTier("essential")).toHaveLength(29);
     expect(capabilitiesOfTier("business")).toHaveLength(15);
     expect(capabilitiesOfTier("enterprise")).toHaveLength(3);
-    expect(capabilitiesOfTier("extra")).toHaveLength(31);
+    expect(capabilitiesOfTier("extra")).toHaveLength(32);
   });
   it("ninguna capacidad se declara disponible (no hay multiempresa desplegada)", () => {
     expect(CAPABILITIES.every((c) => c.technicalStatus !== ("available" as string))).toBe(true);
@@ -75,10 +75,10 @@ describe("tarifas oficiales v1 (sin IVA)", () => {
     expect(PRODUCTS.filter((p) => p.prices.some((x) => x.kind === "yearly")).map((p) => p.key)).toEqual(["essential", "business", "enterprise"]);
     expect(PRODUCTS.find((p) => p.key === "service-domain")!.prices).toEqual([]);
   });
-  it("siete familias Net, dieciséis Connect (con Elephant Academy) y cuatro paquetes Connect", () => {
+  it("siete familias Net, diecisiete Connect (con Elephant Academy y Elephant Phone) y cuatro paquetes Connect", () => {
     expect(NET_FAMILIES).toHaveLength(7);
     for (const f of NET_FAMILIES) expect(PRODUCTS.some((p) => p.draft.catalog.group === f.group && (p.family === "net_module" || p.family === "net_bundle")), f.group).toBe(true);
-    expect(PRODUCTS.filter((p) => p.family === "connect")).toHaveLength(16);
+    expect(PRODUCTS.filter((p) => p.family === "connect")).toHaveLength(17);
     expect(PRODUCTS.filter((p) => p.family === "connect_bundle")).toHaveLength(4);
   });
   it("honestidad: nada es «Disponible» y nada en hoja de ruta se presenta como «Solicitar activación» salvo los planes", () => {
@@ -102,22 +102,22 @@ describe("semilla en el catálogo comercial", () => {
   it("crea y publica capacidades y productos con sus precios aprobados, y repetirla no cambia nada", async () => {
     const { store, svc, report } = await seeded();
     expect(report.conflicts).toEqual([]);
-    expect(report.created).toHaveLength(78 + PRODUCTS.length);
+    expect(report.created).toHaveLength(79 + PRODUCTS.length);
     expect(report.pricesApproved).toHaveLength(PRODUCTS.reduce((a, p) => a + p.prices.length, 0));
     const site = await svc.site("published");
-    expect(site.catalog.capabilities).toHaveLength(78);
+    expect(site.catalog.capabilities).toHaveLength(79);
     expect(site.catalog.products).toHaveLength(PRODUCTS.length);
     // Ningún dato interno sale en el sitio público
     expect(JSON.stringify(site)).not.toContain("PROPUESTA");
     const again = await seedElephantSource(svc, store);
     expect([again.created, again.updated, again.published, again.pricesApproved]).toEqual([[], [], [], []]);
-    expect(again.unchanged).toBe(78 + PRODUCTS.length);
+    expect(again.unchanged).toBe(79 + PRODUCTS.length);
   });
   it("modo simulación: calcula el plan sin escribir nada", async () => {
     const store = new MemoryWebStore();
     const svc = new WebAdminService({ store, refs });
     const plan = await seedElephantSource(svc, store, { dryRun: true });
-    expect(plan.created.length).toBe(78 + PRODUCTS.length);
+    expect(plan.created.length).toBe(79 + PRODUCTS.length);
     expect(await store.listEntries()).toEqual([]);
   });
   it("cambiar una tarifa en la semilla aprueba el precio nuevo y retira el anterior (historial)", async () => {

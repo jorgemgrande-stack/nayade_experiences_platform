@@ -10,9 +10,9 @@ import { validateSpecs } from "./catalog/commercial/validateSpecs";
 import { INTERNAL_NOTE_RE, textProblems } from "./catalog/commercial/checks";
 
 describe("especificaciones comerciales", () => {
-  it("60 productos (con el plan personal Life), 60 especificaciones, sin incidencias con la política propuesta ni con la vigente", () => {
-    expect(PRODUCTS).toHaveLength(60);
-    expect(PRODUCT_SPECS).toHaveLength(60);
+  it("61 productos (con el plan personal Life), 61 especificaciones, sin incidencias con la política propuesta ni con la vigente", () => {
+    expect(PRODUCTS).toHaveLength(61);
+    expect(PRODUCT_SPECS).toHaveLength(61);
     expect(validateSpecs(PRODUCTS, PRODUCT_SPECS, PROPOSED_POLICY)).toEqual([]);
     expect(validateSpecs(PRODUCTS, PRODUCT_SPECS, CATALOG_POLICY)).toEqual([]);
   });
