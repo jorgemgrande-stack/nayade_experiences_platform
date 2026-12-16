@@ -14,6 +14,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+// Telefonía SIMULADA (sin red, sin compras, sin llamadas): el mismo interruptor que el servidor real
+process.env.ZADARMA_MODE = "simulated";
 // El arnés de pruebas usa __dirname (CommonJS/vitest); en ESM se declara antes de cargarlo
 (globalThis as any).__dirname = path.resolve("server");
 const { startElephantStack, PLATFORM } = await import("../../server/elephantStack.testkit");
@@ -21,7 +23,7 @@ const { startElephantStack, PLATFORM } = await import("../../server/elephantStac
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 if (!URL_) throw new Error("Falta REGISTRY_TEST_DATABASE_URL");
 const PORT = Number(process.env.DEMO_PORT ?? 8085);
-const CRM_DIST = path.resolve(process.env.DEMO_CRM_DIST ?? "../wt-mibe-crm/dist");
+const CRM_DIST = path.resolve(process.env.DEMO_CRM_DIST ?? "../wt-validacion-crm/dist");
 const CORE_DIST = path.resolve("dist/public");
 const CRM_HOST = "localhost";
 
@@ -31,7 +33,10 @@ const s = await startElephantStack(URL_, {
   label: "mibedemo",
   humanOperators: true,
   usage: true,
+  telephony: true,
   corporateSecret: crypto.randomBytes(24).toString("hex"),
+  // Canal del plano de control con el Core para leer el estado real de las integraciones (DEMO_OPS_ACCESS=1)
+  ...(process.env.DEMO_OPS_ACCESS === "1" ? { opsAccessSecret: crypto.randomBytes(24).toString("hex") } : {}),
   humanOrigin: `http://${CRM_HOST}:${PORT}`,
   corporateOrigin: (domain) => `http://${domain.replace(new RegExp(`\\.${PLATFORM.replace(/\./g, "\\.")}$`), ".localhost")}:${PORT}`,
 });

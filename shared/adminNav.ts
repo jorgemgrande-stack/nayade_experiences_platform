@@ -441,6 +441,17 @@ export const TASK_NAV: NavSection[] = [
           { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai"], roles: ADMIN },
         ],
       },
+      // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
+      {
+        label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
+        children: [
+          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+        ],
+      },
+      { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
+      { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["phone", "voice-ai"], flagKey: "zadarma_enabled" },
+      { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["phone", "voice-ai"], flagKey: "zadarma_enabled" },
       { label: "Recepcionista IA", href: "/admin/atencion-comercial/recepcionista", key: "x-recepcion", icon: "bot", roles: SALES, capabilities: ["reception-ai"] },
       { label: "Cupones y plataformas", href: "/admin/marketing/cupones", key: "x-cupones", icon: "tag", roles: ADMIN, capabilities: ["deals-coupons"] },
       // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (basta uno; lo no incluido sale como tal)
@@ -847,7 +858,7 @@ export function routeAccess(
  * Módulos Connect con pantalla propia de configuración (tienen consultas en SETUP_QUERIES del servidor). El resto,
  * pendientes, muestran «Pendiente de activación» en lugar de abrir una pantalla que solo recibiría rechazos.
  */
-export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
+export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "phone", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
 
 /** Pantallas que ya enseñan su estado de configuración en la cabecera del módulo (sin banda del panel). */
 export const MODULE_HEADER_ROUTES: ReadonlySet<string> = new Set(["/admin/atencion-comercial/whatsapp-business", "/admin/marketing/campanas", "/admin/marketing/brevo"]);

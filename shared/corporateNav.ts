@@ -20,6 +20,8 @@ export interface InternalModuleEntry {
   icon: string;
   /** Todas deben estar concedidas (licencia activa) para que aparezca. */
   capabilities: string[];
+  /** Capacidades de otros productos que INCLUYEN este módulo: con cualquiera de ellas también aparece. */
+  alternatives?: string[];
   /** Ruta del panel de la plataforma. */
   href: string;
 }
@@ -43,6 +45,8 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
   { id: "catalog-discounts", label: "Descuentos y cupones", icon: "tag", capabilities: ["shop-coupons"], href: "/admin/marketing/descuentos" },
   { id: "whatsapp-ai", label: "WhatsApp AI", icon: "message", capabilities: ["whatsapp-ai"], href: "/admin/atencion-comercial/whatsapp-business" },
   { id: "voice-ai", label: "Voice AI", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
+  // Telefonía (cuenta del proveedor, catálogo de numeración, números y servicios): la abre Elephant Phone, o Elephant Voice, que la incluye
+  { id: "telephony", label: "Telefonía", icon: "phone", capabilities: ["phone"], alternatives: ["voice-ai"], href: "/admin/atencion-comercial/telefonia" },
   { id: "reception-ai", label: "Recepcionista IA", icon: "bot", capabilities: ["reception-ai"], href: "/admin/atencion-comercial/recepcionista" },
   { id: "copilot", label: "Elephant IA", icon: "sparkles", capabilities: ["copilot-advanced"], href: "/admin/copilot" },
   { id: "campaigns", label: "Campaigns", icon: "mail", capabilities: ["email-campaigns"], href: "/admin/marketing/campanas" },
@@ -52,7 +56,7 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
 
 /** Módulos que corresponden a las capacidades concedidas (orden del contrato). */
 export function activeInternalModules(granted: ReadonlySet<string>, modules: readonly InternalModuleEntry[] = INTERNAL_MODULES): InternalModuleEntry[] {
-  return modules.filter((m) => m.capabilities.every((c) => granted.has(c)));
+  return modules.filter((m) => m.capabilities.every((c) => granted.has(c)) || !!m.alternatives?.some((c) => granted.has(c)));
 }
 
 /**
