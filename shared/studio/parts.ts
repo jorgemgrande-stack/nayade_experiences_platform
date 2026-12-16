@@ -8,6 +8,7 @@
  * El CSS sale solo de listas cerradas, de colores #rrggbb o de variables del tema: nunca de texto libre.
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
+import { copySource, itemKey } from "./itemKeys";
 
 export const PART_ALIGN = ["left", "center", "right"] as const;
 export const PART_SIZE = ["s", "m", "l", "xl"] as const;
@@ -199,6 +200,46 @@ export function blockParts(block: { data: unknown } & WithParts): string[] {
     }
   }
   return out;
+}
+
+// ─── Los ajustes siguen a su elemento ────────────────────────────────────────
+
+/**
+ * Los ajustes de una parte de un elemento repetido se guardan con su posición (`slides.1.title`: así se leen las páginas
+ * ya guardadas). Para que sigan al elemento y no a la posición, cada cambio de la lista (mover, quitar, duplicar) reescribe
+ * esas claves comparando las listas por la identidad de cada elemento (`itemKey`). Devuelve las mismas `parts` si nada cambia.
+ */
+export function reindexListParts(parts: PartStyles | undefined, listKey: string, oldList: object[], newList: object[]): PartStyles | undefined {
+  if (!parts) return parts;
+  const prefix = listKey + ".";
+  const oldKeys = oldList.map(itemKey);
+  const newKeys = newList.map(itemKey);
+  if (oldKeys.length === newKeys.length && oldKeys.every((k, i) => k === newKeys[i])) return parts;
+  const out: PartStyles = {};
+  const own: Array<[string, string, PartStyle]> = [];
+  for (const [key, p] of Object.entries(parts)) {
+    const m = key.startsWith(prefix) ? /^\.?(\d+)\.(.+)$/.exec(key.slice(listKey.length)) : null;
+    if (!m) { out[key] = p; continue; }
+    own.push([m[1], m[2], p]);
+  }
+  const byOldIndex = new Map<number, Array<[string, PartStyle]>>();
+  for (const [i, field, p] of own) {
+    const list = byOldIndex.get(Number(i)) ?? [];
+    list.push([field, p]);
+    byOldIndex.set(Number(i), list);
+  }
+  newList.forEach((item, j) => {
+    let from = oldKeys.indexOf(newKeys[j]);
+    if (from < 0) {
+      const src = copySource(item);
+      from = src ? oldKeys.indexOf(itemKey(src)) : -1;
+    }
+    for (const [field, p] of byOldIndex.get(from) ?? []) {
+      const key = `${listKey}.${j}.${field}`;
+      if (PART_KEY_RE.test(key)) out[key] = p;
+    }
+  });
+  return Object.keys(out).length ? out : undefined;
 }
 
 // ─── Copiar y pegar estilo ───────────────────────────────────────────────────

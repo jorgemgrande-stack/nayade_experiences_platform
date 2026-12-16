@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { carryKey, markCopy } from "../shared/studio/itemKeys";
 import { createBlock, duplicateBlock, type PageBlock } from "../shared/pageBlocks";
-import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
+import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, reindexListParts, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
@@ -103,5 +104,56 @@ describe("ajustes por parte", () => {
     expect(keys).toContain("slides.1.title");
     expect(keys).toContain("slides.0.buttonLabel");
     expect(keys.indexOf("slides.0.title")).toBeLessThan(keys.indexOf("slides.1.title"));
+  });
+});
+
+describe("los ajustes de una parte siguen a su elemento", () => {
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `T${i}` }));
+  const parts = {
+    "slides.0.title": { color: "#ff0000" },
+    "slides.1.title": { color: "#00ff00", mobile: { align: "right" as const } },
+    "slides.1.cta": { hidden: true as const },
+    "title": { size: "xl" as const },
+  };
+
+  it("mover: cada ajuste viaja con su diapositiva", () => {
+    const old = mk(3);
+    const next = [old[1], old[0], old[2]];
+    const out = reindexListParts(parts, "slides", old, next)!;
+    expect(out["slides.0.title"]).toEqual(parts["slides.1.title"]);
+    expect(out["slides.0.cta"]).toEqual({ hidden: true });
+    expect(out["slides.1.title"]).toEqual({ color: "#ff0000" });
+    expect(out.title).toEqual({ size: "xl" });
+  });
+
+  it("quitar: los ajustes del quitado se van y los demás se desplazan", () => {
+    const old = mk(3);
+    const out = reindexListParts(parts, "slides", old, [old[1], old[2]])!;
+    expect(out["slides.0.title"]).toEqual(parts["slides.1.title"]);
+    expect(out["slides.1.title"]).toBeUndefined();
+    expect(Object.keys(out).filter((k) => k.startsWith("slides.1."))).toEqual([]);
+  });
+
+  it("duplicar: la copia hereda los ajustes y los siguientes se desplazan", () => {
+    const old = mk(2);
+    const copy = markCopy({ ...old[1] }, old[1]);
+    const out = reindexListParts(parts, "slides", old, [old[0], old[1], copy])!;
+    expect(out["slides.1.title"]).toEqual(parts["slides.1.title"]);
+    expect(out["slides.2.title"]).toEqual(parts["slides.1.title"]);
+    expect(out["slides.2.cta"]).toEqual({ hidden: true });
+  });
+
+  it("sin cambio de lista devuelve las mismas partes; editar un elemento conserva su identidad", () => {
+    const old = mk(2);
+    expect(reindexListParts(parts, "slides", old, [...old])).toBe(parts);
+    const edited = carryKey(old[0], { title: "otro" });
+    expect(reindexListParts(parts, "slides", old, [edited, old[1]])).toBe(parts);
+  });
+
+  it("otra lista y las partes sueltas no se tocan", () => {
+    const old = mk(2);
+    const out = reindexListParts({ ...parts, "items.0.title": { size: "l" as const } }, "slides", old, [old[1], old[0]])!;
+    expect(out["items.0.title"]).toEqual({ size: "l" });
+    expect(out.title).toEqual({ size: "xl" });
   });
 });
