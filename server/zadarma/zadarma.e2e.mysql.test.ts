@@ -321,7 +321,10 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(JSON.parse(row.refs).scenarios.g1.id).toBeTruthy();
     expect(row.applied_hash).toMatch(/^[0-9a-f]{40}$/);
     // Voice: el destino humano queda guardado junto al número del agente
-    ok(await mutate(A, "zadarma.assign", { numberId: ok(await query(A, "zadarma.numbers")).find((n: any) => n.e164 === "+34910000011").id, module: "voice" }));
+    const nid = ok(await query(A, "zadarma.numbers")).find((n: any) => n.e164 === "+34910000011").id;
+    // Cambiar la ruta de entrada de un número ya asignado a la centralita exige confirmación expresa
+    expect(fail(await mutate(A, "zadarma.assign", { numberId: nid, module: "voice" })).status).toBe(409);
+    ok(await mutate(A, "zadarma.assign", { numberId: nid, module: "voice", confirmReplace: true }));
     expect(ok(await query(A, "zadarma.pbx")).config.voiceTransfer.destination).toBe("101");
   });
 
