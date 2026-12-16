@@ -72,4 +72,14 @@ d("tickets de soporte (MySQL)", () => {
     expect((await svc.get(t.id)).events.filter((e) => e.internal && !e.comment && e.toValue === "read")).toHaveLength(1);
     await expect(svc.markRead(t.id, "customer:beta/x@example.com", { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
   });
+
+  it("colas: sin asignar y por responsable se filtran en SQL, con su total", async () => {
+    const x = await svc.create({ tenantId: "acme", title: "cola-x", description: "x" }, "crm:agent");
+    const y = await svc.create({ tenantId: "acme", title: "cola-y", description: "x" }, "crm:agent");
+    await svc.assign(x.id, "operator:sara", "crm:agent");
+    const un = await svc.list({ tenantId: "acme", unassigned: true, q: "cola-" });
+    expect(un.items.map((t) => t.id)).toEqual([y.id]);
+    const mine = await svc.list({ assignee: "operator:sara", q: "cola-" });
+    expect(mine.items.map((t) => t.id)).toEqual([x.id]);
+  });
 });

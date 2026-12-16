@@ -46,6 +46,8 @@ export interface TicketFilter {
   status?: TicketStatus;
   priority?: TicketPriority;
   assignee?: string;
+  /** Solo los que no tienen responsable (cola «Sin asignar»). Prevalece sobre . */
+  unassigned?: boolean;
   /** Texto en título/descripción. */
   q?: string;
   limit?: number;
@@ -189,7 +191,7 @@ export class MemoryTicketStore implements TicketStore {
           (!f.tenantId || r.tenantId === f.tenantId) &&
           (!f.status || r.status === f.status) &&
           (!f.priority || r.priority === f.priority) &&
-          (!f.assignee || r.assignee === f.assignee) &&
+          (f.unassigned ? !r.assignee : !f.assignee || r.assignee === f.assignee) &&
           (!q || r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)),
       )
       .sort(ticketComparator(f));
@@ -270,7 +272,8 @@ export class MysqlTicketStore implements TicketStore {
     if (f.tenantId) (where.push("tenant_id = ?"), args.push(f.tenantId));
     if (f.status) (where.push("status = ?"), args.push(f.status));
     if (f.priority) (where.push("priority = ?"), args.push(f.priority));
-    if (f.assignee) (where.push("assignee = ?"), args.push(f.assignee));
+    if (f.unassigned) where.push("(assignee IS NULL OR assignee = '')");
+    else if (f.assignee) (where.push("assignee = ?"), args.push(f.assignee));
     if (f.q) {
       const like = `%${f.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       where.push("(title LIKE ? OR description LIKE ?)");
@@ -331,7 +334,7 @@ export class MysqlTicketStore implements TicketStore {
  * avisos del mismo tipo (número de eventos del ticket) para la idempotencia. Un fallo del aviso nunca rompe la operación.
  * `urgent`: el ticket pasa a prioridad urgente (solo aviso interno al equipo, nunca al cliente).
  */
-export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent", n: number, opts?: { retry?: boolean }) => Promise<TicketNotice | void>;
+export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent" | "customer_reply", n: number, opts?: { retry?: boolean }) => Promise<TicketNotice | void>;
 
 /**
  * Resultado acreditable de un aviso al solicitante, tomado del registro de envíos (no de la intención de enviar).
@@ -473,8 +476,13 @@ export class TicketService {
     const c = text.trim();
     if (!c) throw new TicketError("invalid_input", "El comentario no puede estar vacío");
     if (tk.status === "closed") throw new TicketError("invalid_transition", "El ticket está cerrado");
+    // ¿Había ya un mensaje de la empresa esperando al equipo? Solo el PRIMERO avisa: los siguientes no repiten el aviso
+    const fromCustomer = !opts.internal && actor.startsWith("customer:");
+    const wasWaiting = fromCustomer ? deriveActivity(tk.status, (await this.store.activity([id])).get(id)).awaitingTeam : false;
     await this.store.update(id, { updatedAt: this.now() });
     const eventId = await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
+    // Respuesta de la empresa: aviso INTERNO al equipo (la empresa no recibe nada por su propio mensaje)
+    if (fromCustomer && !wasWaiting && tk.status !== "resolved" && tk.status !== "closed") await this.tell(tk, "customer_reply", eventId);
     // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
     const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
     return { events: await this.store.events(id), eventId, notice };

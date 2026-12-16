@@ -43,10 +43,10 @@ function setup(o: { now?: () => number; env?: string[] } = {}) {
 const facts = (key: string, extra: Partial<AlertFacts> = {}): AlertFacts => ({ key, occurredAt: T0, tenantId: "empresa-demo", companyId: 42, company: "Empresa Demo, S.L.", summary: "Hecho de prueba.", status: { label: "Estado", tone: "info" }, link: "#/comercial/contrataciones/42", ...extra });
 
 describe("catálogo de alertas administrativas", () => {
-  it("49 alertas (baja por autorizar, 42 del catálogo aprobado, vencimientos fiscales, traza de altas y cuatro de dominios) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
-    expect(ADMIN_ALERTS).toHaveLength(49);
-    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual([...Array.from({ length: 43 }, (_, i) => i + 1), 45, 46, 47, 48, 44, 49]);
-    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(49);
+  it("50 alertas (respuesta del cliente en tickets, baja por autorizar, 42 del catálogo aprobado, vencimientos fiscales, traza de altas y cuatro de dominios) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
+    expect(ADMIN_ALERTS).toHaveLength(50);
+    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual([...Array.from({ length: 30 }, (_, i) => i + 1), 50, ...Array.from({ length: 13 }, (_, i) => i + 31), 45, 46, 47, 48, 44, 49]);
+    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(50);
     for (const a of ADMIN_ALERTS) {
       expect(a.locked, a.id).toBe(a.severity === "critical");
       if (a.state === "pendiente") expect(a.pending?.length, a.id).toBeGreaterThan(40);
@@ -169,7 +169,7 @@ describe("envío de alertas", () => {
     const { svc, sent, store } = setup();
     await expect(svc.test(DEFAULT_ADMIN_RECIPIENT, null, "operator:1")).rejects.toThrow(/destinatario de pruebas/);
     const r = await svc.test(DEFAULT_TEST_RECIPIENT, null, "operator:1");
-    expect(r.results).toHaveLength(49);
+    expect(r.results).toHaveLength(50);
     expect(new Set(sent.map((s) => s.to))).toEqual(new Set([DEFAULT_TEST_RECIPIENT]));
     expect(sent.every((s) => s.c.subject.startsWith("[PRUEBA]"))).toBe(true);
     expect(await store.list({})).toHaveLength(0);
@@ -340,7 +340,19 @@ describe("remitente de la plataforma con alertas administrativas", () => {
     expect(rows.filter((k) => k === "admin:admin.ticket_urgent")).toHaveLength(2);
     expect(rows.filter((k) => k === "admin:admin.ticket_created")).toHaveLength(2);
     // Al cliente solo el acuse de recibo, nunca el cambio de prioridad
-    expect(mailStore.rows.filter((r) => r.idempotencyKey.startsWith(`ticket:${t.id}:`)).map((r) => r.idempotencyKey.split(":")[2])).toEqual(["received"]);
+    expect(mailStore.rows.filter((r) => r.idempotencyKey.startsWith(`ticket:${t.id}:`)).map((r) => r.idempotencyKey.split(':')[2])).toEqual(['received']);
+  });
+  it('respuesta de la empresa: una alerta al equipo por turno y nada a la empresa', async () => {
+    const { mailStore, platform } = build();
+    let tick = T0;
+    const tickets = new TicketService(new MemoryTicketStore(), async () => true, () => ++tick, platform.ticketNotifier());
+    const t = await tickets.create({ tenantId: 'empresa-demo', title: 'Caída', description: 'No funciona', requester: 'cliente@example.com' }, 'customer:empresa-demo/cliente@example.com');
+    await tickets.comment(t.id, 'Lo revisamos', 'operator:1', { tenantId: 'empresa-demo' });
+    await tickets.comment(t.id, 'Sigue igual', 'customer:empresa-demo/cliente@example.com', { tenantId: 'empresa-demo' });
+    await tickets.comment(t.id, 'Otra vez', 'customer:empresa-demo/cliente@example.com', { tenantId: 'empresa-demo' });
+    const keys = mailStore.rows.map((r) => r.idempotencyKey);
+    expect(keys.filter((k) => k.startsWith('admin:admin.ticket_customer_reply:'))).toHaveLength(2);
+    expect(keys.some((k) => k.includes(':customer_reply:') && k.startsWith('ticket:'))).toBe(false);
   });
 });
 
