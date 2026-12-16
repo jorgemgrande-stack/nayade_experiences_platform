@@ -10,6 +10,7 @@ import type { QuoteCatalog, QuoteCatalogProduct } from "../catalog/quote";
 import type { Actor } from "../_core/tenantRegistry/service";
 import type { CourtesyView, GrantableProduct } from "../courtesy/service";
 import { capabilitiesOf } from "../licensing/service";
+import { readinessOf, serviceReady, type ProviderHealth, type Readiness } from "../../shared/connectReadiness";
 import { isActiveDesignation } from "./model";
 import { isInternalPilot, pilotOf } from "./pilots";
 import { activeInternalModules, type InternalModuleEntry } from "./modules";
@@ -61,6 +62,10 @@ export interface MarketplaceItem {
   grantId: number | null;
   /** Licencia interna vigente concedida con menos capacidades que las actuales del producto: actualizable de forma controlada. */
   capabilityUpdate: { missing: string[] } | null;
+  /** Estado real del conector (solo lectura); `not_applicable` si el producto no depende de uno. */
+  readiness: Readiness;
+  /** Lo mismo, para MOSTRAR «Activo»: en productos que agrupan servicios (Elephant Voice) deben responder todos. */
+  fullReadiness: Readiness;
 }
 
 export interface MarketplaceView {
@@ -130,6 +135,8 @@ export interface InternalActivationDeps {
   designations: InternalTenantStore;
   courtesy: CourtesyPort;
   catalog: () => Promise<QuoteCatalog>;
+  /** Estado de las integraciones de la empresa (solo lectura); null si no se pudo consultar. Sin esta dependencia no se comprueba nada. */
+  health?: (tenantId: string) => Promise<readonly ProviderHealth[] | null>;
   now?: () => number;
 }
 
@@ -202,6 +209,8 @@ export class InternalActivationService {
       return { tenantId, companyId: null, notice: "Enlaza la ficha de la propia empresa en el CRM para poder activar productos.", items: [] };
     }
     const ctx = await this.d.courtesy.context(des.companyId);
+    // Una sola consulta por carga; si falla o no existe, no se contradice la licencia
+    const health = this.d.health ? await this.d.health(tenantId).catch(() => null) : null;
     const live = new Map<string, CourtesyView>();
     const closed = new Map<string, CourtesyView>();
     for (const g of ctx.grants) (g.state === "active" ? live : closed).set(g.productKey, g);
@@ -218,6 +227,8 @@ export class InternalActivationService {
       else if (blockers.length) action = "see_requirements";
       else if (closed.has(p.key)) action = "reactivate";
       else action = p.commercialStatus === "available" && !pilot ? "activate" : "activate_pilot";
+      const readiness: Readiness = this.d.health ? readinessOf(this.caps(p, byKey), health) : { kind: "not_applicable" };
+      const fullReadiness: Readiness = this.d.health ? readinessOf(this.caps(p, byKey), health, { display: true }) : { kind: "not_applicable" };
       return {
         key: p.key,
         name: p.name,
@@ -229,7 +240,7 @@ export class InternalActivationService {
           right: true,
           license: grant ? "active" : closed.has(p.key) ? "revoked" : "none",
           configured: grant ? !grant.setupPending : null,
-          operational: !!grant && !grant.setupPending && (technical !== "planned" || pilot),
+          operational: !!grant && !grant.setupPending && (technical !== "planned" || pilot) && serviceReady(fullReadiness) !== false,
         },
         commercialStatus: p.commercialStatus,
         pilot: pilot ? { scope: pilotOf(p.key)?.scope ?? "", reviewedAt: pilotOf(p.key)?.reviewedAt ?? "" } : null,
@@ -241,6 +252,8 @@ export class InternalActivationService {
         actionLabel: LABEL[action],
         grantId: grant?.id ?? null,
         capabilityUpdate: grant ? this.outdated(grant.capabilities, this.caps(p, byKey)) : null,
+        readiness,
+        fullReadiness,
       };
     });
     return { tenantId, companyId: des.companyId, notice: null, items };
@@ -343,6 +356,13 @@ export class InternalActivationService {
     const ctx = await this.d.courtesy.context(des.companyId);
     const grant = ctx.grants.find((g) => g.productKey === productKey && g.state === "active");
     if (!grant) throw new InternalActivationError("invalid_state", "El producto no está activo");
+    // La confirmación manual no sustituye a la comprobación: si el conector no responde, no se declara operativo
+    if (this.d.health) {
+      const { byKey, find } = await this.offer();
+      const p = find(productKey);
+      const r = p ? readinessOf(this.caps(p, byKey), await this.d.health(tenantId).catch(() => null)) : ({ kind: "not_applicable" } as Readiness);
+      if (r.kind === "not_ready") throw new InternalActivationError("invalid_state", `No se puede marcar como operativo: ${r.reason} Comprueba la conexión en Integraciones y vuelve a intentarlo.`);
+    }
     return { grant: await this.d.courtesy.markOperational(grant.id, actor) };
   }
 }

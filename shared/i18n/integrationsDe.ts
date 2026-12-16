@@ -119,6 +119,12 @@ const DE: Record<string, string> = {
   "Si lo dejas vacío se usa gpt-4o-mini.": "Wenn leer, wird gpt-4o-mini verwendet.",
   "Solo letras, números, puntos y guiones.": "Nur Buchstaben, Ziffern, Punkte und Bindestriche.",
 
+  // Telefonía (Zadarma)
+  "Telefonía (Zadarma)": "Telefonie (Zadarma)",
+  "Números, centralita, llamadas y SMS de tu empresa.": "Nummern, Telefonanlage, Anrufe und SMS deines Unternehmens.",
+  "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.": "Wird unter Telefonie › «Mein Konto verbinden» eingerichtet: So wird geprüft, dass das Konto nicht mit einem anderen Unternehmen verknüpft ist.",
+  "Solo letras, números, guiones.": "Nur Buchstaben, Zahlen und Bindestriche.",
+  "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.": "Zusammen mit dem Schlüssel in Zadarma. Signiert die Anfragen und prüft die Benachrichtigungen.",
   // WhatsApp Business
   "WhatsApp Business": "WhatsApp Business",
   "Atiende el WhatsApp de tu empresa desde el panel, con plantillas y respuestas con IA.": "Beantworte das WhatsApp deines Unternehmens direkt im Panel, mit Vorlagen und KI-Antworten.",

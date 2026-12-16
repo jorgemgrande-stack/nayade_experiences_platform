@@ -46,6 +46,16 @@ const METRICS: Record<string, MetricMeta> = {
   "ext.vapi.cost.estimated_microusd": m("microusd", "Voz IA: coste estimado", "Sprach-KI: geschätzte Kosten", "Minutos por la tarifa pública de referencia: una estimación, no una factura.", "Minuten mal öffentlicher Referenztarif: eine Schätzung, keine Rechnung."),
   "ext.maps.cost.estimated_microusd": m("microusd", "Mapas: coste estimado", "Karten: geschätzte Kosten", "Llamadas a mapas por la tarifa pública de referencia: una estimación, no una factura.", "Kartenaufrufe mal öffentlicher Referenztarif: eine Schätzung, keine Rechnung."),
   "academy.delivery.bytes": m("bytes", "Contenido de formación servido", "Ausgelieferte Schulungsinhalte", "Datos del aula virtual entregados a quien abre un curso. Solo medición.", "An Teilnehmende ausgelieferte Daten des virtuellen Klassenraums. Nur Messung."),
+  // Telefonía (Zadarma): las llamadas, minutos y SMS los paga la empresa al proveedor; aquí solo se miden
+  "telephony.api.retries": m("calls", "Telefonía: reintentos de lectura", "Telefonie: Wiederholungen beim Lesen", "Lecturas al proveedor de telefonía que hubo que repetir.", "Lesezugriffe auf den Telefonieanbieter, die wiederholt werden mussten."),
+  "telephony.webhook.events": m("count", "Telefonía: avisos recibidos", "Telefonie: empfangene Meldungen", "Avisos que el proveedor de telefonía envía a la plataforma (llamadas, estados).", "Meldungen, die der Telefonieanbieter an die Plattform sendet (Anrufe, Status)."),
+  "telephony.webhook.duplicates": m("count", "Telefonía: avisos repetidos", "Telefonie: doppelte Meldungen", "Avisos repetidos del proveedor, descartados para no contar dos veces.", "Doppelte Meldungen des Anbieters, verworfen, um nichts doppelt zu zählen."),
+  "telephony.calls.in": m("calls", "Llamadas entrantes", "Eingehende Anrufe", "Llamadas recibidas en los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Auf den Nummern des Unternehmens eingegangene Anrufe. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.calls.out": m("calls", "Llamadas salientes", "Ausgehende Anrufe", "Llamadas hechas desde los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Von den Nummern des Unternehmens geführte Anrufe. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.minutes.in": m("count", "Minutos entrantes", "Eingehende Minuten", "Minutos de las llamadas recibidas. Cantidad orientativa: se paga al proveedor.", "Minuten der eingegangenen Anrufe. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.minutes.out": m("count", "Minutos salientes", "Ausgehende Minuten", "Minutos de las llamadas realizadas. Cantidad orientativa: se paga al proveedor.", "Minuten der geführten Anrufe. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.sms.in": m("messages", "SMS recibidos", "Empfangene SMS", "SMS recibidos en los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Auf den Nummern des Unternehmens empfangene SMS. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.sms.out": m("messages", "SMS enviados", "Gesendete SMS", "SMS enviados desde los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Von den Nummern des Unternehmens gesendete SMS. Richtwert: wird beim Anbieter bezahlt."),
   // Límites de negocio (cantidades totales, no consumo acumulado)
   users: m("users", "Usuarios", "Benutzer", "Personas con acceso al panel de la empresa.", "Personen mit Zugang zum Panel des Unternehmens."),
   sites: m("sites", "Sedes", "Standorte", "Sedes (centros de trabajo) dadas de alta.", "Angelegte Standorte (Betriebsstätten)."),
@@ -59,7 +69,7 @@ const METRICS: Record<string, MetricMeta> = {
   rooms: m("rooms", "Habitaciones", "Zimmer", "Habitaciones del módulo hotelero.", "Zimmer des Hotelmoduls."),
 };
 
-const PROVIDER_NAMES: Record<string, string> = { ghl: "GoHighLevel", vapi: "Vapi", maps: "Google Maps", brevo: "Brevo", veturis: "Veturis" };
+const PROVIDER_NAMES: Record<string, string> = { ghl: "GoHighLevel", vapi: "Vapi", maps: "Google Maps", brevo: "Brevo", veturis: "Veturis", zadarma: "Zadarma" };
 
 /** Nombre y ayuda de una métrica en el idioma pedido. Una métrica desconocida nunca enseña su identificador técnico. */
 export function metricMeta(metric: string, lang: Locale): { key: string; label: string; help: string; unit: UnitKind; known: boolean } {

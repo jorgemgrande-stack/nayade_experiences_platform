@@ -41,7 +41,7 @@ describe("estados corporativos del marketplace", () => {
   const none = () => false;
   it("un piloto interno autorizado nunca aparece como «Próximamente»", async () => {
     const { corporateStateOf } = await import("@shared/connectCorporate");
-    expect(corporateStateOf({ key: "life-net", state: "coming_soon", dependencies: [] }, true, none)).toEqual({ state: "available", label: "Piloto interno" });
+    expect(corporateStateOf({ key: "life-net", state: "coming_soon", dependencies: [] }, true, none)).toMatchObject({ state: "available", label: "Piloto interno" });
   });
   it("sin ser piloto, el desarrollo insuficiente sigue en «Próximamente»", async () => {
     const { corporateStateOf } = await import("@shared/connectCorporate");
@@ -49,7 +49,7 @@ describe("estados corporativos del marketplace", () => {
   });
   it("dependencias pendientes → «Requiere configuración» (también en un piloto); cumplidas, desaparece", async () => {
     const { corporateStateOf } = await import("@shared/connectCorporate");
-    expect(corporateStateOf({ key: "x", state: "available", dependencies: ["bill"] }, false, none)).toEqual({ state: "not_eligible", label: "Requiere configuración" });
+    expect(corporateStateOf({ key: "x", state: "available", dependencies: ["bill"] }, false, none)).toMatchObject({ state: "not_eligible", label: "Requiere configuración" });
     expect(corporateStateOf({ key: "x", state: "coming_soon", dependencies: ["bill"] }, true, none).label).toBe("Requiere configuración");
     expect(corporateStateOf({ key: "x", state: "available", dependencies: ["bill"] }, false, (k) => k === "bill").label).toBe("Disponible");
   });
@@ -64,10 +64,65 @@ describe("estado corporativo según el desarrollo técnico", () => {
   it("desarrollo parcial: «Disponible» aunque comercialmente sea «Próximamente» o «Bajo solicitud»; planned: «Próximamente»", async () => {
     const { corporateStateOf } = await import("@shared/connectCorporate");
     const f = () => false;
-    expect(corporateStateOf({ key: "a", state: "on_request", dependencies: [], technical: "partial" }, false, f)).toEqual({ state: "available", label: "Disponible" });
+    expect(corporateStateOf({ key: "a", state: "on_request", dependencies: [], technical: "partial" }, false, f)).toEqual({ state: "available", label: "Disponible", kind: "available" });
     expect(corporateStateOf({ key: "a", state: "coming_soon", dependencies: [], technical: "partial" }, false, f).label).toBe("Disponible");
     expect(corporateStateOf({ key: "a", state: "on_request", dependencies: [], technical: "planned" }, false, f).label).toBe("Próximamente");
     expect(corporateStateOf({ key: "a", state: "coming_soon", dependencies: [], technical: "planned" }, false, f).label).toBe("Próximamente");
     expect(corporateStateOf({ key: "a", state: "on_request", dependencies: ["x"], technical: "partial" }, false, f).label).toBe("Requiere configuración");
+  });
+});
+
+describe("filtros del escaparate corporativo", () => {
+  it("cada situación cae en su filtro; los comerciales («Bajo solicitud», «Contratados») no existen", async () => {
+    const { corporateStateOf, filterByCorporateKind, CORPORATE_FILTERS } = await import("@shared/connectCorporate");
+    const none = () => false;
+    const k = (state: never, pilot = false, technical: string | null = null, deps: string[] = []) => corporateStateOf({ key: "a", state, dependencies: deps, technical }, pilot, none).kind;
+    expect(k("active" as never)).toBe("active");
+    expect(k("pending_setup" as never)).toBe("pending");
+    expect(k("available" as never)).toBe("available");
+    expect(k("available" as never, true)).toBe("pilot");
+    expect(k("coming_soon" as never, true)).toBe("pilot");
+    expect(k("available" as never, true, null, ["x"])).toBe("pending");
+    expect(k("coming_soon" as never)).toBe("upcoming");
+    expect(k("on_request" as never, false, "planned")).toBe("upcoming");
+    expect(k("incident" as never)).toBeNull();
+    expect(CORPORATE_FILTERS.map((f) => f.id)).toEqual(["all", "active", "available", "pilot", "pending", "upcoming"]);
+    const items = [{ n: 1, corporateKind: "pilot" as const }, { n: 2, corporateKind: "active" as const }, { n: 3, corporateKind: null }];
+    expect(filterByCorporateKind(items, "all")).toHaveLength(3);
+    expect(filterByCorporateKind(items, "pilot").map((i) => i.n)).toEqual([1]);
+  });
+});
+
+describe("buscador del marketplace", () => {
+  it("«telefonía» (con o sin tilde) y «centralita» encuentran Elephant Voice, que incluye la telefonía", async () => {
+    const { filterConnectItems } = await import("@shared/connectMarketplace");
+    const items = [
+      { key: "connect-voice", name: "Elephant Voice", tagline: "Centralita y llamadas con IA.", family: "connect", kind: "module" as const, state: "available" as const },
+      { key: "connect-seo", name: "Elephant SEO Control", tagline: "Posicionamiento.", family: "connect", kind: "module" as const, state: "available" as const },
+    ];
+    for (const q of ["telefonía", "TELEFONIA", "  centralita ", "zadarma"]) expect(filterConnectItems(items, { query: q }).map((i) => i.key), q).toEqual(["connect-voice"]);
+    expect(filterConnectItems(items, { query: "contabilidad" })).toEqual([]);
+  });
+});
+
+describe("menú de la empresa interna", () => {
+  it("la sección de módulos se llama «Módulos activados» (no se contrata) y la comercial no cambia", async () => {
+    const { corporateNavSections } = await import("@shared/corporateNav");
+    const secs = [{ id: "contratados", label: "Módulos contratados", items: [] }, { id: "suscripcion", label: "Suscripción", items: [{ key: "t-suscripcion", label: "Suscripción" }] }];
+    const out = corporateNavSections(secs, { sectionLabel: "Mi licencia", itemLabel: "Mi licencia" });
+    expect(out[0].label).toBe("Módulos activados");
+    expect(secs[0].label).toBe("Módulos contratados");
+  });
+});
+
+describe("módulos internos: la telefonía la abre Phone o Voice", () => {
+  it("Phone o Voice muestran «Telefonía»; Phone no muestra Voice AI; sin ninguna, nada", async () => {
+    const { activeInternalModules } = await import("../shared/corporateNav");
+    const ids = (...caps: string[]) => activeInternalModules(new Set(caps)).map((m) => m.id);
+    expect(ids("phone")).toEqual(["telephony"]);
+    expect(ids("voice-ai")).toEqual(["voice-ai", "telephony"]);
+    expect(ids("phone", "voice-ai")).toEqual(["voice-ai", "telephony"]);
+    expect(ids("whatsapp-ai")).toEqual(["whatsapp-ai"]);
+    expect(ids()).toEqual([]);
   });
 });

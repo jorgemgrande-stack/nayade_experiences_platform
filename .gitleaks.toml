@@ -15,3 +15,20 @@ regexes = [
   # Clave pública de pruebas de Redsys, publicada en su documentación
   '''sq7HjrUOBfKmC576ILgskD5srU870gJ7''',
 ]
+
+# Historial de la PR de Zadarma (Gitleaks escanea cada commit del rango): 5 hallazgos de la regla generic-api-key sobre
+# valores ficticios de pruebas que ya no están en el árbol. Excepción LIMITADA: solo estos dos commits Y solo estos dos ficheros
+# (condición AND). Un hallazgo en otro commit, en otro fichero o con otra regla sigue bloqueando.
+[[rules]]
+id = "generic-api-key"
+
+[rules.allowlist]
+description = "Valores ficticios de pruebas de Zadarma en dos commits concretos del historial (ya retirados)"
+condition = "AND"
+commits = [
+  "05eb0f80c0e753a7463cce6b9f85c45f4ad3eb49",
+  "67283b7a33c990a8daf83452b37209610c8e75b4",
+]
+paths = [
+  '''^server/zadarma/(scenarios|blockers)\.test\.ts$''',
+]

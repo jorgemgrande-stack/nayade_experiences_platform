@@ -30,6 +30,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from "@/lib/utils";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
+import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
@@ -506,13 +507,30 @@ function heroGap(desktop?: string, tablet?: string, mobile?: string): { classNam
   return { className: "!mt-[var(--g-m)] md:!mt-[var(--g-t)] lg:!mt-[var(--g)]", style: { "--g": d, "--g-t": t, "--g-m": px(mobile) ?? t } as CSSProperties };
 }
 
+/** Clases del botón de la cabecera según su estilo (sobre foto o fondo oscuro, o sobre el fondo del bloque en «split»). */
+function heroButtonClass(style: string | undefined, media: boolean, split: boolean): string | undefined {
+  const s = style || "primary";
+  if (split) {
+    if (s === "outline") return "border border-foreground/40 bg-transparent text-foreground hover:bg-foreground/10 hover:text-foreground";
+    if (s === "light") return "bg-foreground text-background hover:bg-foreground/90";
+    if (s === "link") return "bg-transparent px-2 text-foreground underline underline-offset-4 shadow-none hover:bg-transparent hover:text-foreground/80";
+    return undefined;
+  }
+  if (s === "outline") return "border border-white/70 bg-transparent text-white hover:bg-white/10 hover:text-white";
+  if (s === "light") return "bg-white text-primary hover:bg-white/90";
+  if (s === "link") return "bg-transparent px-2 text-white underline underline-offset-4 shadow-none hover:bg-transparent hover:text-white/80";
+  return media ? undefined : "bg-white text-primary hover:bg-white/90";
+}
+
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
   // Con la imagen de fondo quitada desde el inspector se pinta la portada sin ella (la foto se conserva)
   const d = b.parts?.imageUrl?.hidden ? { ...b.data, imageUrl: "" } : b.data;
   const ed = useContext(StudioEditContext);
   const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
-  const media = !!(d.imageUrl || d.videoUrl);
+  const showSecondary = useShowButton(d.secondaryLabel ?? "", d.secondaryUrl ?? "", b.id);
+  const split = d.layout === "split" && !!d.imageUrl;
+  const media = !split && !!(d.imageUrl || d.videoUrl);
   // El ancho del contenido estrecha el texto, nunca la foto
   const inherited = media && b.style?.contentWidth && b.style.contentWidth !== "auto" ? b.style.contentWidth : undefined;
   const width = d.textWidth ?? inherited;
@@ -523,21 +541,59 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const sub = heroGap(d.gapSubtitle, d.gapSubtitleTablet, d.gapSubtitleMobile);
   const btn = heroGap(d.gapButton, d.gapButtonTablet, d.gapButtonMobile);
   const stack = gaps ? "gap-0 [&>*+*]:mt-4" : "gap-4";
+  const links = (d.links ?? []).filter((l) => l.label && (l.url || ed));
   const content = (
     <>
+      {(d.eyebrow || (ed && ed.selectedId === b.id)) && (
+        <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-xs font-semibold uppercase tracking-[0.2em] opacity-90 md:text-sm" placeholder="Antetítulo (opcional)" />
+      )}
       <HeroTitle d={d} first={first} className={cn("break-words font-heading text-3xl md:text-5xl font-bold leading-tight", !boxed && "max-w-3xl")} />
       <Txt k="subtitle" value={d.subtitle} as="p" multiline className={cn("text-lg md:text-xl opacity-90", !boxed && "max-w-2xl", sub.className)} style={sub.style} placeholder="Subtítulo" />
-      {showButton && (
-        <div className={btn.className} style={btn.style}>
-          <Button asChild size="lg" className={media ? undefined : "bg-white text-primary hover:bg-white/90"}>
-            <SmartLink href={d.buttonUrl || "#"} preview={preview}>
-              <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
-            </SmartLink>
-          </Button>
+      {(showButton || showSecondary) && (
+        <div className={cn("flex flex-wrap items-center gap-3", btn.className)} style={btn.style}>
+          {showButton && (
+            <Button asChild size="lg" className={heroButtonClass(d.buttonStyle, media, split)}>
+              <SmartLink href={d.buttonUrl || "#"} preview={preview}>
+                <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
+              </SmartLink>
+            </Button>
+          )}
+          {showSecondary && (
+            <Button asChild size="lg" className={heroButtonClass(d.secondaryStyle ?? "outline", media, split)}>
+              <SmartLink href={d.secondaryUrl || "#"} preview={preview}>
+                <Txt k="secondaryLabel" value={d.secondaryLabel ?? ""} placeholder="Botón secundario" />
+              </SmartLink>
+            </Button>
+          )}
         </div>
+      )}
+      {links.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm md:text-base">
+          {links.map((l, i) => {
+            const Icon = l.icon && l.icon !== "none" ? FEATURE_ICON_COMPONENTS[l.icon] : null;
+            return (
+              <li key={i}>
+                <SmartLink href={l.url || "#"} preview={preview} className="inline-flex items-center gap-2 opacity-90 underline-offset-4 hover:underline hover:opacity-100">
+                  {Icon && <Icon className="h-5 w-5 shrink-0" aria-hidden />}
+                  <Txt k={`links.${i}.label`} value={l.label} placeholder="Texto del enlace" />
+                </SmartLink>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </>
   );
+  if (split) {
+    return (
+      <section className="relative overflow-hidden">
+        <div data-qr-height className={cn("relative container grid items-center gap-8 py-14 text-foreground md:grid-cols-2 md:gap-12 md:py-20", d.textY === "top" ? "md:items-start" : d.textY === "bottom" ? "md:items-end" : "")}>
+          <div data-qr-box className="flex min-w-0 flex-col gap-4">{content}</div>
+          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={cn("relative overflow-hidden", media ? "min-h-[360px] md:min-h-[460px]" : "bg-primary", !d.imageUrl && d.videoUrl && "bg-black")}>
       {d.imageUrl && (
@@ -1258,13 +1314,26 @@ const PRICE_COLS: Record<number, string> = { 1: "max-w-md mx-auto", 2: "md:grid-
 /** Tabla de precios: los importes son textos de la empresa (no se cobra desde aquí). */
 const RECOMMENDED_LABEL: Record<string, string> = { es: "Recomendado", de: "Empfohlen", en: "Recommended", fr: "Recommandé" };
 
+const BILLING_WORDS: Record<string, { monthly: string; annual: string }> = { es: { monthly: "Mensual", annual: "Anual" }, de: { monthly: "Monatlich", annual: "Jährlich" }, en: { monthly: "Monthly", annual: "Annual" }, fr: { monthly: "Mensuel", annual: "Annuel" } };
+/** Botón de un plan: de serie, principal si el plan está destacado y con borde si no. */
+const PLAN_BUTTON: Record<string, { variant: "default" | "outline" | "secondary" | "link"; className?: string }> = {
+  primary: { variant: "default" },
+  outline: { variant: "outline" },
+  light: { variant: "secondary" },
+  link: { variant: "link", className: "h-auto px-0 underline" },
+};
+
 function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
+  const [annual, setAnnual] = useState(false);
   // La etiqueta «Recomendado» sigue el idioma de la página (en la vista previa de una traducción, el de `?locale=`)
   const site = useSiteLocale();
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
-  const recommended = RECOMMENDED_LABEL[(previewLocale ?? site.locale).slice(0, 2).toLowerCase()] ?? RECOMMENDED_LABEL.es;
+  const lang = (previewLocale ?? site.locale).slice(0, 2).toLowerCase();
+  const recommended = RECOMMENDED_LABEL[lang] ?? RECOMMENDED_LABEL.es;
+  const bw = BILLING_WORDS[lang] ?? BILLING_WORDS.es;
+  const toggle = d.billing === "on" && d.plans.some((p) => p.priceAnnual);
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -1273,19 +1342,44 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
+      {toggle && (
+        <div role="group" aria-label={bw.monthly + " / " + bw.annual} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+          {([false, true] as const).map((isAnnual) => (
+            <button
+              key={String(isAnnual)}
+              type="button"
+              aria-pressed={annual === isAnnual}
+              onClick={() => setAnnual(isAnnual)}
+              className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", annual === isAnnual ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              {isAnnual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}
+              {isAnnual && d.annualBadge && <span className={cn("rounded-full px-2 py-0.5 text-[11px]", annual ? "bg-primary-foreground/20" : "bg-primary/10 text-primary")}>{d.annualBadge}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => {
           const hl = p.highlighted === "on";
+          const useAnnual = toggle && annual && !!p.priceAnnual;
+          const price = useAnnual ? p.priceAnnual! : p.price;
+          const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
+          const note = useAnnual ? (p.noteAnnual || p.note) : p.note;
+          const b1 = PLAN_BUTTON[p.buttonStyle && p.buttonStyle !== "auto" ? p.buttonStyle : hl ? "primary" : "outline"];
+          const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
           const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
           return (
             <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
               {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
               <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
               <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
-              <p className="mt-4 flex items-baseline gap-1.5">
-                <Txt k={`plans.${i}.price`} value={p.price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
-                <Txt k={`plans.${i}.period`} value={p.period} className="text-sm text-muted-foreground" placeholder="/ mes" />
+              <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
+                <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
               </p>
+              {(note || (ed && ed.selectedId === b.id)) && (
+                <Txt k={useAnnual ? `plans.${i}.noteAnnual` : `plans.${i}.note`} value={note ?? ""} as="p" multiline className="mt-1 break-words text-xs text-muted-foreground" placeholder="Nota de facturación (opcional)" />
+              )}
               {feats.length > 0 && (
                 <ul className="mt-5 flex-1 space-y-2 text-sm">
                   {feats.map((x, j) => (
@@ -1297,9 +1391,16 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
                 </ul>
               )}
               {itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
-                <Button asChild className="mt-6 w-full" variant={hl ? "default" : "outline"}>
+                <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
                   <SmartLink href={p.buttonUrl || "#"} preview={preview}>
                     <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
+                  </SmartLink>
+                </Button>
+              )}
+              {itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
+                <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
+                  <SmartLink href={p.button2Url || "#"} preview={preview}>
+                    <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                   </SmartLink>
                 </Button>
               )}
@@ -1615,12 +1716,12 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs items={b.data.items} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
-  const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : null;
+  const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
   return (
     <section className="container py-8 text-center md:py-10">
       {title}
@@ -1792,12 +1893,20 @@ export { videoEmbedUrl };
  */
 function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
   const ed = useContext(StudioEditContext);
-  const html = useMemo(() => sanitizeHtmlBlock(b.data.html).html, [b.data.html]);
+  // El <style> del fragmento (ya saneado) se acota a ESTE bloque: no toca a los vecinos ni al resto de la página
+  const { html, css } = useMemo(() => {
+    const clean = sanitizeHtmlBlock(b.data.html).html;
+    const m = /^<style>([\s\S]*?)<\/style>/.exec(clean);
+    const sheet = m ? sanitizeCss(m[1], `[data-html-scope="${b.id.replace(/[^\w-]/g, "")}"]`).css : "";
+    return { html: m ? clean.slice(m[0].length) : clean, css: sheet };
+  }, [b.data.html, b.id]);
   if (!html && !ed) return null;
   return (
     <section className="container py-6 md:py-8" data-html-block="">
+      {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
       {html ? (
         <div
+          data-html-scope={b.id.replace(/[^\w-]/g, "")}
           className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
           // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
           dangerouslySetInnerHTML={{ __html: html }}
@@ -2104,6 +2213,8 @@ const PAD_BOTTOM: Record<BlockStyle["padBottom"], string> = { "0": "", s: "pb-4"
 /** «Menos espacio en el móvil»: la mitad hasta tableta */
 const PAD_TOP_LESS: Record<BlockStyle["padTop"], string> = { "0": "", s: "pt-2 md:pt-4", m: "pt-5 md:pt-10", l: "pt-10 md:pt-20", xl: "pt-16 md:pt-32" };
 const PAD_BOTTOM_LESS: Record<BlockStyle["padBottom"], string> = { "0": "", s: "pb-2 md:pb-4", m: "pb-5 md:pb-10", l: "pb-10 md:pb-20", xl: "pb-16 md:pb-32" };
+/** Espacio lateral propio de la sección (se suma al ancho de la página) */
+const PAD_X: Record<BlockStyle["padX"], string> = { "0": "", s: "px-4", m: "px-8 md:px-10", l: "px-10 md:px-20", xl: "px-12 md:px-32" };
 const MARGIN_TOP: Record<BlockStyle["marginTop"], string> = { "0": "", s: "mt-4", m: "mt-10", l: "mt-20" };
 const MARGIN_BOTTOM: Record<BlockStyle["marginBottom"], string> = { "0": "", s: "mb-4", m: "mb-10", l: "mb-20" };
 
@@ -2274,8 +2385,9 @@ function backgroundOf(s: BlockStyle): { outer?: CSSProperties; inner?: CSSProper
       return { cls: "bg-muted/60" };
     case "color": {
       if (!s.bgColor) return {};
-      const outer = withBrand({ backgroundColor: s.bgColor });
-      return isLightColor(s.bgColor) ? { outer, inner: LIGHT_COLOR_INNER, cls: "[&_strong]:text-primary [&_p]:max-w-[36rem] max-md:[&_section.container:has(>div.grid)]:px-6" } : { outer, inner: DARK_INNER };
+      const two = !!s.bgColor2;
+      const outer = withBrand(two ? { backgroundImage: `linear-gradient(${s.gradAngle}deg, ${s.bgColor}, ${s.bgColor2})` } : { backgroundColor: s.bgColor });
+      return isLightColor(s.bgColor) && (!two || isLightColor(s.bgColor2)) ? { outer, inner: LIGHT_COLOR_INNER, cls: "[&_strong]:text-primary [&_p]:max-w-[36rem] max-md:[&_section.container:has(>div.grid)]:px-6" } : { outer, inner: DARK_INNER };
     }
     case "brand":
       return { outer: BRAND_OUTER, inner: BRAND_INNER };
@@ -2339,8 +2451,17 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
   if (isCustomized(block, "padTop")) s.padTop = "0";
   if (isCustomized(block, "padBottom")) s.padBottom = "0";
   const bg = backgroundOf(s);
+  // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
+  if (s.tone !== "auto" || s.textColor || s.accentColor) {
+    const base = s.tone === "dark" ? DARK_INNER : s.tone === "light" ? LIGHT_COLOR_INNER : bg.inner;
+    bg.inner = {
+      ...base,
+      ...(s.textColor ? { "--foreground": s.textColor, "--card-foreground": s.textColor, "--muted-foreground": `color-mix(in srgb, ${s.textColor} 78%, transparent)`, color: s.textColor } : {}),
+      ...(s.accentColor ? { "--primary": s.accentColor } : {}),
+    } as CSSProperties;
+  }
   const less = s.mobileSpacing === "less";
-  const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom]);
+  const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom], PAD_X[s.padX]);
   const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
