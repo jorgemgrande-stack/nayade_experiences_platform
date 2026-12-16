@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createBlock, duplicateBlock, type PageBlock } from "../shared/pageBlocks";
 import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
 import { normalizeBlocks } from "./_core/pageBlocks";
+import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
 const slideshow = () => ({ ...createBlock("slideshow"), id: "s1" }) as PageBlock;
 
@@ -72,6 +73,14 @@ describe("ajustes por parte", () => {
     // una página sin partes se guarda igual que antes
     expect(normalizeBlocks([slideshow()])[0].parts).toBeUndefined();
   });
+  it("al publicar y reabrir lo publicado, las partes se conservan (y sin partes la fila no cambia)", () => {
+    const b = setPartColor(slideshow(), "slides.0.title", "#112233");
+    const row = blockToRowData(b);
+    expect(row._parts).toEqual({ "slides.0.title": { color: "#112233" } });
+    expect((rowToBlock(row) as PageBlock).parts).toEqual(b.parts);
+    expect("_parts" in blockToRowData(slideshow())).toBe(false);
+  });
+
   it("copiar el estilo de una tarjeta a otra conserva el texto y el enlace de destino", () => {
     let c = { ...createBlock("cards"), id: "c1" } as PageBlock & { data: { items: Array<Record<string, string>> } };
     c = { ...c, data: { ...c.data, items: [{ ...c.data.items[0], title: "Uno", buttonUrl: "/uno" }, { ...c.data.items[0], title: "Dos", buttonUrl: "/dos" }] } } as typeof c;
