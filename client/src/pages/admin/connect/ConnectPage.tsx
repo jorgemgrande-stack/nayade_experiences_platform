@@ -363,7 +363,7 @@ function ConnectPageCommercial() {
                           )}
                         </div>
                       ))}
-                      {b.id === "connect" && !filtering && (
+                      {b.id === "connect" && !filtering && !all.some((i) => i.key === "connect-phone") && (
                         <div className="space-y-3" data-testid="pilot-segment">
                           <h3 className="text-base font-semibold text-foreground sm:text-lg">{px("Con tu número de teléfono · en piloto")}</h3>
                           <PilotCards />

@@ -26,7 +26,7 @@ const ICONS = { centralita: PhoneCall, sms: MessageSquareText } as const;
 function usePilotSituation() {
   const sub = usePanelSubscription();
   const status = trpc.zadarma.status.useQuery(undefined, { retry: false, staleTime: 120_000 });
-  return { hasVoice: sub.can("voice-ai"), hasWhatsapp: sub.can("whatsapp-ai"), telephonyOn: status.data?.enabled === true };
+  return { hasVoice: sub.can("phone") || sub.can("voice-ai"), hasWhatsapp: sub.can("whatsapp-ai"), telephonyOn: status.data?.enabled === true };
 }
 
 export function PilotCards() {
@@ -75,9 +75,42 @@ export function PilotCards() {
   );
 }
 
+/**
+ * Elephant Phone: qué funciona hoy y qué no, honesto. «Simulado» = probado solo contra un proveedor simulado; «Previsto» =
+ * sin desarrollar. Ninguna de las dos se presenta como operativa contra el proveedor real.
+ */
+export const PHONE_INCLUDES: ReadonlyArray<{ title: string; text: string; status: "simulated" | "planned" }> = [
+  { title: "Gestión de numeración", text: "Consulta el catálogo, conecta tu cuenta, sincroniza tus números y asígnalos a cada servicio compatible.", status: "simulated" },
+  { title: "Centralita virtual y extensiones", text: "Extensiones, grupo de atención, saludo y destino si nadie contesta.", status: "simulated" },
+  { title: "SMS", text: "Envío y bandeja de respuestas, cuando el proveedor y el número lo permiten.", status: "simulated" },
+  { title: "Diagnóstico de conexión", text: "Qué responde, qué falta configurar y desde cuándo se comprobó.", status: "simulated" },
+  { title: "Horarios, desvíos y grupos de llamadas", text: "Horarios de atención y reglas de desvío más allá del grupo básico.", status: "planned" },
+  { title: "Locuciones y menús IVR", text: "Mensajes de bienvenida y menús de opciones.", status: "planned" },
+  { title: "Buzón de voz", text: "Mensajes dejados fuera de horario.", status: "planned" },
+  { title: "Historial y estadísticas de llamadas", text: "Registro de llamadas y estadísticas.", status: "planned" },
+];
+export function PhoneIncludes() {
+  return (
+    <section aria-labelledby="cx-incluye-phone" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="phone-includes">
+      <h2 id="cx-incluye-phone" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        <PhoneCall className="h-5 w-5 text-primary" aria-hidden="true" /> {px("Qué incluye Elephant Phone")}
+      </h2>
+      <p className="text-sm text-muted-foreground">{px("Telefonía convencional, sin inteligencia artificial. Elephant Voice la incluye. Hoy se prueba en simulación: no opera con el proveedor real hasta su autorización.")}</p>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {PHONE_INCLUDES.map((x) => (
+          <li key={x.title} className="rounded-xl border border-border p-3 text-sm" data-phone-feature={x.status}>
+            <p className="font-medium text-foreground">{px(x.title)} <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">{px(x.status === "simulated" ? "En simulación" : "Previsto")}</span></p>
+            <p className="text-muted-foreground">{px(x.text)}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Qué incluye Elephant Voice, a simple vista: el cliente debe ver que la telefonía va dentro, no solo el agente de voz. */
 export const VOICE_INCLUDES: ReadonlyArray<{ title: string; text: string }> = [
-  { title: "Telefonía", text: "Llamadas entrantes y salientes con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor." },
+  { title: "Elephant Phone (telefonía)", text: "Incluye toda la telefonía convencional de Elephant Phone: llamadas con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor." },
   { title: "Centralita virtual", text: "Extensiones, grupos, saludo, horarios y qué hacer si nadie contesta." },
   { title: "Numeración", text: "Consulta el catálogo, usa tu número y asígnalo a cada servicio compatible." },
   { title: "Agente de voz con IA", text: "Atiende llamadas, resuelve dudas y transfiere a una persona. Se configura aparte y se puede dejar para después." },

@@ -373,6 +373,7 @@ const FILTER_STATES: Record<Exclude<ConnectStateFilter, "all">, ConnectState[]> 
  * Elephant Voice y no tiene tarjeta propia: quien busca «telefonía» o «centralita» debe encontrar esa ficha.
  */
 export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
+  "connect-phone": "telefonía teléfono llamadas centralita sms números numeración extensiones sip ivr buzón zadarma",
   "connect-voice": "telefonía teléfono llamadas centralita sms números numeración países tarifas zadarma voz",
   "connect-whatsapp-ai": "whatsapp mensajería meta chat",
   "connect-reception-ai": "recepción recepcionista vapi",

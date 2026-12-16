@@ -11,12 +11,12 @@ describe("Centralita y SMS en «Amplía tu empresa»: botón según la empresa",
     expect(pilotAction(sms, { hasVoice: true, telephonyOn: true }, ficha).href).toBe(SMS_PATH);
   });
   it("con Voice pero sin la telefonía activada, no abre una pantalla oculta: lleva a la ficha de Voice", () => {
-    expect(pilotAction(pbx, { hasVoice: true, telephonyOn: false }, ficha)).toMatchObject({ label: "Ver Elephant Voice", href: "/admin/ampliar/connect-voice" });
+    expect(pilotAction(pbx, { hasVoice: true, telephonyOn: false }, ficha)).toMatchObject({ label: "Ver Elephant Phone", href: "/admin/ampliar/connect-phone" });
   });
   it("sin Voice, lleva a su ficha y dice que primero hay que contratarlo", () => {
     const a = pilotAction(sms, { hasVoice: false, telephonyOn: true }, ficha);
-    expect(a.href).toBe("/admin/ampliar/connect-voice");
-    expect(a.note).toMatch(/primero hay que contratarlo/);
+    expect(a.href).toBe("/admin/ampliar/connect-phone");
+    expect(a.note).toMatch(/primero hay que activarlo/);
   });
   it("nunca ofrece compra ni precio", () => {
     for (const m of PILOT_MODULES) for (const o of [{ hasVoice: true, telephonyOn: true }, { hasVoice: false, telephonyOn: false }]) expect(JSON.stringify(pilotAction(m, o, ficha))).not.toMatch(/Contratar|€|Comprar/);
