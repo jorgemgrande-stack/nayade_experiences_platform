@@ -235,8 +235,8 @@ export async function publishPage(slug: string, raw?: unknown, author?: string |
     if (!draft) throw new PageBlocksError("No hay cambios pendientes de publicar.");
     blocks = draft.blocks;
   }
-  const badSchedule = prePublishIssues(blocks).find((i) => i.blocking);
-  if (badSchedule) throw new PageBlocksError(`El bloque «${badSchedule.block}» tiene una vigencia incoherente: la fecha «Desde» es posterior a «Hasta». Corrígela antes de publicar.`);
+  const blocking = prePublishIssues(blocks).find((i) => i.blocking);
+  if (blocking) throw new PageBlocksError(`${blocking.block}: ${blocking.message.replace(/\{(\w+)\}/g, (_, k) => String(blocking.params?.[k] ?? ""))} Corrígelo antes de publicar.`);
   const d = await db();
   if (!(await versionRows(slug)).length && page.isPublished) {
     const before = (await getPublishedBlocks(slug)) ?? ((page.content ?? "").trim() ? htmlToBlocks(plainTextToHtml(page.content ?? "")) : null);

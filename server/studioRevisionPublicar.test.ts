@@ -50,3 +50,16 @@ describe("vigencia programada incoherente (ST-19)", () => {
     expect(prePublishIssues([withSchedule("2026-12-10", "")])).toEqual([]);
   });
 });
+
+describe("anclas duplicadas (ST-20)", () => {
+  const anchored = (id: string, anchor: string) => {
+    const b = make("image", { url: "/x.png" }, id);
+    return { ...b, style: { ...(b.style ?? {}), anchor } } as PageBlock;
+  };
+  it("la segunda ancla repetida es un error bloqueante; las distintas no", () => {
+    const issues = prePublishIssues([anchored("a", "precios"), anchored("b", "precios"), anchored("c", "faq")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ blockId: "b", blocking: true });
+    expect(prePublishIssues([anchored("a", "precios"), anchored("b", "faq")])).toEqual([]);
+  });
+});
