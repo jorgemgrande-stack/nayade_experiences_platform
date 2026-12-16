@@ -8,7 +8,7 @@
  * La autorización real (licencia `copilot-advanced`, permisos de cada dato y aislamiento por empresa) la aplica el
  * servidor; esta pantalla solo muestra lo que el servidor ofrece a este usuario. Solo presentación.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, ArchiveRestore, ChevronDown, Copy, Database, MessageSquarePlus, PenLine, Search, Send, Sparkles, Zap } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
@@ -81,6 +81,26 @@ function Bubble({ m }: { m: Msg }) {
   );
 }
 
+/** Si falla el dibujo del chat, la respuesta ya guardada se recupera volviendo a leer la conversación (nunca vuelve a preguntar a la IA). */
+class ChatBoundary extends Component<{ children: ReactNode; label: string; retryLabel: string; onRetry: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: Error) {
+    console.error("[CopilotChat]", error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-6 text-sm">
+        <p>{this.props.label}</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => { this.props.onRetry(); this.setState({ failed: false }); }}>{this.props.retryLabel}</Button>
+      </div>
+    );
+  }
+}
+
 // ─── Preguntar ────────────────────────────────────────────────────────────────
 
 function Chat({ conversationId, onConversation, aiAvailable, tools }: { conversationId: number | null; onConversation: (id: number) => void; aiAvailable: boolean; tools: CopilotToolName[] }) {
@@ -103,7 +123,10 @@ function Chat({ conversationId, onConversation, aiAvailable, tools }: { conversa
   });
   useEffect(() => setPending([]), [conversationId]);
   const messages: Msg[] = [...(conversationId != null ? (conv.data?.messages ?? []) : []), ...pending];
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [messages.length, ask.isPending]);
+  // Sin devolver nada: en Chrome reciente scrollIntoView devuelve una Promesa y React la tomaría por función de limpieza
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, ask.isPending]);
 
   // Los borradores se consultan aquí, pero no se continúan como conversación
   const isDraft = conversationId != null && conv.data?.conversation.kind === "draft";
@@ -417,7 +440,9 @@ export default function Copilot() {
                   <TabsTrigger value="rapidas"><Zap className="mr-1.5 h-4 w-4" />{t("copilot.tabs.quick")}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="preguntar" className="pt-4">
-                  <Chat conversationId={conversationId} onConversation={setConversationId} aiAvailable={status.data.aiAvailable} tools={tools.map((tl) => tl.name)} />
+                  <ChatBoundary label={t("copilot.chat.renderFailed")} retryLabel={t("copilot.chat.renderRetry")} onRetry={() => void Promise.all([utils.copilot.conversations.invalidate(), utils.copilot.conversation.reset()])}>
+                    <Chat conversationId={conversationId} onConversation={setConversationId} aiAvailable={status.data.aiAvailable} tools={tools.map((tl) => tl.name)} />
+                  </ChatBoundary>
                 </TabsContent>
                 <TabsContent value="redactar" className="pt-4">
                   <Drafts kinds={status.data.drafts} canSearchClients={tools.some((tl) => tl.name === "buscar_clientes")} aiAvailable={status.data.aiAvailable} onCreated={() => void utils.copilot.conversations.invalidate()} />

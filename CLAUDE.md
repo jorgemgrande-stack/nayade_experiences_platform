@@ -8,6 +8,11 @@ Este archivo proporciona a Claude (en VS Code o cualquier entorno de desarrollo)
 > - El resultado se verifica en `https://admin.bigelephant.es/version.txt`.
 > - Lo extraordinario (cobros, autorización, seguridad, borrados, migraciones destructivas, interruptores) espera la aprobación del propietario.
 
+> **P0 · Equivalencia entre el usuario humano y la IA ([docs/elephant-source/PRINCIPIO_EQUIVALENCIA_HUMANO_IA.md](docs/elephant-source/PRINCIPIO_EQUIVALENCIA_HUMANO_IA.md)).**
+> - Todo lo que una IA pueda hacer con la plataforma debe poder hacerlo un usuario humano desde la interfaz, con los mismos permisos.
+> - Si falta una función, se implementa; si un inspector se queda corto, se amplía; nada de APIs privadas, scripts ni JSON a mano para suplir carencias, ni excepciones para la web de un cliente concreto.
+> - Antes de dar algo por terminado: ¿lo hace una persona desde la interfaz?, ¿puede modificarlo después sin un desarrollador?, ¿puede repetirlo en otra página?, ¿está disponible para otros clientes?, ¿sin tocar código ni base de datos?
+
 ---
 
 ## Identidad del Proyecto

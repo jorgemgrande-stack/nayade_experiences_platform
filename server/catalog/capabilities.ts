@@ -5,7 +5,7 @@
  * precios, límites) está en el catálogo comercial (server/web, tipo de entrada «capability» y
  * productos).
  *
- * Catálogo oficial v1 (octubre 2026): 29 Essential + 15 Business + 3 Enterprise + 28 Extras = 75; con `learning` (Elephant Academy, 29/11/2026) son 76.
+ * Catálogo oficial v1 (octubre 2026): 29 Essential + 15 Business + 3 Enterprise + 28 Extras = 75; con `learning` (Elephant Academy, 29/11/2026) son 76; con `phone` (Elephant Phone, 16/12/2026) el registro suma una más.
  *
  * `technicalStatus` describe el CÓDIGO, no lo comercial:
  *   - partial: hay código reutilizable (hoy operativo solo en la instalación de una sola empresa)
@@ -87,6 +87,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
   c("bank-reconciliation", "Conciliación bancaria", "extra", "finance", "partial"),
   c("tax-filings", "Declaraciones y modelos fiscales", "extra", "finance", "partial"),
   c("whatsapp-ai", "WhatsApp Business automatizado e IA", "extra", "comms", "partial"),
+  c("phone", "Telefonía convencional (Elephant Phone)", "extra", "comms", "partial"),
   c("voice-ai", "Centralita y llamadas IA", "extra", "comms", "partial"),
   c("reception-ai", "Recepcionista virtual IA", "extra", "ai", "partial"),
   c("email-campaigns", "Email marketing y campañas", "extra", "marketing", "partial"),
