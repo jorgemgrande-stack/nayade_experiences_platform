@@ -126,14 +126,14 @@ describe("menú dinámico y contrato de módulos", () => {
   it("un módulo aparece al activar su licencia y desaparece al desactivarla", async () => {
     const { activeInternalModules } = await import("./modules");
     expect(activeInternalModules(new Set()).length).toBe(0);
-    expect(activeInternalModules(new Set(["cms-pages-forms", "cms-editor"])).map((m) => m.id)).toEqual(["studio"]);
-    expect(activeInternalModules(new Set(["cms-editor"])).length).toBe(0);
+    expect(activeInternalModules(new Set(["cms-pages-forms", "cms-editor"])).map((m) => m.id)).toEqual(["studio", "web-pages", "web-content", "web-brand"]);
+    expect(activeInternalModules(new Set(["cms-editor"])).map((m) => m.id)).toEqual(["web-content", "web-brand"]);
   });
   it("la navegación sale de las licencias activas de la empresa interna", async () => {
     const { svc, grants } = await setup();
     expect(await svc.navigation("t")).toEqual([]);
     await svc.activate("t", "internal-studio", {}, actor);
-    expect((await svc.navigation("t")).map((m) => m.id)).toEqual(["studio"]);
+    expect((await svc.navigation("t")).map((m) => m.id)).toEqual(["studio", "web-pages", "web-blog", "web-content", "web-brand", "web-domain"]);
     grants[0].state = "revoked";
     expect(await svc.navigation("t")).toEqual([]);
   });

@@ -92,6 +92,14 @@ const LABEL: Record<ItemAction, string> = {
 export const INTERNAL_STUDIO_CAPABILITIES = ["cms-pages-forms", "cms-editor", "cms-blog", "cms-domain", "cms-seo", "web-multilang"] as const;
 
 /**
+ * Capacidades del catálogo propio de la empresa (Productos y servicios, Categorías, Variantes y precios, Lugares de servicio,
+ * Descuentos y cupones). Es el catálogo del TENANT para sus propios productos: los planes, precios de suscripción y condiciones
+ * de contratación de Big Elephant siguen en el CRM central y las fichas públicas de los módulos siguen leyendo de allí.
+ * Quedan FUERA: tienda online, checkout y pedidos (shop-store, shop-checkout, shop-orders), facturación y CRM de tenant.
+ */
+export const INTERNAL_COMMERCE_CAPABILITIES = ["shop-catalog", "shop-variants", "shop-coupons"] as const;
+
+/**
  * Módulos propios de la casa que no son un producto de catálogo. Elephant Studio (CMS y editor) hoy solo se vende dentro
  * de los planes base; internamente se activa por sí solo con las capacidades del constructor web y NADA más
  * (sin CRM, tienda, facturación ni el resto del plan).
@@ -104,6 +112,24 @@ export const INTERNAL_VIRTUAL_PRODUCTS: readonly QuoteCatalogProduct[] = [
     technicalStatus: "partial",
     commercialStatus: "available",
     capabilities: [...INTERNAL_STUDIO_CAPABILITIES],
+    inherits: null,
+    group: "web",
+    scope: "company",
+    bundleOf: [],
+    dependencies: [],
+    compatibleWith: [],
+    quotas: [],
+    addonFor: null,
+    thirdPartyCosts: null,
+    prices: [],
+  },
+  {
+    key: "internal-commerce",
+    name: "Catálogo y comercio",
+    family: "internal_module",
+    technicalStatus: "partial",
+    commercialStatus: "available",
+    capabilities: [...INTERNAL_COMMERCE_CAPABILITIES],
     inherits: null,
     group: "web",
     scope: "company",
