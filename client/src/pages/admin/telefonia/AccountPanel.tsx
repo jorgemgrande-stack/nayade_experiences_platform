@@ -14,6 +14,7 @@ import { toastError } from "@/lib/errorMessage";
 import { type AccountState } from "@shared/zadarma";
 import { Field, Section } from "./telefoniaUi";
 import { useI18n } from "@/i18n/I18nProvider";
+import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 
 
 type Account = { state: AccountState; confirmation: "code" | "link" | "unknown"; balance: number | null; currency: string; holderEmail: string | null; simulatedCode?: string | null };
@@ -67,8 +68,8 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
           <div className="space-y-3 rounded-md border border-border p-3">
             <p className="text-xs text-muted-foreground">{t("telefoniaB.account.swapHint")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={t("telefoniaB.account.userKey")}><Input value={swap.userKey} onChange={(e) => setSwap((s) => ({ ...s, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-              <Field label={t("telefoniaB.account.newSecret")}><Input type="password" value={swap.userSecret} onChange={(e) => setSwap((s) => ({ ...s, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+              <Field label={t("telefoniaB.account.userKey")}><Input {...serviceFieldProps("zadarma-swap-clave")} value={swap.userKey} onChange={(e) => setSwap((s) => ({ ...s, userKey: e.target.value }))} maxLength={128} /></Field>
+              <Field label={t("telefoniaB.account.newSecret")}><Input type="password" {...serviceSecretProps("zadarma-swap-secreto")} value={swap.userSecret} onChange={(e) => setSwap((s) => ({ ...s, userSecret: e.target.value }))} maxLength={128} /></Field>
             </div>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => replace.mutate({ userKey: swap.userKey, userSecret: swap.userSecret })} disabled={swap.userKey.trim().length < 8 || swap.userSecret.trim().length < 8 || replace.isPending}>{replace.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.saveKeys")}</Button>
@@ -84,8 +85,8 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
     return (
       <Section icon={<UserCheck />} title={t("telefoniaB.account.disconnectedTitle")} help={t("telefoniaB.account.disconnectedHelp")}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t("telefoniaB.account.userKey")}><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-          <Field label={t("telefoniaB.account.secret")}><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+          <Field label={t("telefoniaB.account.userKey")}><Input {...serviceFieldProps("zadarma-own-clave")} value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} /></Field>
+          <Field label={t("telefoniaB.account.secret")}><Input type="password" {...serviceSecretProps("zadarma-own-secreto")} value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} /></Field>
         </div>
         <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.reconnect")}</Button>
       </Section>
@@ -131,8 +132,8 @@ export function AccountPanel({ account, modalities = ["existing_account"], view 
           <p className="text-sm font-medium text-foreground">{t("telefoniaB.account.connectTitle")}</p>
           <p className="text-xs text-muted-foreground">{t("telefoniaB.account.connectHelp")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("telefoniaB.account.userKey")}><Input value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
-            <Field label={t("telefoniaB.account.secret")}><Input type="password" value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} autoComplete="off" /></Field>
+            <Field label={t("telefoniaB.account.userKey")}><Input {...serviceFieldProps("zadarma-own-clave")} value={own.userKey} onChange={(e) => setOwn((o) => ({ ...o, userKey: e.target.value }))} maxLength={128} /></Field>
+            <Field label={t("telefoniaB.account.secret")}><Input type="password" {...serviceSecretProps("zadarma-own-secreto")} value={own.userSecret} onChange={(e) => setOwn((o) => ({ ...o, userSecret: e.target.value }))} maxLength={128} /></Field>
           </div>
           <Button onClick={() => connect.mutate(own)} disabled={own.userKey.trim().length < 8 || own.userSecret.trim().length < 8 || connect.isPending}>{connect.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaB.account.connectBtn")}</Button>
         </div>

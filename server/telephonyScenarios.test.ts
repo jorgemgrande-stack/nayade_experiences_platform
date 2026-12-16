@@ -156,3 +156,50 @@ describe("diagnóstico: comprobación caducada y servicios independientes (Phone
     expect(r(base({ licensed: { ...base().licensed, reception: true } }))).not.toBe("not_licensed");
   });
 });
+
+describe("Zadarma como proveedor: la conexión no acredita numeración ni telefonía", () => {
+  const facts = (over: Partial<import("@shared/telephonyDiagnosis").TelephonyFacts> = {}): import("@shared/telephonyDiagnosis").TelephonyFacts => ({
+    account: "active", providerOk: true, providerAgeMs: 1000, lowBalance: false, numbers: [],
+    pbx: { applied: false, extensions: 0, extensionsWithPerson: 0, sipSlots: 0 },
+    voiceEngine: false, voiceAssistant: false, voiceTransfer: false, receptionConfigured: false, whatsappMeta: null, smsSender: false,
+    licensed: { telephony: true, phone: true, pbx: true, voice: false, reception: false, whatsapp: false, sms: true }, ...over,
+  });
+  it("saldo consultado con éxito: cuenta operativa, pero sin números ni centralita operativos", async () => {
+    const { diagnoseTelephony } = await import("@shared/telephonyDiagnosis");
+    const items = diagnoseTelephony(facts());
+    const st = (s: string) => items.find((i) => i.service === s)!.state;
+    expect(st("account")).toBe("operational");
+    expect(st("numbers")).not.toBe("operational");
+    expect(st("pbx")).not.toBe("operational");
+    expect(st("voice_ai")).toBe("not_licensed");
+  });
+});
+
+describe("combinaciones de licencias de comunicaciones (acceso por capacidad)", () => {
+  it("cada combinación abre solo lo que le corresponde y la baja cruzada no quita lo de otro producto", async () => {
+    const { capabilitiesFor } = await import("@shared/zadarma");
+    const { readinessOf } = await import("@shared/connectReadiness");
+    const grant = (...caps: string[]) => new Set(caps);
+    const opens = (held: Set<string>, mod: "pbx" | "voice" | "whatsapp") => capabilitiesFor(mod).some((c) => held.has(c));
+    const combos: Array<[string, string[], Record<"pbx" | "voice" | "whatsapp", boolean>]> = [
+      ["Phone", ["phone"], { pbx: true, voice: false, whatsapp: false }],
+      ["Voice", ["voice-ai"], { pbx: true, voice: true, whatsapp: false }],
+      ["WhatsApp AI", ["whatsapp-ai"], { pbx: false, voice: false, whatsapp: true }],
+      ["Reception AI", ["reception-ai"], { pbx: false, voice: false, whatsapp: false }],
+      ["Phone + Voice", ["phone", "voice-ai"], { pbx: true, voice: true, whatsapp: false }],
+      ["Communications (todas)", ["phone", "voice-ai", "whatsapp-ai", "reception-ai"], { pbx: true, voice: true, whatsapp: true }],
+    ];
+    for (const [name, caps, want] of combos) {
+      const held = grant(...caps);
+      for (const m of ["pbx", "voice", "whatsapp"] as const) expect(opens(held, m), `${name} → ${m}`).toBe(want[m]);
+    }
+    // baja cruzada: quitar voice-ai de «Phone + Voice» deja Phone; quitar phone deja Voice (que incluye Phone)
+    const both = grant("phone", "voice-ai");
+    both.delete("voice-ai"); expect(opens(both, "pbx")).toBe(true); expect(opens(both, "voice")).toBe(false);
+    const both2 = grant("phone", "voice-ai");
+    both2.delete("phone"); expect(opens(both2, "pbx")).toBe(true);
+    // una conexión sin los proveedores que exige no acredita el servicio
+    expect(readinessOf(["voice-ai"], [{ provider: "zadarma", connection: "connected" }], { display: true }).kind).not.toBe("ready");
+    expect(readinessOf(["phone"], [{ provider: "vapi", connection: "connected" }]).kind).not.toBe("ready");
+  });
+});

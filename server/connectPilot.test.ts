@@ -22,3 +22,18 @@ describe("Centralita y SMS en «Amplía tu empresa»: botón según la empresa",
     for (const m of PILOT_MODULES) for (const o of [{ hasVoice: true, telephonyOn: true }, { hasVoice: false, telephonyOn: false }]) expect(JSON.stringify(pilotAction(m, o, ficha))).not.toMatch(/Contratar|€|Comprar/);
   });
 });
+
+describe("Elephant Phone: ficha completa y piloto interno sin precio", () => {
+  it("tiene descripción, requisitos, costes externos, funcionalidades y asistente, y no se vende", async () => {
+    const { PRODUCTS } = await import("./catalog/elephantSourceV1");
+    const { CONNECT_SETUP_SCREENS } = await import("../shared/adminNav");
+    const seed = PRODUCTS.find((x) => x.key === "connect-phone") as unknown as { draft: Record<string, unknown>; prices: unknown[] };
+    expect(seed).toBeTruthy();
+    const p = seed.draft;
+    expect(String(p.description).length).toBeGreaterThan(40);
+    expect(String(p.thirdPartyCosts)).toMatch(/proveedor/);
+    expect((p.requirements as string[]).length).toBeGreaterThan(0);
+    expect(seed.prices).toHaveLength(0);
+    expect(CONNECT_SETUP_SCREENS).toContain("phone");
+  });
+});

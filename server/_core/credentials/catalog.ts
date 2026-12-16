@@ -174,7 +174,7 @@ export const PROVIDERS: ProviderDef[] = [
       "Recibir avisos de llamadas y SMS por webhook firmado con el secreto de la cuenta",
       "Configurar extensiones, grupos de atención y desvíos de la centralita",
     ],
-    check: null,
+    check: "Consulta del saldo de la cuenta con las claves (solo lectura, sin coste), al conectarla desde Telefonía",
     panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["voice-ai", "whatsapp-ai"] },
     fields: [
       { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", hidden: true, help: "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.", formatMessage: "Solo letras, números, guiones." } },
