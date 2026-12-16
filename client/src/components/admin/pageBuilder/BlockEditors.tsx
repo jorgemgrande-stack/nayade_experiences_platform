@@ -3,12 +3,13 @@
  * lleva» y el resumen de una línea de cada bloque. Solo nombres para cualquier persona: nada de HTML, direcciones
  * técnicas ni identificadores.
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Label } from "@/components/ui/label";
 // Campos que muestran los datos de la empresa ({{nombre}}…) como distintivos legibles
 import { TokenInput as Input } from "./TokenFields";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BLOCK_HASH } from "@shared/studio/groups";
+import { LINK_OTHER, linkMode, otherStartValue } from "@shared/studio/linkMode";
 import type { PageBlock } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
@@ -19,22 +20,32 @@ export interface LinkTarget {
   section?: boolean;
 }
 
-const OTHER = "__otra__";
+const OTHER = LINK_OTHER;
 
 /** «A dónde lleva»: una de las páginas de la web o una dirección escrita a mano (otra web, correo, teléfono). */
 export function LinkPicker({ value, onChange, targets, label }: { value: string; onChange: (url: string) => void; targets: LinkTarget[]; label?: string }) {
   const tx = useStudioText();
   const id = useId();
+  // Al escribir una dirección a mano (p. ej. «/precios») el modo no se reinterpreta por coincidir con una página
+  const [custom, setCustom] = useState(false);
   const known = targets.some((t) => t.url === value);
   // Apuntaba a una sección que ya no está: se dice, en lugar de enseñar la dirección técnica
   const missing = !known && value.startsWith(BLOCK_HASH) && targets.some((t) => t.section);
-  const mode = !value || missing ? "" : known ? value : OTHER;
+  const mode = linkMode({ value, targets, custom, blockHash: BLOCK_HASH });
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label ?? tx("A dónde lleva")}</Label>
       <Select
         value={mode || undefined}
-        onValueChange={(v) => onChange(v === OTHER ? (known ? "" : value) || "https://" : v)}
+        onValueChange={(v) => {
+          if (v === OTHER) {
+            setCustom(true);
+            onChange(otherStartValue(value, targets));
+          } else {
+            setCustom(false);
+            onChange(v);
+          }
+        }}
       >
         <SelectTrigger id={id} className="w-full">
           <SelectValue placeholder={tx("Elige una página de tu web")} />
@@ -64,6 +75,8 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
           aria-label={tx("Dirección del enlace")}
           value={value === "https://" ? "" : value}
           onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setCustom(true)}
+          onBlur={() => setCustom(false)}
           placeholder={tx("www.otraweb.es, mailto:hola@tuempresa.es o tel:910000000")}
         />
       )}

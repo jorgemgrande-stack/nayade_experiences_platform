@@ -158,43 +158,92 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
   );
 }
 
-export function Tabs({ items }: { items: BlockDataMap["tabs"]["items"] }) {
+/** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
+export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink }) {
+  const items = d.items;
+  const side = d.layout === "side";
+  const numbered = d.numbered === "on";
   const [active, setActive] = useState(0);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const current = Math.min(active, items.length - 1);
   const onKey = (e: KeyboardEvent) => {
-    const to = e.key === "ArrowRight" ? current + 1 : e.key === "ArrowLeft" ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    const next_ = side ? "ArrowDown" : "ArrowRight";
+    const prev_ = side ? "ArrowUp" : "ArrowLeft";
+    const to = e.key === next_ ? current + 1 : e.key === prev_ ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
     const next = (to + items.length) % items.length;
     setActive(next);
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
-  return (
-    <div className="mx-auto max-w-3xl">
-      <div ref={list} role="tablist" className="flex flex-wrap gap-1 border-b border-border" onKeyDown={onKey}>
-        {items.map((t, i) => (
-          <button
-            key={i}
-            type="button"
-            role="tab"
-            id={`${id}-t${i}`}
-            aria-controls={`${id}-p${i}`}
-            aria-selected={i === current}
-            tabIndex={i === current ? 0 : -1}
-            onClick={() => setActive(i)}
-            className={cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", i === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
-          >
-            {t.label || `${words().tab} ${i + 1}`}
-          </button>
-        ))}
+  const num = (i: number) => String(i + 1).padStart(2, "0");
+  const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
+    const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+    const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || (t.linkLabel && t.linkUrl));
+    return (
+      <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}>
+        {hasRich ? (
+          <div className="overflow-hidden rounded-2xl border border-border bg-card/60 text-card-foreground shadow-sm">
+            {t.imageUrl && <img src={t.imageUrl} alt={t.imageAlt ?? ""} loading="lazy" decoding="async" className="block h-auto w-full bg-muted object-cover" />}
+            <div className="space-y-3 p-5 md:p-6">
+              {t.title && <h3 className="font-heading text-xl font-semibold text-foreground md:text-2xl">{t.title}</h3>}
+              {t.text && <p className="whitespace-pre-line text-muted-foreground">{t.text}</p>}
+              {bullets.length > 0 && (
+                <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground">
+                  {bullets.map((x, j) => (
+                    <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
+                  ))}
+                </ul>
+              )}
+              {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
+              {t.linkLabel && t.linkUrl && renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}
+            </div>
+          </div>
+        ) : (
+          t.text
+        )}
       </div>
-      {items.map((t, i) => (
-        <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className="whitespace-pre-line py-5 text-muted-foreground">
-          {t.text}
+    );
+  };
+  return (
+    <div className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
+      <div className={cn(side && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10")}>
+        <div
+          ref={list}
+          role="tablist"
+          aria-orientation={side ? "vertical" : "horizontal"}
+          className={side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border"}
+          onKeyDown={onKey}
+        >
+          {items.map((t, i) => {
+            const on = i === current;
+            return (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                id={`${id}-t${i}`}
+                aria-controls={`${id}-p${i}`}
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                onClick={() => setActive(i)}
+                className={cn(
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  side
+                    ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
+                    : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+                )}
+              >
+                {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
+                <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
+              </button>
+            );
+          })}
         </div>
-      ))}
+        {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
+        <div className="min-w-0">{items.map(panel)}</div>
+      </div>
     </div>
   );
 }

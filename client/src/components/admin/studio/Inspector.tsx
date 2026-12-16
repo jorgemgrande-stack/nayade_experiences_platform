@@ -13,6 +13,7 @@ import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
 import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
+import { MIN_TEXT_CONTRAST, contrastRatio } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -824,6 +825,24 @@ const FONT_OPTIONS = [
   { value: "serif", label: "Clásica (Playfair Display)" },
 ] as const;
 
+/** Color opcional (#rrggbb) con botón para volver al de serie. */
+function OptionalColor({ label, value, fallback, onChange }: { label: string; value: string; fallback: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span>{label}</span>
+      <span className="flex items-center gap-2">
+        {value && (
+          <button type="button" onClick={() => onChange("")} className="rounded-md px-2 py-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {tx("Quitar")}
+          </button>
+        )}
+        <input type="color" aria-label={label} value={value || fallback} onChange={(e) => onChange(e.target.value)} className="h-9 w-16 cursor-pointer rounded-md border border-border bg-background" />
+      </span>
+    </div>
+  );
+}
+
 /** Qué secciones del inspector están plegadas (se recuerda mientras dure la sesión, también al cambiar de bloque). */
 const COLLAPSED = new Set<string>();
 
@@ -887,10 +906,25 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
           ))}
         </div>
         {style.background === "color" && (
-          <label className="flex items-center justify-between gap-3 text-sm">
-            {tx("Color del fondo")}
-            <input type="color" value={style.bgColor || "#f3f0e3"} onChange={(e) => setStyle({ bgColor: e.target.value })} className="h-9 w-16 cursor-pointer rounded-md border border-border bg-background" />
-          </label>
+          <>
+            <label className="flex items-center justify-between gap-3 text-sm">
+              {tx("Color del fondo")}
+              <input type="color" value={style.bgColor || "#f3f0e3"} onChange={(e) => setStyle({ bgColor: e.target.value })} className="h-9 w-16 cursor-pointer rounded-md border border-border bg-background" />
+            </label>
+            <OptionalColor label={tx("Segundo color (degradado)")} value={style.bgColor2} fallback={style.bgColor || "#0f172a"} onChange={(v) => setStyle({ bgColor2: v })} />
+            {style.bgColor2 && (
+              <Segmented
+                label={tx("Dirección del degradado")}
+                value={style.gradAngle}
+                options={[
+                  { value: "180", label: tx("Vertical") },
+                  { value: "135", label: tx("Diagonal") },
+                  { value: "90", label: tx("Horizontal") },
+                ]}
+                onChange={(v) => setStyle({ gradAngle: v as BlockStyle["gradAngle"] })}
+              />
+            )}
+          </>
         )}
         {style.background === "gradient" && (
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tx("Degradado")}>
@@ -1057,6 +1091,46 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
           onChange={(v) => setStyle({ contentWidth: v as BlockStyle["contentWidth"] })}
         />
         {style.contentWidth !== "auto" && <p className="text-xs text-muted-foreground">{tx("El contenido se coloca según la alineación del texto: a la izquierda, centrado o a la derecha.")}</p>}
+      </StyleGroup>
+
+      <StyleGroup title={tx("Colores y espacio de la sección")}>
+        <Segmented
+          label={tx("Tono del contenido")}
+          value={style.tone}
+          options={[
+            { value: "auto", label: tx("Según el fondo") },
+            { value: "light", label: tx("Texto oscuro") },
+            { value: "dark", label: tx("Texto claro") },
+          ]}
+          onChange={(v) => setStyle({ tone: v as BlockStyle["tone"] })}
+        />
+        <OptionalColor label={tx("Color del texto")} value={style.textColor} fallback="#27251d" onChange={(v) => setStyle({ textColor: v })} />
+        <OptionalColor label={tx("Color de acento (botones, enlaces, detalles)")} value={style.accentColor} fallback="#dc2626" onChange={(v) => setStyle({ accentColor: v })} />
+        {(() => {
+          const bgHex = style.background === "color" ? style.bgColor : style.background === "dark" ? "#0f172a" : "";
+          const textHex = style.textColor || (style.tone === "dark" ? "#f8fafc" : style.tone === "light" ? "#27251d" : "");
+          const ratio = bgHex && textHex ? contrastRatio(textHex, bgHex) : null;
+          const ratio2 = style.background === "color" && style.bgColor2 && textHex ? contrastRatio(textHex, style.bgColor2) : null;
+          const worst = ratio === null ? null : Math.min(ratio, ratio2 ?? ratio);
+          if (worst === null) return null;
+          const ok = worst >= MIN_TEXT_CONTRAST;
+          return (
+            <p role={ok ? undefined : "alert"} className={cn("text-xs", ok ? "text-muted-foreground" : "font-medium text-destructive")}>
+              {ok ? tx("Contraste suficiente: {n} a 1.", { n: worst.toFixed(1) }) : tx("Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.", { n: worst.toFixed(1) })}
+            </p>
+          );
+        })()}
+        <Segmented
+          label={tx("Espacio lateral")}
+          value={style.padX}
+          options={[
+            { value: "0", label: tx("El de serie") },
+            { value: "s", label: tx("Poco") },
+            { value: "m", label: tx("Medio") },
+            { value: "l", label: tx("Amplio") },
+          ]}
+          onChange={(v) => setStyle({ padX: v as BlockStyle["padX"] })}
+        />
       </StyleGroup>
 
       {pro && <StyleGroup title={tx("Texto")}>
