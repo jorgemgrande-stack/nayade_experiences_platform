@@ -402,6 +402,10 @@ export const BLOCK_SHADOWS = ["none", "s", "m", "l"] as const;
 export const BLOCK_MOBILE_ALIGNS = ["auto", "left", "center"] as const;
 export const BLOCK_MOBILE_SPACINGS = ["same", "less"] as const;
 export const DEVICES = ["desktop", "tablet", "mobile"] as const;
+/** Bloque oculto en los tres dispositivos: no se muestra en ninguna parte (un formulario así tampoco admite envíos). */
+export function hiddenEverywhere(style: { hideOn?: readonly string[] } | undefined): boolean {
+  return !!style?.hideOn && DEVICES.every((d) => style.hideOn!.includes(d));
+}
 export type Device = (typeof DEVICES)[number];
 /** Animación al aparecer en pantalla (se desactiva si la persona prefiere menos movimiento) */
 export const BLOCK_ANIMATIONS = ["none", "fade", "up", "zoom"] as const;
