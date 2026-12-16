@@ -32,6 +32,13 @@ export interface ElephantIaReport {
 
 const nf = (n: number) => n.toLocaleString("de-DE");
 
+/**
+ * Productos cuya venta puede abrir esta revisión por su cuenta. Una oferta solo entra aquí cuando su recorrido de
+ * compra está verificado hasta Stripe Checkout; hasta entonces se abre a mano desde el CRM. Así repetir la revisión
+ * (también dentro de `aplicar-production`) no vuelve a anunciar como «Disponible» lo que se ha cerrado.
+ */
+export const ELEPHANT_IA_SALE_OPEN: ReadonlySet<string> = new Set<string>([AI_OWN_PRODUCT_KEY]);
+
 function draft(o: { name: string; tagline: string; capabilities: string[]; bundleOf: string[]; limits?: Array<{ label: string; value: string }>; includes: string[]; requirements?: string[]; thirdPartyCosts?: string }): ProductDraft {
   return productDraft.parse({
     name: o.name,
@@ -150,6 +157,10 @@ export async function applyElephantIa(
     }
     if (d.catalog.commercialStatus !== "coming_soon") {
       r.conflicts.push(`${item.key}: está en «${d.catalog.commercialStatus}»; se deja como lo decidió el CRM`);
+      continue;
+    }
+    if (!ELEPHANT_IA_SALE_OPEN.has(item.key)) {
+      r.conflicts.push(`${item.key}: la venta sigue cerrada hasta verificar su recorrido de compra; se abre desde el CRM`);
       continue;
     }
     r.changed.push(`${item.key}: coming_soon → available`);

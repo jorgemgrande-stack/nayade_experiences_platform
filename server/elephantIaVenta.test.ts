@@ -34,6 +34,24 @@ describe("Elephant IA · ficha madre y tramos en el panel", () => {
   });
 });
 
+describe("Elephant IA · la revisión no reabre planes cerrados", () => {
+  it("con precios aprobados y enlazados, solo abre los productos autorizados y respeta el resto", async () => {
+    const store = new MemoryWebStore();
+    const svc = new WebAdminService({ store, refs, now: () => 1_790_000_000_000 });
+    await seedElephantSource(svc, store, { products: PRODUCTS });
+    await applyElephantIa(svc, store, async () => false, { apply: true, author: "operacion:test" });
+    for (const key of ["connect-ai-3000", "connect-ai-10000", "connect-ai-30000", "connect-ai-own"]) {
+      const e = (await store.getEntry("product", key))!;
+      for (const p of await store.listPrices(e.id)) if (p.status !== "approved") await svc.approvePrice(p.id, "operator:test");
+    }
+    const status = async (key: string) => productDraft.parse((await store.getEntry("product", key))!.draft).catalog.commercialStatus;
+    const rep = await applyElephantIa(svc, store, async () => true, { apply: true, author: "operacion:test" });
+    expect(await status("connect-ai-own")).toBe("available");
+    for (const key of ["connect-ai-3000", "connect-ai-10000", "connect-ai-30000"]) expect(await status(key)).toBe("coming_soon");
+    expect(rep.conflicts.filter((c) => c.includes("sigue cerrada"))).toHaveLength(3);
+  });
+});
+
 describe("Elephant IA · corrección de la descripción", () => {
   async function world() {
     const store = new MemoryWebStore();
