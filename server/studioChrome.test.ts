@@ -67,3 +67,14 @@ describe("partes de cabecera y pie", () => {
     expect(CHROME_PARTS.map((p) => p.key)).toEqual(["headerCta", "headerPhone", "headerNav", "headerLogo", "footerContact", "footerLinks"]);
   });
 });
+
+describe("renderizado inicial del servidor", () => {
+  it("escribe la hoja de cabecera y pie en el HTML; sin ajustes, el HTML no cambia ni un byte", async () => {
+    const { applyChromeHtml } = await import("../shared/studio/chrome");
+    const html = "<html><head><title>x</title></head><body></body></html>";
+    expect(applyChromeHtml(html, undefined)).toBe(html);
+    const out = applyChromeHtml(html, setPartColor(base(), "headerNav", "accent").parts);
+    expect(out).toContain('<style id="site-chrome-parts">:is(header nav a, header nav button){color:var(--accent)!important}</style></head>');
+    expect(out.replace(/<style id="site-chrome-parts">.*?<\/style>/, "")).toBe(html);
+  });
+});

@@ -56,3 +56,9 @@ export function chromePartOf(el: Element | null): string | null {
   for (const p of CHROME_PARTS) if (el.closest(p.items)) return p.key;
   return null;
 }
+
+/** Escribe los ajustes en el HTML que sirve el servidor: la cabecera y el pie se ven así desde el primer renderizado. */
+export function applyChromeHtml(html: string, parts: PartStyles | undefined): string {
+  const css = chromeCss(parts);
+  return css ? html.replace(/<\/head>/, () => `<style id="${CHROME_STYLE_ID}">${css}</style></head>`) : html;
+}
