@@ -1088,7 +1088,7 @@ async function main() {
         watcher,
         pastDueOrders: ordersStore ? () => ordersStore.list({ states: ["past_due"], limit: 500 }) : undefined,
         pastDueExternals: externalStore ? () => externalStore.list({ status: "past_due" }) : undefined,
-        openTickets: async () => Promise.all((await tickets.list({ status: "open", limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
+        openTickets: async () => Promise.all((await tickets.list({ active: true, limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
         operations: [
           // Vencimientos fiscales de Big Elephant (fase 3): APAGADO salvo CP_FINANCE_TAX_REMINDERS_ENABLED=1
           ...(financeTax && taxRemindersEnabled(process.env) ? [{ name: "taxDeadlines", run: () => runTaxReminders(financeTax, raise) }] : []),

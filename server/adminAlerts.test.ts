@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_ALERTS, alertById, type AlertFacts } from "./adminAlerts/catalog";
 import { AdminAlertService, DEFAULT_ADMIN_RECIPIENT, DEFAULT_TEST_RECIPIENT, defaultAdminSettings, normalizeAdminSettings, type AlertMailer } from "./adminAlerts/service";
 import { MemoryAdminAlertStore } from "./adminAlerts/store";
-import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, withExternalAlerts } from "./adminAlerts/sources";
+import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, businessMs, withExternalAlerts } from "./adminAlerts/sources";
 import { runAlertCycle } from "./adminAlerts/runtime";
 import { MemorySettingsStore } from "./crm/leadNotices";
 import { MemoryExternalStore } from "./external/store";
@@ -290,6 +290,26 @@ describe("revisión periódica", () => {
     const out = ticketDeadlines([{ ticket: t(1, 25), events: [] }, { ticket: t(2, 49), events: [] }, { ticket: t(3, 60), events: [reply] }, { ticket: t(4, 2), events: [] }], T0, 24);
     expect(out.map((a) => a.id)).toEqual(["admin.ticket_unanswered", "admin.ticket_escalated"]);
     expect(teamResponded(t(3, 1), [{ ...reply, internal: true }])).toBe(false);
+  });
+  it("tickets: el plazo corre desde el último mensaje de la empresa, se pausa esperando al cliente y renueva turno", () => {
+    const base = (status: Ticket["status"]): Ticket => ({ id: 9, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status, requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 100 * H, updatedAt: T0 } as Ticket);
+    const ev = (id: number, ageH: number, actor: string, internal = false): TicketEvent => ({ id, ticketId: 9, at: T0 - ageH * H, actor, kind: "comment", fromValue: null, toValue: null, comment: "x", internal });
+    // El equipo respondió hace 90 h y la empresa volvió hace 30 h: lleva 30 h esperando (aviso), no 100
+    const turn2 = ticketDeadlines([{ ticket: base("open"), events: [ev(1, 90, "operator:1"), ev(2, 30, "customer:t/c@e.x")] }], T0, 24);
+    expect(turn2.map((a) => [a.id, a.facts.key])).toEqual([["admin.ticket_unanswered", `ticket:9:unanswered:${T0 - 30 * H}`]]);
+    // Una nota interna posterior no cuenta como respuesta
+    expect(ticketDeadlines([{ ticket: base("open"), events: [ev(1, 90, "operator:1"), ev(2, 30, "customer:t/c@e.x"), ev(3, 5, "operator:1", true)] }], T0, 24)).toHaveLength(1);
+    // Esperando al cliente: pausado; resuelto: nada; en curso: corre
+    expect(ticketDeadlines([{ ticket: base("waiting_customer"), events: [] }], T0, 24)).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: base("in_progress"), events: [] }], T0, 24)).toHaveLength(1);
+    // Primer turno: clave histórica
+    expect(ticketDeadlines([{ ticket: base("open"), events: [] }], T0, 24).map((a) => a.facts.key)).toEqual(["ticket:9:escalated"]);
+  });
+  it("calendario laboral: el fin de semana y la noche no cuentan", () => {
+    const fri17 = Date.UTC(2026, 11, 11, 16); // viernes 17:00 en Madrid (invierno, UTC+1)
+    const mon10 = Date.UTC(2026, 11, 14, 9); // lunes 10:00 en Madrid
+    expect(businessMs(fri17, mon10)).toBe(2 * H); // 1 h del viernes + 1 h del lunes
+    expect(businessMs(fri17, fri17 + 24 * H)).toBe(H);
   });
   it("el ciclo completo ejecuta cada parte y sigue aunque una falle", async () => {
     const { svc } = setup();

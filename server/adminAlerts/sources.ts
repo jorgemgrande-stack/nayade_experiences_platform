@@ -287,15 +287,53 @@ export function teamResponded(t: Ticket, events: TicketEvent[]): boolean {
   return events.some((e) => e.actor !== t.createdBy && ((e.kind === "comment" && !e.internal) || e.kind === "status"));
 }
 
-/** Tickets abiertos sin respuesta del equipo: aviso al vencer el plazo y escalado al doble (puro). */
-export function ticketDeadlines(list: Array<{ ticket: Ticket; events: TicketEvent[] }>, now: number, slaHours: number): AlertOut[] {
+const COMPANY_ACTOR = /^(customer|user):/;
+
+/**
+ * Desde cuándo le toca al equipo: el último mensaje PÚBLICO es de la empresa (o la apertura del ticket) y no hay
+ * respuesta del equipo después. Devuelve ese instante, o null si la pelota está en el tejado de la empresa.
+ * Las notas internas y los acuses de lectura no cuentan como respuesta.
+ */
+export function awaitingSince(t: Ticket, events: TicketEvent[]): number | null {
+  let since: number | null = t.createdAt;
+  for (const e of [...events].sort((a, b) => a.at - b.at || a.id - b.id)) {
+    if (e.kind !== "comment" || e.internal) continue;
+    const company = COMPANY_ACTOR.test(e.actor) || e.actor === t.createdBy;
+    since = company ? (since ?? e.at) : null;
+  }
+  return since;
+}
+
+/** Calendario laboral: lunes a viernes de 9 a 18 h en Madrid, sin festivos (el plazo no corre fuera de él). */
+const MADRID = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export function businessMs(from: number, to: number, open = 9, close = 18): number {
+  let total = 0;
+  const STEP = 15 * 60_000;
+  for (let t = from; t < to; t += STEP) {
+    const parts = Object.fromEntries(MADRID.formatToParts(new Date(t)).map((p) => [p.type, p.value]));
+    const h = Number(parts.hour);
+    if (!["Sat", "Sun"].includes(parts.weekday) && h >= open && h < close) total += Math.min(STEP, to - t);
+  }
+  return total;
+}
+
+/**
+ * Tickets que esperan al equipo: aviso al vencer el plazo y escalado al doble (puro). El plazo corre desde el último
+ * mensaje de la empresa (no desde la apertura), se pausa en «esperando al cliente» y, con `calendar: "business"`, solo
+ * cuenta el horario laboral. La clave incluye el turno: si la empresa vuelve a escribir, vuelve a haber plazo.
+ */
+export function ticketDeadlines(list: Array<{ ticket: Ticket; events: TicketEvent[] }>, now: number, slaHours: number, calendar: "continuous" | "business" = "continuous"): AlertOut[] {
   const out: AlertOut[] = [];
   for (const { ticket: t, events } of list) {
-    if (t.status !== "open" || teamResponded(t, events)) continue;
-    const age = now - t.createdAt;
-    const base = { occurredAt: now, tenantId: t.tenantId, reference: `T-${t.id}`, link: "#/soporte", details: [{ label: "Asunto", value: t.title.slice(0, 120) }, { label: "Prioridad", value: t.priority }, { label: "Abierto desde", value: dateTime(t.createdAt) }] };
-    if (age >= 2 * slaHours * H) out.push({ id: "admin.ticket_escalated", facts: { ...base, key: `ticket:${t.id}:escalated`, summary: `El ticket T-${t.id} lleva más de ${2 * slaHours} horas sin respuesta del equipo: se escala.`, status: { label: "Escalado", tone: "error" } } });
-    else if (age >= slaHours * H) out.push({ id: "admin.ticket_unanswered", facts: { ...base, key: `ticket:${t.id}:unanswered`, summary: `El ticket T-${t.id} lleva más de ${slaHours} horas sin respuesta del equipo.`, status: { label: "Sin respuesta", tone: "warning" } } });
+    if (t.status !== "open" && t.status !== "in_progress") continue;
+    const since = awaitingSince(t, events);
+    if (since === null) continue;
+    // El primer turno conserva la clave histórica (no repite avisos ya enviados al desplegar); los siguientes llevan su turno
+    const turn = since === t.createdAt ? "" : `:${since}`;
+    const age = calendar === "business" ? businessMs(since, now) : now - since;
+    const base = { occurredAt: now, tenantId: t.tenantId, reference: `T-${t.id}`, link: "#/soporte", details: [{ label: "Asunto", value: t.title.slice(0, 120) }, { label: "Prioridad", value: t.priority }, { label: "Esperando desde", value: dateTime(since) }] };
+    if (age >= 2 * slaHours * H) out.push({ id: "admin.ticket_escalated", facts: { ...base, key: `ticket:${t.id}:escalated${turn}`, summary: `El ticket T-${t.id} lleva más de ${2 * slaHours} horas sin respuesta del equipo: se escala.`, status: { label: "Escalado", tone: "error" } } });
+    else if (age >= slaHours * H) out.push({ id: "admin.ticket_unanswered", facts: { ...base, key: `ticket:${t.id}:unanswered${turn}`, summary: `El ticket T-${t.id} lleva más de ${slaHours} horas sin respuesta del equipo.`, status: { label: "Sin respuesta", tone: "warning" } } });
   }
   return out;
 }
