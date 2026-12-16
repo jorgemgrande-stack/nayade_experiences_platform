@@ -131,6 +131,8 @@ export interface CorporateStateInput {
   dependencies: readonly string[];
   /** Desarrollo técnico del producto (catálogo central); sin el dato se conserva el estado comercial. */
   technical?: string | null;
+  /** El servicio responde de verdad (comprobación del conector). `false` = concedido pero sin servicio; null/ausente = sin dato. */
+  serviceReady?: boolean | null;
 }
 
 /** Filtros del escaparate corporativo (sustituyen a «Bajo solicitud» y «Contratados», que son comerciales). */
@@ -162,12 +164,16 @@ export function filterByCorporateKind<T extends { corporateKind?: CorporateKind 
 /**
  * Estado visible de un producto PARA LA EMPRESA CORPORATIVA, independiente del estado comercial de los clientes:
  *  - licencia concedida y sin configuración pendiente → «Activo» (el mismo criterio de «operativo» que la gestión del CRM);
- *    con configuración pendiente → «Pendiente de configuración». «Activado» (licencia concedida sin servicio operativo) solo lo muestra el CRM;
+ *    con configuración pendiente → «Pendiente de configuración». «Activado» = licencia concedida cuyo servicio NO responde (comprobación del conector), mismo criterio que el CRM;
  *  - piloto interno autorizado (lista del servidor) → «Piloto interno» (nunca «Próximamente»), salvo dependencias pendientes;
  *  - dependencias pendientes → «Requiere configuración»; desarrollo insuficiente → «Próximamente»; el resto activable → «Disponible».
  */
 export function corporateStateOf(item: CorporateStateInput, isPilot: boolean, isActiveKey: (key: string) => boolean): CorporateStateResult {
-  if (item.state === "active") return { state: "active", label: CORPORATE_STATE_LABELS.active, kind: "active" };
+  if (item.state === "active") {
+    // Licencia concedida pero el conector no responde: no se presenta como operativo, aunque alguien lo diera por configurado
+    if (item.serviceReady === false) return { state: "active", label: CORPORATE_STATE_LABELS.granted, kind: "pending" };
+    return { state: "active", label: CORPORATE_STATE_LABELS.active, kind: "active" };
+  }
   if (item.state === "pending_setup") return { state: "pending_setup", label: CORPORATE_STATE_LABELS.pending_setup, kind: "pending" };
   if (item.state === "activating" || item.state === "incident") return { state: item.state, label: CORPORATE_STATE_SHORT[item.state], kind: null };
   const unmet = item.dependencies.some((d) => !isActiveKey(d));
