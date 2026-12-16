@@ -39,6 +39,22 @@ export const MODULE_CAPABILITY: Record<ZadarmaModule, string> = {
   sms: "voice-ai",
 };
 
+/**
+ * Desacoplamiento de la telefonía convencional (Elephant Phone) de Voice AI: la centralita y los SMS se abren con
+ * `voice-ai` (como hasta ahora, sin cambiar nada a quien ya lo tiene) O con la capacidad `phone`. `phone` aún no la concede
+ * ningún producto del catálogo: existirá cuando Dirección apruebe la ficha de Elephant Phone. Hasta entonces nadie la tiene
+ * y el comportamiento actual no cambia. Voice y WhatsApp AI conservan su capacidad propia.
+ */
+export const PHONE_CAPABILITY = "phone";
+export const MODULE_CAPABILITY_ALTERNATIVES: Record<ZadarmaModule, readonly string[]> = {
+  voice: [],
+  whatsapp: [],
+  pbx: [PHONE_CAPABILITY],
+  sms: [PHONE_CAPABILITY],
+};
+/** Capacidades que abren un módulo, por orden de preferencia. */
+export const capabilitiesFor = (m: ZadarmaModule): readonly string[] => [MODULE_CAPABILITY[m], ...MODULE_CAPABILITY_ALTERNATIVES[m]];
+
 // ── Estado del número ──────────────────────────────────────────────────────────────
 
 /**

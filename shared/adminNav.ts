@@ -443,15 +443,15 @@ export const TASK_NAV: NavSection[] = [
       },
       // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
       {
-        label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
+        label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai", "phone"], flagKey: "zadarma_enabled",
         children: [
-          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["voice-ai", "whatsapp-ai"], roles: ADMIN },
-          { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["voice-ai", "whatsapp-ai", "phone"], roles: ADMIN },
+          { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["voice-ai", "whatsapp-ai", "phone"], roles: ADMIN },
         ],
       },
-      { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
-      { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },
-      { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["voice-ai"], flagKey: "zadarma_enabled" },
+      { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["voice-ai", "whatsapp-ai", "phone"], flagKey: "zadarma_enabled" },
+      { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["voice-ai", "phone"], flagKey: "zadarma_enabled" },
+      { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["voice-ai", "phone"], flagKey: "zadarma_enabled" },
       { label: "Recepcionista IA", href: "/admin/atencion-comercial/recepcionista", key: "x-recepcion", icon: "bot", roles: SALES, capabilities: ["reception-ai"] },
       { label: "Cupones y plataformas", href: "/admin/marketing/cupones", key: "x-cupones", icon: "tag", roles: ADMIN, capabilities: ["deals-coupons"] },
       // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (basta uno; lo no incluido sale como tal)

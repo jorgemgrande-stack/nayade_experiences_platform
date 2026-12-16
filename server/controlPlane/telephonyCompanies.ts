@@ -3,7 +3,7 @@
  * credenciales en una sesión de solo lectura. Nunca teléfonos, titulares, correos, claves, saldo ni contenido de llamadas o SMS.
  * Una empresa sin las tablas (sin la migración 0102) aparece como «sin preparar», no como error.
  */
-import { MODULE_CAPABILITY, ZADARMA_MODULES, type ZadarmaModule } from "../../shared/zadarma";
+import { capabilitiesFor, ZADARMA_MODULES, type ZadarmaModule } from "../../shared/zadarma";
 import type { LinkModality } from "../../shared/zadarmaPolicy";
 
 export interface TenantTelephony {
@@ -132,7 +132,7 @@ export function companyRow(tenant: { id: string; displayName: string; status: st
     modality: t ? inferModality(t) : null,
     numberCount: t ? t.numbers.filter((n) => n.status !== "released").reduce((s, n) => s + n.count, 0) : null,
     services: t ? ZADARMA_MODULES.filter((m) => t.assignments.some((a) => a.module === m && a.count > 0)) : [],
-    licensed: capabilityIds ? ZADARMA_MODULES.filter((m) => capabilityIds.includes(MODULE_CAPABILITY[m])) : null,
+    licensed: capabilityIds ? ZADARMA_MODULES.filter((m) => capabilitiesFor(m).some((c) => capabilityIds.includes(c))) : null,
     lastSyncAt: t?.lastSyncAt ?? null,
     incidents: t ? incidentsOf(t) : [],
   };

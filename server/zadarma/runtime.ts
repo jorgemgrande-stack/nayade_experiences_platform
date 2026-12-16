@@ -12,7 +12,7 @@ import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
-import { MODULE_CAPABILITY, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
+import { capabilitiesFor, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { MemoryProviderAccountIndex, httpProviderIndexClient, type ProviderAccountIndex } from "./accountIndex";
 import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type ZadarmaApi, type ZadarmaFetch } from "./client";
 import { httpPartnerLinkClient, simulatedPartnerLinkIssuer } from "./partnerLink";
@@ -181,7 +181,13 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     if (off) { out[m] = { module: m, allowed: false, reason: "La telefonía no está disponible en esta instalación." }; continue; }
     if (m === "sms" && !smsEnabled()) { out[m] = { module: m, allowed: false, reason: "Elephant SMS aún no está abierto: su producto comercial está pendiente de decisión." }; continue; }
     try {
-      const d = await getCapabilityAccess().check(MODULE_CAPABILITY[m], { write, setup: o.setup });
+      // Una licencia basta: la propia del módulo o la de telefonía convencional (`phone`)
+      let d = await getCapabilityAccess().check(capabilitiesFor(m)[0], { write, setup: o.setup });
+      for (const alt of capabilitiesFor(m).slice(1)) {
+        if (d.allowed) break;
+        const a = await getCapabilityAccess().check(alt, { write, setup: o.setup });
+        if (a.allowed) d = a;
+      }
       out[m] = { module: m, allowed: d.allowed, reason: d.allowed ? null : d.reason || "No está incluido en tu plan." };
     } catch {
       out[m] = { module: m, allowed: false, reason: "No se pudo comprobar la licencia." };

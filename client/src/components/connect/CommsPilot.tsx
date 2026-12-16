@@ -75,6 +75,31 @@ export function PilotCards() {
   );
 }
 
+/** Qué incluye Elephant Voice, a simple vista: el cliente debe ver que la telefonía va dentro, no solo el agente de voz. */
+export const VOICE_INCLUDES: ReadonlyArray<{ title: string; text: string }> = [
+  { title: "Telefonía", text: "Llamadas entrantes y salientes con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor." },
+  { title: "Centralita virtual", text: "Extensiones, grupos, saludo, horarios y qué hacer si nadie contesta." },
+  { title: "Numeración", text: "Consulta el catálogo, usa tu número y asígnalo a cada servicio compatible." },
+  { title: "Agente de voz con IA", text: "Atiende llamadas, resuelve dudas y transfiere a una persona. Se configura aparte y se puede dejar para después." },
+];
+export function VoiceIncludes() {
+  return (
+    <section aria-labelledby="cx-incluye" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="voice-includes">
+      <h2 id="cx-incluye" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        <PhoneCall className="h-5 w-5 text-primary" aria-hidden="true" /> {px("Qué incluye Elephant Voice")}
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {VOICE_INCLUDES.map((x) => (
+          <li key={x.title} className="rounded-xl border border-border p-3 text-sm">
+            <p className="font-medium text-foreground">{px(x.title)}</p>
+            <p className="text-muted-foreground">{px(x.text)}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Fichas de Elephant WhatsApp AI y Elephant Voice: cómo conseguir el número y, si ya está contratado, en qué punto va. */
 export function NumberOptions({ productKey }: { productKey: string }) {
   const s = usePilotSituation();

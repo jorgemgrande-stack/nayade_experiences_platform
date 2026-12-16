@@ -28,7 +28,7 @@ import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, pr
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
 import { trpc } from "@/lib/trpc";
-import { NumberOptions } from "@/components/connect/CommsPilot";
+import { NumberOptions, VoiceIncludes } from "@/components/connect/CommsPilot";
 import { ActivationActionsBar, AssistedFeatures, BigPrice, CorporatePrice, CorporateConnectContext, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
 import { AMPLIAR_PATH } from "@/components/connect/LockedFeature";
@@ -123,6 +123,7 @@ function ConnectDetailPageCommercial() {
               <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="min-w-0 space-y-6">
                   {item.net && <NetFeatureAreas areas={item.net.areas} />}
+                  {item.key === "connect-voice" && <VoiceIncludes />}
                   {(item.key === "connect-whatsapp-ai" || item.key === "connect-voice") && <NumberOptions productKey={item.key} />}
                   <SheetBlocks item={item} items={catalog.items} view={view} onAction={(it, kind) => setRelated({ item: it, kind })} />
                 </div>

@@ -128,6 +128,46 @@ function Content({ d }: { d: Panel }) {
   );
 }
 
+const DIAG_TONE: Record<string, string> = {
+  operational: "bg-success/15 text-success",
+  configured: "bg-primary/10 text-primary",
+  pending: "bg-warning/15 text-warning",
+  unknown: "bg-muted text-muted-foreground",
+  not_configured: "bg-muted text-muted-foreground",
+  error: "bg-destructive/15 text-destructive",
+  not_licensed: "bg-muted text-muted-foreground",
+};
+
+/** Qué funciona y qué falta, servicio a servicio: conexión, configuración y funcionamiento verificado por separado. */
+function Diagnosis() {
+  const q = trpc.zadarma.diagnosis.useQuery(undefined, { retry: false });
+  if (q.isLoading || q.isError || !q.data) return null;
+  const { items, voice } = q.data;
+  return (
+    <Block title="Diagnóstico de comunicaciones" help="Cada servicio se comprueba por separado: tener la licencia o la cuenta conectada no basta para que un servicio funcione.">
+      <div className="rounded-lg border border-border p-3" data-testid="diag-voice">
+        <p className="text-sm font-semibold text-foreground">Elephant Voice: <span data-testid="diag-voice-estado">{voice.label}</span></p>
+        <p className="text-sm text-muted-foreground">{voice.summary}</p>
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {items.filter((i) => i.state !== "not_licensed").map((i) => (
+          <li key={i.service} className="rounded-lg border border-border p-3" data-diag={i.service}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-foreground">{i.label}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${DIAG_TONE[i.state] ?? ""}`}>{i.stateLabel}</span>
+            </div>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {i.checks.map((c) => (
+                <li key={c.label}>{c.status === "ok" ? "✓" : c.status === "unknown" ? "?" : "•"} {c.label}{c.hint ? ` — ${c.hint}` : ""}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
 export default function TelefoniaPanel() {
   const { t } = useI18n();
   const utils = trpc.useUtils();
@@ -151,6 +191,7 @@ export default function TelefoniaPanel() {
                 <Button size="sm" variant="outline" disabled={!d.connection.connected || refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaA.panel.refresh")}</Button>
               </div>
             </div>
+            <Diagnosis />
             <Content d={d} />
           </>
         )}

@@ -10,7 +10,7 @@ import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
 import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
-import { recordSync } from "../_core/credentials/health";
+import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
@@ -96,6 +96,13 @@ const syncAfterDocs = () => numbers().syncNumbers().then(() => undefined, () => 
 const externals: Externals = {
   whatsappConnected: async () => (await whatsappService().status()).stage === "connected",
   voiceEngineReady: async () => (await getVoiceSetup(await defaultVoiceSetupDeps())).ready,
+  voiceAssistantReady: async () => !!(await getVoiceSetup(await defaultVoiceSetupDeps())).assistant.id,
+  providerHealth: async () => {
+    const h = await integrationHealth();
+    if (!h.available) return null;
+    const z = h.providers.find((p) => p.provider === "zadarma");
+    return z ? z.connection === "connected" : null;
+  },
 };
 const onboarding = () => new OnboardingService(zadarmaDeps(), externals);
 
@@ -203,6 +210,8 @@ export const zadarmaRouter = router({
   panel: adminSetup(...ANY).query(() => handle(async () => onboarding().panel(await moduleAccess(false), await moduleAccess(false, { setup: true })))),
   refreshPanel: adminSetup(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
   setLowBalanceThreshold: adminSetup(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
+  /** Ocho estados independientes y el estado general de Elephant Voice con su detalle (solo lectura). */
+  diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false)))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────

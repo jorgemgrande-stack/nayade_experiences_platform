@@ -22,6 +22,7 @@ import { ZadarmaError, type CallStat, type TariffInfo } from "./client";
 import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 import { NumbersService } from "./numbers";
 import { PbxService } from "./pbx";
+import { diagnoseTelephony, rollup, type TelephonyFacts } from "../../shared/telephonyDiagnosis";
 
 export const TELEPHONY_SERVICES = ["pbx", "crm", "whatsapp", "voice", "sms"] as const;
 export type TelephonyService = (typeof TELEPHONY_SERVICES)[number];
@@ -67,6 +68,11 @@ export type Access = Record<ZadarmaModule, { allowed: boolean; reason: string | 
 export interface Externals {
   whatsappConnected: () => Promise<boolean>;
   voiceEngineReady: () => Promise<boolean>;
+  /** ¿Hay un asistente de voz configurado? Sin este dato (o si falla) el diagnóstico lo muestra «sin comprobar». */
+  voiceAssistantReady?: () => Promise<boolean>;
+  receptionReady?: () => Promise<boolean>;
+  /** Resultado de la última lectura o sincronización real con el proveedor (null = nunca comprobada). */
+  providerHealth?: () => Promise<boolean | null>;
 }
 
 export interface ServiceView {
@@ -321,6 +327,36 @@ export class OnboardingService {
     if ((await this.d.store.account()).state === "active") await new NumbersService(this.d).syncNumbers();
     await this.d.store.setSetting("onboarding", { ...(await this.data()), checkedAt: this.d.now().toISOString() });
     return this.view(access);
+  }
+
+  /**
+   * Diagnóstico de comunicaciones: ocho estados independientes (cuenta, numeración, centralita, extensiones, Voice AI,
+   * Reception AI, WhatsApp AI y SMS) y el estado general de Elephant Voice con su detalle. Solo lee; no llama a nadie.
+   */
+  async diagnosis(access: Access) {
+    const account = await this.d.store.account();
+    const numbers = await this.d.store.numbers();
+    const pbx = await new PbxService(this.d).get();
+    const threshold = (await this.d.store.getSetting<{ lowBalance: number | null }>("alerts"))?.lowBalance ?? null;
+    const opt = async (fn?: () => Promise<boolean>): Promise<boolean | null> => (fn ? fn().catch(() => null) : null);
+    const providerOk = this.ext.providerHealth ? await this.ext.providerHealth().catch(() => null) : null;
+    const to = pbx.config.voiceTransfer.destination;
+    const facts: TelephonyFacts = {
+      account: account.state,
+      providerOk,
+      lowBalance: threshold != null && account.balance != null && account.balance < threshold,
+      numbers: numbers.map((n) => ({ status: n.status, capabilities: n.capabilities, modules: n.assignments.map((a) => a.module) })),
+      pbx: { applied: pbx.appliedAt !== null, extensions: pbx.config.extensions.length, extensionsWithPerson: pbx.config.extensions.filter((e) => e.name.trim()).length, sipSlots: pbx.config.extensions.length },
+      voiceEngine: access.voice.allowed ? await opt(this.ext.voiceEngineReady) : null,
+      voiceAssistant: access.voice.allowed ? await opt(this.ext.voiceAssistantReady) : null,
+      voiceTransfer: !!to && (E164.test(to) || pbx.config.extensions.some((e) => e.number === to)),
+      receptionConfigured: await opt(this.ext.receptionReady),
+      whatsappMeta: access.whatsapp.allowed ? await opt(this.ext.whatsappConnected) : null,
+      smsSender: numbers.some((n) => n.assignments.some((a) => a.module === "sms")),
+      licensed: { telephony: access.pbx.allowed || access.voice.allowed || access.whatsapp.allowed, pbx: access.pbx.allowed, voice: access.voice.allowed, reception: access.voice.allowed, whatsapp: access.whatsapp.allowed, sms: access.sms.allowed },
+    };
+    const items = diagnoseTelephony(facts);
+    return { items, voice: rollup(items, ["account", "numbers", "pbx", "sip", "voice_ai"]) };
   }
 
   /** Comprobación previa de Voice AI (conexión y transferencia). No llama a nadie. */

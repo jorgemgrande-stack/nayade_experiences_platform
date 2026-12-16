@@ -40,7 +40,7 @@ export const TELEPHONY_MODULE: ConnectModuleContract = {
   basePath: TELEPHONY_PATH,
   setupPath: TELEPHONY_SETUP_PATH,
   minimumRole: "admin",
-  requiresAnyCapability: ["voice-ai", "whatsapp-ai"],
+  requiresAnyCapability: ["voice-ai", "whatsapp-ai", "phone"],
   dependsOn: [],
   availability: "internal",
   externalCosts: ["Cuenta, numeración, saldo y llamadas del proveedor de telefonía: los contrata y paga la propia empresa directamente."],
