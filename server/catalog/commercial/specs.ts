@@ -640,7 +640,7 @@ export const PRODUCT_SPECS: readonly ProductSpec[] = [
     seo: { slug: "phone", title: "Telefonía y centralita virtual (próximamente) | Big Elephant Phone", description: "Próximamente: telefonía convencional y centralita virtual integradas con tu CRM, sin inteligencia artificial." },
     admin: {
       pendingDecisions: ["Modalidad y precio de Elephant Phone (decisión comercial)", "Certificación real del proveedor", "Aprobación definitiva de la referencia económica provisional"],
-      notes: "Piloto interno: sin precio, sin producto ni Price en Stripe y contratación pública cerrada. Referencia económica provisional, pendiente de aprobación definitiva: 9,90 €/mes más IVA (no figura en la ficha pública).",
+      notes: "Piloto interno: sin precio, sin producto ni Price en Stripe y contratación pública cerrada. El precio está pendiente de aprobación definitiva y no figura en la ficha pública.",
     },
     marketplace: {
       valueProposition: "Los números, la centralita y las extensiones de tu empresa junto a tu CRM, con tu propia cuenta del proveedor de telefonía y sin inteligencia artificial.",
