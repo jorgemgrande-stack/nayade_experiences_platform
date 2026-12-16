@@ -23,7 +23,7 @@ const b64 = (b: Buffer) => b.toString("base64");
 async function boot() {
   let now = 10_000;
   const svc = new TicketService(new MemoryTicketStore(), async (t) => ["acme", "beta"].includes(t), () => ++now);
-  const files = new AttachmentService(new MemoryAttachmentStore(), () => ++now);
+  const files = new AttachmentService(new MemoryAttachmentStore(), { now: () => ++now, initialScan: "skipped" });
   const app = express();
   app.use(express.json({ limit: "256kb" }));
   app.use(authenticate(tokens));

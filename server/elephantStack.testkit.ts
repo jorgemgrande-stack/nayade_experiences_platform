@@ -304,9 +304,18 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { CannedReplyStore } = await import("./_core/support/cannedReplies");
   const { MemorySettingsStore } = await import("./crm/leadNotices");
   const supportAttachments = supportKit ? new AttachmentService(new MemoryAttachmentStore()) : null;
+  // Antivirus simulado en proceso (sin ClamAV): reconoce la cadena de prueba EICAR; analiza cada segundo
+  const { ScanWorker } = await import("./_core/files/scan/worker");
+  const scanWorker = supportAttachments
+    ? new ScanWorker(supportAttachments.scanStore(), {
+        scan: async (d) => (d.includes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE") ? { verdict: "infected" as const, signature: "Eicar-Test-Signature" } : { verdict: "clean" as const }),
+        health: async () => ({ up: true, version: "simulado", signaturesAt: Date.now() }),
+      })
+    : null;
+  scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
   const cpApp = createControlPlaneApp({
-    ...(supportKit ? { supportAttachments, supportReplies } : {}),
+    ...(supportKit ? { supportAttachments, supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
@@ -494,6 +503,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     tenants,
     ...(supportKit ? { support: supportKit } : {}),
     async close() {
+      scanWorker?.stop();
       agent.destroy();
       appServer.closeAllConnections();
       await new Promise<void>((r) => appServer.close(() => r()));
