@@ -10,10 +10,10 @@
  * activar» reutiliza la compra existente (vista previa → confirmación explícita → compra idempotente → seguimiento) y
  * solo aparece si el producto se vende en línea y las compras están abiertas para esta persona.
  */
-import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
+import { useCorporateContext } from "@/components/CorporateBar";
 import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { AI_PRODUCT_KEY } from "@shared/aiCredits";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Clock, Loader2, Lock, PackagePlus } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
@@ -29,7 +29,7 @@ import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
 import { trpc } from "@/lib/trpc";
 import { NumberOptions } from "@/components/connect/CommsPilot";
-import { ActivationActionsBar, AssistedFeatures, BigPrice, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
+import { ActivationActionsBar, AssistedFeatures, BigPrice, CorporatePrice, CorporateConnectContext, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
 import { AMPLIAR_PATH } from "@/components/connect/LockedFeature";
 import { useConnectAttempt, useConnectCatalog, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
@@ -59,7 +59,9 @@ function ConnectDetailPageCommercial() {
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [related, setRelated] = useState<{ item: ConnectCatalogItem; kind: RequestKind } | null>(null);
   const data = catalog.data;
-  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
+  const corpCtx = useCorporateContext();
+  const corporate = data?.corporate ? { canManage: data.corporate.canManage, manageBase: corpCtx?.links?.find((l) => l.target === "connect")?.href ?? null } : null;
+  const view: ConnectView = { corporate, canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
   const base = item && data ? primaryAction(item, view) : null;
   // WhatsApp ya contratado: el botón lleva al paso que le falta a la empresa (conectar, continuar o la bandeja)
   const isWhatsapp = item?.state === "active" && item.capabilities.includes(WHATSAPP_CAPABILITY);
@@ -102,6 +104,7 @@ function ConnectDetailPageCommercial() {
   const attemptOrdered = !!attempt && attempt.orderId !== null;
 
   return (
+    <CorporateConnectContext.Provider value={corporate}>
     <AdminLayout>
       <div className={cn("cx-stage cx-market -m-4 min-h-full p-4 sm:-m-6 sm:p-6", item && action?.kind !== "none" && "cx-mobile-bar-space")} data-accent={item?.sheet.layout.accentColor ?? undefined} data-tone={item ? toneOf(item) : undefined}>
         <div className="mx-auto max-w-[90rem] space-y-6">
@@ -138,6 +141,7 @@ function ConnectDetailPageCommercial() {
         <RequestDialog item={related.item} kind={related.kind} supportEmail={data.supportEmail} upgradeUrl={data.upgradeUrl} requestsEnabled={data.requestsEnabled} planName={data.plan?.name ?? null} onClose={() => setRelated(null)} />
       )}
     </AdminLayout>
+    </CorporateConnectContext.Provider>
   );
 }
 
@@ -160,7 +164,7 @@ function Hero({ item, brand }: { item: ConnectCatalogItem; brand: string }) {
           <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">{item.name}</h1>
         </div>
       </div>
-      <StateBadge state={item.state} long inPlan={item.includedInPlan} unpaid={item.unpaid} />
+      <StateBadge state={item.state} label={item.corporateLabel} long inPlan={item.includedInPlan} unpaid={item.unpaid} />
       {lead && <p className="max-w-2xl text-xl font-bold text-foreground">{lead}</p>}
       {s.valueProposition && s.valueProposition !== lead && <p className="max-w-2xl text-base text-foreground/90">{s.valueProposition}</p>}
       {intro && <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">{intro}</p>}
@@ -332,6 +336,7 @@ function ContractPanel({
   onOpenOrder: () => void;
 }) {
   const { t } = useI18n();
+  const corp = useContext(CorporateConnectContext);
   const s = item.sheet;
   const active = item.state === "active";
   // «Qué contratas» solo tiene sentido para lo que aún no está contratado
@@ -343,14 +348,14 @@ function ContractPanel({
     <aside id={SHEET_ANCHORS.prices} aria-label={t("connect.sheet.panelAria")} className="cx-glow scroll-mt-20 space-y-5 rounded-3xl border-2 border-primary/60 bg-card p-5 shadow-2xl shadow-black/10 dark:shadow-black/50 sm:p-6 lg:sticky lg:top-16">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 break-words text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.name}</p>
-        <StateBadge state={item.state} inPlan={item.includedInPlan} unpaid={item.unpaid} />
+        <StateBadge state={item.state} label={item.corporateLabel} inPlan={item.includedInPlan} unpaid={item.unpaid} />
       </div>
       {active ? (
         <p className="flex items-start gap-2 text-base text-foreground">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" /> {t("connect.sheet.alreadyPart")}
         </p>
       ) : (
-        <BigPrice prices={item.prices} size="lg" showFrom={false} />
+        corp ? <CorporatePrice item={item} size="lg" /> : <BigPrice prices={item.prices} size="lg" showFrom={false} />
       )}
       {!active && others.length > 0 && (
         <ul className="space-y-1 text-sm text-muted-foreground">
@@ -411,7 +416,7 @@ function ContractPanel({
       </div>
       {!contracted && (
         <div className="space-y-2 border-t border-border pt-4">
-          <p className="text-sm font-semibold text-foreground">{t("connect.sheet.whatYouHire")}</p>
+          <p className="text-sm font-semibold text-foreground">{corp ? px("Qué activas") : t("connect.sheet.whatYouHire")}</p>
           <ul className="space-y-1.5 text-sm text-foreground">
             <li className="flex items-start gap-2">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
@@ -444,6 +449,7 @@ function ContractPanel({
  * y con un diálogo abierto; la ficha deja hueco al final para no tapar contenido.
  */
 function MobileBar({ item, action, onRun }: { item: ConnectCatalogItem; action: PrimaryAction; onRun: (a: PrimaryAction) => void }) {
+  const corp = useContext(CorporateConnectContext);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -461,7 +467,7 @@ function MobileBar({ item, action, onRun }: { item: ConnectCatalogItem; action: 
     <div className="cx-stage cx-market fixed inset-x-0 bottom-0 z-30 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_var(--cx-shadow)] lg:hidden">
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <div className="min-w-0 flex-1">
-          {item.state === "active" ? <p className="text-sm text-foreground">{item.name}</p> : <BigPrice prices={item.prices} />}
+          {item.state === "active" ? <p className="text-sm text-foreground">{item.name}</p> : corp ? <CorporatePrice item={item} /> : <BigPrice prices={item.prices} />}
         </div>
         <Button type="button" className="h-11 shrink-0 rounded-xl px-5 font-bold" onClick={() => onRun(action)}>
           {action.label}
@@ -471,4 +477,4 @@ function MobileBar({ item, action, onRun }: { item: ConnectCatalogItem; action: 
   );
 }
 
-export default withoutCommercialPlan(ConnectDetailPageCommercial);
+export default ConnectDetailPageCommercial;

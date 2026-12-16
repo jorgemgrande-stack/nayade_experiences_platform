@@ -9,6 +9,7 @@
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
 import { ACADEMY_SETUP_HREF, AcademyTierPicker, isCreditTiers } from "@/components/subscription/AcademyTiers";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
+import { purchaseRefusal } from "@shared/purchaseRefusal";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
 import { Link, useLocation } from "wouter";
@@ -86,6 +87,8 @@ import { toast } from "sonner";
 import { CONNECT_STATE_SHORT, customTermsText, showsCustomTermsNote, type ConnectState, type PurchaseBlock } from "@shared/connectMarketplace";
 import { formatMoney, headlinePrice, periodLabel, sortPrices, taxLabel, type ConnectImage, type ConnectPrice } from "@shared/connectCard";
 import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, primaryAction, type ConnectActivation } from "@shared/connectShowcase";
+import { CORPORATE_STATE_SHORT, corporatePriceNote, type CorporateConnectView } from "@shared/connectCorporate";
+import { createContext, useContext } from "react";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { STATE_TONE, toneOf } from "@shared/marketplaceVisual";
 import { trackConnect, useViewTracking } from "./useConnectTracking";
@@ -240,9 +243,14 @@ const STATE_META: Record<ConnectState, { icon: LucideIcon; tone: Tone }> = {
   incident: { icon: AlertTriangle, tone: "danger" },
 };
 
+/** Contexto corporativo del escaparate: lo provee la página cuando el servidor devuelve `corporate`. */
+export const CorporateConnectContext = createContext<CorporateConnectView | null>(null);
+
 /** Texto del estado en el idioma de la interfaz (largo: ficha; corto: tarjetas). */
 function useStateTexts(): { long: Record<ConnectState, string>; short: Record<ConnectState, string> } {
   const { t } = useI18n();
+  const corporate = useContext(CorporateConnectContext);
+  if (corporate) return { long: CORPORATE_STATE_SHORT, short: CORPORATE_STATE_SHORT };
   return {
     long: {
       available: t("connectStrip.states.available"),
@@ -268,20 +276,20 @@ function useStateTexts(): { long: Record<ConnectState, string>; short: Record<Co
 }
 
 /** Insignia de estado: breve en tarjetas; con `long`, el texto completo (ficha). */
-export function StateBadge({ state, long = false, inPlan = false, unpaid = false }: { state: ConnectState; long?: boolean; inPlan?: boolean; unpaid?: boolean }) {
+export function StateBadge({ state, long = false, inPlan = false, unpaid = false, label }: { state: ConnectState; long?: boolean; inPlan?: boolean; unpaid?: boolean; label?: string }) {
   const meta = STATE_META[state];
   const texts = useStateTexts();
   const { t } = useI18n();
   const Icon = meta.icon;
   return (
     <StatusBadge tone={meta.tone} icon={<Icon className={cn("shrink-0", state === "activating" && !unpaid && "animate-spin")} aria-hidden="true" />} className="whitespace-normal text-left">
-      {unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : long ? texts.long[state] : texts.short[state]}
+      {label ?? (unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : long ? texts.long[state] : texts.short[state])}
     </StatusBadge>
   );
 }
 
 /** Estado sobre la imagen de la tarjeta: cristal oscuro y punto del color del estado (texto real del catálogo). */
-export function StatePill({ state, className, inPlan = false, unpaid = false }: { state: ConnectState; className?: string; inPlan?: boolean; unpaid?: boolean }) {
+export function StatePill({ state, className, inPlan = false, unpaid = false, label }: { state: ConnectState; className?: string; inPlan?: boolean; unpaid?: boolean; label?: string }) {
   const Icon = STATE_META[state].icon;
   const texts = useStateTexts();
   const { t } = useI18n();
@@ -289,7 +297,7 @@ export function StatePill({ state, className, inPlan = false, unpaid = false }: 
     <span className={cn("cx-pill inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", className)}>
       <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", `cx-dot-${STATE_TONE[state]}`)} />
       <Icon className={cn("h-3.5 w-3.5 shrink-0 opacity-90", state === "activating" && !unpaid && "motion-safe:animate-spin")} aria-hidden="true" />
-      <span className="min-w-0 break-words">{unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state]}</span>
+      <span className="min-w-0 break-words">{label ?? (unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state])}</span>
     </span>
   );
 }
@@ -342,6 +350,8 @@ export function PriceList({ prices }: { prices: ConnectPrice[] }) {
 
 /** Lo que la tarjeta y la ficha necesitan saber de la persona para elegir la acción. */
 export interface ConnectView {
+  /** Contexto corporativo (empresa interna): lo decide el servidor; null/ausente = cliente comercial. */
+  corporate?: CorporateConnectView | null;
   canPurchase: boolean;
   interestEnabled: boolean;
   /** Puede «Reintentar» una activación fallida (solo la administración). */
@@ -351,6 +361,18 @@ export interface ConnectView {
 }
 
 /** Precio destacado: importe grande, periodicidad e IVA (todo del catálogo). Sin precio: «Precio a consultar». */
+/** Precio en contexto corporativo: «Incluido en tu licencia corporativa», valor de referencia y costes externos (datos del catálogo). */
+export function CorporatePrice({ item, size = "md", className }: { item: ConnectCatalogItem; size?: "md" | "lg"; className?: string }) {
+  const note = corporatePriceNote(item);
+  return (
+    <div className={cn("min-w-0", className)} data-testid="corporate-price">
+      <p className={cn("font-semibold text-foreground", size === "lg" ? "text-lg" : "text-sm")}>{px(note.included)}</p>
+      {note.reference && <p className="text-xs text-muted-foreground">{px("Valor comercial de referencia")}: {formatMoney(note.reference.amountCents, note.reference.currency)}{periodLabel(note.reference.kind)}</p>}
+      {note.externalCosts && <p className="text-xs text-muted-foreground">{px("Costes externos aplicables")}: {note.externalCosts}</p>}
+    </div>
+  );
+}
+
 export function BigPrice({ prices, size = "md", showFrom = true, className }: { prices: ConnectPrice[]; size?: "md" | "lg"; showFrom?: boolean; className?: string }) {
   const h = headlinePrice(prices);
   if (!h) return <p className={cn("text-sm text-muted-foreground", className)}>{px("Precio a consultar")}</p>;
@@ -435,6 +457,11 @@ export function goTo(href: string, navigate: (to: string) => void) {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     return;
   }
+  // Destino fuera del panel (p. ej. el CRM en la acción corporativa): navegación completa
+  if (/^https?:\/\//i.test(href)) {
+    window.location.assign(href);
+    return;
+  }
   navigate(href);
 }
 
@@ -479,7 +506,7 @@ export function ProductCard({
         <div aria-hidden="true" className="cx-card-shade absolute inset-0" />
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {item.sheet.promoLabel ? <span className="rounded-full cx-promo px-2.5 py-1 text-xs font-semibold shadow">{item.sheet.promoLabel}</span> : <span />}
-          <StatePill state={item.state} inPlan={item.includedInPlan} unpaid={item.unpaid} className="ml-auto" />
+          <StatePill state={item.state} label={item.corporateLabel} inPlan={item.includedInPlan} unpaid={item.unpaid} className="ml-auto" />
         </div>
         <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
           <ProductIcon item={item} size="sm" />
@@ -508,6 +535,8 @@ export function ProductCard({
               <CheckCircle2 className="h-4 w-4 shrink-0 cx-tone-text" aria-hidden="true" />
               {item.includedIn ? `${px("Incluido en")} ${item.includedIn.name}` : item.includedInPlan ? px("Incluido en tu plan") : px("Ya forma parte de tu plataforma")}
             </p>
+          ) : view.corporate ? (
+            <CorporatePrice item={item} />
           ) : (
             <BigPrice prices={item.prices} />
           )}
@@ -844,6 +873,9 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
     buy.mutate({ add: [what!], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
   };
   const per = p?.interval === "year" ? "año" : "mes";
+  // Primer cobro de un módulo suelto: el desglose lo muestra sin IVA, pero Stripe cobra con IVA desde el primer pago
+  const firstWithVat = !!p?.standalone && p.taxCents === null && !!p.renewal && p.amountDueCents === p.renewal.netCents;
+  const refusal = buy.isError ? purchaseRefusal(buy.error) : null;
   useEffect(() => {
     if (status === "applied") trackConnect("purchase_done", { productKey: item.key });
     if (status === "failed" || status === "expired") trackConnect("activation_error", { productKey: item.key });
@@ -877,10 +909,17 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   ))}
                 </ul>
                 <div className="rounded-xl bg-muted/50 p-3 space-y-1">
-                  <p className="flex justify-between gap-3">
-                    <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
-                    <strong>{money(p.amountDueCents, p.currency)}</strong>
-                  </p>
+                  {firstWithVat ? (
+                    <p data-testid="purchase-first-payment" className="flex justify-between gap-3">
+                      <span>A pagar ahora, IVA incluido<span className="block text-xs text-muted-foreground">{money(p.renewal!.netCents, p.currency)} + {money(p.renewal!.taxCents, p.currency)} de IVA</span></span>
+                      <strong>{money(p.renewal!.totalCents, p.currency)}</strong>
+                    </p>
+                  ) : (
+                    <p className="flex justify-between gap-3">
+                      <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
+                      <strong>{money(p.amountDueCents, p.currency)}</strong>
+                    </p>
+                  )}
                   {p.standalone && (
                     <p data-testid="purchase-standalone-dates" className="text-xs text-muted-foreground">
                       Periodo de este módulo: del {shortDate(p.standalone.periodStart)} al {shortDate(p.standalone.periodEnd)}. Se renueva cada mes{p.taxCents === null ? " (IVA aparte)" : ""}.
@@ -924,7 +963,11 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
         {tiers && !credits && status === "applied" && (
           <Button type="button" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
         )}
-        {buy.isError && !status && <p className="text-sm text-danger">No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces.</p>}
+        {buy.isError && !status && (
+          <p className="text-sm text-danger" data-testid="purchase-error">
+            {refusal ?? "No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces."}
+          </p>
+        )}
 
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onClose}>

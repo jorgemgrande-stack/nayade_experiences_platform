@@ -32,11 +32,18 @@ export interface ElephantIaReport {
 
 const nf = (n: number) => n.toLocaleString("de-DE");
 
+/**
+ * Productos cuya venta puede abrir esta revisión por su cuenta. Una oferta solo entra aquí cuando su recorrido de
+ * compra está verificado hasta Stripe Checkout; hasta entonces se abre a mano desde el CRM. Así repetir la revisión
+ * (también dentro de `aplicar-production`) no vuelve a anunciar como «Disponible» lo que se ha cerrado.
+ */
+export const ELEPHANT_IA_SALE_OPEN: ReadonlySet<string> = new Set<string>([AI_OWN_PRODUCT_KEY]);
+
 function draft(o: { name: string; tagline: string; capabilities: string[]; bundleOf: string[]; limits?: Array<{ label: string; value: string }>; includes: string[]; requirements?: string[]; thirdPartyCosts?: string }): ProductDraft {
   return productDraft.parse({
     name: o.name,
     tagline: o.tagline,
-    description: "La inteligencia artificial de tu empresa para WhatsApp, recepción y asistentes, medida en créditos: un crédito equivale a una respuesta corriente.",
+    description: "La inteligencia artificial de tu empresa para WhatsApp, recepción y asistentes, medida en créditos: cada respuesta consume créditos según su longitud y la información que maneja.",
     technicalStatus: "available",
     activation: { kind: "none", ref: null },
     billingModel: "subscription",
@@ -116,6 +123,19 @@ export async function applyElephantIa(
       if (item.monthlyCents !== null) await svc.addPrice(item.key, { kind: "monthly", amountCents: item.monthlyCents, currency: "EUR", taxRateBp: 2100, taxIncluded: false, note: "Oferta aprobada el 15/12/2026: falta aprobar el precio en el CRM" }, o.author);
       cur = await store.getEntry("product", item.key);
     }
+    // Corrección (16/12/2026): la primera versión de la ficha prometía «un crédito equivale a una respuesta corriente».
+    // Solo se toca la descripción cuando conserva esa frase; cualquier otro texto decidido en el CRM se respeta.
+    if (cur) {
+      const old = productDraft.parse(cur.draft);
+      if (/un cr[eé]dito equivale a una respuesta corriente/i.test(old.description ?? "")) {
+        r.changed.push(`${item.key}: descripción sin promesa de respuestas por crédito`);
+        if (o.apply) {
+          const saved = await svc.save("product", item.key, { draft: { ...old, description: item.draft.description }, expectedVersion: cur.draftVersion }, o.author);
+          await svc.publish("product", item.key, saved.draftVersion, o.author);
+          cur = await store.getEntry("product", item.key);
+        }
+      }
+    }
     if (!cur || item.monthlyCents === null) continue;
     const approved = (await store.listPrices(cur.id)).find((p) => p.kind === "monthly" && p.currency.toUpperCase() === "EUR" && p.status === "approved");
     if (!approved) {
@@ -137,6 +157,10 @@ export async function applyElephantIa(
     }
     if (d.catalog.commercialStatus !== "coming_soon") {
       r.conflicts.push(`${item.key}: está en «${d.catalog.commercialStatus}»; se deja como lo decidió el CRM`);
+      continue;
+    }
+    if (!ELEPHANT_IA_SALE_OPEN.has(item.key)) {
+      r.conflicts.push(`${item.key}: la venta sigue cerrada hasta verificar su recorrido de compra; se abre desde el CRM`);
       continue;
     }
     r.changed.push(`${item.key}: coming_soon → available`);

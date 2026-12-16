@@ -131,6 +131,7 @@ import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
+import { pickEntryDomain } from "../internalTenants/entryDomain";
 import { resourcesProvider } from "../internalTenants/resources";
 import { InternalActivationService } from "../internalTenants/activation";
 import { withoutInternalCompanies } from "../internalTenants/exclusion";
@@ -2944,7 +2945,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
               ? {
                   secret: corpSecret,
                   origin: d.corporateOrigin,
-                  primaryDomain: async (id) => (await d.reader.listDomains(id)).find((x) => x.isPrimary && x.status === "active")?.domain ?? null,
+                  primaryDomain: async (id) => pickEntryDomain(await d.reader.listDomains(id)),
                   record: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor as never, action, details),
                 }
               : undefined,

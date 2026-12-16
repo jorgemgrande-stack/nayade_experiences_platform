@@ -6,7 +6,7 @@
  * Ningún texto comercial vive aquí: títulos, imágenes, precios y ofertas salen del catálogo. Sin diapositivas
  * publicadas, la cabecera es la de la página (sin carrusel ni textos comerciales inventados).
  */
-import { withoutCommercialPlan } from "@/components/admin/CorporateLicensePage";
+import { useCorporateContext } from "@/components/CorporateBar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Layers, PackagePlus, Plug, Search, Sparkles } from "lucide-react";
@@ -18,7 +18,7 @@ import { CONNECT_BRANDS, CONNECT_CATEGORIES, PURCHASE_BLOCK_TEXT, TRIAL_CONVERSI
 import type { SlideNav } from "@shared/connectShowcase";
 import type { PurchaseAttempt } from "@shared/connectPurchase";
 import { cn } from "@/lib/utils";
-import { ProductCard, RequestDialog, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
+import { CorporateConnectContext, ProductCard, RequestDialog, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { AccessTiles, NeutralHero, ShowcaseCarousel, type AccessId } from "@/components/connect/Showcase";
 import { fichaPath } from "@/components/connect/LockedFeature";
 import { ACADEMY_SETUP_HREF } from "@/components/subscription/AcademyTiers";
@@ -85,7 +85,9 @@ function ConnectPageCommercial() {
   const items = useMemo(() => (state === "mine" ? all : all.filter((i) => !i.legacy)), [all, state]);
   const back = useCheckoutReturn(all, orders);
   const brands = data?.brands ?? brandHeaders(null);
-  const view: ConnectView = { canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
+  const corpCtx = useCorporateContext();
+  const corporate = data?.corporate ? { canManage: data.corporate.canManage, manageBase: corpCtx?.links?.find((l) => l.target === "connect")?.href ?? null } : null;
+  const view: ConnectView = { corporate, canPurchase: !!data?.canPurchase, interestEnabled: !!data?.interestEnabled, canRetryActivation: !!data?.canRetryActivation, purchaseBlock: data?.purchaseBlock ?? null };
   const shown = useMemo(() => filterConnectItems(items, { query, category, state }), [items, query, category, state]);
   const categories = useMemo(() => CONNECT_CATEGORIES.filter((c) => items.some((i) => categoryOf(i) === c.id)), [items]);
   const filtering = query.trim() !== "" || category !== "all" || state !== "all";
@@ -149,6 +151,7 @@ function ConnectPageCommercial() {
   const openDialog = useCallback((it: ConnectCatalogItem, kind: RequestKind) => setDialog({ item: it, kind }), []);
 
   return (
+    <CorporateConnectContext.Provider value={corporate}>
     <AdminLayout>
       <div className="cx-stage cx-market -m-4 min-h-full p-4 sm:-m-6 sm:p-6">
         <div className="mx-auto max-w-[96rem] space-y-8">
@@ -353,6 +356,7 @@ function ConnectPageCommercial() {
         <RequestDialog item={dialog.item} kind={dialog.kind} supportEmail={data.supportEmail} upgradeUrl={data.upgradeUrl} requestsEnabled={data.requestsEnabled} planName={data.plan?.name ?? null} onClose={() => setDialog(null)} />
       )}
     </AdminLayout>
+    </CorporateConnectContext.Provider>
   );
 }
 
@@ -403,4 +407,4 @@ function SectionHeader({ id, tone, icon, title, intro, action }: { id: string; t
   );
 }
 
-export default withoutCommercialPlan(ConnectPageCommercial);
+export default ConnectPageCommercial;

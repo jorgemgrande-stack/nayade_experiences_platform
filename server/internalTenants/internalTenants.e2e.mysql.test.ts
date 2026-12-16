@@ -82,7 +82,8 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     const items = (await op("GET", `/internal-tenants/${tenantId}/marketplace`)).json.items as any[];
     expect(items.some((i) => i.family === "core_plan")).toBe(false);
     expect(items.find((i) => i.key === "connect-voice")?.blockers).toEqual([]);
-    const planned = items.find((i) => i.states.technical === "planned");
+    // Los pilotos internos (lista del servidor) sí se activan; el resto de planificados, no
+    const planned = items.find((i) => i.states.technical === "planned" && !i.pilot);
     if (planned) {
       expect((await op("POST", `/internal-tenants/${tenantId}/marketplace/${planned.key}/activate`, { acknowledgeExternalCosts: true })).status).toBe(409);
     }
@@ -101,7 +102,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     // Solo las dos capacidades de Studio: ni CRM, ni tienda, ni facturación, ni otros productos opcionales
     const [caps] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT capabilities FROM tenant_courtesy_grants WHERE tenant_id = ? AND status = 'active'", [tenantId]);
     expect(caps).toHaveLength(1);
-    expect(JSON.parse(String(caps[0].capabilities)).sort()).toEqual(["cms-editor", "cms-pages-forms"]);
+    expect(JSON.parse(String(caps[0].capabilities)).sort()).toEqual(["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"]);
     // Sin checkout, pedido, factura, suscripción ni cobro
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM commercial_orders WHERE company_id = ?", [companyId])).toBe(0);
@@ -366,7 +367,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     it("módulo opcional (Elephant People) junto al conector y a Studio: cada licencia concede solo lo suyo y se retiran por separado", async () => {
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/activate`, {}));
       const caps = Object.fromEntries((await grants()).map((g) => [g.product_key, JSON.parse(String(g.capabilities))]));
-      expect(caps).toEqual({ "connect-people": ["people-hr"], "connect-whatsapp-ai": ["whatsapp-ai"], "internal-studio": ["cms-editor", "cms-pages-forms"] });
+      expect(caps).toEqual({ "connect-people": ["people-hr"], "connect-whatsapp-ai": ["whatsapp-ai"], "internal-studio": ["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"] });
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-whatsapp-ai/deactivate`, { reason: "Fin de la prueba" }));
       expect((await grants()).map((g) => g.product_key)).toEqual(["connect-people", "internal-studio"]);
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/deactivate`, { reason: "Fin de la prueba" }));
@@ -479,6 +480,11 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect((await m("cms.setPageMeta", { slug: P, metaTitle: "Título" }, ed)).status).toBe(200);
       expect(JSON.stringify(data(await q("cms.pagePreview", { slug: P }, ed)))).toContain("Texto del editor");
       expect((await m("cms.duplicateSitePage", { slug: P }, ed)).status).toBe(200);
+      // Bloque «Código HTML»: el editor lo guarda en borrador (saneado, con el aviso de lo retirado) y no puede publicarlo
+      const htmlSaved = data(await m("cms.savePageDraft", { slug: P, blocks: [{ ...block("Antes"), id: "t1" }, { id: "h1", type: "html", data: { html: "<table><tr><td>Dato</td></tr></table><script>alert(1)</script>", removed: [] } }, { ...block("Después"), id: "t2" }] }, ed));
+      expect(htmlSaved.blocks.map((b: { type: string }) => b.type)).toEqual(["text", "html", "text"]);
+      expect(htmlSaved.blocks[1].data.html).toBe("<table><tr><td>Dato</td></tr></table>");
+      expect(htmlSaved.blocks[1].data.removed.join(" ")).toContain("JavaScript");
       await forbidden(await m("cms.publishPage", { slug: P }, ed), "publish");
       await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: true }, ed), "publish");
       await forbidden(await m("cms.setPagePublished", { slug: P, isPublished: false }, ed), "publish");

@@ -27,6 +27,8 @@ const CRM_DIST = path.resolve(process.env.DEMO_CRM_DIST ?? "../wt-validacion-crm
 const CORE_DIST = path.resolve("dist/public");
 const CRM_HOST = "localhost";
 
+// Opcional: permite SOLO una dirección local (p. ej. un catálogo de pruebas en 127.0.0.1) saliendo del bloqueo de red del arnés
+const realFetch = globalThis.fetch;
 const s = await startElephantStack(URL_, {
   label: "mibedemo",
   humanOperators: true,
@@ -36,6 +38,12 @@ const s = await startElephantStack(URL_, {
   humanOrigin: `http://${CRM_HOST}:${PORT}`,
   corporateOrigin: (domain) => `http://${domain.replace(new RegExp(`\\.${PLATFORM.replace(/\./g, "\\.")}$`), ".localhost")}:${PORT}`,
 });
+
+const allow = process.env.DEMO_ALLOW_FETCH_PREFIX;
+if (allow && /^http:\/\/127\.0\.0\.1:\d+/.test(allow)) {
+  const blocked = globalThis.fetch;
+  globalThis.fetch = ((input: any, init?: any) => (String(input instanceof URL ? input.href : typeof input === "string" ? input : input.url).startsWith(allow) ? realFetch(input, init) : blocked(input, init))) as typeof fetch;
+}
 
 const json = (r: { status: number; json: any; raw: string }, want: number) => {
   if (r.status !== want) throw new Error(`HTTP ${r.status} ${r.raw.slice(0, 300)}`);

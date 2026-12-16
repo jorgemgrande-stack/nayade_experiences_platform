@@ -426,7 +426,7 @@ function ModulesPageCommercial() {
   const connectOf = (m: PanelModule) => connect?.items.find((i) => i.key === m.key);
   const actionOf = (m: PanelModule) => {
     const item = connectOf(m);
-    return item && connect ? primaryAction(item, connect) : null;
+    return item && connect ? primaryAction(item, { canPurchase: connect.canPurchase, interestEnabled: connect.interestEnabled }) : null;
   };
   const data = catalog.data as { canPurchase: boolean; modules: PanelModule[]; totals?: Record<string, number | null> } | null | undefined;
   const upgradeUrl = overview.data?.upgradeUrl ?? null;

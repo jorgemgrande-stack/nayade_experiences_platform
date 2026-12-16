@@ -198,10 +198,10 @@ describe("menú del panel", () => {
     { id: "inicio", label: null as string | null, items: [{ key: "t-inicio", label: "Inicio" }] },
     { id: "suscripcion", label: "Suscripción", items: [{ key: "t-suscripcion", label: "Plan y uso" }, { key: "t-ampliar", label: "Amplía tu empresa" }] },
   ];
-  it("en la empresa corporativa: sin «Amplía tu empresa» y la suscripción pasa a ser la licencia", () => {
+  it("en la empresa corporativa: «Amplía tu empresa» pasa a «Elephant Connect» y la suscripción a ser la licencia", () => {
     const out = corporateNavSections(sections, { sectionLabel: "Licencia corporativa", itemLabel: "Licencia corporativa" });
     expect(out[0]).toBe(sections[0]);
-    expect(out[1].items).toEqual([{ key: "t-suscripcion", label: "Licencia corporativa" }]);
+    expect(out[1].items).toEqual([{ key: "t-suscripcion", label: "Licencia corporativa" }, { key: "t-ampliar", label: "Elephant Connect" }]);
     expect(out[1].label).toBe("Licencia corporativa");
   });
   it("las empresas comerciales no pasan por esta función: el menú original queda intacto", () => {
