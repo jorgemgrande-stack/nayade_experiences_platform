@@ -27,6 +27,7 @@ import { OFFER_MODES, MAX_REQUEST_CTA_LENGTH, offerModeOf, showsPrice, notForSal
 import { SERVICE_DATE_MODES, serviceDateForOrder } from "../shared/storefront";
 import { publicProcedure, protectedProcedure, staffProcedure, router, permissionProcedure } from "./_core/trpc";
 import { studioPermissionsFor } from "./internalTenants/studioPermissions";
+import { catalogPermissionsFor } from "./internalTenants/catalogPermissions";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -2070,6 +2071,12 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         return reorderExperiences(input.items);
       }),
+
+    /** Qué puede hacer la persona en el catálogo, para ocultar o explicar botones. El servidor decide siempre. */
+    catalogPermissions: protectedProcedure.query(({ ctx }) => {
+      if (!ctx.corporate) return { restricted: false as const, edit: true, publish: true, admin: true };
+      return { restricted: true as const, ...catalogPermissionsFor(ctx.corporate.caps) };
+    }),
 
     getCategories: adminProcedure.query(async () => {
       return getAllCategories();

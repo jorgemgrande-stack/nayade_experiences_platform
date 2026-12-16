@@ -558,6 +558,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
 
       // 1) Editor (ventas): abre el catálogo, crea y edita; lo que crea nace en borrador y no puede activarlo por la puerta de atrás
       const ed = await enterAs();
+      expect(data(await q("products.catalogPermissions", undefined, ed))).toEqual({ restricted: true, edit: true, publish: false, admin: false });
       expect((await q("products.getAll", undefined, ed)).status).toBe(200);
       expect((await q("discounts.list", {}, ed)).status).toBe(200);
       // Una categoría nueva nace activa: crearla es publicar (el editor no puede); la crea quien administra la empresa y el editor la edita
@@ -581,6 +582,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       // 2) Publicador: activa/desactiva y crea códigos; sigue sin eliminar
       expect((await put("sara", "ana", "catalog.publish", true)).res!.status).toBe(200);
       const pub = await enterAs();
+      expect(data(await q("products.catalogPermissions", undefined, pub))).toEqual({ restricted: true, edit: true, publish: true, admin: false });
       expect((await m("products.toggleCategoryActive", { id: catId, isActive: true }, pub)).status).toBe(200);
       expect((await cat(catId))?.isActive).toBe(true);
       expect((await m("discounts.create", { code: "PUBLICA10", name: "Publicador", discountPercent: 10 }, pub)).status).toBe(200);
@@ -589,6 +591,9 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       // 3) Administrador del catálogo: lo abre todo, incluido el borrado
       expect((await put("sara", "ana", "catalog.admin", true)).res!.status).toBe(200);
       const adm = await enterAs();
+      expect(data(await q("products.catalogPermissions", undefined, adm))).toEqual({ restricted: true, edit: true, publish: true, admin: true });
+      // El catálogo y Studio son independientes: administrar el catálogo no da publicar ni administrar Studio
+      expect(data(await q("cms.studioPermissions", undefined, adm))).toEqual({ restricted: true, edit: true, publish: false, admin: false });
       expect((await m("products.deleteCategory", { id: catId }, adm)).status).toBe(200);
 
       // 4) Retirar capacidades y volver a entrar: vuelve a editor

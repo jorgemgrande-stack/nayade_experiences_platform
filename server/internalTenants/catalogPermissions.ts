@@ -48,6 +48,9 @@ const PRODUCTS_PUBLISH = ["toggleActive", "toggleCategoryActive", "toggleLocatio
 const PRODUCTS_ADMIN = ["delete", "hardDelete", "deleteCategory", "hardDeleteCategory", "deleteLocation", "hardDeleteLocation", "deleteVariant"] as const;
 
 // Un código nuevo (o su copia) nace activo: crearlo equivale a publicarlo, así que exige «publicar».
+/** Informa a la interfaz de lo que puede hacer la persona; no es una pantalla del catálogo y no se restringe. */
+const PRODUCTS_OPEN = new Set(["catalogPermissions"]);
+
 const DISCOUNTS_EDIT = ["list", "getById", "getUses", "update"] as const;
 const DISCOUNTS_PUBLISH = ["toggleStatus", "create", "duplicate"] as const;
 const DISCOUNTS_ADMIN = ["delete"] as const;
@@ -70,7 +73,7 @@ export function catalogLevelFor(path: string): CatalogLevel | null {
   if (path.startsWith("products.")) {
     const n = path.slice(9);
     // Los subrouters (products.editions.*, products.<área>.*) son otras funciones y llevan su propia guarda: aquí solo las pantallas del catálogo
-    return n.includes(".") ? null : (BY_PRODUCTS.get(n) ?? "admin");
+    return n.includes(".") || PRODUCTS_OPEN.has(n) ? null : (BY_PRODUCTS.get(n) ?? "admin");
   }
   if (path.startsWith("discounts.")) {
     const n = path.slice(10);
@@ -79,7 +82,7 @@ export function catalogLevelFor(path: string): CatalogLevel | null {
   return null;
 }
 
-export const CLASSIFIED_PRODUCTS_PROCEDURES: readonly string[] = Array.from(BY_PRODUCTS.keys());
+export const CLASSIFIED_PRODUCTS_PROCEDURES: readonly string[] = [...Array.from(BY_PRODUCTS.keys()), ...Array.from(PRODUCTS_OPEN)];
 export const CLASSIFIED_DISCOUNTS_PROCEDURES: readonly string[] = [...Array.from(BY_DISCOUNTS.keys()), ...Array.from(DISCOUNTS_OPEN)];
 
 /**
