@@ -40,9 +40,9 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(await files.list(a.id)).toHaveLength(0); // pendiente
     await expect(files.open(a.id, up.id, { publicOnly: true })).rejects.toMatchObject({ code: "not_found" });
     const ev = await tickets.reply(a.id, "Con adjunto", "operator:sara", { internal: false });
-    await files.assertLinkable(a.id, [up.id], "operator:sara");
-    await expect(files.assertLinkable(a.id, [up.id], "operator:otra")).rejects.toMatchObject({ code: "not_found" });
-    await files.link([up.id], ev.eventId, false);
+    await expect(files.reserve(a.id, [up.id], "operator:otra")).rejects.toMatchObject({ code: "not_found" });
+    await files.reserve(a.id, [up.id], "operator:sara");
+    await files.link([up.id], ev.eventId, false, "operator:sara");
     expect(await files.list(a.id, { publicOnly: true })).toHaveLength(1);
     const got = await files.open(a.id, up.id, { tenantId: "acme", publicOnly: true });
     expect(Buffer.compare(got.data, PNG)).toBe(0);
@@ -50,7 +50,7 @@ d("adjuntos de tickets (MySQL)", () => {
     await expect(files.open(a.id, up.id, { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
     await expect(files.open(b.id, up.id, { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
     // un enlace ya hecho no se reasigna ni cambia de visibilidad por un segundo enlace
-    await files.link([up.id], ev.eventId + 99, true);
+    await files.link([up.id], ev.eventId + 99, true, "operator:sara");
     expect((await files.open(a.id, up.id)).internal).toBe(false);
     // los pendientes caducan
     const pend = await files.upload({ id: a.id, tenantId: "acme" }, { name: "x.png", data: PNG }, "operator:sara");
@@ -62,6 +62,31 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(Number(rows[0].n)).toBe(0);
   });
 
+  it("reserva frente a purga con relojes distintos entre réplicas (MySQL real): o se reserva y sobrevive, o se purga y la reserva falla; nunca un envío con el archivo perdido", async () => {
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const T0 = 5_000_000_000;
+    const TTL = 24 * 3600_000;
+    let wins = 0, losses = 0;
+    for (let round = 0; round < 25; round++) {
+      const t = await tickets.create({ tenantId: "acme", title: `carrera ${round}`, description: "x" }, "customer:acme/x@example.com");
+      // réplica A (reloj atrasado) sube y reserva; réplica B (reloj adelantado) purga a la vez
+      const A = new AttachmentService(new MysqlAttachmentStore(pool), () => T0 + TTL - 1000);
+      const B = new AttachmentService(new MysqlAttachmentStore(mysql.createPool({ uri: url!, connectionLimit: 2 })), () => T0 + TTL + 1000);
+      const f = await new AttachmentService(new MysqlAttachmentStore(pool), () => T0).upload({ id: t.id, tenantId: "acme" }, { name: `r${round}.png`, data: PNG }, "u");
+      const [res] = await Promise.allSettled([A.reserve(t.id, [f.id], "u"), B.purgePending()]);
+      const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id FROM support_ticket_attachments WHERE id = ?", [f.id]);
+      if (res.status === "fulfilled") {
+        wins++;
+        expect(rows).toHaveLength(1); // reservado: la purga no pudo borrarlo
+        expect(await A.link([f.id], 1000 + round, false, "u")).toBe(1);
+      } else {
+        losses++;
+        expect(res.reason).toMatchObject({ code: expect.stringMatching(/^(not_found|expired)$/) }); // purgado antes: error claro, no archivo perdido
+      }
+    }
+    expect(wins + losses).toBe(25);
+  });
+
   it("purga con varias réplicas a la vez: borra registro y contenido de los caducados, respeta lo enviado y lo reciente, sin errores", async () => {
     const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
     const t = await tickets.create({ tenantId: "acme", title: "p", description: "x" }, "customer:acme/x@example.com");
@@ -71,7 +96,8 @@ d("adjuntos de tickets (MySQL)", () => {
     for (let i = 0; i < 4; i++) old.push((await r1.upload({ id: t.id, tenantId: "acme" }, { name: `o${i}.png`, data: PNG }, "u")).id);
     const sent = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "s.png", data: PNG }, "u");
     const ev = await tickets.reply(t.id, "enviado", "operator:sara", { internal: false });
-    await r1.link([sent.id], ev.eventId, false);
+    await r1.reserve(t.id, [sent.id], "u");
+    await r1.link([sent.id], ev.eventId, false, "u");
     const fresh = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "f.png", data: PNG }, "u");
     await pool.query(`UPDATE support_ticket_attachments SET created_at = 1 WHERE id IN (${old.join(",")}, ${sent.id})`); // el enviado también «antiguo»
     const res = await Promise.all([r1.purgePending(), r2.purgePending(), r1.purgePending()]);

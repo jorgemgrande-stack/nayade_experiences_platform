@@ -145,7 +145,7 @@ function TicketDetail({ id }: { id: number }) {
     void utils.support.get.invalidate({ id });
     void utils.support.list.invalidate();
   };
-  const [pending, setPending] = useState<Array<{ id: number; name: string }>>([]);
+  const [pending, setPending] = useState<Array<{ id: number; name: string; at: number }>>([]);
   const files = trpc.support.files.useQuery({ id }, { retry: false, refetchInterval: 30_000 });
   const upload = trpc.support.uploadFile.useMutation({ onError: (e) => toastError(e) });
   const download = trpc.support.downloadFile.useMutation({
@@ -158,9 +158,9 @@ function TicketDetail({ id }: { id: number }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     },
-    onError: () => toast.error(t("help.support.fileDownloadError")),
+    onError: (e) => (toast.error(/retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
-  const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => toastError(e) });
+  const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) }); // el texto escrito se conserva siempre
   const pick = async (list: FileList | null) => {
     for (const f of Array.from(list ?? []).slice(0, 5 - pending.length)) {
       const buf = new Uint8Array(await f.arrayBuffer());
@@ -168,7 +168,7 @@ function TicketDetail({ id }: { id: number }) {
       for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)));
       try {
         const r = (await upload.mutateAsync({ id, filename: f.name, contentBase64: btoa(bin) })) as { attachment: { id: number; fileName: string } };
-        setPending((p) => [...p, { id: r.attachment.id, name: r.attachment.fileName }]);
+        setPending((p) => [...p, { id: r.attachment.id, name: r.attachment.fileName, at: Date.now() }]);
       } catch {
         /* el aviso ya lo muestra onError */
       }
@@ -225,15 +225,21 @@ function TicketDetail({ id }: { id: number }) {
             ))}
           </ol>
 
-          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number }> } | undefined)?.attachments ?? []).length > 0 && (
+          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null }> } | undefined)?.attachments ?? []).length > 0 && (
             <section aria-label={t("help.support.files")} className="space-y-1">
               <h2 className="text-sm font-medium text-foreground">{t("help.support.files")}</h2>
               <ul className="flex flex-wrap gap-2">
-                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number }> }).attachments).map((a) => (
+                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null }> }).attachments).map((a) => (
                   <li key={a.id}>
+                    {a.withdrawn ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground" data-testid="archivo-retirado">
+                        <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> <s>{a.fileName}</s> · {t("help.support.fileWithdrawn")}{a.withdrawnAt ? ` · ${when(a.withdrawnAt)}` : ""}
+                      </span>
+                    ) : (
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -245,7 +251,15 @@ function TicketDetail({ id }: { id: number }) {
               className="space-y-2"
               onSubmit={(ev) => {
                 ev.preventDefault();
-                if (text.trim()) reply.mutate({ id, text: text.trim(), ...(pending.length ? { attachmentIds: pending.map((p) => p.id) } : {}) });
+                if (!text.trim()) return;
+                // Los archivos subidos caducan a las 24 h sin enviarse: se avisa y se quitan SIN perder el texto escrito
+                const stale = pending.filter((p) => Date.now() - p.at > 23.5 * 3600_000);
+                if (stale.length) {
+                  setPending((l) => l.filter((x) => !stale.includes(x)));
+                  toast.error(t("help.support.attachExpired", { name: stale.map((s) => s.name).join(", ") }));
+                  return;
+                }
+                reply.mutate({ id, text: text.trim(), ...(pending.length ? { attachmentIds: pending.map((p) => p.id) } : {}) });
               }}
             >
               <Label htmlFor="soporte-respuesta">{t("help.support.reply")}</Label>

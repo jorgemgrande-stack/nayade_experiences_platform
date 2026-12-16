@@ -75,6 +75,8 @@ export default {
     attachRemove: "{name} entfernen",
     files: "Dateien der Support-Anfrage",
     fileDownloadError: "Die Datei konnte nicht heruntergeladen werden",
+    fileWithdrawn: "Datei vom Support-Team zurückgezogen",
+    attachExpired: "Diese Dateien sind abgelaufen, ohne gesendet zu werden ({name}). Hänge sie erneut an; dein Text ist nicht verloren gegangen."
     reopenHint: "Noch nicht gelöst? Öffne die Anfrage wieder und schreib uns, was weiterhin passiert.",
     reopenReason: "Grund für die Wiedereröffnung",
     reopen: "Wieder öffnen",

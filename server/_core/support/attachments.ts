@@ -12,9 +12,10 @@ import crypto from "node:crypto";
 import type mysql from "mysql2/promise";
 import { DOCX_MIME, XLSX_MIME, inspectOffice } from "./officeFiles";
 
-export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, linkMarginMs: 10 * 60_000 } as const;
+export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, reserveMs: 5 * 60_000 } as const;
 
-export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit";
+export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn";
+export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped";
 export class AttachmentError extends Error {
   constructor(public readonly code: AttachmentErrorCode, message: string) {
     super(message);
@@ -33,8 +34,17 @@ export interface AttachmentMeta {
   sha256: string;
   uploadedBy: string;
   createdAt: number;
+  /** Cuarentena: solo `clean` (o `skipped` con el análisis desactivado a propósito) es descargable. */
+  scanStatus: ScanStatus;
+  scanDetail: string | null;
+  scannedAt: number | null;
+  withdrawnAt: number | null;
+  withdrawnBy: string | null;
+  withdrawReason: string | null;
+  reservedUntil: number | null;
+  reservedBy: string | null;
 }
-export interface AttachmentFile extends AttachmentMeta { data: Buffer }
+export interface AttachmentFile extends Omit<AttachmentMeta, never> { data: Buffer | null }
 
 const MIME_EXT: Record<string, string[]> = {
   "image/png": ["png"],
@@ -87,9 +97,16 @@ export interface AttachmentStore {
   insert(a: Omit<AttachmentMeta, "id">, data: Buffer): Promise<number>;
   get(id: number): Promise<AttachmentFile | null>;
   forTicket(ticketId: number): Promise<AttachmentMeta[]>;
-  link(ids: number[], eventId: number, internal: boolean): Promise<void>;
-  remove(id: number): Promise<void>;
-  purgePending(olderThan: number): Promise<number>;
+  /** Reserva ATÓMICA de pendientes de esta persona y ticket, no caducados ni ya reservados. Devuelve cuántos se reservaron. */
+  reserve(ticketId: number, ids: number[], actor: string, now: number, until: number, notBefore: number): Promise<number>;
+  /** Libera la reserva (envío fallido). */
+  release(ids: number[], actor: string): Promise<void>;
+  /** Enlaza al mensaje SOLO lo reservado por `actor`. Devuelve cuántos se enlazaron. */
+  link(ids: number[], eventId: number, internal: boolean, actor: string): Promise<number>;
+  /** Retira: borra el contenido y deja constancia. Solo adjuntos ya enviados y no retirados. Devuelve si se retiró. */
+  withdraw(id: number, by: string, reason: string, now: number): Promise<boolean>;
+  /** Borra pendientes caducados NO reservados. */
+  purgePending(olderThan: number, now: number): Promise<number>;
 }
 
 export class MemoryAttachmentStore implements AttachmentStore {
@@ -102,62 +119,133 @@ export class MemoryAttachmentStore implements AttachmentStore {
   }
   async get(id: number) {
     const r = this.rows.get(id);
-    return r ? { ...r, data: Buffer.from(r.data) } : null;
+    return r ? { ...r, data: r.data ? Buffer.from(r.data) : null } : null;
   }
   async forTicket(ticketId: number) {
     return Array.from(this.rows.values()).filter((r) => r.ticketId === ticketId).map(({ data: _d, ...m }) => ({ ...m })).sort((a, b) => a.id - b.id);
   }
-  async link(ids: number[], eventId: number, internal: boolean) {
-    for (const id of ids) {
-      const r = this.rows.get(id);
-      if (r) Object.assign(r, { eventId, internal });
+  async reserve(ticketId: number, ids: number[], actor: string, now: number, until: number, notBefore: number) {
+    // Todo o nada, como una sola sentencia SQL
+    const rows = ids.map((i) => this.rows.get(i));
+    if (rows.some((r) => !r || r.ticketId !== ticketId || r.eventId !== null || r.uploadedBy !== actor || r.createdAt < notBefore || r.withdrawnAt !== null || (r.reservedUntil !== null && r.reservedUntil >= now))) return 0;
+    for (const r of rows) Object.assign(r!, { reservedUntil: until, reservedBy: actor });
+    return rows.length;
+  }
+  async release(ids: number[], actor: string) {
+    for (const i of ids) {
+      const r = this.rows.get(i);
+      if (r && r.eventId === null && r.reservedBy === actor) Object.assign(r, { reservedUntil: null, reservedBy: null });
     }
   }
-  async remove(id: number) {
-    this.rows.delete(id);
-  }
-  async purgePending(olderThan: number) {
+  async link(ids: number[], eventId: number, internal: boolean, actor: string) {
     let n = 0;
-    for (const [id, r] of Array.from(this.rows)) if (r.eventId === null && r.createdAt < olderThan) (this.rows.delete(id), n++);
+    for (const id of ids) {
+      const r = this.rows.get(id);
+      if (r && r.eventId === null && r.reservedBy === actor) (Object.assign(r, { eventId, internal, reservedUntil: null, reservedBy: null }), n++);
+    }
+    return n;
+  }
+  async withdraw(id: number, by: string, reason: string, now: number) {
+    const r = this.rows.get(id);
+    if (!r || r.eventId === null || r.withdrawnAt !== null) return false;
+    Object.assign(r, { data: null, withdrawnAt: now, withdrawnBy: by, withdrawReason: reason });
+    return true;
+  }
+  async purgePending(olderThan: number, now: number) {
+    let n = 0;
+    for (const [id, r] of Array.from(this.rows)) if (r.eventId === null && r.createdAt < olderThan && (r.reservedUntil === null || r.reservedUntil < now)) (this.rows.delete(id), n++);
     return n;
   }
 }
 
-const mapMeta = (r: mysql.RowDataPacket): AttachmentMeta => ({ id: Number(r.id), ticketId: Number(r.ticket_id), tenantId: r.tenant_id, eventId: r.event_id === null ? null : Number(r.event_id), internal: !!r.internal, fileName: r.file_name, mime: r.mime, sizeBytes: Number(r.size_bytes), sha256: r.sha256, uploadedBy: r.uploaded_by, createdAt: Number(r.created_at) });
-const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at";
+const mapMeta = (r: mysql.RowDataPacket): AttachmentMeta => ({
+  id: Number(r.id), ticketId: Number(r.ticket_id), tenantId: r.tenant_id, eventId: r.event_id === null ? null : Number(r.event_id), internal: !!r.internal, fileName: r.file_name, mime: r.mime, sizeBytes: Number(r.size_bytes), sha256: r.sha256, uploadedBy: r.uploaded_by, createdAt: Number(r.created_at),
+  scanStatus: r.scan_status as ScanStatus, scanDetail: r.scan_detail ?? null, scannedAt: r.scanned_at === null ? null : Number(r.scanned_at),
+  withdrawnAt: r.withdrawn_at === null ? null : Number(r.withdrawn_at), withdrawnBy: r.withdrawn_by ?? null, withdrawReason: r.withdraw_reason ?? null,
+  reservedUntil: r.reserved_until === null ? null : Number(r.reserved_until), reservedBy: r.reserved_by ?? null,
+});
+const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at, scan_status, scan_detail, scanned_at, withdrawn_at, withdrawn_by, withdraw_reason, reserved_until, reserved_by";
+const marks = (n: number) => Array(n).fill("?").join(",");
 
 export class MysqlAttachmentStore implements AttachmentStore {
   constructor(private pool: mysql.Pool) {}
   async insert(a: Omit<AttachmentMeta, "id">, data: Buffer) {
     const [res] = await this.pool.query<mysql.ResultSetHeader>(
-      "INSERT INTO support_ticket_attachments (ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, data, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      [a.ticketId, a.tenantId, a.eventId, a.internal ? 1 : 0, a.fileName, a.mime, a.sizeBytes, a.sha256, data, a.uploadedBy, a.createdAt],
+      "INSERT INTO support_ticket_attachments (ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, data, uploaded_by, created_at, scan_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      [a.ticketId, a.tenantId, a.eventId, a.internal ? 1 : 0, a.fileName, a.mime, a.sizeBytes, a.sha256, data, a.uploadedBy, a.createdAt, a.scanStatus],
     );
     return Number(res.insertId);
   }
   async get(id: number) {
     const [rows] = await this.pool.query<mysql.RowDataPacket[]>(`SELECT ${META_COLS}, data FROM support_ticket_attachments WHERE id = ?`, [id]);
-    return rows[0] ? { ...mapMeta(rows[0]), data: Buffer.from(rows[0].data) } : null;
+    return rows[0] ? { ...mapMeta(rows[0]), data: rows[0].data ? Buffer.from(rows[0].data) : null } : null;
   }
   async forTicket(ticketId: number) {
     const [rows] = await this.pool.query<mysql.RowDataPacket[]>(`SELECT ${META_COLS} FROM support_ticket_attachments WHERE ticket_id = ? ORDER BY id`, [ticketId]);
     return rows.map(mapMeta);
   }
-  async link(ids: number[], eventId: number, internal: boolean) {
+  // Una sola sentencia: o se reservan TODOS o ninguno. Una purga concurrente (DELETE) y esta reserva (UPDATE) se serializan por el bloqueo de fila.
+  async reserve(ticketId: number, ids: number[], actor: string, now: number, until: number, notBefore: number) {
+    if (!ids.length) return 0;
+    const conn = await this.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [res] = await conn.query<mysql.ResultSetHeader>(
+        `UPDATE support_ticket_attachments SET reserved_until = ?, reserved_by = ? WHERE ticket_id = ? AND id IN (${marks(ids.length)}) AND event_id IS NULL AND uploaded_by = ? AND created_at >= ? AND withdrawn_at IS NULL AND (reserved_until IS NULL OR reserved_until < ?)`,
+        [until, actor, ticketId, ...ids, actor, notBefore, now],
+      );
+      if (res.affectedRows !== ids.length) {
+        await conn.rollback();
+        return 0;
+      }
+      await conn.commit();
+      return ids.length;
+    } catch (e) {
+      await conn.rollback().catch(() => undefined);
+      throw e;
+    } finally {
+      conn.release();
+    }
+  }
+  async release(ids: number[], actor: string) {
     if (!ids.length) return;
-    await this.pool.query(`UPDATE support_ticket_attachments SET event_id = ?, internal = ? WHERE id IN (${ids.map(() => "?").join(",")}) AND event_id IS NULL`, [eventId, internal ? 1 : 0, ...ids]);
+    await this.pool.query(`UPDATE support_ticket_attachments SET reserved_until = NULL, reserved_by = NULL WHERE id IN (${marks(ids.length)}) AND event_id IS NULL AND reserved_by = ?`, [...ids, actor]);
   }
-  async remove(id: number) {
-    await this.pool.query("DELETE FROM support_ticket_attachments WHERE id = ?", [id]);
+  async link(ids: number[], eventId: number, internal: boolean, actor: string) {
+    if (!ids.length) return 0;
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
+      `UPDATE support_ticket_attachments SET event_id = ?, internal = ?, reserved_until = NULL, reserved_by = NULL WHERE id IN (${marks(ids.length)}) AND event_id IS NULL AND reserved_by = ?`,
+      [eventId, internal ? 1 : 0, ...ids, actor],
+    );
+    return res.affectedRows;
   }
-  async purgePending(olderThan: number) {
-    const [res] = await this.pool.query<mysql.ResultSetHeader>("DELETE FROM support_ticket_attachments WHERE event_id IS NULL AND created_at < ?", [olderThan]);
+  async withdraw(id: number, by: string, reason: string, now: number) {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
+      "UPDATE support_ticket_attachments SET data = NULL, withdrawn_at = ?, withdrawn_by = ?, withdraw_reason = ? WHERE id = ? AND event_id IS NOT NULL AND withdrawn_at IS NULL",
+      [now, by.slice(0, 100), reason.slice(0, 500), id],
+    );
+    return res.affectedRows === 1;
+  }
+  async purgePending(olderThan: number, now: number) {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>("DELETE FROM support_ticket_attachments WHERE event_id IS NULL AND created_at < ? AND (reserved_until IS NULL OR reserved_until < ?)", [olderThan, now]);
     return res.affectedRows;
   }
 }
 
+export interface AttachmentServiceOptions {
+  now?: () => number;
+  /** Estado inicial de un archivo recién subido. `skipped` solo con el análisis desactivado de forma explícita. */
+  initialScan?: ScanStatus;
+}
+
 export class AttachmentService {
-  constructor(private store: AttachmentStore, private now: () => number = Date.now) {}
+  private now: () => number;
+  private initialScan: ScanStatus;
+  constructor(private store: AttachmentStore, o: AttachmentServiceOptions | (() => number) = {}) {
+    const opts = typeof o === "function" ? { now: o } : o;
+    this.now = opts.now ?? Date.now;
+    this.initialScan = opts.initialScan ?? "pending";
+  }
 
   /** Sube un archivo (queda pendiente y solo lo puede adjuntar quien lo subió). El ticket ya está verificado por el llamante. */
   async upload(t: { id: number; tenantId: string }, file: { name: string; data: Buffer }, actor: string): Promise<AttachmentMeta> {
@@ -167,41 +255,71 @@ export class AttachmentService {
     if (!mime) throw new AttachmentError("unsupported", "Tipo de archivo no admitido: imágenes (PNG, JPG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), texto y CSV; sin macros ni formatos antiguos");
     const existing = (await this.store.forTicket(t.id)).filter((a) => a.eventId !== null || a.createdAt >= this.now() - ATTACHMENT_LIMITS.pendingTtlMs);
     if (existing.length >= ATTACHMENT_LIMITS.perTicket) throw new AttachmentError("limit", `Un ticket admite hasta ${ATTACHMENT_LIMITS.perTicket} adjuntos`);
-    if (existing.reduce((s, a) => s + a.sizeBytes, 0) + file.data.length > ATTACHMENT_LIMITS.ticketBytes) throw new AttachmentError("limit", "Se alcanzó el tamaño máximo de adjuntos del ticket");
-    const meta: Omit<AttachmentMeta, "id"> = { ticketId: t.id, tenantId: t.tenantId, eventId: null, internal: false, fileName: safeFileName(file.name, mime), mime, sizeBytes: file.data.length, sha256: crypto.createHash("sha256").update(file.data).digest("hex"), uploadedBy: actor.slice(0, 100), createdAt: this.now() };
+    if (existing.reduce((s, a) => s + (a.withdrawnAt === null ? a.sizeBytes : 0), 0) + file.data.length > ATTACHMENT_LIMITS.ticketBytes) throw new AttachmentError("limit", "Se alcanzó el tamaño máximo de adjuntos del ticket");
+    const meta: Omit<AttachmentMeta, "id"> = {
+      ticketId: t.id, tenantId: t.tenantId, eventId: null, internal: false, fileName: safeFileName(file.name, mime), mime, sizeBytes: file.data.length,
+      sha256: crypto.createHash("sha256").update(file.data).digest("hex"), uploadedBy: actor.slice(0, 100), createdAt: this.now(),
+      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, reservedUntil: null, reservedBy: null,
+    };
     return { ...meta, id: await this.store.insert(meta, file.data) };
   }
 
-  /** Comprueba ANTES de guardar el mensaje que los adjuntos existen, son de ese ticket, siguen pendientes y son de este autor. */
-  async assertLinkable(ticketId: number, ids: number[], actor: string): Promise<void> {
+  /**
+   * RESERVA los adjuntos para un envío en curso, ANTES de guardar el mensaje. Es atómica (todos o ninguno) y la purga
+   * nunca borra un archivo reservado: la garantía no depende de ningún margen de tiempo. Debe seguirse de `link` (éxito)
+   * o `release` (fallo). Un pendiente caducado, ajeno, ya usado o reservado por otro envío se rechaza.
+   */
+  async reserve(ticketId: number, ids: number[], actor: string): Promise<void> {
     if (ids.length > ATTACHMENT_LIMITS.perMessage) throw new AttachmentError("limit", `Un mensaje admite hasta ${ATTACHMENT_LIMITS.perMessage} adjuntos`);
     if (new Set(ids).size !== ids.length) throw new AttachmentError("invalid_input", "Adjunto repetido");
+    const now = this.now();
+    const n = await this.store.reserve(ticketId, ids, actor.slice(0, 100), now, now + ATTACHMENT_LIMITS.reserveMs, now - ATTACHMENT_LIMITS.pendingTtlMs);
+    if (n === ids.length) return;
+    // Para el mensaje al usuario, distinguir «caducado» del resto
     for (const id of ids) {
       const a = await this.store.get(id);
-      if (!a || a.ticketId !== ticketId || a.eventId !== null || a.uploadedBy !== actor.slice(0, 100)) throw new AttachmentError("not_found", "Adjunto no encontrado o ya usado");
-      // Un pendiente a punto de caducar ya no se acepta: así la purga nunca puede borrarlo entre esta comprobación y el envío
-      if (a.createdAt < this.now() - (ATTACHMENT_LIMITS.pendingTtlMs - ATTACHMENT_LIMITS.linkMarginMs)) throw new AttachmentError("not_found", "El archivo ha caducado: vuelve a adjuntarlo");
+      if (a && a.ticketId === ticketId && a.eventId === null && a.uploadedBy === actor.slice(0, 100) && a.createdAt < now - ATTACHMENT_LIMITS.pendingTtlMs) throw new AttachmentError("expired", `«${a.fileName}» ha caducado: quítalo y vuelve a adjuntarlo (tu texto no se ha perdido)`);
     }
+    throw new AttachmentError("not_found", "Adjunto no encontrado, ya usado o en uso");
   }
 
-  async link(ids: number[], eventId: number, internal: boolean): Promise<void> {
-    await this.store.link(ids, eventId, internal);
+  async release(ids: number[], actor: string): Promise<void> {
+    await this.store.release(ids, actor.slice(0, 100));
   }
 
-  /** Adjuntos ya enviados con un mensaje. `publicOnly`: solo los de mensajes públicos (lo que ve la empresa). */
+  /** Enlaza lo reservado al mensaje ya guardado (hereda su visibilidad). Devuelve cuántos se enlazaron. */
+  async link(ids: number[], eventId: number, internal: boolean, actor: string): Promise<number> {
+    return this.store.link(ids, eventId, internal, actor.slice(0, 100));
+  }
+
+  /** Adjuntos ya enviados con un mensaje (incluidos los retirados, que conservan su rastro). `publicOnly`: solo los de mensajes públicos. */
   async list(ticketId: number, o: { publicOnly?: boolean } = {}): Promise<AttachmentMeta[]> {
     return (await this.store.forTicket(ticketId)).filter((a) => a.eventId !== null && (!o.publicOnly || !a.internal));
   }
 
-  /** Descarga. Un pendiente o un adjunto interno no es descargable por la empresa; de otro ticket o empresa, nunca. */
-  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean } = {}): Promise<AttachmentFile> {
+  /** Descarga. Un pendiente o un adjunto interno no es descargable por la empresa; uno retirado, por nadie; de otro ticket o empresa, nunca. */
+  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || (o.publicOnly && (a.internal || a.eventId === null))) throw new AttachmentError("not_found", "Adjunto no encontrado");
-    return a;
+    if (a.withdrawnAt !== null || !a.data) throw new AttachmentError("withdrawn", "Este archivo fue retirado por el equipo de soporte");
+    return a as AttachmentFile & { data: Buffer };
+  }
+
+  /** Retira un adjunto enviado: acceso revocado y contenido borrado al instante; quedan nombre, tamaño, huella, quién, cuándo y por qué. */
+  async withdraw(ticketId: number, id: number, by: string, reason: string, o: { tenantId?: string } = {}): Promise<AttachmentMeta> {
+    const why = reason.trim();
+    if (why.length < 5) throw new AttachmentError("invalid_input", "Indica el motivo de la retirada (mínimo 5 caracteres)");
+    const a = await this.store.get(id);
+    if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || a.eventId === null) throw new AttachmentError("not_found", "Adjunto no encontrado");
+    if (a.withdrawnAt !== null) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
+    if (!(await this.store.withdraw(id, by, why, this.now()))) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
+    const { data: _d, ...meta } = (await this.store.get(id))!;
+    return meta;
   }
 
   async purgePending(): Promise<number> {
-    return this.store.purgePending(this.now() - ATTACHMENT_LIMITS.pendingTtlMs);
+    const now = this.now();
+    return this.store.purgePending(now - ATTACHMENT_LIMITS.pendingTtlMs, now);
   }
 }
 
