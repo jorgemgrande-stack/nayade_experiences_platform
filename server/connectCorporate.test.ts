@@ -104,3 +104,13 @@ describe("buscador del marketplace", () => {
     expect(filterConnectItems(items, { query: "contabilidad" })).toEqual([]);
   });
 });
+
+describe("menú de la empresa interna", () => {
+  it("la sección de módulos se llama «Módulos activados» (no se contrata) y la comercial no cambia", async () => {
+    const { corporateNavSections } = await import("@shared/corporateNav");
+    const secs = [{ id: "contratados", label: "Módulos contratados", items: [] }, { id: "suscripcion", label: "Suscripción", items: [{ key: "t-suscripcion", label: "Suscripción" }] }];
+    const out = corporateNavSections(secs, { sectionLabel: "Mi licencia", itemLabel: "Mi licencia" });
+    expect(out[0].label).toBe("Módulos activados");
+    expect(secs[0].label).toBe("Módulos contratados");
+  });
+});

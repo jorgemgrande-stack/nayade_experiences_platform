@@ -68,6 +68,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   "Cuenta de resultados": "Gewinn- und Verlustrechnung",
   "Centros de coste": "Kostenstellen",
   "Módulos contratados": "Gebuchte Module",
+  "Módulos activados": "Aktivierte Module",
   Copilot: "Copilot",
   "TPV Advanced": "TPV Advanced",
   Automatizaciones: "Automatisierungen",
