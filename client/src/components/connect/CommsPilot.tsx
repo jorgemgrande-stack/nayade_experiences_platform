@@ -3,7 +3,8 @@
  *
  *  - `PilotCards`: Elephant Centralita y Elephant SMS en «Amplía tu empresa» como «En piloto». No son productos del
  *    catálogo (no tienen precio ni compra): enlazan a su vista simulada si la empresa tiene Elephant Voice y la
- *    telefonía activada; si no, llevan a la ficha de Elephant Voice, de la que dependen.
+ *    telefonía activada; si no, llevan a la ficha de Elephant Phone, de la que son funciones. Solo se muestran mientras
+ *    el catálogo no trae esa ficha (no duplican el producto).
  *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número («Conseguir un número nuevo» o «Usar mi
  *    número») y, para quien ya tiene el módulo, el estado por separado: «Número asignado» y conexión con Meta.
  *
