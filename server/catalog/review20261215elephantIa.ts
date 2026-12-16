@@ -116,6 +116,19 @@ export async function applyElephantIa(
       if (item.monthlyCents !== null) await svc.addPrice(item.key, { kind: "monthly", amountCents: item.monthlyCents, currency: "EUR", taxRateBp: 2100, taxIncluded: false, note: "Oferta aprobada el 15/12/2026: falta aprobar el precio en el CRM" }, o.author);
       cur = await store.getEntry("product", item.key);
     }
+    // Corrección (16/12/2026): la primera versión de la ficha prometía «un crédito equivale a una respuesta corriente».
+    // Solo se toca la descripción cuando conserva esa frase; cualquier otro texto decidido en el CRM se respeta.
+    if (cur) {
+      const old = productDraft.parse(cur.draft);
+      if (/un cr[eé]dito equivale a una respuesta corriente/i.test(old.description ?? "")) {
+        r.changed.push(`${item.key}: descripción sin promesa de respuestas por crédito`);
+        if (o.apply) {
+          const saved = await svc.save("product", item.key, { draft: { ...old, description: item.draft.description }, expectedVersion: cur.draftVersion }, o.author);
+          await svc.publish("product", item.key, saved.draftVersion, o.author);
+          cur = await store.getEntry("product", item.key);
+        }
+      }
+    }
     if (!cur || item.monthlyCents === null) continue;
     const approved = (await store.listPrices(cur.id)).find((p) => p.kind === "monthly" && p.currency.toUpperCase() === "EUR" && p.status === "approved");
     if (!approved) {
