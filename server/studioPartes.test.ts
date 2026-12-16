@@ -213,7 +213,39 @@ describe("tipografía, botones, imágenes e iconos como partes", () => {
     expect(resetPartStyle(b, "items.0.imageUrl").parts).toBeUndefined();
     const hero = { ...createBlock("hero"), id: "h1" } as PageBlock;
     (hero.data as { imageUrl: string }).imageUrl = "/files/h.png";
-    expect(blockParts(hero)).not.toContain("imageUrl");
+    expect(blockParts(hero)).toContain("imageUrl");
+    // Fuera de las portadas, diapositivas y tarjetas, las imágenes las sigue tratando el inspector del bloque
+    const text = { ...createBlock("columns"), id: "c1" } as PageBlock;
+    (text.data as { imageUrl: string }).imageUrl = "/files/c.png";
+    expect(blockParts(text)).not.toContain("imageUrl");
+  });
+
+  it("estados: fondo y color al pasar el ratón o enfocar, y elevar, solo en botones; el color también en texto", () => {
+    let b = cards();
+    b = setPartExtra(b, "items.0.buttonLabel", "hoverBg", "accent");
+    b = setPartExtra(b, "items.0.buttonLabel", "hoverColor", "#112233");
+    b = setPartExtra(b, "items.0.buttonLabel", "lift", true);
+    b = setPartExtra(b, "items.0.title", "hoverColor", "primary");
+    const css = partCss(b);
+    expect(css).toContain('a:has(>[data-part="items.0.buttonLabel"]):is(:hover,:focus-visible){background-color:var(--accent)!important');
+    expect(css).toContain("color:#112233!important;transform:translateY(-2px)");
+    expect(css).toContain('[data-part="items.0.title"]:is(:hover,:focus-visible){color:var(--primary)!important}');
+    expect(normalizeParts({ "items.0.buttonLabel": { hoverBg: "red", hoverColor: "javascript:1", lift: "yes" } })).toBeUndefined();
+    expect(resetPartStyle(setPartExtra(cards(), "items.0.buttonLabel", "hoverBg", "accent"), "items.0.buttonLabel").parts).toBeUndefined();
+  });
+
+  it("fondo de portada y diapositivas: encuadre y velo propios, sin tocar lo ya guardado", () => {
+    let h = { ...createBlock("hero"), id: "h1" } as PageBlock;
+    expect(partCss(h)).toBe("");
+    h = setPartExtra(h, "imageUrl", "veil", "strong");
+    h = setPartExtra(h, "imageUrl", "fit", "contain");
+    const css = partCss(h);
+    expect(css).toContain('[data-qr="h1"] [data-veil="imageUrl"]{background:rgb(0 0 0 / .65)!important}');
+    expect(css).toContain("object-fit:contain!important");
+    expect(normalizeParts({ imageUrl: { veil: "black" } })).toBeUndefined();
+    const s = slideshow();
+    (s.data as { slides: Array<Record<string, string>> }).slides[0].imageUrl = "/files/s.png";
+    expect(blockParts(s)).toContain("slides.0.imageUrl");
   });
 
   it("los ajustes nuevos sobreviven a guardar y publicar", () => {

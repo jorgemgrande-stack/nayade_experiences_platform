@@ -283,6 +283,9 @@ export interface FormFieldItem {
   /** Qué dato del contacto es (para el CRM): nombre, correo o teléfono */
   role: "none" | "name" | "first_name" | "last_name" | "email" | "phone" | "company";
   width: "full" | "half";
+  /** Ancho propio en tableta y móvil; vacío o «auto»: el de siempre (shared/studio/formWidths.ts) */
+  widthTablet?: "auto" | "full" | "half";
+  widthMobile?: "auto" | "full" | "half";
   /** Valor fijo de un campo oculto (por ejemplo, la campaña) */
   value: string;
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
@@ -745,7 +748,7 @@ export function newSlide(title = "Nueva diapositiva", text = "Escribe aquí el t
 
 /** Campo de formulario nuevo. */
 export function newFormField(kind: FormFieldKind = "text", label = "Nuevo campo", extra: Partial<FormFieldItem> = {}): FormFieldItem {
-  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", ...extra };
+  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", widthTablet: "auto", widthMobile: "auto", ...extra };
 }
 
 /** Campos de los que puede depender otro: los de opciones y la casilla de sí/no. */

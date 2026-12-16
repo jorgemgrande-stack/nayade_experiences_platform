@@ -25,8 +25,10 @@ export const PART_ENUMS = {
   radius: ["none", "s", "m", "l", "full"],
   fit: ["cover", "contain"],
   pad: ["s", "m", "l"],
+  /** Velo oscuro sobre la imagen de fondo de una portada o diapositiva */
+  veil: ["none", "soft", "medium", "strong"],
 } as const;
-export const PART_FLAGS = ["italic", "upper", "underline"] as const;
+export const PART_FLAGS = ["italic", "upper", "underline", "lift"] as const;
 export type PartEnumProp = keyof typeof PART_ENUMS;
 export type PartFlag = (typeof PART_FLAGS)[number];
 export interface PartExtras {
@@ -36,11 +38,17 @@ export interface PartExtras {
   radius?: (typeof PART_ENUMS.radius)[number];
   fit?: (typeof PART_ENUMS.fit)[number];
   pad?: (typeof PART_ENUMS.pad)[number];
+  veil?: (typeof PART_ENUMS.veil)[number];
   italic?: true;
   upper?: true;
   underline?: true;
+  /** Efecto al pasar el ratón o enfocar: el botón se eleva un poco */
+  lift?: true;
   /** Fondo de un botón: `#rrggbb` o un color del tema */
   bg?: string;
+  /** Estados al pasar el ratón o enfocar con el teclado (mismo criterio de color que el base) */
+  hoverBg?: string;
+  hoverColor?: string;
 }
 export interface PartDeviceStyle { align?: PartAlign; size?: PartSize }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
@@ -88,6 +96,8 @@ export function normalizeParts(raw: unknown): PartStyles | undefined {
     const p: PartStyle = { ...(normalizeDevice(r) ?? {}) };
     if (isPartColor(r.color)) p.color = r.color;
     if (isPartColor(r.bg)) p.bg = r.bg;
+    if (isPartColor(r.hoverBg)) p.hoverBg = r.hoverBg;
+    if (isPartColor(r.hoverColor)) p.hoverColor = r.hoverColor;
     if (r.hidden === true) p.hidden = true;
     for (const f of PART_FLAGS) if (r[f] === true) p[f] = true;
     for (const k of Object.keys(PART_ENUMS) as PartEnumProp[]) {
@@ -123,6 +133,7 @@ const WEIGHT = { normal: 400, medium: 500, bold: 700 } as const;
 const LEADING = { tight: 1.1, normal: 1.5, loose: 1.8 } as const;
 const RADIUS = { none: "0", s: "0.375rem", m: "0.75rem", l: "1.5rem", full: "9999px" } as const;
 const PAD = { s: "0.375rem 0.875rem", m: "0.625rem 1.25rem", l: "0.875rem 1.75rem" } as const;
+const VEIL = { none: "transparent", soft: "rgb(0 0 0 / .2)", medium: "rgb(0 0 0 / .45)", strong: "rgb(0 0 0 / .65)" } as const;
 const ICON_SIZE: Record<PartSize, number> = { s: 2, m: 3.5, l: 5, xl: 7 };
 
 export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): string {
@@ -151,12 +162,21 @@ export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): 
       if (p.radius) b += `border-radius:${RADIUS[p.radius]}!important;`;
       if (p.pad) b += `padding:${PAD[p.pad]}!important;`;
       if (b) base += `${btn}{${b}}`;
+      // Estados: al pasar el ratón y al enfocar con el teclado se ven igual
+      let h = "";
+      if (p.hoverBg) h += `background-color:${partColorCss(p.hoverBg)}!important;border-color:${partColorCss(p.hoverBg)}!important;`;
+      if (p.hoverColor) h += `color:${partColorCss(p.hoverColor)}!important;`;
+      if (p.lift) h += "transform:translateY(-2px);box-shadow:0 6px 16px rgb(0 0 0 / .18);";
+      if (h) base += `${btn}:is(:hover,:focus-visible){${h}}${btn}{transition:background-color .2s,color .2s,transform .2s,box-shadow .2s}`;
+    } else if (kind === "text" && p.hoverColor) {
+      base += `${sel}:is(:hover,:focus-visible){color:${partColorCss(p.hoverColor)}!important}`;
     }
     if (kind === "image" || kind === "icon") {
       let i = "";
       if (p.radius) i += `border-radius:${RADIUS[p.radius]}!important;overflow:hidden;`;
       if (i) base += `${sel}{${i}}`;
       if (p.fit) base += `${sel},${sel} img{object-fit:${p.fit}!important}`;
+      if (p.veil) base += `[data-qr="${block.id}"] [data-veil="${key}"]{background:${VEIL[p.veil]}!important}`;
     }
     const rule = (d: PartDeviceStyle, big: number) => {
       let css = "";
@@ -246,7 +266,7 @@ export function setPartDevice<T extends WithParts>(block: T, key: string, device
 }
 
 /** Cambia un ajuste de tipografía, forma o fondo de la parte (`undefined` lo devuelve al heredado). */
-export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg", value: string | boolean | undefined): T {
+export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg" | "hoverBg" | "hoverColor", value: string | boolean | undefined): T {
   const v = value === false ? undefined : value;
   return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), [prop]: v === true ? true : v }));
 }
@@ -265,7 +285,7 @@ export const hiddenParts = (block: WithParts): string[] => Object.entries(block.
 
 /** Partes de texto de un bloque con contenido (más las quitadas), en orden de lectura: las que se listan en Estructura. */
 /** Bloques que pintan sus imágenes e iconos como partes seleccionables (el resto los trata su inspector de bloque) */
-const MEDIA_PART_BLOCKS = new Set(["cards"]);
+const MEDIA_PART_BLOCKS = new Set(["cards", "hero", "slideshow"]);
 
 export function blockParts(block: { data: unknown; type?: string } & WithParts): string[] {
   const data = block.data as Record<string, unknown>;

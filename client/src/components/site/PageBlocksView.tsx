@@ -507,7 +507,8 @@ function heroGap(desktop?: string, tablet?: string, mobile?: string): { classNam
 }
 
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
-  const d = b.data;
+  // Con la imagen de fondo quitada desde el inspector se pinta la portada sin ella (la foto se conserva)
+  const d = b.parts?.imageUrl?.hidden ? { ...b.data, imageUrl: "" } : b.data;
   const ed = useContext(StudioEditContext);
   const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
@@ -542,11 +543,11 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       {d.imageUrl && (
         <picture>
           {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
-          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" className="absolute inset-0 h-full w-full object-cover" />
+          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
       {d.videoUrl && !ed && <HeroVideo url={d.videoUrl} poster={d.imageUrl} labels={{ pause: ui.videoPause, play: ui.videoPlay }} />}
-      {media && <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
+      {media && <div data-veil={b.parts?.imageUrl?.veil ? "imageUrl" : undefined} className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
       <BackgroundImageButton blockId={b.id} k="imageUrl" />
       <div
         data-qr-height
@@ -789,6 +790,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
       editing={!!ed}
+      parts={b.parts}
       activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
       onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
       renderContent={(s, i) => {

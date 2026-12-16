@@ -62,6 +62,7 @@ const ENUM_LABEL: Record<string, string> = {
   normal: "Normal", medium: "Media", bold: "Negrita", tight: "Compacta", loose: "Amplia", wide: "Espaciada",
   none: "Recto", s: "Suave", m: "Media", l: "Grande", full: "Redondo", cover: "Rellenar", contain: "Ajustar",
 };
+const VEIL_LABEL: Record<string, string> = { none: "Sin velo", soft: "Suave", medium: "Medio", strong: "Fuerte" };
 const PAD_LABEL: Record<string, string> = { s: "Pequeño", m: "Medio", l: "Grande" };
 
 /** Escribe un valor en la ruta `lista.N.campo` de los datos del bloque (la dirección de una imagen o icono). */
@@ -124,15 +125,15 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
       </div>
     );
   };
-  const flag = (prop: "italic" | "upper" | "underline", label: string) => {
+  const flag = (prop: "italic" | "upper" | "underline" | "lift", label: string) => {
     const on = !!style?.[prop];
     return (
       <button type="button" aria-pressed={on} onClick={() => set((b) => setPartExtra(b, partKey, prop, on ? undefined : true), prop)}
         className={cn("flex-1 rounded-md border px-2 py-1.5 text-xs hover:bg-muted", on ? "border-primary bg-primary/10 font-semibold" : "border-border")}>{tx(label)}</button>
     );
   };
-  const swatches = (prop: "color" | "bg", cur: string | undefined, apply: (v: string | undefined) => (b: PageBlock) => PageBlock, title: string) => (
-    <section className="space-y-2" aria-label={tx(title)} data-part-prop={prop === "bg" ? "bg" : undefined}>
+  const swatches = (prop: "color" | "bg" | "hoverBg" | "hoverColor", cur: string | undefined, apply: (v: string | undefined) => (b: PageBlock) => PageBlock, title: string) => (
+    <section className="space-y-2" aria-label={tx(title)} data-part-prop={prop === "color" ? undefined : prop}>
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium">{tx(title)}</h3>
         {cur && <Reset label={tx("Restablecer «{p}» de «{v}»", { p: tx(title), v: where })} onClick={() => set(apply(undefined), prop)} />}
@@ -167,6 +168,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
         <section className="space-y-3" aria-label={tx("Forma")} data-part-shape>
           {choice("radius", "Esquinas", PART_ENUMS.radius)}
           {choice("fit", "Encuadre", PART_ENUMS.fit)}
+          {(block.type === "hero" || block.type === "slideshow") && choice("veil", "Velo sobre la imagen", PART_ENUMS.veil, VEIL_LABEL)}
         </section>
       )}
       {kind === "button" && (
@@ -175,6 +177,17 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           {choice("radius", "Esquinas", PART_ENUMS.radius)}
           {choice("pad", "Relleno", PART_ENUMS.pad, PAD_LABEL)}
         </section>
+      )}
+      {(kind === "button" || kind === "text") && (
+        <details className="space-y-3" data-part-states>
+          <summary className="cursor-pointer text-sm font-medium">{tx("Estados (ratón y teclado)")}</summary>
+          <div className="mt-2 space-y-3">
+            {kind === "button" && swatches("hoverBg", style?.hoverBg, (v) => (b) => setPartExtra(b, partKey, "hoverBg", v), "Fondo al pasar el ratón")}
+            {swatches("hoverColor", style?.hoverColor, (v) => (b) => setPartExtra(b, partKey, "hoverColor", v), "Color al pasar el ratón")}
+            {kind === "button" && <div className="flex gap-1.5">{flag("lift", "Elevar al pasar el ratón")}</div>}
+            <p className="text-xs text-muted-foreground">{tx("El teclado (foco) usa el mismo aspecto que el ratón.")}</p>
+          </div>
+        </details>
       )}
       {textual && <section className="space-y-2" aria-label={tx("Color")}>
         <div className="flex items-center justify-between">
