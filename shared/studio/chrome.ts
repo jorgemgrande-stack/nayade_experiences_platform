@@ -13,9 +13,9 @@ export const CHROME_MAX_LENGTH = 2000;
 
 /** Elementos de cada parte (los mismos que ve la persona en el lienzo); el orden es el de prioridad al seleccionar. */
 export const CHROME_PARTS: ReadonlyArray<{ key: string; area: "header" | "footer"; label: string; items: string }> = [
-  { key: "headerCta", area: "header", label: "Botón de la cabecera", items: "header [data-slot=\"button\"]" },
+  { key: "headerCta", area: "header", label: "Botón de la cabecera", items: "header [data-chrome=\"cta\"]" },
   { key: "headerPhone", area: "header", label: "Teléfono de la cabecera", items: "header a[href^=\"tel:\"]" },
-  { key: "headerNav", area: "header", label: "Navegación de la cabecera", items: "header nav a, header nav button" },
+  { key: "headerNav", area: "header", label: "Navegación de la cabecera", items: "header nav a, header nav button, header [data-chrome=\"nav\"]" },
   { key: "headerLogo", area: "header", label: "Logotipo de la cabecera", items: "header img" },
   { key: "footerContact", area: "footer", label: "Contacto del pie", items: "footer a[href^=\"tel:\"], footer a[href^=\"mailto:\"]" },
   { key: "footerLinks", area: "footer", label: "Enlaces del pie", items: "footer nav a, footer nav a span, footer nav button" },
