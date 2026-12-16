@@ -638,7 +638,34 @@ export const PRODUCT_SPECS: readonly ProductSpec[] = [
     verified: { grade: "prototype", evidence: "Simulación completa y 17 lecturas reales de solo consulta" },
     publicContent: { headline: "Próximamente: tu telefonía integrada.", benefits: ["Números y centralita junto a tu CRM", "Funciona sin inteligencia artificial"], cta: "waitlist" },
     seo: { slug: "phone", title: "Telefonía y centralita virtual (próximamente) | Big Elephant Phone", description: "Próximamente: telefonía convencional y centralita virtual integradas con tu CRM, sin inteligencia artificial." },
-    admin: { pendingDecisions: ["Modalidad y precio de Elephant Phone (decisión comercial)", "Certificación real del proveedor"] },
+    admin: {
+      pendingDecisions: ["Modalidad y precio de Elephant Phone (decisión comercial)", "Certificación real del proveedor", "Aprobación definitiva de la referencia económica provisional"],
+      notes: "Piloto interno: sin precio, sin producto ni Price en Stripe y contratación pública cerrada. Referencia económica provisional, pendiente de aprobación definitiva: 9,90 €/mes más IVA (no figura en la ficha pública).",
+    },
+    marketplace: {
+      valueProposition: "Los números, la centralita y las extensiones de tu empresa junto a tu CRM, con tu propia cuenta del proveedor de telefonía y sin inteligencia artificial.",
+      coreIntegration: ["Las llamadas y sus datos quedan junto a tus clientes en Elephant Core", "Cada extensión se asocia a una persona de tu equipo", "Un único inventario de números por empresa, visible en el panel"],
+      terms: {
+        activation: "Piloto interno: todavía no se puede contratar. La numeración, los minutos y los SMS los contratas y pagas directamente al proveedor de telefonía.",
+      },
+      howItWorks: [
+        { title: "Activación", text: "Se activa en tu empresa desde el panel. Activarlo no contrata ni cobra nada." },
+        { title: "Tu cuenta del proveedor", text: "Conectas tu cuenta de telefonía con tus propias claves: el saldo comprobado acredita la conexión, no que tengas números." },
+        { title: "Números y centralita", text: "Eliges un número que ya tengas, creas extensiones y grupos y revisas la vista previa antes de aplicar." },
+        { title: "Llamadas", text: "Compruebas con una llamada de prueba. Los minutos los factura el proveedor a tu cuenta." },
+      ],
+      faq: [
+        { q: "¿Puedo contratarlo ya?", a: "Todavía no: está en piloto interno y la contratación pública está cerrada. Puedes dejar tu interés y te avisaremos." },
+        { q: "¿Necesito inteligencia artificial?", a: "No. Elephant Phone funciona sin IA. Si más adelante añades Elephant Voice, incluye la telefonía convencional y conserva tu configuración." },
+        { q: "¿Qué pago directamente al proveedor?", a: "La numeración, los minutos de llamada y los SMS: los factura el proveedor de telefonía a tu empresa, no Big Elephant." },
+        { q: "¿Qué funciona hoy?", a: "La gestión de numeración y la centralita con extensiones y grupos, probadas en simulación. Horarios, desvíos avanzados, locuciones, buzón de voz, historial completo y SMS están previstos y aún no están disponibles." },
+        { q: "¿Cómo se relaciona con Voice y Reception AI?", a: "Elephant Voice incluye la telefonía convencional y añade el agente de voz con IA, que necesita su propia cuenta de voz con IA. Reception AI se conecta con su proveedor de voz; el enrutado desde tu número de telefonía todavía está pendiente de validar." },
+        { q: "¿Y WhatsApp AI?", a: "Funciona de forma independiente: no necesita Elephant Phone." },
+        { q: "¿Qué requisitos tiene?", a: "Una cuenta propia en el proveedor de telefonía. La contratación de numeración nueva es directa con el proveedor." },
+      ],
+      related: ["connect-voice", "connect-reception-ai", "connect-whatsapp-ai"],
+      promoLabel: "Piloto interno",
+    },
   }),
   s({
     key: "connect-voice",
