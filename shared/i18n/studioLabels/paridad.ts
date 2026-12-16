@@ -52,4 +52,10 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Ocultar sus enlaces": "Seine Links ausblenden",
+  "Ver sus enlaces": "Seine Links anzeigen",
+  "Se quitarán también sus {n} enlaces.": "Seine {n} Links werden ebenfalls entfernt.",
+  "{n} enlaces dentro": "{n} Links darin",
+  "Todavía no tiene enlaces dentro.": "Darin gibt es noch keine Links.",
+  "Añadir enlace aquí dentro": "Link hier hinzufügen",
 };

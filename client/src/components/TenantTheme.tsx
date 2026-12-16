@@ -254,12 +254,12 @@ export function TenantFooter({ theme }: { theme: Theme }) {
 
   const linkEl = (l: FooterLink) =>
     /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-      <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
+      <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
         {l.label}
       </a>
     ) : (
       <Link key={l.id} href={l.url}>
-        <span className={`cursor-pointer ${st.hover}`}>{l.label}</span>
+        <span data-menu-item={l.id} className={`cursor-pointer ${st.hover}`}>{l.label}</span>
       </Link>
     );
 
@@ -280,18 +280,18 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         text={{ whatsapp: ui.footerWhatsapp, newTab: ui.footerNewTab, socialLabel: ui.footerSocialLabel, legalLabel: ui.footerLegalLabel }}
         renderLink={(l, className) =>
           /^(https?:|mailto:|tel:)/i.test(l.url ?? "") ? (
-            <a href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
+            <a data-menu-item={l.id} href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
           ) : (
-            <Link href={l.url as string} className={className}>{l.label}</Link>
+            <Link href={l.url as string} className={className} data-menu-item={l.id}>{l.label}</Link>
           )
         }
         legal={
           <>
             {footerLinks.map((l) =>
               /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-                <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
+                <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
               ) : (
-                <Link key={l.id} href={l.url} className={legal}>{l.label}</Link>
+                <Link key={l.id} href={l.url} className={legal} data-menu-item={l.id}>{l.label}</Link>
               ),
             )}
             {legalLinks.map((l) => <Link key={l.url} href={l.url} className={legal}>{l.label}</Link>)}

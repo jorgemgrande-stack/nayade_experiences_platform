@@ -255,6 +255,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
+  // Enlace del pie pulsado en el lienzo: la hoja de «Cabecera y pie» se abre sobre él
+  const [chromeFocusItem, setChromeFocusItem] = useState<number | null>(null);
   // Cabecera y pie: parte seleccionada en el lienzo y sus ajustes (de toda la web; se guardan aparte de la página)
   const [chromeSel, setChromeSel] = useState<string | null>(null);
   const themeSettings = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false, retry: false });
@@ -611,7 +613,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         }
         break;
       case "chromePart":
-        if (!viewing && chromeLoaded) {
+        if (!viewing && m.menuItem) {
+          setWaOpen(false);
+          setSelectedId(null);
+          setSelectedPart(null);
+          setChromeFocusItem(m.menuItem);
+          setChromeOpen(true);
+        } else if (!viewing && chromeLoaded) {
           setWaOpen(false);
           setSelectedId(null);
           setSelectedPart(null);
@@ -1623,15 +1631,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </SheetContent>
       </Sheet>
 
-      <Sheet open={chromeOpen} onOpenChange={setChromeOpen}>
+      <Sheet open={chromeOpen} onOpenChange={(o) => { setChromeOpen(o); if (!o) setChromeFocusItem(null); }}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>{tx("Cabecera y pie de tu web")}</SheetTitle>
             <SheetDescription>{tx("El botón destacado, los menús y el pie que se ven en todas las páginas.")}</SheetDescription>
           </SheetHeader>
-          <p role="note" className="mx-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
+          <p role="note" className="mx-4 shrink-0 break-words rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
           <div className="px-4">
             <SiteChromeEditor
+              focusMenuItem={chromeFocusItem}
               targets={targets}
               onChanged={() => {
                 setCanvasReady(false);

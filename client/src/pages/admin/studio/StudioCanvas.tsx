@@ -154,7 +154,9 @@ export default function StudioCanvas() {
       if (chrome) {
         e.preventDefault();
         e.stopPropagation();
-        post({ kind: "chromePart", key: chrome });
+        const raw = target?.closest("[data-menu-item]")?.getAttribute("data-menu-item");
+        const menuItem = raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
+        post(menuItem ? { kind: "chromePart", key: chrome, menuItem } : { kind: "chromePart", key: chrome });
         return;
       }
       const a = (e.target as Element | null)?.closest?.("a[href]");
