@@ -1198,6 +1198,12 @@ async function main() {
 
   const supportAttachments = (await attachmentsTableReady(pool)) ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
   console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments }));
+  // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
+  if (supportAttachments) {
+    const purge = () => void supportAttachments.purgePending().catch(() => undefined);
+    purge();
+    setInterval(purge, 3600_000).unref?.();
+  }
   const supportReplies = crm && crmPool && (await settingsTablesReady(crmPool)) ? new CannedReplyStore({ settings: new MysqlSettingsStore(crmPool) }) : null;
   const app = createControlPlaneApp({
     trialConclusion,

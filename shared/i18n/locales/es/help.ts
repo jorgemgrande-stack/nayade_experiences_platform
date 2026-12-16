@@ -69,7 +69,7 @@ export default {
     reply: "Responder",
     sendReply: "Enviar respuesta",
     attach: "Adjuntar archivo",
-    attachHint: "Imágenes, PDF, texto, CSV u hojas de cálculo (máx. 5 MB, hasta 5 archivos). El equipo de Elephant Source los verá.",
+    attachHint: "Imágenes (PNG, JPG, WebP, GIF), PDF y texto o CSV (máx. 5 MB, hasta 5 archivos). El equipo de Elephant Source los verá.",
     attachRemove: "Quitar {name}",
     files: "Archivos de la incidencia",
     fileDownloadError: "No se ha podido descargar el archivo",

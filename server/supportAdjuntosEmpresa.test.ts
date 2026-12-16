@@ -88,6 +88,55 @@ describe("adjuntos de la empresa", () => {
     expect((await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments`, undefined, TEAM)).status).toBe(403);
     close();
   });
+  it("auditoría: pendiente e interno no se descargan ni conociendo el id; el id de otro ticket de la misma empresa tampoco sirve", async () => {
+    const { call, close } = await boot();
+    const mk = async (t: string) => (await call("POST", "/commerce/tenants/acme/tickets", { title: t, description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const t1 = await mk("Ticket uno acme");
+    const t2 = await mk("Ticket dos acme");
+    const pend = (await call("POST", `/commerce/tenants/acme/tickets/${t1.id}/attachments`, { requestedBy: U, filename: "p.png", contentBase64: b64(PNG) })).body.attachment.id;
+    // pendiente: ni en el listado ni descargable por la empresa
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments`)).body.attachments).toEqual([]);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments/${pend}`)).status).toBe(404);
+    // interno del equipo: ni listado ni descarga, con ningún ticket ni id adivinado
+    const up = (await call("POST", `/tickets/${t1.id}/attachments`, { filename: "i.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    expect((await call("POST", `/tickets/${t1.id}/comments`, { text: "nota", internal: true, attachmentIds: [up] }, TEAM)).status).toBe(201);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments`)).body.attachments).toEqual([]);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments/${up}`)).status).toBe(404);
+    // el mismo id pedido por la ruta de otro ticket de la empresa
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${t2.id}/attachments/${up}`)).status).toBe(404);
+    // ids manipulados
+    for (const bad of ["0", "-1", "abc", "1e3", "99999"]) expect((await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments/${bad}`)).status).toBeGreaterThanOrEqual(400);
+    // la empresa no puede usar la ruta del equipo
+    expect((await call("GET", `/tickets/${t1.id}/attachments/${up}`)).status).toBe(403);
+    // cabeceras seguras de la descarga pública
+    const pub = (await call("POST", `/tickets/${t1.id}/attachments`, { filename: "pub<script>.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    await call("POST", `/tickets/${t1.id}/comments`, { text: "público", internal: false, attachmentIds: [pub] }, TEAM);
+    const base = (await call("GET", `/commerce/tenants/acme/tickets/${t1.id}/attachments`)).body.attachments;
+    expect(base).toHaveLength(1);
+    expect(JSON.stringify(base)).not.toMatch(/sha256|uploadedBy|operator|data/);
+    close();
+  });
+  it("auditoría: tipos peligrosos rechazados por contenido aunque lleven extensión inocua", async () => {
+    const { call, close } = await boot();
+    const a = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket tipos", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const bad: Array<[string, Buffer]> = [
+      ["a.png", Buffer.from("MZ\x90\x00\x03\x00\x00\x00", "latin1")],
+      ["b.png", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')],
+      ["c.txt", Buffer.from("<!DOCTYPE html><script>alert(1)</script>")],
+      ["d.docx", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0])],
+      ["e.pdf", Buffer.from("no es un pdf de verdad")],
+      ["f.sh", Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 0, 0, 0])],
+    ];
+    for (const [name, data] of bad) {
+      const r = await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: name, contentBase64: b64(data) });
+      // el texto plano de e.pdf es texto inofensivo: se admite como .txt, nunca como PDF
+      if (name === "e.pdf") expect(r.body.attachment.mime).toBe("text/plain");
+      else expect(r.status, name).toBe(415);
+    }
+    // cuerpo mal codificado
+    expect((await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: "x.png", contentBase64: "***" })).status).toBe(400);
+    close();
+  });
   it("tipos no admitidos y tickets resueltos", async () => {
     const { svc, call, close } = await boot();
     const t = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket de acme", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;

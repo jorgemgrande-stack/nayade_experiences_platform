@@ -71,7 +71,7 @@ export default {
     reply: "Antworten",
     sendReply: "Antwort senden",
     attach: "Datei anhängen",
-    attachHint: "Bilder, PDF, Text, CSV oder Tabellen (max. 5 MB, bis zu 5 Dateien). Das Elephant-Source-Team sieht sie.",
+    attachHint: "Bilder (PNG, JPG, WebP, GIF), PDF sowie Text oder CSV (max. 5 MB, bis zu 5 Dateien). Das Elephant-Source-Team sieht sie.",
     attachRemove: "{name} entfernen",
     files: "Dateien der Support-Anfrage",
     fileDownloadError: "Die Datei konnte nicht heruntergeladen werden",
