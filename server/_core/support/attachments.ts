@@ -477,10 +477,9 @@ export class AttachmentService {
     if (a.requestState !== "pending") throw new AttachmentError("invalid_input", "No hay una solicitud pendiente para este archivo");
     const n = note.trim();
     if (decision === "reject" && n.length < 5) throw new AttachmentError("invalid_input", "Indica el motivo del rechazo (mínimo 5 caracteres)");
-    if (decision === "accept") {
-      if (!(await this.store.withdraw(id, by, `Solicitud de la empresa: ${a.requestReason ?? ""}`.slice(0, 500), this.now()))) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
-    }
+    // Primero se reclama la resolución (atómica: solo una prospera); el contenido solo se borra si ganó «aceptar»
     if (!(await this.store.resolveRequest(id, by, decision === "accept" ? "accepted" : "rejected", n || null, this.now()))) throw new AttachmentError("invalid_input", "La solicitud ya estaba resuelta");
+    if (decision === "accept") await this.store.withdraw(id, by, `Solicitud de la empresa: ${a.requestReason ?? ""}`.slice(0, 500), this.now());
     const { data: _d, ...meta } = (await this.store.get(id))!;
     return meta;
   }
