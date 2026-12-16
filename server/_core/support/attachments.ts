@@ -422,13 +422,14 @@ export class AttachmentService {
   }
 
   /** Descarga. Un pendiente o un adjunto interno no es descargable por la empresa; uno retirado, por nadie; de otro ticket o empresa, nunca. */
-  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean; acknowledgeRequest?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
+  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean; exceptionalAccess?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || (o.publicOnly && (a.internal || a.eventId === null))) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (a.withdrawnAt !== null || !a.data) throw new AttachmentError("withdrawn", "Este archivo fue retirado por el equipo de soporte");
-    // Solicitud de retirada pendiente: acceso restringido (el contenido se CONSERVA como evidencia). El equipo puede
-    // abrirlo de forma expresa y queda registrado; la empresa, no.
-    if (a.requestState === "pending" && !(o.acknowledgeRequest && !o.publicOnly)) throw new AttachmentError("restricted", "Hay una solicitud de retirada pendiente: el acceso está restringido hasta que el equipo la resuelva");
+    // Solicitud de retirada pendiente: acceso restringido (el contenido se CONSERVA como evidencia). Solo el acceso
+    // excepcional del equipo (permiso específico, motivo y registro, decididos por la ruta) lo abre; la empresa, nunca.
+    // Tras esta puerta siguen aplicando las de cuarentena: un archivo pendiente, bloqueado o sin analizar NO se abre.
+    if (a.requestState === "pending" && !(o.exceptionalAccess && !o.publicOnly)) throw new AttachmentError("restricted", "Hay una solicitud de retirada pendiente: el acceso está restringido hasta que el equipo la resuelva");
     // CUARENTENA, fail-closed: solo un archivo analizado y limpio (o con el análisis desactivado a propósito) se descarga
     if (a.scanStatus === "pending") throw new AttachmentError("scanning", "El archivo se está analizando: estará disponible en unos instantes");
     if (a.scanStatus === "blocked") throw new AttachmentError("blocked", "El archivo se ha bloqueado por motivos de seguridad");

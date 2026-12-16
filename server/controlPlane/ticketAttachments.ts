@@ -109,9 +109,7 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
   r.get("/:id/attachments/:aid", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
     const aid = id.parse(req.params.aid);
-    const ack = req.query.ack === "1";
-    if (ack) opsLog("info", "Support", "attachment_opened_during_withdraw_request", { ticket: ticket.id, attachment: aid, by: who(req) });
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId, acknowledgeRequest: ack }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
@@ -123,6 +121,19 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     await tickets.reply(ticket.id, `Archivo retirado: «${meta.fileName}» (${meta.internal ? "interno" : "público"}). Motivo: ${reason}`, who(req), { internal: true, silent: true });
     opsLog("info", "Support", "attachment_withdrawn", { ticket: ticket.id, attachment: meta.id, by: who(req) });
     res.json({ attachment: attachmentView(meta) });
+  }));
+
+  // ACCESO EXCEPCIONAL a un documento con solicitud de retirada pendiente: permiso propio (no basta con gestionar la
+  // solicitud), motivo obligatorio y constancia en el historial ANTES de entregar el archivo. Nunca abre uno infectado,
+  // pendiente de análisis o sin analizar (esas puertas siguen cerradas).
+  r.post("/:id/attachments/:aid/restricted-access", requireScope("tickets:restricted"), wrap(async (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().min(10).max(500) }).strict().parse(req.body);
+    const { ticket } = await tickets.get(id.parse(req.params.id));
+    const aid = id.parse(req.params.aid);
+    const file = await files.open(ticket.id, aid, { tenantId: ticket.tenantId, exceptionalAccess: true });
+    await tickets.reply(ticket.id, `ACCESO EXCEPCIONAL al documento «${file.fileName}» (solicitud de retirada pendiente). Motivo: ${reason}`, who(req), { internal: true, silent: true });
+    opsLog("warn", "Support", "attachment_restricted_access", { ticket: ticket.id, attachment: aid, tenant: ticket.tenantId, by: who(req) });
+    sendAttachment(res, file, { variant: "original" === req.query.variant ? "original" : undefined });
   }));
 
   // Cola de solicitudes de retirada pendientes (todas las empresas): el equipo las resuelve desde el CRM

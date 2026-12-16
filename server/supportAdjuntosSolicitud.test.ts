@@ -13,17 +13,19 @@ import { AttachmentService, MemoryAttachmentStore } from "./_core/support/attach
 
 const CORE = "core-token-aaaaaaaaaaaaaaaaaaaaaaaaaa";
 const TEAM = "team-token-cccccccccccccccccccccccccc";
+const BOSS = "boss-token-dddddddddddddddddddddddddd";
 const tokens: ServiceToken[] = [
   { id: "core", sha256: hashToken(CORE), scopes: ["commerce:purchase"] },
   { id: "sara", sha256: hashToken(TEAM), scopes: ["tickets:read", "tickets:write"] },
+  { id: "jefe", sha256: hashToken(BOSS), scopes: ["tickets:read", "tickets:write", "tickets:restricted"] },
 ];
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
 const b64 = (b: Buffer) => b.toString("base64");
 
-async function boot() {
+async function boot(initialScan: "skipped" | "pending" = "skipped") {
   let now = 10_000;
   const svc = new TicketService(new MemoryTicketStore(), async (t) => ["acme", "beta"].includes(t), () => ++now);
-  const files = new AttachmentService(new MemoryAttachmentStore(), { now: () => ++now, initialScan: "skipped" });
+  const files = new AttachmentService(new MemoryAttachmentStore(), { now: () => ++now, initialScan });
   const app = express();
   app.use(express.json({ limit: "256kb" }));
   app.use(authenticate(tokens));
@@ -52,7 +54,7 @@ async function setup(call: any) {
 
 describe("solicitud de retirada por la empresa", () => {
   it("restringe el acceso a la espera, conserva el contenido y el equipo puede abrirlo de forma expresa", async () => {
-    const { call, close } = await boot();
+    const { svc, call, close } = await boot();
     const { t, aid } = await setup(call);
     const base = `/commerce/tenants/acme/tickets/${t.id}/attachments`;
     expect((await call("GET", base)).body.attachments[0].canRequestWithdrawal).toBe(true);
@@ -63,8 +65,20 @@ describe("solicitud de retirada por la empresa", () => {
     // a la espera: nadie descarga sin más; una segunda solicitud se rechaza
     expect((await call("GET", `${base}/${aid}`)).status).toBe(423);
     expect((await call("GET", `/tickets/${t.id}/attachments/${aid}`, undefined, TEAM)).status).toBe(423);
-    expect((await call("GET", `/tickets/${t.id}/attachments/${aid}?ack=1`, undefined, TEAM)).status).toBe(200); // evidencia conservada
-    expect((await call("GET", `${base}/${aid}?ack=1`)).status).toBe(423); // la empresa nunca se salta la restricción
+    // «ack=1» ya no autoriza nada; el acceso excepcional exige permiso propio y motivo, y deja constancia
+    expect((await call("GET", `/tickets/${t.id}/attachments/${aid}?ack=1`, undefined, TEAM)).status).toBe(423);
+    expect((await call("GET", `/tickets/${t.id}/attachments/${aid}?ack=1`, undefined, BOSS)).status).toBe(423);
+    const ra = `/tickets/${t.id}/attachments/${aid}/restricted-access`;
+    expect((await call("POST", ra, { reason: "necesito verlo para decidir" }, TEAM)).status).toBe(403); // gestionar solicitudes ≠ abrir lo restringido
+    expect((await call("POST", ra, { reason: "necesito verlo para decidir" })).status).toBe(403); // el Core de la empresa tampoco
+    expect((await call("POST", ra, {}, BOSS)).status).toBe(400);
+    expect((await call("POST", ra, { reason: "corto" }, BOSS)).status).toBe(400);
+    const ok = await call("POST", ra, { reason: "Necesito verlo para decidir la solicitud" }, BOSS);
+    expect(ok.status).toBe(200); // evidencia conservada
+    expect((ok.body as Buffer).length).toBeGreaterThan(10);
+    expect((await call("POST", `${base}/${aid}/restricted-access`, { reason: "intento de la empresa" })).status).toBe(404); // la empresa no tiene esta ruta
+    const notes = (await svc.get(t.id)).events.filter((e) => e.internal).map((e) => `${e.actor}|${e.comment}`);
+    expect(notes.some((n) => n.startsWith("crm:jefe|ACCESO EXCEPCIONAL al documento «nomina.png»") && n.includes("Necesito verlo para decidir la solicitud"))).toBe(true);
     expect((await call("POST", `${base}/${aid}/withdraw-request`, { requestedBy: U, reason: "otra vez por favor" })).status).toBe(400);
     // el equipo la ve en la cola y en el historial (nota interna que la empresa no ve)
     const q = await call("GET", "/tickets/attachments/withdraw-requests", undefined, TEAM);
@@ -93,7 +107,7 @@ describe("solicitud de retirada por la empresa", () => {
     expect(ok.status).toBe(200);
     expect(ok.body.attachment).toMatchObject({ withdrawn: true, request: { state: "accepted", resolvedBy: "crm:sara" } });
     expect((await call("GET", `${base}/${aid}`)).status).toBe(410);
-    expect((await call("GET", `/tickets/${t.id}/attachments/${aid}?ack=1`, undefined, TEAM)).status).toBe(410);
+    expect((await call("POST", `/tickets/${t.id}/attachments/${aid}/restricted-access`, { reason: "revisar tras la retirada" }, BOSS)).status).toBe(410);
     expect((await call("POST", `/tickets/${t.id}/attachments/${aid}/request/resolve`, { decision: "accept" }, TEAM)).status).toBe(400); // ya resuelta
     // el historial conserva todo: solicitud, resoluciones y respuestas públicas a la empresa
     const comments = (await svc.get(t.id)).events.map((e) => `${e.internal ? "I" : "P"}:${e.comment}`);
@@ -122,6 +136,19 @@ describe("solicitud de retirada por la empresa", () => {
     expect((await call("POST", `/tickets/${t.id}/attachments/${aid}/withdraw`, { reason: "Retirado por el equipo" }, TEAM)).status).toBe(200);
     expect((await call("GET", "/tickets/attachments/withdraw-requests", undefined, TEAM)).body.requests).toHaveLength(0);
     expect((await call("GET", base)).body.attachments.find((a: any) => a.id === aid)).toMatchObject({ withdrawn: true, request: { state: "accepted" }, canRequestWithdrawal: false });
+    close();
+  });
+
+  it("el acceso excepcional NUNCA abre un documento pendiente de análisis, bloqueado o con análisis fallido", async () => {
+    const { call, close } = await boot("pending");
+    const t = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Documento", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const up = await call("POST", `/commerce/tenants/acme/tickets/${t.id}/attachments`, { requestedBy: U, filename: "x.png", contentBase64: b64(PNG) });
+    const aid = up.body.attachment.id;
+    await call("POST", `/commerce/tenants/acme/tickets/${t.id}/comments`, { text: "Adjunto", requestedBy: U, attachmentIds: [aid] });
+    await call("POST", `/commerce/tenants/acme/tickets/${t.id}/attachments/${aid}/withdraw-request`, { requestedBy: U, reason: "Lo envié por error" });
+    const r = await call("POST", `/tickets/${t.id}/attachments/${aid}/restricted-access`, { reason: "revisar el documento pendiente" }, BOSS);
+    expect(r.status).toBe(423); // sin análisis: cuarentena
+    expect(JSON.stringify(r.body)).toContain("scanning");
     close();
   });
 });
