@@ -17,9 +17,34 @@ export const PART_TOKENS = ["primary", "secondary", "accent", "foreground", "mut
 
 export type PartAlign = (typeof PART_ALIGN)[number];
 export type PartSize = (typeof PART_SIZE)[number];
+/** Ajustes de tipografía, forma y fondo de una parte: listas cerradas, nunca CSS libre. */
+export const PART_ENUMS = {
+  weight: ["normal", "medium", "bold"],
+  leading: ["tight", "normal", "loose"],
+  tracking: ["normal", "wide"],
+  radius: ["none", "s", "m", "l", "full"],
+  fit: ["cover", "contain"],
+  pad: ["s", "m", "l"],
+} as const;
+export const PART_FLAGS = ["italic", "upper", "underline"] as const;
+export type PartEnumProp = keyof typeof PART_ENUMS;
+export type PartFlag = (typeof PART_FLAGS)[number];
+export interface PartExtras {
+  weight?: (typeof PART_ENUMS.weight)[number];
+  leading?: (typeof PART_ENUMS.leading)[number];
+  tracking?: (typeof PART_ENUMS.tracking)[number];
+  radius?: (typeof PART_ENUMS.radius)[number];
+  fit?: (typeof PART_ENUMS.fit)[number];
+  pad?: (typeof PART_ENUMS.pad)[number];
+  italic?: true;
+  upper?: true;
+  underline?: true;
+  /** Fondo de un botón: `#rrggbb` o un color del tema */
+  bg?: string;
+}
 export interface PartDeviceStyle { align?: PartAlign; size?: PartSize }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
-export interface PartStyle extends PartDeviceStyle {
+export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
   hidden?: true;
   tablet?: PartDeviceStyle;
@@ -62,7 +87,13 @@ export function normalizeParts(raw: unknown): PartStyles | undefined {
     const r = v as Record<string, unknown>;
     const p: PartStyle = { ...(normalizeDevice(r) ?? {}) };
     if (isPartColor(r.color)) p.color = r.color;
+    if (isPartColor(r.bg)) p.bg = r.bg;
     if (r.hidden === true) p.hidden = true;
+    for (const f of PART_FLAGS) if (r[f] === true) p[f] = true;
+    for (const k of Object.keys(PART_ENUMS) as PartEnumProp[]) {
+      const v = oneOf(PART_ENUMS[k] as readonly string[], r[k]);
+      if (v) (p as Record<string, unknown>)[k] = v;
+    }
     const tablet = normalizeDevice(r.tablet);
     const mobile = normalizeDevice(r.mobile);
     if (tablet) p.tablet = tablet;
@@ -78,6 +109,22 @@ export function partValue(p: PartStyle | undefined, prop: "align" | "size", devi
   return own ? { value: own, own: true } : { value: p?.[prop], own: false };
 }
 
+export type PartKind = "text" | "button" | "image" | "icon";
+/** Qué clase de parte es, por el nombre de su campo: decide los controles y a qué elemento va el CSS. */
+export function partKind(key: string): PartKind {
+  const field = key.split(".").pop() ?? key;
+  if (/^(imageUrl|photoUrl|backImageUrl)$/.test(field)) return "image";
+  if (/^(iconUrl|backIconUrl)$/.test(field)) return "icon";
+  if (/^(button\d?|backButton)Label$/.test(field)) return "button";
+  return "text";
+}
+
+const WEIGHT = { normal: 400, medium: 500, bold: 700 } as const;
+const LEADING = { tight: 1.1, normal: 1.5, loose: 1.8 } as const;
+const RADIUS = { none: "0", s: "0.375rem", m: "0.75rem", l: "1.5rem", full: "9999px" } as const;
+const PAD = { s: "0.375rem 0.875rem", m: "0.625rem 1.25rem", l: "0.875rem 1.75rem" } as const;
+const ICON_SIZE: Record<PartSize, number> = { s: 2, m: 3.5, l: 5, xl: 7 };
+
 export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): string {
   if (!block.parts || !SAFE_ID.test(block.id)) return "";
   const byDevice: Record<Device, string> = { desktop: "", tablet: "", mobile: "" };
@@ -85,14 +132,41 @@ export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): 
   for (const [key, p] of Object.entries(block.parts)) {
     if (!PART_KEY_RE.test(key)) continue;
     const sel = `[data-qr="${block.id}"] [data-part="${key}"]`;
-    if (p.color) base += `${sel}{color:${partColorCss(p.color)}!important}`;
+    const kind = partKind(key);
+    if (p.color && (kind === "text" || kind === "button")) base += `${sel}{color:${partColorCss(p.color)}!important}`;
+    if (kind === "text" || kind === "button") {
+      let t = "";
+      if (p.weight) t += `font-weight:${WEIGHT[p.weight]}!important;`;
+      if (p.italic) t += "font-style:italic!important;";
+      if (p.upper) t += "text-transform:uppercase!important;";
+      if (p.underline) t += "text-decoration:underline!important;";
+      if (p.leading) t += `line-height:${LEADING[p.leading]}!important;`;
+      if (p.tracking === "wide") t += "letter-spacing:0.08em!important;";
+      if (t) base += `${sel}{${t}}`;
+    }
+    if (kind === "button") {
+      const btn = `[data-qr="${block.id}"] a:has(>[data-part="${key}"])`;
+      let b = "";
+      if (p.bg) b += `background-color:${partColorCss(p.bg)}!important;border-color:${partColorCss(p.bg)}!important;`;
+      if (p.radius) b += `border-radius:${RADIUS[p.radius]}!important;`;
+      if (p.pad) b += `padding:${PAD[p.pad]}!important;`;
+      if (b) base += `${btn}{${b}}`;
+    }
+    if (kind === "image" || kind === "icon") {
+      let i = "";
+      if (p.radius) i += `border-radius:${RADIUS[p.radius]}!important;overflow:hidden;`;
+      if (i) base += `${sel}{${i}}`;
+      if (p.fit) base += `${sel},${sel} img{object-fit:${p.fit}!important}`;
+    }
     const rule = (d: PartDeviceStyle, big: number) => {
       let css = "";
-      if (d.size) css += `font-size:${SIZE[d.size][big]}rem!important;line-height:1.2!important;`;
+      if (d.size && kind === "icon") css += `width:${ICON_SIZE[d.size]}rem!important;height:${ICON_SIZE[d.size]}rem!important;`;
+      else if (d.size && kind !== "image") css += `font-size:${SIZE[d.size][big]}rem!important;${p.leading ? "" : "line-height:1.2!important;"}`;
       if (d.align) {
         const self = d.align === "left" ? "flex-start" : d.align === "right" ? "flex-end" : "center";
         const ml = d.align === "left" ? "0" : "auto";
         const mr = d.align === "right" ? "0" : "auto";
+        if (kind === "icon") css += "display:block!important;";
         css += `text-align:${d.align}!important;align-self:${self}!important;margin-left:${ml}!important;margin-right:${mr}!important;`;
       }
       return css ? `${sel}{${css}}` : "";
@@ -110,6 +184,7 @@ export function partCss(block: Pick<PageBlock, "id"> & { parts?: PartStyles }): 
 
 /** Nombre legible de una parte para la ruta y las acciones («Titular», «Subtítulo»…) */
 const PART_NAMES: Record<string, string> = {
+  imageUrl: "Imagen", photoUrl: "Foto", iconUrl: "Icono", backImageUrl: "Imagen del reverso", backIconUrl: "Icono del reverso",
   title: "Titular", subtitle: "Subtítulo", titleHighlight: "Línea destacada del titular", eyebrow: "Antetítulo", text: "Texto", intro: "Introducción",
   buttonLabel: "Botón", button2Label: "Segundo botón", backButtonLabel: "Botón del reverso", label: "Texto", caption: "Pie de foto", badge: "Etiqueta",
   meta: "Datos clave", price: "Precio", priceLabel: "Antes del precio", priceNote: "Aclaración del precio", name: "Nombre", description: "Descripción",
@@ -146,7 +221,7 @@ const clean = (p: PartStyle): PartStyle | undefined => {
     const v = out[d];
     if (v && !v.align && !v.size) delete out[d];
   }
-  for (const k of ["color", "align", "size", "hidden"] as const) if (out[k] === undefined) delete out[k];
+  for (const k of Object.keys(out) as Array<keyof PartStyle>) if (out[k] === undefined) delete out[k];
   return Object.keys(out).length ? out : undefined;
 };
 
@@ -170,6 +245,12 @@ export function setPartDevice<T extends WithParts>(block: T, key: string, device
   return withPart(block, key, clean(next));
 }
 
+/** Cambia un ajuste de tipografía, forma o fondo de la parte (`undefined` lo devuelve al heredado). */
+export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg", value: string | boolean | undefined): T {
+  const v = value === false ? undefined : value;
+  return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), [prop]: v === true ? true : v }));
+}
+
 /** Quita la parte (oculta, conservando su texto) o la recupera. */
 export function setPartHidden<T extends WithParts>(block: T, key: string, hidden: boolean): T {
   return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), hidden: hidden ? true : undefined }));
@@ -183,10 +264,14 @@ export function resetPartStyle<T extends WithParts>(block: T, key: string): T {
 export const hiddenParts = (block: WithParts): string[] => Object.entries(block.parts ?? {}).filter(([, p]) => p.hidden).map(([k]) => k);
 
 /** Partes de texto de un bloque con contenido (más las quitadas), en orden de lectura: las que se listan en Estructura. */
-export function blockParts(block: { data: unknown } & WithParts): string[] {
+/** Bloques que pintan sus imágenes e iconos como partes seleccionables (el resto los trata su inspector de bloque) */
+const MEDIA_PART_BLOCKS = new Set(["cards"]);
+
+export function blockParts(block: { data: unknown; type?: string } & WithParts): string[] {
   const data = block.data as Record<string, unknown>;
   const out: string[] = [];
-  const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field];
+  const media = MEDIA_PART_BLOCKS.has(block.type ?? "");
+  const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field] && (media || (partKind(field) !== "image" && partKind(field) !== "icon"));
   for (const [k, v] of Object.entries(data)) {
     if (ok(k, v) && ((v as string).trim() || block.parts?.[k]?.hidden)) out.push(k);
     else if (Array.isArray(v) && v.length <= 99) {

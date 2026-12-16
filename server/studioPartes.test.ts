@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { carryKey, markCopy } from "../shared/studio/itemKeys";
 import { createBlock, duplicateBlock, type PageBlock } from "../shared/pageBlocks";
-import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, reindexListParts, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
+import { blockParts, copyItemStyle, hiddenParts, normalizeParts, pasteItemStyle, reindexListParts, partKind, setPartExtra, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
@@ -155,5 +155,72 @@ describe("los ajustes de una parte siguen a su elemento", () => {
     const out = reindexListParts({ ...parts, "items.0.title": { size: "l" as const } }, "slides", old, [old[1], old[0]])!;
     expect(out["items.0.title"]).toEqual({ size: "l" });
     expect(out.title).toEqual({ size: "xl" });
+  });
+});
+
+describe("tipografía, botones, imágenes e iconos como partes", () => {
+  const cards = () => ({ ...createBlock("cards"), id: "c1" }) as PageBlock;
+
+  it("clasifica cada parte por su campo", () => {
+    expect(partKind("items.0.title")).toBe("text");
+    expect(partKind("items.2.buttonLabel")).toBe("button");
+    expect(partKind("slides.1.button2Label")).toBe("button");
+    expect(partKind("items.0.imageUrl")).toBe("image");
+    expect(partKind("items.0.iconUrl")).toBe("icon");
+    expect(partKind("items.0.backIconUrl")).toBe("icon");
+  });
+
+  it("tipografía del texto: solo valores de listas cerradas", () => {
+    let b = cards();
+    b = setPartExtra(b, "items.0.title", "weight", "bold");
+    b = setPartExtra(b, "items.0.title", "italic", true);
+    b = setPartExtra(b, "items.0.title", "tracking", "wide");
+    b = setPartExtra(b, "items.0.title", "leading", "loose");
+    const css = partCss(b);
+    expect(css).toContain('[data-qr="c1"] [data-part="items.0.title"]{font-weight:700!important;font-style:italic!important;line-height:1.8!important;letter-spacing:0.08em!important;}');
+    const dirty = normalizeParts({ "items.0.title": { weight: "expression(alert(1))", italic: "sí", radius: "url(x)", bg: "red;x", fit: "cover" } });
+    expect(dirty).toEqual({ "items.0.title": { fit: "cover" } });
+  });
+
+  it("botón: fondo, esquinas y relleno van al enlace que contiene el texto", () => {
+    let b = cards();
+    b = setPartExtra(b, "items.0.buttonLabel", "bg", "#112233");
+    b = setPartExtra(b, "items.0.buttonLabel", "radius", "full");
+    b = setPartExtra(b, "items.0.buttonLabel", "pad", "l");
+    const css = partCss(b);
+    expect(css).toContain('[data-qr="c1"] a:has(>[data-part="items.0.buttonLabel"]){background-color:#112233!important;border-color:#112233!important;border-radius:9999px!important;padding:0.875rem 1.75rem!important;}');
+  });
+
+  it("imagen e icono: esquinas, encuadre y tamaño del icono por dispositivo", () => {
+    let b = cards();
+    b = setPartExtra(b, "items.0.imageUrl", "radius", "l");
+    b = setPartExtra(b, "items.0.imageUrl", "fit", "contain");
+    b = setPartDevice(b, "items.0.iconUrl", "mobile", "size", "s");
+    b = setPartDevice(b, "items.0.iconUrl", "desktop", "size", "xl");
+    const css = partCss(b);
+    expect(css).toContain('border-radius:1.5rem!important;overflow:hidden;');
+    expect(css).toContain('object-fit:contain!important');
+    expect(css).toMatch(/max-width:767\.98px\)\{[^}]*data-part="items\.0\.iconUrl"\]\{width:2rem!important;height:2rem!important;\}/);
+    expect(css).toMatch(/min-width:1024px\)\{[^}]*width:7rem!important/);
+  });
+
+  it("Estructura lista imágenes e iconos de las tarjetas con contenido y el restablecer vuelve al heredado", () => {
+    let b = cards();
+    (b.data as { items: Array<Record<string, string>> }).items[0].iconUrl = "/files/i.png";
+    (b.data as { items: Array<Record<string, string>> }).items[0].imageUrl = "/files/p.png";
+    expect(blockParts(b)).toEqual(expect.arrayContaining(["items.0.imageUrl", "items.0.iconUrl"]));
+    b = setPartExtra(b, "items.0.imageUrl", "radius", "m");
+    expect(resetPartStyle(b, "items.0.imageUrl").parts).toBeUndefined();
+    const hero = { ...createBlock("hero"), id: "h1" } as PageBlock;
+    (hero.data as { imageUrl: string }).imageUrl = "/files/h.png";
+    expect(blockParts(hero)).not.toContain("imageUrl");
+  });
+
+  it("los ajustes nuevos sobreviven a guardar y publicar", () => {
+    let b = cards();
+    b = setPartExtra(b, "items.0.buttonLabel", "bg", "primary");
+    b = setPartExtra(b, "items.0.imageUrl", "fit", "contain");
+    const back = rowToBlock(blockToRowData(b, 0) as never);
+    expect(back.parts).toEqual(b.parts);
   });
 });

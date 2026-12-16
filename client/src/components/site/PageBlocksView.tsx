@@ -431,20 +431,29 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
 function ImageSlot({ k, filled, className, children }: { k: string; filled: boolean; className?: string; children: ReactNode }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
+  // Una imagen quitada desde el inspector no se pinta (la foto se conserva y se puede recuperar)
+  if (block?.parts?.[k]?.hidden) return null;
+  // En la web solo hay envoltorio si la imagen tiene ajustes propios: las páginas sin ellos se pintan igual que siempre
+  if ((!ed || !block || ed.readOnly) && block?.parts?.[k]) return <div className={cn("relative", className)} data-part={k}>{children}</div>;
   if (!ed || !block || ed.readOnly) return <>{children}</>;
   const active = !filled || ed.selectedId === block.id;
   const open = () => {
     if (ed.selectedId !== block.id) ed.onSelect(block.id);
     ed.onPickImage(block.id, k);
   };
+  const isPart = ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k;
   return (
     <div
       className={cn("group/img relative", active && "cursor-pointer", className)}
+      data-part={k}
+      data-part-selected={isPart ? "" : undefined}
       onClick={(e) => {
         if (!active) return;
         e.preventDefault();
         e.stopPropagation();
-        open();
+        // Con la imagen ya a la vista, el primer clic la selecciona (sus ajustes); el siguiente abre el selector
+        if (filled && !isPart && ed.onPart) ed.onPart(block.id, k);
+        else open();
       }}
       onKeyDown={(e) => {
         if (active && (e.key === "Enter" || e.key === " ")) {
@@ -834,7 +843,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img data-fx="icon" src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+        {c.iconUrl && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl} />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -853,6 +862,28 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
         )}
       </div>
     </article>
+  );
+}
+
+/** Icono de una tarjeta: se puede seleccionar y quitar como el resto de partes. */
+function IconPart({ k, src }: { k: string; src: string }) {
+  const ed = useContext(StudioEditContext);
+  const block = useContext(BlockCtx);
+  if (block?.parts?.[k]?.hidden) return null;
+  const live = !!ed && !!block && !ed.readOnly && ed.selectedId === block.id;
+  return (
+    <img
+      data-fx="icon"
+      data-part={k}
+      data-part-selected={ed && block && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
+      src={src}
+      alt=""
+      aria-hidden="true"
+      className="h-14 w-14 object-contain"
+      loading="lazy"
+      decoding="async"
+      onClick={live ? (e) => { e.stopPropagation(); ed!.onPart?.(block!.id, k); } : undefined}
+    />
   );
 }
 
@@ -890,7 +921,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img data-fx="icon" src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon} />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (

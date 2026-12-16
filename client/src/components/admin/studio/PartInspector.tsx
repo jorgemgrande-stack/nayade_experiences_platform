@@ -6,10 +6,11 @@ import { createContext, useContext, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import ImageUploader from "@/components/ImageUploader";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_SIZE, PART_TOKENS, blockParts, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partKind, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -57,6 +58,30 @@ export function SelectionPath({ block, partKey, onHome, onBlock, onItem }: {
   );
 }
 
+const ENUM_LABEL: Record<string, string> = {
+  normal: "Normal", medium: "Media", bold: "Negrita", tight: "Compacta", loose: "Amplia", wide: "Espaciada",
+  none: "Recto", s: "Suave", m: "Media", l: "Grande", full: "Redondo", cover: "Rellenar", contain: "Ajustar",
+};
+const PAD_LABEL: Record<string, string> = { s: "Pequeño", m: "Medio", l: "Grande" };
+
+/** Escribe un valor en la ruta `lista.N.campo` de los datos del bloque (la dirección de una imagen o icono). */
+function setDataPath(block: PageBlock, key: string, value: string): PageBlock {
+  const m = /^([a-zA-Z0-9]+)\.(\d+)\.([a-zA-Z0-9]+)$/.exec(key);
+  const data = block.data as unknown as Record<string, unknown>;
+  if (!m) return { ...block, data: { ...data, [key]: value } } as PageBlock;
+  const list = Array.isArray(data[m[1]]) ? [...(data[m[1]] as Array<Record<string, unknown>>)] : [];
+  const at = Number(m[2]);
+  if (!list[at]) return block;
+  list[at] = { ...list[at], [m[3]]: value };
+  return { ...block, data: { ...data, [m[1]]: list } } as PageBlock;
+}
+const dataPath = (block: PageBlock, key: string): string => {
+  const m = /^([a-zA-Z0-9]+)\.(\d+)\.([a-zA-Z0-9]+)$/.exec(key);
+  const data = block.data as unknown as Record<string, unknown>;
+  const v = m ? (data[m[1]] as Array<Record<string, unknown>> | undefined)?.[Number(m[2])]?.[m[3]] : data[key];
+  return typeof v === "string" ? v : "";
+};
+
 function Reset({ onClick, label }: { onClick: () => void; label: string }) {
   const tx = useStudioText();
   return (
@@ -78,12 +103,80 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
   const size = partValue(style, "size", device);
   const align = partValue(style, "align", device);
   const color = style?.color;
-  const custom = !!style && (!!style.color || !!style.align || !!style.size || !!style.tablet || !!style.mobile);
+  const kind = partKind(partKey);
+  const textual = kind === "text" || kind === "button";
+  const custom = !!style && Object.keys(style).some((k) => k !== "hidden");
+  const choice = (prop: PartEnumProp, label: string, options: readonly string[], labels: Record<string, string> = ENUM_LABEL) => {
+    const cur = style?.[prop] as string | undefined;
+    return (
+      <div className="space-y-1" data-part-prop={prop}>
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium">{tx(label)}</span>
+          {cur && <Reset label={tx("Restablecer «{p}» de «{v}»", { p: tx(label), v: where })} onClick={() => set((b) => setPartExtra(b, partKey, prop, undefined), prop)} />}
+        </div>
+        <div className="flex gap-1" role="group" aria-label={tx(label)}>
+          {options.map((o) => (
+            <button key={o} type="button" aria-pressed={cur === o} onClick={() => set((b) => setPartExtra(b, partKey, prop, o), prop)}
+              className={cn("flex-1 rounded-md border px-1.5 py-1.5 text-xs hover:bg-muted", cur === o ? "border-primary bg-primary/10 font-semibold" : "border-border")}>{tx(labels[o] ?? o)}</button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{cur ? tx("Propio de esta parte") : tx("Heredado del bloque y del sitio")}</p>
+      </div>
+    );
+  };
+  const flag = (prop: "italic" | "upper" | "underline", label: string) => {
+    const on = !!style?.[prop];
+    return (
+      <button type="button" aria-pressed={on} onClick={() => set((b) => setPartExtra(b, partKey, prop, on ? undefined : true), prop)}
+        className={cn("flex-1 rounded-md border px-2 py-1.5 text-xs hover:bg-muted", on ? "border-primary bg-primary/10 font-semibold" : "border-border")}>{tx(label)}</button>
+    );
+  };
+  const swatches = (prop: "color" | "bg", cur: string | undefined, apply: (v: string | undefined) => (b: PageBlock) => PageBlock, title: string) => (
+    <section className="space-y-2" aria-label={tx(title)} data-part-prop={prop === "bg" ? "bg" : undefined}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">{tx(title)}</h3>
+        {cur && <Reset label={tx("Restablecer «{p}» de «{v}»", { p: tx(title), v: where })} onClick={() => set(apply(undefined), prop)} />}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {PART_TOKENS.map((t) => (
+          <button key={t} type="button" title={tx(TOKEN_LABEL[t])} aria-label={`${tx(title)}: ${tx(TOKEN_LABEL[t])}`} aria-pressed={cur === t} onClick={() => set(apply(t), prop)}
+            className={cn("h-7 w-7 rounded-full border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", cur === t && "ring-2 ring-primary ring-offset-1")} style={{ background: `var(--${t})` }} />
+        ))}
+        <input type="color" value={cur && /^#[0-9a-f]{6}$/i.test(cur) ? cur : "#ffffff"} onChange={(e) => isPartColor(e.target.value) && set(apply(e.target.value), prop)}
+          className="ml-1 h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5" aria-label={`${tx(title)}: ${tx("Color personalizado")}`} />
+      </div>
+    </section>
+  );
   const device3 = tx(device === "desktop" ? "Escritorio" : device === "tablet" ? "Tableta" : "Móvil");
 
   return (
     <div className="space-y-4" data-part-inspector={partKey}>
-      <section className="space-y-2" aria-label={tx("Color")}>
+      {kind === "image" && (
+        <section className="space-y-2" aria-label={tx("Imagen")} data-part-media>
+          <h3 className="text-sm font-medium">{tx("Imagen")}</h3>
+          <ImageUploader value={dataPath(block, partKey)} onChange={(url) => set((b) => setDataPath(b, partKey, url), "url")} />
+        </section>
+      )}
+      {kind === "icon" && (
+        <section className="space-y-2" aria-label={tx("Icono")} data-part-media>
+          <h3 className="text-sm font-medium">{tx("Icono")}</h3>
+          <ImageUploader value={dataPath(block, partKey)} onChange={(url) => set((b) => setDataPath(b, partKey, url), "url")} />
+        </section>
+      )}
+      {(kind === "image" || kind === "icon") && (
+        <section className="space-y-3" aria-label={tx("Forma")} data-part-shape>
+          {choice("radius", "Esquinas", PART_ENUMS.radius)}
+          {choice("fit", "Encuadre", PART_ENUMS.fit)}
+        </section>
+      )}
+      {kind === "button" && (
+        <section className="space-y-3" aria-label={tx("Botón")} data-part-button>
+          {swatches("bg", style?.bg, (v) => (b) => setPartExtra(b, partKey, "bg", v), "Fondo del botón")}
+          {choice("radius", "Esquinas", PART_ENUMS.radius)}
+          {choice("pad", "Relleno", PART_ENUMS.pad, PAD_LABEL)}
+        </section>
+      )}
+      {textual && <section className="space-y-2" aria-label={tx("Color")}>
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium">{tx("Color del texto")}</h3>
           {color && <Reset label={tx("Restablecer el color de «{v}»", { v: where })} onClick={() => set((b) => setPartColor(b, partKey, undefined), "color")} />}
@@ -113,9 +206,21 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
             />
           </label>
         </div>
-      </section>
+      </section>}
 
-      <section className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3" aria-label={tx("Por dispositivo")}>
+      {textual && (
+        <details className="space-y-3 rounded-lg border border-border p-3" data-part-typography open={!!(style?.weight || style?.italic || style?.upper || style?.underline || style?.leading || style?.tracking)}>
+          <summary className="cursor-pointer text-sm font-medium">{tx("Tipografía")}</summary>
+          <div className="mt-3 space-y-3">
+            {choice("weight", "Grosor", PART_ENUMS.weight)}
+            <div className="flex gap-1" role="group" aria-label={tx("Estilo del texto")}>{flag("italic", "Cursiva")}{flag("upper", "Mayúsculas")}{flag("underline", "Subrayado")}</div>
+            {choice("leading", "Interlineado", PART_ENUMS.leading)}
+            {choice("tracking", "Espaciado de letras", PART_ENUMS.tracking)}
+          </div>
+        </details>
+      )}
+
+      {kind !== "image" && <section className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3" aria-label={tx("Por dispositivo")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Por dispositivo")}</h3>
           <ScopeBadge device={device} />
@@ -155,7 +260,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           <p className="text-xs text-muted-foreground">{align.value ? (align.own ? tx("Propia de {v}", { v: device3 }) : device === "desktop" ? tx("Valor base") : tx("Hereda el valor base")) : tx("La del bloque")}</p>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar tableta o móvil sin tocar escritorio.")}</p>
-      </section>
+      </section>}
 
       {path.item && path.itemIndex !== null && (() => {
         const listKey = partKey.split(".")[0];
@@ -185,7 +290,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           className="flex w-full items-center justify-center gap-2 rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
           <EyeOff className="h-4 w-4" aria-hidden />{tx("Quitar «{v}»", { v: where })}
         </button>
-        <p className="text-xs text-muted-foreground">{tx("Quitar no borra el texto: se puede recuperar desde el bloque. El resto del bloque no cambia.")}</p>
+        <p className="text-xs text-muted-foreground">{tx("Quitar no borra el contenido: se puede recuperar desde el bloque. El resto del bloque no cambia.")}</p>
       </section>
     </div>
   );
