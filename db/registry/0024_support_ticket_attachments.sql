@@ -2,6 +2,11 @@
 -- Registro de tenants — esquema 0024: adjuntos de tickets de soporte
 -- Cada adjunto pertenece a UN tenant y a UN ticket. `event_id` es NULL mientras está «pendiente» (subido pero aún no
 -- enviado con un mensaje); al enviarse hereda la visibilidad del mensaje (`internal`). Aditiva: solo CREATE TABLE.
+-- Esquema COMPLETO desde el primer día (aún no se ha aplicado en ningún entorno): además de lo básico incluye
+--   · cuarentena y análisis antivirus (scan_*): un archivo solo es descargable con scan_status = 'clean' (o 'skipped',
+--     solo si el análisis está desactivado de forma explícita);
+--   · retirada (withdrawn_*): se borra el CONTENIDO (data = NULL) y se conserva quién, cuándo y por qué;
+--   · reserva durante el envío (reserved_*): una purga nunca borra un archivo reservado por un envío en curso.
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS support_ticket_attachments (
@@ -14,9 +19,20 @@ CREATE TABLE IF NOT EXISTS support_ticket_attachments (
   mime        VARCHAR(80)   NOT NULL,
   size_bytes  INT           NOT NULL,
   sha256      CHAR(64)      NOT NULL,
-  data        LONGBLOB      NOT NULL,
+  data        LONGBLOB      NULL,
   uploaded_by VARCHAR(100)  NOT NULL,
   created_at  BIGINT        NOT NULL,
+  scan_status VARCHAR(16)   NOT NULL DEFAULT 'pending',
+  scan_detail VARCHAR(200)  NULL,
+  scanned_at  BIGINT        NULL,
+  scan_attempts INT         NOT NULL DEFAULT 0,
+  scan_next_at BIGINT       NULL,
+  withdrawn_at BIGINT       NULL,
+  withdrawn_by VARCHAR(100) NULL,
+  withdraw_reason VARCHAR(500) NULL,
+  reserved_until BIGINT     NULL,
+  reserved_by VARCHAR(100)  NULL,
+  KEY idx_att_scan (scan_status, scan_next_at),
   KEY idx_att_ticket (ticket_id, event_id),
   KEY idx_att_tenant (tenant_id, ticket_id),
   KEY idx_att_pending (event_id, created_at),
