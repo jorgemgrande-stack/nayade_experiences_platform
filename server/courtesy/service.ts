@@ -138,7 +138,7 @@ const describe = (p: QuoteCatalogProduct): GrantableProduct => ({
   key: p.key,
   name: p.name,
   family: p.family,
-  needsSetup: (p.family === "connect" || p.family === "connect_bundle") && !!assistedRegistryOf(p.key),
+  needsSetup: (p.family === "connect" || p.family === "connect_bundle") && (!!assistedRegistryOf(p.key) || p.capabilities.includes("phone")),
   pack: p.addonFor ? { metric: p.addonFor.metric, metricLabel: metricLabel(p.addonFor.metric), step: p.addonFor.step } : null,
 });
 

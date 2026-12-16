@@ -369,10 +369,11 @@ const FILTER_STATES: Record<Exclude<ConnectStateFilter, "all">, ConnectState[]> 
 };
 
 /**
- * Otras palabras con las que se busca un producto (el buscador ignora mayúsculas y tildes). La telefonía vive dentro de
- * Elephant Voice y no tiene tarjeta propia: quien busca «telefonía» o «centralita» debe encontrar esa ficha.
+ * Otras palabras con las que se busca un producto (el buscador ignora mayúsculas y tildes). La telefonía es de Elephant Phone
+ * (Elephant Voice la incluye): quien busca «telefonía» o «centralita» debe encontrar esas fichas.
  */
 export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
+  "connect-phone": "telefonía teléfono llamadas centralita sms números numeración extensiones sip ivr buzón zadarma",
   "connect-voice": "telefonía teléfono llamadas centralita sms números numeración países tarifas zadarma voz",
   "connect-whatsapp-ai": "whatsapp mensajería meta chat",
   "connect-reception-ai": "recepción recepcionista vapi",

@@ -114,3 +114,15 @@ describe("menú de la empresa interna", () => {
     expect(secs[0].label).toBe("Módulos contratados");
   });
 });
+
+describe("módulos internos: la telefonía la abre Phone o Voice", () => {
+  it("Phone o Voice muestran «Telefonía»; Phone no muestra Voice AI; sin ninguna, nada", async () => {
+    const { activeInternalModules } = await import("../shared/corporateNav");
+    const ids = (...caps: string[]) => activeInternalModules(new Set(caps)).map((m) => m.id);
+    expect(ids("phone")).toEqual(["telephony"]);
+    expect(ids("voice-ai")).toEqual(["voice-ai", "telephony"]);
+    expect(ids("phone", "voice-ai")).toEqual(["voice-ai", "telephony"]);
+    expect(ids("whatsapp-ai")).toEqual(["whatsapp-ai"]);
+    expect(ids()).toEqual([]);
+  });
+});

@@ -60,6 +60,26 @@ export const METRIC_CATALOG: MetricDef[] = [
   { id: "memory", label: "Memoria", unit: "bytes", kind: "unavailable", source: "Despliegue compartido: no hay atribución fiable de memoria por empresa", group: "infraestructura" },
 ];
 
+const PAID_TO_ZADARMA = "La empresa lo paga directamente a Zadarma: cantidad orientativa, sin coste para la plataforma (en el recorrido de prueba es simulada)";
+const OWN_TELEPHONY = "Core: consumo propio de la plataforma por la telefonía de la empresa (en el recorrido de prueba es simulado)";
+const telephony = (id: string, label: string, source: string, group: MetricDef["group"] = "comunicaciones", unit: MetricDef["unit"] = "count"): MetricDef => ({ id, label, unit, kind: "measured", source, group });
+
+/** Telefonía (Zadarma): solo se muestra a las empresas con algún consumo en el periodo. No hay archivos de telefonía almacenados. */
+export const TELEPHONY_METRIC_CATALOG: MetricDef[] = [
+  telephony("ext.zadarma.calls", "Telefonía: peticiones a la API de Zadarma", OWN_TELEPHONY, "integraciones"),
+  telephony("ext.zadarma.errors", "Telefonía: errores del proveedor", OWN_TELEPHONY, "integraciones"),
+  telephony("telephony.api.retries", "Telefonía: reintentos de lecturas", OWN_TELEPHONY, "integraciones"),
+  telephony("ext.zadarma.ms", "Telefonía: tiempo en peticiones a Zadarma", OWN_TELEPHONY, "procesamiento", "ms"),
+  telephony("telephony.webhook.events", "Telefonía: avisos recibidos", OWN_TELEPHONY, "integraciones"),
+  telephony("telephony.webhook.duplicates", "Telefonía: avisos repetidos", OWN_TELEPHONY, "integraciones"),
+  telephony("telephony.calls.in", "Llamadas entrantes", PAID_TO_ZADARMA),
+  telephony("telephony.calls.out", "Llamadas salientes", PAID_TO_ZADARMA),
+  telephony("telephony.minutes.in", "Minutos entrantes", PAID_TO_ZADARMA),
+  telephony("telephony.minutes.out", "Minutos salientes", PAID_TO_ZADARMA),
+  telephony("telephony.sms.in", "SMS recibidos", PAID_TO_ZADARMA),
+  telephony("telephony.sms.out", "SMS enviados", PAID_TO_ZADARMA),
+];
+
 /** ¿Tiene la empresa licencia de Elephant Academy (`learning`)? `null` = no se pudo determinar. */
 export type AcademyLicenseLookup = (tenantId: string) => Promise<boolean | null>;
 
@@ -106,7 +126,10 @@ export async function tenantMetrics(
   const daily = Array.from(byDay.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, v]) => ({ date, ...v }));
-  const trend = d.usage ? trendOf(daily, METRIC_CATALOG.filter((m) => m.kind === "measured").map((m) => m.id), madridDay(now), days) : {};
+  // La telefonía solo aparece a quien la ha usado en el periodo
+  const telephonyRows = TELEPHONY_METRIC_CATALOG.some((m) => (totals[m.id] ?? 0) > 0) ? TELEPHONY_METRIC_CATALOG : [];
+  const catalog = [...METRIC_CATALOG, ...telephonyRows];
+  const trend = d.usage ? trendOf(daily, catalog.filter((m) => m.kind === "measured").map((m) => m.id), madridDay(now), days) : {};
   const probe = d.probe ? await d.probe(tenantId).catch(() => null) : null;
   const seats = d.seatLimit ? await d.seatLimit(tenantId).catch(() => undefined) : undefined;
   // Academy: solo se muestra si la empresa la tiene (tablas presentes) o ya hay tráfico de aula medido
@@ -118,7 +141,7 @@ export async function tenantMetrics(
   if (d.academyLicensed) licensed = await d.academyLicensed(tenantId).catch(() => null);
   const inUse = (probe?.academyStudentsActive ?? 0) > 0 || (probe?.academyStorageFiles ?? 0) > 0 || (probe?.academyStorageBytes ?? 0) > 0 || (probe?.academyStorageRetainedBytes ?? 0) > 0 || (totals[ACADEMY_DELIVERY] ?? 0) > 0;
   const hasAcademy = licensed === true ? true : licensed === false ? inUse : legacyHasAcademy;
-  const metrics = METRIC_CATALOG.filter((m) => !m.id.startsWith("academy.") || hasAcademy).map((m): TenantMetric => {
+  const metrics = catalog.filter((m) => !m.id.startsWith("academy.") || hasAcademy).map((m): TenantMetric => {
     if (m.kind === "unavailable") return { ...m, value: null };
     if (m.kind === "measured") return d.usage ? { ...m, value: totals[m.id] ?? 0 } : { ...m, value: null, missing: "Medición no configurada en este entorno" };
     if (m.id === "users.contracted") {
