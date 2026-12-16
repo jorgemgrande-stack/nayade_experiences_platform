@@ -211,3 +211,13 @@ describe("estado operativo real del conector", () => {
     expect((await svc.marketplace("t")).items.find((i) => i.key === "voice")!.states.operational).toBe(true);
   });
 });
+
+/** Contrato con el CRM (copia manual del tipo en `src/miBigElephant.ts`): si cambian los campos, hay que actualizar ambos. */
+export const MARKETPLACE_ITEM_CONTRACT = ["action", "actionLabel", "blockers", "capabilityUpdate", "dependencies", "family", "grantId", "group", "key", "name", "needsSetup", "pilot", "readiness", "states", "commercialStatus", "thirdPartyCosts"].sort();
+describe("contrato del elemento de marketplace con el CRM", () => {
+  it("los campos que envía el servidor son exactamente los que el CRM declara", async () => {
+    const { svc } = await setup();
+    const it0 = (await svc.marketplace("t")).items[0];
+    expect(Object.keys(it0).sort()).toEqual(MARKETPLACE_ITEM_CONTRACT);
+  });
+});
