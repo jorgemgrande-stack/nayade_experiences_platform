@@ -26,12 +26,12 @@ describe("saneado del bloque Código HTML", () => {
   });
 
   it("bloquea el código activo y dice qué retiró", () => {
-    const raw = '<p onclick="x()" style="position:fixed">Hola</p><script>alert(1)</script><style>body{display:none}</style><iframe src="https://evil.test"></iframe><form action="/x"><input name="a"></form><a href="javascript:alert(1)">malo</a><img src="data:image/png;base64,AAAA" onerror="x()"><svg onload="x()"></svg><object data="x"></object>';
+    const raw = '<p onclick="x()" style="position:fixed">Hola</p><script>alert(1)</script><style>body{display:none}</style><style>@import url(https://evil.test/x.css);.a{background:url(https://evil.test/p.png);color:red}</style><iframe src="https://evil.test"></iframe><form action="/x"><input name="a"></form><a href="javascript:alert(1)">malo</a><img src="data:image/png;base64,AAAA" onerror="x()"><svg onload="x()"></svg><object data="x"></object>';
     const { html: out, removed } = sanitizeHtmlBlock(raw);
-    for (const bad of ["<script", "<style", "<iframe", "<form", "<input", "<svg", "<object", "onclick", "onerror", "onload", "style=", "javascript:", "data:image"]) expect(out.toLowerCase()).not.toContain(bad);
+    for (const bad of ["<script", "<iframe", "<form", "<input", "<svg", "<object", "onclick", "onerror", "onload", "position:fixed", "evil.test", "url(", "@import", "javascript:", "data:image"]) expect(out.toLowerCase()).not.toContain(bad);
     expect(out).toContain("Hola");
     const text = removed.join(" | ");
-    for (const expected of ["JavaScript", "estilos (style)", "iframes", "formularios HTML", "manejadores de eventos", "estilos en línea", "direcciones no permitidas", "SVG", "objetos incrustados"]) expect(text).toContain(expected);
+    for (const expected of ["JavaScript", "posición fija", "recursos externos en CSS", "iframes", "formularios HTML", "manejadores de eventos", "direcciones no permitidas", "SVG", "objetos incrustados"]) expect(text).toContain(expected);
   });
 
   it("no deja pasar variantes con mayúsculas, comillas raras o etiquetas sin cerrar", () => {
