@@ -89,6 +89,7 @@ import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAtta
 import type { AttachmentService } from "../_core/support/attachments";
 import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
+import { createCustomerAttachmentsRouter } from "../support/customerAttachments";
 import { grantActive, type SupportAdmin, type SupportGrantListed } from "../_core/support/grants";
 import { SUPPORT_AUDIT_PATH, verifySupportAudit } from "../_core/support/audit";
 import { PAYMENT_CLAIM_PATH, verifyPaymentClaim, type AccountIndexWriter } from "../paymentsConnect/accountIndex";
@@ -4158,7 +4159,8 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
-    router.use("/commerce", createCustomerTicketsRouter(tickets, { grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
+    router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null));
+    router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
     // Vista por empresa: el tenant de la ruta fuerza el filtro y valida su existencia.
     router.get(
       "/tenants/:id/tickets",
