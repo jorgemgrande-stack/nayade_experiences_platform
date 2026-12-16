@@ -59,6 +59,8 @@ export interface ConnectItem {
   state: ConnectState;
   /** Solo en la empresa corporativa interna: texto del estado propio de su licencia (Piloto interno, Requiere configuración…). */
   corporateLabel?: string;
+  /** Grupo de filtro de la empresa interna (solo con contexto corporativo). */
+  corporateKind?: import("../shared/connectCorporate").CorporateKind | null;
   reasons: string[];
   /** Nombre del icono del catálogo (el panel lo traduce a uno de su colección; desconocido = genérico). */
   icon: string | null;

@@ -2849,7 +2849,16 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       if (d.internalTenants) {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
         // La activación directa reutiliza el sistema de cortesías y el catálogo publicado: sin ellos solo hay designación
-        const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")) }) : undefined;
+        const activation = courtesyRef.service && webAdmin ? new InternalActivationService({ designations: d.internalTenants, courtesy: courtesyRef.service, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")),
+          // Estado real de los conectores (el mismo que ve la ficha de integraciones); sin canal con el Core no se comprueba nada
+          health: d.tenantAccess
+            ? async (tenantId) => {
+                const r = await d.tenantAccess!.client.call({ tenantId, act: "integrations", operator: "system:mi-big-elephant" }).catch(() => null);
+                const h = r?.status === 200 ? (r.body.integrations as { available?: boolean; providers?: IntegrationHealth[] } | undefined) : undefined;
+                return h?.available ? (h.providers ?? []) : null;
+              }
+            : undefined,
+        }) : undefined;
         const corpSecret = d.corporateSecret; // específico: nunca se reutiliza el de soporte delegado
         const corpServices: CorporateServices | undefined =
           d.operators && d.internalCapabilities

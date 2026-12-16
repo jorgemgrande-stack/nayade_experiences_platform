@@ -127,7 +127,10 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
   const isWhatsapp = p.id === WHATSAPP_PROVIDER;
   // El aviso sale arriba de la ficha y «Quitar datos» está abajo: se lleva a la vista
   const unfinishedRef = useRef<HTMLDivElement>(null);
-  useEffect(() => unfinishedRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), [unfinished]);
+  // Sin devolver nada: en Chrome reciente scrollIntoView devuelve una Promesa y React la tomaría por función de limpieza
+  useEffect(() => {
+    unfinishedRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [unfinished]);
 
   const remove = async (force: boolean) => {
     try {

@@ -255,7 +255,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "caption", label: "Texto bajo el vídeo (opcional)", kind: "text", max: 300, inline: true },
   ]),
   mod("html", "basicos", "html", "html codigo codigo-html embed tabla pegar fragmento", [
-    { key: "html", label: "Código HTML", kind: "text", max: 100000, multiline: true, placeholder: "<h3>Título</h3><p>…</p>", hint: "Solo contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Se retiran el JavaScript, los estilos, los iframes y los formularios." },
+    { key: "html", label: "Código HTML", kind: "text", max: 100000, multiline: true, placeholder: "<h3>Título</h3><p>…</p>", hint: "Contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Puedes incluir un <style> o atributos style: se aplican solo dentro de este bloque. Se retiran el JavaScript, los recursos externos (url, @import), los iframes y los formularios." },
   ]),
   mod("separator", "basicos", "separator", "separador linea espacio", [
     { key: "kind", label: "Tipo", kind: "select", options: [{ value: "line", label: "Línea" }, { value: "space", label: "Solo espacio" }] },

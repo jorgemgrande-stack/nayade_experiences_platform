@@ -37,6 +37,13 @@ export default {
     upcoming: "Demnächst",
     mine: "Abgeschlossen",
   },
+  filtersCorporate: {
+    active: "Aktiv",
+    available: "Verfügbar",
+    pilot: "Interne Piloten",
+    pending: "Konfiguration ausstehend",
+    upcoming: "Demnächst",
+  },
   tiles: { bundles: "Pakete", mine: "Meine Module" },
   paymentReturn: {
     check: "Jetzt prüfen",

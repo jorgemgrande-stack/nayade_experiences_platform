@@ -113,9 +113,15 @@ export function crmLinks(returnUrl: string, caps: readonly string[]): Array<{ ta
  * Menú del panel de la empresa corporativa: con la entrada de suscripción convertida en su licencia corporativa (misma ruta)
  * y «Amplía tu empresa» como «Elephant Connect»: el MISMO marketplace de los clientes, en contexto corporativo. Genérico sobre las secciones ya resueltas; no toca el resto del menú.
  */
+/** Título de la sección de módulos en la empresa interna (en los clientes comerciales sigue siendo «Módulos contratados»). */
+export const CORPORATE_ACTIVATED_SECTION = "Módulos activados";
+
 export function corporateNavSections<S extends { id: string; label: string | null; items: Array<{ key?: string; label: string }> }>(sections: S[], labels: { sectionLabel: string; itemLabel: string }): S[] {
   return sections.map((s) =>
-    s.id !== "suscripcion"
+    // La empresa interna no «contrata» (no hay compra): sus módulos se activan
+    s.id === "contratados" && s.label !== null
+      ? { ...s, label: CORPORATE_ACTIVATED_SECTION }
+      : s.id !== "suscripcion"
       ? s
       : { ...s, label: labels.sectionLabel, items: s.items.map((i) => (i.key === "t-suscripcion" ? { ...i, label: labels.itemLabel } : i.key === "t-ampliar" ? { ...i, label: "Elephant Connect" } : i)) },
   );

@@ -136,7 +136,7 @@ export const STUDIO_DE_CATALOG: Record<string, string> = {
   "Pega el enlace de YouTube o Vimeo.": "Füge den Link von YouTube oder Vimeo ein.",
   "Código HTML": "HTML-Code",
   "Pega un fragmento HTML estático: títulos, tablas, listas, enlaces e imágenes": "Füge ein statisches HTML-Fragment ein: Überschriften, Tabellen, Listen, Links und Bilder",
-  "Solo contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Se retiran el JavaScript, los estilos, los iframes y los formularios.": "Nur statische Inhalte: Überschriften, Absätze, Listen, Tabellen, Links und Bilder. JavaScript, Stile, iFrames und Formulare werden entfernt.",
+  "Contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Puedes incluir un <style> o atributos style: se aplican solo dentro de este bloque. Se retiran el JavaScript, los recursos externos (url, @import), los iframes y los formularios.": "Statischer Inhalt: Überschriften, Absätze, Listen, Tabellen, Links und Bilder. Sie können ein <style> oder style-Attribute einfügen: Sie gelten nur innerhalb dieses Blocks. JavaScript, externe Ressourcen (url, @import), iFrames und Formulare werden entfernt.",
   "<h3>Título</h3><p>…</p>": "<h3>Titel</h3><p>…</p>",
   "Todo el código es admitido.": "Der gesamte Code wird unterstützt.",
   "Studio ha retirado contenido no admitido:": "Studio hat nicht unterstützte Inhalte entfernt:",
