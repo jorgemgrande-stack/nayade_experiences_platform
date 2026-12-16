@@ -208,7 +208,7 @@ export const connectRouter = router({
       const activeKeys = new Set(items0.filter((i) => i.state === "active" || i.state === "pending_setup").map((i) => i.key));
       const items = corporate
         ? items0.map((i) => {
-            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null, serviceReady: serviceReady(readinessOf(catalog.items.find((c) => c.key === i.key)?.capabilities ?? [], health)) }, isInternalPilot(i.key), (k) => activeKeys.has(k));
+            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null, serviceReady: serviceReady(readinessOf(catalog.items.find((c) => c.key === i.key)?.capabilities ?? [], health, { display: true })) }, isInternalPilot(i.key), (k) => activeKeys.has(k));
             return { ...i, state: r.state, corporateLabel: r.label, corporateKind: r.kind };
           })
         : items0;
