@@ -175,13 +175,6 @@ export default function StudioCanvas() {
       const t = e.target as HTMLElement | null;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
-      // Ctrl+S guarda también mientras se escribe sobre la página: primero se confirma el texto (al perder el foco)
-      if (ctrl && k === "s") {
-        e.preventDefault();
-        if (t?.isContentEditable) t.blur();
-        post({ kind: "key", key: k, ctrl, shift: e.shiftKey });
-        return;
-      }
       if (t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "")) return;
       if (["delete", "backspace", "escape"].includes(k) || (ctrl && ["z", "y", "s", "d", "c", "v", "."].includes(k) && !(k === "c" && window.getSelection()?.toString()))) {
         e.preventDefault();
@@ -191,7 +184,18 @@ export default function StudioCanvas() {
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
     document.addEventListener("keydown", onKey);
+    // Ctrl+S guarda también mientras se escribe sobre la página: primero se confirma el texto (al perder el foco).
+    // En captura: los campos editables detienen la propagación de sus teclas y, si no, este atajo no llegaría nunca.
+    const onSave = (e: KeyboardEvent) => {
+      if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s")) return;
+      e.preventDefault();
+      const t = e.target as HTMLElement | null;
+      if (t?.isContentEditable) t.blur();
+      post({ kind: "key", key: "s", ctrl: true, shift: e.shiftKey });
+    };
+    document.addEventListener("keydown", onSave, true);
     return () => {
+      document.removeEventListener("keydown", onSave, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("submit", onSubmit, true);
       document.removeEventListener("keydown", onKey);

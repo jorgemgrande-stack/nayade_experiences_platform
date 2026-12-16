@@ -105,15 +105,21 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     savedRevision.current = stateRef.current.revision;
   }, []);
 
-  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatch({ type: "change", blocks, coalesceKey }), []);
+  // El documento vigente se actualiza al instante (no al siguiente renderizado): un guardado que llega justo después de un
+  // cambio (Ctrl+S mientras se escribe, cambio de bloque, publicar) siempre incluye ese cambio.
+  const dispatchNow = useCallback((action: Parameters<typeof dispatch>[0]) => {
+    stateRef.current = docReducer(stateRef.current, action);
+    dispatch(action);
+  }, []);
+  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatchNow({ type: "change", blocks, coalesceKey }), [dispatchNow]);
   /**
    * Cambia un bloque a partir de su versión VIGENTE (lo usan el inspector, el lienzo y las subidas), esté en la página
    * o dentro de una columna. Si es una sección y cambia su reparto, sus columnas se ajustan sin perder contenido.
    */
   const updateBlock = useCallback(
     (id: string, fn: (b: PageBlock) => PageBlock, coalesceKey?: string) =>
-      dispatch({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey }),
-    [],
+      dispatchNow({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey }),
+    [dispatchNow],
   );
 
   /** Tras publicar (sin borrador) o recuperar una versión (queda como borrador) en el servidor: lo del editor ya está guardado. */
@@ -138,8 +144,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     blocks: state.blocks,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
-    undo: () => dispatch({ type: "undo" }),
-    redo: () => dispatch({ type: "redo" }),
+    undo: () => dispatchNow({ type: "undo" }),
+    redo: () => dispatchNow({ type: "redo" }),
     change,
     updateBlock,
     dirty,
