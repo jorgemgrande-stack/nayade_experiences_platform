@@ -1,37 +1,92 @@
 /**
- * Contrato de medición de la telefonía (Elephant Phone / Voice) para el Resource Manager.
- * SOLO LECTURA y sin efectos: describe qué magnitudes existen, de dónde sale cada una y quién las factura.
- * No registra métricas ni cobra nada: el registro en el Resource Manager y los periodos de facturación /
- * créditos de Elephant IA los desarrolla el trabajo transversal; esta tabla es el acuerdo de interfaz.
+ * Medición de la telefonía (Elephant Phone / Voice) en el Resource Manager: nombres de métrica, quién soporta cada coste y
+ * presupuestos. Fuente ÚNICA de los nombres: `server/zadarma/usageMeter.ts` los importa de aquí.
+ *
+ * Principio contra la doble contabilidad: cada consumo tiene UN solo soporte de coste (`costBearer`) y solo uno de los
+ * libros lo cuenta:
+ *  - `customer_direct`: lo factura el proveedor directamente a la empresa cliente (su cuenta de Zadarma o de Vapi). Se mide
+ *    como cantidad; NO es coste de la plataforma ni de Big Elephant.
+ *  - `internal_operating`: la empresa es Big Elephant (licencia corporativa) y paga su propia cuenta del proveedor: es coste
+ *    operativo interno de Big Elephant. Solo cuenta en «rentabilidad y recursos» de la empresa interna.
+ *  - `platform`: lo paga la plataforma (infraestructura propia, créditos de Elephant IA). Entra en el coste de la plataforma.
+ * Esta tabla no aplica cuotas ni cobra: solo mide y clasifica.
  */
-export type MeteringOwner = "provider" | "platform";
+export const TELEPHONY_METRICS = {
+  RETRIES: "telephony.api.retries",
+  WEBHOOKS: "telephony.webhook.events",
+  WEBHOOK_DUPLICATES: "telephony.webhook.duplicates",
+  CALLS_IN: "telephony.calls.in",
+  CALLS_OUT: "telephony.calls.out",
+  MINUTES_IN: "telephony.minutes.in",
+  MINUTES_OUT: "telephony.minutes.out",
+  SMS_IN: "telephony.sms.in",
+  SMS_OUT: "telephony.sms.out",
+  /** Pedidos de numeración ejecutados con el proveedor (cantidad); los números activos se leen de la base, no se suman. */
+  NUMBERS_ORDERED: "telephony.numbers.ordered",
+} as const;
+
+export type CostBearer = "customer_direct" | "internal_operating" | "platform";
+
+export type TelephonyResource =
+  | "call_minutes" | "calls" | "sms" | "numbers"        // los factura Zadarma a la cuenta que los contrata
+  | "voice_ai_minutes"                                  // minutos de Vapi con la cuenta propia de la empresa
+  | "elephant_ai_credits"                               // IA de la plataforma (créditos de Elephant IA)
+  | "provider_api_calls";                               // peticiones de la plataforma a la API del proveedor
 
 export interface TelephonyMeter {
-  metric: string;
-  unit: "minutes" | "count" | "tokens";
-  /** Quién cobra el consumo: el proveedor (Zadarma/Vapi) lo factura a la empresa; la plataforma solo lo muestra. */
-  billedBy: MeteringOwner;
+  resource: TelephonyResource;
+  metrics: readonly string[];
+  unit: "minutes" | "count" | "credits";
+  /** Con quién se factura el consumo cuando la empresa es una empresa cliente. */
+  commercialBearer: CostBearer;
   source: string;
-  /** Mientras sea false, el dato es informativo: no entra en cuotas ni en créditos de la plataforma. */
-  enforced: boolean;
 }
 
 export const TELEPHONY_METERS: readonly TelephonyMeter[] = [
-  { metric: "telephony.call_minutes", unit: "minutes", billedBy: "provider", source: "Estadísticas de llamadas de Zadarma (consulta de solo lectura)", enforced: false },
-  { metric: "telephony.calls", unit: "count", billedBy: "provider", source: "Estadísticas de llamadas de Zadarma", enforced: false },
-  { metric: "telephony.sms", unit: "count", billedBy: "provider", source: "Avisos firmados de SMS (cerrado hasta validación real)", enforced: false },
-  { metric: "telephony.numbers_active", unit: "count", billedBy: "provider", source: "Inventario único de números de la empresa", enforced: false },
-  { metric: "voice.ai_minutes", unit: "minutes", billedBy: "provider", source: "Registro de llamadas de Vapi", enforced: false },
-  { metric: "voice.ai_tokens", unit: "tokens", billedBy: "platform", source: "Créditos de Elephant IA (trabajo transversal de periodos y créditos)", enforced: false },
+  { resource: "call_minutes", metrics: [TELEPHONY_METRICS.MINUTES_IN, TELEPHONY_METRICS.MINUTES_OUT], unit: "minutes", commercialBearer: "customer_direct", source: "Aviso firmado de fin de llamada de Zadarma (solo llamadas atendidas)" },
+  { resource: "calls", metrics: [TELEPHONY_METRICS.CALLS_IN, TELEPHONY_METRICS.CALLS_OUT], unit: "count", commercialBearer: "customer_direct", source: "Aviso firmado de fin de llamada de Zadarma" },
+  { resource: "sms", metrics: [TELEPHONY_METRICS.SMS_IN, TELEPHONY_METRICS.SMS_OUT], unit: "count", commercialBearer: "customer_direct", source: "Envío confirmado por Zadarma y avisos de SMS (módulo cerrado hasta certificación)" },
+  { resource: "numbers", metrics: [TELEPHONY_METRICS.NUMBERS_ORDERED], unit: "count", commercialBearer: "customer_direct", source: "Pedido de numeración ejecutado con el proveedor" },
+  { resource: "voice_ai_minutes", metrics: ["ext.vapi.seconds"], unit: "minutes", commercialBearer: "customer_direct", source: "Duración devuelta por Vapi (cuenta propia de la empresa)" },
+  { resource: "elephant_ai_credits", metrics: ["ai.credits"], unit: "credits", commercialBearer: "platform", source: "Créditos de Elephant IA (periodos de consumo del sistema de IA)" },
+  { resource: "provider_api_calls", metrics: ["ext.zadarma.calls", "ext.zadarma.errors", TELEPHONY_METRICS.RETRIES], unit: "count", commercialBearer: "platform", source: "Peticiones salientes de la plataforma" },
 ];
+
+/**
+ * Quién soporta el coste de un recurso. En la empresa interna (Big Elephant) lo que en un cliente factura el proveedor
+ * directamente pasa a ser coste operativo interno; lo que ya pagaba la plataforma sigue siendo de la plataforma.
+ */
+export function costBearer(resource: TelephonyResource, tenant: { internal: boolean }): CostBearer {
+  const m = TELEPHONY_METERS.find((x) => x.resource === resource);
+  if (!m) return "platform";
+  if (m.commercialBearer === "customer_direct") return tenant.internal ? "internal_operating" : "customer_direct";
+  return m.commercialBearer;
+}
+
+/** Cada libro cuenta un único soporte: ningún consumo aparece a la vez en dos. */
+export const countsInPlatformCost = (b: CostBearer) => b === "platform";
+export const countsInInternalOperatingCost = (b: CostBearer) => b === "internal_operating";
+export const countsAsCustomerBilled = (b: CostBearer) => b === "customer_direct";
+
+// ── Presupuestos y alertas ────────────────────────────────────────────────────────────────────────────────────
+export type BudgetState = "ok" | "warning" | "exceeded" | "none";
+
+export interface BudgetStatus { state: BudgetState; used: number; limit: number | null; ratio: number | null }
+
+/** Presupuesto de un periodo: aviso a partir de `warnAt` (por defecto 80 %) y superado al llegar al 100 %. Sin límite no hay alerta. */
+export function evaluateBudget(used: number, limit: number | null | undefined, warnAt = 0.8): BudgetStatus {
+  if (limit == null || !Number.isFinite(limit) || limit <= 0) return { state: "none", used, limit: null, ratio: null };
+  const ratio = used / limit;
+  return { state: ratio >= 1 ? "exceeded" : ratio >= warnAt ? "warning" : "ok", used, limit, ratio };
+}
 
 export interface UsageLike { seconds: number; inbound: number; outbound: number; missed: number }
 
-/** Valores medidos del consumo mensual que ya consulta el panel; nunca inventa lo que el proveedor no ha devuelto. */
-export function telephonyUsageRows(usage: UsageLike | null, activeNumbers: number | null): Array<{ metric: string; value: number | null }> {
+/** Valores del consumo mensual que ya consulta el panel; nunca inventa lo que el proveedor no ha devuelto. */
+export function telephonyUsageRows(usage: UsageLike | null, activeNumbers: number | null): Array<{ resource: TelephonyResource; value: number | null }> {
   return [
-    { metric: "telephony.call_minutes", value: usage ? Math.round(usage.seconds / 60) : null },
-    { metric: "telephony.calls", value: usage ? usage.inbound + usage.outbound + usage.missed : null },
-    { metric: "telephony.numbers_active", value: activeNumbers },
+    { resource: "call_minutes", value: usage ? Math.round(usage.seconds / 60) : null },
+    { resource: "calls", value: usage ? usage.inbound + usage.outbound + usage.missed : null },
+    { resource: "numbers", value: activeNumbers },
   ];
 }

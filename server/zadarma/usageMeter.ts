@@ -11,17 +11,8 @@
 import { endpointOf, meterExternalCall } from "../_core/externalMetering";
 import { meter } from "../_core/metering";
 
-export const TELEPHONY_METRICS = {
-  RETRIES: "telephony.api.retries",
-  WEBHOOKS: "telephony.webhook.events",
-  WEBHOOK_DUPLICATES: "telephony.webhook.duplicates",
-  CALLS_IN: "telephony.calls.in",
-  CALLS_OUT: "telephony.calls.out",
-  MINUTES_IN: "telephony.minutes.in",
-  MINUTES_OUT: "telephony.minutes.out",
-  SMS_IN: "telephony.sms.in",
-  SMS_OUT: "telephony.sms.out",
-} as const;
+import { TELEPHONY_METRICS } from "../../shared/telephonyMetering";
+export { TELEPHONY_METRICS };
 
 const safe = (f: () => void) => {
   try {
@@ -37,6 +28,9 @@ export function meterProviderAttempt(path: string, ms: number, status: number | 
 }
 
 export const meterRetry = () => safe(() => meter(TELEPHONY_METRICS.RETRIES));
+
+/** Un pedido de numeración ejecutado con el proveedor (el coste lo factura Zadarma a la cuenta que lo contrata). */
+export const meterNumberOrdered = () => safe(() => meter(TELEPHONY_METRICS.NUMBERS_ORDERED));
 
 export function meterSms(direction: "in" | "out", count: number): void {
   safe(() => {
