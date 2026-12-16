@@ -237,6 +237,7 @@ function TicketDetail({ id }: { id: number }) {
                         <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> <s>{a.fileName}</s> · {t("help.support.fileWithdrawn")}{a.withdrawnAt ? ` · ${when(a.withdrawnAt)}` : ""}
                       </span>
                     ) : (
+                    <>
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
@@ -245,6 +246,7 @@ function TicketDetail({ id }: { id: number }) {
                         {t("help.support.csvOriginal")}
                       </button>
                     )}
+                    </>
                     )}
                   </li>
                 ))}
