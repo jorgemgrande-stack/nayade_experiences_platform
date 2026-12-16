@@ -131,38 +131,64 @@ export interface CorporateStateInput {
   dependencies: readonly string[];
   /** Desarrollo técnico del producto (catálogo central); sin el dato se conserva el estado comercial. */
   technical?: string | null;
+  /** El servicio responde de verdad (comprobación del conector). `false` = concedido pero sin servicio; null/ausente = sin dato. */
+  serviceReady?: boolean | null;
 }
+
+/** Filtros del escaparate corporativo (sustituyen a «Bajo solicitud» y «Contratados», que son comerciales). */
+export type CorporateKind = "active" | "available" | "pilot" | "pending" | "upcoming";
+export type CorporateFilter = "all" | CorporateKind;
+
+export const CORPORATE_FILTERS: ReadonlyArray<{ id: CorporateFilter; label: string }> = [
+  { id: "all", label: "connect.filters.all" },
+  { id: "active", label: "connect.filtersCorporate.active" },
+  { id: "available", label: "connect.filtersCorporate.available" },
+  { id: "pilot", label: "connect.filtersCorporate.pilot" },
+  { id: "pending", label: "connect.filtersCorporate.pending" },
+  { id: "upcoming", label: "connect.filtersCorporate.upcoming" },
+];
 
 export interface CorporateStateResult {
   /** Estado que se usa para decidir la acción (no es el comercial). */
   state: ConnectState;
   label: string;
+  /** Grupo de filtro corporativo; null si el producto no pertenece a ninguno (p. ej. no disponible o en incidencia). */
+  kind: CorporateKind | null;
+}
+
+/** Filtra por grupo corporativo (los productos sin grupo solo aparecen en «Todos»). */
+export function filterByCorporateKind<T extends { corporateKind?: CorporateKind | null }>(items: T[], filter: CorporateFilter): T[] {
+  return filter === "all" ? items : items.filter((i) => i.corporateKind === filter);
 }
 
 /**
  * Estado visible de un producto PARA LA EMPRESA CORPORATIVA, independiente del estado comercial de los clientes:
  *  - licencia concedida y sin configuración pendiente → «Activo» (el mismo criterio de «operativo» que la gestión del CRM);
- *    con configuración pendiente → «Pendiente de configuración». «Activado» (licencia concedida sin servicio operativo) solo lo muestra el CRM;
+ *    con configuración pendiente → «Pendiente de configuración». «Activado» = licencia concedida cuyo servicio NO responde (comprobación del conector), mismo criterio que el CRM;
  *  - piloto interno autorizado (lista del servidor) → «Piloto interno» (nunca «Próximamente»), salvo dependencias pendientes;
  *  - dependencias pendientes → «Requiere configuración»; desarrollo insuficiente → «Próximamente»; el resto activable → «Disponible».
  */
 export function corporateStateOf(item: CorporateStateInput, isPilot: boolean, isActiveKey: (key: string) => boolean): CorporateStateResult {
-  if (item.state === "active") return { state: "active", label: CORPORATE_STATE_LABELS.active };
-  if (item.state === "pending_setup") return { state: "pending_setup", label: CORPORATE_STATE_LABELS.pending_setup };
-  if (item.state === "activating" || item.state === "incident") return { state: item.state, label: CORPORATE_STATE_SHORT[item.state] };
+  if (item.state === "active") {
+    // Licencia concedida pero el conector no responde: no se presenta como operativo, aunque alguien lo diera por configurado
+    if (item.serviceReady === false) return { state: "active", label: CORPORATE_STATE_LABELS.granted, kind: "pending" };
+    return { state: "active", label: CORPORATE_STATE_LABELS.active, kind: "active" };
+  }
+  if (item.state === "pending_setup") return { state: "pending_setup", label: CORPORATE_STATE_LABELS.pending_setup, kind: "pending" };
+  if (item.state === "activating" || item.state === "incident") return { state: item.state, label: CORPORATE_STATE_SHORT[item.state], kind: null };
   const unmet = item.dependencies.some((d) => !isActiveKey(d));
   if (isPilot) {
-    if (unmet) return { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup };
-    return { state: "available", label: CORPORATE_STATE_LABELS.pilot };
+    if (unmet) return { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup, kind: "pending" };
+    return { state: "available", label: CORPORATE_STATE_LABELS.pilot, kind: "pilot" };
   }
   // Desarrollo suficiente (parcial o completo): se puede activar internamente aunque comercialmente siga «Próximamente» o «Bajo solicitud»
   const built = item.technical === "partial" || item.technical === "available";
   if (built && (item.state === "coming_soon" || item.state === "on_request")) {
-    return unmet ? { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup } : { state: "available", label: CORPORATE_STATE_LABELS.available };
+    return unmet ? { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup, kind: "pending" } : { state: "available", label: CORPORATE_STATE_LABELS.available, kind: "available" };
   }
-  if (item.technical === "planned" && item.state === "on_request") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon };
-  if (item.state === "coming_soon") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon };
-  if (item.state === "not_eligible") return { state: "not_eligible", label: unmet ? CORPORATE_STATE_LABELS.requires_setup : CORPORATE_STATE_SHORT.not_eligible };
-  if (item.state === "available") return { state: unmet ? "not_eligible" : "available", label: unmet ? CORPORATE_STATE_LABELS.requires_setup : CORPORATE_STATE_LABELS.available };
-  return { state: item.state, label: CORPORATE_STATE_SHORT[item.state] };
+  if (item.technical === "planned" && item.state === "on_request") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon, kind: "upcoming" };
+  if (item.state === "coming_soon") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon, kind: "upcoming" };
+  if (item.state === "not_eligible") return { state: "not_eligible", label: unmet ? CORPORATE_STATE_LABELS.requires_setup : CORPORATE_STATE_SHORT.not_eligible, kind: unmet ? "pending" : null };
+  if (item.state === "available") return unmet ? { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup, kind: "pending" } : { state: "available", label: CORPORATE_STATE_LABELS.available, kind: "available" };
+  return { state: item.state, label: CORPORATE_STATE_SHORT[item.state], kind: null };
 }
