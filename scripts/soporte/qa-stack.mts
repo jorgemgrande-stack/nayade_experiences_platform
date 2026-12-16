@@ -67,6 +67,9 @@ const server = http.createServer((req, res) => {
     if (url.startsWith("/__qa/mail")) {
       const rows = kit.mailStore.rows.map((r) => ({ id: r.id, key: r.idempotencyKey, status: r.status, reason: r.reason, to: r.recipientMasked, subject: r.subject, tenant: r.tenantId }));
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ rows, sent: kit.provider.sent.length }));
+    } else if (url.startsWith("/__qa/av")) {
+      kit.av.down = url.includes("down=1");
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ avDown: kit.av.down }));
     } else if (url.startsWith("/__qa/fail")) {
       kit.provider.failWith = url.includes("on=1") ? new MailProviderError("rejected", false, 400) : null;
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ failing: !!kit.provider.failWith }));

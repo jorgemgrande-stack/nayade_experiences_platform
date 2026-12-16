@@ -49,6 +49,8 @@ export interface ElephantStack {
     mailStore: import("./mail/store").MemoryMailStore;
     provider: ReturnType<typeof import("./mail/providers").memoryProvider>;
     mailer: import("./mail/platform").PlatformMailer;
+    /** Antivirus simulado: `down = true` lo deja sin servicio (cuarentena y reintentos). */
+    av: { down: boolean };
   };
   run: string;
   /** Reloj común del plano de control y de las decisiones de licencia. */
@@ -297,7 +299,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     const mailService = new MailService({ lane: "platform", store: mailStore, provider, policy, now: () => Date.now() });
     const mailer = new PlatformMailer(mailService, policy, { opsRecipients: process.env.QA_OPS_RECIPIENT ? [process.env.QA_OPS_RECIPIENT] : [] });
     const tickets = new TicketService(new MysqlTicketStore(regPool), async (id) => (await store.getTenant(id)) !== null, Date.now, mailer.ticketNotifier());
-    supportKit = { tickets, mailStore, provider, mailer };
+    supportKit = { tickets, mailStore, provider, mailer, av: { down: false } };
   }
   // Adjuntos y respuestas guardadas de soporte (fase 3): en memoria, sobre el mismo servicio de tickets
   const { AttachmentService, MemoryAttachmentStore } = await import("./_core/support/attachments");
@@ -306,10 +308,12 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const supportAttachments = supportKit ? new AttachmentService(new MemoryAttachmentStore()) : null;
   // Antivirus simulado en proceso (sin ClamAV): reconoce la cadena de prueba EICAR; analiza cada segundo
   const { ScanWorker } = await import("./_core/files/scan/worker");
+  // Interruptor de pruebas: `av.down = true` simula ClamAV caído (los archivos siguen en cuarentena y se reintentan)
+  const av = supportKit?.av ?? { down: false };
   const scanWorker = supportAttachments
     ? new ScanWorker(supportAttachments.scanStore(), {
-        scan: async (d) => (d.includes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE") ? { verdict: "infected" as const, signature: "Eicar-Test-Signature" } : { verdict: "clean" as const }),
-        health: async () => ({ up: true, version: "simulado", signaturesAt: Date.now() }),
+        scan: async (d) => av.down ? { verdict: "error" as const, reason: "simulado_no_disponible" } : (d.includes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE") ? { verdict: "infected" as const, signature: "Eicar-Test-Signature" } : { verdict: "clean" as const }),
+        health: async () => ({ up: !av.down, version: "simulado", signaturesAt: Date.now() }),
       })
     : null;
   scanWorker?.start(800);

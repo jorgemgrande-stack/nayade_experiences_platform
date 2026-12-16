@@ -12,7 +12,7 @@ import { getTenantId, getTenantMode } from "../_core/tenant";
 import { CommerceError, commerceClientFromEnv, type CommerceClient } from "../commerceClient";
 import { PANEL_ROLES } from "../subscriptionDb";
 
-const TRPC_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 503: "PRECONDITION_FAILED" };
+const TRPC_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 410: "NOT_FOUND", 413: "BAD_REQUEST", 415: "BAD_REQUEST", 422: "BAD_REQUEST", 423: "PRECONDITION_FAILED", 503: "PRECONDITION_FAILED" };
 const CATEGORIES = ["general", "billing", "technical", "account", "data"] as const;
 
 async function withSupport<T>(user: { role?: unknown; email?: unknown }, fn: (c: CommerceClient, tenantId: string, email: string) => Promise<T>): Promise<T> {
