@@ -1527,7 +1527,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </AlertDialogHeader>
           {confirmPublish && publishIssues.length > 0 && (
             <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
-              <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
+              <p className="text-sm font-medium">{publishIssues.some((i) => i.blocking) ? tx("Hay errores que impiden publicar. Corrígelos y vuelve a intentarlo.") : tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
               <ul className="max-h-56 space-y-1 overflow-y-auto">
                 {publishIssues.map((i, n) => (
                   <li key={n}>
@@ -1543,7 +1543,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending || publishWhatsapp.isPending}
+              disabled={publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {

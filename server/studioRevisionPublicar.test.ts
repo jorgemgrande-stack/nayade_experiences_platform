@@ -32,3 +32,21 @@ describe("revisión antes de publicar", () => {
     expect(messages(make("heading", { title: "Preguntas frecuentes", subtitle: "" }), createBlock("contact_form"))).toEqual([]);
   });
 });
+
+describe("vigencia programada incoherente (ST-19)", () => {
+  const withSchedule = (showFrom: string, showUntil: string) => {
+    const b = make("image", { url: "/x.png" });
+    return { ...b, style: { ...(b.style ?? {}), showFrom, showUntil } } as PageBlock;
+  };
+  it("«Desde» posterior a «Hasta» es un error que bloquea", () => {
+    const issues = prePublishIssues([withSchedule("2026-12-20", "2026-12-10")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].blocking).toBe(true);
+  });
+  it("mismo día, orden correcto o un solo límite no molestan", () => {
+    expect(prePublishIssues([withSchedule("2026-12-10", "2026-12-10")])).toEqual([]);
+    expect(prePublishIssues([withSchedule("2026-12-10", "2026-12-20")])).toEqual([]);
+    expect(prePublishIssues([withSchedule("", "2026-12-20")])).toEqual([]);
+    expect(prePublishIssues([withSchedule("2026-12-10", "")])).toEqual([]);
+  });
+});

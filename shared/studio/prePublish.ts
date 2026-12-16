@@ -17,6 +17,13 @@ export interface PublishIssue {
   /** Frase en español con {parámetros}, para traducirla en el editor */
   message: string;
   params?: Record<string, string | number>;
+  /** Un error que impide publicar (el resto solo avisa). */
+  blocking?: boolean;
+}
+
+/** Vigencia incoherente: «Desde» posterior a «Hasta». El bloque no se vería nunca. Pura y compartida con el servidor. */
+export function scheduleOrderError(style: { showFrom?: string; showUntil?: string } | undefined): boolean {
+  return !!style?.showFrom && !!style?.showUntil && style.showFrom > style.showUntil;
 }
 
 /** Arranques de los textos de ejemplo con los que nacen los bloques y las plantillas. */
@@ -37,6 +44,10 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
     };
     const d = block.data as unknown as Record<string, unknown>;
+    if (scheduleOrderError(block.style)) {
+      const msg = "La vigencia empieza ({from}) después de acabar ({until}): el bloque no se vería nunca. Corrige las fechas.";
+      issues.push({ blockId: block.id, block: blockLabel(block.type), message: msg, params: { from: block.style!.showFrom!, until: block.style!.showUntil! }, blocking: true });
+    }
 
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
