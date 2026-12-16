@@ -64,6 +64,8 @@ export interface MarketplaceItem {
   capabilityUpdate: { missing: string[] } | null;
   /** Estado real del conector (solo lectura); `not_applicable` si el producto no depende de uno. */
   readiness: Readiness;
+  /** Lo mismo, para MOSTRAR «Activo»: en productos que agrupan servicios (Elephant Voice) deben responder todos. */
+  fullReadiness: Readiness;
 }
 
 export interface MarketplaceView {
@@ -226,6 +228,7 @@ export class InternalActivationService {
       else if (closed.has(p.key)) action = "reactivate";
       else action = p.commercialStatus === "available" && !pilot ? "activate" : "activate_pilot";
       const readiness: Readiness = this.d.health ? readinessOf(this.caps(p, byKey), health) : { kind: "not_applicable" };
+      const fullReadiness: Readiness = this.d.health ? readinessOf(this.caps(p, byKey), health, { display: true }) : { kind: "not_applicable" };
       return {
         key: p.key,
         name: p.name,
@@ -237,7 +240,7 @@ export class InternalActivationService {
           right: true,
           license: grant ? "active" : closed.has(p.key) ? "revoked" : "none",
           configured: grant ? !grant.setupPending : null,
-          operational: !!grant && !grant.setupPending && (technical !== "planned" || pilot) && serviceReady(readiness) !== false,
+          operational: !!grant && !grant.setupPending && (technical !== "planned" || pilot) && serviceReady(fullReadiness) !== false,
         },
         commercialStatus: p.commercialStatus,
         pilot: pilot ? { scope: pilotOf(p.key)?.scope ?? "", reviewedAt: pilotOf(p.key)?.reviewedAt ?? "" } : null,
@@ -250,6 +253,7 @@ export class InternalActivationService {
         grantId: grant?.id ?? null,
         capabilityUpdate: grant ? this.outdated(grant.capabilities, this.caps(p, byKey)) : null,
         readiness,
+        fullReadiness,
       };
     });
     return { tenantId, companyId: des.companyId, notice: null, items };

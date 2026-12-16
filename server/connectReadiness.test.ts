@@ -33,3 +33,16 @@ describe("estado operativo real de los conectores", () => {
     expect(corporateStateOf({ ...base, serviceReady: null }, false, () => true).label).toBe("Activo");
   });
 });
+
+describe("productos que agrupan servicios (Elephant Voice)", () => {
+  it("para abrir la configuración basta un conector; para mostrar «Activo» deben responder todos", () => {
+    const h = [{ provider: "zadarma", connection: "connected" }];
+    expect(readinessOf(["voice-ai"], h).kind).toBe("ready");
+    expect(readinessOf(["voice-ai"], h, { display: true }).kind).toBe("not_ready");
+    const both = [...h, { provider: "vapi", connection: "connected" }];
+    expect(readinessOf(["voice-ai"], both, { display: true }).kind).toBe("ready");
+  });
+  it("la telefonía convencional (phone) depende solo del proveedor de telefonía, no de la IA", () => {
+    expect(readinessOf(["phone"], [{ provider: "zadarma", connection: "connected" }], { display: true }).kind).toBe("ready");
+  });
+});

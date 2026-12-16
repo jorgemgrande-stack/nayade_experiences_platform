@@ -9,10 +9,12 @@
  */
 
 /** Capacidad que concede el producto → proveedores de los que depende (basta con que uno esté conectado). */
-export const CAPABILITY_CONNECTORS: Readonly<Record<string, { anyOf: readonly string[]; name: string }>> = {
+export const CAPABILITY_CONNECTORS: Readonly<Record<string, { anyOf: readonly string[]; name: string; /** Producto que agrupa varios servicios: para MOSTRARLO «Activo» deben responder todos. Para abrir su configuración basta uno. */ bundle?: boolean }>> = {
   "whatsapp-ai": { anyOf: ["whatsapp_cloud"], name: "WhatsApp Business" },
   // Voz con IA (Vapi) o telefonía (Zadarma: números, centralita, llamadas): basta con que responda una de las dos
-  "voice-ai": { anyOf: ["vapi", "zadarma"], name: "el proveedor de voz o la telefonía" },
+  "voice-ai": { anyOf: ["vapi", "zadarma"], name: "el proveedor de voz o la telefonía", bundle: true },
+  // Telefonía convencional (centralita, numeración, SMS), independiente de la inteligencia artificial
+  phone: { anyOf: ["zadarma"], name: "la telefonía" },
   "reception-ai": { anyOf: ["vapi"], name: "el proveedor de voz" },
   "email-campaigns": { anyOf: ["postmark", "brevo_marketing", "mail_smtp"], name: "el servicio de correo" },
   "ads-manager": { anyOf: ["google_ads", "meta"], name: "la cuenta de publicidad" },
@@ -42,7 +44,7 @@ const REASON: Record<string, string> = {
 /**
  * `health` es null cuando no se pudo leer el estado. Con varias capacidades con conector, todas deben cumplirse.
  */
-export function readinessOf(capabilities: readonly string[], health: readonly ProviderHealth[] | null): Readiness {
+export function readinessOf(capabilities: readonly string[], health: readonly ProviderHealth[] | null, opts: { display?: boolean } = {}): Readiness {
   const needs = capabilities.filter((c) => CAPABILITY_CONNECTORS[c]).map((c) => CAPABILITY_CONNECTORS[c]);
   if (needs.length === 0) return { kind: "not_applicable" };
   if (health === null) return { kind: "unknown", reason: "No se pudo consultar el estado de las integraciones." };
@@ -50,7 +52,7 @@ export function readinessOf(capabilities: readonly string[], health: readonly Pr
   for (const n of needs) {
     const states = n.anyOf.map((p) => ({ p, c: health.find((h) => h.provider === p)?.connection ?? "not_checked" }));
     n.anyOf.forEach((p) => { if (!used.includes(p)) used.push(p); });
-    if (states.some((s) => s.c === "connected")) continue;
+    if (opts.display && n.bundle ? states.every((s) => s.c === "connected") : states.some((s) => s.c === "connected")) continue;
     const worst = states.find((s) => s.c === "disconnected") ?? states.find((s) => s.c === "error") ?? states[0];
     return { kind: "not_ready", providers: used, reason: `Falta la conexión con ${n.name}: ${REASON[worst.c] ?? "no está conectada"}.` };
   }
