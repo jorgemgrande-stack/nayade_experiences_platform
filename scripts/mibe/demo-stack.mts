@@ -35,6 +35,8 @@ const s = await startElephantStack(URL_, {
   usage: true,
   telephony: true,
   corporateSecret: crypto.randomBytes(24).toString("hex"),
+  // Canal del plano de control con el Core para leer el estado real de las integraciones (DEMO_OPS_ACCESS=1)
+  ...(process.env.DEMO_OPS_ACCESS === "1" ? { opsAccessSecret: crypto.randomBytes(24).toString("hex") } : {}),
   humanOrigin: `http://${CRM_HOST}:${PORT}`,
   corporateOrigin: (domain) => `http://${domain.replace(new RegExp(`\\.${PLATFORM.replace(/\./g, "\\.")}$`), ".localhost")}:${PORT}`,
 });
