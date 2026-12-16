@@ -29,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
+import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
@@ -1782,6 +1783,30 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
 
 export { videoEmbedUrl };
 
+/**
+ * Código HTML: contenido estático pegado por el editor. Lo que se pinta pasa SIEMPRE por la misma lista blanca
+ * (shared/studio/htmlBlock.ts) que aplica el servidor al guardar, en el lienzo, la vista previa y la web.
+ * Sin estilos propios: el bloque hereda la tipografía de la web; las tablas anchas se desplazan dentro del bloque.
+ */
+function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
+  const ed = useContext(StudioEditContext);
+  const html = useMemo(() => sanitizeHtmlBlock(b.data.html).html, [b.data.html]);
+  if (!html && !ed) return null;
+  return (
+    <section className="container py-6 md:py-8" data-html-block="">
+      {html ? (
+        <div
+          className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
+          // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      ) : (
+        <EmptyMedia>Pega tu código HTML en el panel de la derecha</EmptyMedia>
+      )}
+    </section>
+  );
+}
+
 function VideoBlock({ b, first }: { b: BlockOf<"video">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const src = videoEmbedUrl(b.data.url);
@@ -2722,6 +2747,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <CtaBlock b={b} first={first} preview={preview} />;
     case "video":
       return <VideoBlock b={b} first={first} />;
+    case "html":
+      return <HtmlBlock b={b} />;
     case "blog_posts":
       return <BlogPostsBlock b={b} first={first} preview={preview} />;
     case "products":

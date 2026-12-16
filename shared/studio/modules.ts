@@ -254,6 +254,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "url", label: "Dirección del vídeo", kind: "text", max: 500, placeholder: "https://www.youtube.com/watch?v=…", hint: "Pega el enlace de YouTube o Vimeo." },
     { key: "caption", label: "Texto bajo el vídeo (opcional)", kind: "text", max: 300, inline: true },
   ]),
+  mod("html", "basicos", "html", "html codigo codigo-html embed tabla pegar fragmento", [
+    { key: "html", label: "Código HTML", kind: "text", max: 100000, multiline: true, placeholder: "<h3>Título</h3><p>…</p>", hint: "Solo contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Se retiran el JavaScript, los estilos, los iframes y los formularios." },
+  ]),
   mod("separator", "basicos", "separator", "separador linea espacio", [
     { key: "kind", label: "Tipo", kind: "select", options: [{ value: "line", label: "Línea" }, { value: "space", label: "Solo espacio" }] },
   ]),
@@ -791,7 +794,7 @@ export interface LibraryElementGroup {
  * en una y solo una.
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
-  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer"] },
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },

@@ -14,7 +14,7 @@ const status = (used: number, limit: number | null = 500) => ({ source: "platfor
 afterEach(() => (h.notices.length = 0));
 
 describe("Elephant IA: créditos", () => {
-  it("un crédito es una respuesta corriente; la larga cuesta más y ninguna menos de 1", () => {
+  it("la respuesta larga cuesta más créditos y ninguna menos de 1", () => {
     expect(aiCreditsFor(3000, 150)).toBe(1);
     expect(aiCreditsFor(0, 0)).toBe(1);
     expect(aiCreditsFor(12_000, 400)).toBe(3);

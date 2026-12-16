@@ -12,6 +12,7 @@ import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
+import { sanitizeHtmlBlock } from "../../shared/studio/htmlBlock";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
 import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
@@ -124,6 +125,13 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const v = normalizeBySchema(type, d) as { title: string; url: string; caption: string };
       // Solo una dirección web: el reproductor se elige al pintar (YouTube o Vimeo)
       return { ...v, url: /^https:\/\//i.test(safeLink(v.url)) ? safeLink(v.url) : "" };
+    }
+    case "html": {
+      // Código HTML estático: la misma lista blanca que ve el lienzo (shared/studio/htmlBlock.ts); se anota lo que se retiró
+      const clean = sanitizeHtmlBlock((d as { html?: unknown }).html);
+      // Al reabrir el borrador el HTML ya está limpio: se conserva el aviso anterior hasta que el editor lo da por visto
+      const before = Array.isArray(d.removed) ? (d.removed as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 160)).slice(0, 12) : [];
+      return { html: clean.html, removed: clean.removed.length ? clean.removed : before };
     }
     case "podcast": {
       const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
@@ -499,6 +507,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "cta":
         parts.push(h(2, b.data.title), b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.buttonUrl, b.data.buttonLabel), link(b.data.secondaryUrl, b.data.secondaryLabel));
+        break;
+      case "html":
+        parts.push(b.data.html);
         break;
       case "video":
         parts.push(h(2, b.data.title), link(b.data.url, b.data.caption || b.data.title || "Ver el vídeo"));

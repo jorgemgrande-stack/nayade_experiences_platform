@@ -42,6 +42,7 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     if (block.type === "before_after" && !(str(d.beforeImageUrl) && str(d.afterImageUrl))) add("Faltan las dos fotos de antes y después: no se verá.");
+    if (block.type === "html" && list(d.removed).length) add("El bloque de código HTML retiró contenido no admitido: {items}.", { items: (d.removed as unknown as string[]).join(", ") });
     if (block.type === "video" && !str(d.url)) add("El vídeo no tiene dirección: no se verá.");
     if (block.type === "carousel") list(d.images).forEach((s, i) => s.kind === "video" && !videoEmbedUrl(str(s.videoUrl)) && add("El vídeo {n} del carrusel no tiene un enlace de YouTube o Vimeo: no se verá.", { n: i + 1 }));
     if (block.type === "map" && d.source === "custom" && !safeMapEmbed(d.embedUrl) && !str(d.address)) add("El mapa no tiene un enlace admitido ni una dirección: no se verá.");

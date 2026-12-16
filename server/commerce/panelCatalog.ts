@@ -359,7 +359,11 @@ export function attachProductTiers(items: PanelCatalogItem[]): void {
     if (!tiers.length) continue;
     parent.tiers = tiers;
     // Con algún tramo a la venta, la ficha se contrata eligiendo tramo
-    if (tiers.some((t) => t.purchasable)) parent.purchasable = true;
+    if (tiers.some((t) => t.purchasable)) {
+      parent.purchasable = true;
+      // La ficha madre no tiene precio propio (Elephant IA): se vende por sus tramos, así que no puede quedarse en «Próximamente»
+      if (parent.commercialStatus === "coming_soon" || parent.commercialStatus === "in_preparation") parent.commercialStatus = "available";
+    }
   }
 }
 

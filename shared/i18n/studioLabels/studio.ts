@@ -607,6 +607,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "La galería no tiene ninguna imagen: no se verá.": "Die Galerie hat keine Bilder: Sie wird nicht angezeigt.",
   "Faltan las dos fotos de antes y después: no se verá.": "Es fehlen die Vorher- und Nachher-Fotos: Das Modul wird nicht angezeigt.",
   "El vídeo no tiene dirección: no se verá.": "Das Video hat keine Adresse: Es wird nicht angezeigt.",
+  "El bloque de código HTML retiró contenido no admitido: {items}.": "Der HTML-Code-Block hat nicht unterstützte Inhalte entfernt: {items}.",
+  "Pega tu código HTML en el panel de la derecha": "Füge deinen HTML-Code im rechten Bereich ein",
   "Ningún episodio tiene un audio que se pueda oír: el módulo no se verá. Pega la dirección https del archivo.": "Keine Folge hat ein abspielbares Audio: Das Modul wird nicht angezeigt. Füge die https-Adresse der Datei ein.",
   "El episodio {n} no tiene una dirección de audio válida (tiene que empezar por https://).": "Folge {n} hat keine gültige Audioadresse (sie muss mit https:// beginnen).",
   "El botón «{label}» no tiene destino.": "Der Button „{label}“ hat kein Ziel.",
