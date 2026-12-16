@@ -11,6 +11,7 @@ import type { Actor } from "../_core/tenantRegistry/service";
 import type { CourtesyView, GrantableProduct } from "../courtesy/service";
 import { capabilitiesOf } from "../licensing/service";
 import { isActiveDesignation } from "./model";
+import { isInternalPilot, pilotOf } from "./pilots";
 import { activeInternalModules, type InternalModuleEntry } from "./modules";
 import type { InternalTenantStore } from "./store";
 
@@ -49,6 +50,8 @@ export interface MarketplaceItem {
     operational: boolean;
   };
   commercialStatus: string;
+  /** Piloto interno habilitado (independiente del estado comercial); null si no lo es. */
+  pilot: { scope: string; reviewedAt: string } | null;
   dependencies: Array<{ key: string; name: string; met: boolean }>;
   thirdPartyCosts: string | null;
   needsSetup: boolean;
@@ -68,7 +71,7 @@ export interface MarketplaceView {
 
 const LABEL: Record<ItemAction, string> = {
   activate: "Activar",
-  activate_pilot: "Activar piloto",
+  activate_pilot: "Activar piloto interno",
   open: "Abrir / Configurar",
   complete_setup: "Completar configuración",
   see_requirements: "Consultar requisitos",
@@ -115,7 +118,7 @@ export const INTERNAL_VIRTUAL_PRODUCTS: readonly QuoteCatalogProduct[] = [
 /** Oferta corporativa: el catálogo único menos los planes base, ampliaciones y heredados (la licencia interna no depende de un plan comercial). */
 export function internalOffer(catalog: QuoteCatalog): QuoteCatalogProduct[] {
   const byKey = new Map(catalog.products.map((p) => [p.key, p]));
-  const own = catalog.products.filter((p) => p.family !== "core_plan" && p.family !== "addon" && p.family !== "service" && !p.legacy && capabilitiesOf(p, byKey).size > 0);
+  const own = catalog.products.filter((p) => p.family !== "core_plan" && p.family !== "addon" && p.family !== "service" && (!p.legacy || isInternalPilot(p.key)) && capabilitiesOf(p, byKey).size > 0);
   return [...INTERNAL_VIRTUAL_PRODUCTS, ...own];
 }
 
@@ -195,15 +198,16 @@ export class InternalActivationService {
     const items = products.map((p): MarketplaceItem => {
       const grant = live.get(p.key) ?? null;
       const technical = tech(p);
+      const pilot = isInternalPilot(p.key);
       const deps = this.moduleDeps(p, byKey).map((k) => ({ key: k, name: byKey.get(k)?.name ?? k, met: live.has(k) }));
       const blockers = grant ? [] : deps.filter((x) => !x.met).map((x) => `Requiere antes «${x.name}».`);
       const needsSetup = ctx.products.find((x) => x.key === p.key)?.needsSetup ?? false;
       let action: ItemAction;
       if (grant) action = grant.setupPending ? "complete_setup" : "open";
-      else if (technical === "planned") action = "none";
+      else if (technical === "planned" && !pilot) action = "none";
       else if (blockers.length) action = "see_requirements";
       else if (closed.has(p.key)) action = "reactivate";
-      else action = p.commercialStatus === "available" ? "activate" : "activate_pilot";
+      else action = p.commercialStatus === "available" && !pilot ? "activate" : "activate_pilot";
       return {
         key: p.key,
         name: p.name,
@@ -215,9 +219,10 @@ export class InternalActivationService {
           right: true,
           license: grant ? "active" : closed.has(p.key) ? "revoked" : "none",
           configured: grant ? !grant.setupPending : null,
-          operational: !!grant && !grant.setupPending && technical !== "planned",
+          operational: !!grant && !grant.setupPending && (technical !== "planned" || pilot),
         },
         commercialStatus: p.commercialStatus,
+        pilot: pilot ? { scope: pilotOf(p.key)?.scope ?? "", reviewedAt: pilotOf(p.key)?.reviewedAt ?? "" } : null,
         dependencies: deps,
         thirdPartyCosts: p.thirdPartyCosts,
         needsSetup,
@@ -242,6 +247,8 @@ export class InternalActivationService {
     const blockers = this.moduleDeps(p, byKey).filter((k) => !live.has(k)).map((k) => `Requiere antes «${byKey.get(k)?.name ?? k}».`);
     const capabilities = this.caps(p, byKey);
     const warnings = [`Concede solo: ${capabilities.join(", ")}. No activa ningún otro producto.`];
+    const pilot = pilotOf(p.key);
+    if (pilot) warnings.push(`Piloto interno: ${pilot.scope} No cambia su estado comercial («${p.commercialStatus}»).`);
     return { preview: { product: { key: p.key, name: p.name }, capabilities, blockers, warnings }, technical: tech(p), thirdPartyCosts: p.thirdPartyCosts, requiresCostAck: !!p.thirdPartyCosts };
   }
 
@@ -251,7 +258,7 @@ export class InternalActivationService {
     const { byKey, find } = await this.offer();
     const p = find(productKey);
     if (!p) throw new InternalActivationError("not_found", "Producto no disponible en la oferta corporativa");
-    if (tech(p) === "planned") throw new InternalActivationError("invalid_state", "El producto está en desarrollo: todavía no se puede activar");
+    if (tech(p) === "planned" && !isInternalPilot(p.key)) throw new InternalActivationError("invalid_state", "El producto está en desarrollo: todavía no se puede activar");
     const ctx = await this.d.courtesy.context(des.companyId);
     const existing = ctx.grants.find((g) => g.productKey === productKey && g.state === "active");
     if (existing) return { grant: existing, changed: false };
