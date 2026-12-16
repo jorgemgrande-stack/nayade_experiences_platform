@@ -63,3 +63,14 @@ describe("anclas duplicadas (ST-20)", () => {
     expect(prePublishIssues([anchored("a", "precios"), anchored("b", "faq")])).toEqual([]);
   });
 });
+
+describe("oculto en todos los dispositivos (ST-21)", () => {
+  it("avisa, sin bloquear", () => {
+    const b = make("image", { url: "/x.png" });
+    const hidden = { ...b, style: { ...(b.style ?? {}), hideOn: ["mobile", "tablet", "desktop"] } } as PageBlock;
+    const issues = prePublishIssues([hidden]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].blocking).toBeUndefined();
+    expect(prePublishIssues([{ ...b, style: { ...(b.style ?? {}), hideOn: ["mobile"] } } as PageBlock])).toEqual([]);
+  });
+});

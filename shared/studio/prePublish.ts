@@ -5,7 +5,7 @@
  */
 import { videoEmbedUrl } from "../videoEmbed";
 import { safeMapEmbed } from "../mapEmbed";
-import { blockLabel, type PageBlock } from "../pageBlocks";
+import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
@@ -57,6 +57,8 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
     };
     const d = block.data as unknown as Record<string, unknown>;
+    // ST-21: oculto en móvil, tableta y ordenador a la vez
+    if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
     if (scheduleOrderError(block.style)) {
       const msg = "La vigencia empieza ({from}) después de acabar ({until}): el bloque no se vería nunca. Corrige las fechas.";
       issues.push({ blockId: block.id, block: blockLabel(block.type), message: msg, params: { from: block.style!.showFrom!, until: block.style!.showUntil! }, blocking: true });
