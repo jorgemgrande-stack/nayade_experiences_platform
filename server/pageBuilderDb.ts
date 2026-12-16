@@ -18,7 +18,7 @@ import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/s
 import { getDb, savePageBlocks } from "./db";
 import { findBlock } from "../shared/studio/tree";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
-import { HOME_PAGE_SETTING_KEY, HOME_SLUG, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
+import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
 
@@ -279,6 +279,8 @@ export async function getPublishedFormBlock(slug: string, blockId: string) {
     return own?.block.type === "form" ? { slug: target, data: own.block.data, localized: null } : null;
   }
   if (block.type !== "form") return null;
+  // Un formulario oculto en todos los dispositivos (p. ej. recién importado de HTML) no admite envíos hasta que se active
+  if (hiddenEverywhere(block.style)) return null;
   // Formulario traducido: sus opciones (por posición) permiten entender lo que la persona eligió en su idioma
   let localized: typeof block.data | null = null;
   if (principal) {
