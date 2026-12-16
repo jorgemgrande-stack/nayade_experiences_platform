@@ -97,7 +97,7 @@ export class MemoryAttachmentStore implements AttachmentStore {
     return r ? { ...r, data: Buffer.from(r.data) } : null;
   }
   async forTicket(ticketId: number) {
-    return [...this.rows.values()].filter((r) => r.ticketId === ticketId).map(({ data: _d, ...m }) => ({ ...m })).sort((a, b) => a.id - b.id);
+    return Array.from(this.rows.values()).filter((r) => r.ticketId === ticketId).map(({ data: _d, ...m }) => ({ ...m })).sort((a, b) => a.id - b.id);
   }
   async link(ids: number[], eventId: number, internal: boolean) {
     for (const id of ids) {
@@ -110,7 +110,7 @@ export class MemoryAttachmentStore implements AttachmentStore {
   }
   async purgePending(olderThan: number) {
     let n = 0;
-    for (const [id, r] of this.rows) if (r.eventId === null && r.createdAt < olderThan) (this.rows.delete(id), n++);
+    for (const [id, r] of Array.from(this.rows)) if (r.eventId === null && r.createdAt < olderThan) (this.rows.delete(id), n++);
     return n;
   }
 }
