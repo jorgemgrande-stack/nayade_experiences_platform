@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PANEL_USAGE_METRICS, panelUsage } from "./commerce/panelUsage";
-import { METRIC_CATALOG } from "./_core/erm/tenantMetrics";
+import { METRIC_CATALOG, TELEPHONY_METRIC_CATALOG } from "./_core/erm/tenantMetrics";
 import { metricMeta } from "./internalTenants/resourceCatalog";
 
 describe("catálogo único de denominaciones de recursos", () => {
@@ -18,8 +18,13 @@ describe("catálogo único de denominaciones de recursos", () => {
     for (const r of out) expect(r.label).toBe(metricMeta(r.metric, "es").label);
   });
   it("las métricas medidas del ERM tienen nombre en el catálogo único (es y de)", () => {
-    const sinNombre = METRIC_CATALOG.filter((d) => d.kind === "measured" && !metricMeta(d.id, "es").known).map((d) => d.id);
+    const sinNombre = [...METRIC_CATALOG, ...TELEPHONY_METRIC_CATALOG].filter((d) => d.kind === "measured" && !metricMeta(d.id, "es").known).map((d) => d.id);
     expect(sinNombre).toEqual([]);
-    for (const d of METRIC_CATALOG.filter((x) => x.kind === "measured")) expect(metricMeta(d.id, "de").label.length).toBeGreaterThan(0);
+    for (const d of [...METRIC_CATALOG, ...TELEPHONY_METRIC_CATALOG].filter((x) => x.kind === "measured")) expect(metricMeta(d.id, "de").label.length).toBeGreaterThan(0);
+  });
+  it("la telefonía nombra a Zadarma y no enseña identificadores técnicos en «Mis recursos»", () => {
+    expect(metricMeta("ext.zadarma.calls", "es").label).toContain("Zadarma");
+    expect(metricMeta("telephony.minutes.out", "de").label).toBe("Ausgehende Minuten");
+    expect(metricMeta("telephony.sms.in", "es").known).toBe(true);
   });
 });

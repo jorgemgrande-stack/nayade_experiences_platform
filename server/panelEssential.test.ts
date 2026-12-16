@@ -243,6 +243,18 @@ describe("menú del panel", () => {
     expect(resolved.find((s) => s.id === "contratados")?.items.map((i) => i.label)).toEqual(["Personal"]);
   });
 
+  it("licencia exclusiva de Elephant Phone: telefonía, números, centralita y SMS sí; Llamadas IA y Recepcionista no", () => {
+    const only = (...caps: string[]) => resolveNav(TASK_NAV, { ...allVisible, capabilityState: (c: string) => (caps.includes(c) ? "active" : null) });
+    const phone = labels(only("phone"));
+    for (const must of ["Telefonía", "Mis números", "Centralita", "SMS"]) expect(phone, must).toContain(must);
+    for (const not of ["Llamadas IA", "Recepcionista IA", "WhatsApp"]) expect(phone, not).not.toContain(not);
+    // Voice la incluye: con voice-ai se ve lo mismo y además las llamadas con IA; sin ninguna, nada de telefonía
+    const voice = labels(only("voice-ai"));
+    for (const must of ["Telefonía", "Mis números", "Centralita", "SMS", "Llamadas IA"]) expect(voice, must).toContain(must);
+    for (const x of ["Telefonía", "Centralita", "SMS", "Llamadas IA"]) expect(labels(only("whatsapp-ai")).includes(x) && x !== "Telefonía", x).toBe(false);
+    expect(labels(only())).not.toContain("Centralita");
+  });
+
   it("prueba vencida: las entradas siguen visibles pero marcadas como solo lectura", () => {
     const o = buildSubscriptionOverview({ mode: "multi", enforcing: true, grants: essentialTrial(NOW - DAY), now: NOW });
     const items = resolveNav(TASK_NAV, { ...allVisible, capabilityState: capabilityStateFrom(o) }).flatMap((s) => s.items);
