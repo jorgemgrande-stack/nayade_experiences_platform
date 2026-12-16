@@ -368,9 +368,19 @@ const FILTER_STATES: Record<Exclude<ConnectStateFilter, "all">, ConnectState[]> 
   upcoming: ["coming_soon"],
 };
 
+/**
+ * Otras palabras con las que se busca un producto (el buscador ignora mayúsculas y tildes). La telefonía vive dentro de
+ * Elephant Voice y no tiene tarjeta propia: quien busca «telefonía» o «centralita» debe encontrar esa ficha.
+ */
+export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
+  "connect-voice": "telefonía teléfono llamadas centralita sms números numeración países tarifas zadarma voz",
+  "connect-whatsapp-ai": "whatsapp mensajería meta chat",
+  "connect-reception-ai": "recepción recepcionista vapi",
+};
+
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function filterConnectItems<T extends { name: string; tagline?: string | null; description?: string | null; family: string; kind: "module" | "quantity"; state: ConnectState }>(
+export function filterConnectItems<T extends { key?: string; name: string; tagline?: string | null; description?: string | null; family: string; kind: "module" | "quantity"; state: ConnectState }>(
   items: T[],
   f: { query?: string; category?: ConnectCategoryId | "all"; state?: ConnectStateFilter },
 ): T[] {
@@ -378,7 +388,7 @@ export function filterConnectItems<T extends { name: string; tagline?: string | 
   return items.filter((i) => {
     if (f.category && f.category !== "all" && categoryOf(i) !== f.category) return false;
     if (f.state && f.state !== "all" && !FILTER_STATES[f.state].includes(i.state)) return false;
-    if (q && !fold(`${i.name} ${i.tagline ?? ""} ${i.description ?? ""}`).includes(q)) return false;
+    if (q && !fold(`${i.name} ${i.tagline ?? ""} ${i.description ?? ""} ${i.key ? (SEARCH_ALIASES[i.key] ?? "") : ""}`).includes(q)) return false;
     return true;
   });
 }
