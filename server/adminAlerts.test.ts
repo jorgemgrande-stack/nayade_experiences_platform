@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_ALERTS, alertById, type AlertFacts } from "./adminAlerts/catalog";
 import { AdminAlertService, DEFAULT_ADMIN_RECIPIENT, DEFAULT_TEST_RECIPIENT, defaultAdminSettings, normalizeAdminSettings, type AlertMailer } from "./adminAlerts/service";
 import { MemoryAdminAlertStore } from "./adminAlerts/store";
-import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, businessMs, withExternalAlerts } from "./adminAlerts/sources";
+import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, businessMs, awaitingSince, pausedIntervals, elapsedMs, withExternalAlerts } from "./adminAlerts/sources";
 import { runAlertCycle } from "./adminAlerts/runtime";
 import { MemorySettingsStore } from "./crm/leadNotices";
 import { MemoryExternalStore } from "./external/store";
@@ -310,6 +310,37 @@ describe("revisión periódica", () => {
     const mon10 = Date.UTC(2026, 11, 14, 9); // lunes 10:00 en Madrid
     expect(businessMs(fri17, mon10)).toBe(2 * H); // 1 h del viernes + 1 h del lunes
     expect(businessMs(fri17, fri17 + 24 * H)).toBe(H);
+  });
+  it("plazo: dos mensajes seguidos de la empresa no reinician el reloj (cuenta desde el primero pendiente del turno)", () => {
+    const tk = { id: 9, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 200 * H, updatedAt: T0 } as Ticket;
+    const ev = (id: number, ageH: number, actor: string): TicketEvent => ({ id, ticketId: 9, at: T0 - ageH * H, actor, kind: "comment", fromValue: null, toValue: null, comment: "x", internal: false });
+    const events = [ev(1, 80, "operator:1"), ev(2, 30, "customer:t/c@e.x"), ev(3, 2, "customer:t/c@e.x"), ev(4, 1, "customer:t/c@e.x")];
+    expect(awaitingSince(tk, events)).toBe(T0 - 30 * H);
+    const out = ticketDeadlines([{ ticket: tk, events }], T0, 24);
+    expect(out).toHaveLength(1);
+    expect(out[0].facts.key).toBe(`ticket:9:unanswered:${T0 - 30 * H}`);
+    // Con el reloj reiniciado por el último mensaje (hace 1 h) no habría aviso: no debe ocurrir
+    expect(ticketDeadlines([{ ticket: tk, events: [ev(1, 80, "operator:1"), ev(4, 1, "customer:t/c@e.x")] }], T0, 24)).toHaveLength(0);
+  });
+  it("plazo en horario laboral: el fin de semana no cuenta y el ajuste se normaliza", () => {
+    const fri = Date.UTC(2026, 11, 11, 16); // viernes 17:00 Madrid
+    const tk = { id: 8, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: fri, updatedAt: fri } as Ticket;
+    const monday = Date.UTC(2026, 11, 14, 9); // lunes 10:00 Madrid: 2 h laborales, 65 h naturales
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], monday, 24, "continuous")).toHaveLength(1);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], monday, 24, "business")).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], Date.UTC(2026, 11, 15, 16), 12, "business")).toHaveLength(1);
+    expect(normalizeAdminSettings({}).ticketSlaCalendar).toBe("continuous");
+    expect(normalizeAdminSettings({ ticketSlaCalendar: "business" }).ticketSlaCalendar).toBe("business");
+    expect(normalizeAdminSettings({ ticketSlaCalendar: "otro" }).ticketSlaCalendar).toBe("continuous");
+  });
+  it("plazo: el tiempo en «esperando al cliente» dentro del turno no cuenta", () => {
+    const tk = { id: 7, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 30 * H, updatedAt: T0 } as Ticket;
+    const st = (id: number, ageH: number, to: string): TicketEvent => ({ id, ticketId: 7, at: T0 - ageH * H, actor: "operator:1", kind: "status", fromValue: null, toValue: to, comment: null, internal: false });
+    // 30 h desde el mensaje, 10 h de ellas pausado (pidió datos y el cliente tardó): 20 h efectivas < 24 h
+    const evs = [st(1, 20, "waiting_customer"), st(2, 10, "open")];
+    expect(ticketDeadlines([{ ticket: tk, events: evs }], T0, 24)).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], T0, 24)).toHaveLength(1);
+    expect(elapsedMs(T0 - 30 * H, T0, pausedIntervals(tk, evs, T0 - 30 * H, T0), "continuous")).toBe(20 * H);
   });
   it("el ciclo completo ejecuta cada parte y sigue aunque una falle", async () => {
     const { svc } = setup();

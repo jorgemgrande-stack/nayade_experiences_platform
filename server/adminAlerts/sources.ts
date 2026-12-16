@@ -304,6 +304,25 @@ export function awaitingSince(t: Ticket, events: TicketEvent[]): number | null {
   return since;
 }
 
+/** Tramos [desde, hasta) en que el ticket estuvo «esperando al cliente» dentro del turno (el reloj del equipo está parado). */
+export function pausedIntervals(t: Ticket, events: TicketEvent[], since: number, now: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let from: number | null = null;
+  for (const e of [...events].sort((a, b) => a.at - b.at || a.id - b.id)) {
+    if (e.kind !== "status" || e.at < since) continue;
+    if (e.toValue === "waiting_customer" && from === null) from = e.at;
+    else if (e.toValue !== "waiting_customer" && from !== null) (out.push([from, Math.min(e.at, now)]), (from = null));
+  }
+  if (from !== null && t.status === "waiting_customer") out.push([from, now]);
+  return out.filter(([a, b]) => b > a);
+}
+
+/** Tiempo corrido del turno descontando las pausas, en horas naturales o solo en horario laboral. */
+export function elapsedMs(since: number, now: number, paused: Array<[number, number]>, calendar: "continuous" | "business"): number {
+  const measure = calendar === "business" ? businessMs : (a: number, b: number) => Math.max(0, b - a);
+  return Math.max(0, measure(since, now) - paused.reduce((s, [a, b]) => s + measure(Math.max(a, since), Math.min(b, now)), 0));
+}
+
 /** Calendario laboral: lunes a viernes de 9 a 18 h en Madrid, sin festivos (el plazo no corre fuera de él). */
 const MADRID = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export function businessMs(from: number, to: number, open = 9, close = 18): number {
@@ -330,7 +349,7 @@ export function ticketDeadlines(list: Array<{ ticket: Ticket; events: TicketEven
     if (since === null) continue;
     // El primer turno conserva la clave histórica (no repite avisos ya enviados al desplegar); los siguientes llevan su turno
     const turn = since === t.createdAt ? "" : `:${since}`;
-    const age = calendar === "business" ? businessMs(since, now) : now - since;
+    const age = elapsedMs(since, now, pausedIntervals(t, events, since, now), calendar);
     const base = { occurredAt: now, tenantId: t.tenantId, reference: `T-${t.id}`, link: "#/soporte", details: [{ label: "Asunto", value: t.title.slice(0, 120) }, { label: "Prioridad", value: t.priority }, { label: "Esperando desde", value: dateTime(since) }] };
     if (age >= 2 * slaHours * H) out.push({ id: "admin.ticket_escalated", facts: { ...base, key: `ticket:${t.id}:escalated${turn}`, summary: `El ticket T-${t.id} lleva más de ${2 * slaHours} horas sin respuesta del equipo: se escala.`, status: { label: "Escalado", tone: "error" } } });
     else if (age >= slaHours * H) out.push({ id: "admin.ticket_unanswered", facts: { ...base, key: `ticket:${t.id}:unanswered${turn}`, summary: `El ticket T-${t.id} lleva más de ${slaHours} horas sin respuesta del equipo.`, status: { label: "Sin respuesta", tone: "warning" } } });

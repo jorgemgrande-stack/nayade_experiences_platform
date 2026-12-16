@@ -10,6 +10,8 @@ import { z } from "zod";
 import { getAuth, requireScope } from "./auth";
 import { customerIdentity, TICKET_PRIORITIES, TICKET_SORT_KEYS, TICKET_STATUSES, TicketError, type Ticket, type TicketEvent, type TicketNotice, type TicketService } from "../_core/support/tickets";
 import type { MailLedgerReader } from "../mail/store";
+import { DirectoryError, type SupportDirectory } from "../_core/support/directory";
+import { CrmError } from "../crm/types";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -19,6 +21,8 @@ const wrap =
         const status = e.code === "not_found" ? 404 : e.code === "invalid_input" ? 400 : 409;
         return void res.status(status).json({ error: e.code, message: e.message });
       }
+      if (e instanceof DirectoryError) return void res.status(400).json({ error: e.code, message: e.message });
+      if (e instanceof CrmError) return void res.status(e.code === "not_found" ? 404 : e.code === "invalid_input" ? 400 : 409).json({ error: e.code, message: e.message });
       if (e instanceof z.ZodError) {
         return void res.status(400).json({ error: "invalid_request", message: e.issues.map((i) => i.path.join(".")).join(", ") });
       }
@@ -37,6 +41,7 @@ export const listQuery = z.object({
   status: status.optional(),
   priority: priority.optional(),
   assignee: z.string().min(1).max(100).optional(),
+  assigneeIn: z.string().max(2000).optional().transform((v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 21) : undefined)),
   unassigned: z.enum(["1", "true"]).optional().transform((v) => (v ? true : undefined)),
   active: z.enum(["1", "true"]).optional().transform((v) => (v ? true : undefined)),
   q: z.string().min(1).max(100).optional(),
@@ -73,7 +78,7 @@ export async function replyNotices(ledger: MailLedgerReader | null | undefined, 
   return out;
 }
 
-export function createTicketsRouter(tickets: TicketService, opts: { ledger?: MailLedgerReader | null } = {}): Router {
+export function createTicketsRouter(tickets: TicketService, opts: { ledger?: MailLedgerReader | null; directory?: SupportDirectory | null } = {}): Router {
   const r = express.Router();
   const who = (req: Request) => `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
 
@@ -122,7 +127,29 @@ export function createTicketsRouter(tickets: TicketService, opts: { ledger?: Mai
     requireScope("tickets:write"),
     wrap(async (req, res) => {
       const b = z.object({ assignee: z.string().min(1).max(100).nullable() }).parse(req.body);
+      // Con directorio, solo personas activas o equipos existentes (sin él, texto libre como hasta ahora)
+      await opts.directory?.validate(b.assignee);
       res.json({ ticket: await tickets.assign(idSchema.parse(req.params.id), b.assignee, who(req)) });
+    }),
+  );
+
+  /** Personas y equipos asignables (con los miembros de cada equipo, para «Mis tickets»). */
+  r.get(
+    "/assignees/directory",
+    requireScope("tickets:read"),
+    wrap(async (_req, res) => {
+      if (!opts.directory) return void res.json({ available: false, agents: [], teams: [], teamDetails: [], version: 0 });
+      const [o, t] = await Promise.all([opts.directory.options(), opts.directory.teams()]);
+      res.json({ available: true, agents: o.agents, teams: o.teams, teamDetails: t.teams, version: t.version });
+    }),
+  );
+  r.put(
+    "/assignees/teams",
+    requireScope("operators:write"),
+    wrap(async (req, res) => {
+      if (!opts.directory) return void res.status(404).json({ error: "not_found", message: "Los equipos no están disponibles en este entorno" });
+      const b = z.object({ teams: z.unknown(), expectedVersion: z.number().int().min(0) }).parse(req.body);
+      res.json(await opts.directory.saveTeams(b.teams, b.expectedVersion, who(req)));
     }),
   );
 
