@@ -7,7 +7,7 @@
  * Qué devuelve `importHtml`: la lista de bloques (de primer nivel) y un informe con, por cada parte, si quedó
  * convertida y editable, si requiere revisión o si hay que sustituirla a mano (formularios e integraciones).
  */
-import { ANCHOR_RE, DEFAULT_BLOCK_STYLE, PAGE_LIMITS, createBlock, newBlockId, newFormField, type FormFieldItem, type FormFieldKind, type PageBlock, type SectionLayout } from "../pageBlocks";
+import { ANCHOR_RE, DEFAULT_BLOCK_STYLE, DEVICES, PAGE_LIMITS, createBlock, newBlockId, newFormField, type FormFieldItem, type FormFieldKind, type PageBlock, type SectionLayout } from "../pageBlocks";
 
 // ─── Informe ──────────────────────────────────────────────────────────────────
 
@@ -345,8 +345,9 @@ function formBlock(f: El, ctx: Ctx, src: string): PageBlock {
     fields.push(field);
   }
   if (!fields.length) note(ctx, "replace", src, "Formulario sin campos reconocibles: configura el bloque Formulario a mano");
-  note(ctx, "replace", src, `Formulario (${fields.length} campos) convertido al bloque Formulario, pero NO está operativo: su destino de envío («${short(f.attrs.action ?? "sin action", 40)}») no se importa. Configura el bloque nativo y verifica un envío de prueba antes de publicar`);
-  return createBlock("form", { fields: fields.slice(0, 30), ...(submit ? { submitLabel: submit.slice(0, 60) } : {}) });
+  note(ctx, "replace", src, `Formulario (${fields.length} campos) convertido al bloque Formulario, pero NO está operativo: su destino de envío («${short(f.attrs.action ?? "sin action", 40)}») no se importa. Queda OCULTO en todos los dispositivos y no admite envíos hasta que configures el bloque (campos, mensaje, consentimiento), lo muestres en la pestaña Comportamiento y verifiques un envío de prueba`);
+  const form = createBlock("form", { fields: fields.slice(0, 30), ...(submit ? { submitLabel: submit.slice(0, 60) } : {}) });
+  return { ...form, style: { ...DEFAULT_BLOCK_STYLE, hideOn: [...DEVICES] } };
 }
 
 const COL_LAYOUTS: Array<[number[], SectionLayout]> = [

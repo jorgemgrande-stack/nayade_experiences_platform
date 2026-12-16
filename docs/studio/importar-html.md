@@ -21,7 +21,7 @@ nativos de Studio. Se pueden pegar o subir un `.html`. Antes de guardar nada se 
 | Contenedor con 2–4 hijos y clase `row/columns/grid/flex/col-*` (o `display:flex/grid`) | Contenedor con columnas (reparto por `col-*` si es claro) | Convertido; revisión si el reparto se supuso |
 | Rejilla ambigua (5+ hijos o reparto no soportado) | Contenido en orden, sin columnas | **Revisión**: composición pendiente |
 | `table` | **Código HTML** (alternativa explícita: Studio no tiene bloque de tabla) | **Revisión**: se edita en el bloque (panel «Contenido»); no con el inspector visual |
-| `form` | Formulario a medida (campos, etiquetas, obligatorios, opciones, texto del botón) | **Sustitución**: no es operativo hasta configurar el bloque y verificar un envío de prueba; el `action` no se importa |
+| `form` | Formulario a medida (campos, etiquetas, obligatorios, opciones, texto del botón) | **Sustitución**: el bloque queda **oculto en todos los dispositivos** y el servidor rechaza envíos hasta que se configure y se muestre (pestaña Comportamiento) y se verifique un envío de prueba; el `action` no se importa |
 | `iframe` YouTube / Vimeo | Vídeo | Convertido |
 | `iframe` Google Maps | Mapa (incrustación propia) | Revisión |
 | Otros `iframe`, `video`, `audio`, `svg`, `canvas`, `object`, `embed`, carruseles (`swiper`, `slick`, `owl`…) | — (no se importa) | **Sustitución**: aviso «antes del bloque N» con el bloque a añadir a mano |
@@ -54,8 +54,7 @@ dos columnas, imagen, botón, tabla, formulario, vídeo, un iframe desconocido, 
 
 Color del titular (inspector de partes), enlace del botón, mover un bloque y selección de cualquier bloque por el lienzo; se
 guardan, se reabren y se publican con el ancla y sin desbordamiento a 1280, 768 y 390 px. Pendiente de verificar con una
-subida real: sustituir la imagen (en el servidor de pruebas local la ruta REST de subida devolvió 401; el control «Cambiar»/«Subir otra» no
-es parte de este cambio).
+subida real: sustituir la imagen. En el servidor de pruebas local la ruta REST de subida (`/api/upload/image`) devuelve 401 **también con un bloque Imagen creado a mano**, así que no es un fallo de la importación sino de ese entorno de QA; se comprueba en LIVE · PRUEBAS con sesión real.
 
 ## Fuera de esta entrega (entregas independientes)
 

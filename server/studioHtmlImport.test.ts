@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { importHtml } from "../shared/studio/htmlImport";
+import { hiddenEverywhere } from "../shared/pageBlocks";
 import { normalizeBlocks } from "./_core/pageBlocks";
 
 const SAMPLE = readFileSync(new URL("fixtures/importar-html-servicios.html", import.meta.url), "utf8");
@@ -80,5 +81,14 @@ describe("importar HTML a bloques de Studio", () => {
   it("no ejecuta ni carga nada: los manejadores y los scripts no llegan a los bloques", () => {
     const r = importHtml("<p onclick=\"x()\">Hola <img src=\"x\" onerror=\"y()\"></p><script>fetch(\"https://evil.test\")</script>", { mode: "section" });
     expect(JSON.stringify(r.blocks)).not.toMatch(/onclick|onerror|evil\.test|fetch/);
+  });
+  it("un formulario importado queda oculto en todos los dispositivos (no admite envíos) y sobrevive a la validación", () => {
+    const r = importHtml(SAMPLE, { baseUrl: "https://ejemplo.test/" });
+    const f = r.blocks.find((b) => b.type === "form")!;
+    expect(hiddenEverywhere(f.style)).toBe(true);
+    const back = normalizeBlocks([f])[0];
+    expect(hiddenEverywhere(back.style)).toBe(true);
+    expect(hiddenEverywhere({ hideOn: ["mobile"] })).toBe(false);
+    expect(hiddenEverywhere(undefined)).toBe(false);
   });
 });
