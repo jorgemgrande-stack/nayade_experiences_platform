@@ -256,6 +256,11 @@ const CommercialFollowupDashboard = lazy(() => import("./pages/admin/commercial/
 const WhatsAppGHLInbox = lazy(() => import("./pages/admin/commercial/WhatsAppGHLInbox"));
 const WhatsAppCloud = lazy(() => import("./pages/admin/commercial/WhatsAppCloud"));
 const VapiAgente = lazy(() => import("./pages/admin/commercial/VapiAgente"));
+const MisNumeros = lazy(() => import("./pages/admin/telefonia/MisNumeros"));
+const TelefoniaPanel = lazy(() => import("./pages/admin/telefonia/TelefoniaPanel"));
+const TelefoniaAsistente = lazy(() => import("./pages/admin/telefonia/TelefoniaAsistente"));
+const Centralita = lazy(() => import("./pages/admin/telefonia/Centralita"));
+const SmsPage = lazy(() => import("./pages/admin/telefonia/Sms"));
 const VoiceSetup = lazy(() => import("./pages/admin/commercial/VoiceSetup"));
 const ReceptionAi = lazy(() => import("./pages/admin/commercial/ReceptionAi"));
 const Copilot = lazy(() => import("./pages/admin/Copilot"));
@@ -578,6 +583,11 @@ function Router() {
       {/* Atención Comercial */}
       <Route path="/admin/atencion-comercial/whatsapp">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppGHLInbox /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/whatsapp-business">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppCloud /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/mis-numeros">{() => <Suspense fallback={<AdminLoadingFallback />}><MisNumeros /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/telefonia/configurar">{() => <Suspense fallback={<AdminLoadingFallback />}><TelefoniaAsistente /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/telefonia">{() => <Suspense fallback={<AdminLoadingFallback />}><TelefoniaPanel /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/centralita">{() => <Suspense fallback={<AdminLoadingFallback />}><Centralita /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/sms">{() => <Suspense fallback={<AdminLoadingFallback />}><SmsPage /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/agente-ia/puesta-en-marcha">{() => <Suspense fallback={<AdminLoadingFallback />}><VoiceSetup /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/agente-ia">{() => <Suspense fallback={<AdminLoadingFallback />}><VapiAgente /></Suspense>}</Route>
       <Route path="/admin/copilot">{() => <Suspense fallback={<AdminLoadingFallback />}><Copilot /></Suspense>}</Route>

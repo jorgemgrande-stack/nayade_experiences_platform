@@ -59,7 +59,7 @@ describe("registro de módulos", () => {
   });
 
   it("solo los textos marcados se editan sobre el lienzo", () => {
-    expect(inlineFields("hero")).toEqual(["title", "titleHighlight", "subtitle", "buttonLabel"]);
+    expect(inlineFields("hero")).toEqual(["eyebrow", "title", "titleHighlight", "subtitle", "buttonLabel", "secondaryLabel"]);
     expect(inlineFields("image")).toEqual(["caption"]);
   });
 });

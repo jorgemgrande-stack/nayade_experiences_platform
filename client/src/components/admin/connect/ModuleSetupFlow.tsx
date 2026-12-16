@@ -133,7 +133,7 @@ export function ModuleSetupFlow({ steps }: { steps: readonly FlowStep[] }) {
     window.history.replaceState(window.history.state, "", url);
   };
   return (
-    <div className={single ? "" : "grid gap-3 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-4"} data-testid="module-setup-flow">
+    <div className={single ? "" : "grid grid-cols-1 gap-3 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-4"} data-testid="module-setup-flow">
       {!single && (
         <nav aria-label={t("panelStates.module.stepsLabel")} className="rounded-xl border border-border bg-card p-2">
           <button type="button" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)} className="flex w-full items-center justify-between gap-2 rounded-lg p-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">

@@ -7,6 +7,8 @@
  * imágenes solo pueden ser https, http, mailto, tel, anclas o rutas de la propia web.
  */
 
+import { sanitizeCss, sanitizeDeclarations } from "./htmlCss";
+
 export const HTML_BLOCK_MAX = 100_000;
 const MAX_REMOVED = 12;
 
@@ -73,8 +75,14 @@ function cleanAttrs(tag: string, raw: string, note: (k: string) => void): string
     else if ((tag === "td" || tag === "th") && (name === "colspan" || name === "rowspan") && /^\d{1,2}$/.test(val) && Number(val) >= 1) out.push(`${name}="${val}"`);
     else if (tag === "th" && name === "scope" && /^(row|col|rowgroup|colgroup)$/.test(val)) out.push(`scope="${val}"`);
     else if (name.startsWith("on")) note("manejadores de eventos (onclick…)");
-    else if (name === "style") note("estilos en línea (style)");
-    else if (name === "class" || name === "id") note("clases e identificadores (el bloque usa los estilos de la propia web)");
+    else if (name === "style") {
+      // Estilos en línea: solo declaraciones seguras (sin recursos, sin posición fija); afectan solo a este elemento
+      const d = sanitizeDeclarations(val, note);
+      if (d) out.push(`style="${attrEsc(d)}"`);
+    } else if (name === "class") {
+      if (/^[\w -]{1,120}$/.test(val)) out.push(`class="${val}"`);
+      else note("clases con caracteres no permitidos");
+    } else if (name === "id") note("identificadores (para un ancla usa el campo Anclaje del bloque)");
     else if (name === "srcset" || name === "srcdoc" || name === "formaction" || name === "action") note("atributos no permitidos");
     else note("atributos no permitidos");
   }
@@ -93,6 +101,11 @@ export function sanitizeHtmlBlock(input: unknown): HtmlBlockResult {
   }
   s = s.replace(/<!--[\s\S]*?-->/g, () => (note("comentarios HTML"), ""));
   s = s.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, () => (note("bloques CDATA"), ""));
+  // Su <style> se conserva como CSS acotada al bloque (shared/studio/htmlCss.ts); lo inseguro se retira y se avisa
+  const sheets: string[] = [];
+  s = s.replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_all, css: string) => (sheets.push(css), ""));
+  const sheet = sheets.length ? sanitizeCss(sheets.join("\n"), null) : { css: "", removed: [] as string[] };
+  sheet.removed.forEach((k) => note(k));
   s = s.replace(DROP_RE, (_all, tag: string) => (note(LABELS[tag.toLowerCase()] ?? tag), ""));
   s = s.replace(DROP_OPEN_RE, (_all, tag: string) => (note(LABELS[tag.toLowerCase()] ?? tag), ""));
   let out = "";
@@ -135,5 +148,5 @@ export function sanitizeHtmlBlock(input: unknown): HtmlBlockResult {
   }
   while (open.length) out += `</${open.pop()}>`;
   const removed = Array.from(counts.entries()).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).slice(0, MAX_REMOVED);
-  return { html: out.trim(), removed };
+  return { html: ((sheet.css ? `<style>${sheet.css}</style>` : "") + out).trim(), removed };
 }

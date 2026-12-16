@@ -23,11 +23,11 @@ export type FieldDef = FieldDefBase & {
   onlyWhen?: { key: string; value: string };
 };
 type FieldDefBase =
-  | { key: string; label: string; kind: "text"; optional?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
+  | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
   | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
-  | { key: string; label: string; kind: "image"; altKey?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "link"; hint?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "select"; optional?: boolean; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
+  | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; advanced?: boolean }
+  | { key: string; label: string; kind: "link"; hint?: string; optional?: boolean; sparse?: boolean; advanced?: boolean }
+  | { key: string; label: string; kind: "select"; optional?: boolean; sparse?: boolean; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
   | { key: string; label: string; kind: "icon"; advanced?: boolean }
   /** Color #rrggbb; vacío = el de serie */
   | { key: string; label: string; kind: "color"; optional?: boolean; hint?: string; advanced?: boolean }
@@ -41,7 +41,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
   /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
   | { key: string; label: string; kind: "location"; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
+  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
@@ -140,6 +140,12 @@ const FOCUS_Y_OPTIONS = [
  * «optional»: el campo no se guarda mientras tenga su primer valor (o esté vacío), así las páginas publicadas no cambian.
  */
 const GAPS = [{ value: "auto", label: "De serie" }, { value: "0", label: "Ninguna" }, { value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }, { value: "xl", label: "Muy amplia" }];
+/** Estilos de botón; el primero es el de serie del campo. */
+const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => {
+  const all = [{ value: "primary", label: "Principal (color de la marca)" }, { value: "outline", label: "Con borde" }, { value: "light", label: "Claro (sobre fondos oscuros)" }, { value: "link", label: "Solo texto" }];
+  return [...all.filter((o) => o.value === first), ...all.filter((o) => o.value !== first)];
+};
+const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
 export const MODULES: readonly ModuleDef[] = [
@@ -255,7 +261,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "caption", label: "Texto bajo el vídeo (opcional)", kind: "text", max: 300, inline: true },
   ]),
   mod("html", "basicos", "html", "html codigo codigo-html embed tabla pegar fragmento", [
-    { key: "html", label: "Código HTML", kind: "text", max: 100000, multiline: true, placeholder: "<h3>Título</h3><p>…</p>", hint: "Solo contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Se retiran el JavaScript, los estilos, los iframes y los formularios." },
+    { key: "html", label: "Código HTML", kind: "text", max: 100000, multiline: true, placeholder: "<h3>Título</h3><p>…</p>", hint: "Contenido estático: títulos, párrafos, listas, tablas, enlaces e imágenes. Puedes incluir un <style> o atributos style: se aplican solo dentro de este bloque. Se retiran el JavaScript, los recursos externos (url, @import), los iframes y los formularios." },
   ]),
   mod("separator", "basicos", "separator", "separador linea espacio", [
     { key: "kind", label: "Tipo", kind: "select", options: [{ value: "line", label: "Línea" }, { value: "space", label: "Solo espacio" }] },
@@ -291,7 +297,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "zoomAmount", label: "Intensidad del acercamiento", kind: "select", options: [{ value: "5", label: "Muy suave (5 %)" }, { value: "7", label: "Suave (7 %)" }, { value: "9", label: "Cinematográfico (9 %)" }, { value: "12", label: "Marcado (12 %)" }], advanced: true },
     { key: "zoomSeconds", label: "Duración del acercamiento", kind: "select", options: [{ value: "12", label: "12 segundos" }, { value: "16", label: "16 segundos" }, { value: "20", label: "20 segundos" }, { value: "28", label: "28 segundos" }], advanced: true },
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
-  mod("hero", "secciones", "hero", "cabecera portada banner imagen grande", [
+  mod("hero", "secciones", "hero", "cabecera portada banner imagen grande antetitulo boton secundario enlaces", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión»." },
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
     { key: "titleHighlight", label: "Segunda parte del titular (otro color)", kind: "text", optional: true, max: 200, inline: true },
     { key: "titleBreak", label: "La segunda parte va", kind: "select", optional: true, options: [{ value: "line", label: "En otra línea" }, { value: "inline", label: "Seguida" }] },
@@ -312,6 +319,19 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "imageAlt", label: ALT, kind: "text", max: 300 },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, inline: true, hint: "Déjalo vacío si no quieres botón." },
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
+    { key: "buttonStyle", label: "Estilo del botón principal", kind: "select", optional: true, options: BTN("primary") },
+    { key: "secondaryLabel", label: "Botón secundario (opcional)", kind: "text", optional: true, max: 80, inline: true },
+    { key: "secondaryUrl", label: "A dónde lleva el botón secundario", kind: "link", optional: true },
+    { key: "secondaryStyle", label: "Estilo del botón secundario", kind: "select", optional: true, options: BTN("outline") },
+    {
+      key: "links", label: "Enlaces complementarios", kind: "list", optional: true, max: 6, itemLabel: "Enlace", newItem: { label: "Nuevo enlace", url: "", icon: "none" },
+      fields: [
+        { key: "label", label: "Texto del enlace", kind: "text", max: 80 },
+        { key: "url", label: "A dónde lleva", kind: "link" },
+        { key: "icon", label: "Icono", kind: "select", options: HERO_LINK_ICONS },
+      ],
+    },
+    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }], advanced: true },
   ]),
   mod("columns", "secciones", "columns", "columnas texto imagen dos", [
     { key: "title", label: "Título de la sección", kind: "text", max: 200, inline: true },
@@ -344,9 +364,21 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "features", label: "Características (una por línea)", kind: "text", max: 1500, multiline: true },
         { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 60 },
         { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
+        { key: "buttonStyle", label: "Estilo del botón", kind: "select", sparse: true, options: [{ value: "auto", label: "De serie (principal si el plan está destacado)" }, ...BTN("primary")] },
+        { key: "button2Label", label: "Segundo botón (opcional)", kind: "text", sparse: true, max: 60 },
+        { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", sparse: true },
+        { key: "button2Style", label: "Estilo del segundo botón", kind: "select", sparse: true, options: BTN("outline") },
+        { key: "note", label: "Nota de facturación (opcional)", kind: "text", sparse: true, max: 200, hint: "Texto pequeño bajo el precio: tarifa anual, IVA, pago único…" },
+        { key: "priceAnnual", label: "Precio anual (con el selector mensual/anual)", kind: "text", sparse: true, max: 40 },
+        { key: "periodAnnual", label: "Periodo anual", kind: "text", sparse: true, max: 40 },
+        { key: "noteAnnual", label: "Nota de facturación anual", kind: "text", sparse: true, max: 200 },
         { key: "highlighted", label: "Destacar este plan", kind: "select", options: ON_OFF },
       ],
     },
+    { key: "billing", label: "Selector mensual / anual", kind: "select", optional: true, options: [{ value: "off", label: "No mostrar" }, { value: "on", label: "Mostrar (usa el precio anual de cada plan)" }] },
+    { key: "monthlyLabel", label: "Rótulo «mensual»", kind: "text", optional: true, max: 30 },
+    { key: "annualLabel", label: "Rótulo «anual»", kind: "text", optional: true, max: 30 },
+    { key: "annualBadge", label: "Etiqueta junto a «anual» (opcional)", kind: "text", optional: true, max: 30 },
   ], { note: "Los precios son textos que escribes tú: no se cobran desde aquí. Para vender, usa los productos de tu tienda." }),
   mod("stats", "marketing", "stats", "cifras numeros contador estadisticas datos", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -401,16 +433,26 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
   ]),
-  mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido", [
+  mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
+    { key: "layout", label: "Disposición", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }] },
+    { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
     {
-      key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "" },
+      key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "", title: "", bullets: "", imageUrl: "", imageAlt: "", badge: "", linkLabel: "", linkUrl: "" },
       fields: [
-        { key: "label", label: "Nombre de la pestaña", kind: "text", max: 60 },
-        { key: "text", label: "Contenido", kind: "text", max: 2000, multiline: true },
+        { key: "label", label: "Nombre de la pestaña", kind: "text", max: 80 },
+        { key: "title", label: "Título del panel (opcional)", kind: "text", sparse: true, max: 120 },
+        { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
+        { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },
+        { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },
+        { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
+        { key: "badge", label: "Etiqueta (opcional)", kind: "text", sparse: true, max: 40 },
+        { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", sparse: true, max: 60 },
+        { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link", sparse: true },
       ],
     },
-  ]),
+  ], { note: "Las pestañas se añaden, quitan y reordenan desde la lista. En el móvil se convierten en una lista con el panel debajo de la pestaña elegida." }),
   mod("timeline", "contenido", "timeline", "linea temporal cronologia historia hitos pasos proceso como trabajamos", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },

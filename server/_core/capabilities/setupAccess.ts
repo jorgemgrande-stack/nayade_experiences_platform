@@ -20,9 +20,16 @@ import type { Decision } from "./model";
 import { getCapabilityAccess } from "./access";
 
 /** Capacidades de los productos Connect de contratación asistida (los paquetes no tienen capacidades propias). */
-export const CONNECT_SETUP_CAPABILITIES: ReadonlySet<string> = new Set(
-  CONNECT_ASSISTED.flatMap((a) => PRODUCTS.find((p) => p.key === a.key)?.draft.catalog.capabilities ?? []),
-);
+/**
+ * Elephant Phone no es de contratación asistida (sin precio), pero tiene asistente de configuración propio (Telefonía):
+ * su licencia en `pending_setup` debe abrir el panel y el asistente. Los procedimientos de Zadarma deciden su acceso
+ * con `moduleAccess`, no con las listas de abajo.
+ */
+const PHONE_SETUP_CAPABILITIES = ["phone"];
+export const CONNECT_SETUP_CAPABILITIES: ReadonlySet<string> = new Set([
+  ...CONNECT_ASSISTED.flatMap((a) => PRODUCTS.find((p) => p.key === a.key)?.draft.catalog.capabilities ?? []),
+  ...PHONE_SETUP_CAPABILITIES,
+]);
 
 /**
  * Consultas de CONFIGURACIÓN (lista cerrada, por procedimiento completo): estado de la conexión y datos mínimos para
