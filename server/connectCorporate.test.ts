@@ -36,3 +36,38 @@ describe("acciones corporativas de Elephant Connect", () => {
     expect(corporatePriceNote({ prices: [], thirdPartyCosts: null })).toMatchObject({ reference: null, externalCosts: null });
   });
 });
+
+describe("estados corporativos del marketplace", () => {
+  const none = () => false;
+  it("un piloto interno autorizado nunca aparece como «Próximamente»", async () => {
+    const { corporateStateOf } = await import("@shared/connectCorporate");
+    expect(corporateStateOf({ key: "life-net", state: "coming_soon", dependencies: [] }, true, none)).toEqual({ state: "available", label: "Piloto interno" });
+  });
+  it("sin ser piloto, el desarrollo insuficiente sigue en «Próximamente»", async () => {
+    const { corporateStateOf } = await import("@shared/connectCorporate");
+    expect(corporateStateOf({ key: "x", state: "coming_soon", dependencies: [] }, false, none).label).toBe("Próximamente");
+  });
+  it("dependencias pendientes → «Requiere configuración» (también en un piloto); cumplidas, desaparece", async () => {
+    const { corporateStateOf } = await import("@shared/connectCorporate");
+    expect(corporateStateOf({ key: "x", state: "available", dependencies: ["bill"] }, false, none)).toEqual({ state: "not_eligible", label: "Requiere configuración" });
+    expect(corporateStateOf({ key: "x", state: "coming_soon", dependencies: ["bill"] }, true, none).label).toBe("Requiere configuración");
+    expect(corporateStateOf({ key: "x", state: "available", dependencies: ["bill"] }, false, (k) => k === "bill").label).toBe("Disponible");
+  });
+  it("licencia concedida y operativa → «Activo»; configuración incompleta → «Pendiente de configuración»", async () => {
+    const { corporateStateOf } = await import("@shared/connectCorporate");
+    expect(corporateStateOf({ key: "x", state: "active", dependencies: [] }, false, none).label).toBe("Activo");
+    expect(corporateStateOf({ key: "x", state: "pending_setup", dependencies: [] }, true, none).label).toBe("Pendiente de configuración");
+  });
+});
+
+describe("estado corporativo según el desarrollo técnico", () => {
+  it("desarrollo parcial: «Disponible» aunque comercialmente sea «Próximamente» o «Bajo solicitud»; planned: «Próximamente»", async () => {
+    const { corporateStateOf } = await import("@shared/connectCorporate");
+    const f = () => false;
+    expect(corporateStateOf({ key: "a", state: "on_request", dependencies: [], technical: "partial" }, false, f)).toEqual({ state: "available", label: "Disponible" });
+    expect(corporateStateOf({ key: "a", state: "coming_soon", dependencies: [], technical: "partial" }, false, f).label).toBe("Disponible");
+    expect(corporateStateOf({ key: "a", state: "on_request", dependencies: [], technical: "planned" }, false, f).label).toBe("Próximamente");
+    expect(corporateStateOf({ key: "a", state: "coming_soon", dependencies: [], technical: "planned" }, false, f).label).toBe("Próximamente");
+    expect(corporateStateOf({ key: "a", state: "on_request", dependencies: ["x"], technical: "partial" }, false, f).label).toBe("Requiere configuración");
+  });
+});

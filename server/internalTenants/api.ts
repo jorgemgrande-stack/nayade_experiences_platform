@@ -126,6 +126,7 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
       }
       return activation.activate(t(req), String(req.params.key), b, getAuth(req)!.actor);
     }));
+    r.post("/internal-tenants/:tenantId/marketplace/:key/refresh-capabilities", manage, handle((req) => activation.refreshCapabilities(t(req), String(req.params.key), getAuth(req)!.actor)));
     r.post("/internal-tenants/:tenantId/marketplace/:key/deactivate", manage, handle((req) => activation.deactivate(t(req), String(req.params.key), deactivateBody.parse(req.body ?? {}).reason, getAuth(req)!.actor)));
     if (corp) {
       const needOp: RequestHandler = (req, res, next) => (getAuth(req)?.operator ? next() : void res.status(403).json({ error: "operator_session_required", message: "Esta acción exige tu sesión personal del CRM" }));

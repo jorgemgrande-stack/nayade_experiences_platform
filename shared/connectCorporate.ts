@@ -112,3 +112,57 @@ export function corporatePriceNote(item: { prices: readonly ReferencePrice[]; th
   const monthly = item.prices.find((p) => p.kind === "monthly") ?? item.prices[0] ?? null;
   return { included: "Incluido en tu licencia corporativa", reference: monthly, externalCosts: item.thirdPartyCosts?.trim() ? item.thirdPartyCosts.trim() : null };
 }
+
+/** Textos del estado de un producto en la empresa corporativa (tabla de Dirección 16/12/2026). */
+export const CORPORATE_STATE_LABELS = {
+  available: "Disponible",
+  pilot: "Piloto interno",
+  granted: "Activado",
+  pending_setup: "Pendiente de configuración",
+  active: "Activo",
+  coming_soon: "Próximamente",
+  requires_setup: "Requiere configuración",
+} as const;
+
+export interface CorporateStateInput {
+  key: string;
+  state: ConnectState;
+  /** Claves de los productos de los que depende. */
+  dependencies: readonly string[];
+  /** Desarrollo técnico del producto (catálogo central); sin el dato se conserva el estado comercial. */
+  technical?: string | null;
+}
+
+export interface CorporateStateResult {
+  /** Estado que se usa para decidir la acción (no es el comercial). */
+  state: ConnectState;
+  label: string;
+}
+
+/**
+ * Estado visible de un producto PARA LA EMPRESA CORPORATIVA, independiente del estado comercial de los clientes:
+ *  - licencia concedida y sin configuración pendiente → «Activo» (el mismo criterio de «operativo» que la gestión del CRM);
+ *    con configuración pendiente → «Pendiente de configuración». «Activado» (licencia concedida sin servicio operativo) solo lo muestra el CRM;
+ *  - piloto interno autorizado (lista del servidor) → «Piloto interno» (nunca «Próximamente»), salvo dependencias pendientes;
+ *  - dependencias pendientes → «Requiere configuración»; desarrollo insuficiente → «Próximamente»; el resto activable → «Disponible».
+ */
+export function corporateStateOf(item: CorporateStateInput, isPilot: boolean, isActiveKey: (key: string) => boolean): CorporateStateResult {
+  if (item.state === "active") return { state: "active", label: CORPORATE_STATE_LABELS.active };
+  if (item.state === "pending_setup") return { state: "pending_setup", label: CORPORATE_STATE_LABELS.pending_setup };
+  if (item.state === "activating" || item.state === "incident") return { state: item.state, label: CORPORATE_STATE_SHORT[item.state] };
+  const unmet = item.dependencies.some((d) => !isActiveKey(d));
+  if (isPilot) {
+    if (unmet) return { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup };
+    return { state: "available", label: CORPORATE_STATE_LABELS.pilot };
+  }
+  // Desarrollo suficiente (parcial o completo): se puede activar internamente aunque comercialmente siga «Próximamente» o «Bajo solicitud»
+  const built = item.technical === "partial" || item.technical === "available";
+  if (built && (item.state === "coming_soon" || item.state === "on_request")) {
+    return unmet ? { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup } : { state: "available", label: CORPORATE_STATE_LABELS.available };
+  }
+  if (item.technical === "planned" && item.state === "on_request") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon };
+  if (item.state === "coming_soon") return { state: "coming_soon", label: CORPORATE_STATE_LABELS.coming_soon };
+  if (item.state === "not_eligible") return { state: "not_eligible", label: unmet ? CORPORATE_STATE_LABELS.requires_setup : CORPORATE_STATE_SHORT.not_eligible };
+  if (item.state === "available") return { state: unmet ? "not_eligible" : "available", label: unmet ? CORPORATE_STATE_LABELS.requires_setup : CORPORATE_STATE_LABELS.available };
+  return { state: item.state, label: CORPORATE_STATE_SHORT[item.state] };
+}

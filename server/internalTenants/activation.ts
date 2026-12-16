@@ -59,6 +59,8 @@ export interface MarketplaceItem {
   action: ItemAction;
   actionLabel: string;
   grantId: number | null;
+  /** Licencia interna vigente concedida con menos capacidades que las actuales del producto: actualizable de forma controlada. */
+  capabilityUpdate: { missing: string[] } | null;
 }
 
 export interface MarketplaceView {
@@ -180,6 +182,14 @@ export class InternalActivationService {
     return Array.from(capabilitiesOf(p, byKey)).sort();
   }
 
+  /** Capacidades actuales del producto que la licencia vigente aún no tiene (solo si no concede nada fuera de las actuales). */
+  private outdated(granted: readonly string[], current: readonly string[]): { missing: string[] } | null {
+    const have = new Set(granted);
+    if (granted.some((c) => !current.includes(c))) return null;
+    const missing = current.filter((c) => !have.has(c));
+    return missing.length ? { missing } : null;
+  }
+
   /** Dependencias que no son un plan comercial: la empresa interna no necesita plan; sí necesita sus otros módulos. */
   private moduleDeps(p: QuoteCatalogProduct, byKey: Map<string, QuoteCatalogProduct>) {
     return p.dependencies.filter((k) => byKey.get(k)?.family !== "core_plan");
@@ -230,6 +240,7 @@ export class InternalActivationService {
         action,
         actionLabel: LABEL[action],
         grantId: grant?.id ?? null,
+        capabilityUpdate: grant ? this.outdated(grant.capabilities, this.caps(p, byKey)) : null,
       };
     });
     return { tenantId, companyId: des.companyId, notice: null, items };
@@ -272,6 +283,30 @@ export class InternalActivationService {
     const needsSetup = ctx.products.find((x) => x.key === p.key)?.needsSetup ?? false;
     const { grant } = await this.d.courtesy.grantDirect(des.companyId, { productKey, productName: p.name, family: p.family, capabilities: this.caps(p, byKey), needsSetup, reason }, actor);
     return { grant, changed: true };
+  }
+
+  /**
+   * Actualiza, de forma controlada, una licencia INTERNA vigente concedida con menos capacidades que las actuales del producto
+   * (p. ej. Elephant Studio antes de la ampliación a seis capacidades). Solo la empresa designada como interna, solo ese
+   * producto, solo añadiendo capacidades de su definición actual (si la licencia concede algo fuera de ella, no se toca);
+   * conserva el estado de configuración. Sustituye la concesión (revoca y concede de nuevo), con rastro en el historial.
+   * No toca ninguna licencia comercial: opera únicamente sobre la ficha enlazada a la designación interna.
+   */
+  async refreshCapabilities(tenantId: string, productKey: string, actor: Actor) {
+    const des = await this.designation(tenantId);
+    if (des.companyId === null) throw new InternalActivationError("invalid_state", "Enlaza antes la ficha de la empresa en el CRM");
+    const { byKey, find } = await this.offer();
+    const p = find(productKey);
+    if (!p) throw new InternalActivationError("not_found", "Producto no disponible en la oferta corporativa");
+    const ctx = await this.d.courtesy.context(des.companyId);
+    const grant = ctx.grants.find((g) => g.productKey === productKey && g.state === "active");
+    if (!grant) throw new InternalActivationError("invalid_state", "El producto no está activo");
+    const current = this.caps(p, byKey);
+    const upd = this.outdated(grant.capabilities, current);
+    if (!upd) return { grant, changed: false, added: [] as string[] };
+    await this.d.courtesy.revoke(grant.id, `Actualización de capacidades de «${p.name}» (se añaden: ${upd.missing.join(", ")})`, actor);
+    const { grant: next } = await this.d.courtesy.grantDirect(des.companyId, { productKey, productName: p.name, family: p.family, capabilities: current, needsSetup: grant.setupPending, reason: `Actualización de capacidades de «${p.name}»` }, actor);
+    return { grant: next, changed: true, added: upd.missing };
   }
 
   /** Desactiva sin borrar datos. Si otro producto activo depende de este, se pide desactivar antes ese. */

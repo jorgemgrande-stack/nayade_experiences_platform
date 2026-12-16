@@ -27,6 +27,8 @@ import { isTrialTenant } from "../trialPayments";
 import { MODULE_PURCHASE_PLANS, SELF_SERVICE_PLANS } from "../stripe/catalog";
 import { buildConnectCatalog, type ChannelCatalogItem, type ConnectItem } from "../connectMarketplace";
 import { corporateChannelItems } from "../connectCorporateCatalog";
+import { corporateStateOf } from "../../shared/connectCorporate";
+import { isInternalPilot } from "../internalTenants/pilots";
 import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
 import { CONNECT_EVENT_TYPES, autoplayDelay, resolveSlides, type ActivationRetryOutcome, type ResolvedSlide } from "../../shared/connectShowcase";
@@ -193,11 +195,19 @@ export const connectRouter = router({
         purchaseBlock === "trial" ? { enabled: (await Promise.resolve().then(() => client.conversionStatus()).catch(() => null))?.enabled === true, plan: currentPlan } : null;
       // Módulos con licencia vigente (fila de módulo o capacidad que lo concede): evita ofrecer lo que ya se tiene
       const licensedModules = (await getModuleAccess().isModuleAvailable("learning", tenantId).catch(() => false)) ? ["learning"] : [];
-      const items = buildConnectCatalog(catalog, grants, now, currentPlan, moduleOpenPath(role), { enforcing: access.enforcing(), licensedModules }).map((i) => {
+      const items0 = buildConnectCatalog(catalog, grants, now, currentPlan, moduleOpenPath(role), { enforcing: access.enforcing(), licensedModules }).map((i) => {
         const conversionPlan = conversion?.enabled ? conversionPlanFor(i, { currentPlan, selfServicePlans: SELF_SERVICE_PLANS }) : null;
         const checkoutVia = checkoutViaFor(i, { purchaseBlock, conversionEnabled: !!conversion?.enabled, conversionPlan });
         return { ...i, checkoutVia, conversionPlan: checkoutVia === "conversion" ? conversionPlan : null };
       });
+      // Empresa interna: el estado refleja su licencia (piloto interno, dependencias...), no el estado comercial de los clientes
+      const activeKeys = new Set(items0.filter((i) => i.state === "active" || i.state === "pending_setup").map((i) => i.key));
+      const items = corporate
+        ? items0.map((i) => {
+            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null }, isInternalPilot(i.key), (k) => activeKeys.has(k));
+            return { ...i, state: r.state, corporateLabel: r.label };
+          })
+        : items0;
       const interestEnabled = !knownUnsupported() && (advertisesRequests(catalog) || knownSupported());
       const showcase = parseMarketplaceRoot(catalog.marketplace);
       return {
@@ -218,7 +228,8 @@ export const connectRouter = router({
         conversion,
         ...base,
       };
-    } catch {
+    } catch (e) {
+      opsLog("error", "Connect", "catalog_failed", { tenantId: getTenantId(), error: e instanceof Error ? e.message.slice(0, 200) : "desconocido" });
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo consultar el catálogo. Inténtalo de nuevo en unos minutos." });
     }
   }),
