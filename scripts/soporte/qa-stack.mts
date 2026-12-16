@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
   serveFrom(CORE_DIST, req, res);
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
-console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
+console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", marta: "Soporte-Alba-Mar-5521", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
 
 const stop = async () => {
   server.close();
