@@ -85,6 +85,8 @@ import type { CrmStore } from "../crm/store";
 import type { TicketService } from "../_core/support/tickets";
 import { createTicketsRouter } from "./tickets";
 import { createTicketRepliesRouter } from "./ticketReplies";
+import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAttachments";
+import type { AttachmentService } from "../_core/support/attachments";
 import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
 import { grantActive, type SupportAdmin, type SupportGrantListed } from "../_core/support/grants";
@@ -358,6 +360,8 @@ export interface ControlPlaneDeps {
   tickets?: TicketService;
   /** Respuestas guardadas del equipo (sin él, el CRM no las ofrece). */
   supportReplies?: CannedReplyStore | null;
+  /** Adjuntos de tickets (requiere la migración 0024; sin él no se ofrecen). */
+  supportAttachments?: AttachmentService | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -677,7 +681,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     );
   }
   // Adjuntos y extractos de las finanzas (hasta 10 MB en base64): los lee su propia ruta, tras comprobar el permiso
-  app.use(express.json({ limit: "256kb", type: (req) => !FINANCE_UPLOAD_PATHS.test(req.url ?? "") && !EXTERNAL_UPLOAD_PATHS.test(req.url ?? "") && String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json"), verify: (req, _res, buf) => void ((req as any).rawBody = buf.toString("utf8")) }));
+  app.use(express.json({ limit: "256kb", type: (req) => !FINANCE_UPLOAD_PATHS.test(req.url ?? "") && !TICKET_UPLOAD_PATHS.test(req.url ?? "") && !EXTERNAL_UPLOAD_PATHS.test(req.url ?? "") && String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json"), verify: (req, _res, buf) => void ((req as any).rawBody = buf.toString("utf8")) }));
   app.use(rebindRequestContext);
 
   // Auditoría de las sesiones de soporte delegado: la envía el Core firmada con el secreto compartido (no es un token de
@@ -4151,6 +4155,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   if (d.tickets) {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
+    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
     router.use("/commerce", createCustomerTicketsRouter(tickets, { grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));

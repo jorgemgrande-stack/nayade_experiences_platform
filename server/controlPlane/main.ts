@@ -145,6 +145,7 @@ import { startAlertCycle } from "../adminAlerts/runtime";
 import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
 import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
+import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "../_core/support/attachments";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
@@ -1195,11 +1196,14 @@ async function main() {
   console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
+  const supportAttachments = (await attachmentsTableReady(pool)) ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments }));
   const supportReplies = crm && crmPool && (await settingsTablesReady(crmPool)) ? new CannedReplyStore({ settings: new MysqlSettingsStore(crmPool) }) : null;
   const app = createControlPlaneApp({
     trialConclusion,
     tickets,
     supportReplies,
+    supportAttachments,
     billing,
     billingStore,
     ops: { incidents, runAlerts: () => alertScheduler.run(), alertStatus: () => alertScheduler.status() },
