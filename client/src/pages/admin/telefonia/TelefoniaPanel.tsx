@@ -133,6 +133,7 @@ const DIAG_TONE: Record<string, string> = {
   configured: "bg-primary/10 text-primary",
   pending: "bg-warning/15 text-warning",
   unknown: "bg-muted text-muted-foreground",
+  stale: "bg-warning/15 text-warning",
   not_configured: "bg-muted text-muted-foreground",
   error: "bg-destructive/15 text-destructive",
   not_licensed: "bg-muted text-muted-foreground",
@@ -142,9 +143,15 @@ const DIAG_TONE: Record<string, string> = {
 function Diagnosis() {
   const q = trpc.zadarma.diagnosis.useQuery(undefined, { retry: false });
   if (q.isLoading || q.isError || !q.data) return null;
-  const { items, voice } = q.data;
+  const { items, voice, phone } = q.data;
   return (
     <Block title="Diagnóstico de comunicaciones" help="Cada servicio se comprueba por separado: tener la licencia o la cuenta conectada no basta para que un servicio funcione.">
+      {phone ? (
+        <div className="rounded-lg border border-border p-3" data-testid="diag-phone">
+          <p className="text-sm font-semibold text-foreground">Elephant Phone (telefonía, sin IA): <span data-testid="diag-phone-estado">{phone.label}</span></p>
+          <p className="text-sm text-muted-foreground">{phone.summary}</p>
+        </div>
+      ) : null}
       <div className="rounded-lg border border-border p-3" data-testid="diag-voice">
         <p className="text-sm font-semibold text-foreground">Elephant Voice: <span data-testid="diag-voice-estado">{voice.label}</span></p>
         <p className="text-sm text-muted-foreground">{voice.summary}</p>

@@ -25,7 +25,9 @@ export const DIAG_LABELS: Record<DiagService, string> = {
 };
 
 /** Estado de un servicio, de peor a mejor. `unknown` = no se pudo comprobar (no se afirma nada). */
-export type DiagState = "not_licensed" | "error" | "not_configured" | "pending" | "configured" | "operational" | "unknown";
+export type DiagState = "not_licensed" | "error" | "not_configured" | "pending" | "configured" | "operational" | "unknown" | "stale";
+/** Una comprobación con el proveedor más antigua que esto ya no acredita que funcione hoy. */
+export const PROVIDER_CHECK_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const DIAG_STATE_LABELS: Record<DiagState, string> = {
   not_licensed: "No incluido en la licencia",
   error: "Con incidencia",
@@ -34,8 +36,9 @@ export const DIAG_STATE_LABELS: Record<DiagState, string> = {
   configured: "Configurado, sin verificar",
   operational: "Operativo",
   unknown: "Sin comprobar",
+  stale: "Comprobación caducada",
 };
-const RANK: Record<DiagState, number> = { error: 0, not_configured: 1, pending: 2, unknown: 3, configured: 4, operational: 5, not_licensed: 6 };
+const RANK: Record<DiagState, number> = { error: 0, not_configured: 1, pending: 2, unknown: 3, stale: 3, configured: 4, operational: 5, not_licensed: 6 };
 
 export interface DiagCheck {
   label: string;
@@ -64,6 +67,8 @@ export interface TelephonyFacts {
   account: AccountState;
   /** Resultado de la última lectura o sincronización real con el proveedor (null = nunca comprobada). */
   providerOk: boolean | null;
+  /** Antigüedad de esa comprobación (ms); null = se desconoce. Pasado `PROVIDER_CHECK_MAX_AGE_MS` el resultado caduca. */
+  providerAgeMs?: number | null;
   lowBalance: boolean;
   numbers: DiagNumber[];
   pbx: { applied: boolean; extensions: number; extensionsWithPerson: number; sipSlots: number };
@@ -74,7 +79,7 @@ export interface TelephonyFacts {
   receptionConfigured: boolean | null;
   whatsappMeta: boolean | null;
   smsSender: boolean;
-  licensed: { telephony: boolean; pbx: boolean; voice: boolean; reception: boolean; whatsapp: boolean; sms: boolean };
+  licensed: { telephony: boolean; phone?: boolean; pbx: boolean; voice: boolean; reception: boolean; whatsapp: boolean; sms: boolean };
 }
 
 const chk = (label: string, ok: boolean | null, hint: string): DiagCheck => ({ label, status: ok === null ? "unknown" : ok ? "ok" : "missing", hint: ok === true ? null : hint });
@@ -88,12 +93,13 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
   const out: DiagItem[] = [];
   const linked = f.account === "active";
   const disconnected = f.account === "disconnected" || f.account === "rejected";
-  const providerVerified = linked && f.providerOk === true;
+  const stale = f.providerOk === true && f.providerAgeMs != null && f.providerAgeMs > PROVIDER_CHECK_MAX_AGE_MS;
+  const providerVerified = linked && f.providerOk === true && !stale;
 
   // Cuenta
   {
     const checks = [chk("Cuenta vinculada", linked, "Vincula tu cuenta de telefonía en el asistente."), chk("Credenciales aceptadas por el proveedor", linked ? f.providerOk : false, "Comprueba o actualiza las claves en el asistente."), chk("Saldo suficiente", linked ? !f.lowBalance : null, "Recarga el saldo directamente en el proveedor.")];
-    const state: DiagState = disconnected || (linked && f.providerOk === false) ? "error" : !linked ? "not_configured" : f.providerOk === null ? "configured" : f.lowBalance ? "pending" : "operational";
+    const state: DiagState = disconnected || (linked && f.providerOk === false) ? "error" : !linked ? "not_configured" : f.providerOk === null ? "configured" : stale ? "stale" : f.lowBalance ? "pending" : "operational";
     out.push(item("account", f.licensed.telephony ? state : "not_licensed", { connection: linked ? f.providerOk : false, configured: linked, verified: providerVerified }, checks));
   }
   // Numeración

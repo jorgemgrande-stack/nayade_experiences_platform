@@ -124,3 +124,35 @@ describe("telefonía convencional independiente de Voice AI (capacidad «phone»
     expect(capabilitiesFor("whatsapp")).toEqual(["whatsapp-ai"]);
   });
 });
+
+describe("diagnóstico: comprobación caducada y servicios independientes (Phone / Voice / Reception)", () => {
+  const base = (over: Partial<import("@shared/telephonyDiagnosis").TelephonyFacts> = {}): import("@shared/telephonyDiagnosis").TelephonyFacts => ({
+    account: "active", providerOk: true, providerAgeMs: 1000, lowBalance: false,
+    numbers: [{ status: "active", capabilities: { voiceIn: true, voiceOut: true, smsIn: false, smsOut: true } as never, modules: ["pbx"] }],
+    pbx: { applied: true, extensions: 2, extensionsWithPerson: 1, sipSlots: 2 },
+    voiceEngine: false, voiceAssistant: false, voiceTransfer: false, receptionConfigured: false, whatsappMeta: null, smsSender: false,
+    licensed: { telephony: true, phone: true, pbx: true, voice: false, reception: false, whatsapp: false, sms: true }, ...over,
+  });
+  it("una comprobación reciente da la telefonía por operativa; la caducada deja de acreditarla", async () => {
+    const { diagnoseTelephony, PROVIDER_CHECK_MAX_AGE_MS } = await import("@shared/telephonyDiagnosis");
+    const st = (f: ReturnType<typeof base>, s: string) => diagnoseTelephony(f).find((i) => i.service === s)!.state;
+    expect(st(base(), "account")).toBe("operational");
+    expect(st(base({ providerAgeMs: PROVIDER_CHECK_MAX_AGE_MS + 1 }), "account")).toBe("stale");
+    expect(st(base({ providerAgeMs: PROVIDER_CHECK_MAX_AGE_MS + 1 }), "pbx")).toBe("configured");
+  });
+  it("Phone puede estar operativa sin IA, y Voice AI no se declara operativa por ello", async () => {
+    const { diagnoseTelephony, rollup } = await import("@shared/telephonyDiagnosis");
+    const items = diagnoseTelephony(base());
+    expect(rollup(items, ["account", "numbers", "pbx", "sip"]).state).not.toBe("error");
+    expect(items.find((i) => i.service === "pbx")!.state).toBe("operational");
+    expect(items.find((i) => i.service === "voice_ai")!.state).toBe("not_licensed");
+    const withVoice = diagnoseTelephony(base({ licensed: { ...base().licensed, voice: true } }));
+    expect(withVoice.find((i) => i.service === "voice_ai")!.state).not.toBe("operational");
+  });
+  it("Reception AI solo está incluida con su propia licencia, no con la de Voice", async () => {
+    const { diagnoseTelephony } = await import("@shared/telephonyDiagnosis");
+    const r = (f: ReturnType<typeof base>) => diagnoseTelephony(f).find((i) => i.service === "reception_ai")!.state;
+    expect(r(base({ licensed: { ...base().licensed, voice: true } }))).toBe("not_licensed");
+    expect(r(base({ licensed: { ...base().licensed, reception: true } }))).not.toBe("not_licensed");
+  });
+});

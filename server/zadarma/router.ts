@@ -25,6 +25,8 @@ import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
+import { receptionLicensed } from "../receptionAi/runtime";
+import { TenantDbReceptionStore } from "../receptionAi/store";
 
 const CODES: Record<ZadarmaServiceError["code"], TRPCError["code"]> = {
   invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", precondition: "PRECONDITION_FAILED", forbidden: "FORBIDDEN", conflict: "CONFLICT", unavailable: "BAD_GATEWAY",
@@ -103,6 +105,13 @@ const externals: Externals = {
     const z = h.providers.find((p) => p.provider === "zadarma");
     return z ? z.connection === "connected" : null;
   },
+  providerAgeMs: async () => {
+    const h = await integrationHealth();
+    const at = h.available ? h.providers.find((p) => p.provider === "zadarma")?.stateAt : null;
+    return at ? Math.max(0, Date.now() - Date.parse(at)) : null;
+  },
+  receptionLicensed: () => receptionLicensed(false),
+  receptionReady: async () => (await new TenantDbReceptionStore().settings()).enabled,
 };
 const onboarding = () => new OnboardingService(zadarmaDeps(), externals);
 

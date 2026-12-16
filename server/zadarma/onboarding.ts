@@ -73,6 +73,10 @@ export interface Externals {
   receptionReady?: () => Promise<boolean>;
   /** Resultado de la última lectura o sincronización real con el proveedor (null = nunca comprobada). */
   providerHealth?: () => Promise<boolean | null>;
+  /** Antigüedad (ms) de la última comprobación o sincronización con el proveedor; null = se desconoce. */
+  providerAgeMs?: () => Promise<number | null>;
+  /** ¿Tiene la empresa la licencia de Reception AI? (producto distinto de Voice: no se deduce de `voice-ai`). */
+  receptionLicensed?: () => Promise<boolean>;
 }
 
 export interface ServiceView {
@@ -340,10 +344,13 @@ export class OnboardingService {
     const threshold = (await this.d.store.getSetting<{ lowBalance: number | null }>("alerts"))?.lowBalance ?? null;
     const opt = async (fn?: () => Promise<boolean>): Promise<boolean | null> => (fn ? fn().catch(() => null) : null);
     const providerOk = this.ext.providerHealth ? await this.ext.providerHealth().catch(() => null) : null;
+    const providerAgeMs = this.ext.providerAgeMs ? await this.ext.providerAgeMs().catch(() => null) : null;
+    const receptionLicensed = this.ext.receptionLicensed ? await this.ext.receptionLicensed().catch(() => false) : false;
     const to = pbx.config.voiceTransfer.destination;
     const facts: TelephonyFacts = {
       account: account.state,
       providerOk,
+      providerAgeMs,
       lowBalance: threshold != null && account.balance != null && account.balance < threshold,
       numbers: numbers.map((n) => ({ status: n.status, capabilities: n.capabilities, modules: n.assignments.map((a) => a.module) })),
       pbx: { applied: pbx.appliedAt !== null, extensions: pbx.config.extensions.length, extensionsWithPerson: pbx.config.extensions.filter((e) => e.name.trim()).length, sipSlots: pbx.config.extensions.length },
@@ -353,10 +360,11 @@ export class OnboardingService {
       receptionConfigured: await opt(this.ext.receptionReady),
       whatsappMeta: access.whatsapp.allowed ? await opt(this.ext.whatsappConnected) : null,
       smsSender: numbers.some((n) => n.assignments.some((a) => a.module === "sms")),
-      licensed: { telephony: access.pbx.allowed || access.voice.allowed || access.whatsapp.allowed, pbx: access.pbx.allowed, voice: access.voice.allowed, reception: access.voice.allowed, whatsapp: access.whatsapp.allowed, sms: access.sms.allowed },
+      licensed: { telephony: access.pbx.allowed || access.voice.allowed || access.whatsapp.allowed, phone: access.pbx.allowed, pbx: access.pbx.allowed, voice: access.voice.allowed, reception: receptionLicensed, whatsapp: access.whatsapp.allowed, sms: access.sms.allowed },
     };
     const items = diagnoseTelephony(facts);
-    return { items, voice: rollup(items, ["account", "numbers", "pbx", "sip", "voice_ai"]) };
+    // Elephant Phone (telefonía convencional, sin IA) y Elephant Voice (la incluye, más el agente) se resumen por separado
+    return { items, phone: access.pbx.allowed ? rollup(items, ["account", "numbers", "pbx", "sip", "sms"]) : null, voice: rollup(items, ["account", "numbers", "pbx", "sip", "voice_ai"]) };
   }
 
   /** Comprobación previa de Voice AI (conexión y transferencia). No llama a nadie. */
