@@ -84,6 +84,8 @@ import { CrmError } from "../crm/types";
 import type { CrmStore } from "../crm/store";
 import type { TicketService } from "../_core/support/tickets";
 import { createTicketsRouter } from "./tickets";
+import { createTicketRepliesRouter } from "./ticketReplies";
+import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
 import { grantActive, type SupportAdmin, type SupportGrantListed } from "../_core/support/grants";
 import { SUPPORT_AUDIT_PATH, verifySupportAudit } from "../_core/support/audit";
@@ -354,6 +356,8 @@ export interface ControlPlaneDeps {
   health?: { registryPing: () => Promise<void>; timeoutMs?: number };
   /** Tickets de soporte de clientes. */
   tickets?: TicketService;
+  /** Respuestas guardadas del equipo (sin él, el CRM no las ofrece). */
+  supportReplies?: CannedReplyStore | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -4146,6 +4150,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
 
   if (d.tickets) {
     const tickets = d.tickets;
+    router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
     router.use("/commerce", createCustomerTicketsRouter(tickets, { grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));

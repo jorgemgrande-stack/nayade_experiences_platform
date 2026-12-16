@@ -467,7 +467,7 @@ export class TicketService {
     id: number,
     text: string,
     actor: string,
-    opts: { internal?: boolean; tenantId?: string } = {},
+    opts: { internal?: boolean; tenantId?: string; silent?: boolean } = {},
   ): Promise<{ events: TicketEvent[]; eventId: number; notice: TicketNotice | null }> {
     const tk = await this.must(id, opts.tenantId);
     const c = text.trim();
@@ -476,8 +476,25 @@ export class TicketService {
     await this.store.update(id, { updatedAt: this.now() });
     const eventId = await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
     // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
-    const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
+    const notice = !opts.internal && !opts.silent && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
     return { events: await this.store.events(id), eventId, notice };
+  }
+
+  /**
+   * Responder y resolver: respuesta pública + «Resuelto». Se comprueba ANTES que el estado lo permite (no queda una
+   * respuesta suelta si falla) y se envía un solo aviso al solicitante: el de resolución. Si ya estaba resuelto, es
+   * una respuesta pública normal.
+   */
+  async replyAndResolve(id: number, text: string, actor: string, opts: { tenantId?: string } = {}): Promise<{ ticket: Ticket; events: TicketEvent[]; eventId: number }> {
+    const tk = await this.must(id, opts.tenantId);
+    if (tk.status === "resolved") {
+      const r = await this.reply(id, text, actor, opts);
+      return { ticket: tk, events: r.events, eventId: r.eventId };
+    }
+    if (!TRANSITIONS[tk.status].includes("resolved")) throw new TicketError("invalid_transition", `No se puede resolver un ticket ${tk.status === "closed" ? "cerrado" : "en este estado"}`);
+    const r = await this.reply(id, text, actor, { ...opts, silent: true });
+    const ticket = await this.setStatus(id, "resolved", actor, undefined, opts.tenantId);
+    return { ticket, events: await this.store.events(id), eventId: r.eventId };
   }
 
   /** Estado de la conversación pública de varios tickets (una consulta). */
