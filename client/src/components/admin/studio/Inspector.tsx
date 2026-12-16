@@ -11,6 +11,7 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, patchByKey } from "@shared/studio/itemKeys";
+import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -149,6 +150,7 @@ export function BlockInspector({
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
               <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
               )}
@@ -303,6 +305,21 @@ export function Segmented({ label, value, options, onChange }: { label: string; 
 /** Elemento de una lista que se está editando, con los demás (para las condiciones de los formularios). */
 type ListCtx = { items: Array<Record<string, string>>; index: number };
 
+/** Código HTML: avisa de lo que Studio retira (en vivo al escribir, o lo anotado al guardar) antes de publicar. */
+function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: string[]; onSeen: () => void }) {
+  const tx = useStudioText();
+  const live = sanitizeHtmlBlock(html).removed;
+  const removed = live.length ? live : stored;
+  if (!removed.length) return <p className="text-xs text-muted-foreground">{tx("Todo el código es admitido.")}</p>;
+  return (
+    <div role="status" className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed">
+      <p className="font-medium">{tx("Studio ha retirado contenido no admitido:")}</p>
+      <ul className="mt-1 list-disc pl-4">{removed.map((r) => <li key={r}>{r}</li>)}</ul>
+      {!live.length && <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onSeen}>{tx("Entendido, no avisar más")}</Button>}
+    </div>
+  );
+}
+
 function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
   const tx = useStudioText();
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
@@ -338,7 +355,7 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
         <FieldShell label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined}>
           {(id) =>
             f.multiline ? (
-              <Textarea id={id} rows={3} value={str} maxLength={f.max} placeholder={f.placeholder ? tx(f.placeholder) : undefined} onChange={(e) => set(f.key, e.target.value)} />
+              <Textarea id={id} rows={f.max > 5000 ? 12 : 3} className={f.max > 5000 ? "font-mono text-xs" : undefined} spellCheck={f.max > 5000 ? false : undefined} value={str} maxLength={f.max} placeholder={f.placeholder ? tx(f.placeholder) : undefined} onChange={(e) => set(f.key, e.target.value)} />
             ) : (
               <Input id={id} value={str} maxLength={f.max} placeholder={f.placeholder ? tx(f.placeholder) : undefined} onChange={(e) => set(f.key, e.target.value)} />
             )

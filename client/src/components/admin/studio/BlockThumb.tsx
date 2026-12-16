@@ -109,6 +109,14 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           <Bar w="70%" color={text} />
         </span>
       );
+    case "html":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          <Bar w="30%" h={4} color={title} />
+          <span className="grid grid-cols-3 gap-[2px]">{times(6, (i) => <i key={i} className="block h-[5px] rounded-[1px]" style={{ background: i < 3 ? C.media : C.soft, border: `1px solid ${C.border}` }} />)}</span>
+          <Bar w="80%" color={text} />
+        </span>
+      );
     case "image":
     case "video":
       return (
