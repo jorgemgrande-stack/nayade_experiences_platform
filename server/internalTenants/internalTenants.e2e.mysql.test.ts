@@ -396,7 +396,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect(perms.status).toBe(200);
       expect(perms.json.canManagePeople).toBe(false);
       expect(perms.json.operators).toEqual([]);
-      expect(perms.json.mine.sort()).toEqual(["comms.manage", "content.edit", "modules.view", "usage.view"]);
+      expect(perms.json.mine.sort()).toEqual(["catalog.edit", "comms.manage", "content.edit", "modules.view", "usage.view"]);
       const self = await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/9999`, { headers: (await as("ana")).headers, body: { capability: "modules.manage", allowed: true } });
       expect(self.status).toBe(403);
     });
@@ -530,6 +530,71 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
       expect(data(await q("cms.studioPermissions", undefined, `${cookie}; ${caps}`))).toMatchObject({ restricted: false });
       expect(data(await q("cms.studioPermissions", undefined, `${cookie}; es_corp_caps=basura`))).toMatchObject({ restricted: false });
       expect((await m("cms.setPagePublished", { slug: SLUG, isPublished: false }, `${cookie}; ${caps}`)).status).toBe(200);
+    });
+
+    it("Catálogo y comercio: el editor edita y guarda en borrador; publicar, eliminar y marca/dominio exigen su capacidad; el administrador lo abre todo", async () => {
+      const act = await call("root", "POST", "/marketplace/internal-commerce/activate", {});
+      expect(act.status, act.raw.slice(0, 300)).toBe(200);
+      const ana = (await as("ana")).email;
+      const c = await s.tenantConn(tenantId);
+      await c.query("DELETE FROM users WHERE email = ?", [ana]);
+      await c.end();
+      const jar = (red: Res) => ([] as string[]).concat((red.headers["set-cookie"] as string[] | string | undefined) ?? []).map((x) => x.split(";")[0]).join("; ");
+      const enterAs = async () => {
+        const r = await call("ana", "POST", "/enter", { path: "/admin/productos/experiencias" });
+        expect(r.status, r.raw.slice(0, 200)).toBe(200);
+        const red = await s.app(tenantId, "GET", new URL(r.json.enterUrl).pathname + new URL(r.json.enterUrl).search);
+        expect(red.status).toBe(302);
+        return jar(red);
+      };
+      const denied = (r: Res, level: string) => {
+        expect(r.status, r.raw.slice(0, 300)).toBe(403);
+        expect(r.raw).toContain("CATALOG_CAPABILITY_REQUIRED");
+        expect(r.raw).toContain(`"requiredLevel":"${level}"`);
+      };
+      const q = (proc: string, input: unknown, ck: string) => s.q(tenantId, proc, input, ck);
+      const m = (proc: string, input: unknown, ck: string) => s.m(tenantId, proc, input, ck);
+      const cat = async (id: number) => (data(await q("products.getCategories", undefined, cookie)) as Array<{ id: number; isActive: boolean }>).find((x) => x.id === id);
+
+      // 1) Editor (ventas): abre el catálogo, crea y edita; lo que crea nace en borrador y no puede activarlo por la puerta de atrás
+      const ed = await enterAs();
+      expect((await q("products.getAll", undefined, ed)).status).toBe(200);
+      expect((await q("discounts.list", {}, ed)).status).toBe(200);
+      // Una categoría nueva nace activa: crearla es publicar (el editor no puede); la crea quien administra la empresa y el editor la edita
+      denied(await m("products.createCategory", { slug: "cat-editor", name: "Categoría del editor", sortOrder: 0 }, ed), "publish");
+      denied(await m("products.createLocation", { slug: "lugar-editor", name: "Lugar del editor" }, ed), "publish");
+      await tenantLogin();
+      expect((await m("products.createCategory", { slug: "cat-editor", name: "Categoría", sortOrder: 0 }, cookie)).status).toBe(200);
+      const catId = (data(await q("products.getCategories", undefined, cookie)) as Array<{ id: number; slug: string }>).find((x) => x.slug === "cat-editor")!.id;
+      expect((await m("products.toggleCategoryActive", { id: catId, isActive: false }, cookie)).status).toBe(200);
+      expect((await cat(catId))?.isActive).toBe(false);
+      expect((await m("products.updateCategory", { id: catId, name: "Categoría renombrada", isActive: true }, ed)).status).toBe(200);
+      const after = await cat(catId);
+      expect(after).toMatchObject({ isActive: false }); // renombrar sí; activar por la puerta de atrás, no
+      denied(await m("products.toggleCategoryActive", { id: catId, isActive: true }, ed), "publish");
+      denied(await m("discounts.toggleStatus", { id: 1, status: "active" }, ed), "publish");
+      denied(await m("discounts.create", { code: "EDITOR10", name: "Editor", discountPercent: 10 }, ed), "publish");
+      denied(await m("products.deleteCategory", { id: catId }, ed), "admin");
+      denied(await m("products.hardDeleteCategory", { id: catId }, ed), "admin");
+      expect((await q("cms.getSiteSettings", undefined, ed)).raw).toContain("STUDIO_CAPABILITY_REQUIRED"); // Marca y tema: administrar Studio
+
+      // 2) Publicador: activa/desactiva y crea códigos; sigue sin eliminar
+      expect((await put("sara", "ana", "catalog.publish", true)).res!.status).toBe(200);
+      const pub = await enterAs();
+      expect((await m("products.toggleCategoryActive", { id: catId, isActive: true }, pub)).status).toBe(200);
+      expect((await cat(catId))?.isActive).toBe(true);
+      expect((await m("discounts.create", { code: "PUBLICA10", name: "Publicador", discountPercent: 10 }, pub)).status).toBe(200);
+      denied(await m("products.hardDeleteCategory", { id: catId }, pub), "admin");
+
+      // 3) Administrador del catálogo: lo abre todo, incluido el borrado
+      expect((await put("sara", "ana", "catalog.admin", true)).res!.status).toBe(200);
+      const adm = await enterAs();
+      expect((await m("products.deleteCategory", { id: catId }, adm)).status).toBe(200);
+
+      // 4) Retirar capacidades y volver a entrar: vuelve a editor
+      await put("sara", "ana", "catalog.admin", null);
+      await put("sara", "ana", "catalog.publish", null);
+      denied(await m("products.toggleCategoryActive", { id: catId, isActive: true }, await enterAs()), "publish");
     });
 
     it("A2: la entrada con regreso deja un contexto firmado (HttpOnly) y «volver al CRM» devuelve la dirección del CRM y lo olvida", async () => {

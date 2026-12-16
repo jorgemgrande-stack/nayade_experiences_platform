@@ -20,9 +20,9 @@ const procedures = Object.keys((appRouter as unknown as { _def: { procedures: Re
 
 describe("mapa procedimiento → nivel del catálogo", () => {
   it("clasifica edición, publicación y administración", () => {
-    for (const p of ["products.create", "products.update", "products.createCategory", "products.updateVariant", "products.createLocation", "discounts.create", "discounts.update", "discounts.list"])
+    for (const p of ["products.create", "products.update", "products.updateCategory", "products.updateVariant", "products.updateLocation", "discounts.update", "discounts.list"])
       expect(catalogLevelFor(p), p).toBe("edit");
-    for (const p of ["products.toggleActive", "products.toggleCategoryActive", "products.toggleLocationActive", "discounts.toggleStatus"]) expect(catalogLevelFor(p), p).toBe("publish");
+    for (const p of ["products.toggleActive", "products.toggleCategoryActive", "products.toggleLocationActive", "products.createCategory", "products.createLocation", "discounts.toggleStatus", "discounts.create", "discounts.duplicate"]) expect(catalogLevelFor(p), p).toBe("publish");
     for (const p of ["products.delete", "products.hardDelete", "products.deleteCategory", "products.deleteVariant", "products.hardDeleteLocation", "discounts.delete"]) expect(catalogLevelFor(p), p).toBe("admin");
   });
   it("lo público y lo que no es del catálogo queda fuera; lo nuevo sin clasificar exige administrar (fail-closed)", () => {

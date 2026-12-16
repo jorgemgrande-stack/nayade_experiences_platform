@@ -8,7 +8,7 @@ import { ModuleError } from "./modules/contract";
 import type { ModuleAccess } from "./modules/entitlements";
 import { QuotaExceededError } from "./erm/types";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
-import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor } from "../internalTenants/catalogPermissions";
+import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor, stripPublicationFields } from "../internalTenants/catalogPermissions";
 import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
@@ -41,7 +41,10 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
   const data: Record<string, unknown> = { ...(shape.data as Record<string, unknown>) };
   if (process.env.NODE_ENV !== "development") delete data.stack;
   // Falta de capacidad corporativa en Studio: código estable para que la interfaz explique el permiso que falta
-  if (error.cause instanceof CatalogCapabilityError) data.appCode = error.cause.appCode;
+  if (error.cause instanceof CatalogCapabilityError) {
+    data.appCode = error.cause.appCode;
+    data.requiredLevel = error.cause.level;
+  }
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
     data.requiredLevel = error.cause.level;
@@ -71,7 +74,7 @@ const readOnlyGuard = t.middleware(({ ctx, type, path, next }) => {
  * corporativa de su nivel (editar → content.edit, publicar/despublicar → content.publish, borrado definitivo, dominios y
  * ajustes críticos → studio.admin). Solo restringe a quien lleva capacidades firmadas en su sesión; el resto no cambia.
  */
-const corporateStudioGate = t.middleware(({ ctx, path, next }) => {
+const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawInput }) => {
   const level = studioLevelFor(path);
   if (level && ctx.corporate && !studioLevelAllowed(ctx.corporate.caps, level)) {
     const cause = new StudioCapabilityError(level);
@@ -81,6 +84,11 @@ const corporateStudioGate = t.middleware(({ ctx, path, next }) => {
   if (cat && ctx.corporate && !catalogLevelAllowed(ctx.corporate.caps, cat)) {
     const cause = new CatalogCapabilityError(cat);
     throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
+  }
+  // Solo edita (sin «publicar»): sus guardados no activan ni publican nada; el producto nuevo nace en borrador
+  if (cat === "edit" && ctx.corporate && type === "mutation" && !catalogLevelAllowed(ctx.corporate.caps, "publish")) {
+    const raw = await getRawInput().catch(() => undefined);
+    return next({ getRawInput: async () => stripPublicationFields(path, raw) });
   }
   return next();
 });

@@ -39,15 +39,17 @@ export class CatalogCapabilityError extends Error {
 
 const PRODUCTS_EDIT = [
   "getAll", "create", "update", "clone", "reorder", "testSaleIds", "setTestSale",
-  "getCategories", "createCategory", "updateCategory", "cloneCategory", "reorderCategories",
-  "getLocations", "createLocation", "updateLocation", "cloneLocation", "reorderLocations", "setSupplementScope",
+  "getCategories", "updateCategory", "cloneCategory", "reorderCategories",
+  "getLocations", "updateLocation", "cloneLocation", "reorderLocations", "setSupplementScope",
   "getVariants", "createVariant", "updateVariant",
 ] as const;
-const PRODUCTS_PUBLISH = ["toggleActive", "toggleCategoryActive", "toggleLocationActive"] as const;
+// Una categoría o un lugar nuevos nacen activos (sin campo de estado): crearlos equivale a publicarlos.
+const PRODUCTS_PUBLISH = ["toggleActive", "toggleCategoryActive", "toggleLocationActive", "createCategory", "createLocation"] as const;
 const PRODUCTS_ADMIN = ["delete", "hardDelete", "deleteCategory", "hardDeleteCategory", "deleteLocation", "hardDeleteLocation", "deleteVariant"] as const;
 
-const DISCOUNTS_EDIT = ["list", "getById", "getUses", "create", "update", "duplicate"] as const;
-const DISCOUNTS_PUBLISH = ["toggleStatus"] as const;
+// Un código nuevo (o su copia) nace activo: crearlo equivale a publicarlo, así que exige «publicar».
+const DISCOUNTS_EDIT = ["list", "getById", "getUses", "update"] as const;
+const DISCOUNTS_PUBLISH = ["toggleStatus", "create", "duplicate"] as const;
 const DISCOUNTS_ADMIN = ["delete"] as const;
 /** Abiertos al público (checkout, TPV): no son del panel y nunca se restringen. */
 const DISCOUNTS_OPEN = new Set(["validate", "verifyVoucher"]);
@@ -79,6 +81,23 @@ export function catalogLevelFor(path: string): CatalogLevel | null {
 
 export const CLASSIFIED_PRODUCTS_PROCEDURES: readonly string[] = Array.from(BY_PRODUCTS.keys());
 export const CLASSIFIED_DISCOUNTS_PROCEDURES: readonly string[] = [...Array.from(BY_DISCOUNTS.keys()), ...Array.from(DISCOUNTS_OPEN)];
+
+/**
+ * Quien solo edita guarda sus cambios, pero no cambia la publicación por la puerta de atrás: en las altas y ediciones de
+ * productos, categorías, lugares, variantes y descuentos se descartan los campos que activan o publican.
+ * Las altas de productos nacen en borrador; el resto conserva el estado que ya tenían.
+ */
+const PUBLICATION_FIELDS = ["isActive", "isPublished", "status"] as const;
+export function stripPublicationFields(path: string, raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  for (const k of PUBLICATION_FIELDS) delete out[k];
+  if (path === "products.create" || path === "products.createVariant") {
+    out.isActive = false;
+    if (path === "products.create") out.isPublished = false;
+  }
+  return out;
+}
 
 export function catalogLevelAllowed(caps: ReadonlySet<CorporateCapability>, level: CatalogLevel): boolean {
   return CATALOG_LEVEL_CAPABILITIES[level].some((c) => caps.has(c));
