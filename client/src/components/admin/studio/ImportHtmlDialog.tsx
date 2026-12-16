@@ -24,9 +24,9 @@ export interface ImportConfirm { blocks: PageBlock[]; title: string; position: s
 interface Preview { blocks: PageBlock[]; items: ImportItem[]; title: string; fullDocument: boolean; main: { source: string; discarded: string[] } }
 
 const LEVELS: Array<{ level: ImportLevel; title: string; hint: string; icon: typeof CheckCircle2; tone: string }> = [
-  { level: "converted", title: "Convertido y editable", hint: "Ya son bloques de Studio: se editan con el inspector visual.", icon: CheckCircle2, tone: "text-emerald-700" },
-  { level: "review", title: "Requiere revisión", hint: "Imágenes sin resolver, enlaces relativos, diseños ambiguos y estilos que Studio no traslada.", icon: AlertTriangle, tone: "text-amber-700" },
-  { level: "replace", title: "Requiere sustitución", hint: "Formularios e integraciones: su funcionamiento no se deduce del HTML. Configura el bloque nativo y verifica el envío.", icon: Wrench, tone: "text-red-700" },
+  { level: "converted", title: "Convertido y editable", hint: "Ya son bloques de Studio: se editan con el inspector visual.", icon: CheckCircle2, tone: "text-success" },
+  { level: "review", title: "Requiere revisión", hint: "Imágenes sin resolver, enlaces relativos, diseños ambiguos y estilos que Studio no traslada.", icon: AlertTriangle, tone: "text-warning" },
+  { level: "replace", title: "Requiere sustitución", hint: "Formularios e integraciones: su funcionamiento no se deduce del HTML. Configura el bloque nativo y verifica el envío.", icon: Wrench, tone: "text-destructive" },
 ];
 
 function summary(b: PageBlock): string {
@@ -75,7 +75,7 @@ export function ImportHtmlDialog({ open, mode, positions, onClose, onConfirm }: 
     setPreview(null);
   };
 
-  const confirm = async () => {
+  const doConfirm = async () => {
     if (!preview || saving) return;
     setSaving(true);
     setSaveError("");
@@ -155,7 +155,7 @@ export function ImportHtmlDialog({ open, mode, positions, onClose, onConfirm }: 
                         <span className="w-5 text-right text-xs text-muted-foreground">{i + 1}</span>
                         <span className="font-medium">{blockLabel(b.type)}</span>
                         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{summary(b)}</span>
-                        <span className={worst === "replace" ? "text-red-700" : worst === "review" ? "text-amber-700" : "text-emerald-700"} aria-label={worst}>
+                        <span className={worst === "replace" ? "text-destructive" : worst === "review" ? "text-warning" : "text-success"} aria-label={worst}>
                           {worst === "converted" ? "✓" : worst === "review" ? "!" : "✕"}
                         </span>
                       </li>
@@ -184,7 +184,7 @@ export function ImportHtmlDialog({ open, mode, positions, onClose, onConfirm }: 
               );
             })}
             {saveError && (
-              <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-import-error>
+              <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-import-error>
                 {tx("No se pudo guardar: {error}. Tu borrador anterior sigue intacto; puedes reintentar sin duplicar nada.", { error: saveError })}
               </p>
             )}
@@ -203,7 +203,7 @@ export function ImportHtmlDialog({ open, mode, positions, onClose, onConfirm }: 
             <>
               <Button variant="outline" disabled={saving} onClick={onClose}>{tx("Descartar importación")}</Button>
               <Button variant="outline" disabled={saving} onClick={() => setPreview(null)}>{tx("Volver")}</Button>
-              <Button disabled={saving || !preview.blocks.length || (mode === "page" && !title.trim())} onClick={() => void confirm()} data-import-confirm>
+              <Button disabled={saving || !preview.blocks.length || (mode === "page" && !title.trim())} onClick={() => void doConfirm()} data-import-confirm>
                 {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}
                 {saveError ? tx("Reintentar") : mode === "page" ? tx("Crear borrador") : tx("Añadir al borrador")}
               </Button>
