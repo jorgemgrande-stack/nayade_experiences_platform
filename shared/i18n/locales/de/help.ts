@@ -76,6 +76,9 @@ export default {
     files: "Dateien der Support-Anfrage",
     fileDownloadError: "Die Datei konnte nicht heruntergeladen werden",
     fileWithdrawn: "Datei vom Support-Team zurückgezogen",
+    csvSafe: "Sichere Version der CSV-Datei heruntergeladen ({n} Zellen entschärft: Zellen, die wie Formeln aussahen, haben ein Apostroph vorangestellt). Das Original wurde nicht verändert.",
+    csvOriginal: "Original herunterladen",
+    csvOriginalWarn: "Die ursprüngliche CSV-Datei kann Formeln enthalten, die beim Öffnen in einer Tabellenkalkulation ausgeführt werden. Trotzdem das Original herunterladen?",
     attachExpired: "Diese Dateien sind abgelaufen, ohne gesendet zu werden ({name}). Hänge sie erneut an; dein Text ist nicht verloren gegangen."
     reopenHint: "Noch nicht gelöst? Öffne die Anfrage wieder und schreib uns, was weiterhin passiert.",
     reopenReason: "Grund für die Wiedereröffnung",

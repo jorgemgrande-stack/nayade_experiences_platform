@@ -13,6 +13,7 @@ import { addDays, daysBetween } from "./opsRules";
 import { BOM, csvText, esDate, eur } from "./rules";
 import type { DailyCounts, LedgerFact, PayableDoc, StripeFeesTreatment, StripeMonthFact, TransferMonthFact, TreasuryFact } from "./analysisTypes";
 import { FinanceError } from "./types";
+import { neutralizeCell } from "../_core/csvSafe";
 
 const bad = (m: string) => new FinanceError("invalid_input", m);
 
@@ -981,7 +982,8 @@ export function dailyAlerts(c: Partial<Record<keyof DailyCounts, number | null>>
 
 // ── CSV ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const csvOf = (header: string[], rows: string[][]) => BOM + [header, ...rows].map((r) => r.join(";")).join("\r\n") + "\r\n";
+/** Las celdas de texto con apariencia de fórmula se neutralizan (inyección CSV); los importes y números no cambian. */
+const csvOf = (header: string[], rows: string[][]) => BOM + [header, ...rows].map((r) => r.map((c) => neutralizeCell(String(c ?? ""))).join(";")).join("\r\n") + "\r\n";
 const pct = (v: number | null) => (v === null ? "" : String(v).replace(".", ","));
 const opt = (v: number | null | undefined) => (v === null || v === undefined ? "" : eur(v));
 

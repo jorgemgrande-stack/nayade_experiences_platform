@@ -150,6 +150,7 @@ function TicketDetail({ id }: { id: number }) {
   const upload = trpc.support.uploadFile.useMutation({ onError: (e) => toastError(e) });
   const download = trpc.support.downloadFile.useMutation({
     onSuccess: (f) => {
+      if (f.variant === "safe") toast.info(t("help.support.csvSafe", { n: f.neutralized }));
       const bytes = Uint8Array.from(Array.from(atob(f.contentBase64)), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: f.contentType }));
       const a = document.createElement("a");
@@ -239,6 +240,11 @@ function TicketDetail({ id }: { id: number }) {
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
+                    {/\.csv$/i.test(a.fileName) && (
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { if (window.confirm(t("help.support.csvOriginalWarn"))) download.mutate({ id, fileId: a.id, original: true }); }}>
+                        {t("help.support.csvOriginal")}
+                      </button>
+                    )}
                     )}
                   </li>
                 ))}

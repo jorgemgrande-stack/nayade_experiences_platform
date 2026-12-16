@@ -37,7 +37,7 @@ async function boot() {
   const call = async (m: string, p: string, body?: unknown, tok = CORE) => {
     const r = await fetch(base + p, { method: m, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const ct = r.headers.get("content-type") ?? "";
-    return { status: r.status, body: ct.includes("json") ? ((await r.json()) as any) : Buffer.from(await r.arrayBuffer()) };
+    return { status: r.status, headers: r.headers, body: ct.includes("json") ? ((await r.json()) as any) : Buffer.from(await r.arrayBuffer()) };
   };
   return { svc, call, close: () => server.close() };
 }
@@ -176,6 +176,30 @@ describe("adjuntos de la empresa", () => {
     expect((await call("POST", `/tickets/${a.id}/attachments/${pend}/withdraw`, { reason: "motivo de prueba" }, TEAM)).status).toBe(404);
     // otra empresa: ni ve el rastro ni puede retirar
     expect((await call("GET", `/commerce/tenants/beta/tickets/${a.id}/attachments`)).status).toBe(404);
+    close();
+  });
+  it("CSV: la descarga por defecto es la versión segura, identificada; el original solo bajo petición y sin alterarse en el almacén", async () => {
+    const { call, close } = await boot();
+    const a = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket csv", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const evil = 'nombre,nota,importe\r\nAna,"=HYPERLINK(""http://evil.example/?x=1"",""clic"")",-12.5\r\nLuis,+cmd|\' /C calc\'!A0,@SUM(1)\r\n';
+    const up = (await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: "datos.csv", contentBase64: Buffer.from(evil).toString("base64") })).body.attachment.id;
+    await call("POST", `/commerce/tenants/acme/tickets/${a.id}/comments`, { text: "csv", requestedBy: U, attachmentIds: [up] });
+    for (const [path, tok] of [[`/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`, CORE], [`/tickets/${a.id}/attachments/${up}`, TEAM]] as const) {
+      const safe = await call("GET", path, undefined, tok);
+      expect(safe.status).toBe(200);
+      expect(safe.headers.get("x-attachment-variant")).toBe("safe");
+      expect(decodeURIComponent(safe.headers.get("content-disposition") ?? "")).toContain("datos (versión segura).csv");
+      expect(Number(safe.headers.get("x-csv-cells-neutralized"))).toBe(3);
+      const text = (safe.body as Buffer).toString("utf8");
+      expect(text).toContain("'=HYPERLINK");
+      expect(text).toContain("'+cmd|");
+      expect(text).toContain("'@SUM(1)");
+      expect(text).toContain(",-12.5"); // los números no se tocan
+      expect(text).not.toMatch(/(^|,|\n)=HYPERLINK|,"=HYPERLINK/);
+      const orig = await call("GET", `${path}?variant=original`, undefined, tok);
+      expect(orig.headers.get("x-attachment-variant")).toBe("original");
+      expect((orig.body as Buffer).toString("utf8")).toBe(evil); // byte a byte el original
+    }
     close();
   });
   it("tipos no admitidos y tickets resueltos", async () => {

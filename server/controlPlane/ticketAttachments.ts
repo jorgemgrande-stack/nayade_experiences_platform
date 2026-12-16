@@ -10,6 +10,7 @@ import { getAuth, requireScope } from "./auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
 import { opsLog } from "../_core/ops/log";
+import { sanitizeCsv } from "../_core/csvSafe";
 
 /** Rutas con el archivo en el cuerpo: el lector general (256 KB) no las lee, lo hacen ellas. */
 export const TICKET_UPLOAD_PATHS = /^\/cp\/v1\/(?:commerce\/tenants\/[^/]+\/)?tickets\/\d+\/attachments\/?(\?|$)/;
@@ -22,14 +23,36 @@ export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, 
 /** Vista para la EMPRESA: sabe que un archivo fue retirado y cuándo, pero no el motivo ni quién. */
 export const customerAttachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
 
-export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }) {
+/** ¿Es un CSV (texto con extensión .csv)? Es el único formato que una hoja de cálculo interpreta con fórmulas. */
+export const isCsv = (a: { fileName: string; mime: string }) => a.mime === "text/plain" && /\.csv$/i.test(a.fileName);
+
+/**
+ * Entrega un adjunto. Un CSV se entrega por defecto en su VERSIÓN SEGURA (celdas con apariencia de fórmula neutralizadas,
+ * nombre «… (versión segura).csv» y cabecera X-Attachment-Variant: safe); el ORIGINAL solo con `variant=original` y queda
+ * registrado. El archivo guardado nunca se modifica.
+ */
+export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }, o: { variant?: unknown; onOriginalCsv?: () => void } = {}) {
+  let { fileName, data } = a;
+  if (isCsv(a)) {
+    if (o.variant === "original") {
+      o.onOriginalCsv?.();
+      res.setHeader("X-Attachment-Variant", "original");
+    } else {
+      const r = sanitizeCsv(data.toString("utf8"));
+      data = Buffer.from(r.text, "utf8");
+      fileName = fileName.replace(/\.csv$/i, " (versión segura).csv");
+      res.setHeader("X-Attachment-Variant", "safe");
+      res.setHeader("X-Csv-Cells-Neutralized", String(r.neutralized));
+      res.setHeader("Access-Control-Expose-Headers", "X-Attachment-Variant, X-Csv-Cells-Neutralized, Content-Disposition");
+    }
+  }
   res.setHeader("Content-Type", a.mime);
-  res.setHeader("Content-Length", String(a.data.length));
-  res.setHeader("Content-Disposition", `attachment; filename="${a.fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(a.fileName)}`);
+  res.setHeader("Content-Length", String(data.length));
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
   res.setHeader("Cache-Control", "private, no-store");
-  res.end(a.data);
+  res.end(data);
 }
 
 export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
@@ -72,7 +95,8 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
 
   r.get("/:id/attachments/:aid", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
-    sendAttachment(res, await files.open(ticket.id, id.parse(req.params.aid), { tenantId: ticket.tenantId }));
+    const aid = id.parse(req.params.aid);
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
