@@ -101,11 +101,12 @@ describe("asistente de telefonía", () => {
   });
 
   it("un número para Voice y centralita a la vez: conflicto que requiere intervención", async () => {
-    const { svc, sim, numbers } = await connected({}, { voiceEngineReady: async () => true });
+    const { svc, sim, numbers, store } = await connected({}, { voiceEngineReady: async () => true });
     await svc.simulateExternalContract(sim, "+34910000011");
     const id = (await numbers.numbers())[0].id;
-    await numbers.assign(id, "voice", null, 1);
-    await numbers.assign(id, "pbx", null, 1);
+    // Estado heredado: hoy la asignación no permite dos rutas de entrada sin confirmar (y confirmar sustituye la anterior)
+    await store.assign(id, "voice", null, 1);
+    await store.assign(id, "pbx", null, 1);
     const v = await svc.view(ALL);
     expect(v.process.state).toBe("needs_attention");
     expect(service(v, "voice").pending.join(" ")).toMatch(/solo pueden ir a un sitio/);

@@ -11,13 +11,14 @@
  *    el usuario del proveedor. Encontrar un usuario por correo solo sirve si ese correo lo reservó antes esta misma empresa.
  */
 import {
-  ZADARMA_PROVIDER, canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
+  MODULE_LABELS, ZADARMA_PROVIDER, canConnectWhatsapp, eligibleFor, orderKey, reusableNumbers,
   type AccountState, type DocGroup, type NumberCapabilities, type NumberStatus, type ZadarmaHolder, type ZadarmaModule, type ZadarmaNumber,
 } from "../../shared/zadarma";
 import { createHash } from "node:crypto";
 import { ProviderIndexUnavailable, emailRef, type RefKind } from "./accountIndex";
 import { ZadarmaError, type Destination, type ProviderNumber, type RegistrationResult } from "./client";
 import { DIAL_PREFIX, orderRule } from "../../shared/zadarmaPolicy";
+import { assignmentPlan } from "../../shared/zadarmaProcess";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import type { DocGroupRow, NumberInput, OrderRow } from "./store";
 
@@ -417,11 +418,18 @@ export class NumbersService {
   // ── Asignaciones ─────────────────────────────────────────────────────────────────
 
   /** Asigna el número a un módulo. Los números aún no activos pueden asignarse (intención) pero no cuentan como «listos». */
-  async assign(numberId: number, module: ZadarmaModule, target: string | null, actor: number | null) {
+  async assign(numberId: number, module: ZadarmaModule, target: string | null, actor: number | null, o: { confirmReplace?: boolean } = {}) {
     const n = await this.mustNumber(numberId);
     if (n.status === "released" || n.status === "failed" || n.status === "suspended") throw new ZadarmaServiceError("precondition", "Este número no está disponible para asignar.");
     const e = eligibleFor(module, n);
     if (!e.ok && n.status === "active") throw new ZadarmaServiceError("precondition", e.reason);
+    // Las llamadas entrantes solo las contesta un servicio: sustituir la ruta existente exige confirmación explícita
+    const plan = assignmentPlan(n.assignments.map((a) => a.module), module);
+    if (plan.replaces.length) {
+      const names = plan.replaces.map((m) => MODULE_LABELS[m]).join(" y ");
+      if (!o.confirmReplace) throw new ZadarmaServiceError("conflict", `Este número ya contesta las llamadas con ${names}. Si continúas, dejará de hacerlo y las contestará ${MODULE_LABELS[module]}. Confirma el cambio para sustituirlo.`);
+      for (const m of plan.replaces) await this.d.store.unassign(numberId, m);
+    }
     await this.d.store.assign(numberId, module, target?.trim().slice(0, 160) || null, actor);
     return this.mustNumber(numberId);
   }

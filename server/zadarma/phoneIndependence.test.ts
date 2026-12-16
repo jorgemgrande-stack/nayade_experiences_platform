@@ -91,3 +91,22 @@ describe("Elephant Phone y Elephant Voice AI: dependencias", () => {
     });
   });
 });
+
+describe("numeración compartida: rutas de entrada", () => {
+  it("un número admite varios servicios, pero solo uno contesta las llamadas entrantes", async () => {
+    const { assignmentPlan } = await import("@shared/zadarmaProcess");
+    expect(assignmentPlan(["pbx"], "voice").replaces).toEqual(["pbx"]);
+    expect(assignmentPlan(["voice"], "pbx").replaces).toEqual(["voice"]);
+    // WhatsApp y SMS son canales independientes de la ruta de entrada: conviven sin sustituir nada
+    expect(assignmentPlan(["pbx"], "sms").replaces).toEqual([]);
+    expect(assignmentPlan(["pbx", "sms"], "whatsapp").replaces).toEqual([]);
+    expect(assignmentPlan([], "voice").replaces).toEqual([]);
+    // Meta puede llamar o enviar un SMS de verificación: aviso, no bloqueo
+    expect(assignmentPlan(["voice"], "whatsapp").warnings.length).toBeGreaterThan(0);
+  });
+  it("la compatibilidad con Meta y con el audio real figura como pendiente de validación, no como garantizada", async () => {
+    const { PENDING_REAL_VALIDATION } = await import("@shared/zadarmaProcess");
+    expect(PENDING_REAL_VALIDATION.whatsapp).toMatch(/no está certificada|aún no/);
+    expect(PENDING_REAL_VALIDATION.voice).toMatch(/aún no/);
+  });
+});

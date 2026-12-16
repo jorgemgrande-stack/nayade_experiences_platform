@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PENDING_REAL_VALIDATION } from "@shared/zadarmaProcess";
 import { MODULE_LABELS, PBX_PATH, SMS_PATH, TELEPHONY_PATH, TELEPHONY_SETUP_PATH, ZADARMA_MODULES, eligibleFor, type ZadarmaModule, type ZadarmaNumber } from "@shared/zadarma";
 import { AccountPanel } from "./AccountPanel";
 import { NumberOrder } from "./NumberOrder";
@@ -31,7 +32,12 @@ const MODULE_PAGES: Record<ZadarmaModule, string> = {
 function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaNumber; allowed: Record<ZadarmaModule, boolean>; simulated: boolean; readOnly?: boolean; onChange: () => void }) {
   const { t, format } = useI18n();
   const when = (iso: string | null | undefined) => format.dateTime(iso, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const assign = trpc.zadarma.assign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
+  // Sustituir la ruta de las llamadas entrantes (Voice ↔ centralita) nunca se hace sin avisar y sin confirmación
+  const [replace, setReplace] = useState<{ module: ZadarmaModule; message: string } | null>(null);
+  const assign = trpc.zadarma.assign.useMutation({
+    onSuccess: () => { setReplace(null); onChange(); },
+    onError: (e, v) => (e.data?.code === "CONFLICT" ? setReplace({ module: v.module, message: e.message }) : toastError(e)),
+  });
   const unassign = trpc.zadarma.unassign.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const autorenew = trpc.zadarma.setAutorenew.useMutation({ onSuccess: onChange, onError: (e) => toastError(e) });
   const mine = new Set(n.assignments.map((a) => a.module));
@@ -68,6 +74,16 @@ function NumberCard({ n, allowed, simulated, readOnly, onChange }: { n: ZadarmaN
           })}
         </div>
         {ZADARMA_MODULES.filter((m) => allowed[m] && !mine.has(m) && n.status === "active" && !eligibleFor(m, n).ok).map((m) => <p key={m} className="text-xs text-warning">{t("telefoniaC.numbers.moduleUnavailable", { module: MODULE_LABELS[m], reason: (eligibleFor(m, n) as { reason: string }).reason })}</p>)}
+        {replace && (
+          <div role="alertdialog" aria-label="Confirmar el cambio de ruta de llamadas" data-testid="confirmar-ruta" className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+            <p>{replace.message}</p>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={assign.isPending} onClick={() => assign.mutate({ numberId: n.id, module: replace.module, target: null, confirmReplace: true })}>Confirmar el cambio</Button>
+              <Button size="sm" variant="outline" onClick={() => setReplace(null)}>Cancelar</Button>
+            </div>
+          </div>
+        )}
+        {ZADARMA_MODULES.filter((m) => mine.has(m) && PENDING_REAL_VALIDATION[m]).map((m) => <p key={m} className="text-xs text-muted-foreground" data-testid="validacion-pendiente">{MODULE_LABELS[m]}: {PENDING_REAL_VALIDATION[m]}</p>)}
         {n.status !== "active" && <p className="text-xs text-muted-foreground">{t("telefoniaC.numbers.inProgress")}</p>}
         {mine.size > 0 && !readOnly && (
           <ul className="space-y-1 text-sm" aria-label={t("telefoniaC.numbers.manageOf", { number: n.e164 })}>

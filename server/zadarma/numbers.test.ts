@@ -123,10 +123,19 @@ describe("asignación a varios módulos", () => {
     await order(svc, "3001", "34910000011", { module: "whatsapp" });
     const n = (await store.numberByE164("+34910000011"))!;
     await svc.assign(n.id, "voice", "agente-1", 1);
-    await svc.assign(n.id, "pbx", null, 1);
     const after = await svc.unassign(n.id, "whatsapp");
     expect(after.status).toBe("active");
-    expect(after.assignments.map((a) => a.module).sort()).toEqual(["pbx", "voice"]);
+    expect(after.assignments.map((a) => a.module)).toEqual(["voice"]);
+  });
+  it("las llamadas entrantes solo las contesta un servicio: sustituir la ruta exige confirmación y no se hace en silencio", async () => {
+    const { svc, store } = await activeKit();
+    await order(svc, "3001", "34910000011");
+    const n = (await store.numberByE164("+34910000011"))!;
+    await svc.assign(n.id, "voice", "agente-1", 1);
+    await expect(svc.assign(n.id, "pbx", null, 1)).rejects.toMatchObject({ code: "conflict" });
+    expect((await store.numberByE164("+34910000011"))!.assignments.map((a) => a.module)).toEqual(["voice"]);
+    const after = await svc.assign(n.id, "pbx", null, 1, { confirmReplace: true });
+    expect(after.assignments.map((a) => a.module)).toEqual(["pbx"]);
   });
   it("SMS exige poder enviar SMS; un número con voz y sin SMS entrantes sigue sirviendo a Voice y WhatsApp", async () => {
     const { svc, store } = await activeKit();

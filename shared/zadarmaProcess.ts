@@ -67,6 +67,27 @@ export function processState(f: ProcessFacts): ProcessState {
 /** Un mismo número repartido entre servicios: lo que choca y lo que convive. */
 export interface NumberConflict { severity: "blocking" | "warning"; message: string }
 
+/**
+ * Un número es UN inventario por empresa que varios servicios pueden usar a la vez, pero solo UN servicio puede contestar sus
+ * llamadas entrantes (la «ruta de entrada»): Elephant Voice o la centralita. WhatsApp y los SMS son canales independientes de esa
+ * ruta. Reception AI usa por ahora números de su propio proveedor de voz: asignarle un número de Zadarma no está certificado.
+ */
+export const INBOUND_ROUTE_MODULES: readonly ZadarmaModule[] = ["voice", "pbx"];
+
+/** Compatibilidades que dependen de un tercero y NO están certificadas con llamadas o verificaciones reales (no se garantizan). */
+export const PENDING_REAL_VALIDATION: Partial<Record<ZadarmaModule, string>> = {
+  voice: "El audio real entre la telefonía y el agente de voz aún no se ha probado con llamadas reales.",
+  whatsapp: "La verificación de este número por Meta aún no está certificada con el proveedor de telefonía.",
+  sms: "La recepción y el envío de SMS dependen del país y del número y no están certificados con el proveedor.",
+};
+
+/** Qué cambia al asignar un servicio a un número: rutas de entrada que se sustituirían (exigen confirmación) y avisos. */
+export function assignmentPlan(existing: readonly ZadarmaModule[], next: ZadarmaModule): { replaces: ZadarmaModule[]; warnings: NumberConflict[] } {
+  const replaces = INBOUND_ROUTE_MODULES.includes(next) ? existing.filter((m) => m !== next && INBOUND_ROUTE_MODULES.includes(m)) : [];
+  const warnings = numberConflicts([...existing.filter((m) => !replaces.includes(m)), next]).filter((c) => c.severity === "warning");
+  return { replaces: [...replaces], warnings };
+}
+
 export function numberConflicts(modules: readonly ZadarmaModule[]): NumberConflict[] {
   const has = (m: ZadarmaModule) => modules.includes(m);
   const out: NumberConflict[] = [];
