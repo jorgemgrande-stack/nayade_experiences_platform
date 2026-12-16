@@ -190,7 +190,7 @@ describe("estado operativo real del conector", () => {
   };
   it("sin conexión del proveedor, aunque la configuración se diera por hecha, no es operativo y no se puede marcar como tal", async () => {
     const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "not_checked" }]);
-    await svc.activate("t", "voice", { acknowledgeCosts: true } as any, actor);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
     const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
     expect(it0.readiness.kind).toBe("not_ready");
     expect(it0.states.operational).toBe(false);
@@ -198,7 +198,7 @@ describe("estado operativo real del conector", () => {
   });
   it("con el proveedor conectado se puede marcar operativo y lo es", async () => {
     const { svc } = await withHealth(async () => [{ provider: "vapi", connection: "connected" }]);
-    await svc.activate("t", "voice", { acknowledgeCosts: true } as any, actor);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
     await svc.markOperational("t", "voice", actor);
     const it0 = (await svc.marketplace("t")).items.find((i) => i.key === "voice")!;
     expect(it0.readiness.kind).toBe("ready");
@@ -206,7 +206,7 @@ describe("estado operativo real del conector", () => {
   });
   it("si no se pudo consultar el estado, no se contradice la licencia", async () => {
     const { svc } = await withHealth(async () => null);
-    await svc.activate("t", "voice", { acknowledgeCosts: true } as any, actor);
+    await svc.activate("t", "voice", { acknowledgeExternalCosts: true }, actor);
     await svc.markOperational("t", "voice", actor);
     expect((await svc.marketplace("t")).items.find((i) => i.key === "voice")!.states.operational).toBe(true);
   });
