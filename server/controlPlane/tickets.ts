@@ -8,7 +8,8 @@
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { z } from "zod";
 import { getAuth, requireScope } from "./auth";
-import { TICKET_PRIORITIES, TICKET_SORT_KEYS, TICKET_STATUSES, TicketError, type TicketService } from "../_core/support/tickets";
+import { customerIdentity, TICKET_PRIORITIES, TICKET_SORT_KEYS, TICKET_STATUSES, TicketError, type Ticket, type TicketEvent, type TicketNotice, type TicketService } from "../_core/support/tickets";
+import type { MailLedgerReader } from "../mail/store";
 
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -43,7 +44,34 @@ export const listQuery = z.object({
   dir: z.enum(["asc", "desc"]).optional(),
 });
 
-export function createTicketsRouter(tickets: TicketService): Router {
+/** Estado del aviso por respuesta pública del equipo (id del evento → aviso), leído del registro de envíos. */
+export async function replyNotices(ledger: MailLedgerReader | null | undefined, ticket: Ticket, events: TicketEvent[]): Promise<Record<string, TicketNotice>> {
+  const out: Record<string, TicketNotice> = {};
+  const replies = events.filter((e) => e.kind === "comment" && !e.internal && !customerIdentity(e.actor));
+  if (!replies.length) return out;
+  if (!ticket.requester) {
+    for (const e of replies) out[e.id] = { status: "no_recipient", reason: "no_requester", outboxId: null };
+    return out;
+  }
+  if (!ledger) {
+    for (const e of replies) out[e.id] = { status: "not_configured", reason: "no_mail_ledger", outboxId: null };
+    return out;
+  }
+  const rows = await ledger.list({ tenantId: ticket.tenantId, keyPrefix: `ticket:${ticket.id}:replied:`, limit: 200 }).catch(() => null);
+  for (const e of replies) {
+    if (!rows) {
+      out[e.id] = { status: "unknown", reason: "ledger_unreadable", outboxId: null };
+      continue;
+    }
+    const base = `ticket:${ticket.id}:replied:${e.id}`;
+    // El intento más reciente (clave base o con sufijo :rN); sin fila no hay aviso acreditable
+    const mine = rows.filter((x) => x.idempotencyKey === base || x.idempotencyKey.startsWith(`${base}:r`)).sort((a, b) => b.id - a.id)[0];
+    out[e.id] = mine ? { status: mine.status, reason: mine.reason, outboxId: mine.id } : { status: "not_recorded", reason: null, outboxId: null };
+  }
+  return out;
+}
+
+export function createTicketsRouter(tickets: TicketService, opts: { ledger?: MailLedgerReader | null } = {}): Router {
   const r = express.Router();
   const who = (req: Request) => `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
 
@@ -80,7 +108,8 @@ export function createTicketsRouter(tickets: TicketService): Router {
     requireScope("tickets:read"),
     wrap(async (req, res) => {
       const tenantId = tenantSchema.optional().parse(req.query.tenantId);
-      res.json(await tickets.get(idSchema.parse(req.params.id), { tenantId }));
+      const d = await tickets.get(idSchema.parse(req.params.id), { tenantId });
+      res.json({ ...d, notices: await replyNotices(opts.ledger, d.ticket, d.events) });
     }),
   );
 
@@ -116,8 +145,20 @@ export function createTicketsRouter(tickets: TicketService): Router {
     requireScope("tickets:write"),
     wrap(async (req, res) => {
       const b = z.object({ text: z.string().min(1).max(5000), internal: z.boolean().default(false) }).parse(req.body);
-      const events = await tickets.comment(idSchema.parse(req.params.id), b.text, who(req), { internal: b.internal });
-      res.status(201).json({ events });
+      const out = await tickets.reply(idSchema.parse(req.params.id), b.text, who(req), { internal: b.internal });
+      // `notice`: solo en respuestas públicas con solicitante; la respuesta ya está guardada aunque el aviso falle
+      res.status(201).json({ events: out.events, eventId: out.eventId, internal: b.internal, notice: out.notice });
+    }),
+  );
+
+  // Reintento del aviso de una respuesta pública: no duplica un envío ya en cola, aceptado o entregado
+  r.post(
+    "/:id/comments/:eventId/notice",
+    requireScope("tickets:write"),
+    wrap(async (req, res) => {
+      const n = idSchema.parse(req.params.id);
+      const notice = await tickets.resendReplyNotice(n, idSchema.parse(req.params.eventId));
+      res.json({ notice });
     }),
   );
 

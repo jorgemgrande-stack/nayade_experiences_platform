@@ -135,7 +135,8 @@ function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
 function TicketDetail({ id }: { id: number }) {
   const { t, statusLabel, categoryLabel, when } = useSupportText();
   const utils = trpc.useUtils();
-  const q = trpc.support.get.useQuery({ id }, { retry: false });
+  // El hilo se actualiza solo: una respuesta del equipo aparece sin recargar (al volver a la pestaña y cada 30 s)
+  const q = trpc.support.get.useQuery({ id }, { retry: false, refetchInterval: 30_000, refetchOnWindowFocus: true });
   const [text, setText] = useState("");
   const [reason, setReason] = useState("");
   const refresh = () => {

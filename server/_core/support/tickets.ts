@@ -87,7 +87,8 @@ export interface TicketStore {
   update(id: number, patch: Partial<Omit<Ticket, "id" | "tenantId">>): Promise<Ticket>;
   get(id: number): Promise<Ticket | null>;
   list(f: TicketFilter): Promise<{ items: Ticket[]; total: number }>;
-  addEvent(e: Omit<TicketEvent, "id">): Promise<void>;
+  /** Devuelve el id del evento creado (identifica la respuesta para su aviso y su reintento). */
+  addEvent(e: Omit<TicketEvent, "id">): Promise<number>;
   events(ticketId: number): Promise<TicketEvent[]>;
 }
 
@@ -146,7 +147,9 @@ export class MemoryTicketStore implements TicketStore {
     return { items: all.slice(off, off + (f.limit ?? 50)).map((r) => ({ ...r })), total: all.length };
   }
   async addEvent(e: Omit<TicketEvent, "id">) {
-    this.evs.push({ ...e, id: ++this.evSeq });
+    const id = ++this.evSeq;
+    this.evs.push({ ...e, id });
+    return id;
   }
   async events(ticketId: number) {
     return this.evs.filter((e) => e.ticketId === ticketId).sort((a, b) => a.at - b.at || a.id - b.id).map((e) => ({ ...e }));
@@ -225,10 +228,11 @@ export class MysqlTicketStore implements TicketStore {
     return { items: rows.map(mapTicket), total: Number(cnt[0]?.n ?? 0) };
   }
   async addEvent(e: Omit<TicketEvent, "id">) {
-    await this.pool.query(
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
       "INSERT INTO support_ticket_events (ticket_id, at, actor, kind, from_value, to_value, comment, internal) VALUES (?,?,?,?,?,?,?,?)",
       [e.ticketId, e.at, e.actor, e.kind, e.fromValue, e.toValue, e.comment, e.internal ? 1 : 0],
     );
+    return Number(res.insertId);
   }
   async events(ticketId: number) {
     const [r] = await this.pool.query<mysql.RowDataPacket[]>(
@@ -256,7 +260,38 @@ export class MysqlTicketStore implements TicketStore {
  * avisos del mismo tipo (número de eventos del ticket) para la idempotencia. Un fallo del aviso nunca rompe la operación.
  * `urgent`: el ticket pasa a prioridad urgente (solo aviso interno al equipo, nunca al cliente).
  */
-export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent", n: number) => Promise<void>;
+export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent", n: number, opts?: { retry?: boolean }) => Promise<TicketNotice | void>;
+
+/**
+ * Resultado acreditable de un aviso al solicitante, tomado del registro de envíos (no de la intención de enviar).
+ * `status` es el estado del registro (pending, accepted, delivered, failed, skipped…) o, si no llegó a registrarse,
+ * `no_recipient` (el ticket no tiene un correo válido de solicitante) o `not_configured` (sin correo de plataforma).
+ * «accepted»/«delivered» NO prueban que la persona lo haya leído.
+ */
+export interface TicketNotice {
+  status: string;
+  reason: string | null;
+  outboxId: number | null;
+}
+
+/**
+ * Identidad (correo) de quien actúa desde el lado de la empresa: `customer:<tenant>/<correo>` (panel) o `user:<correo>`.
+ * Los actores del equipo (`operator:…`, `agent:…`, claves de servicio) no tienen identidad de solicitante, aunque su
+ * identificador coincida con el correo de un usuario de la empresa: el mismo humano como agente sigue siendo el equipo.
+ */
+export function customerIdentity(actor: string): string | null {
+  const type = actor.split(":", 1)[0];
+  if (type !== "customer" && type !== "user") return null;
+  const rest = actor.slice(type.length + 1);
+  const i = rest.lastIndexOf("/");
+  return (i < 0 ? rest : rest.slice(i + 1)).trim().toLowerCase() || null;
+}
+
+/** El aviso al solicitante se omite solo si quien responde ES el solicitante (mismo correo exacto, como usuario de la empresa). */
+export function isRequesterActor(actor: string, requester: string | null): boolean {
+  const who = customerIdentity(actor);
+  return !!who && !!requester && who === requester.trim().toLowerCase();
+}
 
 export class TicketService {
   constructor(
@@ -267,10 +302,11 @@ export class TicketService {
     private notify?: TicketNotifier,
   ) {}
 
-  private async tell(t: Ticket, kind: Parameters<TicketNotifier>[1]) {
-    if (!this.notify) return;
-    const n = (await this.store.events(t.id).catch(() => [])).length;
-    await this.notify(t, kind, n).catch(() => undefined);
+  private async tell(t: Ticket, kind: Parameters<TicketNotifier>[1], n?: number, opts?: { retry?: boolean }): Promise<TicketNotice | null> {
+    if (!this.notify) return null;
+    const num = n ?? (await this.store.events(t.id).catch(() => [])).length;
+    // Un fallo del aviso nunca rompe la operación; se informa como «error» para no darlo por enviado
+    return (await this.notify(t, kind, num, opts).catch(() => ({ status: "error", reason: "notifier_error", outboxId: null }))) ?? null;
   }
 
   async create(
@@ -349,15 +385,41 @@ export class TicketService {
   }
 
   async comment(id: number, text: string, actor: string, opts: { internal?: boolean; tenantId?: string } = {}): Promise<TicketEvent[]> {
+    return (await this.reply(id, text, actor, opts)).events;
+  }
+
+  /**
+   * Como `comment`, pero devuelve también el evento creado y el resultado del aviso al solicitante (solo en respuestas
+   * públicas del equipo). La respuesta queda guardada aunque el aviso falle.
+   */
+  async reply(
+    id: number,
+    text: string,
+    actor: string,
+    opts: { internal?: boolean; tenantId?: string } = {},
+  ): Promise<{ events: TicketEvent[]; eventId: number; notice: TicketNotice | null }> {
     const tk = await this.must(id, opts.tenantId);
     const c = text.trim();
     if (!c) throw new TicketError("invalid_input", "El comentario no puede estar vacío");
     if (tk.status === "closed") throw new TicketError("invalid_transition", "El ticket está cerrado");
     await this.store.update(id, { updatedAt: this.now() });
-    await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
-    // Respuesta PÚBLICA de alguien distinto de quien lo abrió: aviso al solicitante (las notas internas, nunca)
-    if (!opts.internal && tk.requester && !actor.toLowerCase().includes(tk.requester.toLowerCase())) await this.tell(tk, "replied");
-    return this.store.events(id);
+    const eventId = await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
+    // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
+    const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
+    return { events: await this.store.events(id), eventId, notice };
+  }
+
+  /**
+   * Reintenta el aviso de una respuesta pública. Si el envío anterior consta como enviado o en cola no se duplica; solo se
+   * vuelve a intentar si falló o se omitió.
+   */
+  async resendReplyNotice(id: number, eventId: number, opts: { tenantId?: string } = {}): Promise<TicketNotice | null> {
+    const tk = await this.must(id, opts.tenantId);
+    const ev = (await this.store.events(id)).find((e) => e.id === eventId);
+    if (!ev || ev.kind !== "comment" || ev.internal) throw new TicketError("not_found", "Respuesta pública no encontrada");
+    if (customerIdentity(ev.actor)) throw new TicketError("invalid_input", "Solo se avisa de respuestas del equipo");
+    if (!tk.requester) return { status: "no_recipient", reason: "no_requester", outboxId: null };
+    return this.tell(tk, "replied", eventId, { retry: true });
   }
 
   /** Si se indica `tenantId`, un ticket de otra empresa se comporta como inexistente. */
@@ -367,7 +429,7 @@ export class TicketService {
     return tk;
   }
 
-  private event(ticketId: number, actor: string, kind: TicketEventKind, from: string | null, to: string | null, comment: string | null, internal: boolean) {
+  private event(ticketId: number, actor: string, kind: TicketEventKind, from: string | null, to: string | null, comment: string | null, internal: boolean): Promise<number> {
     return this.store.addEvent({ ticketId, at: this.now(), actor: actor.slice(0, 100), kind, fromValue: from, toValue: to, comment, internal });
   }
 }

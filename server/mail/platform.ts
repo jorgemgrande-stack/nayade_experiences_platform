@@ -177,17 +177,23 @@ export class PlatformMailer {
   /** Tickets de soporte: aviso a quien lo abrió (si es un correo) y aviso interno de ticket nuevo. */
   ticketNotifier(): TicketNotifier {
     const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    return async (t, kind, n) => {
+    return async (t, kind, n, opts) => {
       const ticketRef = `T-${t.id}`;
       const facts = (summary: string, status: AlertFacts["status"]): AlertFacts => ({ key: `ticket:${t.id}:${kind}:${n}`, occurredAt: t.updatedAt, tenantId: t.tenantId, summary, status, reference: ticketRef, details: [{ label: "Asunto", value: t.title.slice(0, 120) }, { label: "Prioridad", value: t.priority }], link: "#/soporte" });
       if (kind === "received") await this.alert("admin.ticket_created", facts(`Nuevo ticket ${ticketRef} (prioridad ${t.priority}).`, { label: "Abierto", tone: "info" }));
       if (kind === "urgent" || (kind === "received" && t.priority === "urgent")) await this.alert("admin.ticket_urgent", { ...facts(`El ticket ${ticketRef} tiene prioridad urgente.`, { label: "Urgente", tone: "error" }), key: `ticket:${t.id}:urgent:${n}` });
       if (kind === "reopened") await this.alert("admin.ticket_reopened", facts(`El ticket ${ticketRef} se ha reabierto.`, { label: "Reabierto", tone: "warning" }));
       // La urgencia es solo un aviso interno: el cliente no recibe nada
-      if (kind === "urgent") return;
+      if (kind === "urgent") return { status: "not_applicable", reason: "internal_only", outboxId: null };
       if (kind === "received") await this.opsNotice(`ticket:${t.id}:created`, `Nuevo ticket ${ticketRef} (${t.priority})`, [`Empresa: ${t.tenantId}.`, `Asunto: ${t.title.slice(0, 120)}.`]);
-      if (!t.requester || !EMAIL.test(t.requester)) return;
-      await this.send(t.tenantId, `ticket:${t.id}:${kind}:${n}`, "operational", t.requester, this.t.supportTicket({ kind, ticketRef, subject: t.title }));
+      if (!t.requester || !EMAIL.test(t.requester)) return { status: "no_recipient", reason: t.requester ? "invalid_requester" : "no_requester", outboxId: null };
+      const content = this.t.supportTicket({ kind, ticketRef, subject: t.title });
+      const base = `ticket:${t.id}:${kind}:${n}`;
+      let r = await this.send(t.tenantId, base, "operational", t.requester, content);
+      // Reintento explícito: un envío fallido u omitido no vuelve a salir con su misma clave, así que se usa una nueva
+      // clave por intento. Uno ya en cola, aceptado o entregado devuelve el existente sin duplicar.
+      if (opts?.retry) for (let i = 1; i <= 5 && r.duplicate && (r.status === "failed" || r.status === "skipped"); i++) r = await this.send(t.tenantId, `${base}:r${i}`, "operational", t.requester, content);
+      return { status: r.status, reason: r.reason, outboxId: r.id };
     };
   }
 
