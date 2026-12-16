@@ -5,12 +5,13 @@
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
-import { carryKey, itemKey, patchByKey } from "@shared/studio/itemKeys";
+import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
+import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,13 @@ export function BlockInspector({
     update((b) => {
       const cur = b.data as unknown as Record<string, unknown>;
       const next = typeof value === "function" ? (value as (c: unknown) => unknown)(cur[key]) : value;
-      return { ...b, data: { ...cur, [key]: next } } as PageBlock;
+      const out = { ...b, data: { ...cur, [key]: next } } as PageBlock;
+      // Mover, quitar o duplicar un elemento de una lista: sus ajustes de parte lo siguen
+      if (b.parts && Array.isArray(cur[key]) && Array.isArray(next)) {
+        const parts = reindexListParts(b.parts, key, cur[key] as object[], next as object[]);
+        if (parts !== b.parts) { const { parts: _p, ...rest } = out; return (parts ? { ...rest, parts } : rest) as PageBlock; }
+      }
+      return out;
     }, coalesce ? `${block.id}:${key}` : undefined);
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
@@ -719,6 +726,15 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Bajar")} disabled={i === value.length - 1} onClick={() => move(i, 1)}>
                 <ArrowDown className="h-3.5 w-3.5" />
               </Button>
+              {value.length < field.max && (
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Duplicar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => {
+                  const copy = markCopy({ ...item }, item);
+                  write((cur) => { const at = cur.findIndex((it) => itemKey(it) === key); const next = [...cur]; next.splice(at + 1, 0, copy); return next; });
+                  setOpenKey(itemKey(copy));
+                }}>
+                  <Copy className="h-3.5 w-3.5" />
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={tx("Quitar {v}", { v: tx.lower(tx(field.itemLabel)) })} onClick={() => write((cur) => cur.filter((it) => itemKey(it) !== key))}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>

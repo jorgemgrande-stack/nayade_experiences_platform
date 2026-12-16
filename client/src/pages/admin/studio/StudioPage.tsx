@@ -52,6 +52,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
@@ -61,6 +62,9 @@ import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
+import { ChromePartPanel } from "@/components/admin/studio/ChromePartPanel";
+import { parseChromeParts, serializeChromeParts } from "@shared/studio/chrome";
+import type { PartStyles } from "@shared/studio/parts";
 import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
 import { normalizeWhatsapp } from "@shared/whatsappButton";
 import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
@@ -159,6 +163,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
+  /** Parte del bloque seleccionado (titular, subtítulo, botón…) cuyos controles se ven en el inspector */
+  const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
@@ -246,6 +252,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
+  // Cabecera y pie: parte seleccionada en el lienzo y sus ajustes (de toda la web; se guardan aparte de la página)
+  const [chromeSel, setChromeSel] = useState<string | null>(null);
+  const themeSettings = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false, retry: false });
+  const chromeSaved = useMemo(() => parseChromeParts((themeSettings.data as Record<string, string> | undefined)?.site_chrome_parts), [themeSettings.data]);
+  const [chromeDraft, setChromeDraft] = useState<PartStyles | undefined>(undefined);
+  const [chromeLoaded, setChromeLoaded] = useState(false);
+  useEffect(() => { if (themeSettings.data && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeLoaded(true); } }, [themeSettings.data, chromeSaved, chromeLoaded]);
+  const chromeDirty = chromeLoaded && serializeChromeParts(chromeDraft) !== serializeChromeParts(chromeSaved);
+  const chromeSave = trpc.integrations.themeSave.useMutation();
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
   const [canvasKey, setCanvasKey] = useState(0);
   const [canvasReady, setCanvasReady] = useState(false);
@@ -318,6 +333,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   panelsRef.current = { leftOpen, rightOpen };
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
+    setSelectedPart((p) => (p && p.blockId === id ? p : null));
+    if (id) setChromeSel(null);
     if (id) {
       setInspTab("content");
       if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
@@ -590,6 +607,25 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           setItemFocus({ blockId: m.id, index: m.index });
         }
         break;
+      case "chromePart":
+        if (!viewing && chromeLoaded) {
+          setWaOpen(false);
+          setSelectedId(null);
+          setSelectedPart(null);
+          setChromeSel(m.key);
+          if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
+        }
+        break;
+      case "part":
+        if (!viewing) {
+          setWaOpen(false);
+          setSelectedId(m.id);
+          setSelectedPart({ blockId: m.id, key: m.key });
+          const idx = /^[a-zA-Z0-9]+\.(\d+)\./.exec(m.key);
+          if (idx) setItemFocus({ blockId: m.id, index: Number(idx[1]) });
+          if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
+        }
+        break;
       case "pickImage":
         if (!viewing && doc.loaded) setPickImage({ id: m.id, key: m.key });
         break;
@@ -683,12 +719,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       pageTitle,
       readOnly: !!viewing,
       itemFocus: viewing ? null : itemFocus,
+      selectedPart: viewing || selectedPart?.blockId !== selectedId ? null : selectedPart,
+      chromeParts: chromeDraft ?? null,
+      chromeSelected: viewing ? null : chromeSel,
       pagePath,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1089,6 +1128,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         {/* ── Panel izquierdo ── */}
         {leftOpen && (
           <aside className="absolute inset-y-0 left-0 z-30 w-[min(88vw,300px)] shrink-0 overflow-hidden border-r border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-left-3 motion-reduce:animate-none lg:static lg:w-[244px] lg:shadow-none xl:w-[264px] 2xl:w-[280px]" aria-label={tx("Biblioteca y estructura")}>
+            <PartSelectionContext.Provider value={{ part: selectedPart, select: (blockId, key) => handlerRef.current({ kind: "part", id: blockId, key }) }}>
             <LeftPanel
               tab={leftTab}
               onTab={setLeftTab}
@@ -1130,6 +1170,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 )
               }
             />
+            </PartSelectionContext.Provider>
           </aside>
         )}
 
@@ -1294,7 +1335,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               )}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              {viewing ? (
+              {chromeSel && !selected && !viewing ? (
+                <StudioDeviceContext.Provider value={device}>
+                <ChromePartPanel
+                  partKey={chromeSel}
+                  parts={chromeDraft}
+                  dirty={chromeDirty}
+                  saving={chromeSave.isPending}
+                  onChange={setChromeDraft}
+                  onDiscard={() => setChromeDraft(chromeSaved)}
+                  onClose={() => setChromeSel(null)}
+                  onSave={async () => {
+                    try {
+                      await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) } });
+                      await utils.integrations.themeGet.invalidate();
+                      await utils.public.getTheme.invalidate();
+                      toast.success(tx("Ajustes de la cabecera y el pie guardados: ya se ven en toda tu web."));
+                    } catch (e) {
+                      toast.error((e as Error).message || tx("No se ha podido guardar"));
+                    }
+                  }}
+                />
+                </StudioDeviceContext.Provider>
+              ) : viewing ? (
                 <p className="text-sm text-muted-foreground">{tx("Mientras ves una versión anterior no se puede editar.")}</p>
               ) : selected ? (
                 <>
@@ -1306,6 +1369,26 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 )}
                 <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
                 <StudioDeviceContext.Provider value={device}>
+                <SelectionPath
+                  block={selected}
+                  partKey={selectedPart?.blockId === selected.id ? selectedPart.key : null}
+                  onHome={() => select(null)}
+                  onBlock={() => setSelectedPart(null)}
+                  onItem={(index) => setItemFocus({ blockId: selected.id, index })}
+                />
+                {selectedPart?.blockId === selected.id ? (
+                <div className="mt-4">
+                <PartInspector
+                  key={`${selected.id}:${selectedPart.key}`}
+                  block={selected}
+                  partKey={selectedPart.key}
+                  update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
+                  onBlock={() => setSelectedPart(null)}
+                />
+                </div>
+                ) : (
+                <div className="mt-4 space-y-4">
+                <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                 <BlockInspector
                   key={selected.id}
                   block={selected}
@@ -1329,6 +1412,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </div>
+                )}
                 </StudioDeviceContext.Provider>
                 </ItemFocusContext.Provider>
                 </>
