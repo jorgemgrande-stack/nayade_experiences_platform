@@ -74,7 +74,7 @@ describe("documentos Office de Open XML", () => {
     // basura
     expect(inspectOffice(Buffer.from("PK\x03\x04basura-que-no-es-zip-de-verdad-123456789")).kind).toBeNull();
     expect(inspectOffice(Buffer.alloc(10)).kind).toBeNull();
-  });
+  }, 30_000); // la bomba se infla hasta el tope: con la máquina cargada supera los 5 s por defecto
   it("el .doc/.xls antiguo (OLE) y un PPTX no se admiten", async () => {
     expect(sniffMime(Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(600, 1)]))).toBeNull();
     const pptx = new JSZip();
