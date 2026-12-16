@@ -71,7 +71,7 @@ export interface ElephantStack {
   cpPort: number;
   appPort: number;
   /** Con `humanOperators`: sesión de una PERSONA del CRM (cookie + CSRF + origen) para `username` (root=superadmin, sara=admin, ana=ventas). */
-  operatorSession(username: "root" | "sara" | "ana"): Promise<{ headers: Record<string, string>; email: string }>;
+  operatorSession(username: "root" | "sara" | "ana" | "marta"): Promise<{ headers: Record<string, string>; email: string }>;
   request(port: number, method: string, p: string, o?: ReqOpts): Promise<Res>;
   cp(method: string, p: string, o?: ReqOpts): Promise<Res>;
   hostOf(tenantId: string): string;
@@ -246,7 +246,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
   const internalTenants = new MysqlInternalTenantStore(regPool);
   const HUMAN_ORIGIN = o.humanOrigin ?? "https://crm.elephant.test";
-  const HUMAN_PW = { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821" };
+  const HUMAN_PW = { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821", marta: "Soporte-Alba-Mar-5521" };
   let humanOps: import("./controlPlane/operatorAuth").OperatorAuthService | undefined;
   if (o.humanOperators) {
     const { OperatorAuthService } = await import("./controlPlane/operatorAuth");
@@ -256,6 +256,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     const root = { id: 1, username: "root", role: "superadmin" as const };
     await humanOps.create(root, { username: "sara", email: `sara-${run}@big.example`, displayName: "Sara Admin", role: "admin", password: HUMAN_PW.sara });
     await humanOps.create(root, { username: "ana", email: `ana-${run}@big.example`, displayName: "Ana Ventas", role: "sales", password: HUMAN_PW.ana });
+    await humanOps.create(root, { username: "marta", email: `marta-${run}@big.example`, displayName: "Marta Soporte", role: "support", password: HUMAN_PW.marta });
   }
   if (o.usage) await regPool.query("CREATE TABLE IF NOT EXISTS usage_hourly (tenant_id VARCHAR(63) NOT NULL, metric VARCHAR(64) NOT NULL, hour_start TIMESTAMP(3) NOT NULL, quantity DOUBLE NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, metric, hour_start)) ENGINE=InnoDB");
   // Alertas de «Mis recursos»: el sistema de alertas administrativas se sustituye por un registro, y el transporte de correo real por un contador (debe quedar a 0)

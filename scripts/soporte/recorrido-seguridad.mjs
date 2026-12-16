@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
 const PORT = 8095, PW = "Panel-Segura-2026-qa!";
-const SARA = { user: "sara", pw: "Monte-Gestion-Roble-7731" }, ROOT = { user: "root", pw: "Raiz-Segura-Prado-2026!" };
+const SARA = { user: "sara", pw: "Monte-Gestion-Roble-7731" }, ROOT = { user: "root", pw: "Raiz-Segura-Prado-2026!" }, MARTA = { user: "marta", pw: "Soporte-Alba-Mar-5521" };
 const [TA, EA, TB, EB] = process.argv.slice(2);
 const OUT = process.env.OUT ?? "../entrega_soporte_fase3/capturas-seguridad";
 fs.mkdirSync(OUT, { recursive: true });
@@ -181,6 +181,19 @@ ok("6c El agente ve la solicitud con el motivo y las acciones", (await sara.p.lo
 await shot(sara.p, "09-crm-solicitud-retirada-1440");
 // acceso excepcional: la separación de permisos (soporte sin tickets:restricted → 403) la cubren las pruebas automáticas;
 // en la pila de QA «sara» es administradora, así que aquí se valida el recorrido de interfaz con motivo y constancia
+// Operadora de SOPORTE sin privilegios administrativos (cuenta de pruebas aislada): gestiona solicitudes pero NO abre lo restringido
+const marta = await crm(MARTA);
+await openTicket(marta, "Seguridad de adjuntos QA");
+ok("6d1 Soporte ve la solicitud y puede gestionarla (aceptar/rechazar)", (await marta.p.locator('[data-testid="aceptar-retirada"]').count()) >= 1 && (await marta.p.locator('[data-testid="rechazar-retirada"]').count()) >= 1);
+let martaDownloaded = false;
+marta.p.on("download", () => (martaDownloaded = true));
+await marta.p.locator('[data-testid="abrir-restringido"]').first().click();
+await dialogBtn(marta.p, /Continuar/);
+{ const d = marta.p.getByRole("dialog"); await d.waitFor({ timeout: 8000 }); await d.locator("[data-autofocus]").fill("Necesito revisar el documento antes de decidir"); await d.getByRole("button", { name: /Abrir documento/ }).click(); }
+await marta.p.locator(".toast").first().waitFor({ timeout: 8000 }).catch(() => undefined);
+const toastM = (await marta.p.locator(".toast").allInnerTexts()).join("|");
+await shot(marta.p, "09c-crm-soporte-sin-permiso-excepcional-1440");
+ok("6d2 Soporte NO puede abrir el documento restringido (permiso específico denegado, sin descarga)", !martaDownloaded && /permiso|403|prohib|acceso|forbidden/i.test(toastM), toastM.slice(0, 120));
 const root = await crm(ROOT);
 await openTicket(root, "Seguridad de adjuntos QA");
 const d6 = root.p.waitForEvent("download", { timeout: 15000 });
