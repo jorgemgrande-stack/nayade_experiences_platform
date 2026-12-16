@@ -82,7 +82,8 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     const items = (await op("GET", `/internal-tenants/${tenantId}/marketplace`)).json.items as any[];
     expect(items.some((i) => i.family === "core_plan")).toBe(false);
     expect(items.find((i) => i.key === "connect-voice")?.blockers).toEqual([]);
-    const planned = items.find((i) => i.states.technical === "planned");
+    // Los pilotos internos (lista del servidor) sí se activan; el resto de planificados, no
+    const planned = items.find((i) => i.states.technical === "planned" && !i.pilot);
     if (planned) {
       expect((await op("POST", `/internal-tenants/${tenantId}/marketplace/${planned.key}/activate`, { acknowledgeExternalCosts: true })).status).toBe(409);
     }
@@ -101,7 +102,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     // Solo las dos capacidades de Studio: ni CRM, ni tienda, ni facturación, ni otros productos opcionales
     const [caps] = await s.regPool.query<mysql.RowDataPacket[]>("SELECT capabilities FROM tenant_courtesy_grants WHERE tenant_id = ? AND status = 'active'", [tenantId]);
     expect(caps).toHaveLength(1);
-    expect(JSON.parse(String(caps[0].capabilities)).sort()).toEqual(["cms-editor", "cms-pages-forms"]);
+    expect(JSON.parse(String(caps[0].capabilities)).sort()).toEqual(["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"]);
     // Sin checkout, pedido, factura, suscripción ni cobro
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM subscriptions WHERE company_id = ?", [companyId])).toBe(0);
     expect(await count(s.crmPool, "SELECT COUNT(*) AS n FROM commercial_orders WHERE company_id = ?", [companyId])).toBe(0);
@@ -366,7 +367,7 @@ describe.skipIf(!URL_)("Mi Big Elephant (e2e)", () => {
     it("módulo opcional (Elephant People) junto al conector y a Studio: cada licencia concede solo lo suyo y se retiran por separado", async () => {
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/activate`, {}));
       const caps = Object.fromEntries((await grants()).map((g) => [g.product_key, JSON.parse(String(g.capabilities))]));
-      expect(caps).toEqual({ "connect-people": ["people-hr"], "connect-whatsapp-ai": ["whatsapp-ai"], "internal-studio": ["cms-editor", "cms-pages-forms"] });
+      expect(caps).toEqual({ "connect-people": ["people-hr"], "connect-whatsapp-ai": ["whatsapp-ai"], "internal-studio": ["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"] });
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-whatsapp-ai/deactivate`, { reason: "Fin de la prueba" }));
       expect((await grants()).map((g) => g.product_key)).toEqual(["connect-people", "internal-studio"]);
       ok(await op("POST", `/internal-tenants/${tenantId}/marketplace/connect-people/deactivate`, { reason: "Fin de la prueba" }));

@@ -66,7 +66,9 @@ describe("Elephant Connect corporativo: activación directa", () => {
   it("Studio concede solo sus dos capacidades; un conector no necesita plan base ni Studio", async () => {
     const { svc, grants } = await setup();
     await svc.activate("t", "internal-studio", {}, actor);
-    expect(grants[0].capabilities).toEqual(["cms-editor", "cms-pages-forms"]);
+    expect(grants[0].capabilities).toEqual(["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"]);
+    // Independencia: ni tienda, ni CRM, ni facturación, ni SEO Control (producto aparte)
+    for (const c of grants[0].capabilities) expect(c).not.toMatch(/^(shop|crm|bill|seo-control)/);
     await svc.activate("t", "people", {}, actor);
     expect(grants[1].capabilities).toEqual(["people-hr"]);
     await svc.activate("t", "needs-plan", {}, actor);
@@ -143,5 +145,38 @@ describe("destino tras entrar en el panel", () => {
     expect(safeAdminPath("/admin/studio")).toBe("/admin/studio");
     expect(safeAdminPath("/admin")).toBe("/admin");
     for (const bad of ["//evil.example", "https://evil.example", "/administrador", "/admin/../etc", "/admin//x", "/x", "", undefined, "/admin/a?b=1", "/admin/%2e%2e"]) expect(safeAdminPath(bad), String(bad)).toBeNull();
+  });
+});
+
+describe("actualización controlada de licencias internas antiguas", () => {
+  it("Studio concedido con las dos capacidades antiguas se actualiza a las seis y no toca otras licencias", async () => {
+    const { svc, grants } = await setup();
+    // licencia antigua: solo editor y páginas
+    grants.push({ id: 90, productKey: "internal-studio", productName: "Elephant Studio", state: "active", setupPending: false, endsAt: null, reason: "antigua", capabilities: ["cms-editor", "cms-pages-forms"] });
+    grants.push({ id: 91, productKey: "people", productName: "PEOPLE", state: "active", setupPending: false, endsAt: null, reason: "x", capabilities: ["people-hr"] });
+    const before = await item(svc, "internal-studio");
+    expect(before.capabilityUpdate?.missing.sort()).toEqual(["cms-blog", "cms-domain", "cms-seo", "web-multilang"]);
+    const r = await svc.refreshCapabilities("t", "internal-studio", actor);
+    expect(r.changed).toBe(true);
+    const live = grants.filter((g) => g.state === "active" && g.productKey === "internal-studio");
+    expect(live).toHaveLength(1);
+    expect(live[0].capabilities.slice().sort()).toEqual(["cms-blog", "cms-domain", "cms-editor", "cms-pages-forms", "cms-seo", "web-multilang"]);
+    expect(grants.find((g) => g.id === 91)!.state).toBe("active");
+    expect((await item(svc, "internal-studio")).capabilityUpdate).toBeNull();
+    // idempotente
+    expect((await svc.refreshCapabilities("t", "internal-studio", actor)).changed).toBe(false);
+  });
+  it("no actualiza una licencia que concede capacidades ajenas a la definición actual ni un producto inactivo", async () => {
+    const { svc, grants } = await setup();
+    await expect(svc.refreshCapabilities("t", "internal-studio", actor)).rejects.toBeInstanceOf(InternalActivationError);
+    grants.push({ id: 92, productKey: "internal-studio", productName: "Elephant Studio", state: "active", setupPending: true, endsAt: null, reason: "x", capabilities: ["cms-editor", "shop-store"] });
+    expect((await item(svc, "internal-studio")).capabilityUpdate).toBeNull();
+    expect((await svc.refreshCapabilities("t", "internal-studio", actor)).changed).toBe(false);
+  });
+  it("conserva «pendiente de configuración»", async () => {
+    const { svc, grants } = await setup();
+    grants.push({ id: 93, productKey: "internal-studio", productName: "Elephant Studio", state: "active", setupPending: true, endsAt: null, reason: "x", capabilities: ["cms-editor"] });
+    await svc.refreshCapabilities("t", "internal-studio", actor);
+    expect(grants.filter((g) => g.state === "active")[0].setupPending).toBe(true);
   });
 });

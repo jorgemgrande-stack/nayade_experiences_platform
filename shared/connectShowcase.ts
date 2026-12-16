@@ -11,6 +11,7 @@
 import { CONNECT_CATEGORIES, connectAction, conversionHref, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "./connectMarketplace";
 import { NET_SALE_LABEL } from "./netOffer";
 import type { ConnectImage } from "./connectCard";
+import { corporateAction, type CorporateConnectView } from "./connectCorporate";
 
 // ── Carrusel ───────────────────────────────────────────────────────────────────
 
@@ -229,7 +230,7 @@ export type ActivationRetryOutcome = "active" | "resumed" | "in_progress";
 
 // ── Acción principal ───────────────────────────────────────────────────────────
 
-export type PrimaryActionKind = "purchase" | "convert" | "expand" | "request" | "assisted" | "interest" | "open" | "manage" | "contact" | "none";
+export type PrimaryActionKind = "purchase" | "convert" | "expand" | "request" | "assisted" | "interest" | "open" | "manage" | "contact" | "corporate" | "none";
 
 export interface PrimaryAction {
   kind: PrimaryActionKind;
@@ -258,8 +259,15 @@ export const CHOOSE_TIER_LABEL = "Elegir cupo y contratar";
  */
 export function primaryAction(
   item: { key?: string; state: ConnectState; kind: "module" | "quantity"; purchasable: boolean; openPath?: string | null; activation?: ConnectActivation | null; checkoutVia?: CheckoutVia; conversionPlan?: string | null; assisted?: unknown | null; tiers?: unknown[] },
-  view: { canPurchase: boolean; interestEnabled: boolean },
+  view: { canPurchase: boolean; interestEnabled: boolean; corporate?: CorporateConnectView | null },
 ): PrimaryAction {
+  // Empresa corporativa interna: mismo marketplace, otras acciones (sin compra; el servidor decide el contexto)
+  if (view.corporate) {
+    const c = corporateAction({ key: item.key ?? "", state: item.state, kind: item.kind, purchasable: item.purchasable, assisted: item.assisted ?? null, tiers: item.tiers ?? null, openPath: item.openPath ?? null }, view.corporate);
+    if (c.kind === "none" || c.kind === "view") return { kind: "none", label: "", href: null };
+    if (c.kind === "requirements") return { kind: "open", label: c.label, href: item.key ? `/admin/ampliar/${item.key}` : null };
+    return { kind: c.kind === "manage" && item.openPath ? "open" : "corporate", label: c.label, href: c.href };
+  }
   const open = item.openPath ?? null;
   if (item.state === "active") return open ? { kind: "open", label: "Gestionar", href: open } : { kind: "open", label: "Abrir módulo", href: MINE_PATH };
   if (item.state === "pending_setup" && open) return { kind: "manage", label: "Gestionar", href: open };
