@@ -486,7 +486,7 @@ export class TicketService {
     await this.store.update(id, { updatedAt: this.now() });
     const eventId = await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
     // Respuesta de la empresa: aviso INTERNO al equipo (la empresa no recibe nada por su propio mensaje)
-    if (fromCustomer && !wasWaiting && tk.status !== "resolved" && tk.status !== "closed") await this.tell(tk, "customer_reply", eventId);
+    if (fromCustomer && !wasWaiting && tk.status !== "resolved") await this.tell(tk, "customer_reply", eventId);
     // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
     const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
     return { events: await this.store.events(id), eventId, notice };
