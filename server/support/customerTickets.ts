@@ -13,7 +13,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
-import { TicketError, type Ticket, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
+import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
 import type { CapabilityGrant } from "../_core/capabilities/model";
 import { licenceSummary } from "../planSeats";
 
@@ -27,6 +27,10 @@ export interface CustomerTicketView {
   createdAt: number;
   updatedAt: number;
   resolvedAt: number | null;
+  /** Hay una respuesta pública del equipo que la empresa aún no ha abierto. */
+  unread: boolean;
+  /** Fecha de la última respuesta pública del equipo (sin nombre del agente). */
+  lastTeamReplyAt: number | null;
 }
 export interface CustomerTicketEntry {
   at: number;
@@ -40,8 +44,8 @@ export interface CustomerTicketEntry {
 const CUSTOMER_PREFIX = "customer:";
 export const customerActor = (tenantId: string, who: string) => `${CUSTOMER_PREFIX}${tenantId}/${who}`.slice(0, 100);
 
-export function ticketView(t: Ticket): CustomerTicketView {
-  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt };
+export function ticketView(t: Ticket, a?: Pick<TicketActivity, "unread" | "lastTeamAt">): CustomerTicketView {
+  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt, unread: a?.unread ?? false, lastTeamReplyAt: a?.lastTeamAt ?? null };
 }
 
 /** Historial visible para la empresa: alta, respuestas públicas y cambios de estado. Nunca notas internas. */
@@ -115,7 +119,8 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
   r.get("/tenants/:tenantId/tickets", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { items, total } = await tickets.list({ tenantId: t, limit: 100 });
-    res.json({ tickets: items.map(ticketView), total });
+    const act = await tickets.activityOf(items);
+    res.json({ tickets: items.map((x) => ticketView(x, act.get(x.id))), total, unread: items.filter((x) => act.get(x.id)?.unread).length });
   }));
 
   r.post("/tenants/:tenantId/tickets", wrap(async (req, res) => {
@@ -132,7 +137,16 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
   r.get("/tenants/:tenantId/tickets/:id", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { ticket, events } = await tickets.get(id.parse(req.params.id), { tenantId: t });
-    res.json({ ticket: ticketView(ticket), timeline: customerTimeline(ticket, events) });
+    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
+  }));
+
+  // La empresa abre el hilo: se marca como leído (idempotente; solo si había respuestas sin leer)
+  r.post("/tenants/:tenantId/tickets/:id/read", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const n = id.parse(req.params.id);
+    const b = z.object({ requestedBy: who }).strict().parse(req.body);
+    const a = await tickets.markRead(n, customerActor(t, b.requestedBy), { tenantId: t });
+    res.json({ unread: a.unread });
   }));
 
   // Respuesta de la empresa. Si el equipo esperaba su respuesta, vuelve a estar «en curso»
@@ -146,7 +160,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     await tickets.comment(n, b.text, actor, { tenantId: t });
     if (before.status === "waiting_customer") await tickets.setStatus(n, "in_progress", actor, undefined, t);
     const { ticket, events } = await tickets.get(n, { tenantId: t });
-    res.status(201).json({ ticket: ticketView(ticket), timeline: customerTimeline(ticket, events) });
+    res.status(201).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
   }));
 
   // Reabrir una incidencia resuelta (una cerrada ya no se reabre: se abre otra)
@@ -158,7 +172,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     if (cur.status !== "resolved") throw new TicketError("invalid_transition", "Solo se puede reabrir una incidencia resuelta");
     await tickets.setStatus(n, "open", customerActor(t, b.requestedBy), b.reason, t);
     const { ticket, events } = await tickets.get(n, { tenantId: t });
-    res.json({ ticket: ticketView(ticket), timeline: customerTimeline(ticket, events) });
+    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
   }));
 
   return r;

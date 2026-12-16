@@ -12,6 +12,7 @@ import { effectAnchors } from "@shared/studio/effects";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
+import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -86,6 +87,9 @@ export interface StudioEdit {
   onText: (id: string, key: string, value: string) => void;
   /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
   itemFocus?: { blockId: string; index: number } | null;
+  /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
+  selectedPart?: { blockId: string; key: string } | null;
+  onPart?: (blockId: string, key: string) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -126,7 +130,9 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
 function Txt({ k, value, as: Tag = "span", className, style, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
-  if (!ed || !block) return value ? <Tag className={className} style={style}>{value}</Tag> : null;
+  // Una parte quitada desde el inspector no se pinta (su texto se conserva y se puede recuperar)
+  if (block?.parts?.[k]?.hidden) return null;
+  if (!ed || !block) return value ? <Tag className={className} style={style} data-part={k}>{value}</Tag> : null;
   return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} style={style} multiline={multiline} placeholder={placeholder} />;
 }
 
@@ -156,6 +162,8 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
       }}
       style={style}
+      data-part={k}
+      data-part-selected={ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
       className={cn(className, editable && "studio-editable")}
       contentEditable={editable || undefined}
       suppressContentEditableWarning
@@ -179,6 +187,8 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
+        // Pulsar una parte la selecciona: el inspector enseña sus controles (sin romper la edición del texto)
+        if (!ed.readOnly) ed.onPart?.(block.id, k);
         // Triple clic: todo el texto (dentro de un desplegable <details> el navegador no selecciona nada)
         if (!editable || e.detail !== 3) return;
         const sel = e.currentTarget.ownerDocument.getSelection();
@@ -422,20 +432,29 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
 function ImageSlot({ k, filled, className, children }: { k: string; filled: boolean; className?: string; children: ReactNode }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
+  // Una imagen quitada desde el inspector no se pinta (la foto se conserva y se puede recuperar)
+  if (block?.parts?.[k]?.hidden) return null;
+  // En la web solo hay envoltorio si la imagen tiene ajustes propios: las páginas sin ellos se pintan igual que siempre
+  if ((!ed || !block || ed.readOnly) && block?.parts?.[k]) return <div className={cn("relative", className)} data-part={k}>{children}</div>;
   if (!ed || !block || ed.readOnly) return <>{children}</>;
   const active = !filled || ed.selectedId === block.id;
   const open = () => {
     if (ed.selectedId !== block.id) ed.onSelect(block.id);
     ed.onPickImage(block.id, k);
   };
+  const isPart = ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k;
   return (
     <div
       className={cn("group/img relative", active && "cursor-pointer", className)}
+      data-part={k}
+      data-part-selected={isPart ? "" : undefined}
       onClick={(e) => {
         if (!active) return;
         e.preventDefault();
         e.stopPropagation();
-        open();
+        // Con la imagen ya a la vista, el primer clic la selecciona (sus ajustes); el siguiente abre el selector
+        if (filled && !isPart && ed.onPart) ed.onPart(block.id, k);
+        else open();
       }}
       onKeyDown={(e) => {
         if (active && (e.key === "Enter" || e.key === " ")) {
@@ -488,7 +507,8 @@ function heroGap(desktop?: string, tablet?: string, mobile?: string): { classNam
 }
 
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
-  const d = b.data;
+  // Con la imagen de fondo quitada desde el inspector se pinta la portada sin ella (la foto se conserva)
+  const d = b.parts?.imageUrl?.hidden ? { ...b.data, imageUrl: "" } : b.data;
   const ed = useContext(StudioEditContext);
   const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
@@ -523,11 +543,11 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       {d.imageUrl && (
         <picture>
           {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
-          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" className="absolute inset-0 h-full w-full object-cover" />
+          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
       {d.videoUrl && !ed && <HeroVideo url={d.videoUrl} poster={d.imageUrl} labels={{ pause: ui.videoPause, play: ui.videoPlay }} />}
-      {media && <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
+      {media && <div data-veil={b.parts?.imageUrl?.veil ? "imageUrl" : undefined} className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/60" />}
       <BackgroundImageButton blockId={b.id} k="imageUrl" />
       <div
         data-qr-height
@@ -770,6 +790,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
       editing={!!ed}
+      parts={b.parts}
       activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
       onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
       renderContent={(s, i) => {
@@ -825,7 +846,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <img data-fx="icon" src={c.iconUrl} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+        {c.iconUrl && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl} />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -844,6 +865,28 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
         )}
       </div>
     </article>
+  );
+}
+
+/** Icono de una tarjeta: se puede seleccionar y quitar como el resto de partes. */
+function IconPart({ k, src }: { k: string; src: string }) {
+  const ed = useContext(StudioEditContext);
+  const block = useContext(BlockCtx);
+  if (block?.parts?.[k]?.hidden) return null;
+  const live = !!ed && !!block && !ed.readOnly && ed.selectedId === block.id;
+  return (
+    <img
+      data-fx="icon"
+      data-part={k}
+      data-part-selected={ed && block && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
+      src={src}
+      alt=""
+      aria-hidden="true"
+      className="h-14 w-14 object-contain"
+      loading="lazy"
+      decoding="async"
+      onClick={live ? (e) => { e.stopPropagation(); ed!.onPart?.(block!.id, k); } : undefined}
+    />
   );
 }
 
@@ -881,7 +924,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <img data-fx="icon" src={icon} alt="" aria-hidden="true" className="h-14 w-14 object-contain" loading="lazy" decoding="async" />}
+          {icon && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon} />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -2286,7 +2329,7 @@ function DeviceCss({ block, css, children }: { block: PageBlock; css: string; ch
 }
 
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block);
+  const css = blockDeviceCss(block) + partCss(block);
   if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes

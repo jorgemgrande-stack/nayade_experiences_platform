@@ -9,6 +9,7 @@
  */
 
 import type { Framing, Responsive } from "./studio/responsive";
+import type { PartStyles } from "./studio/parts";
 import { remapEffects, type BlockEffect } from "./studio/effects";
 
 export const BLOCK_TYPES = [
@@ -282,6 +283,9 @@ export interface FormFieldItem {
   /** Qué dato del contacto es (para el CRM): nombre, correo o teléfono */
   role: "none" | "name" | "first_name" | "last_name" | "email" | "phone" | "company";
   width: "full" | "half";
+  /** Ancho propio en tableta y móvil; vacío o «auto»: el de siempre (shared/studio/formWidths.ts) */
+  widthTablet?: "auto" | "full" | "half";
+  widthMobile?: "auto" | "full" | "half";
   /** Valor fijo de un campo oculto (por ejemplo, la campaña) */
   value: string;
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
@@ -543,7 +547,7 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup; effects?: BlockEffect[] } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
@@ -744,7 +748,7 @@ export function newSlide(title = "Nueva diapositiva", text = "Escribe aquí el t
 
 /** Campo de formulario nuevo. */
 export function newFormField(kind: FormFieldKind = "text", label = "Nuevo campo", extra: Partial<FormFieldItem> = {}): FormFieldItem {
-  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", ...extra };
+  return { kind, label, placeholder: "", options: "", required: "off", role: "none", width: "full", value: "", showIf: "", showValue: "", help: "", accept: "pdf,jpg", maxMb: "5", widthTablet: "auto", widthMobile: "auto", ...extra };
 }
 
 /** Campos de los que puede depender otro: los de opciones y la casilla de sí/no. */
@@ -813,7 +817,7 @@ function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {
     // El identificador del enlace es único en la página: la copia lleva otro
     m.slug = `${m.slug}-copia`.slice(0, 40).replace(/-+$/, "");
   }
-  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}) } as PageBlock;
+  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}), ...(b.parts ? { parts: structuredCloneSafe(b.parts) } : {}) } as PageBlock;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────

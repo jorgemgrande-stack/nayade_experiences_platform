@@ -43,6 +43,13 @@ export interface ReqOpts {
 }
 
 export interface ElephantStack {
+  /** Con `support: true`: tickets del plano de control y correo de plataforma EN MEMORIA (`provider.failWith` simula un fallo de correo). */
+  support?: {
+    tickets: import("./_core/support/tickets").TicketService;
+    mailStore: import("./mail/store").MemoryMailStore;
+    provider: ReturnType<typeof import("./mail/providers").memoryProvider>;
+    mailer: import("./mail/platform").PlatformMailer;
+  };
   run: string;
   /** Reloj común del plano de control y de las decisiones de licencia. */
   clock: { now: number };
@@ -121,7 +128,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; support?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -155,8 +162,11 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   // Ninguna salida de red real desde la aplicación
   const blockedFetches: string[] = [];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: unknown) => {
+  // Con `support`: el Core habla con el plano de control LOCAL de esta pila (único destino permitido)
+  const allowedPrefixes: string[] = [];
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const target = String(input instanceof URL ? input.href : typeof input === "string" ? input : (input as { url: string }).url);
+    if (allowedPrefixes.some((p) => target.startsWith(p))) return realFetch(input as RequestInfo, init);
     blockedFetches.push(target);
     throw new Error(`Salida de red bloqueada en pruebas: ${target}`);
   }) as typeof fetch;
@@ -228,7 +238,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const crmStore = new MysqlCrmStore(crmPool);
   const port = memoryEmailPort();
   const provider = new SignedTestProvider({ webhookSecret: PAY_SECRET });
-  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : [])] as const;
+  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : []), ...(o.support ? (["commerce:purchase", "tickets:read", "tickets:write"] as const) : [])] as const;
   // El Core escucha después que el plano de control: su dirección se resuelve al llamar
   let coreBase = "";
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
@@ -272,7 +282,25 @@ export async function startElephantStack(url: string, o: { label: string; perMin
       })
     : undefined;
   if (internalAlertsKit) resourceAlerts.setMode = (mode) => internalAlertsKit.channel.setMode(mode);
+  // Soporte (opcional): tickets reales sobre el registro MySQL y correo de PLATAFORMA en memoria (nada sale de la máquina)
+  let supportKit: ElephantStack["support"];
+  if (o.support) {
+    const { MemoryMailStore } = await import("./mail/store");
+    const { memoryProvider } = await import("./mail/providers");
+    const { MailService } = await import("./mail/service");
+    const { mailPolicyFromEnv } = await import("./mail/policy");
+    const { PlatformMailer } = await import("./mail/platform");
+    const { MysqlTicketStore, TicketService } = await import("./_core/support/tickets");
+    const mailStore = new MemoryMailStore();
+    const provider = memoryProvider();
+    const policy = mailPolicyFromEnv({ MAIL_MODE: "sandbox", MAIL_SENDING_DOMAIN: "bigelephant.es", MAIL_SANDBOX_ALLOWLIST: "example.com,bigelephant.es" } as NodeJS.ProcessEnv);
+    const mailService = new MailService({ lane: "platform", store: mailStore, provider, policy, now: () => Date.now() });
+    const mailer = new PlatformMailer(mailService, policy, { opsRecipients: [] });
+    const tickets = new TicketService(new MysqlTicketStore(regPool), async (id) => (await store.getTenant(id)) !== null, Date.now, mailer.ticketNotifier());
+    supportKit = { tickets, mailStore, provider, mailer };
+  }
   const cpApp = createControlPlaneApp({
+    ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
       ? { internalCapabilities: new (await import("./internalTenants/capabilities")).MysqlCorporateCapabilityStore(regPool), internalBudgets: new (await import("./internalTenants/budgets")).MysqlBudgetStore(regPool) }
@@ -364,6 +392,11 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   await new Promise<void>((r) => appServer.listen(0, "127.0.0.1", r));
   const appPort = (appServer.address() as AddressInfo).port;
   coreBase = `http://127.0.0.1:${appPort}`;
+  if (supportKit) {
+    process.env.CP_COMMERCE_URL = `http://127.0.0.1:${cpPort}`;
+    process.env.CP_COMMERCE_TOKEN = ADMIN;
+    allowedPrefixes.push(`http://127.0.0.1:${cpPort}/`);
+  }
 
   const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
   const request = (p0: number, method: string, p: string, ro: ReqOpts = {}) =>
@@ -452,6 +485,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
       return { host: l.host, token: l.searchParams.get("token")! };
     },
     tenants,
+    ...(supportKit ? { support: supportKit } : {}),
     async close() {
       agent.destroy();
       appServer.closeAllConnections();

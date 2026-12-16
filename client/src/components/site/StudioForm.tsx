@@ -235,7 +235,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
           <input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
         </label>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-4">
         {form.fields.map((f, i) => {
           if (f.kind === "hidden") return null;
           if (!visible[i] && !editing) return null;
@@ -351,7 +351,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
             );
           }
           return (
-            <div key={i} className={cn("space-y-1.5", f.width === "half" ? "sm:col-span-1" : "sm:col-span-2", cond && "rounded-md border border-dashed border-border p-2")}>
+            <div key={i} className={cn("space-y-1.5", fieldSpan(f), cond && "rounded-md border border-dashed border-border p-2")}>
               {cond}
               <Label id={`${fid}-lbl`} htmlFor={fid}>
                 {label}
@@ -417,4 +417,20 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
       </Button>
     </form>
   );
+}
+
+// Ancho de cada campo por dispositivo. Los literales van aquí (no en shared/) para que Tailwind los vea.
+const SPAN_BASE = { 1: "col-span-1", 2: "col-span-2" } as const;
+const SPAN_PHONE = { 1: "sm:max-md:col-span-1", 2: "sm:max-md:col-span-2" } as const;
+const SPAN_TABLET = { 1: "md:max-lg:col-span-1", 2: "md:max-lg:col-span-2" } as const;
+const SPAN_DESKTOP = { 1: "lg:col-span-1", 2: "lg:col-span-2" } as const;
+
+/** Sin ajustes propios, lo de siempre (mitad desde 640 px); con ellos, cada dispositivo usa el suyo o hereda el ancho del campo. */
+function fieldSpan(f: { width: string; widthTablet?: string; widthMobile?: string }): string {
+  const own = (v?: string) => (v === "half" ? 1 : v === "full" ? 2 : undefined);
+  const wide = f.width === "half" ? 1 : 2;
+  const tablet = own(f.widthTablet);
+  const mobile = own(f.widthMobile);
+  if (tablet === undefined && mobile === undefined) return wide === 1 ? "col-span-2 sm:col-span-1" : "col-span-2";
+  return [SPAN_BASE[mobile ?? 2], SPAN_PHONE[mobile ?? wide], SPAN_TABLET[tablet ?? wide], SPAN_DESKTOP[wide]].join(" ");
 }

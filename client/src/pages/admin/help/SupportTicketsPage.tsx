@@ -5,7 +5,7 @@
  * Solo se ven las respuestas públicas del equipo (nunca notas internas ni quién atiende). Funciona también con la
  * cuenta en solo lectura o suspendida. Sin canal, se remite al correo de soporte.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { ArrowLeft, LifeBuoy, MessageSquarePlus, RotateCcw, Send } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
@@ -31,6 +31,8 @@ interface TicketView {
   createdAt: number;
   updatedAt: number;
   resolvedAt: number | null;
+  /** Respuesta pública del equipo que esta empresa aún no ha abierto. */
+  unread?: boolean;
 }
 interface Entry {
   at: number;
@@ -135,7 +137,8 @@ function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
 function TicketDetail({ id }: { id: number }) {
   const { t, statusLabel, categoryLabel, when } = useSupportText();
   const utils = trpc.useUtils();
-  const q = trpc.support.get.useQuery({ id }, { retry: false });
+  // El hilo se actualiza solo: una respuesta del equipo aparece sin recargar (al volver a la pestaña y cada 15 s)
+  const q = trpc.support.get.useQuery({ id }, { retry: false, refetchInterval: 15_000, refetchOnWindowFocus: true });
   const [text, setText] = useState("");
   const [reason, setReason] = useState("");
   const refresh = () => {
@@ -145,6 +148,22 @@ function TicketDetail({ id }: { id: number }) {
   const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), refresh()), onError: (e) => toastError(e) });
   const reopen = trpc.support.reopen.useMutation({ onSuccess: () => (setReason(""), refresh(), toast.success(t("help.support.reopened"))), onError: (e) => toastError(e) });
   const data = q.data as { ticket: TicketView; timeline: Entry[] } | undefined;
+
+  // Abrir la incidencia marca sus respuestas como leídas (idempotente); mientras se ve, se avisa de que hay respuesta nueva
+  const [fresh, setFresh] = useState(false);
+  const markRead = trpc.support.markRead.useMutation({
+    onSuccess: () => {
+      void utils.support.list.invalidate();
+      void utils.support.get.invalidate({ id });
+    },
+  });
+  const unread = !!data?.ticket.unread;
+  useEffect(() => {
+    if (!unread) return;
+    setFresh(true);
+    if (!markRead.isPending) markRead.mutate({ id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unread, data?.ticket.updatedAt]);
 
   return (
     <div className="space-y-4">
@@ -161,6 +180,11 @@ function TicketDetail({ id }: { id: number }) {
           </div>
           <p className="text-xs text-muted-foreground">{t("help.support.meta", { id: data.ticket.id, category: categoryLabel(data.ticket.category), date: when(data.ticket.createdAt) })}</p>
 
+          {fresh && (
+            <p role="status" className="rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm text-foreground">
+              {t("help.support.newReply")}: {t("help.support.newReplyHint")}
+            </p>
+          )}
           <ol className="space-y-3" aria-label={t("help.support.history")}>
             {data.timeline.map((e, i) => (
               <li key={i} className={cn("rounded-xl p-4 text-sm", e.author === "customer" ? "bg-primary/5 border border-primary/15 sm:ml-10" : "bg-card border border-border sm:mr-10")}>
@@ -262,9 +286,10 @@ export default function SupportTicketsPage() {
                   <li key={tk.id}>
                     <Link href={`/admin/soporte/${tk.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="flex-1 min-w-0">
-                        <span className="block font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">{tk.title}</span>
+                        <span className={cn("block text-foreground overflow-hidden text-ellipsis whitespace-nowrap", tk.unread ? "font-bold" : "font-medium")}>{tk.title}</span>
                         <span className="block text-xs text-muted-foreground">{tr("help.support.updated", { id: tk.id, category: categoryLabel(tk.category), date: when(tk.updatedAt) })}</span>
                       </span>
+                      {tk.unread && <Badge className="bg-red-600 text-white border-0" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
                       <StatusBadge s={tk.status} />
                     </Link>
                   </li>

@@ -450,21 +450,21 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             <LanguageSwitcher />
             {showShopLink && (
               <Link href={siteText.shopHref}>
-                <Button variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+                <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
                   {siteText.shopLabel}
                 </Button>
               </Link>
             )}
             {showContactLink && (
             <Link href="/contacto">
-              <Button variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+              <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
                 Contacto
               </Button>
             </Link>
             )}
             {showCoupon && (
             <Link href="/canjear-cupon">
-              <Button variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
+              <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
               </Button>
@@ -472,21 +472,21 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             )}
             {showQuote && (
             <Link href="/presupuesto">
-              <Button size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+              <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
                 {siteText.quoteCta}
               </Button>
             </Link>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button asChild size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                <Button data-chrome="cta" asChild size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
                 <Link href={customCta.href}>
-                  <Button size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                  <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
                     {customCta.label}
                   </Button>
                 </Link>
@@ -500,7 +500,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Con el teléfono como icono o la cabecera sobre la portada, lo principal sigue a la vista junto al menú */}
           {phoneIcon && phoneLink("")}
           {(phoneIcon || overlay?.classic) && customCta && (
-            <Button asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-white shadow-md hover:bg-accent/90 sm:inline-flex">
+            <Button data-chrome="cta" asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-white shadow-md hover:bg-accent/90 sm:inline-flex">
               {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{customCta.label}</a> : <Link href={customCta.href}>{customCta.label}</Link>}
             </Button>
           )}
@@ -595,35 +595,35 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             {phoneLink("px-4 py-2 text-foreground")}
             {look?.choice && modeButton("text-foreground")}
             {showShopLink && (
-              <Button variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
+              <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
                 {siteText.shopLabel}
               </Button>
             )}
             {showContactLink && (
-            <Button variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate("/contacto")}>
+            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate("/contacto")}>
               Contacto
             </Button>
             )}
             {showCoupon && (
-            <Button variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-500 hover:bg-orange-50 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
+            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-500 hover:bg-orange-50 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
               {siteText.couponCta}
             </Button>
             )}
             {showQuote && (
-            <Button className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
+            <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
               {siteText.quoteCta}
             </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button asChild className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full">
+                <Button data-chrome="cta" asChild className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
-                <Button className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
+                <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
                   {customCta.label}
                 </Button>
               ))}

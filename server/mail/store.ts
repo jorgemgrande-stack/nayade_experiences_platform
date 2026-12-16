@@ -74,6 +74,8 @@ export interface LedgerQuery {
   category?: string;
   tenantId?: string;
   template?: string;
+  /** Prefijo exacto de la clave de idempotencia (p. ej. `ticket:7:replied:`). */
+  keyPrefix?: string;
   /** Paginación hacia atrás: solo ids menores. */
   beforeId?: number;
   limit?: number;
@@ -260,6 +262,7 @@ export class MysqlMailStore implements MailStore, MailLedgerReader {
     if (q.category) (where.push("category = ?"), params.push(q.category));
     if (q.tenantId) (where.push("tenant_id = ?"), params.push(q.tenantId));
     if (q.template) (where.push("idempotency_key LIKE ?"), params.push(templateLike(q.template)));
+    if (q.keyPrefix) (where.push("idempotency_key LIKE ?"), params.push(q.keyPrefix.replace(/[\\%_]/g, (c) => `\\${c}`) + "%"));
     if (q.beforeId) (where.push("id < ?"), params.push(q.beforeId));
     const [rows] = (await this.db.query(`SELECT ${COLS} FROM mail_outbox${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, [
       ...params,
@@ -352,7 +355,7 @@ export class MemoryMailStore implements MailStore, MailLedgerReader {
     const prefix = q.template ? `${q.template.includes(".") ? `notif:${q.template}` : q.template}:` : null;
     return this.rows
       .filter((r) => (!q.status || r.status === q.status) && (!q.category || r.category === q.category) && (!q.tenantId || r.tenantId === q.tenantId))
-      .filter((r) => (!prefix || r.idempotencyKey.startsWith(prefix)) && (!q.beforeId || r.id < q.beforeId))
+      .filter((r) => (!prefix || r.idempotencyKey.startsWith(prefix)) && (!q.keyPrefix || r.idempotencyKey.startsWith(q.keyPrefix)) && (!q.beforeId || r.id < q.beforeId))
       .sort((a, b) => b.id - a.id)
       .slice(0, ledgerLimit(q.limit))
       .map(ledgerRow);
