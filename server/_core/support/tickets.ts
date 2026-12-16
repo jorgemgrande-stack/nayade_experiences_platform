@@ -89,6 +89,8 @@ export interface TicketStore {
   list(f: TicketFilter): Promise<{ items: Ticket[]; total: number }>;
   /** Devuelve el id del evento creado (identifica la respuesta para su aviso y su reintento). */
   addEvent(e: Omit<TicketEvent, "id">): Promise<number>;
+  /** Marcas de tiempo de la conversación pública por ticket (una consulta para toda la página). */
+  activity(ticketIds: number[]): Promise<Map<number, TicketActivityRaw>>;
   events(ticketId: number): Promise<TicketEvent[]>;
 }
 
@@ -109,6 +111,54 @@ const TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
   resolved: ["open", "closed"],
   closed: [],
 };
+
+/** Marcas en bruto: último mensaje público del equipo y de la empresa (alta incluida) y último recibo de lectura de la empresa. */
+export interface TicketActivityRaw {
+  lastTeamAt: number | null;
+  lastCustomerAt: number | null;
+  lastReadAt: number | null;
+}
+
+/**
+ * Estado de la conversación pública, derivado de los eventos (sin columnas nuevas, así que no hay migración):
+ *  - `unread`: la empresa tiene una respuesta pública del equipo que aún no ha abierto.
+ *  - `awaitingTeam`: el último mensaje público es de la empresa y el ticket sigue activo (le toca al equipo).
+ * Las notas internas y los recibos de lectura nunca cuentan como respuesta.
+ */
+export interface TicketActivity extends TicketActivityRaw {
+  unread: boolean;
+  awaitingTeam: boolean;
+  lastPublicBy: "customer" | "team" | null;
+}
+
+const ACTIVE_STATUSES: readonly TicketStatus[] = ["open", "in_progress", "waiting_customer"];
+
+export function deriveActivity(status: TicketStatus, raw: TicketActivityRaw | undefined): TicketActivity {
+  const r = raw ?? { lastTeamAt: null, lastCustomerAt: null, lastReadAt: null };
+  const teamLast = r.lastTeamAt !== null && (r.lastCustomerAt === null || r.lastTeamAt >= r.lastCustomerAt);
+  const customerLast = r.lastCustomerAt !== null && !teamLast;
+  return {
+    ...r,
+    unread: r.lastTeamAt !== null && r.lastTeamAt > (r.lastReadAt ?? 0),
+    awaitingTeam: customerLast && ACTIVE_STATUSES.includes(status),
+    lastPublicBy: teamLast ? "team" : customerLast ? "customer" : null,
+  };
+}
+
+/** Recibo de lectura de la empresa: evento interno sin texto (`to_value = 'read'`). Invisible para la empresa y fuera de toda métrica de respuesta. */
+export const READ_RECEIPT = "read";
+export const isReadReceipt = (e: Pick<TicketEvent, "kind" | "internal" | "comment" | "toValue">): boolean => e.kind === "comment" && e.internal && !e.comment && e.toValue === READ_RECEIPT;
+
+/** Cálculo común a los dos almacenes: un evento público del equipo, de la empresa o un recibo. */
+function foldActivity(into: TicketActivityRaw, e: Pick<TicketEvent, "kind" | "internal" | "comment" | "toValue" | "actor" | "at">): void {
+  const mine = customerIdentity(e.actor) !== null;
+  if (isReadReceipt(e)) {
+    if (mine) into.lastReadAt = Math.max(into.lastReadAt ?? 0, e.at);
+  } else if (!e.internal && (e.kind === "comment" || e.kind === "created")) {
+    if (mine) into.lastCustomerAt = Math.max(into.lastCustomerAt ?? 0, e.at);
+    else if (e.kind === "comment") into.lastTeamAt = Math.max(into.lastTeamAt ?? 0, e.at);
+  }
+}
 
 // ── Memoria (pruebas) ─────────────────────────────────────────────────────────
 
@@ -150,6 +200,15 @@ export class MemoryTicketStore implements TicketStore {
     const id = ++this.evSeq;
     this.evs.push({ ...e, id });
     return id;
+  }
+  async activity(ids: number[]) {
+    const out = new Map<number, TicketActivityRaw>();
+    for (const id of ids) {
+      const raw: TicketActivityRaw = { lastTeamAt: null, lastCustomerAt: null, lastReadAt: null };
+      for (const e of this.evs) if (e.ticketId === id) foldActivity(raw, e);
+      out.set(id, raw);
+    }
+    return out;
   }
   async events(ticketId: number) {
     return this.evs.filter((e) => e.ticketId === ticketId).sort((a, b) => a.at - b.at || a.id - b.id).map((e) => ({ ...e }));
@@ -233,6 +292,18 @@ export class MysqlTicketStore implements TicketStore {
       [e.ticketId, e.at, e.actor, e.kind, e.fromValue, e.toValue, e.comment, e.internal ? 1 : 0],
     );
     return Number(res.insertId);
+  }
+  async activity(ids: number[]) {
+    const out = new Map<number, TicketActivityRaw>();
+    if (!ids.length) return out;
+    // Solo eventos que pueden contar (comentarios y altas): una consulta agrupada para toda la página
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+      "SELECT ticket_id, at, actor, kind, internal, comment, to_value FROM support_ticket_events WHERE ticket_id IN (?) AND kind IN ('comment','created') ORDER BY id ASC",
+      [ids],
+    );
+    for (const id of ids) out.set(id, { lastTeamAt: null, lastCustomerAt: null, lastReadAt: null });
+    for (const x of rows) foldActivity(out.get(Number(x.ticket_id))!, { kind: x.kind, internal: Boolean(x.internal), comment: x.comment ?? null, toValue: x.to_value ?? null, actor: x.actor, at: Number(x.at) });
+    return out;
   }
   async events(ticketId: number) {
     const [r] = await this.pool.query<mysql.RowDataPacket[]>(
@@ -407,6 +478,25 @@ export class TicketService {
     // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
     const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
     return { events: await this.store.events(id), eventId, notice };
+  }
+
+  /** Estado de la conversación pública de varios tickets (una consulta). */
+  async activityOf(tickets: Ticket[]): Promise<Map<number, TicketActivity>> {
+    const raw = await this.store.activity(tickets.map((t) => t.id));
+    return new Map(tickets.map((t) => [t.id, deriveActivity(t.status, raw.get(t.id))]));
+  }
+
+  /**
+   * La empresa abre el hilo: deja un recibo de lectura SOLO si hay respuestas del equipo sin leer (idempotente: abrirlo
+   * otra vez, o desde otra pestaña, no añade nada). No toca `updatedAt` ni cambia estados.
+   */
+  async markRead(id: number, actor: string, opts: { tenantId?: string } = {}): Promise<TicketActivity> {
+    const tk = await this.must(id, opts.tenantId);
+    const raw = (await this.store.activity([id])).get(id);
+    const before = deriveActivity(tk.status, raw);
+    if (!before.unread) return before;
+    await this.store.addEvent({ ticketId: id, at: Math.max(this.now(), before.lastTeamAt ?? 0), actor: actor.slice(0, 100), kind: "comment", fromValue: null, toValue: READ_RECEIPT, comment: null, internal: true });
+    return deriveActivity(tk.status, (await this.store.activity([id])).get(id));
   }
 
   /**

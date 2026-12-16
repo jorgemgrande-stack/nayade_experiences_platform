@@ -81,7 +81,9 @@ export function createTicketsRouter(tickets: TicketService, opts: { ledger?: Mai
     wrap(async (req, res) => {
       const f = listQuery.parse(req.query);
       const { items, total } = await tickets.list(f);
-      res.json({ tickets: items, total, limit: f.limit, offset: f.offset });
+      // `activity`: lectura de la empresa y a quién le toca (derivado de los eventos públicos)
+      const act = await tickets.activityOf(items);
+      res.json({ tickets: items.map((x) => ({ ...x, activity: act.get(x.id) })), total, limit: f.limit, offset: f.offset });
     }),
   );
 
@@ -109,7 +111,7 @@ export function createTicketsRouter(tickets: TicketService, opts: { ledger?: Mai
     wrap(async (req, res) => {
       const tenantId = tenantSchema.optional().parse(req.query.tenantId);
       const d = await tickets.get(idSchema.parse(req.params.id), { tenantId });
-      res.json({ ...d, notices: await replyNotices(opts.ledger, d.ticket, d.events) });
+      res.json({ ...d, activity: (await tickets.activityOf([d.ticket])).get(d.ticket.id), notices: await replyNotices(opts.ledger, d.ticket, d.events) });
     }),
   );
 

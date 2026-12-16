@@ -165,3 +165,78 @@ describe("responder al cliente / nota interna", () => {
     expect(replies()).toHaveLength(0);
   });
 });
+
+describe("circuito de lectura y respuesta pendiente (sin migración: derivado de los eventos)", () => {
+  const read = (tenant: string, id: number, by: string) => call("POST", `/commerce/tenants/${tenant}/tickets/${id}/read`, { body: { requestedBy: by } });
+  const listed = async (tenant: string) => (await call("GET", `/commerce/tenants/${tenant}/tickets`)).json;
+  const team = (id: number) => call("GET", `/tickets/${id}`, { token: TEAM }).then((r) => r.json);
+
+  it("recorrido completo: alta → nota interna → respuesta pública → lectura → respuesta de la empresa → resolver → reabrir", async () => {
+    const id = await open("acme", "lucia@example.com");
+    // 1-2. El CRM la recibe y le toca al equipo
+    expect((await team(id)).activity).toMatchObject({ awaitingTeam: true, lastPublicBy: "customer", unread: false });
+    // 3-4. Nota interna: la empresa no la ve y no cambia nada para ella
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Nota solo del equipo", internal: true } });
+    expect((await listed("acme")).tickets[0]).toMatchObject({ unread: false });
+    expect(texts(await portal("acme", id))).not.toContain("Nota solo del equipo");
+    // 5-6. Respuesta pública: aviso al solicitante, respuesta nueva para la empresa y ya no le toca al equipo
+    const rep = await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Ya lo estamos revisando", internal: false } });
+    expect(rep.json.notice.status).toMatch(/^(pending|accepted|delivered)$/);
+    const l1 = await listed("acme");
+    expect(l1.unread).toBe(1);
+    expect(l1.tickets[0]).toMatchObject({ unread: true, lastTeamReplyAt: expect.any(Number) });
+    expect((await team(id)).activity).toMatchObject({ awaitingTeam: false, lastPublicBy: "team", unread: true });
+    // Abrir el hilo la marca como leída, una sola vez (idempotente) y sin tocar updatedAt
+    const before = (await portal("acme", id)).ticket.updatedAt;
+    expect((await read("acme", id, "lucia@example.com")).json).toEqual({ unread: false });
+    await read("acme", id, "lucia@example.com");
+    await read("acme", id, "otra@example.com");
+    expect((await listed("acme")).unread).toBe(0);
+    expect((await portal("acme", id)).ticket).toMatchObject({ unread: false, updatedAt: before });
+    const receipts = (await team(id)).events.filter((e: any) => e.internal && !e.comment && e.toValue === "read");
+    expect(receipts).toHaveLength(1);
+    // 7-8. La empresa contesta: el CRM lo identifica como respuesta pendiente (y el aviso no va a la propia empresa)
+    const mails = mail.rows.length;
+    const own = await call("POST", `/commerce/tenants/acme/tickets/${id}/comments`, { body: { text: "Gracias, adjunto la captura", requestedBy: "lucia@example.com" } });
+    expect(own.status).toBe(201);
+    expect(mail.rows.length).toBe(mails);
+    expect((await team(id)).activity).toMatchObject({ awaitingTeam: true, lastPublicBy: "customer" });
+    // 9. Resolver y 10. reabrir
+    await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "resolved", comment: "Resuelto" } });
+    expect((await team(id)).activity.awaitingTeam).toBe(false);
+    expect((await call("POST", `/commerce/tenants/acme/tickets/${id}/comments`, { body: { text: "sigue igual", requestedBy: "lucia@example.com" } })).status).toBe(409);
+    const re = await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Sigue fallando", requestedBy: "lucia@example.com" } });
+    expect(re.json.ticket.status).toBe("open");
+    // El historial se conserva entero tras reabrir
+    expect(texts(await portal("acme", id))).toEqual(expect.arrayContaining(["Ya lo estamos revisando", "Gracias, adjunto la captura"]));
+  });
+
+  it("una segunda respuesta del equipo vuelve a marcar «respuesta nueva»; la nota interna y los recibos no cuentan", async () => {
+    const id = await open("acme", "lucia@example.com");
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Primera", internal: false } });
+    await read("acme", id, "lucia@example.com");
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Nota", internal: true } });
+    expect((await listed("acme")).unread).toBe(0);
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Segunda", internal: false } });
+    expect((await listed("acme")).unread).toBe(1);
+  });
+
+  it("aislamiento: otra empresa no puede marcar como leído ni ve contadores ajenos", async () => {
+    const a = await open("acme", "lucia@example.com");
+    await call("POST", `/tickets/${a}/comments`, { token: TEAM, body: { text: "Para Acme", internal: false } });
+    expect((await read("beta", a, "pablo@example.com")).status).toBe(404);
+    expect((await listed("beta")).tickets).toHaveLength(0);
+    expect((await listed("beta")).unread).toBe(0);
+    expect((await listed("acme")).unread).toBe(1);
+    // Sin cabeceras de equipo: el token de la empresa no abre las rutas del equipo
+    expect((await call("GET", `/tickets/${a}`, { token: CORE })).status).toBe(403);
+  });
+
+  it("el mismo operador como agente y como usuario: su lectura como empresa no oculta lo que contestó como agente a otros", async () => {
+    const id = await open("acme", "jorge@example.com");
+    await service.reply(id, "Respuesta del equipo", "operator:jorge@example.com");
+    expect((await listed("acme")).unread).toBe(1);
+    await read("acme", id, "jorge@example.com");
+    expect((await listed("acme")).unread).toBe(0);
+  });
+});
