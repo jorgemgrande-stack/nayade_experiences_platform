@@ -90,10 +90,12 @@ export class CallsService {
     }
     // Huella y efecto en UNA transacción: si guardar falla, no queda marcado como procesado y el reintento de Zadarma se aplica.
     const isEnd = ev === "NOTIFY_END" || ev === "NOTIFY_OUT_END";
-    const prior = isEnd ? await this.d.store.call(key).catch(() => null) : null;
+    // El estado anterior lo da la propia transacción que guarda el aviso (fila bloqueada): nunca una lectura aparte que pueda fallar
+    // o quedar desfasada. Si esa transacción falla, no queda huella y el reintento de Zadarma se aplica (y se mide) una sola vez.
     const r = await this.d.store.processCallEvent(hash, key, direction, patch);
     if (!r.fresh) return none("duplicate");
     if (!isEnd) return none("applied");
+    const prior = r.prior;
     const meteredBefore = prior && prior.state === "ended" && prior.disposition === "answered" ? prior.durationSeconds ?? 0 : 0;
     const nowSeconds = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
     return { outcome: "applied", billable: { newCall: !(prior && prior.state === "ended"), extraSeconds: Math.max(0, nowSeconds - meteredBefore) } };
