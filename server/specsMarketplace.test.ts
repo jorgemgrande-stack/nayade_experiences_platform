@@ -33,8 +33,8 @@ describe("especificaciones con ficha del marketplace", () => {
     }
   });
 
-  it("solo life-net declara ficha del marketplace (sustituye la FAQ heredada del CRM)", () => {
-    expect(PRODUCT_SPECS.filter((s) => s.marketplace).map((s) => s.key)).toEqual(["life-net"]);
+  it("solo life-net y Elephant Phone declaran ficha del marketplace (sustituyen la FAQ heredada del CRM)", () => {
+    expect(PRODUCT_SPECS.filter((s) => s.marketplace).map((s) => s.key)).toEqual(["life-net", "connect-phone"]);
     const e = entries.find((x) => x.key === "life-net")!;
     const c = draftWithSpec(e.draft, e.family, spec("life-net")).commercial as Record<string, unknown>;
     expect(MK.filter((k) => k in c)).toEqual(["valueProposition", "terms", "faq"]);
