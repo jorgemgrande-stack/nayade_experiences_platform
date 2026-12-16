@@ -74,6 +74,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { useStudioDocument } from "@/components/admin/studio/useStudioDocument";
+import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { localeAutonym } from "@/hooks/useSiteLocale";
@@ -224,6 +225,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [zoom, setZoom] = useState<number | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const importDraft = trpc.cms.savePageDraft.useMutation();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
@@ -1155,6 +1158,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
               onWhatsapp={openWhatsapp}
+              onImportHtml={!viewing && !lang && doc.loaded ? () => setImportOpen(true) : undefined}
               onSiteChrome={() => setChromeOpen(true)}
               guide={
                 !viewing && (
@@ -1642,6 +1646,28 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </div>
         </SheetContent>
       </Sheet>
+
+      <ImportHtmlDialog
+        open={importOpen}
+        mode="section"
+        positions={[
+          ...(found && found.parent === null ? [{ value: `after:${found.index}`, label: tx("Después del bloque seleccionado") }] : []),
+          { value: "end", label: tx("Al final de la página") },
+          { value: "start", label: tx("Al principio de la página") },
+        ]}
+        onClose={() => setImportOpen(false)}
+        onConfirm={async ({ blocks: added, position }) => {
+          const current = doc.blocks;
+          const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
+          const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
+          // Primero se guarda en el servidor: si falla, ni el borrador ni el editor cambian y se puede reintentar sin duplicar
+          await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged });
+          doc.change(merged);
+          setImportOpen(false);
+          setSelectedId(added[0]?.id ?? null);
+          toast.success(tx("Sección importada. Revisa lo señalado y edítala con el inspector."));
+        }}
+      />
 
       <QuickInsert
         open={!!addAt}
