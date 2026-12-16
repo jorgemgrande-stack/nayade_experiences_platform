@@ -80,6 +80,9 @@ export default {
     loadListError: "No se han podido cargar tus incidencias",
     empty: "No tienes incidencias. Si algo no funciona o tienes una duda, abre una nueva.",
     updated: "#{id} · {category} · actualizada {date}",
+    newReply: "Respuesta nueva",
+    newReplyHint: "El equipo ha respondido y aún no la has leído.",
+    repliesPending: "{n, plural, one {# incidencia con respuesta nueva} other {# incidencias con respuesta nueva}}",
   },
   account: {
     title: "Mi cuenta",

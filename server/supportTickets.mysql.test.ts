@@ -55,4 +55,21 @@ d("tickets de soporte (MySQL)", () => {
     expect((await svc.list({ q: "%" })).total).toBe(1);
     await expect(svc.create({ tenantId: "nope", title: "x", description: "y" }, "crm:agent")).rejects.toMatchObject({ code: "not_found" });
   });
+
+  it("actividad pública: respuesta nueva, lectura idempotente y respuesta pendiente (SQL real)", async () => {
+    const t = await svc.create({ tenantId: "acme", title: "Lectura", description: "Detalle de lectura", requester: "ana@example.com" }, "customer:acme/ana@example.com");
+    const act = async () => (await svc.activityOf([(await svc.get(t.id)).ticket])).get(t.id)!;
+    expect(await act()).toMatchObject({ awaitingTeam: true, unread: false, lastPublicBy: "customer" });
+    const note = await svc.reply(t.id, "interna", "operator:marta", { internal: true });
+    expect(note.eventId).toBeGreaterThan(0);
+    expect(await act()).toMatchObject({ unread: false, awaitingTeam: true });
+    await new Promise((r) => setTimeout(r, 5));
+    await svc.reply(t.id, "pública", "operator:marta");
+    expect(await act()).toMatchObject({ unread: true, awaitingTeam: false, lastPublicBy: "team" });
+    await svc.markRead(t.id, "customer:acme/ana@example.com");
+    await svc.markRead(t.id, "customer:acme/ana@example.com");
+    expect(await act()).toMatchObject({ unread: false });
+    expect((await svc.get(t.id)).events.filter((e) => e.internal && !e.comment && e.toValue === "read")).toHaveLength(1);
+    await expect(svc.markRead(t.id, "customer:beta/x@example.com", { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
+  });
 });

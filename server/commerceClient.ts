@@ -96,6 +96,7 @@ export interface CommerceClient {
   openTicket(tenantId: string, input: { title: string; description: string; category?: string; requestedBy: string }): Promise<unknown>;
   replyTicket(tenantId: string, id: number, input: { text: string; requestedBy: string }): Promise<unknown>;
   reopenTicket(tenantId: string, id: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
+  readTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
   /** Catálogo de módulos y ampliaciones para el panel de la empresa (solo lectura). */
   catalog(tenantId: string): Promise<unknown>;
   /** Solicitud de información o «me interesa» sobre un producto → oportunidad en el CRM (idempotente por clave). */
@@ -220,6 +221,7 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     openTicket: async (tenantId, input) => await call("POST", `${seg(tenantId)}/tickets`, input),
     replyTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/comments`, input),
     reopenTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/reopen`, input),
+    readTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/read`, input),
     catalog: async (tenantId) => {
       const r = (await call("GET", `${seg(tenantId)}/catalog`)) as { catalog: unknown; marketplace?: unknown; requests?: unknown };
       // Las cabeceras del escaparate y el aviso de solicitudes pueden venir junto al catálogo: se adjuntan a él

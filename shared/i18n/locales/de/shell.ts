@@ -24,6 +24,7 @@ export default {
     upgradePlan: "Meinen Tarif erweitern",
     badgeLeads: "neue Anfragen ohne Bearbeitung",
     badgeQuotes: "versendete Angebote ohne Antwort",
+    badgeSupport: "ungelesene Antworten des Support-Teams",
   },
   user: {
     fallbackName: "Benutzer",

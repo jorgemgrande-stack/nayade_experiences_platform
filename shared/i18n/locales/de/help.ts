@@ -82,6 +82,9 @@ export default {
     loadListError: "Deine Support-Anfragen konnten nicht geladen werden",
     empty: "Du hast keine Support-Anfragen. Wenn etwas nicht funktioniert oder du eine Frage hast, eröffne eine neue.",
     updated: "#{id} · {category} · aktualisiert {date}",
+    newReply: "Neue Antwort",
+    newReplyHint: "Das Team hat geantwortet, und du hast die Antwort noch nicht gelesen.",
+    repliesPending: "{n, plural, one {# Anfrage mit neuer Antwort} other {# Anfragen mit neuer Antwort}}",
   },
   account: {
     title: "Mein Konto",
