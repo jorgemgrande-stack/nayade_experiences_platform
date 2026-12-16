@@ -110,3 +110,15 @@ describe("numeración compartida: rutas de entrada", () => {
     expect(PENDING_REAL_VALIDATION.voice).toMatch(/aún no/);
   });
 });
+
+describe("Phone pendiente de configuración abre el panel de Telefonía", () => {
+  it("la capacidad phone cuenta como «configurable» para la navegación (sin esto, la ruta daba «No incluido en tu plan»)", async () => {
+    const { CONNECT_SETUP_CAPABILITIES } = await import("../_core/capabilities/setupAccess");
+    const { CONNECT_SETUP_SCREENS, routeAccess } = await import("../../shared/adminNav");
+    expect(CONNECT_SETUP_CAPABILITIES.has("phone")).toBe(true);
+    expect(CONNECT_SETUP_SCREENS.has("phone")).toBe(true);
+    const pending = (id: string) => CONNECT_SETUP_CAPABILITIES.has(id) && id === "phone";
+    expect(routeAccess("/admin/atencion-comercial/telefonia", () => null, undefined, pending)).toBe("pending_setup");
+    expect(routeAccess("/admin/atencion-comercial/telefonia/configurar", () => null, undefined, () => false)).toBe("not_included");
+  });
+});

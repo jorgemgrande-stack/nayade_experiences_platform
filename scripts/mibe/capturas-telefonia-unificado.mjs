@@ -108,7 +108,7 @@ await step(2, "Localizar Telefonía (buscador del marketplace)", async () => {
 });
 // 3 · Ficha comercial con imagen y descripción
 await step(3, "Consultar la ficha del producto", async () => {
-  await page.locator('a[href="/admin/ampliar/connect-phone"]').first().click();
+  await page.getByRole("link", { name: /Ver ficha de Elephant Phone/ }).first().click();
   await page.waitForURL(/\/admin\/ampliar\/connect-phone/, { timeout: 15000 });
   await page.waitForTimeout(2200);
   if (!(await page.locator('[data-testid="phone-includes"]').count())) throw new Error("la ficha de Elephant Phone no muestra «Qué incluye»");
