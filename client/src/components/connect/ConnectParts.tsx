@@ -9,6 +9,7 @@
 import { ModuleBillingFields } from "@/components/subscription/ModuleBillingFields";
 import { ACADEMY_SETUP_HREF, AcademyTierPicker, isCreditTiers } from "@/components/subscription/AcademyTiers";
 import { emptyModuleBilling, moduleBillingPayload } from "@shared/moduleBilling";
+import { purchaseRefusal } from "@shared/purchaseRefusal";
 import { useEffect, useState } from "react";
 import { panelTextNow as px, panelTagNow } from "@/i18n/usePanelText";
 import { Link, useLocation } from "wouter";
@@ -844,6 +845,9 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
     buy.mutate({ add: [what!], ...(buyerData ?? {}), idempotencyKey: a.idempotencyKey });
   };
   const per = p?.interval === "year" ? "año" : "mes";
+  // Primer cobro de un módulo suelto: el desglose lo muestra sin IVA, pero Stripe cobra con IVA desde el primer pago
+  const firstWithVat = !!p?.standalone && p.taxCents === null && !!p.renewal && p.amountDueCents === p.renewal.netCents;
+  const refusal = buy.isError ? purchaseRefusal(buy.error) : null;
   useEffect(() => {
     if (status === "applied") trackConnect("purchase_done", { productKey: item.key });
     if (status === "failed" || status === "expired") trackConnect("activation_error", { productKey: item.key });
@@ -877,10 +881,17 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
                   ))}
                 </ul>
                 <div className="rounded-xl bg-muted/50 p-3 space-y-1">
-                  <p className="flex justify-between gap-3">
-                    <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
-                    <strong>{money(p.amountDueCents, p.currency)}</strong>
-                  </p>
+                  {firstWithVat ? (
+                    <p data-testid="purchase-first-payment" className="flex justify-between gap-3">
+                      <span>A pagar ahora, IVA incluido<span className="block text-xs text-muted-foreground">{money(p.renewal!.netCents, p.currency)} + {money(p.renewal!.taxCents, p.currency)} de IVA</span></span>
+                      <strong>{money(p.renewal!.totalCents, p.currency)}</strong>
+                    </p>
+                  ) : (
+                    <p className="flex justify-between gap-3">
+                      <span>{p.standalone ? "A pagar ahora" : "A pagar ahora (parte proporcional)"}</span>
+                      <strong>{money(p.amountDueCents, p.currency)}</strong>
+                    </p>
+                  )}
                   {p.standalone && (
                     <p data-testid="purchase-standalone-dates" className="text-xs text-muted-foreground">
                       Periodo de este módulo: del {shortDate(p.standalone.periodStart)} al {shortDate(p.standalone.periodEnd)}. Se renueva cada mes{p.taxCents === null ? " (IVA aparte)" : ""}.
@@ -924,7 +935,11 @@ export function PurchaseDialog({ item, onClose }: { item: ConnectCatalogItem; on
         {tiers && !credits && status === "applied" && (
           <Button type="button" onClick={() => window.location.assign(ACADEMY_SETUP_HREF)}>{px("Configurar Academy")}</Button>
         )}
-        {buy.isError && !status && <p className="text-sm text-danger">No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces.</p>}
+        {buy.isError && !status && (
+          <p className="text-sm text-danger" data-testid="purchase-error">
+            {refusal ?? "No hemos recibido respuesta. Puedes reintentarlo: no se cobrará dos veces."}
+          </p>
+        )}
 
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onClose}>

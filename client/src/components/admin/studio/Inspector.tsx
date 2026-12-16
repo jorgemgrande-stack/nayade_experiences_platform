@@ -312,7 +312,7 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
   const removed = live.length ? live : stored;
   if (!removed.length) return <p className="text-xs text-muted-foreground">{tx("Todo el código es admitido.")}</p>;
   return (
-    <div role="status" className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed">
+    <div role="status" className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-xs leading-relaxed">
       <p className="font-medium">{tx("Studio ha retirado contenido no admitido:")}</p>
       <ul className="mt-1 list-disc pl-4">{removed.map((r) => <li key={r}>{r}</li>)}</ul>
       {!live.length && <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onSeen}>{tx("Entendido, no avisar más")}</Button>}
