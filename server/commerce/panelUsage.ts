@@ -14,15 +14,19 @@ import { Metrics } from "../_core/metering";
 import { tenantResources, WARNING_RATIO, type ResourceState, type TenantResources } from "../_core/erm/overview";
 import type { DefaultQuota } from "../_core/erm/quota";
 import type { Quota, QuotaPeriod, UsageStore } from "../_core/erm/types";
+import { metricMeta } from "../internalTenants/resourceCatalog";
 
-/** Recursos que se muestran a la empresa, en este orden, con su nombre y su unidad. */
-export const PANEL_USAGE_METRICS: ReadonlyArray<{ metric: string; label: string; unit: "count" | "tokens" | "bytes" }> = [
-  { metric: Metrics.EMAIL_SENT, label: "Correos enviados", unit: "count" },
-  { metric: Metrics.LLM_TOKENS_INPUT, label: "Inteligencia artificial: texto enviado", unit: "tokens" },
-  { metric: Metrics.LLM_TOKENS_OUTPUT, label: "Inteligencia artificial: texto generado", unit: "tokens" },
-  { metric: Metrics.STORAGE_WRITE_BYTES, label: "Ficheros subidos", unit: "bytes" },
-  { metric: Metrics.DATA_EXPORT_RUNS, label: "Exportaciones de datos", unit: "count" },
-  { metric: Metrics.DATA_EXPORT_BYTES, label: "Volumen exportado", unit: "bytes" },
+/**
+ * Recursos que se muestran a la empresa, en este orden y con su unidad. El NOMBRE no se declara aquí: sale del catálogo
+ * único de denominaciones (`resourceCatalog.ts`), el mismo que usan «Mis recursos», las alertas y los correos.
+ */
+export const PANEL_USAGE_METRICS: ReadonlyArray<{ metric: string; unit: "count" | "tokens" | "bytes" }> = [
+  { metric: Metrics.EMAIL_SENT, unit: "count" },
+  { metric: Metrics.LLM_TOKENS_INPUT, unit: "tokens" },
+  { metric: Metrics.LLM_TOKENS_OUTPUT, unit: "tokens" },
+  { metric: Metrics.STORAGE_WRITE_BYTES, unit: "bytes" },
+  { metric: Metrics.DATA_EXPORT_RUNS, unit: "count" },
+  { metric: Metrics.DATA_EXPORT_BYTES, unit: "bytes" },
 ];
 
 const PERIOD_LABEL: Record<Exclude<QuotaPeriod, "minute">, string> = { hour: "esta hora", day: "hoy", month: "este mes" };
@@ -57,7 +61,7 @@ export function panelUsage(r: Pick<TenantResources, "rows">): PanelUsage {
       const period = row.period as Exclude<QuotaPeriod, "minute">;
       rows.push({
         metric: def.metric,
-        label: def.label,
+        label: metricMeta(def.metric, "es").label,
         unit: def.unit,
         period,
         periodLabel: PERIOD_LABEL[period],
