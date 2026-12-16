@@ -59,6 +59,13 @@ export const supportRouter = router({
       const name = star ? decodeURIComponent(star) : (/filename="?([^";]+)"?/.exec(f.disposition)?.[1] ?? `archivo-${input.fileId}`);
       return { fileName: name, contentType: f.contentType, contentBase64: f.body.toString("base64"), variant: f.variant ?? null, neutralized: f.neutralized ?? 0 };
     })),
+  /** La empresa pide retirar un documento suyo enviado por error (el equipo decide; mientras, el acceso queda restringido). */
+  requestFileWithdrawal: protectedProcedure
+    .input(ticketId.extend({ fileId: z.number().int().positive(), reason: z.string().trim().min(5).max(500) }).strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => {
+      if (!c.requestFileWithdrawal) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Los archivos adjuntos no están disponibles" });
+      return c.requestFileWithdrawal(t, input.id, input.fileId, { reason: input.reason, requestedBy: email });
+    })),
   files: protectedProcedure.input(ticketId).query(({ ctx, input }) => withSupport(ctx.user, async (c, t) => (c.ticketFiles ? await c.ticketFiles(t, input.id) : { attachments: [] }))),
   /** La empresa abre el hilo: deja de constar como «respuesta nueva» (idempotente). */
   markRead: protectedProcedure

@@ -17,11 +17,11 @@ export const TICKET_UPLOAD_PATHS = /^\/cp\/v1\/(?:commerce\/tenants\/[^/]+\/)?ti
 export const uploadJson = express.json({ limit: "8mb" });
 export const uploadBody = z.object({ filename: z.string().min(1).max(200), contentBase64: z.string().min(1).max(7_400_000) }).strict();
 
-type ViewIn = { scanStatus?: string; scanDetail?: string | null; id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean; withdrawnAt?: number | null; withdrawnBy?: string | null; withdrawReason?: string | null };
+type ViewIn = { scanStatus?: string; scanDetail?: string | null; id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean; withdrawnAt?: number | null; withdrawnBy?: string | null; withdrawReason?: string | null; uploadedBy?: string; requestState?: "pending" | "accepted" | "rejected" | null; requestAt?: number | null; requestBy?: string | null; requestReason?: string | null; resolvedAt?: number | null; resolvedBy?: string | null; resolveNote?: string | null };
 /** Vista para el EQUIPO: incluye quién retiró el archivo y por qué. */
-export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, scanStatus: a.scanStatus ?? "clean", scanDetail: a.scanDetail ?? null, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null });
+export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, scanStatus: a.scanStatus ?? "clean", scanDetail: a.scanDetail ?? null, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null, request: a.requestState ? { state: a.requestState, at: a.requestAt ?? null, by: a.requestBy ?? null, reason: a.requestReason ?? null, resolvedAt: a.resolvedAt ?? null, resolvedBy: a.resolvedBy ?? null, note: a.resolveNote ?? null } : null });
 /** Vista para la EMPRESA: sabe que un archivo fue retirado y cuándo, pero no el motivo ni quién. */
-export const customerAttachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, scan: ((s) => (s === "clean" || s === "skipped" ? "available" : s === "pending" ? "scanning" : s === "blocked" ? "blocked" : "failed"))(a.scanStatus ?? "clean"), withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
+export const customerAttachmentView = (a: ViewIn, tenantId?: string) => ({ request: a.requestState ? { state: a.requestState, at: a.requestAt ?? null, resolvedAt: a.resolvedAt ?? null, note: a.requestState === "rejected" ? (a.resolveNote ?? null) : null } : null, canRequestWithdrawal: !!tenantId && (a.withdrawnAt ?? null) === null && a.requestState !== "pending" && (a.uploadedBy ?? "").startsWith(`customer:${tenantId}/`), id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, scan: ((s) => (s === "clean" || s === "skipped" ? "available" : s === "pending" ? "scanning" : s === "blocked" ? "blocked" : "failed"))(a.scanStatus ?? "clean"), withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
 
 /** ¿Es un CSV (texto con extensión .csv)? Es el único formato que una hoja de cálculo interpreta con fórmulas. */
 export const isCsv = (a: { fileName: string; mime: string }) => a.mime === "text/plain" && /\.csv$/i.test(a.fileName);
@@ -55,7 +55,7 @@ export function sendAttachment(res: Response, a: { fileName: string; mime: strin
   res.end(data);
 }
 
-export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "scanning" || code === "scan_failed" ? 423 : code === "blocked" ? 403 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
+export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "scanning" || code === "scan_failed" || code === "restricted" ? 423 : code === "blocked" ? 403 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
 
 export const decodeUpload = (raw: unknown): { name: string; data: Buffer } => {
   const b = uploadBody.parse(raw);
@@ -109,7 +109,9 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
   r.get("/:id/attachments/:aid", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
     const aid = id.parse(req.params.aid);
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
+    const ack = req.query.ack === "1";
+    if (ack) opsLog("info", "Support", "attachment_opened_during_withdraw_request", { ticket: ticket.id, attachment: aid, by: who(req) });
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId, acknowledgeRequest: ack }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
@@ -120,6 +122,23 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     // Constancia visible para el equipo en la conversación (nota interna sin aviso); el cliente ve el indicador «archivo retirado»
     await tickets.reply(ticket.id, `Archivo retirado: «${meta.fileName}» (${meta.internal ? "interno" : "público"}). Motivo: ${reason}`, who(req), { internal: true, silent: true });
     opsLog("info", "Support", "attachment_withdrawn", { ticket: ticket.id, attachment: meta.id, by: who(req) });
+    res.json({ attachment: attachmentView(meta) });
+  }));
+
+  // Cola de solicitudes de retirada pendientes (todas las empresas): el equipo las resuelve desde el CRM
+  r.get("/attachments/withdraw-requests", requireScope("tickets:read"), wrap(async (_req, res) => {
+    res.json({ requests: (await files.pendingRequests()).map((a) => ({ ...attachmentView(a), ticketId: a.ticketId, tenantId: a.tenantId })) });
+  }));
+
+  // El equipo acepta (retira el archivo) o rechaza la solicitud de la empresa; el cliente recibe la resolución en el hilo
+  r.post("/:id/attachments/:aid/request/resolve", requireScope("tickets:write"), wrap(async (req, res) => {
+    const b = z.object({ decision: z.enum(["accept", "reject"]), note: z.string().trim().max(500).default("") }).strict().parse(req.body);
+    const { ticket } = await tickets.get(id.parse(req.params.id));
+    const meta = await files.resolveRequest(ticket.id, id.parse(req.params.aid), who(req), b.decision, b.note, { tenantId: ticket.tenantId });
+    // Constancia interna + respuesta pública a la empresa (con aviso al solicitante); sin contenido del documento
+    await tickets.reply(ticket.id, `Solicitud de retirada de «${meta.fileName}» ${b.decision === "accept" ? "ACEPTADA: archivo retirado" : "RECHAZADA"}${b.note ? `. Nota: ${b.note}` : ""}`, who(req), { internal: true, silent: true });
+    await tickets.reply(ticket.id, b.decision === "accept" ? `Hemos retirado el archivo «${meta.fileName}» a petición vuestra.` : `No hemos retirado el archivo «${meta.fileName}»: ${b.note}`, who(req), {});
+    opsLog("info", "Support", "attachment_withdraw_request_resolved", { ticket: ticket.id, attachment: meta.id, decision: b.decision, by: who(req) });
     res.json({ attachment: attachmentView(meta) });
   }));
 

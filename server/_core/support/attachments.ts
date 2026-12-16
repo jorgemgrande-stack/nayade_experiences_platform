@@ -15,7 +15,7 @@ import type { ScanStore } from "../files/scan/worker";
 
 export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, reserveMs: 5 * 60_000 } as const;
 
-export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed";
+export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed" | "restricted";
 export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped";
 export class AttachmentError extends Error {
   constructor(public readonly code: AttachmentErrorCode, message: string) {
@@ -44,6 +44,14 @@ export interface AttachmentMeta {
   withdrawnAt: number | null;
   withdrawnBy: string | null;
   withdrawReason: string | null;
+  /** Solicitud de retirada hecha por la empresa: mientras está pendiente el archivo queda restringido (el contenido se conserva). */
+  requestState: "pending" | "accepted" | "rejected" | null;
+  requestAt: number | null;
+  requestBy: string | null;
+  requestReason: string | null;
+  resolvedAt: number | null;
+  resolvedBy: string | null;
+  resolveNote: string | null;
   reservedUntil: number | null;
   reservedBy: string | null;
 }
@@ -108,6 +116,11 @@ export interface AttachmentStore {
   link(ids: number[], eventId: number, internal: boolean, actor: string): Promise<number>;
   /** Retira: borra el contenido y deja constancia. Solo adjuntos ya enviados y no retirados. Devuelve si se retiró. */
   withdraw(id: number, by: string, reason: string, now: number): Promise<boolean>;
+  /** La empresa pide retirar un adjunto enviado (uno solo pendiente a la vez; no retirado). */
+  requestWithdraw(id: number, by: string, reason: string, now: number): Promise<boolean>;
+  /** El equipo resuelve la solicitud pendiente. */
+  resolveRequest(id: number, by: string, state: "accepted" | "rejected", note: string | null, now: number): Promise<boolean>;
+  pendingRequests(): Promise<AttachmentMeta[]>;
   /** Borra pendientes caducados NO reservados. */
   purgePending(olderThan: number, now: number): Promise<number>;
   // ── Análisis antivirus (cola con lease; varias réplicas) ──
@@ -161,6 +174,21 @@ export class MemoryAttachmentStore implements AttachmentStore {
     Object.assign(r, { data: null, withdrawnAt: now, withdrawnBy: by, withdrawReason: reason });
     return true;
   }
+  async requestWithdraw(id: number, by: string, reason: string, now: number) {
+    const r = this.rows.get(id);
+    if (!r || r.eventId === null || r.withdrawnAt !== null || r.requestState === "pending") return false;
+    Object.assign(r, { requestState: "pending", requestAt: now, requestBy: by, requestReason: reason, resolvedAt: null, resolvedBy: null, resolveNote: null });
+    return true;
+  }
+  async resolveRequest(id: number, by: string, state: "accepted" | "rejected", note: string | null, now: number) {
+    const r = this.rows.get(id);
+    if (!r || r.requestState !== "pending") return false;
+    Object.assign(r, { requestState: state, resolvedAt: now, resolvedBy: by, resolveNote: note });
+    return true;
+  }
+  async pendingRequests() {
+    return Array.from(this.rows.values()).filter((r) => r.requestState === "pending").map(({ data: _d, ...m }) => ({ ...m })).sort((a, b) => a.id - b.id);
+  }
   async claimScan(limit: number, now: number, leaseMs: number) {
     const out: Array<{ id: number; attempts: number }> = [];
     for (const r of Array.from(this.rows.values()).sort((a, b) => a.id - b.id)) {
@@ -202,9 +230,11 @@ const mapMeta = (r: mysql.RowDataPacket): AttachmentMeta => ({
   id: Number(r.id), ticketId: Number(r.ticket_id), tenantId: r.tenant_id, eventId: r.event_id === null ? null : Number(r.event_id), internal: !!r.internal, fileName: r.file_name, mime: r.mime, sizeBytes: Number(r.size_bytes), sha256: r.sha256, uploadedBy: r.uploaded_by, createdAt: Number(r.created_at),
   scanStatus: r.scan_status as ScanStatus, scanDetail: r.scan_detail ?? null, scannedAt: r.scanned_at === null ? null : Number(r.scanned_at), scanAttempts: Number(r.scan_attempts ?? 0), scanNextAt: r.scan_next_at === null || r.scan_next_at === undefined ? null : Number(r.scan_next_at),
   withdrawnAt: r.withdrawn_at === null ? null : Number(r.withdrawn_at), withdrawnBy: r.withdrawn_by ?? null, withdrawReason: r.withdraw_reason ?? null,
+  requestState: (r.wreq_state ?? null) as AttachmentMeta["requestState"], requestAt: r.wreq_at === null || r.wreq_at === undefined ? null : Number(r.wreq_at), requestBy: r.wreq_by ?? null, requestReason: r.wreq_reason ?? null,
+  resolvedAt: r.wreq_resolved_at === null || r.wreq_resolved_at === undefined ? null : Number(r.wreq_resolved_at), resolvedBy: r.wreq_resolved_by ?? null, resolveNote: r.wreq_note ?? null,
   reservedUntil: r.reserved_until === null ? null : Number(r.reserved_until), reservedBy: r.reserved_by ?? null,
 });
-const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at, scan_status, scan_detail, scanned_at, scan_attempts, scan_next_at, withdrawn_at, withdrawn_by, withdraw_reason, reserved_until, reserved_by";
+const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at, scan_status, scan_detail, scanned_at, scan_attempts, scan_next_at, withdrawn_at, withdrawn_by, withdraw_reason, wreq_state, wreq_at, wreq_by, wreq_reason, wreq_resolved_at, wreq_resolved_by, wreq_note, reserved_until, reserved_by";
 const marks = (n: number) => Array(n).fill("?").join(",");
 
 export class MysqlAttachmentStore implements AttachmentStore {
@@ -265,6 +295,24 @@ export class MysqlAttachmentStore implements AttachmentStore {
       [now, by.slice(0, 100), reason.slice(0, 500), id],
     );
     return res.affectedRows === 1;
+  }
+  async requestWithdraw(id: number, by: string, reason: string, now: number) {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
+      "UPDATE support_ticket_attachments SET wreq_state = 'pending', wreq_at = ?, wreq_by = ?, wreq_reason = ?, wreq_resolved_at = NULL, wreq_resolved_by = NULL, wreq_note = NULL WHERE id = ? AND event_id IS NOT NULL AND withdrawn_at IS NULL AND (wreq_state IS NULL OR wreq_state <> 'pending')",
+      [now, by.slice(0, 100), reason.slice(0, 500), id],
+    );
+    return res.affectedRows === 1;
+  }
+  async resolveRequest(id: number, by: string, state: "accepted" | "rejected", note: string | null, now: number) {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
+      "UPDATE support_ticket_attachments SET wreq_state = ?, wreq_resolved_at = ?, wreq_resolved_by = ?, wreq_note = ? WHERE id = ? AND wreq_state = 'pending'",
+      [state, now, by.slice(0, 100), note ? note.slice(0, 500) : null, id],
+    );
+    return res.affectedRows === 1;
+  }
+  async pendingRequests() {
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(`SELECT ${META_COLS} FROM support_ticket_attachments WHERE wreq_state = 'pending' ORDER BY id`);
+    return rows.map(mapMeta);
   }
   // Reclamo con lease: SKIP LOCKED evita que dos réplicas tomen el mismo archivo
   async claimScan(limit: number, now: number, leaseMs: number) {
@@ -335,7 +383,7 @@ export class AttachmentService {
     const meta: Omit<AttachmentMeta, "id"> = {
       ticketId: t.id, tenantId: t.tenantId, eventId: null, internal: false, fileName: safeFileName(file.name, mime), mime, sizeBytes: file.data.length,
       sha256: crypto.createHash("sha256").update(file.data).digest("hex"), uploadedBy: actor.slice(0, 100), createdAt: this.now(),
-      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, scanAttempts: 0, scanNextAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, reservedUntil: null, reservedBy: null,
+      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, scanAttempts: 0, scanNextAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, requestState: null, requestAt: null, requestBy: null, requestReason: null, resolvedAt: null, resolvedBy: null, resolveNote: null, reservedUntil: null, reservedBy: null,
     };
     return { ...meta, id: await this.store.insert(meta, file.data) };
   }
@@ -374,10 +422,13 @@ export class AttachmentService {
   }
 
   /** Descarga. Un pendiente o un adjunto interno no es descargable por la empresa; uno retirado, por nadie; de otro ticket o empresa, nunca. */
-  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
+  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean; acknowledgeRequest?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || (o.publicOnly && (a.internal || a.eventId === null))) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (a.withdrawnAt !== null || !a.data) throw new AttachmentError("withdrawn", "Este archivo fue retirado por el equipo de soporte");
+    // Solicitud de retirada pendiente: acceso restringido (el contenido se CONSERVA como evidencia). El equipo puede
+    // abrirlo de forma expresa y queda registrado; la empresa, no.
+    if (a.requestState === "pending" && !(o.acknowledgeRequest && !o.publicOnly)) throw new AttachmentError("restricted", "Hay una solicitud de retirada pendiente: el acceso está restringido hasta que el equipo la resuelva");
     // CUARENTENA, fail-closed: solo un archivo analizado y limpio (o con el análisis desactivado a propósito) se descarga
     if (a.scanStatus === "pending") throw new AttachmentError("scanning", "El archivo se está analizando: estará disponible en unos instantes");
     if (a.scanStatus === "blocked") throw new AttachmentError("blocked", "El archivo se ha bloqueado por motivos de seguridad");
@@ -394,8 +445,47 @@ export class AttachmentService {
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || a.eventId === null) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (a.withdrawnAt !== null) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
     if (!(await this.store.withdraw(id, by, why, this.now()))) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
+    if (a.requestState === "pending") await this.store.resolveRequest(id, by, "accepted", null, this.now());
     const { data: _d, ...meta } = (await this.store.get(id))!;
     return meta;
+  }
+
+  /** Un adjunto enviado por la propia empresa (no por el equipo) y de una persona de esa empresa. */
+  private ownedByCompany(a: AttachmentMeta, tenantId: string) {
+    return a.uploadedBy.startsWith(`customer:${tenantId}/`);
+  }
+
+  /** La EMPRESA pide retirar un documento suyo enviado por error. Restringe el acceso a la espera; no borra nada. */
+  async requestWithdraw(ticketId: number, id: number, by: string, reason: string, o: { tenantId: string }): Promise<AttachmentMeta> {
+    const why = reason.trim();
+    if (why.length < 5) throw new AttachmentError("invalid_input", "Indica el motivo de la solicitud (mínimo 5 caracteres)");
+    const a = await this.store.get(id);
+    if (!a || a.ticketId !== ticketId || a.tenantId !== o.tenantId || a.eventId === null || a.internal) throw new AttachmentError("not_found", "Adjunto no encontrado");
+    if (a.withdrawnAt !== null) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
+    if (!this.ownedByCompany(a, o.tenantId)) throw new AttachmentError("invalid_input", "Solo puedes pedir la retirada de documentos que envió tu empresa");
+    if (a.requestState === "pending") throw new AttachmentError("invalid_input", "Ya hay una solicitud de retirada pendiente para este archivo");
+    if (!(await this.store.requestWithdraw(id, by, why, this.now()))) throw new AttachmentError("invalid_input", "Ya hay una solicitud de retirada pendiente para este archivo");
+    const { data: _d, ...meta } = (await this.store.get(id))!;
+    return meta;
+  }
+
+  /** El EQUIPO acepta (retira el archivo) o rechaza (se restablece el acceso) la solicitud. */
+  async resolveRequest(ticketId: number, id: number, by: string, decision: "accept" | "reject", note: string, o: { tenantId?: string } = {}): Promise<AttachmentMeta> {
+    const a = await this.store.get(id);
+    if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || a.eventId === null) throw new AttachmentError("not_found", "Adjunto no encontrado");
+    if (a.requestState !== "pending") throw new AttachmentError("invalid_input", "No hay una solicitud pendiente para este archivo");
+    const n = note.trim();
+    if (decision === "reject" && n.length < 5) throw new AttachmentError("invalid_input", "Indica el motivo del rechazo (mínimo 5 caracteres)");
+    if (decision === "accept") {
+      if (!(await this.store.withdraw(id, by, `Solicitud de la empresa: ${a.requestReason ?? ""}`.slice(0, 500), this.now()))) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
+    }
+    if (!(await this.store.resolveRequest(id, by, decision === "accept" ? "accepted" : "rejected", n || null, this.now()))) throw new AttachmentError("invalid_input", "La solicitud ya estaba resuelta");
+    const { data: _d, ...meta } = (await this.store.get(id))!;
+    return meta;
+  }
+
+  async pendingRequests(): Promise<AttachmentMeta[]> {
+    return this.store.pendingRequests();
   }
 
   /** Adaptador para la cola genérica de análisis (server/_core/files/scan). */

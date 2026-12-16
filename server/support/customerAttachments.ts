@@ -56,7 +56,7 @@ export function createCustomerAttachmentsRouter(tickets: TicketService, files: A
   r.get("/tenants/:tenantId/tickets/:id/attachments", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
-    res.json({ attachments: (await files.list(ticket.id, { publicOnly: true })).map(customerAttachmentView) });
+    res.json({ attachments: (await files.list(ticket.id, { publicOnly: true })).map((a) => customerAttachmentView(a, t)) });
   }));
 
   r.get("/tenants/:tenantId/tickets/:id/attachments/:aid", wrap(async (req, res) => {
@@ -64,6 +64,19 @@ export function createCustomerAttachmentsRouter(tickets: TicketService, files: A
     const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
     const aid = id.parse(req.params.aid);
     sendAttachment(res, await files.open(ticket.id, aid, { tenantId: t, publicOnly: true }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, tenant: t }) });
+  }));
+
+  // La empresa pide retirar un documento suyo enviado por error: el acceso queda restringido a la espera; el equipo decide
+  r.post("/tenants/:tenantId/tickets/:id/attachments/:aid/withdraw-request", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const b = z.object({ requestedBy: who, reason: z.string().trim().min(5).max(500) }).strict().parse(req.body);
+    const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
+    const actor = customerActor(t, b.requestedBy);
+    const meta = await files.requestWithdraw(ticket.id, id.parse(req.params.aid), actor, b.reason, { tenantId: t });
+    // El equipo ve la solicitud en el hilo (nota interna, sin aviso a la empresa); no incluye contenido del documento
+    await tickets.reply(ticket.id, `SOLICITUD DE RETIRADA de «${meta.fileName}» por la empresa. Motivo: ${b.reason}`, actor, { internal: true, silent: true, tenantId: t });
+    opsLog("info", "Support", "attachment_withdraw_requested", { ticket: ticket.id, attachment: meta.id, tenant: t });
+    res.status(201).json({ attachment: customerAttachmentView(meta, t) });
   }));
   return r;
 }
