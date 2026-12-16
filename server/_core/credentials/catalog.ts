@@ -163,6 +163,25 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las genera la
+    // plataforma al dar de alta la cuenta (distribuidor) o las pega la empresa si ya tenía cuenta. El secreto también verifica la
+    // firma de los avisos de llamadas y SMS que llegan al dominio de la empresa.
+    id: "zadarma",
+    name: "Zadarma (telefonía y numeración)",
+    description: "Números de teléfono, centralita, llamadas y SMS de la empresa a través de Zadarma.",
+    capabilities: [
+      "Consultar y contratar números de teléfono de la empresa (la contratación real está cerrada hasta orden expresa)",
+      "Recibir avisos de llamadas y SMS por webhook firmado con el secreto de la cuenta",
+      "Configurar extensiones, grupos de atención y desvíos de la centralita",
+    ],
+    check: "Consulta del saldo de la cuenta con las claves (solo lectura, sin coste), al conectarla desde Telefonía",
+    panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["voice-ai", "whatsapp-ai"] },
+    fields: [
+      { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", hidden: true, help: "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.", formatMessage: "Solo letras, números, guiones." } },
+      { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", hidden: true, help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
+    ],
+  },
+  {
     // Elephant IA · «Tu propia IA»: la clave de la empresa sustituye al servicio de IA de Big Elephant (server/ai/provider.ts)
     id: "ai",
     name: "Tu propia IA (OpenAI)",

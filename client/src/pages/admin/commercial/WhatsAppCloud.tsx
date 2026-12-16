@@ -27,6 +27,7 @@ import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
 import { integrationsHref, modulePhase, type ModuleLicence, type ModuleStep, type ModuleStepState } from "@shared/connectModuleState";
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
+import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOME_LABELS,
@@ -65,9 +66,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /** Sección de formulario: título, ayuda breve y contenido, con la misma tarjeta en todas las pestañas. */
-function Section({ icon, title, help, children }: { icon?: React.ReactNode; title: string; help?: string; children: React.ReactNode }) {
+function Section({ icon, title, help, children, id }: { icon?: React.ReactNode; title: string; help?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className={sectionClass}>
+    <section id={id} className={sectionClass}>
       <div className="flex items-start gap-3">
         {icon && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>}
         <div className="min-w-0">
@@ -484,7 +485,11 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
   return (
     <div className="space-y-4">
       {signup.data?.available && meta}
-      <ModuleSetupFlow steps={flow} />
+      {/* Primero el número (Elephant Connect · telefonía); debajo, la conexión con Meta paso a paso. No aparece sin licencia o con la telefonía apagada. */}
+      <WhatsappNumberStep connectStepsId="wa-connect-steps" meta={{ done: r.steps.filter((s) => s.state === "ok").length, total: r.steps.length }} />
+      <div id="wa-connect-steps">
+        <ModuleSetupFlow steps={flow} />
+      </div>
       {!signup.data?.available && meta}
       {number.state === "ok" && <MetaRequirementsSection />}
       <p className="text-xs text-muted-foreground">Las conversaciones de WhatsApp las factura Meta a tu empresa según su tarifa; las plantillas las aprueba Meta.</p>
