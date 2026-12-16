@@ -27,6 +27,8 @@ export default {
   chat: {
     intro: "Frage nach deinen Umsätzen, Buchungen, Kunden oder Zahlungen. Copilot liest deine echten Daten nur lesend und sagt dir, was er abgefragt hat.",
     working: "Copilot fragt deine Daten ab …",
+    renderFailed: "Das Gespräch konnte nicht angezeigt werden. Deine Frage und die Antwort sind gespeichert; die KI wird nicht erneut abgefragt und es werden keine weiteren Credits verbraucht.",
+    renderRetry: "Erneut anzeigen",
     placeholderDraft: "Das ist ein Entwurf: Beginne ein neues Gespräch, um zu fragen",
     placeholder: "Schreibe deine Frage (Enter zum Senden, Umschalt+Enter für Zeilenumbruch)",
     placeholderOff: "Copilot ist gerade nicht verfügbar",

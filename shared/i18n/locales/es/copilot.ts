@@ -24,6 +24,8 @@ export default {
   chat: {
     intro: "Pregunta por tus ventas, reservas, clientes o cobros. Copilot consulta tus datos reales en solo lectura y te dice qué ha consultado.",
     working: "Copilot está consultando tus datos…",
+    renderFailed: "No se ha podido mostrar la conversación. Tu pregunta y la respuesta quedan guardadas; no se consultará la IA de nuevo ni se gastarán más créditos.",
+    renderRetry: "Volver a mostrar",
     placeholderDraft: "Esto es un borrador: empieza una conversación nueva para preguntar",
     placeholder: "Escribe tu pregunta (Intro para enviar, Mayús+Intro para salto de línea)",
     placeholderOff: "Copilot no está disponible ahora mismo",
