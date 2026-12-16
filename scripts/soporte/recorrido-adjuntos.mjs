@@ -8,6 +8,7 @@ import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import JSZip from "jszip";
 const PORT = 8095, PW = "Panel-Segura-2026-qa!", OP = { user: "sara", pw: "Monte-Gestion-Roble-7731" };
 const [TA, EA, TB, EB] = process.argv.slice(2);
 const OUT = process.env.OUT ?? "../entrega_soporte_fase3/capturas";
@@ -125,6 +126,37 @@ const publicId = list.find((x) => x.fileName === "guia-publica.pdf")?.id;
 const r2 = await trpc(B.p, "support.downloadFile", { id: TICKET, fileId: publicId });
 ok("5b La empresa B no descarga el público de A", r2.status >= 400 && !/CONTENIDO-PUBLICO/.test(r2.text), `${r2.status}`);
 await shot(B.p, "07-empresa-b-sin-acceso-1440");
+
+// 5c. Word y Excel: se admiten los normales y se rechaza el que lleva macros
+const CTX = (main, t) => `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="${main}" ContentType="${t}"/></Types>`;
+const office = async (kind, extra = {}) => {
+  const z = new JSZip();
+  const doc = kind === "docx";
+  z.file("[Content_Types].xml", CTX(doc ? "/word/document.xml" : "/xl/workbook.xml", doc ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"));
+  z.file(doc ? "word/document.xml" : "xl/workbook.xml", "<doc>CONTENIDO-OFFICE</doc>");
+  for (const [k, v] of Object.entries(extra)) z.file(k, v);
+  return z.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+};
+fs.writeFileSync(path.join(tmp, "informe.docx"), await office("docx"));
+fs.writeFileSync(path.join(tmp, "cuentas.xlsx"), await office("xlsx"));
+fs.writeFileSync(path.join(tmp, "macro.docx"), await office("docx", { "word/vbaProject.bin": Buffer.alloc(32, 9) }));
+await A.p.goto(`${ids.A}/admin/soporte/${TICKET}`);
+await A.p.waitForTimeout(2000);
+await A.p.setInputFiles('[data-testid="soporte-adjuntar"]', [path.join(tmp, "informe.docx"), path.join(tmp, "cuentas.xlsx")]);
+await A.p.waitForSelector("text=informe.docx");
+await A.p.waitForSelector("text=cuentas.xlsx");
+ok("5c Word y Excel normales se adjuntan desde el panel del cliente", true);
+await A.p.setInputFiles('[data-testid="soporte-adjuntar"]', path.join(tmp, "macro.docx"));
+await A.p.waitForTimeout(2500);
+ok("5d Un Word con macros se rechaza y no queda adjunto", (await A.p.locator("text=macro.docx").count()) === 0);
+await shot(A.p, "10-cliente-office-y-macro-rechazado-1440");
+await A.p.fill("#soporte-respuesta", "Informe y cuentas adjuntos.");
+await A.p.getByRole("button", { name: /Enviar respuesta/ }).click();
+await A.p.waitForTimeout(2000);
+const d3 = A.p.waitForEvent("download");
+await A.p.getByRole("button", { name: /cuentas\.xlsx/ }).click();
+const f3 = await d3;
+ok("5e El XLSX se descarga con su extensión y contenido", f3.suggestedFilename() === "cuentas.xlsx" && fs.statSync(await f3.path()).size > 100, f3.suggestedFilename());
 
 // 6. Capturas responsive del cliente y del CRM
 for (const [tag, w, h] of [["768", 768, 1024], ["390", 390, 844]]) {
