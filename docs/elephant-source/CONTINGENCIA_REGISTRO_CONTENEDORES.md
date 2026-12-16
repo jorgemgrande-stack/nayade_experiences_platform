@@ -21,4 +21,4 @@ Comprobación: `docker buildx imagetools inspect <registro>/mysql:<versión>` en
 4. **No** tocar pruebas, controles, permisos, secretos ni requisitos de publicación para sortear el fallo.
 5. **Mantener el digest**: al actualizar versión menor, volver a comparar digest en ambos registros y actualizarlo en la misma PR.
 6. Si caen todos los registros, esperar; no se publica con la validación bloqueante sin pasar.
-7. `suite-completa.yml` también usa `mysql:8.4`; migrarlo igual si falla de forma recurrente.
+7. `suite-completa.yml` usa el mismo espejo y digest (ampliado en #1379 con autorización expresa). Revisión de workflows (16/12/2026): ninguna otra dependencia directa de las imágenes MySQL de Docker Hub.
