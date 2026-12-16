@@ -23,7 +23,7 @@ ok("«Mis tickets» aparece con la sesión de operador", /Mis tickets\s*\d/.test
 // asignarme el ticket 2
 await op.locator("tr", { hasText: `Cola 2 para sara ${RUN}` }).first().click(); await op.waitForSelector(".so-comment-form");
 await op.getByRole("button", { name: "Asignármelo" }).click(); await op.waitForTimeout(1500);
-ok("«Asignármelo» guarda operator:sara", /operator:sara/.test(await op.locator("input[aria-label='Persona asignada']").inputValue()));
+ok("«Asignármelo» guarda operator:sara", /operator:sara/.test(await op.getByLabel("Persona o equipo responsable").inputValue()));
 ok("el botón se desactiva cuando ya es tuyo", await op.getByRole("button", { name: "Asignármelo" }).isDisabled());
 await bandeja();
 await op.getByRole("button", { name: /Mis tickets/ }).click(); await op.waitForTimeout(1500);
