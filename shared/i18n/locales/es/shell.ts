@@ -22,6 +22,7 @@ export default {
     upgradePlan: "Ampliar mi plan",
     badgeLeads: "oportunidades nuevas sin atender",
     badgeQuotes: "presupuestos enviados sin respuesta",
+    badgeSupport: "respuestas del equipo de soporte sin leer",
   },
   user: {
     fallbackName: "Usuario",

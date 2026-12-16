@@ -858,7 +858,7 @@ export function routeAccess(
  * Módulos Connect con pantalla propia de configuración (tienen consultas en SETUP_QUERIES del servidor). El resto,
  * pendientes, muestran «Pendiente de activación» en lugar de abrir una pantalla que solo recibiría rechazos.
  */
-export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
+export const CONNECT_SETUP_SCREENS: ReadonlySet<string> = new Set(["whatsapp-ai", "email-campaigns", "voice-ai", "phone", "reception-ai", "ads-manager", "seo-control", "copilot-advanced"]);
 
 /** Pantallas que ya enseñan su estado de configuración en la cabecera del módulo (sin banda del panel). */
 export const MODULE_HEADER_ROUTES: ReadonlySet<string> = new Set(["/admin/atencion-comercial/whatsapp-business", "/admin/marketing/campanas", "/admin/marketing/brevo"]);

@@ -293,6 +293,11 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     refetchIntervalInBackground: false,
   });
 
+  // Respuestas del equipo de soporte aún sin leer (aviso en «Ayuda»; solo si el canal de soporte existe y el rol lo permite)
+  const supportOn = trpc.support.available.useQuery(undefined, { enabled: isTaskNav && ["admin", "agente", "monitor", "adminrest", "controler", "readonly"].includes(userRole), staleTime: 300_000, retry: false });
+  const supportList = trpc.support.list.useQuery(undefined, { enabled: supportOn.data === true, retry: false, refetchInterval: 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const supportUnread = Number((supportList.data as { unread?: number } | undefined)?.unread ?? 0);
+
   const totalAlerts = feed?.totalAlerts ?? 0;
   // Para mantener compat con badges del menú lateral (sidebar) que usan
   // estas dos variables para mostrar el punto rojo en CRM.
@@ -361,6 +366,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     if (!isTaskNav) return null;
     if (item.key === "t-oportunidades" && newLeads > 0) return { n: newLeads, tone: "red", label: t("shell.menu.badgeLeads") };
     if (item.key === "t-presupuestos" && pendingQuotes > 0) return { n: pendingQuotes, tone: "amber", label: t("shell.menu.badgeQuotes") };
+    if (item.key === "t-soporte" && supportUnread > 0) return { n: supportUnread, tone: "red", label: t("shell.menu.badgeSupport") };
     return null;
   };
 

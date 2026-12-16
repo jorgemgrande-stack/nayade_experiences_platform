@@ -41,7 +41,7 @@ const THEME_LABEL: Record<string, string> = {
   site_header_brand: "Logotipo de la cabecera", site_header_phone: "Teléfono en la cabecera", site_header_contact: "Enlace «Contacto» automático", site_header_overlay: "Cabecera sobre la portada",
   site_font_heading: "Fuente de los titulares de la web", site_font_body: "Fuente del texto de la web",
   site_appearance: "Apariencia de la web", site_bg_color: "Fondo de la web", site_text_color: "Texto de la web", site_muted_color: "Texto secundario de la web", site_accent_color: "Acento de la web",
-  site_header_bg_color: "Fondo de la cabecera", site_header_text_color: "Texto de la cabecera", site_footer_bg_color: "Fondo del pie", site_footer_text_color: "Texto del pie (color)",
+  site_chrome_parts: "Ajustes de partes de la cabecera y el pie", site_header_bg_color: "Fondo de la cabecera", site_header_text_color: "Texto de la cabecera", site_footer_bg_color: "Fondo del pie", site_footer_text_color: "Texto del pie (color)",
 };
 /** Colores que el asistente antiguo y Configuración guardan como `brand_*`: se muestran si no hay `theme_*`. */
 const COLOR_FALLBACK: Record<string, string> = { theme_primary_color: "brand_primary_color", theme_accent_color: "brand_accent_color" };
@@ -83,7 +83,7 @@ export const integrationsRouter = router({
   }),
 
   themeSave: adminProcedure
-    .input(z.object({ values: z.record(z.string().max(64), z.string().max(600)) }))
+    .input(z.object({ values: z.record(z.string().max(64), z.string().max(2000)) }))
     .mutation(async ({ ctx, input }) => {
       let clean: Record<string, string>;
       try {

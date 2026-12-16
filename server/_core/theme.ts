@@ -15,6 +15,8 @@
  */
 import { isSiteFont, parseSiteFonts, SITE_FONT_KEYS, type SiteFonts } from "../../shared/siteFonts";
 import { parseSiteAppearance, SITE_APPEARANCE_KEYS, SITE_APPEARANCE_MODES, type SiteAppearance } from "../../shared/siteAppearance";
+import { CHROME_MAX_LENGTH, CHROME_SETTING, parseChromeParts, serializeChromeParts } from "../../shared/studio/chrome";
+import type { PartStyles } from "../../shared/studio/parts";
 import { parseFooterSocial, validateFooterSocial, type SocialLink } from "../../shared/footer";
 import { normalizeWhatsapp, parseWhatsappButtonConfig, WHATSAPP_BUTTON_SETTING, type WhatsappButtonConfig } from "../../shared/whatsappButton";
 
@@ -33,7 +35,7 @@ export const HEADER_TONES = ["dark", "light"] as const;
 export const SITE_FINISHES = ["standard", "editorial"] as const;
 export const HEADER_CTA_LABEL_MAX = 40;
 export const FOOTER_TEXT_MAX = 240;
-export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", ...SITE_APPEARANCE_KEYS, ...SITE_FONT_KEYS] as const;
+export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", CHROME_SETTING, ...SITE_APPEARANCE_KEYS, ...SITE_FONT_KEYS] as const;
 
 /** Enlace del botón de la cabecera: página de la web (/contacto), ancla, http(s), correo o teléfono. */
 export function siteLink(v: string | undefined | null): string | null {
@@ -93,6 +95,8 @@ export interface PublicTheme {
   fonts: SiteFonts | null;
   footer: { style: (typeof FOOTER_STYLES)[number]; text: string | null; showContact: boolean; /** Teléfono en el bloque de contacto del pie (false lo retira sin tocar los datos de la empresa) */ showPhone: boolean; /** Redes sociales del pie (enlaces https de cada red) */ social: SocialLink[] };
   finish: (typeof SITE_FINISHES)[number];
+  /** Ajustes propios de partes de la cabecera y el pie (shared/studio/chrome.ts); null = los de serie */
+  chromeParts: PartStyles | null;
 }
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -219,6 +223,12 @@ export function cleanThemeValues(values: Record<string, string>): Record<string,
       continue;
     }
     if (k === "analytics_meta_pixel_id" && !META_PIXEL_ID.test(val)) throw new ThemeValueError(k, "Identificador no válido: usa el número de tu pixel de Meta");
+    if (k !== CHROME_SETTING && val.length > 600) throw new ThemeValueError(k, "Texto demasiado largo");
+    if (k === CHROME_SETTING) {
+      if (val.length > CHROME_MAX_LENGTH) throw new ThemeValueError(k, "Demasiados ajustes");
+      clean[k] = serializeChromeParts(parseChromeParts(val));
+      continue;
+    }
     if (k === "site_header_cta" && !(HEADER_CTA_MODES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Opción no válida");
     if (k === "site_header_style" && !(HEADER_STYLES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Estilo no válido");
     if (k === "site_header_tone" && !(HEADER_TONES as readonly string[]).includes(val)) throw new ThemeValueError(k, "Opción no válida");
@@ -296,7 +306,7 @@ export function buildTheme(
 }
 
 /** Cabecera y pie: un botón propio sin texto o sin enlace válidos se comporta como el de serie. */
-function siteChrome(get: (key: string) => string | undefined): Pick<PublicTheme, "header" | "footer" | "finish" | "appearance" | "fonts"> {
+function siteChrome(get: (key: string) => string | undefined): Pick<PublicTheme, "header" | "footer" | "finish" | "appearance" | "fonts" | "chromeParts"> {
   const pick = <T extends string>(v: string | undefined, allowed: readonly T[], fallback: T): T => ((allowed as readonly string[]).includes(v ?? "") ? (v as T) : fallback);
   const label = text(get("site_header_cta_label"), HEADER_CTA_LABEL_MAX);
   const url = siteLink(get("site_header_cta_url"));
@@ -308,6 +318,7 @@ function siteChrome(get: (key: string) => string | undefined): Pick<PublicTheme,
     fonts: parseSiteFonts(get),
     footer: { style: pick(get("site_footer_style"), FOOTER_STYLES, "dark"), text: text(get("site_footer_text"), FOOTER_TEXT_MAX), showContact: get("site_footer_contact") !== "false", showPhone: get("site_footer_phone") !== "false", social: parseFooterSocial(get("site_footer_social")) },
     finish: pick(get("site_finish"), SITE_FINISHES, "standard"),
+    chromeParts: parseChromeParts(get(CHROME_SETTING)) ?? null,
   };
 }
 

@@ -97,24 +97,38 @@ await step(1, "Acceder a Elephant Connect (acceso directo)", async () => {
 await step(2, "Localizar Telefonía (buscador del marketplace)", async () => {
   await page.getByRole("searchbox").first().fill("telefonía");
   await page.waitForTimeout(700);
-  const hit = await page.getByText("Elephant Voice").count();
-  if (hit < 1) throw new Error("el buscador no encuentra Elephant Voice con «telefonía»");
-  await snap("buscar-telefonia", "Paso 2: búsqueda «telefonía»: aparece Elephant Voice, que incluye la telefonía");
+  const hitPhone = await page.getByText("Elephant Phone").count();
+  const hitVoice = await page.getByText("Elephant Voice").count();
+  if (hitPhone < 1) throw new Error("el buscador no encuentra Elephant Phone con «telefonía»");
+  if (hitVoice < 1) throw new Error("el buscador no encuentra Elephant Voice con «telefonía»");
+  const pilot = await page.locator('[data-testid="pilot-cards"]').count();
+  if (pilot) throw new Error("siguen las tarjetas «en piloto» duplicadas de Centralita y SMS junto a Elephant Phone");
+  await snap("buscar-telefonia", "Paso 2: búsqueda «telefonía»: aparecen Elephant Phone y Elephant Voice (que la incluye); sin tarjetas duplicadas");
   note("filtros corporativos: " + JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('[aria-pressed]')).map((e) => e.textContent?.trim()))));
 });
 // 3 · Ficha comercial con imagen y descripción
 await step(3, "Consultar la ficha del producto", async () => {
-  await page.getByText("Ver ficha").first().click();
-  await page.waitForURL(/\/admin\/ampliar\/connect-voice/, { timeout: 15000 });
+  await page.locator('a[href="/admin/ampliar/connect-phone"]').first().click();
+  await page.waitForURL(/\/admin\/ampliar\/connect-phone/, { timeout: 15000 });
   await page.waitForTimeout(2200);
+  if (!(await page.locator('[data-testid="phone-includes"]').count())) throw new Error("la ficha de Elephant Phone no muestra «Qué incluye»");
+  const planned = await page.locator('[data-phone-feature="planned"]').count();
+  const simulated = await page.locator('[data-phone-feature="simulated"]').count();
+  note("ficha de Phone: funciones en simulación = " + simulated + "; previstas (sin desarrollar) = " + planned);
+  if (!planned) throw new Error("la ficha no distingue las funciones pendientes de desarrollo");
   const t = await page.evaluate(() => document.body.innerText);
   note("ficha: estado visible = " + (t.match(/Piloto interno|Disponible|Próximamente|Activo|Activado|Pendiente de configuración|Requiere configuración/g) ?? []).slice(0, 3).join(" / ") + "; imágenes: " + (await page.locator("main img").count()) + "; botones de compra: " + (await page.getByText(/Contratar/i).count()));
-  await snap("ficha-voice-telefonia", "Paso 3: ficha de Elephant Voice en el marketplace único (estado corporativo, precio de referencia incluido en la licencia)");
+  await snap("ficha-phone", "Paso 3: ficha de Elephant Phone en el marketplace único (qué incluye, qué está en simulación y qué previsto)");
+  await page.goto(page.url().replace("connect-phone", "connect-voice"));
+  await page.waitForTimeout(2200);
+  const v = await page.evaluate(() => document.body.innerText);
+  if (!/Elephant Phone/.test(v) || !/Qué incluye Elephant Voice/.test(v)) throw new Error("la ficha de Voice no deja claro que incluye Elephant Phone");
+  await snap("ficha-voice-incluye-phone", "Paso 3: ficha de Elephant Voice: incluye Elephant Phone (telefonía) y el agente de voz con IA");
 });
 // 4 · Activación corporativa (se hace en el CRM, con permisos y reconocimiento de costes) y 5 · costes de terceros
 await step(4, "Activar el conector (CRM, confirmación con costes)", async () => {
-  await page.goto(CRM + "/#/mi-big-elephant/connect/connect-voice");
-  await page.waitForSelector('[data-product="connect-voice"]', { timeout: 20000 });
+  await page.goto(CRM + "/#/mi-big-elephant/connect/connect-phone");
+  await page.waitForSelector('[data-product="connect-phone"]', { timeout: 20000 });
   await page.getByRole("button", { name: /^Activar/ }).first().click();
   await page.waitForSelector("text=Confirmar operación");
   const dialog = await page.locator('[role="dialog"], dialog').first().innerText().catch(() => "");
@@ -210,7 +224,7 @@ await step(12, "Sincronizar numeración simulada", async () => {
 
 // Para operar (asignar números, centralita) la licencia debe estar activa: «Marcar configuración completada» en el CRM
 await step("12b", "Estado real del conector y confirmación de la configuración", async () => {
-  await go("mi-big-elephant/connect/connect-voice");
+  await go("mi-big-elephant/connect/connect-phone");
   await page.waitForSelector('[data-testid="estado-corporativo"]', { timeout: 20000 });
   note("estado antes de confirmar (telefonía sincronizada): " + (await text('[data-testid="estado-corporativo"]')));
   await snap("conector-estado-real", "Elephant Voice con la telefonía sincronizada: el CRM lee el estado real de la conexión");
@@ -237,41 +251,36 @@ await step("12b", "Estado real del conector y confirmación de la configuración
 });
 
 // 13 · Asignar un número a Voice AI
-await step(13, "Asignar un número a Voice AI", async () => {
+await step(13, "Asignar un número a la Centralita (licencia de Phone)", async () => {
   await page.goto(CRM + "/#/mi-big-elephant/modulo/telephony");
   await page.getByRole("button", { name: /Abrir Telefonía/ }).click();
   await page.waitForURL(/\.localhost:8085\/admin/, { timeout: 25000 });
   await panelGo("/admin/atencion-comercial/telefonia/configurar?paso=servicios");
-  const voice = page.locator("li").filter({ has: page.locator("input[type=checkbox]") }).filter({ hasText: "Voice AI" }).first();
-  const selOf = () => page.locator("li").filter({ hasText: "Voice AI" }).locator("select").first();
+  const voice = page.locator("li").filter({ has: page.locator("input[type=checkbox]") }).filter({ hasText: "Centralita" }).first();
+  const selOf = () => page.locator("li").filter({ hasText: "Centralita" }).locator("select").first();
   for (let i = 0; i < 3 && !(await selOf().count()); i++) {
     if (!(await voice.locator("input[type=checkbox]").isChecked())) await voice.locator("input[type=checkbox]").check();
     await page.waitForTimeout(2500);
     const toasts = await page.locator("[data-sonner-toast]").allInnerTexts();
-    if (toasts.length) note(`  avisos al marcar Voice AI: ${toasts.join(" | ").replace(/\s+/g, " ")}`);
+    if (toasts.length) note(`  avisos al marcar Centralita: ${toasts.join(" | ").replace(/\s+/g, " ")}`);
     if (!(await selOf().count())) await panelGo("/admin/atencion-comercial/telefonia/configurar?paso=servicios");
   }
   const sel = selOf();
   await sel.waitFor({ timeout: 15000 });
   const opts = await sel.locator("option").allTextContents();
   const target = (await sel.locator("option").evaluateAll((os) => os.map((o) => o.value).filter(Boolean)))[0];
-  if (!target) throw new Error(`Voice no ofrece números (${opts.join("|")})`);
+  if (!target) throw new Error(`Centralita no ofrece números (${opts.join("|")})`);
   await sel.selectOption(target);
   await page.waitForTimeout(1500);
-  await snap("servicios-voice-numero-asignado", "Paso 13: número de la empresa asignado a Voice AI (el número sigue siendo de la empresa)");
+  await snap("servicios-voice-numero-asignado", "Paso 13: número de la empresa asignado a la Centralita con la licencia de Phone (el número sigue siendo de la empresa)");
 });
 
-// 14 · Compatibilidad con Centralita
-await step(14, "Comprobar compatibilidad con Centralita", async () => {
+// 14 · Pantalla de Centralita y estado de Voice (no operable: falta la IA)
+await step(14, "Comprobar la Centralita y que Voice AI no se ofrece sin su proveedor", async () => {
   await panelGo("/admin/atencion-comercial/telefonia/configurar?paso=servicios");
-  const pbx = page.locator("li").filter({ has: page.locator("input[type=checkbox]") }).filter({ hasText: "Centralita" }).first();
-  await pbx.locator("input[type=checkbox]").check();
-  await page.waitForTimeout(1500);
-  await panelGo("/admin/atencion-comercial/telefonia/configurar?paso=servicios");
-  const sel = page.locator("li").filter({ hasText: "Centralita" }).locator("select").first();
-  const first = (await sel.locator("option").evaluateAll((os) => os.map((o) => ({ v: o.value, d: o.disabled })).filter((o) => o.v)))[0];
-  note(`  centralita: número ofrecido ${first ? `${first.v} (bloqueado por conflicto: ${first.d})` : "ninguno"}`);
-  await snap("servicios-centralita-compatibilidad", "Paso 14: Centralita frente a Voice AI en el mismo número (regla de compatibilidad visible)");
+  const vb = page.locator("li").filter({ has: page.locator("input[type=checkbox]") }).filter({ hasText: "Voice AI" }).first();
+  if (await vb.count()) note("  Voice AI en el asistente: casilla " + ((await vb.locator("input[type=checkbox]").isDisabled()) ? "bloqueada" : "disponible") + "; texto: " + (await vb.innerText()).replace(/\s+/g, " ").slice(0, 160));
+  await snap("servicios-sin-voice", "Paso 14: servicios del asistente con la licencia de Phone (Voice AI no es operable sin su licencia y su proveedor)");
   await panelGo("/admin/atencion-comercial/centralita");
   await snap("centralita", "Paso 14: pantalla de Centralita (extensiones, grupo de atención y aplicar)");
 });
@@ -295,14 +304,20 @@ await step(15, "Consultar el estado de WhatsApp AI", async () => {
 // 16 · Panel de telefonía
 await step(16, "Revisar el panel de telefonía", async () => {
   await panelGo("/admin/atencion-comercial/telefonia");
-  await snap("panel-telefonia", "Paso 16: panel de telefonía con saldo, tarifa, números, llamadas e incidencias (simulado)");
+  const side = (await page.locator("nav, aside").allInnerTexts()).join(" ");
+  for (const must of ["Telefonía", "Centralita"]) if (!side.includes(must)) throw new Error("con la licencia de Phone falta en el menú: " + must);
+  if (side.includes("Llamadas IA")) throw new Error("con solo Phone aparece «Llamadas IA» en el menú");
+  const diag = await text('[data-testid="diag-phone-estado"]');
+  note("  diagnóstico de Elephant Phone: " + diag + " | de Elephant Voice: " + (await text('[data-testid="diag-voice-estado"]') || "sin licencia"));
+  if (!diag) throw new Error("el panel no muestra el diagnóstico de Elephant Phone");
+  await snap("panel-telefonia", "Paso 16: panel de telefonía con la licencia exclusiva de Phone: diagnóstico independiente, saldo, tarifa, números y llamadas (simulado)");
   await panelGo("/admin/atencion-comercial/mis-numeros");
   await snap("mis-numeros", "Paso 16: Mis números, con las asignaciones a cada servicio");
 });
 
 // 17 · Desactivar y reactivar el conector
 await step(17, "Desactivar y reactivar el conector", async () => {
-  await go("mi-big-elephant/connect/connect-voice");
+  await go("mi-big-elephant/connect/connect-phone");
   await page.waitForSelector('[data-testid="estado-corporativo"]', { timeout: 20000 });
   await page.getByRole("button", { name: "Desactivar" }).first().click();
   await page.waitForSelector("text=Confirmar operación");
@@ -324,6 +339,35 @@ await step(17, "Desactivar y reactivar el conector", async () => {
   const keeps = (await page.locator("body").innerText()).includes("+34");
   note(`  tras reactivar: el panel conserva números = ${keeps}`);
   await snap("panel-tras-reactivar", "Paso 17: panel de telefonía tras reactivar (cuenta y números conservados)");
+});
+
+// V1 · Elephant Voice: se activa, incluye Phone, pero NO es operativa sin su proveedor de IA (ni por tener Zadarma)
+await step("V1", "Elephant Voice no se declara operativo solo con la telefonía conectada", async () => {
+  await go("mi-big-elephant/connect/connect-voice");
+  await page.waitForSelector('[data-testid="estado-corporativo"]', { timeout: 20000 });
+  await page.getByRole("button", { name: /^Activar/ }).first().click();
+  await page.waitForSelector("text=Confirmar operación");
+  await page.getByRole("button", { name: "Activar", exact: true }).last().click();
+  await page.waitForTimeout(2500);
+  const st = await text('[data-testid="estado-corporativo"]');
+  const warn = await text('[data-testid="servicio-sin-conexion"]');
+  note("Voice tras activar (telefonía conectada, sin proveedor de IA): " + st + " | aviso: " + warn);
+  const btn = page.getByRole("button", { name: /Marcar configuración completada/ });
+  const enabled = await btn.isEnabled().catch(() => false);
+  note("  «Marcar configuración completada» habilitado = " + enabled);
+  if (/Activo$|Activo /.test(st) && !/Activado/.test(st)) throw new Error("Voice figura Activo sin el proveedor de IA: " + st);
+  if (enabled) throw new Error("se puede marcar Voice como configurado sin el proveedor de IA");
+  await snap("voice-sin-ia", "Elephant Voice activado: incluye Phone, pero no es operativo hasta que responda el proveedor de voz con IA");
+  await page.getByRole("button", { name: "Desactivar" }).first().click();
+  await page.waitForSelector("text=Confirmar operación");
+  await page.getByRole("button", { name: "Desactivar", exact: true }).last().click();
+  await page.waitForTimeout(2200);
+  await go("mi-big-elephant/connect/connect-phone");
+  await page.waitForSelector('[data-testid="estado-corporativo"]', { timeout: 20000 });
+  const ph = await text('[data-testid="estado-corporativo"]');
+  note("Phone tras activar y desactivar Voice: " + ph);
+  if (/Disponible/.test(ph)) throw new Error("al desactivar Voice se perdió la licencia de Phone");
+  await snap("phone-conservado-tras-voice", "Desactivar Voice no retira Phone: sigue activo con su configuración");
 });
 
 // ── Administración central (CRM › Plataforma › Telefonía) ─────────────────────────────────────────────

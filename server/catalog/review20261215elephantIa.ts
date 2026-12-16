@@ -64,7 +64,7 @@ interface Item {
 }
 
 export function elephantIaItems(): Item[] {
-  const common = ["Créditos compartidos por todas las funciones de IA", "Aviso al llegar al 80 % y consumo visible en tu panel", "Se renuevan cada mes; los no usados no se acumulan"];
+  const common = ["Créditos compartidos por todas las funciones de IA", "Aviso al llegar al 80 % y consumo visible en tu panel", "El cupo se reinicia el día 1 de cada mes y los no usados no se acumulan", "La suscripción se cobra en su fecha mensual de facturación"];
   return [
     { key: AI_PRODUCT_KEY, family: "connect", monthlyCents: null, draft: draft({ name: "Elephant IA", tagline: `${nf(AI_INCLUDED_CREDITS)} créditos incluidos al mes; amplía cuando los necesites.`, capabilities: [AI_CAPABILITY], bundleOf: [], includes: common }) },
     ...AI_TIERS.map((t) => {

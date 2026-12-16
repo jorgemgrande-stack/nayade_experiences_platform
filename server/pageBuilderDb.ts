@@ -97,13 +97,13 @@ export async function getPublishedBlocks(slug: string): Promise<PageBlock[] | nu
 }
 
 export function rowToBlock(r: Record<string, unknown>): unknown {
-  const { id, type, _style, _responsive, _group, _effects, ...data } = r;
-  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}), ...(_effects ? { effects: _effects } : {}) };
+  const { id, type, _style, _responsive, _group, _effects, _parts, ...data } = r;
+  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}), ...(_effects ? { effects: _effects } : {}), ...(_parts ? { parts: _parts } : {}) };
 }
 
 /** Fila publicada de un bloque: sus datos con el identificador y, si lo tiene, su diseño. */
 export function blockToRowData(b: PageBlock): Record<string, unknown> {
-  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}) };
+  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}), ...(b.parts ? { _parts: b.parts } : {}) };
 }
 
 async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null } | null> {
