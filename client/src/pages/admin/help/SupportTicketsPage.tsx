@@ -159,7 +159,7 @@ function TicketDetail({ id }: { id: number }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     },
-    onError: (e) => (toast.error(/analiz|bloquead|scan/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
+    onError: (e) => (toast.error(/analiz|bloquead|scan|restringid/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
   const requestWithdrawal = trpc.support.requestFileWithdrawal.useMutation({ onSuccess: () => (toast.success(t("help.support.withdrawRequested")), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) });
   const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) }); // el texto escrito se conserva siempre
