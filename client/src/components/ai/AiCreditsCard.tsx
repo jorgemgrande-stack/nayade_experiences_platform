@@ -29,7 +29,7 @@ export function AiCreditsCard() {
       </div>
       <p className="text-sm text-muted-foreground">
         {out ? "Créditos agotados: la IA no responde hasta que se renueven o amplíes. Los mensajes siguen llegando. " : "Cada respuesta de la IA consume créditos según su longitud y la información que maneja. "}
-        Se renuevan el {new Date(s.resetsAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", timeZone: "UTC" })}.{" "}
+        El cupo se reinicia el {new Date(s.resetsAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", timeZone: "UTC" })} (día 1 de cada mes). La suscripción se cobra en su fecha mensual de facturación.{" "}
         {pct >= 80 && (
           <Link href="/admin/suscripcion/modulos" className="font-medium text-primary underline">
             Ampliar créditos
