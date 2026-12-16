@@ -53,6 +53,12 @@ export interface CarouselMedia extends GalleryImage {
   title?: string;
 }
 
+/** Estilos de botón de los módulos con varios botones (cabecera, planes de precios…) */
+export const BUTTON_STYLES = ["primary", "outline", "light", "link"] as const;
+export type ButtonStyle = (typeof BUTTON_STYLES)[number];
+/** Enlace complementario de la cabecera (junto al botón o bajo él), con icono opcional */
+export interface HeroLink { label: string; url: string; icon?: string }
+
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 export const IMAGE_FOCUS = ["0", "20", "35", "50", "65", "80", "100"] as const;
@@ -70,6 +76,12 @@ export interface BlockDataMap {
     textWidth?: "auto" | "narrow" | "medium" | "wide" | "full"; textY?: "center" | "top" | "bottom"; textPad?: "auto" | "none" | "s" | "l";
     gapSubtitle?: HeroGap; gapSubtitleTablet?: HeroGap; gapSubtitleMobile?: HeroGap;
     gapButton?: HeroGap; gapButtonTablet?: HeroGap; gapButtonMobile?: HeroGap;
+    /** Antetítulo sobre el titular, estilo del botón principal, botón secundario y enlaces complementarios */
+    eyebrow?: string; buttonStyle?: ButtonStyle;
+    secondaryLabel?: string; secondaryUrl?: string; secondaryStyle?: ButtonStyle;
+    links?: HeroLink[];
+    /** «split»: la imagen va enmarcada a un lado y el fondo es el del bloque (Diseño › Fondo) */
+    layout?: "background" | "split";
   };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
@@ -105,7 +117,7 @@ export interface BlockDataMap {
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: Array<{ label: string; text: string }> };
+  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
   /** Icono suelto, con texto y enlace opcionales */
@@ -158,7 +170,7 @@ export interface BlockDataMap {
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
     captcha: OnOff };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
-  pricing: { title: string; intro: string; plans: PricingPlan[] };
+  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string };
   /** Cifras destacadas, con recuento animado al aparecer */
   stats: { title: string; items: StatItem[]; animate: OnOff };
   /** Logos de clientes o marcas */
@@ -264,6 +276,23 @@ export interface PricingPlan {
   buttonLabel: string;
   buttonUrl: string;
   highlighted: OnOff;
+  /** Nota de facturación bajo el precio («279 €/año, un único pago…»); con el selector mensual/anual, precio, periodo y nota anuales */
+  note?: string; priceAnnual?: string; periodAnnual?: string; noteAnnual?: string;
+  /** Estilo del botón principal y segundo botón (texto, destino y estilo) */
+  buttonStyle?: "auto" | ButtonStyle;
+  button2Label?: string; button2Url?: string; button2Style?: ButtonStyle;
+}
+/** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
+export interface TabItem {
+  label: string;
+  text: string;
+  title?: string;
+  bullets?: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  badge?: string;
+  linkLabel?: string;
+  linkUrl?: string;
 }
 export interface StatItem {
   value: string;
@@ -422,6 +451,10 @@ export const BLOCK_BG_MOBILES = ["same", "own"] as const;
 export const BLOCK_BG_FITS = ["cover", "width"] as const;
 /** Movimiento de la foto de fondo: acercamiento lento y continuo (desactivado por defecto) */
 export const BLOCK_BG_MOTIONS = ["off", "on"] as const;
+/** Tono del contenido sobre el fondo: el que corresponde al fondo elegido, o claro / oscuro a la fuerza */
+export const BLOCK_TONES = ["auto", "light", "dark"] as const;
+/** Ángulo del degradado de dos colores */
+export const BLOCK_GRAD_ANGLES = ["180", "135", "90"] as const;
 export interface BlockStyle {
   background: (typeof BLOCK_BACKGROUNDS)[number];
   /** Color del fondo cuando es «color» (`#rrggbb`) */
@@ -450,6 +483,13 @@ export interface BlockStyle {
   mobileAlign: (typeof BLOCK_MOBILE_ALIGNS)[number];
   mobileSpacing: (typeof BLOCK_MOBILE_SPACINGS)[number];
   anchor: string;
+  /** Personalización de la sección: segundo color (degradado propio con el fondo «color»), colores del contenido, tono y espacio lateral */
+  bgColor2: string;
+  gradAngle: (typeof BLOCK_GRAD_ANGLES)[number];
+  textColor: string;
+  accentColor: string;
+  tone: (typeof BLOCK_TONES)[number];
+  padX: (typeof BLOCK_SPACINGS)[number];
   animation: (typeof BLOCK_ANIMATIONS)[number];
   /** Composición: altura mínima (con «custom», `minHeightPx`) y colocación del contenido */
   minHeight: (typeof BLOCK_MIN_HEIGHTS)[number];
@@ -481,6 +521,7 @@ export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
+  bgColor2: "", gradAngle: "180", textColor: "", accentColor: "", tone: "auto", padX: "0",
   minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
   bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
@@ -532,6 +573,7 @@ export function isDefaultStyle(s: Partial<BlockStyle> | undefined): boolean {
   const relevant = (k: keyof BlockStyle) =>
     (k !== "gradient" || s.background === "gradient") &&
     (k !== "bgColor" || s.background === "color") &&
+    ((k !== "bgColor2" && k !== "gradAngle") || s.background === "color") &&
     (!STYLE_ONLY_WITH_IMAGE.includes(k) || s.background === "image") &&
     (!STYLE_ONLY_WITH_OWN_MOBILE.includes(k) || (s.background === "image" && s.bgMobile === "own")) &&
     (k !== "minHeightPx" || s.minHeight === "custom");
