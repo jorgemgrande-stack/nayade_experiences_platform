@@ -215,6 +215,31 @@ const partner = (over: Record<string, unknown> = {}) => ({
   resellerRequirements: { cnmcRegistered: false, minMonthlyMinor: 123400 }, reconciliation: { state: "not_started", checkedOn: null, note: null }, expectedUpdatedAt: null, ...over,
 });
 
+/** Valores escalares del DETALLE de cada apunte de auditoría (la marca de tiempo y el resto de campos del apunte no cuentan). */
+export function detalleEscalares(entries: ReadonlyArray<{ details?: unknown }>): Array<string | number | boolean | null> {
+  const out: Array<string | number | boolean | null> = [];
+  const walk = (v: unknown): void => {
+    if (v === null || ["string", "number", "boolean"].includes(typeof v)) out.push(v as string | number | boolean | null);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.entries(v as Record<string, unknown>).forEach(([k, x]) => { out.push(k); walk(x); });
+  };
+  entries.forEach((e) => walk(e.details ?? null));
+  return out;
+}
+
+describe("auditoría de socios: comprobación estructural (determinista)", () => {
+  it("una marca de tiempo con «700» no cuenta como valor del detalle", () => {
+    const entries = [{ id: 1, at: 1700700700700, actor: "operator:root", action: "telephony.partner.update", details: { changed: ["commissionBps"] } }];
+    expect(JSON.stringify(entries)).toContain("700"); // la traza completa sí lo contiene (era el falso positivo)
+    expect(detalleEscalares(entries)).not.toContain(700);
+    expect(detalleEscalares(entries).some((x) => String(x).includes("700"))).toBe(false);
+  });
+  it("un valor confidencial en el detalle sí se detecta", () => {
+    const filtrado = [{ details: { changed: ["referralUrl"], commissionBps: 700 } }];
+    expect(detalleEscalares(filtrado)).toContain(700);
+  });
+});
+
 describe("programa de socios", () => {
   it("permisos: solo una persona con margins y billing cambia; leer pide margins", async () => {
     expect((await call("GET", "/telephony/partner-program")).status).toBe(401);
@@ -249,11 +274,19 @@ describe("programa de socios", () => {
     const entries = await store.listAudit("telephony.partner", 10);
     const audit = JSON.stringify(entries);
     // Los valores se buscan solo en el detalle: la marca de tiempo puede contener «700» por casualidad
-    const detalle = JSON.stringify(entries.map((e: { details?: unknown }) => e.details ?? null));
     expect(audit).toContain("telephony.partner.update");
     expect(audit).not.toContain("PRUEBA-0000");
-    expect(detalle).not.toContain("700");
-    expect(detalle).not.toContain("ficticias");
+    // El detalle solo contiene nombres de campos cambiados: ningún valor (enlace, código, comisión, condiciones, importes)
+    const lista = entries as Array<{ details?: { changed?: unknown } & Record<string, unknown> }>;
+    expect(lista.length).toBeGreaterThan(0);
+    for (const e of lista) {
+      expect(Object.keys(e.details ?? {})).toEqual(["changed"]);
+      expect(Array.isArray(e.details!.changed)).toBe(true);
+      for (const c of e.details!.changed as unknown[]) expect(typeof c === "string" && /^[A-Za-z][A-Za-z0-9.() ]*$/.test(c)).toBe(true);
+    }
+    const valores = detalleEscalares(entries);
+    for (const secreto of [LINK, "PRUEBA-0000", 700, 123400, 5000, 20000, "Condiciones ficticias de prueba."]) expect(valores).not.toContain(secreto);
+    expect(valores.some((x) => typeof x === "string" && /(PRUEBA|ficticias|https?:)/.test(x))).toBe(false);
   });
 
   it("sin enviar el enlace se conserva; null lo quita; editar una versión antigua da conflicto", async () => {
