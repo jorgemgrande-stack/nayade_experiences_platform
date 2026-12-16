@@ -52,6 +52,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import { HiddenParts, PartInspector, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
@@ -159,6 +160,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
+  /** Parte del bloque seleccionado (titular, subtítulo, botón…) cuyos controles se ven en el inspector */
+  const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
@@ -318,6 +321,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   panelsRef.current = { leftOpen, rightOpen };
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
+    setSelectedPart((p) => (p && p.blockId === id ? p : null));
     if (id) {
       setInspTab("content");
       if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
@@ -590,6 +594,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           setItemFocus({ blockId: m.id, index: m.index });
         }
         break;
+      case "part":
+        if (!viewing) {
+          setWaOpen(false);
+          setSelectedId(m.id);
+          setSelectedPart({ blockId: m.id, key: m.key });
+          const idx = /^[a-zA-Z0-9]+\.(\d+)\./.exec(m.key);
+          if (idx) setItemFocus({ blockId: m.id, index: Number(idx[1]) });
+          if (panelsRef.current.leftOpen || panelsRef.current.rightOpen) setRightOpen(true);
+        }
+        break;
       case "pickImage":
         if (!viewing && doc.loaded) setPickImage({ id: m.id, key: m.key });
         break;
@@ -683,12 +697,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       pageTitle,
       readOnly: !!viewing,
       itemFocus: viewing ? null : itemFocus,
+      selectedPart: viewing || selectedPart?.blockId !== selectedId ? null : selectedPart,
       pagePath,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1306,6 +1321,26 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 )}
                 <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
                 <StudioDeviceContext.Provider value={device}>
+                <SelectionPath
+                  block={selected}
+                  partKey={selectedPart?.blockId === selected.id ? selectedPart.key : null}
+                  onHome={() => select(null)}
+                  onBlock={() => setSelectedPart(null)}
+                  onItem={(index) => setItemFocus({ blockId: selected.id, index })}
+                />
+                {selectedPart?.blockId === selected.id ? (
+                <div className="mt-4">
+                <PartInspector
+                  key={`${selected.id}:${selectedPart.key}`}
+                  block={selected}
+                  partKey={selectedPart.key}
+                  update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
+                  onBlock={() => setSelectedPart(null)}
+                />
+                </div>
+                ) : (
+                <div className="mt-4 space-y-4">
+                <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                 <BlockInspector
                   key={selected.id}
                   block={selected}
@@ -1329,6 +1364,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </div>
+                )}
                 </StudioDeviceContext.Provider>
                 </ItemFocusContext.Provider>
                 </>

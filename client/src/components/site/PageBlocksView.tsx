@@ -12,6 +12,7 @@ import { effectAnchors } from "@shared/studio/effects";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
+import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -85,6 +86,9 @@ export interface StudioEdit {
   onText: (id: string, key: string, value: string) => void;
   /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
   itemFocus?: { blockId: string; index: number } | null;
+  /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
+  selectedPart?: { blockId: string; key: string } | null;
+  onPart?: (blockId: string, key: string) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -125,7 +129,9 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
 function Txt({ k, value, as: Tag = "span", className, style, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
-  if (!ed || !block) return value ? <Tag className={className} style={style}>{value}</Tag> : null;
+  // Una parte quitada desde el inspector no se pinta (su texto se conserva y se puede recuperar)
+  if (block?.parts?.[k]?.hidden) return null;
+  if (!ed || !block) return value ? <Tag className={className} style={style} data-part={k}>{value}</Tag> : null;
   return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} style={style} multiline={multiline} placeholder={placeholder} />;
 }
 
@@ -155,6 +161,8 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
       }}
       style={style}
+      data-part={k}
+      data-part-selected={ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
       className={cn(className, editable && "studio-editable")}
       contentEditable={editable || undefined}
       suppressContentEditableWarning
@@ -178,6 +186,8 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
+        // Pulsar una parte la selecciona: el inspector enseña sus controles (sin romper la edición del texto)
+        if (!ed.readOnly) ed.onPart?.(block.id, k);
         // Triple clic: todo el texto (dentro de un desplegable <details> el navegador no selecciona nada)
         if (!editable || e.detail !== 3) return;
         const sel = e.currentTarget.ownerDocument.getSelection();
@@ -2261,7 +2271,7 @@ function DeviceCss({ block, css, children }: { block: PageBlock; css: string; ch
 }
 
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block);
+  const css = blockDeviceCss(block) + partCss(block);
   if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes

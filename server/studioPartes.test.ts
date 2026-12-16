@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createBlock, duplicateBlock, type PageBlock } from "../shared/pageBlocks";
+import { hiddenParts, normalizeParts, partCss, partPath, resetPartStyle, setPartColor, setPartDevice, setPartHidden } from "../shared/studio/parts";
+import { normalizeBlocks } from "./_core/pageBlocks";
+
+const slideshow = () => ({ ...createBlock("slideshow"), id: "s1" }) as PageBlock;
+
+describe("ajustes por parte", () => {
+  it("la parte de una diapositiva tiene su ruta legible", () => {
+    expect(partPath("slideshow", "slides.1.title")).toEqual({ item: "Diapositiva 2", itemIndex: 1, part: "Titular" });
+    expect(partPath("hero", "subtitle")).toEqual({ item: null, itemIndex: null, part: "Subtítulo" });
+    expect(partPath("cards", "items.0.title").item).toBe("Tarjeta 1");
+  });
+
+  it("solo se guardan valores de listas cerradas, colores válidos y claves de texto", () => {
+    const n = normalizeParts({
+      "slides.0.title": { color: "#FFAA00", align: "center", size: "xl", mobile: { align: "left", size: "no" }, hack: 1 },
+      "slides.1.title": { color: "red; background:url(x)", align: "justify" },
+      "no valida": { color: "#000000" },
+      "title": { color: "primary", hidden: true },
+    });
+    expect(n).toEqual({
+      "slides.0.title": { color: "#FFAA00", align: "center", size: "xl", mobile: { align: "left" } },
+      title: { color: "primary", hidden: true },
+    });
+    expect(normalizeParts({ a: 1 })).toBeUndefined();
+  });
+
+  it("cambiar la alineación en móvil no toca escritorio ni tableta, y restablecer vuelve a lo heredado", () => {
+    let b = slideshow();
+    b = setPartDevice(b, "slides.0.title", "mobile", "align", "left");
+    expect(b.parts).toEqual({ "slides.0.title": { mobile: { align: "left" } } });
+    const css = partCss(b);
+    expect(css).toContain("@media (max-width:767.98px)");
+    expect(css).not.toContain("@media (min-width:1024px)");
+    expect(css).not.toContain("@media (min-width:768px)");
+    expect(css).toContain('[data-qr="s1"] [data-part="slides.0.title"]');
+    b = setPartDevice(b, "slides.0.title", "mobile", "align", undefined);
+    expect(b.parts).toBeUndefined();
+    expect(partCss(b)).toBe("");
+  });
+
+  it("el valor base vale en todos los dispositivos y el propio de móvil lo sustituye", () => {
+    let b = setPartDevice(slideshow(), "slides.0.title", "desktop", "align", "center");
+    b = setPartDevice(b, "slides.0.title", "mobile", "align", "left");
+    const css = partCss(b);
+    expect(css.match(/text-align:center/g)?.length).toBe(2); // escritorio y tableta
+    expect(css.match(/text-align:left/g)?.length).toBe(1); // móvil
+  });
+
+  it("quitar una parte conserva el texto y las demás partes; se recupera; restablecer no la recupera", () => {
+    let b = slideshow();
+    const before = JSON.stringify(b.data);
+    b = setPartColor(b, "slides.0.title", "#ffffff");
+    b = setPartHidden(b, "slides.0.title", true);
+    expect(hiddenParts(b)).toEqual(["slides.0.title"]);
+    expect(JSON.stringify(b.data)).toBe(before);
+    b = resetPartStyle(b, "slides.0.title");
+    expect(b.parts).toEqual({ "slides.0.title": { hidden: true } });
+    b = setPartHidden(b, "slides.0.title", false);
+    expect(b.parts).toBeUndefined();
+  });
+
+  it("el servidor guarda, sanea y conserva las partes; el duplicado las copia", () => {
+    const b = setPartColor(slideshow(), "slides.0.title", "#112233");
+    const dirty = { ...b, parts: { ...b.parts, "slides.0.text": { color: "expression(1)", size: "m" }, "x y": { color: "#000000" } } };
+    const out = normalizeBlocks([dirty as unknown as PageBlock]);
+    expect(out[0].parts).toEqual({ "slides.0.title": { color: "#112233" }, "slides.0.text": { size: "m" } });
+    const copy = duplicateBlock(out[0]);
+    expect(copy.parts).toEqual(out[0].parts);
+    expect(copy.id).not.toBe(out[0].id);
+    // una página sin partes se guarda igual que antes
+    expect(normalizeBlocks([slideshow()])[0].parts).toBeUndefined();
+  });
+});

@@ -28,6 +28,8 @@ export type ToCanvas = {
   readOnly: boolean;
   /** Elemento del bloque en el que se trabaja (diapositiva, imagen, tarjeta…) */
   itemFocus: { blockId: string; index: number } | null;
+  /** Parte seleccionada (titular, subtítulo, botón…) dentro del bloque seleccionado */
+  selectedPart?: { blockId: string; key: string } | null;
   /** Ruta pública de la página (alcance del botón de WhatsApp) y su configuración aún sin guardar, si se edita */
   pagePath: string;
   whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
@@ -42,6 +44,8 @@ export type FromCanvas =
   | { kind: "text"; id: string; key: string; value: string }
   /** Se ha navegado sobre la página hasta ese elemento del bloque */
   | { kind: "item"; id: string; index: number }
+  /** Se ha pulsado una parte (texto) de un bloque: titular, subtítulo, botón… */
+  | { kind: "part"; id: string; key: string }
   | { kind: "whatsapp" }
   /** Elegir una imagen de la biblioteca multimedia para el campo `key` del bloque (pulsando la imagen o su hueco) */
   | { kind: "pickImage"; id: string; key: string }

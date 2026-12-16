@@ -9,6 +9,7 @@
  */
 
 import type { Framing, Responsive } from "./studio/responsive";
+import type { PartStyles } from "./studio/parts";
 import { remapEffects, type BlockEffect } from "./studio/effects";
 
 export const BLOCK_TYPES = [
@@ -541,7 +542,7 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup; effects?: BlockEffect[] } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
@@ -809,7 +810,7 @@ function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {
     // El identificador del enlace es único en la página: la copia lleva otro
     m.slug = `${m.slug}-copia`.slice(0, 40).replace(/-+$/, "");
   }
-  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}) } as PageBlock;
+  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}), ...(b.parts ? { parts: structuredCloneSafe(b.parts) } : {}) } as PageBlock;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────

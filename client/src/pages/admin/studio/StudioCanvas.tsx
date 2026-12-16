@@ -26,6 +26,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 const EDITABLE_CSS = `
 .studio-editable{outline:none;cursor:text;border-radius:4px;box-shadow:0 0 0 1px rgba(91,91,246,.35);transition:box-shadow .12s}
 .studio-editable:hover{box-shadow:0 0 0 1px rgba(91,91,246,.7)}
+[data-part-selected]{outline:2px solid #5b5bf6!important;outline-offset:3px;border-radius:4px}
 .studio-editable:focus{box-shadow:0 0 0 2px #5b5bf6;background:rgba(91,91,246,.05)}
 .studio-editable:empty::before{content:attr(data-placeholder);opacity:.45;pointer-events:none}
 .studio-editable[contenteditable]:not(:focus){cursor:text}
@@ -299,6 +300,8 @@ export default function StudioCanvas() {
       onSelect: select,
       onText: (id, key, value) => post({ kind: "text", id, key, value }),
       itemFocus: state.itemFocus,
+      selectedPart: state.selectedPart ?? null,
+      onPart: (id, key) => post({ kind: "part", id, key }),
       fx: state.fx,
       onItemFocus: (id, index) => post({ kind: "item", id, index }),
       onPickImage: (id, key) => post({ kind: "pickImage", id, key }),

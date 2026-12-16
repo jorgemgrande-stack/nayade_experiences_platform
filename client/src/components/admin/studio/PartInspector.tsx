@@ -1,0 +1,193 @@
+/**
+ * Elephant Studio: controles de la PARTE seleccionada (titular, subtítulo, texto de un botón…) y ruta de selección.
+ * Lo que se selecciona decide lo que se edita: aquí solo hay ajustes de esa parte; los del bloque siguen en su inspector.
+ */
+import { useContext } from "react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronRight, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
+import { blockLabel, type PageBlock } from "@shared/pageBlocks";
+import {
+  PART_ALIGN, PART_SIZE, PART_TOKENS, hiddenParts, isPartColor, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  type PartAlign, type PartSize,
+} from "@shared/studio/parts";
+
+type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
+
+const TOKEN_LABEL: Record<string, string> = {
+  primary: "Principal", secondary: "Secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto suave", background: "Fondo",
+};
+const SIZE_LABEL: Record<PartSize, string> = { s: "Pequeño", m: "Mediano", l: "Grande", xl: "Muy grande" };
+const ALIGN_LABEL: Record<PartAlign, string> = { left: "Izquierda", center: "Centro", right: "Derecha" };
+const ALIGN_ICON = { left: AlignLeft, center: AlignCenter, right: AlignRight };
+
+/** Ruta «Inicio → Presentación → Diapositiva 1 → Titular»: cada nivel se puede seleccionar. */
+export function SelectionPath({ block, partKey, onHome, onBlock, onItem }: {
+  block: PageBlock;
+  partKey: string | null;
+  onHome: () => void;
+  onBlock: () => void;
+  onItem?: (index: number) => void;
+}) {
+  const tx = useStudioText();
+  const path = partKey ? partPath(block.type, partKey) : null;
+  const crumb = "rounded px-1 py-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (
+    <nav aria-label={tx("Ruta de selección")} className="flex flex-wrap items-center gap-0.5 text-xs text-muted-foreground" data-selection-path>
+      <button type="button" className={crumb} onClick={onHome}>{tx("Inicio")}</button>
+      <ChevronRight className="h-3 w-3" aria-hidden />
+      <button type="button" className={cn(crumb, !path && "font-semibold text-foreground")} aria-current={path ? undefined : "page"} onClick={onBlock}>{tx(blockLabel(block.type))}</button>
+      {path?.item && (
+        <>
+          <ChevronRight className="h-3 w-3" aria-hidden />
+          <button type="button" className={crumb} onClick={() => path.itemIndex !== null && onItem?.(path.itemIndex)}>{tx(path.item.replace(/ \d+$/, ""))}{` ${path.itemIndex! + 1}`}</button>
+        </>
+      )}
+      {path && (
+        <>
+          <ChevronRight className="h-3 w-3" aria-hidden />
+          <span className="rounded px-1 py-0.5 font-semibold text-foreground" aria-current="page">{tx(path.part)}</span>
+        </>
+      )}
+    </nav>
+  );
+}
+
+function Reset({ onClick, label }: { onClick: () => void; label: string }) {
+  const tx = useStudioText();
+  return (
+    <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-xs text-primary hover:underline" aria-label={label}>
+      <RotateCcw className="h-3 w-3" aria-hidden />{tx("Restablecer")}
+    </button>
+  );
+}
+
+export function PartInspector({ block, partKey, update, onBlock }: { block: PageBlock; partKey: string; update: Update; onBlock: () => void }) {
+  const tx = useStudioText();
+  const device = useContext(StudioDeviceContext);
+  const style = block.parts?.[partKey];
+  const path = partPath(block.type, partKey);
+  const name = tx(path.part);
+  const where = path.item ? `${name} · ${tx(path.item.replace(/ \d+$/, ""))} ${path.itemIndex! + 1}` : name;
+  const set = (fn: (b: PageBlock) => PageBlock, k: string) => update(fn, `${block.id}:part:${partKey}:${k}`);
+  const size = partValue(style, "size", device);
+  const align = partValue(style, "align", device);
+  const color = style?.color;
+  const custom = !!style && (!!style.color || !!style.align || !!style.size || !!style.tablet || !!style.mobile);
+  const device3 = tx(device === "desktop" ? "Escritorio" : device === "tablet" ? "Tableta" : "Móvil");
+
+  return (
+    <div className="space-y-4" data-part-inspector={partKey}>
+      <section className="space-y-2" aria-label={tx("Color")}>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-medium">{tx("Color del texto")}</h3>
+          {color && <Reset label={tx("Restablecer el color de «{v}»", { v: where })} onClick={() => set((b) => setPartColor(b, partKey, undefined), "color")} />}
+        </div>
+        <p className="text-xs text-muted-foreground" data-part-origin="color">{color ? tx("Propio de esta parte") : tx("Heredado del bloque y del sitio")}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PART_TOKENS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              title={tx(TOKEN_LABEL[t])}
+              aria-label={tx(TOKEN_LABEL[t])}
+              aria-pressed={color === t}
+              onClick={() => set((b) => setPartColor(b, partKey, t), "color")}
+              className={cn("h-7 w-7 rounded-full border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", color === t && "ring-2 ring-primary ring-offset-1")}
+              style={{ background: `var(--${t})` }}
+            />
+          ))}
+          <label className="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            {tx("Otro color")}
+            <input
+              type="color"
+              value={color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff"}
+              onChange={(e) => isPartColor(e.target.value) && set((b) => setPartColor(b, partKey, e.target.value), "color")}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5"
+              aria-label={tx("Color personalizado")}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3" aria-label={tx("Por dispositivo")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Por dispositivo")}</h3>
+          <ScopeBadge device={device} />
+        </div>
+        <div className="space-y-1" data-part-prop="size">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">{tx("Tamaño")}</span>
+            {size.own && <Reset label={tx("Restablecer el tamaño en {v}", { v: device3 })} onClick={() => set((b) => setPartDevice(b, partKey, device, "size", undefined), `size:${device}`)} />}
+          </div>
+          <div className="flex gap-1" role="group" aria-label={`${tx("Tamaño")} · ${device3}`}>
+            {PART_SIZE.map((s) => (
+              <button key={s} type="button" aria-pressed={size.value === s} onClick={() => set((b) => setPartDevice(b, partKey, device, "size", s), `size:${device}`)}
+                className={cn("flex-1 rounded-md border px-2 py-1.5 text-xs hover:bg-muted", size.value === s ? "border-primary bg-primary/10 font-semibold" : "border-border")}>
+                {tx(SIZE_LABEL[s])}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{size.value ? (size.own ? tx("Propio de {v}", { v: device3 }) : device === "desktop" ? tx("Valor base") : tx("Hereda el valor base")) : tx("El del bloque")}</p>
+        </div>
+        <div className="space-y-1" data-part-prop="align">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">{tx("Alineación")}</span>
+            {align.own && <Reset label={tx("Restablecer la alineación en {v}", { v: device3 })} onClick={() => set((b) => setPartDevice(b, partKey, device, "align", undefined), `align:${device}`)} />}
+          </div>
+          <div className="flex gap-1" role="group" aria-label={`${tx("Alineación")} · ${device3}`}>
+            {PART_ALIGN.map((a) => {
+              const Icon = ALIGN_ICON[a];
+              return (
+                <button key={a} type="button" aria-pressed={align.value === a} aria-label={tx(ALIGN_LABEL[a])} title={tx(ALIGN_LABEL[a])}
+                  onClick={() => set((b) => setPartDevice(b, partKey, device, "align", a), `align:${device}`)}
+                  className={cn("flex flex-1 items-center justify-center rounded-md border py-1.5 hover:bg-muted", align.value === a ? "border-primary bg-primary/10" : "border-border")}>
+                  <Icon className="h-4 w-4" aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{align.value ? (align.own ? tx("Propia de {v}", { v: device3 }) : device === "desktop" ? tx("Valor base") : tx("Hereda el valor base")) : tx("La del bloque")}</p>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">{tx("Cambia la vista (arriba) para ajustar tableta o móvil sin tocar escritorio.")}</p>
+      </section>
+
+      <section className="space-y-2 border-t border-border pt-3" aria-label={tx("Acciones")}>
+        <button type="button" disabled={!custom} onClick={() => set((b) => resetPartStyle(b, partKey), "reset")}
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40">
+          <RotateCcw className="h-4 w-4" aria-hidden />{tx("Restablecer estilo de «{v}»", { v: where })}
+        </button>
+        <button type="button" onClick={() => { update((b) => setPartHidden(b, partKey, true), `${block.id}:part:${partKey}:hide`); onBlock(); }}
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
+          <EyeOff className="h-4 w-4" aria-hidden />{tx("Quitar «{v}»", { v: where })}
+        </button>
+        <p className="text-xs text-muted-foreground">{tx("Quitar no borra el texto: se puede recuperar desde el bloque. El resto del bloque no cambia.")}</p>
+      </section>
+    </div>
+  );
+}
+
+/** Partes quitadas del bloque, con su botón para recuperarlas. */
+export function HiddenParts({ block, update }: { block: PageBlock; update: Update }) {
+  const tx = useStudioText();
+  const keys = hiddenParts(block);
+  if (!keys.length) return null;
+  return (
+    <section className="space-y-1.5 rounded-lg border border-dashed border-border p-3" aria-label={tx("Partes quitadas")} data-hidden-parts>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Partes quitadas")}</h3>
+      {keys.map((k) => {
+        const p = partPath(block.type, k);
+        const label = p.item ? `${tx(p.part)} · ${tx(p.item.replace(/ \d+$/, ""))} ${p.itemIndex! + 1}` : tx(p.part);
+        return (
+          <div key={k} className="flex items-center justify-between gap-2 text-sm">
+            <span className="truncate">{label}</span>
+            <button type="button" onClick={() => update((b) => setPartHidden(b, k, false), `${block.id}:part:${k}:show`)} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline" aria-label={tx("Recuperar «{v}»", { v: label })}>
+              <Eye className="h-3.5 w-3.5" aria-hidden />{tx("Recuperar")}
+            </button>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
