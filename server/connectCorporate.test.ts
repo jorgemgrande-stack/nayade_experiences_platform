@@ -92,3 +92,15 @@ describe("filtros del escaparate corporativo", () => {
     expect(filterByCorporateKind(items, "pilot").map((i) => i.n)).toEqual([1]);
   });
 });
+
+describe("buscador del marketplace", () => {
+  it("«telefonía» (con o sin tilde) y «centralita» encuentran Elephant Voice, que incluye la telefonía", async () => {
+    const { filterConnectItems } = await import("@shared/connectMarketplace");
+    const items = [
+      { key: "connect-voice", name: "Elephant Voice", tagline: "Centralita y llamadas con IA.", family: "connect", kind: "module" as const, state: "available" as const },
+      { key: "connect-seo", name: "Elephant SEO Control", tagline: "Posicionamiento.", family: "connect", kind: "module" as const, state: "available" as const },
+    ];
+    for (const q of ["telefonía", "TELEFONIA", "  centralita ", "zadarma"]) expect(filterConnectItems(items, { query: q }).map((i) => i.key), q).toEqual(["connect-voice"]);
+    expect(filterConnectItems(items, { query: "contabilidad" })).toEqual([]);
+  });
+});
