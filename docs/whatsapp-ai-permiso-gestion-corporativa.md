@@ -107,3 +107,29 @@ Cadenas: la de permisos (1 → 2 → 3) y la de consumo de llamadas (A → B →
 **Migraciones (lectura de integración).** El árbol activo es `db/migrations/`: la última en integración es **0102** (`zadarma_numeracion`). Ninguna rama de las cadenas de permisos añade migraciones; de todas las PR abiertas, solo #1394/#1395 añaden `db/migrations/0103_zadarma_call_usage` (con su `.down`). No hay migraciones precedentes pendientes ni ninguna otra reclamando 0103 en `db/migrations/`. Nota: el árbol `drizzle/` (RRHH/fiscal) también tiene ficheros con prefijo 0103…0119, pero es otra numeración y no interfiere con `db/migrations/`.
 
 **Secuencia propuesta (sin ejecutar nada):** 1) #1415; 2) #1417; 3) #1420; en paralelo e independiente: #1383 → #1394 (aplica 0103) → #1395. Antes de cada fusión, repetir la regresión sobre la cabeza real y esperar turno de producción (Soporte conserva la ventana). Reversión: orden inverso; 0103 tiene `.down`.
+
+## 10. QA simulada de las dos secuencias juntas y 0103 en local (17/12/2026)
+
+Integración de referencia `493cdbb79ea8a01cd12d4a126f6ecc3753e8c34b`. Entorno aislado (MySQL local propio, personas y empresas ficticias, Zadarma y Meta simulados; sin llamadas, SMS, números, ventas ni cambios reales).
+
+**Bandeja a 768 px**: `qa-whatsapp-permiso.mjs` a 768 px sin problemas; con 1440 y 390 px, la bandeja es idéntica con permiso, sin permiso y en empresa cliente.
+
+**Combinación de ambas cadenas** (rama desechable: integración + #1420 + #1395):
+- #1420 se aplica limpio sobre integración. #1395 (y por tanto #1394 y la base de recursos) **conflicta con #1417/#1420 en dos ficheros de arnés/rutas**, sin conflicto semántico:
+  1. `client/src/App.tsx` (bloque de rutas de telefonía): #1417 envuelve las rutas con `TelephonyAccessGate` y #1394/#1395 añaden la ruta `telefonia/consumo`. Resolución: conservar las rutas de #1417 y añadir `consumo` envuelta también en `TelephonyAccessGate`. Es coherente con el servidor: `usageConflicts`, `usageReport`, `usageReviews` y `usageResolve` no están en la lista de equipo y, por clasificación cerrada, exigen `telephony.manage` (comprobado).
+  2. `scripts/mibe/demo-stack.mts`: ambas ramas añaden un bloque de QA y las dos usan la clave `qa` en la línea `ready`. Resolución: conservar ambos bloques, mantener `qa` (permisos) y renombrar la lista de dos empresas a `qaEmpresas`, con `qa-consumo-dos-empresas.mjs` leyendo `stack.qaEmpresas ?? stack.qa`.
+- **Quien se fusione segundo resuelve esto** (no hay cambio de comportamiento): si #1417/#1420 entran antes, lo hace #1395; si #1395 entra antes, lo hace #1417. Recomendado: fusionar primero la cadena de permisos (menos superficie) y actualizar #1395 con integración antes de su turno.
+- Resultado tras resolver: telefonía, consumo, `callUsage`, e2e de Zadarma (22 pruebas, incluido «permisos corporativos: revocar y volver a entrar con Phone y Voice»), e2e de permisos de telefonía y WhatsApp y de revocación #1415: **todo en verde** (unitarias de `server/zadarma`, `internalTenants`, `_core/corporate`, `_core/capabilities`: 470 pasan).
+
+**Verificación y reversión de 0103 en local** (BD desechable creada desde `db/baseline/0000_baseline.sql`, ejecutor `scripts/db/migrate.ts`):
+1. `verify --dir db/migrations`: 103 migraciones válidas (numeración contigua hasta 0103).
+2. `up --to 0102 --apply`: aplica 0098–0102; `status` deja solo 0103 pendiente.
+3. `up` en seco: «Aplicaría 1 migración: 0103_zadarma_call_usage (2 sentencias)».
+4. `up --apply --confirm-database <bd>`: crea `zadarma_call_usage` y `zadarma_call_usage_log`. Repetir no aplica nada (idempotente).
+5. `down --steps 1 --apply --confirm-database <bd>`: elimina ambas tablas (la migración lleva `-- allow-destructive` en el `.down`, solo toca tablas de 0103).
+6. Reaplicar `up`: vuelve a crearlas. La migración es solo aditiva; no hay datos de otras tablas implicados.
+Procedimiento real (no ejecutado): backup verificado → dry-run → `up --apply --confirm-database` solo en el turno autorizado; reversión con `down --steps 1` y, si el código ya no las usa, sin pérdida de datos de negocio (son cantidades de consumo).
+
+## 11. Aviso interno (preparado, SIN enviar)
+
+Borrador en `docs/avisos/aviso-interno-permisos-gestion.md`. Lo envía Dirección antes del despliegue de #1417/#1420; esta sesión no lo envía ni lo difunde.
