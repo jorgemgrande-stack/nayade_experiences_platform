@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { PlanCatalogAuthority } from "./planCatalogAuthority";
 import { parsePriceRef, readFlatPriceRef, resolvePriceRef, tariffKey, type PriceState } from "./planPriceRef";
-import { priceView, resolveStateTexts } from "./priceView";
+import { priceView, diagnosticLabel, toPublicProjection, resolveStateTexts } from "./priceView";
 import { GrantPolicyError, planCatalogGrant } from "./catalogGrantPolicy";
 import { PLAN_CATALOG_SOURCE_KEY, PlanCatalogSource } from "./planCatalogSource";
 import { DataAccessError, DataSourceRegistry, type AccessAudit } from "./registry";
@@ -77,10 +77,10 @@ describe("priceView: compatibilidad y regla «enlazado nunca muestra texto manua
   });
   it("con referencia disponible: importe del catálogo con formato del idioma; el manual se ignora aunque difiera", () => {
     const es = priceView({ price: "1 €" }, ref, avail, "es");
-    expect(es).toMatchObject({ mode: "catalog", periodText: "/mes", taxNote: "IVA no incluido", contract: "enabled" });
+    expect(es).toMatchObject({ mode: "catalog", periodText: "/ mes", taxNote: "+ IVA", contract: "enabled" });
     expect(es.text).toMatch(/29/);
     expect(es.text).not.toMatch(/\b1\b/);
-    expect(priceView(manual, ref, { ...avail, period: "year", amountCents: 27950 }, "de")).toMatchObject({ periodText: "/Jahr", taxNote: "zzgl. MwSt." });
+    expect(priceView(manual, ref, { ...avail, period: "year", amountCents: 27950 }, "de")).toMatchObject({ periodText: "/ Jahr", taxNote: "zzgl. MwSt." });
     expect(priceView(manual, ref, { ...avail, period: "year", amountCents: 27950 }, "de").text).toMatch(/279,50/);
   });
   it("retirada, indisponible, sin resolver, a petición y no vendible online: sin precio manual y sin contratar", () => {
@@ -225,15 +225,18 @@ describe("EUR hoy y moneda extensible por lista explícita; textos de estado con
     const state: PriceState = { state: "available", canContract: true, plan: "essential", tariff: "yearly", tariffKey: "essential:yearly", period: "year", amountCents: 27900, currency: "USD", tax: { treatment: "excluded", rateBp: 0 } };
     expect(priceView({}, { v: 1, plan: "essential", tariff: "yearly" }, state, "en").text).toMatch(/\$279/);
   });
-  it("avisos por defecto en es/de/en y sustituibles por la empresa; retirada/indisponible sin aviso salvo texto propio; nunca HTML", () => {
+  it("avisos por defecto en es/de/en y sustituibles por la empresa; retirada e indisponible dicen «No disponible» salvo texto propio; nunca HTML", () => {
     const ref = { v: 1 as const, plan: "essential", tariff: "monthly" as const };
     const base = { plan: "essential", tariff: "monthly" as const, tariffKey: "essential:monthly" };
     const onReq: PriceState = { ...base, state: "on_request", canContract: false };
     expect(priceView({}, ref, onReq, "es").message).toBe("Consultar precio");
     expect(priceView({}, ref, onReq, "de").message).toBe("Preis auf Anfrage");
+    for (const [loc, txt] of [["es", "No disponible"], ["de", "Nicht verfügbar"], ["en", "Not available"]] as const) {
+      expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, loc).message).toBe(txt);
+      expect(priceView({}, ref, { state: "unavailable", canContract: false, reason: "catalog_error" }, loc).message).toBe(txt);
+    }
     expect(priceView({}, ref, onReq, "es", { on_request: "Habla con ventas" }).message).toBe("Habla con ventas");
-    expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es").message).toBeNull();
-    expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es", { retired: "<b>Ya no disponible</b>" }).message).toBe("bYa no disponible/b");
+        expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es", { retired: "<b>Ya no disponible</b>" }).message).toBe("bYa no disponible/b");
     expect(priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false }, "es", {}).text).toBeNull();
   });
 });
@@ -365,5 +368,38 @@ describe("referencia plana de Studio (#1442) y requisitos del cargador", () => {
   it("un ref roto resuelve a unavailable/invalid_ref con contratación cerrada", async () => {
     const r = await resolvePriceRef(null, () => { throw new Error("no debe leerse"); });
     expect(r).toMatchObject({ state: "unavailable", canContract: false, reason: "invalid_ref" });
+  });
+});
+
+describe("decisión de integración: «No disponible» y distinción en el inspector", () => {
+  const ref = { v: 1 as const, plan: "essential", tariff: "monthly" as const };
+  const base = { plan: "essential", tariff: "monthly" as const, tariffKey: "essential:monthly" };
+  it("retirado y sin datos fiables dicen lo mismo en la web pública pero se distinguen en el diagnóstico", () => {
+    const retired = priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false });
+    const broken = priceView({ price: "29 €" }, ref, { state: "unavailable", canContract: false, reason: "invalid_price" });
+    const none = priceView({ price: "29 €" }, ref, null);
+    for (const v of [retired, broken, none]) expect(v).toMatchObject({ text: null, periodText: null, taxNote: null, contract: "disabled", message: "No disponible" });
+    expect(retired.diagnostic).toEqual({ kind: "retired", reason: null });
+    expect(broken.diagnostic).toEqual({ kind: "unavailable", reason: "invalid_price" });
+    expect(none.diagnostic).toEqual({ kind: "unavailable", reason: "unresolved" });
+    expect(diagnosticLabel(retired.diagnostic)).toMatch(/^Retirado/);
+    expect(diagnosticLabel(broken.diagnostic)).toMatch(/importe publicado no es válido/);
+    expect(diagnosticLabel(null)).toBeNull();
+  });
+  it("la alternativa configurada manda, por estado; el manual jamás aparece", () => {
+    const texts = { retired: "Ya no lo ofrecemos", unavailable: "Consúltanos" };
+    expect(priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false }, "es", texts).message).toBe("Ya no lo ofrecemos");
+    expect(priceView({ price: "29 €" }, ref, { state: "unavailable", canContract: false, reason: "catalog_error" }, "es", texts).message).toBe("Consúltanos");
+    expect(priceView({ price: "29 €" }, ref, null, "es", texts).message).toBe("Consúltanos");
+    expect(priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false }, "es", { retired: "   " }).message).toBe("No disponible");
+  });
+  it("sin referencia, compatibilidad total: texto manual y contratación como hoy", () => {
+    expect(priceView({ price: "29 €", period: "/mes", note: "IVA no incluido" }, null, null)).toMatchObject({ mode: "manual", text: "29 €", periodText: "/mes", taxNote: "IVA no incluido", contract: "enabled", diagnostic: null });
+  });
+  it("proyección pública hacia el cliente: solo estado e importe, sin datos internos", () => {
+    expect(toPublicProjection({ ...base, state: "available", canContract: true, period: "month", amountCents: 2900, currency: "EUR", tax: { treatment: "excluded", rateBp: 2100 }, catalogVersion: "v9" } as PriceState)).toEqual({ state: "available", amountMinor: 2900, currency: "EUR", taxIncluded: false });
+    expect(toPublicProjection({ ...base, state: "retired", canContract: false })).toEqual({ state: "retired" });
+    expect(toPublicProjection({ state: "unavailable", canContract: false, reason: "catalog_error" })).toEqual({ state: "unavailable" });
+    expect(toPublicProjection(null)).toEqual({ state: "unavailable" });
   });
 });

@@ -81,7 +81,7 @@ export function readPrefill(search: string | URLSearchParams, spec: PrefillSpec 
   const items = q.get("items");
   if (items != null) {
     used.add("items");
-    out.context.items = [...new Set(items.split(",").map((x) => x.trim()))].filter((x) => KEY.test(x) && catalog.has(x)).slice(0, 20);
+    out.context.items = Array.from(new Set(items.split(",").map((x) => x.trim()))).filter((x) => KEY.test(x) && catalog.has(x)).slice(0, 20);
     if (!out.context.items.length) out.ignored.push("items");
   }
   for (const [param, key, lo, hi] of [["usuarios", "users", 1, 10000], ["sedes", "sites", 1, 500], ["almacenamiento", "storageGb", 1, 100000]] as const) {
@@ -113,10 +113,9 @@ export function readPrefill(search: string | URLSearchParams, spec: PrefillSpec 
     else if (topic) out.message = `Me interesa: ${topic}\n`;
   }
 
-  for (const [k] of q) {
-    if (used.has(k) || /^utm_/.test(k)) continue;
-    out.ignored.push(k);
-  }
-  out.ignored = [...new Set(out.ignored)];
+  q.forEach((_v, k) => {
+    if (!used.has(k) && !/^utm_/.test(k)) out.ignored.push(k);
+  });
+  out.ignored = Array.from(new Set(out.ignored));
   return out;
 }

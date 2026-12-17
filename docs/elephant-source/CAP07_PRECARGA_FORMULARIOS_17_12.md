@@ -48,3 +48,29 @@ Implementada como lectura pura en `shared/formPrefill.ts`; no envía nada, no to
 - Cada formulario debe declarar sus motivos y qué campo es el mensaje.
 - Decisión de producto: `asunto` es texto libre que cualquiera puede componer en un enlace externo; esta lectura lo limita a 120 caracteres de texto plano y no se envía sin que la persona lo vea y pulse enviar.
 - Destino del envío y verificación de alta (CAP-08): sin cambios, siguen pendientes.
+
+## 5. Cómo consumirlo desde Studio (bloque de formulario)
+
+`shared/formPrefill.ts` es una función pura sin dependencias del servidor: se puede llamar desde el cliente del bloque.
+
+```ts
+import { readPrefill } from "@shared/formPrefill";
+
+const prefill = readPrefill(window.location.search, {
+  selects: { sector: sectorOptions, plan: planOptions, periodo: ["month", "year"] }, // las opciones reales de ESTE formulario
+  catalog: catalogKeys,           // Set con las claves válidas de ext / modulo / items (de la fuente de catálogo, no copiadas)
+  names: catalogNames,            // clave → nombre visible, para el mensaje
+  reasons: formReasons,           // motivo → texto, declarado por el propio formulario
+  messageEmpty: message.trim() === "",
+});
+```
+
+1. **Cuándo llamarla:** una vez, al montar el bloque (no en cada render), con `location.search`. En la página servida por el servidor no hace falta: es solo del navegador.
+2. **Qué hacer con el resultado:**
+   - `values.sector`, `values.plan`, `values.periodo`: ponerlos como valor inicial de esos campos de selección si existen. Nunca en un campo de texto.
+   - `message`: ponerlo como valor inicial del campo de mensaje solo si está vacío (`messageEmpty` ya lo comprueba). Se pinta como texto, nunca como HTML.
+   - `context`: guardarlo con el envío como referencia de origen (`tipo`, `ext`, `modulo`, `items`, `users`, `sites`, `storageGb`, `quote`) para que ventas sepa de qué enlace viene.
+   - `ignored`: no se muestra a la persona; sirve para registrar o probar qué se descartó.
+3. **Qué no debe hacer el bloque:** rellenar nombre, correo, teléfono, empresa ni marcar casillas con nada de la URL; enviar el formulario por sí solo; guardar los valores precargados como si los hubiera escrito la persona.
+4. **Quién aporta las listas:** cada formulario declara sus opciones, sus motivos y cuál es su campo de mensaje en el inspector; el catálogo de claves vendrá de la fuente de catálogo cuando exista. Sin lista, el parámetro se ignora (cierre por defecto).
+5. **Pruebas que debe pasar el bloque** (datos ficticios, sin enviar): reproducir los seis enlaces de la sección 1 y comprobar que los campos de datos personales quedan vacíos, que los valores fuera de lista se ignoran y que un mensaje ya escrito no se pisa. `server/formPrefill.test.ts` es la referencia.
