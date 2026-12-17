@@ -81,15 +81,29 @@ export function LeftPanel(props: {
     { key: "structure", label: tx("Estructura") },
     { key: "site", label: tx("Sitio") },
   ];
+  // Patrón de pestañas WAI-ARIA: una sola parada de tabulador (la activa), flechas/Inicio/Fin para moverse, y cada pestaña ligada a su panel
+  const tabId = (k: LeftTab) => `studio-left-tab-${k}`;
+  const panelId = (k: LeftTab) => `studio-left-panel-${k}`;
+  const moveTab = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const to = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    props.onTab(tabs[to].key);
+    document.getElementById(tabId(tabs[to].key))?.focus();
+  };
   return (
     <div data-studio-library className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-3 gap-1 border-b border-border p-2" role="tablist" aria-label={tx("Panel")}>
-        {tabs.map((t) => (
+        {tabs.map((t, i) => (
           <button
             key={t.key}
+            id={tabId(t.key)}
             type="button"
             role="tab"
             aria-selected={props.tab === t.key}
+            aria-controls={panelId(t.key)}
+            tabIndex={props.tab === t.key ? 0 : -1}
+            onKeyDown={(e) => moveTab(e, i)}
             onClick={() => props.onTab(t.key)}
             className={cn("rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", props.tab === t.key ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
           >
@@ -98,10 +112,16 @@ export function LeftPanel(props: {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <div role="tabpanel" id={panelId("add")} aria-labelledby={tabId("add")} hidden={props.tab !== "add"}>
         {props.tab === "add" && props.guide}
         {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} onImportHtml={props.onImportHtml} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
+        </div>
+        <div role="tabpanel" id={panelId("structure")} aria-labelledby={tabId("structure")} hidden={props.tab !== "structure"}>
         {props.tab === "structure" && <Structure {...props} />}
+        </div>
+        <div role="tabpanel" id={panelId("site")} aria-labelledby={tabId("site")} hidden={props.tab !== "site"}>
         {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
+        </div>
       </div>
     </div>
   );
