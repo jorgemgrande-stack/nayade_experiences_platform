@@ -174,3 +174,39 @@ Entorno: worktree desechable con `#1420 (e036771d) + #1395 (2c3d0dcb)` y MySQL p
 - **Hecho:** #1415 verde (`3a8c66be`); #1417 verde (`598bebc7`); #1420 verde (`e036771d`); cadena de consumo verde (#1383 `ca367dc1`, #1394 `cb486e2c`, #1395 `2c3d0dcb`); 0103 verificada arriba/abajo/arriba y con archivado; regresión rojo→verde y recorrido combinado; aviso interno redactado sin enviar.
 - **Pendiente (humano):** orden de fusión y turno de producción; envío del aviso interno; concesión real de `telephony.manage` y `whatsapp.manage` a quien corresponda tras desplegar.
 - **Bloqueos externos:** (1) ventana de producción en manos de Soporte; (2) aprobación de Meta de la app de WhatsApp IA (fecha estimada, no garantizada). Sin ellos no se fusiona, despliega ni activa nada.
+
+## 15. Qué se integra con WhatsApp IA desactivado y qué depende realmente de Meta
+
+Orden confirmado por Dirección: #1415 → #1417 → #1420 → #1383 → #1394 → #1395.
+
+| Pieza | ¿Se puede integrar con WhatsApp IA desactivado? | ¿Depende de Meta? |
+|---|---|---|
+| #1415 revocación en sesión abierta | Sí | No |
+| #1417 permiso de telefonía | Sí | No (Zadarma simulado en pruebas; sin llamadas) |
+| #1420 permiso `whatsapp.manage` | **Sí.** Con la licencia `whatsapp-ai` ausente o suspendida el permiso queda inerte: la guarda de ruta de licencia ya bloquea todo lo de negocio y solo `permissions` informa. No llama a Meta, no lee `ES_WA_*` ni toca el webhook | No |
+| #1383 / #1394 / #1395 consumo de llamadas (+0103) | Sí | No |
+| Efecto de #1420 al desplegar | La administración interna sin `whatsapp.manage` pierde la gestión; bandeja y clientes no cambian (sección 8) | No |
+
+**Depende realmente de Meta** (nada de esto forma parte de las seis PR ni se hace en esta secuencia):
+1. Aprobación de la revisión de la app (fecha estimada, no garantizada) y paso a modo Live.
+2. Variables de «Conectar con Meta» (`ES_WA_APP_ID`, `ES_WA_APP_SECRET`, `ES_WA_SIGNUP_CONFIG_ID`, `ES_WA_SIGNUP_TENANTS`) y del servicio de IA, que carga Dirección; la plataforma no las lee ni las escribe.
+3. Alta con número real de prueba, recepción y respuesta entregada, y apertura a empresas externas una a una (documento `whatsapp-ai-preparacion-tecnica-meta.md`, #1418).
+4. Activación comercial (venta, cobro, aviso a clientes): fuera de este alcance.
+
+## 16. Estado de revisiones, dependencias y reversión del primer PR (#1415)
+
+| Dato | Valor (17/12/2026) |
+|---|---|
+| PR / rama | #1415 `fix/mibe-revocacion-capacidades` → `integration/elephant-source` |
+| SHA de cabeza | `3a8c66be4ac0babe9d59333ad0e1b94255240f6f` |
+| Estado | Borrador, `MERGEABLE`/`CLEAN`, **0 revisiones** (falta revisión humana y quitar el borrador) |
+| Integración incluida | Sí: contiene `493cdbb79ea8a01cd12d4a126f6ecc3753e8c34b` |
+| CI bloqueante | Verde (Validación previa y Secretos) |
+| Alcance | 12 ficheros (+772/−8): `server/_core/corporate/currentCaps.ts` (+test), `context.ts`/`access.ts`, `trpc.ts`, `internalTenants/api.ts`, `uploadRoutes.ts`, pruebas e2e de revocación |
+| Migraciones / variables | Ninguna / ninguna (usa `CP_COMMERCE_URL/TOKEN` y `CORP_CAPS_TTL_MS/GRACE_MS` si existen; con valores por defecto) |
+| Dependientes | #1417 (base) → #1420 (base) |
+| Comportamiento a vigilar tras desplegar | Si el plano de control no responde: 10 min con lo último conocido y luego cierre; con estado no verificable se deniegan solo publicaciones/mutaciones de administración de Studio y catálogo |
+
+**Reversión de #1415:** revertir el commit de fusión (`git revert -m 1 <merge>`) y publicar. Sin migraciones ni datos que deshacer. Efecto: la sesión corporativa vuelve a valer por la cookie firmada (hasta 30 días) sin contraste con el plano de control, es decir, la revocación deja de ser inmediata. Si ya estuvieran fusionadas #1417/#1420, revertirlas antes (sus guardas leen `ctx.corporate.verified`, que introduce #1415).
+
+**Antes de fusionar (a cargo de Dirección y revisión):** revisión humana de #1415; confirmar con Web su propia secuencia (Web mantiene esa PR); sacar el borrador; CI verde sobre el SHA final; turno de producción.
