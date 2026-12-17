@@ -52,4 +52,9 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Hay errores que impiden publicar. Corrígelos y vuelve a intentarlo.": "Es gibt Fehler, die das Veröffentlichen verhindern. Beheben Sie sie und versuchen Sie es erneut.",
+  "«Desde» es posterior a «Hasta»: el bloque no se vería nunca y no se podrá publicar. Cambia una de las dos fechas.": "„Von“ liegt nach „Bis“: Der Block wäre nie sichtbar und kann nicht veröffentlicht werden. Ändern Sie eines der beiden Daten.",
+  "Este bloque está oculto en todos los dispositivos: no se verá en ninguno.": "Dieser Block ist auf allen Geräten ausgeblendet: Er ist auf keinem sichtbar.",
+  "La vigencia empieza ({from}) después de acabar ({until}): el bloque no se vería nunca. Corrige las fechas.": "Die Gültigkeit beginnt ({from}) nach ihrem Ende ({until}): Der Block wäre nie sichtbar. Korrigieren Sie die Daten.",
+  "La ancla «{anchor}» ya la usa otro bloque de la página: los enlaces irían siempre al primero. Cámbiala.": "Der Anker „{anchor}“ wird bereits von einem anderen Block der Seite verwendet: Links gingen immer zum ersten. Ändern Sie ihn.",
 };
