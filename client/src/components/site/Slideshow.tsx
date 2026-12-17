@@ -7,7 +7,7 @@
  *   - imagen específica para móvil opcional; la primera imagen se carga al momento y el resto, sin bloquear.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SlideItem } from "@shared/pageBlocks";
 import type { PartStyles } from "@shared/studio/parts";
@@ -52,6 +52,9 @@ export interface SlideshowProps {
 export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, parts, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
   const [index, setIndex] = useState(activeIndex ?? 0);
   const [paused, setPaused] = useState(false);
+  // Botón de detener/reanudar el avance automático (WCAG 2.2.2)
+  // null: automático (se detiene con el ratón/foco); true: detenido por la persona; false: reanudado por la persona
+  const [stopped, setStopped] = useState<boolean | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const n = slides.length;
   // Zoom por diapositiva: la activa arranca el suyo (alternando dos animaciones para reiniciarlo) y la que sale lo termina durante el fundido
@@ -73,10 +76,10 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
   }, [n, index]);
 
   useEffect(() => {
-    if (!autoplay || editing || paused || n < 2 || prefersReducedMotion()) return;
+    if (!autoplay || editing || stopped === true || (stopped === null && paused) || n < 2 || prefersReducedMotion()) return;
     const t = setTimeout(() => go(index + 1), intervalMs);
     return () => clearTimeout(t);
-  }, [autoplay, editing, paused, n, index, intervalMs, go]);
+  }, [autoplay, editing, stopped, paused, n, index, intervalMs, go]);
 
   if (!n) return null;
   const fade = transition === "fade";
@@ -109,6 +112,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
       }}
     >
       <div
+        aria-live={autoplay && !editing && stopped !== true ? "off" : "polite"}
         className={cn("absolute inset-0", !fade && "flex transition-transform duration-700 ease-out motion-reduce:transition-none")}
         style={fade ? undefined : { transform: `translateX(-${index * 100}%)` }}
       >
@@ -175,6 +179,17 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
             <ChevronRight className="h-6 w-6" />
           </button>
         </>
+      )}
+      {n > 1 && autoplay && !editing && !prefersReducedMotion() && (
+        <button
+          type="button"
+          onClick={() => setStopped((v) => v !== true)}
+          aria-pressed={stopped === true}
+          aria-label={stopped === true ? "Reanudar el avance automático" : "Detener el avance automático"}
+          className="absolute bottom-4 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60 md:right-6"
+        >
+          {stopped === true ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        </button>
       )}
       {n > 1 && dots && (
         <div className="absolute inset-x-0 bottom-5 z-10 flex justify-center gap-2" role="tablist" aria-label="Diapositivas">
