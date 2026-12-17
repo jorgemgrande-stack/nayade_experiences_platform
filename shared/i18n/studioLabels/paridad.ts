@@ -52,4 +52,13 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Volver a publicar": "Erneut veröffentlichen",
+  "La página vuelve a estar en tu web": "Die Seite ist wieder auf Ihrer Website",
+  "La página se ha retirado de tu web. Sigue guardada como borrador.": "Die Seite wurde von Ihrer Website genommen. Sie bleibt als Entwurf gespeichert.",
+  "¿Volver a publicar «{title}»?": "„{title}“ erneut veröffentlichen?",
+  "¿Retirar «{title}» de la web?": "„{title}“ von der Website nehmen?",
+  "La página será visible de nuevo para cualquier visitante, con el último contenido publicado.": "Die Seite ist für alle Besucher wieder sichtbar, mit dem zuletzt veröffentlichten Inhalt.",
+  "Dejará de verse en tu web: quien tenga el enlace verá «página no encontrada». No se borra nada: el contenido y el historial se conservan y puedes volver a publicarla cuando quieras.": "Sie ist auf Ihrer Website nicht mehr sichtbar: Wer den Link hat, sieht „Seite nicht gefunden“. Es wird nichts gelöscht: Inhalt und Verlauf bleiben erhalten, und Sie können sie jederzeit erneut veröffentlichen.",
+  "Su enlace en el menú no se verá mientras esté retirada.": "Ihr Menülink ist nicht sichtbar, solange sie zurückgezogen ist.",
+  "Es un texto legal. Tu web debe informar a sus visitantes: retírala solo si la sustituyes por otra.": "Dies ist ein Rechtstext. Ihre Website muss ihre Besucher informieren: Nehmen Sie ihn nur herunter, wenn Sie ihn ersetzen.",
 };
