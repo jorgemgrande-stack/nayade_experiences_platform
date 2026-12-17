@@ -40,8 +40,25 @@ export const supportRouter = router({
     .input(z.object({ title: z.string().trim().min(3).max(200), description: z.string().trim().min(10).max(10_000), category: z.enum(CATEGORIES).optional() }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.openTicket(t, { ...input, requestedBy: email }))),
   reply: protectedProcedure
-    .input(ticketId.extend({ text: z.string().trim().min(1).max(5000) }).strict())
-    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.replyTicket(t, input.id, { text: input.text, requestedBy: email }))),
+    .input(ticketId.extend({ text: z.string().trim().min(1).max(5000), attachmentIds: z.array(z.number().int().positive()).max(5).optional() }).strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.replyTicket(t, input.id, { text: input.text, requestedBy: email, ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}) }))),
+  /** Sube un archivo a la incidencia (queda pendiente hasta enviarlo con un mensaje). */
+  uploadFile: protectedProcedure
+    .input(ticketId.extend({ filename: z.string().trim().min(1).max(200), contentBase64: z.string().min(1).max(7_400_000) }).strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => {
+      if (!c.uploadTicketFile) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Los archivos adjuntos no están disponibles" });
+      return c.uploadTicketFile(t, input.id, { filename: input.filename, contentBase64: input.contentBase64, requestedBy: email });
+    })),
+  /** Descarga un adjunto público de la empresa de la sesión (≤ 5 MB): se devuelve en base64 y el navegador lo guarda. */
+  downloadFile: protectedProcedure
+    .input(ticketId.extend({ fileId: z.number().int().positive() }).strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, async (c, t) => {
+      if (!c.downloadTicketFile) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Los archivos adjuntos no están disponibles" });
+      const f = await c.downloadTicketFile(t, input.id, input.fileId);
+      const name = /filename="?([^";]+)"?/.exec(f.disposition)?.[1] ?? `archivo-${input.fileId}`;
+      return { fileName: name, contentType: f.contentType, contentBase64: f.body.toString("base64") };
+    })),
+  files: protectedProcedure.input(ticketId).query(({ ctx, input }) => withSupport(ctx.user, async (c, t) => (c.ticketFiles ? await c.ticketFiles(t, input.id) : { attachments: [] }))),
   /** La empresa abre el hilo: deja de constar como «respuesta nueva» (idempotente). */
   markRead: protectedProcedure
     .input(ticketId.strict())
