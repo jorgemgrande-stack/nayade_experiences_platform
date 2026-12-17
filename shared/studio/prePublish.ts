@@ -64,6 +64,29 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
       issues.push({ blockId: block.id, block: blockLabel(block.type), message: msg, params: { from: block.style!.showFrom!, until: block.style!.showUntil! }, blocking: true });
     }
 
+    // ST-15 / ST-17: un formulario que no puede recoger lo que el CRM necesita, o que nadie podría enviar
+    if (block.type === "form") {
+      const fields = list(d.fields);
+      const blocker = (message: string, params?: PublishIssue["params"]) => {
+        if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}), blocking: true });
+      };
+      const real = fields.filter((f) => f.kind !== "hidden");
+      if (!real.length) blocker("El formulario no tiene ningún campo que rellenar: nadie podría enviarlo.");
+      const roles = (r: string) => fields.filter((f) => f.role === r).length;
+      if (real.length && !roles("email")) add("El formulario no tiene ningún campo con el uso «Correo»: las solicitudes llegarían al CRM sin forma de responder.");
+      if (real.length && !roles("name") && !(roles("first_name") || roles("last_name"))) add("El formulario no tiene ningún campo con el uso «Nombre»: las solicitudes llegarían al CRM como «Contacto web».");
+      for (const r of ["email", "name", "phone"] as const) if (roles(r) > 1) add("Hay {n} campos con el uso «{role}»: el CRM solo usará el primero.", { n: roles(r), role: r === "email" ? "Correo" : r === "name" ? "Nombre" : "Teléfono" });
+      fields.forEach((f, i) => {
+        const label = str(f.label) || `#${i + 1}`;
+        if (["select", "radio", "multi"].includes(String(f.kind)) && !str(f.options).split(/\r?\n/).some((o) => o.trim())) {
+          if (f.required === "on") blocker("El campo obligatorio «{label}» no tiene opciones: nadie podría enviar el formulario.", { label });
+          else add("El campo «{label}» no tiene opciones que elegir.", { label });
+        }
+        const ref = str(f.showIf);
+        if (ref && !fields.some((g, gi) => gi < i && str(g.label) === ref && ["select", "radio", "multi", "checkbox"].includes(String(g.kind)))) add("El campo «{label}» solo se muestra si «{ref}», pero esa pregunta no existe antes de él: se mostrará siempre.", { label, ref });
+      });
+    }
+
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
