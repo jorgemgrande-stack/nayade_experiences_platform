@@ -151,6 +151,7 @@ function TicketDetail({ id }: { id: number }) {
   const download = trpc.support.downloadFile.useMutation({
     onSuccess: (f) => {
       if (f.variant === "safe") toast.info(t("help.support.csvSafe", { n: f.neutralized }));
+      else if (f.variant === "review") toast.info(t("help.support.csvReview", { n: f.neutralized }));
       const bytes = Uint8Array.from(Array.from(atob(f.contentBase64)), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: f.contentType }));
       const a = document.createElement("a");

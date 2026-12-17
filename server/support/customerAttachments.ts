@@ -63,7 +63,7 @@ export function createCustomerAttachmentsRouter(tickets: TicketService, files: A
     const t = tenant.parse(req.params.tenantId);
     const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
     const aid = id.parse(req.params.aid);
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: t, publicOnly: true }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, tenant: t }) });
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: t, publicOnly: true }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, tenant: t, via: "customer" }) });
   }));
   return r;
 }

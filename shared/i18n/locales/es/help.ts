@@ -78,6 +78,7 @@ export default {
     scan_scanning: "Analizando… estará disponible en unos instantes",
     scan_blocked: "Bloqueado por seguridad: no se puede descargar",
     scan_failed: "No se pudo analizar: el equipo de soporte lo revisará",
+    csvReview: "Este CSV tiene comillas o espacios ambiguos que cada programa interpreta de forma distinta: se han neutralizado {n} celdas, pero NO se garantiza que sea seguro. Ábrelo solo si confías en quien lo envió.",
     csvOriginal: "Descargar original",
     csvOriginalWarn: "El CSV original puede contener fórmulas que se ejecuten al abrirlo en una hoja de cálculo. ¿Descargar el original de todos modos?",
     attachExpired: "Estos archivos han caducado sin enviarse ({name}). Vuelve a adjuntarlos; tu texto no se ha perdido.",

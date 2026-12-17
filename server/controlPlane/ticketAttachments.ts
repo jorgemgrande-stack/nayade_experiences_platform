@@ -10,7 +10,7 @@ import { getAuth, requireScope } from "./auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
 import { opsLog } from "../_core/ops/log";
-import { sanitizeCsv } from "../_core/csvSafe";
+import { sanitizeCsvBuffer } from "../_core/csvSafe";
 
 /** Rutas con el archivo en el cuerpo: el lector general (256 KB) no las lee, lo hacen ellas. */
 export const TICKET_UPLOAD_PATHS = /^\/cp\/v1\/(?:commerce\/tenants\/[^/]+\/)?tickets\/\d+\/attachments\/?(\?|$)/;
@@ -38,12 +38,15 @@ export function sendAttachment(res: Response, a: { fileName: string; mime: strin
       o.onOriginalCsv?.();
       res.setHeader("X-Attachment-Variant", "original");
     } else {
-      const r = sanitizeCsv(data.toString("utf8"));
-      data = Buffer.from(r.text, "utf8");
-      fileName = fileName.replace(/\.csv$/i, " (versión segura).csv");
-      res.setHeader("X-Attachment-Variant", "safe");
+      const r = sanitizeCsvBuffer(data);
+      data = r.data;
+      // «segura» solo si el análisis no encontró nada ambiguo; si lo hubo, se neutraliza lo que parece fórmula pero se pide revisarlo
+      const safe = r.ambiguous === 0;
+      fileName = fileName.replace(/\.csv$/i, safe ? " (versión segura).csv" : " (revisar antes de abrir).csv");
+      res.setHeader("X-Attachment-Variant", safe ? "safe" : "review");
       res.setHeader("X-Csv-Cells-Neutralized", String(r.neutralized));
-      res.setHeader("Access-Control-Expose-Headers", "X-Attachment-Variant, X-Csv-Cells-Neutralized, Content-Disposition");
+      res.setHeader("X-Csv-Ambiguous", String(r.ambiguous));
+      res.setHeader("Access-Control-Expose-Headers", "X-Attachment-Variant, X-Csv-Cells-Neutralized, X-Csv-Ambiguous, Content-Disposition");
     }
   }
   res.setHeader("Content-Type", a.mime);
@@ -109,7 +112,7 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
   r.get("/:id/attachments/:aid", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
     const aid = id.parse(req.params.aid);
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, by: who(req) }) });
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, tenant: ticket.tenantId, attachment: aid, by: who(req), via: "team" }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
