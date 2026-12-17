@@ -6,6 +6,7 @@
 --   · cuarentena y análisis antivirus (scan_*): un archivo solo es descargable con scan_status = 'clean' (o 'skipped',
 --     solo si el análisis está desactivado de forma explícita);
 --   · retirada (withdrawn_*): se borra el CONTENIDO (data = NULL) y se conserva quién, cuándo y por qué;
+--   · solicitud de retirada de la empresa (wreq_*): restringe el acceso a la espera de que el equipo la resuelva;
 --   · reserva durante el envío (reserved_*): una purga nunca borra un archivo reservado por un envío en curso.
 -- ============================================================================
 
@@ -30,8 +31,16 @@ CREATE TABLE IF NOT EXISTS support_ticket_attachments (
   withdrawn_at BIGINT       NULL,
   withdrawn_by VARCHAR(100) NULL,
   withdraw_reason VARCHAR(500) NULL,
+  wreq_state  VARCHAR(10)   NULL,
+  wreq_at     BIGINT        NULL,
+  wreq_by     VARCHAR(100)  NULL,
+  wreq_reason VARCHAR(500)  NULL,
+  wreq_resolved_at BIGINT   NULL,
+  wreq_resolved_by VARCHAR(100) NULL,
+  wreq_note   VARCHAR(500)  NULL,
   reserved_until BIGINT     NULL,
   reserved_by VARCHAR(100)  NULL,
+  KEY idx_att_wreq (wreq_state),
   KEY idx_att_scan (scan_status, scan_next_at),
   KEY idx_att_ticket (ticket_id, event_id),
   KEY idx_att_tenant (tenant_id, ticket_id),
