@@ -33,6 +33,16 @@ export interface InternalModuleEntry {
  */
 export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
   { id: "studio", label: "Elephant Studio", icon: "sparkles", capabilities: ["cms-pages-forms", "cms-editor"], href: "/admin/studio" },
+  { id: "web-pages", label: "Páginas", icon: "globe", capabilities: ["cms-pages-forms", "cms-editor"], href: "/admin/cms/paginas" },
+  { id: "web-blog", label: "Blog", icon: "file", capabilities: ["cms-blog"], href: "/admin/cms/blog" },
+  { id: "web-content", label: "Contenido", icon: "image", capabilities: ["cms-editor"], href: "/admin/cms" },
+  { id: "web-brand", label: "Marca y tema", icon: "sparkles", capabilities: ["cms-editor"], href: "/admin/configuracion/marca" },
+  { id: "web-domain", label: "Dominio propio", icon: "globe", capabilities: ["cms-domain"], href: "/admin/configuracion/dominios" },
+  { id: "catalog-products", label: "Productos y servicios", icon: "package", capabilities: ["shop-catalog"], href: "/admin/productos/experiencias" },
+  { id: "catalog-categories", label: "Categorías", icon: "tag", capabilities: ["shop-catalog", "shop-variants"], href: "/admin/productos/categorias" },
+  { id: "catalog-variants", label: "Variantes y precios", icon: "tag", capabilities: ["shop-variants"], href: "/admin/productos/variantes" },
+  { id: "catalog-locations", label: "Lugares de servicio", icon: "building", capabilities: ["shop-catalog"], href: "/admin/productos/ubicaciones" },
+  { id: "catalog-discounts", label: "Descuentos y cupones", icon: "tag", capabilities: ["shop-coupons"], href: "/admin/marketing/descuentos" },
   { id: "whatsapp-ai", label: "WhatsApp AI", icon: "message", capabilities: ["whatsapp-ai"], href: "/admin/atencion-comercial/whatsapp-business" },
   { id: "voice-ai", label: "Voice AI", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
   // Telefonía (cuenta del proveedor, catálogo de numeración, números y servicios): la abre Elephant Phone, o Elephant Voice, que la incluye

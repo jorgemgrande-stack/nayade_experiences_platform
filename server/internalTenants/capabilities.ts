@@ -17,6 +17,9 @@ export const CORPORATE_CAPABILITIES = [
   "studio.admin",
   "content.edit",
   "content.publish",
+  "catalog.edit",
+  "catalog.publish",
+  "catalog.admin",
   "comms.manage",
   "usage.view",
   "budgets.manage",
@@ -32,6 +35,9 @@ export const CAPABILITY_LABEL: Record<CorporateCapability, { label: string; help
   "studio.admin": { label: "Administrar Studio", help: "Borrado definitivo de páginas y archivos, dominios, redirecciones, SEO y ajustes del sitio. Es lo único que permite esas acciones críticas." },
   "content.edit": { label: "Editar contenidos", help: "Crear páginas, modificar contenidos, guardar borradores y previsualizar. No publica." },
   "content.publish": { label: "Publicar contenidos", help: "Publicar y despublicar páginas (también menús, portada y carrusel). Los cambios se aplican al volver a entrar." },
+  "catalog.edit": { label: "Editar el catálogo", help: "Crear y modificar productos, servicios, categorías, variantes, precios, lugares de servicio y descuentos. No cambia lo que ve el público." },
+  "catalog.publish": { label: "Publicar el catálogo", help: "Activar o desactivar productos, categorías, lugares y descuentos para el público." },
+  "catalog.admin": { label: "Administrar el catálogo", help: "Borrado definitivo de productos, categorías, lugares, variantes y descuentos." },
   "comms.manage": { label: "Gestionar comunicaciones", help: "Campañas, mensajería y comunicaciones con clientes." },
   "usage.view": { label: "Consultar consumos", help: "Ver consumos, costes y alertas de la empresa propia." },
   "budgets.manage": { label: "Administrar presupuestos", help: "Fijar presupuestos mensuales y umbrales de alerta." },
@@ -47,7 +53,7 @@ type Role = "superadmin" | "admin" | "sales" | "support" | "readonly";
 export const ROLE_DEFAULT_CAPABILITIES: Record<Role, readonly CorporateCapability[]> = {
   superadmin: CORPORATE_CAPABILITIES,
   admin: CORPORATE_CAPABILITIES,
-  sales: ["modules.view", "content.edit", "comms.manage", "usage.view"],
+  sales: ["modules.view", "content.edit", "catalog.edit", "comms.manage", "usage.view"],
   support: ["modules.view"],
   readonly: ["modules.view", "usage.view"],
 };
@@ -72,7 +78,9 @@ export function effectiveCapabilities(role: string, overrides: CapabilityOverrid
  */
 export function entryRequirement(path: string | null): CorporateCapability[] | null {
   if (!path) return null;
+  if (path.startsWith("/admin/configuracion/dominios") || path.startsWith("/admin/configuracion/marca")) return ["studio.admin"];
   if (path.startsWith("/admin/studio") || path.startsWith("/admin/cms")) return ["studio.admin", "content.edit", "content.publish"];
+  if (/^\/admin\/(productos|marketing\/(descuentos|codigos-descuento))/.test(path)) return ["catalog.edit", "catalog.publish", "catalog.admin"];
   if (/^\/admin\/(whatsapp|campanas|campaigns|newsletter|comunicaciones|mensajeria)/.test(path)) return ["comms.manage"];
   return null;
 }
@@ -85,7 +93,7 @@ export function entryRequirement(path: string | null): CorporateCapability[] | n
  */
 export function panelRoleFor(caps: ReadonlySet<CorporateCapability>): "admin" | "agente" | "readonly" {
   if (caps.has("studio.admin")) return "admin";
-  if (caps.has("content.edit") || caps.has("content.publish") || caps.has("comms.manage") || caps.has("connectors.configure")) return "agente";
+  if (caps.has("content.edit") || caps.has("content.publish") || caps.has("catalog.edit") || caps.has("catalog.publish") || caps.has("catalog.admin") || caps.has("comms.manage") || caps.has("connectors.configure")) return "agente";
   return "readonly";
 }
 
