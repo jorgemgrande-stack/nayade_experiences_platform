@@ -53,18 +53,20 @@ export interface AdminAlertSettings {
   testRecipient: string;
   /** Plazo de respuesta del equipo a un ticket (horas); al doble, el ticket se escala. */
   ticketSlaHours: number;
+  /** Cómo corre el plazo: horas naturales o solo horario laboral (lunes a viernes, 9 a 18 h, Madrid). */
+  ticketSlaCalendar: "continuous" | "business";
   rules: Record<string, AlertRule>;
 }
 
 const email = z.string().trim().toLowerCase().max(254).refine((v) => normalizeEmail(v) !== null, "correo no válido");
 const ruleSchema = z.object({ enabled: z.boolean(), severity: z.enum(["info", "important", "critical"]), extraRecipients: z.array(email).max(MAX_RECIPIENTS), frequencyMinutes: z.number().int().min(0).max(24 * 60) }).strict();
-export const adminSettingsSchema = z.object({ recipients: z.array(email).min(1).max(MAX_RECIPIENTS), testRecipient: email, ticketSlaHours: z.number().int().min(1).max(168), rules: z.record(z.string().max(64), ruleSchema) }).strict();
+export const adminSettingsSchema = z.object({ recipients: z.array(email).min(1).max(MAX_RECIPIENTS), testRecipient: email, ticketSlaHours: z.number().int().min(1).max(168), ticketSlaCalendar: z.enum(["continuous", "business"]).default("continuous"), rules: z.record(z.string().max(64), ruleSchema) }).strict();
 export const DEFAULT_TICKET_SLA_HOURS = 24;
 
 const defaultRule = (a: AdminAlertSpec): AlertRule => ({ enabled: true, severity: a.severity, extraRecipients: [], frequencyMinutes: a.frequencyMinutes });
 
 export function defaultAdminSettings(): AdminAlertSettings {
-  return { recipients: [DEFAULT_ADMIN_RECIPIENT], testRecipient: DEFAULT_TEST_RECIPIENT, ticketSlaHours: DEFAULT_TICKET_SLA_HOURS, rules: Object.fromEntries(ADMIN_ALERTS.map((a) => [a.id, defaultRule(a)])) };
+  return { recipients: [DEFAULT_ADMIN_RECIPIENT], testRecipient: DEFAULT_TEST_RECIPIENT, ticketSlaHours: DEFAULT_TICKET_SLA_HOURS, ticketSlaCalendar: "continuous", rules: Object.fromEntries(ADMIN_ALERTS.map((a) => [a.id, defaultRule(a)])) };
 }
 
 const uniqEmails = (list: unknown) => Array.from(new Set((Array.isArray(list) ? list : []).map((x) => normalizeEmail(x)).filter((x): x is string => !!x))).slice(0, MAX_RECIPIENTS);
@@ -78,7 +80,7 @@ export function normalizeAdminSettings(raw: unknown): AdminAlertSettings {
   const v = (raw ?? {}) as Partial<AdminAlertSettings>;
   const recipients = uniqEmails(v.recipients);
   const sla = Number.isInteger(v.ticketSlaHours) && v.ticketSlaHours! >= 1 && v.ticketSlaHours! <= 168 ? v.ticketSlaHours! : base.ticketSlaHours;
-  const out: AdminAlertSettings = { recipients: recipients.length ? recipients : base.recipients, testRecipient: normalizeEmail(v.testRecipient) ?? base.testRecipient, ticketSlaHours: sla, rules: base.rules };
+  const out: AdminAlertSettings = { recipients: recipients.length ? recipients : base.recipients, testRecipient: normalizeEmail(v.testRecipient) ?? base.testRecipient, ticketSlaHours: sla, ticketSlaCalendar: v.ticketSlaCalendar === "business" ? "business" : "continuous", rules: base.rules };
   for (const a of ADMIN_ALERTS) {
     const r = v.rules?.[a.id];
     if (!r || typeof r !== "object") continue;

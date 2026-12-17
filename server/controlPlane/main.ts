@@ -147,6 +147,9 @@ import { startAlertCycle } from "../adminAlerts/runtime";
 import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
 import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
+import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "../_core/support/attachments";
+import { CannedReplyStore } from "../_core/support/cannedReplies";
+import { SupportDirectory } from "../_core/support/directory";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -1095,7 +1098,7 @@ async function main() {
         watcher,
         pastDueOrders: ordersStore ? () => ordersStore.list({ states: ["past_due"], limit: 500 }) : undefined,
         pastDueExternals: externalStore ? () => externalStore.list({ status: "past_due" }) : undefined,
-        openTickets: async () => Promise.all((await tickets.list({ status: "open", limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
+        openTickets: async () => Promise.all((await tickets.list({ active: true, limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
         operations: [
           // Vencimientos fiscales de Big Elephant (fase 3): APAGADO salvo CP_FINANCE_TAX_REMINDERS_ENABLED=1
           ...(financeTax && taxRemindersEnabled(process.env) ? [{ name: "taxDeadlines", run: () => runTaxReminders(financeTax, raise) }] : []),
@@ -1201,9 +1204,27 @@ async function main() {
   console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
+  // Los adjuntos de soporte están APAGADOS por defecto: se activan con CP_SUPPORT_ATTACHMENTS=on una vez resueltas las
+  // salvaguardas de seguridad (análisis antivirus, retirada, CSV seguro). Sin el interruptor no hay rutas ni subida.
+  const attachmentsSwitch = (process.env.CP_SUPPORT_ATTACHMENTS ?? "").trim().toLowerCase() === "on";
+  const attachmentsTable = await attachmentsTableReady(pool);
+  const supportAttachments = attachmentsSwitch && attachmentsTable ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable }));
+  // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
+  if (supportAttachments) {
+    const purge = () => void supportAttachments.purgePending().catch(() => undefined);
+    purge();
+    setInterval(purge, 3600_000).unref?.();
+  }
+  const supportReplies = crm && crmPool && (await settingsTablesReady(crmPool)) ? new CannedReplyStore({ settings: new MysqlSettingsStore(crmPool) }) : null;
+  // Responsables de tickets: personas (operadores con permiso de escritura) y equipos (ajuste versionado del CRM)
+  const supportDirectory = crm && crmPool && operators.service && (await settingsTablesReady(crmPool)) ? new SupportDirectory({ settings: new MysqlSettingsStore(crmPool), agents: async () => operatorAssignees(await operators.service!.list()) }) : null;
   const app = createControlPlaneApp({
     trialConclusion,
     tickets,
+    supportReplies,
+    supportAttachments,
+    supportDirectory,
     billing,
     billingStore,
     ops: { incidents, runAlerts: () => alertScheduler.run(), alertStatus: () => alertScheduler.status() },
