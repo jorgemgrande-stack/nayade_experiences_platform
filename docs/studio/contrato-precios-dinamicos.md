@@ -1,62 +1,50 @@
-# Contrato del inspector para precios dinámicos (borrador para Web y Studio)
+# Contrato del inspector para precios dinámicos (Studio ↔ Web D2)
 
-Estado: **propuesta**. No toca checkout ni pagos. Sin código en esta rama; solo el contrato.
+Estado: **propuesta alineada con el contrato de Web (#1435, D2)**. No toca checkout ni pagos. Sin código en esta rama.
 
 ## Objetivo
 Que un plan de la «Tabla de precios» pueda **mostrar el precio publicado del catálogo** en lugar de un texto escrito a mano, sin romper los bloques existentes y sin que un precio retirado siga a la vista ni se pueda contratar.
 
 ## Datos (campo opcional por plan; los bloques antiguos no lo tienen)
+Se adopta el de Web tal cual:
 ```ts
-type PlanRef = {
-  v: 1;                                 // versión del contrato; una versión desconocida se trata como «no disponible»
-  kind: "plan" | "tariff";              // qué es
-  key: string;                          // clave ESTABLE del catálogo (no el nombre, no la posición, no un id que se reutilice)
-  period?: "monthly" | "annual" | "once"; // periodo a mostrar; sin él, el que marque el selector mensual/anual del bloque
-};
-// PricingPlan.ref?: PlanRef
+// PricingPlan.priceRef?: PriceRef
+type PriceRef = { v: 1; plan: string /* key estable del plan en el catálogo */; tariff: "monthly" | "yearly" };
 ```
-- Sin `ref` → **exactamente como hoy** (precio, periodo y notas manuales). Ningún bloque existente se migra.
-- Con `ref`, los campos manuales **se conservan en los datos pero no se pintan**; quitar la referencia los devuelve (reversible desde el inspector).
+- Sin `priceRef` → **byte a byte como hoy** (precio, periodo, notas y botón manuales). Ningún bloque existente se migra.
+- Importe, moneda, periodo e IVA **nunca** se guardan en el bloque: salen de la proyección publicada de Web.
+- Los campos manuales **se conservan en los datos pero no se pintan** mientras haya `priceRef`; «Desvincular» los devuelve (reversible).
+- Un `priceRef` ilegible o de versión desconocida **no cuenta como «sin referencia»**: es «enlazado e indisponible» (`unavailable`). Nunca vuelve el texto manual por un fallo.
+- Selector mensual/anual del bloque (`billing`): cada plan enlazado resuelve su `tariff`; si el plan no tiene la tarifa pedida, esa vista es `unavailable`/`retired` según el catálogo, nunca el manual.
 
-## Lo que devuelve la proyección de Web (solo lo referenciado, de la empresa en curso)
-```ts
-type PlanProjection = {
-  key: string; kind: "plan" | "tariff";
-  state: "available" | "unavailable" | "retired" | "unknown";
-  label?: string;                                         // nombre en el idioma de la página
-  price?: { amountMinor: number; currency: string; taxIncluded: boolean };
-  periods?: Array<"monthly" | "annual" | "once">;         // los que existen hoy
-  contractHref?: string;                                  // destino de contratación que decide el catálogo, nunca el bloque
-};
-```
-Nunca se expone el catálogo completo ni datos de otras empresas. El cliente no calcula precios.
+## Estados que devuelve la proyección de Web
+`available`, `on_request`, `coming_soon`, `in_preparation`, `retired`, `unavailable` (retirado = el catálogo responde y ya no se ofrece; no disponible = fallo técnico, datos no válidos o referencia ilegible).
 
-## Reglas de pintado
-| Situación | Precio | Botón |
+## Reglas de pintado (Studio)
+| Estado | Precio | Botón / contratar |
 |---|---|---|
-| Sin `ref` | el manual | el escrito en el bloque |
-| `available` y el periodo existe | el del catálogo (con su periodo) | el del bloque si es un enlace propio; si el plan se contrata, `contractHref` |
-| `available` pero el periodo pedido no existe | **nada** (no cae al precio manual) | no se ofrece |
-| `unavailable` / `retired` / `unknown` / proyección ausente o con error | **nada**: ni el precio del catálogo ni el manual | **no se renderiza ningún destino de contratación**; texto neutro «No disponible» (traducido) |
-| `ref` con versión desconocida | igual que `unknown` | igual |
-Un precio manual obsoleto no se muestra nunca mientras exista una referencia. Un botón sin destino válido no se pinta como enlace.
+| Sin `priceRef` | el manual | el escrito en el bloque |
+| `available` | el del catálogo (importe, periodo, IVA) | permitido; la contratación real siempre revalida en servidor |
+| `on_request` | ninguno; texto traducido «A consultar» (a confirmar) | solo contacto del bloque, nunca contratar |
+| `coming_soon` / `in_preparation` | ninguno; «Próximamente» / «En preparación» | no |
+| `retired` / `unavailable` / carga sin resolver / error | ninguno; «No disponible» | **no se pinta ningún destino de contratación** |
+El cliente nunca pinta un precio manual obsoleto con un bloque enlazado, ni siquiera mientras carga. Los textos van con paridad ES/DE (`tx`).
 
 ## Inspector (P0: todo desde la interfaz, sin JSON)
-- Por plan: control **«Origen del precio»** con «Escrito a mano» (por defecto) y «Del catálogo».
-- «Del catálogo»: selector de los planes/tarifas **publicados de la empresa** (con teclado y lector), selector de periodo y vista previa del precio resuelto con su estado (chip Disponible / No disponible / Retirado).
-- Si la referencia ya no está disponible: aviso visible en el lienzo y en la validación previa a publicar (bloqueante para publicar el bloque con un plan retirado, con salida: elegir otro o pasar a «Escrito a mano»).
-- Mismos permisos que editar el bloque; ver el selector exige poder leer el catálogo publicado. Etiquetas con paridad ES/DE (`tx`).
-- Repetible en otra página y en otras empresas (capacidad genérica, sin componentes por cliente).
+- Por plan: «Origen del precio» → «Escrito a mano» (por defecto) / «Del catálogo».
+- «Del catálogo»: selector de los planes y tarifas de la fuente (no se escribe a mano la clave), con teclado y lector; vista previa del precio resuelto y su estado (chip); «Desvincular».
+- Plan retirado o no disponible: aviso en el lienzo y en la validación previa a publicar (bloqueante), con salida: elegir otro o pasar a «Escrito a mano».
+- Mismos permisos que editar el bloque; el selector exige poder leer la fuente `catalogo-planes` (concesión de Web, solo desde el CRM central). Sin concesión el selector explica por qué no hay planes y el bloque sigue con texto manual.
 
 ## Compatibilidad y seguridad
-- Campo aditivo: clientes y servidores antiguos lo ignoran y muestran el precio manual (que seguirá guardado).
-- El precio se resuelve en el servidor al servir la página; la caché se invalida al cambiar el catálogo (a decidir con Web).
+- Campo aditivo: un cliente o servidor antiguo lo ignora y muestra el manual (que sigue guardado).
+- El cliente no calcula precios ni cachea más que el TTL de la autoridad (decisión §6-D de Web).
 - Sin escritura: este contrato no crea pedidos, no toca Stripe ni el carrito.
 
-## Pruebas previstas
-Bloque sin `ref` idéntico al actual; `ref` disponible; periodo inexistente; retirado/ausente/error → sin precio y sin destino; versión desconocida; conserva y recupera los campos manuales; inspector por teclado; paridad DE; el cliente no recibe datos de otro plan; empresas ficticias distintas.
+## Pruebas previstas (Studio)
+Bloque sin `priceRef` idéntico al actual; cada estado; `priceRef` ilegible → indisponible; `tariff` ausente en el plan; selector mensual/anual con un plan sin una de las tarifas; conserva y recupera los manuales; inspector por teclado; paridad DE; validación previa bloqueante; empresas ficticias distintas (sin concesión no hay selector).
 
-## Preguntas para Web
-1. ¿La clave estable del catálogo existe hoy (código de plan) o hay que introducirla?
-2. Periodos: ¿`monthly|annual|once` cubre las tarifas actuales?
-3. ¿Quién decide `contractHref` (plan contratable) y cómo se invalida la caché al retirar un plan?
+## Pendiente con Web
+1. Texto exacto de «on_request» («Consultar»).
+2. Cuándo se conecta la ruta real (decisión A–F de Web) para empezar el inspector.
+3. Cómo se entrega el destino de contratación (siempre servidor, nunca el bloque).
