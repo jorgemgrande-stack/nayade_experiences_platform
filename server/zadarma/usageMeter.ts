@@ -32,6 +32,13 @@ export const meterRetry = () => safe(() => meter(TELEPHONY_METRICS.RETRIES));
 /** Un pedido de numeración ejecutado con el proveedor (el coste lo factura Zadarma a la cuenta que lo contrata). */
 export const meterNumberOrdered = () => safe(() => meter(TELEPHONY_METRICS.NUMBERS_ORDERED));
 
+/** Ajuste con signo de los minutos de llamadas medidos (decisión humana sobre un conflicto): deja el contador igual que el registro. */
+export function meterMinutesAdjustment(direction: "in" | "out", seconds: number): void {
+  safe(() => {
+    if (Number.isFinite(seconds) && seconds !== 0) meter(direction === "out" ? TELEPHONY_METRICS.MINUTES_OUT : TELEPHONY_METRICS.MINUTES_IN, seconds / 60);
+  });
+}
+
 export function meterSms(direction: "in" | "out", count: number): void {
   safe(() => {
     if (count > 0) meter(direction === "in" ? TELEPHONY_METRICS.SMS_IN : TELEPHONY_METRICS.SMS_OUT, count);
@@ -54,6 +61,6 @@ export function meterWebhook(body: Record<string, unknown>, outcome: string, bil
     // vuelve a contar y sus minutos solo suman la diferencia. Sin detalle (llamadas sueltas de prueba) se mide el aviso entero.
     const seconds = billable ? billable.extraSeconds : Number(body.duration);
     if (!billable || billable.newCall) meter(out ? TELEPHONY_METRICS.CALLS_OUT : TELEPHONY_METRICS.CALLS_IN);
-    if ((billable || body.disposition === "answered") && Number.isFinite(seconds) && seconds > 0) meter(out ? TELEPHONY_METRICS.MINUTES_OUT : TELEPHONY_METRICS.MINUTES_IN, seconds / 60);
+    if (Number.isFinite(seconds) && (billable ? seconds !== 0 : body.disposition === "answered" && seconds > 0)) meter(out ? TELEPHONY_METRICS.MINUTES_OUT : TELEPHONY_METRICS.MINUTES_IN, seconds / 60);
   });
 }

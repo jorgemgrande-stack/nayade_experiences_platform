@@ -28,6 +28,7 @@ export type WebhookOutcome = "applied" | "duplicate" | "ignored" | "foreign";
  * Lo que de un aviso de fin de llamada es consumo NUEVO: la llamada cuenta una sola vez (aunque lleguen varios avisos de fin con
  * huellas distintas) y los minutos solo cuentan por encima de lo ya medido; el dato guardado es siempre el último que acredita el proveedor.
  */
+/** `extraSeconds` lleva signo: una corrección a la baja del registro es un ajuste negativo de los minutos medidos. */
 export interface BillableDelta { newCall: boolean; extraSeconds: number }
 
 export class CallsService {
@@ -101,7 +102,7 @@ export class CallsService {
     if (!r.fresh) return none("duplicate");
     if (!isEnd || !r.usage) return none("applied");
     // El medidor en memoria solo recibe lo que se SUMA; las correcciones a la baja y los conflictos los resuelve la reconciliación.
-    return { outcome: "applied", billable: { newCall: r.usage.deltaCalls > 0, extraSeconds: Math.max(0, r.usage.deltaSeconds) }, usage: r.usage };
+    return { outcome: "applied", billable: { newCall: r.usage.deltaCalls > 0, extraSeconds: r.usage.deltaSeconds }, usage: r.usage };
   }
 
   private endPatch(body: Record<string, unknown>, ext: string | null): CallPatch {

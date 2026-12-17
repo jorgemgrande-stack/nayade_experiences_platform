@@ -249,7 +249,15 @@ export const zadarmaRouter = router({
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
   // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
   usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
-  usageReport: adminFor("pbx", "voice").query(() => handle(async () => { const r = await callUsage().report(); return { calls: r.totals.calls, seconds: r.totals.seconds, openConflicts: r.totals.openConflicts }; })),
+  // Consumo registrado del periodo (mes natural en UTC, últimos 30 días o todo), siempre desde el registro persistido de la empresa
+  usageReport: adminFor("pbx", "voice")
+    .input(z.object({ period: z.enum(["month", "last30", "all"]).default("month") }).optional())
+    .query(({ input }) => handle(() => {
+      const now = new Date();
+      const p = input?.period ?? "month";
+      const from = p === "month" ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString() : p === "last30" ? new Date(now.getTime() - 30 * 86_400_000).toISOString() : undefined;
+      return callUsage().figures({ from });
+    })),
   usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
   usageResolve: adminFor("pbx", "voice")
     .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))

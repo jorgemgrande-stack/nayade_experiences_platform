@@ -575,6 +575,43 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(fail(await query(B, "zadarma.usageReviews")).status).toBe(403);
   }, 60_000);
 
+  it("minutos medidos = registro persistido tras resolver discrepancias al alza y a la baja (routers reales, MySQL)", async () => {
+    const { InMemoryMeterSink, setMeterSink } = await import("../_core/metering");
+    const { TELEPHONY_METRICS } = await import("./usageMeter");
+    const sink = new InMemoryMeterSink();
+    setMeterSink(sink);
+    try {
+      const reg = async () => ok(await query(A, "zadarma.usageReport", { period: "all" })) as { inbound: { seconds: number }; outbound: { seconds: number } };
+      const minutes = (m: string) => sink.events.filter((e) => e.tenantId === A && e.metric === m).reduce((a, e) => a + e.quantity, 0);
+      const base = { reg: await reg(), inn: minutes(TELEPHONY_METRICS.MINUTES_IN), out: minutes(TELEPHONY_METRICS.MINUTES_OUT) };
+      const endIn = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000444", called_did: DID, duration: String(d), disposition: "answered" });
+      // Entrante 60 vs 125 (se adopta la mayor: +65 s) y duplicado exacto
+      await webhook(A, endIn("mm1", 60));
+      await webhook(A, endIn("mm1", 60));
+      await webhook(A, endIn("mm1", 125));
+      // Entrante 100 vs 40 (se adopta la menor: −60 s)
+      await webhook(A, endIn("mm2", 100));
+      await webhook(A, endIn("mm2", 40));
+      const open = (ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number }>).filter((c) => c.callKey.startsWith("mm"));
+      expect(open.map((c) => c.callKey).sort()).toEqual(["mm1", "mm2"]);
+      const check = async () => {
+        const r = await reg();
+        expect(minutes(TELEPHONY_METRICS.MINUTES_IN) - base.inn).toBeCloseTo((r.inbound.seconds - base.reg.inbound.seconds) / 60, 6);
+        expect(minutes(TELEPHONY_METRICS.MINUTES_OUT) - base.out).toBeCloseTo((r.outbound.seconds - base.reg.outbound.seconds) / 60, 6);
+      };
+      await check(); // conflicto abierto: ni registro ni medición cambian por la cifra discrepante
+      for (const c of open) ok(await mutate(A, "zadarma.usageResolve", { callKey: c.callKey, choose: "candidate", reason: "Confirmado con el extracto de prueba", expectedRevision: c.revision }));
+      await check();
+      const r = await reg();
+      expect(r.inbound.seconds - base.reg.inbound.seconds).toBe(125 + 40);
+      // Repetir la resolución no mueve nada
+      expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "mm1", choose: "candidate", reason: "Repetida por error", expectedRevision: open[0].revision })).status).toBe(409);
+      await check();
+    } finally {
+      setMeterSink(null);
+    }
+  }, 60_000);
+
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {
     expect(fail(await query(B, "zadarma.smsSenders")).status).toBe(403); // B no tiene la licencia de voz/SMS
     expect(ok(await query(A, "zadarma.smsSenders"))).toEqual([]); // A solo tiene fijos: sin remitente

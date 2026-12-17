@@ -114,7 +114,8 @@ export default function ConsumoLlamadas() {
   const utils = trpc.useUtils();
   const conflicts = trpc.zadarma.usageConflicts.useQuery(undefined, { retry: false });
   const reviews = trpc.zadarma.usageReviews.useQuery({ limit: 30 }, { retry: false });
-  const report = trpc.zadarma.usageReport.useQuery(undefined, { retry: false });
+  const [period, setPeriod] = useState<"month" | "last30" | "all">("month");
+  const report = trpc.zadarma.usageReport.useQuery({ period }, { retry: false });
   const refetch = () => { void utils.zadarma.usageConflicts.invalidate(); void utils.zadarma.usageReviews.invalidate(); void utils.zadarma.usageReport.invalidate(); };
   return (
     <AdminLayout>
@@ -125,9 +126,18 @@ export default function ConsumoLlamadas() {
           <p><strong>{t("telefoniaConsumo.infoTitle")}</strong> {t("telefoniaConsumo.infoText")}</p>
         </div>
         {report.data && (
-          <p data-testid="usage-registered" className="rounded-xl border border-border p-3 text-sm">
-            <strong>{t("telefoniaConsumo.registered")}</strong> {t("telefoniaConsumo.registeredValue", { calls: report.data.calls, seconds: report.data.seconds, minutes: (Math.round((report.data.seconds / 60) * 10) / 10).toLocaleString() })}
-          </p>
+          <div data-testid="usage-registered" className="space-y-2 rounded-xl border border-border p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{t("telefoniaConsumo.registered")}</strong>
+              <select aria-label={t("telefoniaConsumo.period")} className="rounded-md border border-border bg-background px-2 py-1" value={period} onChange={(e) => setPeriod(e.target.value as typeof period)}>
+                <option value="month">{t("telefoniaConsumo.periodMonth")}</option>
+                <option value="last30">{t("telefoniaConsumo.periodLast30")}</option>
+                <option value="all">{t("telefoniaConsumo.periodAll")}</option>
+              </select>
+            </div>
+            <p data-testid="usage-total">{t("telefoniaConsumo.registeredValue", { calls: report.data.calls, seconds: report.data.seconds, minutes: (Math.round((report.data.seconds / 60) * 10) / 10).toLocaleString() })}</p>
+            <p className="text-muted-foreground" data-testid="usage-split">{t("telefoniaConsumo.splitValue", { inCalls: report.data.inbound.calls, inSeconds: report.data.inbound.seconds, outCalls: report.data.outbound.calls, outSeconds: report.data.outbound.seconds })}</p>
+          </div>
         )}
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-foreground">{t("telefoniaConsumo.openTitle")}</h2>
