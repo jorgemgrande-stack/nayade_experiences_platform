@@ -7,7 +7,10 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router, staffProcedure } from "../_core/trpc";
+import { isCorporateInternal } from "../_core/licenseClass/access";
+import { checkRbacOrLegacy } from "../_core/rbac";
+import { telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
 import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
@@ -140,6 +143,22 @@ export const zadarmaRouter = router({
   // Menú del panel: ¿está encendida la telefonía en esta instalación? (sin datos; la licencia de cada módulo la comprueba cada procedimiento)
   status: staffProcedure.query(async () => ({ enabled: zadarmaMode() !== "off" })),
   // ── Punto común ──────────────────────────────────────────────────────────────────
+  // Informa a la interfaz de si la persona puede gestionar la telefonía (no es una barrera: la guarda es del servidor, `corporateTelephonyGate`)
+  permissions: protectedProcedure.query(async ({ ctx }) => {
+    const internal = await isCorporateInternal();
+    // Licencia de telefonía (Phone o Voice) de la empresa, independiente del permiso; si no se puede comprobar, se informa como no activa
+    const acc = await moduleAccess(false, { setup: true }).catch(() => null);
+    const licensed = !!acc && (acc.pbx.allowed || acc.voice.allowed || acc.sms.allowed);
+    const licenseReason = licensed ? null : (acc?.pbx.reason ?? acc?.voice.reason ?? null);
+    const caps = ctx.corporate?.caps;
+    // Sin sesión corporativa, o con una sin ninguna capacidad vigente (cookie ausente, ajena, caducada, persona desactivada o plano de control sin respuesta), no se puede verificar
+    const session = !internal ? "not_applicable" : caps && caps.size > 0 && ctx.corporate?.verified !== false ? "verified" : "unverifiable";
+    const canManage = !internal || telephonyManageAllowed(caps);
+    // El permiso no sustituye al rol de panel (sin escalada): quien no administra el panel no ve acciones administrativas inutilizables
+    const panelAdmin = !internal || (await checkRbacOrLegacy(ctx.user.id, ctx.user.role as string, "settings.manage", ["admin"]).catch(() => false));
+    const state = internal && session === "unverifiable" ? "session_unverifiable" : !canManage ? "no_capability" : !panelAdmin ? "no_panel_role" : !licensed ? "no_license" : "ok";
+    return { restricted: internal, canManage, panelAdmin, licensed, licenseReason, session, state } as const;
+  }),
   overview: adminSetup(...ANY).query(() =>
     handle(async () => {
       const d = zadarmaDeps();
