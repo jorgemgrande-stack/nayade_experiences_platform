@@ -34,7 +34,7 @@ No se asume: permisos de distribuidor/reseller, combinar modalidades, reglas de 
 | G7 | La **interfaz del CRM** no tiene el campo de «enlace comprobado» | **Contrato documentado (§7 bis); sin tocar el CRM.** Mientras el CRM no envíe el campo, **un enlace guardado desde el CRM actual no se podrá entregar** (queda «sin comprobar»): es el comportamiento seguro buscado, pero hay que coordinar la PR del CRM antes de usar el enlace |
 | G8 | Firma de avisos: la página describe la cabecera `Signature` pero no su cálculo; se aceptan dos variantes (hex+base64 y binario+base64) | **Abierta**: confirmar con un aviso real del piloto y dejar una |
 | G9 | `set_sip_id` y el alta por distribuidor siguen en el cliente de la API aunque no se usan en este modelo | Se mantienen desactivados; retirar tras el piloto |
-| G10 | Texto del catálogo de credenciales de `zadarma` aún menciona «al dar de alta la cuenta (distribuidor)» | Corregir al fusionar la PR 1 (cambio de redacción) |
+| G10 | Texto del catálogo de credenciales de `zadarma` aún menciona «al dar de alta la cuenta (distribuidor)» | **Corregido** (solo redacción del comentario del catálogo; sin cambio de comportamiento) |
 
 ## 4. Contraste operación por operación con la documentación del proveedor
 

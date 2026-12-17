@@ -163,8 +163,8 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
-    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las genera la
-    // plataforma al dar de alta la cuenta (distribuidor) o las pega la empresa si ya tenía cuenta. El secreto también verifica la
+    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las pega la
+    // empresa desde su propia cuenta de Zadarma (la plataforma no da de alta cuentas ni actúa como distribuidor). El secreto también verifica la
     // firma de los avisos de llamadas y SMS que llegan al dominio de la empresa.
     id: "zadarma",
     name: "Zadarma (telefonía y numeración)",
