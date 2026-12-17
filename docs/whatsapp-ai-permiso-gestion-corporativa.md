@@ -144,3 +144,33 @@ Borrador en `docs/avisos/aviso-interno-permisos-gestion.md`. Lo envía Direcció
 3. Volver atrás de la reversión: `up` recrea las tablas vacías y los registros se restauran con `INSERT INTO … SELECT * FROM …_arch_<AAAAMMDD>` (mismo esquema).
 
 Verificado en local (base desechable, filas ficticias, sin tocar ningún entorno compartido): con 2 llamadas y 1 evento, `RENAME` → `down --steps 1` → las tablas archivadas conservan 2 y 1 filas → `up` crea las originales vacías → restauración devuelve 2 y 1. Un `down` sin archivar destruiría los registros; por eso no se ejecuta en compartidos.
+
+## 13. Regresión real de las dos cadenas juntas (rojo → corrección → verde) y orden de integración ejecutable
+
+Entorno: worktree desechable con `#1420 (e036771d) + #1395 (2c3d0dcb)` y MySQL propio de pruebas; ninguna base compartida; Zadarma simulado; personas y empresas ficticias.
+
+**Prueba roja con el árbol conflictivo** (`secuenciasTelefoniaRegresion.test.ts`, 3 pruebas):
+- Resolución ingenua «quedarse con #1395» de los dos ficheros en conflicto → **2 pruebas en rojo**: las rutas de gestión de #1417 (`mis-numeros`, etc.) quedan sin `TelephonyAccessGate` y el arnés pierde el QA de permisos (`DEMO_QA_TELEFONIA`).
+- Mutación controlada «clave `qa` repetida» en la línea `ready` → **rojo** (`ready,crm,panel,operator,regDb,qa,qa`). Detecta también los spreads condicionales.
+- Resolución correcta (sección 10) → **3/3 en verde**; revertir la mutación → verde.
+
+**Recorrido combinado con la pila de QA** (`scripts/mibe/qa-secuencias-telefonia.mjs`, 1440 px, `DEMO_QA_TELEFONIA=1` y `DEMO_QA_EMPRESAS=1` a la vez): **sin problemas**.
+- Coexistencia de fixtures: `qa` (control, cliente, interno) y `qaEmpresas` (qauno, qados) presentes, sin pisarse.
+- Equipo (ventas): la ruta `telefonia/consumo` muestra el aviso, no monta cifras y el servidor devuelve 403 en `usageConflicts`, `usageReport`, `usageReviews` y `usageResolve`; las operaciones de equipo (`zadarma.calls`) no las frena este permiso.
+- Administración sin permiso: aviso `no_capability` y 403.
+- Gestor (permiso concedido por la interfaz del CRM): consumo visible y servidor 200; al retirar el permiso con la sesión abierta, 403 inmediato.
+- qauno, qados y la empresa cliente de permisos: consumo visible y sin el aviso de la empresa interna.
+
+**Orden de integración ejecutable** (cada paso en su turno autorizado; nada se ejecuta ahora):
+1. Fusionar #1415 en integración y esperar CI; después #1417 (base → integración) y #1420 (ídem), cada una con CI verde sobre su SHA.
+2. Fusionar #1383. Actualizar #1394 y #1395 con la integración (`git merge origin/integration/elephant-source`): aparecen los dos conflictos de la sección 10. Resolver con: (a) en `client/src/App.tsx` conservar las rutas de #1417 y añadir `telefonia/consumo` con `<TelephonyAccessGate><ConsumoLlamadas /></TelephonyAccessGate>`; (b) en `scripts/mibe/demo-stack.mts` conservar ambos bloques de QA y la línea `ready` con `...(qa ? { qa } : {}), qaEmpresas: …`; `qa-consumo-dos-empresas.mjs` lee `stack.qaEmpresas ?? stack.qa`.
+3. Ejecutar `secuenciasTelefoniaRegresion.test.ts` (debe estar en verde) y, antes de fusionar, el recorrido de QA combinado anterior.
+4. Fusionar #1394 y #1395; aplicar 0103 con el procedimiento de la sección 10 (backup, dry-run, `up --apply --confirm-database`).
+
+**Reversión** (orden inverso): revertir #1395 → #1394 → #1383 y después #1420 → #1417 → #1415. **0103 se mantiene aditiva en la reversión ordinaria**: al revertir el código las tablas de consumo quedan inertes con sus registros; el `down` y el archivado con `RENAME TABLE` de la sección 12 solo se usan en una base aislada o con backup verificado y autorización expresa, nunca en entornos compartidos.
+
+## 14. Hitos, pendientes y bloqueos externos (17/12/2026, noche)
+
+- **Hecho:** #1415 verde (`3a8c66be`); #1417 verde (`598bebc7`); #1420 verde (`e036771d`); cadena de consumo verde (#1383 `ca367dc1`, #1394 `cb486e2c`, #1395 `2c3d0dcb`); 0103 verificada arriba/abajo/arriba y con archivado; regresión rojo→verde y recorrido combinado; aviso interno redactado sin enviar.
+- **Pendiente (humano):** orden de fusión y turno de producción; envío del aviso interno; concesión real de `telephony.manage` y `whatsapp.manage` a quien corresponda tras desplegar.
+- **Bloqueos externos:** (1) ventana de producción en manos de Soporte; (2) aprobación de Meta de la app de WhatsApp IA (fecha estimada, no garantizada). Sin ellos no se fusiona, despliega ni activa nada.

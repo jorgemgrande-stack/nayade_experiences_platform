@@ -23,14 +23,39 @@ describe("combinación de cadenas: consumo de llamadas protegido y QA coexistien
 
   it("las rutas de consumo del panel van envueltas en TelephonyAccessGate", () => {
     const app = read("client/src/App.tsx");
+    expect(app, "marcas de conflicto sin resolver").not.toMatch(/^(<{7}|>{7}) /m);
+    // Las rutas de gestión de #1417 siguen protegidas tras la combinación (una resolución «theirs» las dejaría sin guarda)
+    for (const r of ["mis-numeros", "telefonia/configurar", "telefonia", "centralita"]) {
+      const l = app.split("\n").find((x) => x.includes(`<Route path="/admin/atencion-comercial/${r}">`));
+      expect(l, r).toBeDefined();
+      expect(l, r).toContain("<TelephonyAccessGate>");
+    }
     const routes = app.split("\n").filter((l) => /<Route path="\/admin\/atencion-comercial\/(telefonia\/consumo|telefonia\/revision|consumo-llamadas)/.test(l));
     for (const l of routes) expect(l, l.slice(0, 120)).toContain("<TelephonyAccessGate>");
   });
 
   it("el arnés de QA: la línea «ready» no repite claves (permisos = qa, dos empresas = qaEmpresas) y los scripts leen la clave correcta", () => {
     const stack = read("scripts/mibe/demo-stack.mts");
+    expect(stack, "marcas de conflicto sin resolver").not.toMatch(/^(<{7}|>{7}) /m);
+    expect(stack).toContain("DEMO_QA_TELEFONIA");
+    expect(stack).toContain("/qa/grant");
     const line = stack.split("\n").find((l) => l.includes("ready: true")) ?? "";
-    const keys = Array.from(line.matchAll(/(?:^|[{,]\s*)(\w+)\s*:/g)).map((m) => m[1]);
+    // Solo claves del nivel superior del objeto (ignora los objetos anidados y las plantillas)
+    const objText = line.slice(line.indexOf("stringify(") + "stringify(".length);
+    const keys: string[] = [];
+    let depth = 0;
+    let started = false;
+    for (let i = 0, cur = ""; i < objText.length; i++) {
+      const c = objText[i];
+      if (c === "{" && objText[i - 1] !== "$") { depth++; started = true; cur = ""; continue; }
+      if (c === "(" || c === "[" || c === "{") { depth++; continue; }
+      if (c === ")" || c === "]" || c === "}") { depth--; if (depth < 1 && started) break; cur = ""; continue; }
+      if (depth === 1 && c === ":" && /^\w+$/.test(cur.trim()) && objText[i + 1] !== "/") { keys.push(cur.trim()); cur = ""; continue; }
+      if (depth === 1 && c === ",") { cur = ""; continue; }
+      if (depth === 1) cur += c;
+    }
+    // Claves que aporta un spread condicional (`...(x ? { x } : {})`): también cuentan, la última pisaría a la primera
+    for (const m of line.matchAll(/\.\.\.\(\w+ \? \{ (\w+) \}/g)) keys.push(m[1]);
     expect(new Set(keys).size, `claves repetidas en la línea ready: ${keys.join(",")}`).toBe(keys.length);
     if (stack.includes("DEMO_QA_EMPRESAS")) {
       expect(line).toContain("qaEmpresas");
