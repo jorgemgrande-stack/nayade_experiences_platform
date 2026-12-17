@@ -185,15 +185,21 @@ await shot(sara.p, "09-crm-solicitud-retirada-1440");
 const marta = await crm(MARTA);
 await openTicket(marta, "Seguridad de adjuntos QA");
 ok("6d1 Soporte ve la solicitud y puede gestionarla (aceptar/rechazar)", (await marta.p.locator('[data-testid="aceptar-retirada"]').count()) >= 1 && (await marta.p.locator('[data-testid="rechazar-retirada"]').count()) >= 1);
+// Soporte tiene tickets:write pero NO tickets:restricted: la interfaz no ofrece «Abrir (acceso excepcional)» y el servidor lo deniega igualmente
 let martaDownloaded = false;
 marta.p.on("download", () => (martaDownloaded = true));
-await marta.p.locator('[data-testid="abrir-restringido"]').first().click();
-await dialogBtn(marta.p, /Continuar/);
-{ const d = marta.p.getByRole("dialog"); await d.waitFor({ timeout: 8000 }); await d.locator("[data-autofocus]").fill("Necesito revisar el documento antes de decidir"); await d.getByRole("button", { name: /Abrir documento/ }).click(); }
-await marta.p.locator(".toast").first().waitFor({ timeout: 8000 }).catch(() => undefined);
-const toastM = (await marta.p.locator(".toast").allInnerTexts()).join("|");
 await shot(marta.p, "09c-crm-soporte-sin-permiso-excepcional-1440");
-ok("6d2 Soporte NO puede abrir el documento restringido (permiso específico denegado, sin descarga)", !martaDownloaded && /permiso|403|prohib|acceso|forbidden/i.test(toastM), toastM.slice(0, 120));
+ok("6d2 Soporte NO ve «Abrir (acceso excepcional)» (falta tickets:restricted) y sigue viendo aceptar/rechazar", (await marta.p.locator('[data-testid="abrir-restringido"]').count()) === 0 && (await marta.p.locator('[data-testid="aceptar-retirada"]').count()) >= 1);
+const martaApi = await marta.p.evaluate(async () => {
+  const csrf = (JSON.parse(localStorage.getItem("be-crm-session") || sessionStorage.getItem("be-crm-session") || "{}")).csrf || "";
+  const tl = (await (await fetch("/cp/v1/tickets?limit=100", { credentials: "include" })).json()).tickets;
+  const t = tl.find((x) => JSON.stringify(x).includes("Seguridad de adjuntos QA")).id;
+  const list = (await (await fetch("/cp/v1/tickets/" + t + "/attachments", { credentials: "include" })).json()).attachments;
+  const req = list.find((x) => x.request && x.request.state === "pending") || list[0];
+  const r = await fetch("/cp/v1/tickets/" + t + "/attachments/" + req.id + "/restricted-access", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ reason: "Intento sin permiso específico" }) });
+  return { status: r.status, type: r.headers.get("content-type") };
+});
+ok("6d3 El servidor deniega el acceso excepcional a Soporte (403) y no hay descarga", martaApi.status === 403 && !martaDownloaded, String(martaApi.status));
 const root = await crm(ROOT);
 await openTicket(root, "Seguridad de adjuntos QA");
 const d6 = root.p.waitForEvent("download", { timeout: 15000 });
