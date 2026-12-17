@@ -6,6 +6,8 @@
  */
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { changeImage } from "@shared/studio/imageMeta";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
@@ -83,6 +85,19 @@ export function BlockInspector({
       }
       return out;
     }, coalesce ? `${block.id}:${key}` : undefined);
+  /** Cambiar o quitar la imagen principal retira lo que era de la anterior (descripción, pie, encuadre, foto de móvil) en un solo paso */
+  const setFor = (f: FieldDef): SetField =>
+    f.kind !== "image"
+      ? set
+      : (key, value, coalesce) => {
+          if (key !== f.key || typeof value !== "string") return set(key, value, coalesce);
+          const r = changeImage(data, key, value, f.altKey);
+          update((b) => ({ ...b, data: changeImage(b.data as unknown as Record<string, unknown>, key, value, f.altKey).data }) as PageBlock);
+          if (r.removed.length) {
+            const names = r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ");
+            toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names }));
+          }
+        };
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
       const cur = { ...DEFAULT_BLOCK_STYLE, ...b.style };
@@ -157,7 +172,7 @@ export function BlockInspector({
           <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
-              <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} />
               {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
