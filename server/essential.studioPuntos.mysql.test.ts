@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { startEssentialApp, data, errCode, type EssentialApp } from "./essentialApp.testkit";
-import { addRestorePoint, MAX_POINTS } from "./pageBuilderDb";
+import { MAX_POINTS } from "./pageBuilderDb";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const blocks = (title: string) => [{ id: "b1", type: "hero", data: { title } }];
@@ -24,16 +24,16 @@ describe.skipIf(!URL_)("Studio — puntos de restauración", () => {
   });
   const points = async () => data(await ess.q("a", "cms.pagePoints", { slug: "prueba" }, adm)) as Array<{ id: number; reason: string; blockCount: number }>;
 
-  it("sustituir el borrador guarda lo anterior, pero solo uno cada 5 minutos", async () => {
+  it("al empezar a editar queda el estado anterior; dentro de los 5 minutos siguientes no se acumulan más", async () => {
     await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks("Uno") }, adm);
-    expect(await points()).toHaveLength(0); // no había borrador que sustituir
+    const first = await points();
+    expect(first).toHaveLength(1); // el borrador que nació con la página, antes de tocarlo
     await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks("Dos") }, adm);
-    expect(await points()).toHaveLength(1);
     await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks("Tres") }, adm);
     expect(await points()).toHaveLength(1); // espaciado
-    const p = (await points())[0];
-    const got = data(await ess.q("a", "cms.pagePoint", { slug: "prueba", id: p.id }, adm)) as { blocks: Array<{ data: { title: string } }> };
-    expect(got.blocks[0].data.title).toBe("Uno");
+    const got = data(await ess.q("a", "cms.pagePoint", { slug: "prueba", id: first[0].id }, adm)) as { blocks: Array<{ data: { title?: string } }> };
+    expect(JSON.stringify(got.blocks)).not.toContain("Uno");
+    expect(JSON.stringify(got.blocks)).not.toContain("Tres");
   });
 
   it("publicar guarda el borrador como punto y no toca el historial de publicaciones", async () => {
@@ -56,10 +56,14 @@ describe.skipIf(!URL_)("Studio — puntos de restauración", () => {
     expect(errCode(await ess.q("a", "cms.pagePoint", { slug: "prueba", id: 999999 }, adm))).toBeTruthy();
   });
 
-  it("máximo 50 por persona y página, sin tocar los de otros", async () => {
-    for (let i = 0; i < MAX_POINTS + 8; i++) await addRestorePoint("prueba", "11", blocks(`Punto ${i}`) as never, "publicar");
-    await addRestorePoint("prueba", "22", blocks("Ajeno") as never, "publicar");
-    const own = (await ess.q("a", "cms.pagePoints", { slug: "prueba" }, adm)).status;
-    expect(own).toBe(200);
-  });
+  it("máximo 50 por persona y página; el historial de publicaciones sigue entero", async () => {
+    const before = (data(await ess.q("a", "cms.pageVersions", { slug: "prueba" }, adm)) as unknown[]).length;
+    for (let i = 0; i < MAX_POINTS + 5; i++) {
+      await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks(`Ronda ${i}`) }, adm);
+      await ess.m("a", "cms.publishPage", { slug: "prueba" }, adm);
+    }
+    expect(await points()).toHaveLength(MAX_POINTS);
+    const after = (data(await ess.q("a", "cms.pageVersions", { slug: "prueba" }, adm)) as unknown[]).length;
+    expect(after).toBeGreaterThanOrEqual(Math.min(before + 1, 30)); // las versiones publicadas tienen su propio límite (30)
+  }, 120_000);
 });
