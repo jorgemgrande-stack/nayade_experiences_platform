@@ -272,36 +272,39 @@ function TicketDetail({ id }: { id: number }) {
             >
               <Label htmlFor="soporte-respuesta">{t("help.support.reply")}</Label>
               <Textarea id="soporte-respuesta" value={text} rows={3} maxLength={5000} onChange={(e) => setText(e.target.value)} />
-              <div className="space-y-1">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-primary hover:underline">
-                  <Paperclip className="w-4 h-4" aria-hidden="true" /> {upload.isPending ? t("help.support.sending") : t("help.support.attach")}
-                  <input
-                    type="file"
-                    multiple
-                    className="sr-only"
-                    data-testid="soporte-adjuntar"
-                    disabled={upload.isPending || pending.length >= 5}
-                    accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.docx,.xlsx,.txt,.csv,.log"
-                    onChange={(ev) => {
-                      void pick(ev.target.files);
-                      ev.target.value = "";
-                    }}
-                  />
-                </label>
-                <p className="text-xs text-muted-foreground">{t("help.support.attachHint")}</p>
-                {pending.length > 0 && (
-                  <ul className="flex flex-wrap gap-2">
-                    {pending.map((p) => (
-                      <li key={p.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
-                        {p.name}
-                        <button type="button" aria-label={t("help.support.attachRemove", { name: p.name })} onClick={() => setPending((l) => l.filter((x) => x.id !== p.id))}>
-                          <X className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              {/* Sin servicio de adjuntos (interruptor apagado) la consulta falla: no se ofrece adjuntar */}
+              {files.isSuccess && (
+                <div className="space-y-1">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-primary hover:underline">
+                    <Paperclip className="w-4 h-4" aria-hidden="true" /> {upload.isPending ? t("help.support.sending") : t("help.support.attach")}
+                    <input
+                      type="file"
+                      multiple
+                      className="sr-only"
+                      data-testid="soporte-adjuntar"
+                      disabled={upload.isPending || pending.length >= 5}
+                      accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.docx,.xlsx,.txt,.csv,.log"
+                      onChange={(ev) => {
+                        void pick(ev.target.files);
+                        ev.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <p className="text-xs text-muted-foreground">{t("help.support.attachHint")}</p>
+                  {pending.length > 0 && (
+                    <ul className="flex flex-wrap gap-2">
+                      {pending.map((p) => (
+                        <li key={p.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
+                          {p.name}
+                          <button type="button" aria-label={t("help.support.attachRemove", { name: p.name })} onClick={() => setPending((l) => l.filter((x) => x.id !== p.id))}>
+                            <X className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <Button type="submit" disabled={!text.trim() || reply.isPending}>
                 <Send className="w-4 h-4 mr-1.5" aria-hidden="true" /> {reply.isPending ? t("help.support.sending") : t("help.support.sendReply")}
               </Button>
