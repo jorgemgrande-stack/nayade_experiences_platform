@@ -1371,7 +1371,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           return (
             <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
               {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
-              <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
+              <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
               <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
               <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                 <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
