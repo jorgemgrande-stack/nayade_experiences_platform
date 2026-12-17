@@ -77,3 +77,22 @@ Lagunas que quedan: la resolución real del empresa por host y el montaje en el 
 ### Comparación de Portada y solicitar-demostracion
 
 No se pudo: no hay ninguna sesión de administración de `big-elephant` abierta y autorizada accesible desde este navegador, y no inicio sesión. Queda a la espera de que el operador la abra.
+
+## 5. Composición con el servidor y el resolvedor canónico de empresa (17/12, QA local aislada)
+
+Pruebas en `server/dataSources/planPriceRoute.host.test.ts` (8) y adaptador `server/dataSources/planPriceTenant.ts` (`canonicalTenantOf`). Se compone una aplicación Express igual que `server/_core/index.ts` (`trust proxy` a 1; `resolveTenantMiddleware` primero y sin cambios; después, la ruta con configuración explícita), con registro en memoria y dos empresas ficticias (`qa-a`, `qa-b`) bajo un dominio de plataforma ficticio. Sin producción, sin base de datos, sin descriptor real, sin cambios en `authGuard` ni en ningún archivo compartido.
+
+**Punto de montaje.** El resolvedor canónico ya corre antes de todo en modo multi (`installTenantResolution`, primera línea tras la salud y la medición). Una ruta Express montada después lo recibe sin tocar nada compartido: la empresa se lee con `getResolvedTenant(req)`. El montaje real no exige cambiar protecciones compartidas; solo añadir, cuando se decida, una llamada `mountPlanPriceRoute(app, config)` tras `installTenantResolution(app)` en `_core/index.ts` (cambio en un archivo de arranque, que por las reglas del repositorio va aislado y verificado). Hoy no existe esa llamada.
+
+| Comprobación | Resultado |
+|---|---|
+| Empresa por host | A con concesión ve su precio; B sin concesión, `unavailable`. |
+| Hosts desconocidos, vacíos, con IP, con `@`, con espacios o terminados en otro dominio | 404 del resolvedor; la ruta no se alcanza ni se filtra ningún importe. |
+| `X-Forwarded-Host`, `X-Tenant-Id`, `Forwarded`, `X-Original-Host` y parámetros `tenant`/`host`, con `trust proxy` a 1 | Se ignoran: el resolvedor solo lee `Host`. Un `X-Forwarded-Host` desconocido tampoco quita su resolución a la empresa legítima. |
+| Mayúsculas, puerto y punto final en el `Host` | Misma empresa. |
+| Sin configuración explícita | No se monta; 404 de la aplicación; `SOURCE_DESCRIPTORS` sigue `[]`. |
+| Revocación | Solo afecta a la empresa revocada. |
+| Empresa suspendida | El resolvedor deja pasar `/api/` (rutas de panel), por lo que el adaptador exige además `publicWeb`: sin él la ruta serviría precios de una web cerrada. Con el adaptador, `unavailable`. **Condición del montaje:** usar `canonicalTenantOf`, no leer el tenant directamente. |
+| Dominio desactivado | 404 del resolvedor. |
+
+No cubierto aquí: la protección de lecturas sin sesión de empresas suspendidas (`suspendedPublicReadGuard`, del paso de enlazado con base de datos) ni el límite de tasa por tenant (`erm.guard`); ambos corren después en el servidor real y solo añaden restricciones. La ruta quedará, además, bajo el límite general de peticiones por IP: para una web pública con muchas visitas conviene decidir la caché (CDN o `max-age` corto) antes de cablearla; hoy responde `no-store`.
