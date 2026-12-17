@@ -402,7 +402,9 @@ export async function restorePageVersion(slug: string, id: number) {
 
 /** Retira la página de la web (deja de verse y de salir en el menú); su contenido se conserva. */
 export async function setPagePublished(slug: string, isPublished: boolean) {
-  await requirePage(slug);
+  const page = await requirePage(slug);
+  // «Volver a publicar» una página que nunca se publicó dejaría una página vacía a la vista de todos
+  if (isPublished && !page.isPublished && !(page.content ?? "").trim() && !(await versionRows(slug)).length) throw new PageBlocksError("Esta página aún no se ha publicado nunca. Ábrela en Elephant Studio, revisa su contenido y pulsa «Publicar».");
   if (!isPublished && slug === (await getHomeSlug())) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de retirarla.");
   const d = await db();
   await d.update(staticPages).set({ isPublished, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
