@@ -10,7 +10,7 @@
  * pasivo, haber − debe. Una partida o un porcentaje sin base es `null`, nunca 0.
  */
 import { addDays, daysBetween } from "./opsRules";
-import { BOM, csvText, esDate, eur } from "./rules";
+import { BOM, esDate, eur } from "./rules";
 import type { DailyCounts, LedgerFact, PayableDoc, StripeFeesTreatment, StripeMonthFact, TransferMonthFact, TreasuryFact } from "./analysisTypes";
 import { FinanceError } from "./types";
 import { neutralizeCell } from "../_core/csvSafe";
@@ -983,7 +983,14 @@ export function dailyAlerts(c: Partial<Record<keyof DailyCounts, number | null>>
 // ── CSV ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Las celdas de texto con apariencia de fórmula se neutralizan (inyección CSV); los importes y números no cambian. */
-const csvOf = (header: string[], rows: string[][]) => BOM + [header, ...rows].map((r) => r.map((c) => neutralizeCell(String(c ?? ""))).join(";")).join("\r\n") + "\r\n";
+/** Texto libre de una celda: sin saltos de línea (el escapado de separadores, comillas y fórmulas lo hace `csvOf` para TODAS las celdas). */
+const csvText = (v: string | null | undefined): string => (v ?? "").replace(/\r?\n/g, " ");
+/** Una celda: se neutraliza si parece fórmula y se entrecomilla si lleva «;», comillas o saltos (antes solo se neutralizaba y una etiqueta con «;» partía la fila). */
+const csvCellOf = (c: unknown): string => {
+  const s = neutralizeCell(String(c ?? ""));
+  return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const csvOf = (header: string[], rows: string[][]) => BOM + [header, ...rows].map((r) => r.map(csvCellOf).join(";")).join("\r\n") + "\r\n";
 const pct = (v: number | null) => (v === null ? "" : String(v).replace(".", ","));
 const opt = (v: number | null | undefined) => (v === null || v === undefined ? "" : eur(v));
 
