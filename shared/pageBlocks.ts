@@ -169,6 +169,8 @@ export interface BlockDataMap {
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
     errorMessage: string; consentText: string;
+    /** CAP-07: consentimiento COMERCIAL opcional, casilla propia y separada de la de privacidad (apagado por defecto); nunca bloquea el envío */
+    marketingConsent?: OnOff; marketingConsentText?: string;
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
@@ -765,6 +767,8 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       consent: "on",
       errorMessage: "",
       consentText: "",
+      marketingConsent: "off",
+      marketingConsentText: "",
       notifyOwner: "off",
       captcha: "off",
     },
@@ -1112,5 +1116,7 @@ export function templateBlocks(key: PageTemplateKey, title: string): PageBlock[]
 
 /** Texto de la casilla de privacidad de los formularios si la empresa no escribe uno propio (E-7). */
 export const DEFAULT_FORM_CONSENT_TEXT = "He leído y acepto la política de privacidad.";
+/** Casilla comercial opcional de un formulario (CAP-07): texto de serie si la empresa no escribe el suyo. */
+export const DEFAULT_FORM_MARKETING_TEXT = "Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras).";
 /** Mensajes por defecto de los formularios (la empresa puede sustituirlos; cadenas separadas para traducirlas). */
 export const DEFAULT_FORM_ERROR_MESSAGE = "No hemos podido enviar el formulario. Inténtalo de nuevo en unos minutos.";

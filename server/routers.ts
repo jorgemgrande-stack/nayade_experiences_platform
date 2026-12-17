@@ -794,6 +794,7 @@ export const appRouter = router({
           blockId: z.string().regex(/^[a-z0-9-]{1,40}$/i),
           values: z.record(z.string().regex(/^f\d{1,2}$/), z.union([z.string().max(4000), z.array(z.string().max(200)).max(50), z.boolean()])).refine((v) => Object.keys(v).length <= 25),
           consent: z.boolean().optional(),
+          marketingConsent: z.boolean().optional(),
           website: z.string().max(500).optional(),
           elapsedMs: z.number().int().min(0).optional(),
           /** E-7: página de origen y UTM (el servidor los sanea); respuesta del widget Turnstile si la empresa lo activó */
@@ -839,7 +840,7 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
             return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl } };
           } catch (e) {
