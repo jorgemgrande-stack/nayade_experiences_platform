@@ -327,7 +327,7 @@ function LinksOrigin({ v, onOpenGlobalStyle }: { v: ChromeValues; onOpenGlobalSt
           <li key={i} className="space-y-0.5 p-2.5">
             <div className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{r.label}</span>
-              {r.external && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900">{tx("Web externa")}</span>}
+              {r.external && <span className="rounded bg-warning/15 px-1.5 text-xs text-warning">{tx("Web externa")}</span>}
               {r.fixed && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Restringido")}</span>}
               {r.note && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Ya enlazado en el menú: no se repite")}</span>}
             </div>

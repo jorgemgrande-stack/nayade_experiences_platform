@@ -83,4 +83,16 @@ describe("Origen de los enlaces: teclado", () => {
     expect(src).toContain("focusLater(r.editField!, e.currentTarget)");
     expect(src).toContain("back.focus()");
   });
+  it("la insignia «Web externa» usa los colores del tema, no una paleta fija (regresión del ensayo de integración)", () => {
+    const src = readFileSync("client/src/components/admin/studio/SiteChromeEditor.tsx", "utf8");
+    const line = src.split("\n").find((l) => l.includes('tx("Web externa")')) ?? "";
+    expect(line).toContain("bg-warning/15");
+    expect(line).not.toMatch(/\b(bg|text)-(amber|yellow|orange)-\d/);
+  });
+  it("«Teléfono» sigue traducido y vive fuera de paridad.ts para no duplicarse al unir con otras PR", () => {
+    const par = readFileSync("shared/i18n/studioLabels/paridad.ts", "utf8");
+    const stu = readFileSync("shared/i18n/studioLabels/studio.ts", "utf8");
+    expect(par).not.toMatch(/^ {2}"Teléfono":/m);
+    expect(stu.match(/^ {2}"Teléfono": "Telefon",$/gm)?.length).toBe(1);
+  });
 });

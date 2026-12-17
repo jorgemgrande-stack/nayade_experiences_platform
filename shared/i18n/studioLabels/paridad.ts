@@ -64,7 +64,6 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Automático: textos legales (se enlazan siempre)": "Automatisch: Rechtstexte (immer verlinkt)",
   "Automático: interruptor «Contacto» de la cabecera": "Automatisch: Schalter «Kontakt» der Kopfzeile",
   "Botón destacado de la cabecera (arriba)": "Hervorgehobener Button der Kopfzeile (oben)",
-  "Teléfono": "Telefon",
   "Redes sociales del pie (arriba)": "Soziale Netzwerke der Fußzeile (oben)",
   "Web externa": "Externe Website",
   "Ya enlazado en el menú: no se repite": "Bereits im Menü verlinkt: wird nicht wiederholt",
