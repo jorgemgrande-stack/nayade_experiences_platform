@@ -1374,7 +1374,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
               <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
               <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
               <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
+                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-2xl font-bold text-foreground lg:text-3xl" placeholder="Precio" />
                 <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
               </p>
               {(note || (ed && ed.selectedId === b.id)) && (
