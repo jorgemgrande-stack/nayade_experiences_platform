@@ -11,15 +11,17 @@ import { MysqlDataGrantStore } from "./dataSources/store";
 
 const URL = process.env.REGISTRY_TEST_DATABASE_URL;
 const d = URL ? describe : describe.skip;
+// La URL puede traer o no el nombre de una base (CI: …/registry_test): se usa solo el servidor y se crea una base propia
+const SERVER = URL ? (() => { const u = new globalThis.URL(URL); u.pathname = ""; return u.toString().replace(/\/$/, ""); })() : "";
 
 d("concesiones de fuentes de datos en MySQL", () => {
   let admin: mysql.Pool;
   let pool: mysql.Pool;
   const db = `dsg_${Date.now()}`;
   beforeAll(async () => {
-    admin = mysql.createPool({ uri: URL!, multipleStatements: true });
+    admin = mysql.createPool({ uri: SERVER, multipleStatements: true });
     await admin.query(`CREATE DATABASE ${db}`);
-    pool = mysql.createPool({ uri: `${URL!.replace(/\/$/, "")}/${db}`, multipleStatements: true });
+    pool = mysql.createPool({ uri: `${SERVER}/${db}`, multipleStatements: true });
     await pool.query("CREATE TABLE registry_meta (k VARCHAR(40) PRIMARY KEY, v VARCHAR(40))");
     await pool.query("INSERT INTO registry_meta VALUES ('schema_version','0024')");
     await pool.query(fs.readFileSync(path.join(process.cwd(), "db/registry/0025_data_source_grants.sql"), "utf8"));
