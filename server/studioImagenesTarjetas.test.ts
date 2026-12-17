@@ -12,4 +12,16 @@ describe("imágenes de elementos de lista", () => {
     expect(s).toContain("onChange={(url) => replace(key, siteRelativeFileUrl(url))}");
     expect((s.match(/onChange=\{\(url\) => replace\(key, siteRelativeFileUrl\(url\)\)\}/g) ?? []).length).toBe(2);
   });
+  it("todo campo imagen de una lista con su descripción hermana declara altKey (diapositivas, tarjetas y su reverso)", async () => {
+    const { MODULES } = await import("../shared/studio/modules");
+    const miss: string[] = [];
+    for (const m of Object.values(MODULES) as any[]) for (const f of m.fields ?? []) if (f.kind === "list") {
+      const keys = new Set(f.fields.map((x: any) => x.key));
+      for (const sub of f.fields) if (sub.kind === "image" && !sub.altKey) {
+        const guess = sub.key.replace(/Url$/, "Alt");
+        if (keys.has(guess)) miss.push(m.type + "." + sub.key);
+      }
+    }
+    expect(miss).toEqual([]);
+  });
 });
