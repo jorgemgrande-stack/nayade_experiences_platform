@@ -98,6 +98,7 @@ export interface CommerceClient {
   /** Adjuntos de la incidencia (solo los de mensajes públicos): subir, listar y descargar. Opcionales en los dobles de prueba. */
   uploadTicketFile?(tenantId: string, id: number, input: { filename: string; contentBase64: string; requestedBy: string }): Promise<unknown>;
   ticketFiles?(tenantId: string, id: number): Promise<unknown>;
+  requestFileWithdrawal?(tenantId: string, id: number, fileId: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
   downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean }): Promise<{ status: number; contentType: string; disposition: string; variant?: string | null; neutralized?: number; body: Buffer }>;
   reopenTicket(tenantId: string, id: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
   readTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
@@ -225,6 +226,7 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     openTicket: async (tenantId, input) => await call("POST", `${seg(tenantId)}/tickets`, input),
     replyTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/comments`, input),
     uploadTicketFile: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/attachments`, input),
+    requestFileWithdrawal: async (tenantId, id, fileId, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/attachments/${fileId}/withdraw-request`, input),
     ticketFiles: async (tenantId, id) => await call("GET", `${seg(tenantId)}/tickets/${id}/attachments`),
     downloadTicketFile: async (tenantId, id, fileId, o) => {
       const ctrl = new AbortController();
