@@ -98,7 +98,7 @@ Integración `integration/elephant-source` = `493cdbb79ea8a01cd12d4a126f6ecc3753
 | 1 | #1415 `fix/mibe-revocacion-capacidades` | integración | `3a8c66be4ac0babe9d59333ad0e1b94255240f6f` | verde | ninguna | no |
 | 2 | #1417 `feat/telefonia-permiso-gestion` | #1415 | `598bebc7702fec675364b9bda7a18782bea6a521` | verde (Validación previa y Secretos) | ninguna | no (vía #1415) |
 | 3 | #1420 `feat/whatsapp-permiso-gestion` | #1417 | ver «Cabeza de #1420» en la PR | en curso al redactar | ninguna | no |
-| A | `feat/telefonia-recursos` | integración | `ca367dc1b0eb1f7c1cc096746619bb5ea747135d` | verde | ninguna | — |
+| A | #1383 `feat/telefonia-recursos` | integración | `ca367dc1b0eb1f7c1cc096746619bb5ea747135d` | verde | ninguna | — |
 | B | #1394 `feat/telefonia-reconciliacion` | recursos | `cb486e2c874a35a6babf9f958d573b8f7506ed1c` | verde | **0103** `zadarma_call_usage` | no |
 | C | #1395 `feat/telefonia-revision-conflictos` | #1394 | `2c3d0dcb9c191ca2e8e02ff5e509e19aa33319fa` | verde | (hereda 0103) | no |
 
@@ -106,4 +106,4 @@ Cadenas: la de permisos (1 → 2 → 3) y la de consumo de llamadas (A → B →
 
 **Migraciones (lectura de integración).** El árbol activo es `db/migrations/`: la última en integración es **0102** (`zadarma_numeracion`). Ninguna rama de las cadenas de permisos añade migraciones; de todas las PR abiertas, solo #1394/#1395 añaden `db/migrations/0103_zadarma_call_usage` (con su `.down`). No hay migraciones precedentes pendientes ni ninguna otra reclamando 0103 en `db/migrations/`. Nota: el árbol `drizzle/` (RRHH/fiscal) también tiene ficheros con prefijo 0103…0119, pero es otra numeración y no interfiere con `db/migrations/`.
 
-**Secuencia propuesta (sin ejecutar nada):** 1) #1415; 2) #1417; 3) #1420; en paralelo e independiente: A → #1394 (aplica 0103) → #1395. Antes de cada fusión, repetir la regresión sobre la cabeza real y esperar turno de producción (Soporte conserva la ventana). Reversión: orden inverso; 0103 tiene `.down`.
+**Secuencia propuesta (sin ejecutar nada):** 1) #1415; 2) #1417; 3) #1420; en paralelo e independiente: #1383 → #1394 (aplica 0103) → #1395. Antes de cada fusión, repetir la regresión sobre la cabeza real y esperar turno de producción (Soporte conserva la ventana). Reversión: orden inverso; 0103 tiene `.down`.
