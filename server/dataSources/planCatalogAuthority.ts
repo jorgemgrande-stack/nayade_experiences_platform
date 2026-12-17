@@ -12,11 +12,17 @@ import type { SiteDocument } from "../web/service";
 import { ProjectionHolder, contractableTariff, projectPlans, type ContractableOptions, type PlanCatalogProjection, type PlanPrice } from "./planCatalogProjection";
 
 export type PublishedSiteLoader = () => Promise<Pick<SiteDocument, "version" | "generatedAt" | "preview" | "catalog">>;
+/**
+ * Sonda BARATA de la versión publicada (una consulta de huella, no el documento): si cambia respecto de la leída, hay que recargar.
+ * Con sonda, `read()` revalida la versión en CADA lectura (sin ventana de TTL entre réplicas) y falla cerrado: si la sonda cae, no hay lectura.
+ */
+export type VersionProbe = () => Promise<string>;
 
 export class PlanCatalogAuthority {
   private holder = new ProjectionHolder();
   private loadedAt = Number.NEGATIVE_INFINITY;
-  constructor(private load: PublishedSiteLoader, private opts: { ttlMs?: number; now?: () => number } = {}) {}
+  private probeToken: string | null = null;
+  constructor(private load: PublishedSiteLoader, private opts: { ttlMs?: number; now?: () => number; probe?: VersionProbe } = {}) {}
 
   private now() {
     return (this.opts.now ?? Date.now)();
@@ -32,6 +38,14 @@ export class PlanCatalogAuthority {
 
   /** Lectura tolerante: caché si es reciente; si no, relee. Nunca para contratar. */
   async read(): Promise<PlanCatalogProjection> {
+    if (this.opts.probe) {
+      // El token se lee ANTES de cargar: si algo cambia entre ambos, la lectura siguiente lo detecta (nunca se queda con lo viejo)
+      const token = await this.opts.probe();
+      if (this.holder.projection && token === this.probeToken) return this.holder.projection;
+      const p = await this.fresh();
+      this.probeToken = token;
+      return p;
+    }
     const ttl = this.opts.ttlMs ?? 30_000;
     if (this.holder.projection && this.now() - this.loadedAt < ttl) return this.holder.projection;
     return this.fresh();
@@ -40,6 +54,7 @@ export class PlanCatalogAuthority {
   /** Invalidación explícita (p. ej. tras publicar o retirar en esta réplica): la próxima lectura va a la base. */
   invalidate(): void {
     this.loadedAt = Number.NEGATIVE_INFINITY;
+    this.probeToken = null;
   }
 
   /** Tarifa contratable: SIEMPRE tras releer de la base. No recibe importes. */

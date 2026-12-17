@@ -25,15 +25,22 @@ export interface PriceView {
 
 type Defaults = { month: string; year: string; excluded: string; included: string; on_request: string; coming_soon: string; in_preparation: string };
 const T: Record<string, Defaults> = {
-  es: { month: "/mes", year: "/año", excluded: "IVA no incluido", included: "IVA incluido", on_request: "Consultar", coming_soon: "Próximamente", in_preparation: "En preparación" },
-  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt.", on_request: "Auf Anfrage", coming_soon: "Demnächst", in_preparation: "In Vorbereitung" },
-  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included", on_request: "On request", coming_soon: "Coming soon", in_preparation: "In preparation" },
+  es: { month: "/mes", year: "/año", excluded: "IVA no incluido", included: "IVA incluido", on_request: "Consultar precio", coming_soon: "Próximamente", in_preparation: "En preparación" },
+  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt.", on_request: "Preis auf Anfrage", coming_soon: "Demnächst", in_preparation: "In Vorbereitung" },
+  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included", on_request: "Request a price", coming_soon: "Coming soon", in_preparation: "In preparation" },
 };
 const tr = (locale: string) => T[locale.slice(0, 2).toLowerCase()] ?? T.es;
 
 export function formatCents(cents: number, currency: string, locale: string): string {
   const whole = cents % 100 === 0;
   return new Intl.NumberFormat(locale, { style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(cents / 100);
+}
+
+/** Textos por idioma configurados por la empresa. El del idioma pedido; si falta, el del idioma principal; si falta, el de serie. */
+export type StateTextsByLocale = Record<string, StateTexts>;
+export function resolveStateTexts(byLocale: StateTextsByLocale | undefined, locale: string, defaultLocale: string): StateTexts {
+  const pick = (l: string) => byLocale?.[l.slice(0, 2).toLowerCase()] ?? byLocale?.[l.toLowerCase()];
+  return { ...(pick(defaultLocale) ?? {}), ...(pick(locale) ?? {}) };
 }
 
 const clean = (s: string | undefined) => (typeof s === "string" ? s.replace(/[<>]/g, "").trim().slice(0, 80) : "");

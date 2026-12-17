@@ -5,7 +5,8 @@
 import { describe, it, expect } from "vitest";
 import { PlanCatalogAuthority } from "./planCatalogAuthority";
 import { parsePriceRef, resolvePriceRef, tariffKey, type PriceState } from "./planPriceRef";
-import { priceView } from "./priceView";
+import { priceView, resolveStateTexts } from "./priceView";
+import { GrantPolicyError, planCatalogGrant } from "./catalogGrantPolicy";
 import { PLAN_CATALOG_SOURCE_KEY, PlanCatalogSource } from "./planCatalogSource";
 import { DataAccessError, DataSourceRegistry, type AccessAudit } from "./registry";
 import { DataGrantService } from "./service";
@@ -228,11 +229,124 @@ describe("EUR hoy y moneda extensible por lista explícita; textos de estado con
     const ref = { v: 1 as const, plan: "essential", tariff: "monthly" as const };
     const base = { plan: "essential", tariff: "monthly" as const, tariffKey: "essential:monthly" };
     const onReq: PriceState = { ...base, state: "on_request", canContract: false };
-    expect(priceView({}, ref, onReq, "es").message).toBe("Consultar");
-    expect(priceView({}, ref, onReq, "de").message).toBe("Auf Anfrage");
+    expect(priceView({}, ref, onReq, "es").message).toBe("Consultar precio");
+    expect(priceView({}, ref, onReq, "de").message).toBe("Preis auf Anfrage");
     expect(priceView({}, ref, onReq, "es", { on_request: "Habla con ventas" }).message).toBe("Habla con ventas");
     expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es").message).toBeNull();
     expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es", { retired: "<b>Ya no disponible</b>" }).message).toBe("bYa no disponible/b");
     expect(priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false }, "es", {}).text).toBeNull();
+  });
+});
+
+describe("sin ventana de 30 s: revalidación de versión en cada lectura (réplicas) y fallo cerrado", () => {
+  const mk = () => {
+    const db = new Db();
+    let probeFail = false;
+    let probes = 0;
+    const probe = async () => { probes++; if (probeFail) throw new Error("sonda caída"); return db.doc.version; };
+    const replica = () => new PlanCatalogAuthority(db.loader, { ttlMs: 600_000, probe });
+    return { db, replica, setProbeFail: (v: boolean) => { probeFail = v; }, probes: () => probes };
+  };
+  const ref = { v: 1, plan: "business", tariff: "monthly" as const };
+  it("una retirada publicada se ve en la lectura siguiente de CUALQUIER réplica (ventana 0), sin recargar si nada cambió", async () => {
+    const { db, replica } = mk();
+    const a = replica();
+    const b = replica();
+    expect((await resolvePriceRef(ref, () => b.read())).state).toBe("available");
+    const reads = db.reads;
+    expect((await resolvePriceRef(ref, () => b.read())).state).toBe("available");
+    expect(db.reads).toBe(reads); // misma versión: no se vuelve a cargar el documento
+    db.doc = site("v2", [plan("essential", [price("monthly", 2900)])]); // se retira business en la base
+    for (const r of [a, b]) expect((await resolvePriceRef(ref, () => r.read())).state).toBe("retired");
+  });
+  it("sin la sonda habría ventana: con TTL largo la réplica sirve el precio retirado (el caso que esto evita)", async () => {
+    const db = new Db();
+    const b = new PlanCatalogAuthority(db.loader, { ttlMs: 600_000 });
+    await b.read();
+    db.doc = site("v2", [plan("essential", [price("monthly", 2900)])]);
+    expect((await resolvePriceRef(ref, () => b.read())).state).toBe("available"); // obsoleto
+  });
+  it("caída de la sonda o de la base: unavailable (nunca el precio viejo); se recupera al volver", async () => {
+    const { db, replica, setProbeFail } = mk();
+    const a = replica();
+    await a.read();
+    setProbeFail(true);
+    expect(await resolvePriceRef(ref, () => a.read())).toMatchObject({ state: "unavailable", reason: "catalog_error", canContract: false });
+    setProbeFail(false);
+    db.doc = site("v2", [plan("business", [price("monthly", 7900)])]);
+    db.fail = true; // la sonda responde (versión nueva) pero la base no entrega el documento
+    expect((await resolvePriceRef(ref, () => a.read())).state).toBe("unavailable");
+    db.fail = false;
+    expect((await resolvePriceRef(ref, () => a.read())).state).toBe("available");
+  });
+  it("la caída de la fuente llega como error al registro (no como lista vacía) y la vista no pinta precio", async () => {
+    const { db, replica, setProbeFail } = mk();
+    const store = new MemoryDataGrantStore();
+    const svc = new DataGrantService(store);
+    const reg = new DataSourceRegistry(store).register(new PlanCatalogSource(replica()));
+    await svc.grant({ actor: "crm:operador", granteeId: "acme", sourceKey: PLAN_CATALOG_SOURCE_KEY, collection: "tarifas", reason: "web de Acme" });
+    expect((await reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).length).toBeGreaterThan(0);
+    setProbeFail(true);
+    await expect(reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).rejects.toThrow(/sonda caída/);
+    expect(db.reads).toBeGreaterThan(0);
+  });
+});
+
+describe("concesión simulada desde el CRM: mínimo privilegio", () => {
+  const NOW = 1_700_000_000_000;
+  const base = { actor: "crm:operador", granteeId: "acme", collection: "tarifas", reason: "web de Acme" };
+  const bad = (r: Parameters<typeof planCatalogGrant>[0]) => { try { planCatalogGrant(r, NOW); return "ok"; } catch (e) { return (e as GrantPolicyError).code; } };
+  it("la petición mínima produce una concesión de una colección, campos públicos, 50 elementos y 365 días", () => {
+    const g = planCatalogGrant(base, NOW);
+    expect(g).toMatchObject({ sourceKey: "catalogo-planes", collection: "tarifas", limits: { maxItems: 50 }, startsAt: NOW, endsAt: NOW + 365 * 86_400_000 });
+    expect(g.limits.fields).toContain("amountCents");
+    expect(g.limits.fields).not.toContain("catalogVersion");
+  });
+  it("rechaza «todas las colecciones», actor que no es del CRM, campos reservados sin aviso, plazo largo y más de 50 elementos", () => {
+    expect(bad({ ...base, collection: "*" })).toBe("collection");
+    expect(bad({ ...base, actor: "acme" })).toBe("actor");
+    expect(bad({ ...base, fields: ["plan", "catalogVersion"] })).toBe("reserved_needs_ack");
+    expect(bad({ ...base, fields: ["plan", "coste_interno"] })).toBe("fields");
+    expect(bad({ ...base, days: 401 })).toBe("duration");
+    expect(bad({ ...base, maxItems: 51 })).toBe("items");
+    expect(bad({ ...base, fields: ["plan", "catalogVersion"], reservedAck: { confirmed: true, reason: "auditoría de versión" } })).toBe("ok");
+  });
+  it("de extremo a extremo con el servicio y el registro: concede, lee solo lo concedido, vence y se revoca; el CRM no puede concederse a sí mismo", async () => {
+    const db = new Db();
+    const store = new MemoryDataGrantStore();
+    let now = NOW;
+    const svc = new DataGrantService(store, () => now);
+    const reg = new DataSourceRegistry(store, () => {}, () => now).register(new PlanCatalogSource(new PlanCatalogAuthority(db.loader)));
+    const g = await svc.grant(planCatalogGrant({ ...base, fields: ["plan", "tariff", "amountCents"], days: 30 }, now));
+    const rows = await reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas");
+    expect(Object.keys(rows[0]).sort()).toEqual(["amountCents", "key", "plan", "tariff"]);
+    await expect(reg.read({ tenantId: "beta", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).rejects.toMatchObject({ reason: "no_grant" });
+    now += 31 * 86_400_000;
+    await expect(reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).rejects.toMatchObject({ reason: "no_grant" });
+    expect(g.endsAt).toBeLessThan(now);
+    await expect(svc.grant({ ...planCatalogGrant({ ...base, granteeId: "plataforma" }, now), ownerTenantId: "plataforma" })).rejects.toMatchObject({ code: "self_grant" });
+  });
+});
+
+describe("«Consultar precio» y «Próximamente» traducibles", () => {
+  const ref = { v: 1 as const, plan: "enterprise", tariff: "monthly" as const };
+  const base = { plan: "enterprise", tariff: "monthly" as const, tariffKey: "enterprise:monthly" };
+  const onReq: PriceState = { ...base, state: "on_request", canContract: false };
+  const soon: PriceState = { ...base, state: "coming_soon", canContract: false };
+  it("por defecto en es, de y en", () => {
+    expect(priceView({}, ref, onReq, "es").message).toBe("Consultar precio");
+    expect(priceView({}, ref, soon, "es").message).toBe("Próximamente");
+    expect(priceView({}, ref, onReq, "de").message).toBe("Preis auf Anfrage");
+    expect(priceView({}, ref, soon, "de").message).toBe("Demnächst");
+    expect(priceView({}, ref, onReq, "en").message).toBe("Request a price");
+  });
+  it("la empresa los traduce por idioma; si falta el idioma, el principal; si falta, el de serie", () => {
+    const byLocale = { de: { on_request: "Preis auf Anfrage – wir beraten Sie" }, es: { coming_soon: "Muy pronto" } };
+    expect(priceView({}, ref, onReq, "de", resolveStateTexts(byLocale, "de", "de")).message).toBe("Preis auf Anfrage – wir beraten Sie");
+    expect(priceView({}, ref, soon, "es", resolveStateTexts(byLocale, "es", "de")).message).toBe("Muy pronto");
+    // en español falta «on_request»: cae al principal (alemán) de la empresa, no al de serie
+    expect(priceView({}, ref, onReq, "es", resolveStateTexts(byLocale, "es", "de")).message).toBe("Preis auf Anfrage – wir beraten Sie");
+    // idioma sin nada configurado ni principal con textos: el de serie del idioma
+    expect(priceView({}, ref, soon, "en", resolveStateTexts({}, "en", "de")).message).toBe("Coming soon");
   });
 });

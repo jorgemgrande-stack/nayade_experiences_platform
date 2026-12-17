@@ -45,7 +45,7 @@ export type PriceState =
   | (Base & { state: "retired"; canContract: false })
   | { state: "unavailable"; canContract: false; reason: "catalog_error" | "invalid_price" | "invalid_ref"; plan?: string; tariff?: TariffKind; tariffKey?: string };
 
-const NOT_ONLINE: ReadonlySet<CommercialStatus> = new Set(["on_request", "coming_soon", "in_preparation"]);
+const NOT_ONLINE: ReadonlySet<CommercialStatus> = new Set<CommercialStatus>(["on_request", "coming_soon", "in_preparation"]);
 
 /** Resuelve una referencia contra la proyección publicada. `read` es la lectura tolerante de la autoridad (caché invalidable). */
 export async function resolvePriceRef(rawRef: unknown, read: () => Promise<PlanCatalogProjection>): Promise<PriceState> {
