@@ -26,8 +26,8 @@ export interface PriceView {
 type Defaults = { month: string; year: string; excluded: string; included: string; on_request: string; coming_soon: string; in_preparation: string };
 const T: Record<string, Defaults> = {
   es: { month: "/mes", year: "/año", excluded: "IVA no incluido", included: "IVA incluido", on_request: "Consultar precio", coming_soon: "Próximamente", in_preparation: "En preparación" },
-  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt.", on_request: "Preis auf Anfrage", coming_soon: "Demnächst", in_preparation: "In Vorbereitung" },
-  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included", on_request: "Request a price", coming_soon: "Coming soon", in_preparation: "In preparation" },
+  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt.", on_request: "Preis auf Anfrage", coming_soon: "Demnächst verfügbar", in_preparation: "In Vorbereitung" },
+  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included", on_request: "Price on request", coming_soon: "Coming soon", in_preparation: "In preparation" },
 };
 const tr = (locale: string) => T[locale.slice(0, 2).toLowerCase()] ?? T.es;
 

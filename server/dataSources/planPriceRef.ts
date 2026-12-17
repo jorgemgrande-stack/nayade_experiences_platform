@@ -26,7 +26,8 @@ export interface PriceRef {
   tariff: TariffKind;
 }
 
-const KEY_RE = /^[a-z0-9][a-z0-9_.-]{0,58}$/;
+/** Misma expresión que `PLAN_KEY` del cliente de Studio (#1442): una sola definición de clave de plan en los dos lados. */
+const KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** Identificador estable de una tarifa: el mismo que usa la retirada de la proyección (`plan:periodicidad`). */
 export const tariffKey = (plan: string, tariff: TariffKind) => `${plan}:${tariff}`;
 
@@ -36,6 +37,21 @@ export function parsePriceRef(raw: unknown): PriceRef | null {
   const r = raw as Record<string, unknown>;
   if (r.v !== 1 || typeof r.plan !== "string" || !KEY_RE.test(r.plan) || (r.tariff !== "monthly" && r.tariff !== "yearly")) return null;
   return { v: 1, plan: r.plan, tariff: r.tariff };
+}
+
+/**
+ * Referencia tal como la guarda Studio en el bloque (#1442): campos planos `priceRefPlan`, `priceRefTariff`, `priceRefV`.
+ * `none` = el plan no está enlazado (los tres vacíos); `broken` = hay algo escrito pero no es legible → la proyección devuelve
+ * `unavailable` (nunca «sin referencia», que enseñaría el precio manual). `priceRefV` ausente vale 1.
+ */
+export type FlatPriceRef = { kind: "none" } | { kind: "ref"; ref: PriceRef } | { kind: "broken" };
+export function readFlatPriceRef(item: Record<string, unknown> | null | undefined): FlatPriceRef {
+  const s = (k: string) => (typeof item?.[k] === "string" ? (item[k] as string).trim() : "");
+  const plan = s("priceRefPlan"), tariff = s("priceRefTariff"), v = s("priceRefV");
+  if (!plan && !tariff && !v) return { kind: "none" };
+  if (v && v !== "1") return { kind: "broken" };
+  const ref = parsePriceRef({ v: 1, plan, tariff });
+  return ref ? { kind: "ref", ref } : { kind: "broken" };
 }
 
 interface Base { plan: string; tariff: TariffKind; tariffKey: string; catalogVersion?: string }

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { PlanCatalogAuthority } from "./planCatalogAuthority";
-import { parsePriceRef, resolvePriceRef, tariffKey, type PriceState } from "./planPriceRef";
+import { parsePriceRef, readFlatPriceRef, resolvePriceRef, tariffKey, type PriceState } from "./planPriceRef";
 import { priceView, resolveStateTexts } from "./priceView";
 import { GrantPolicyError, planCatalogGrant } from "./catalogGrantPolicy";
 import { PLAN_CATALOG_SOURCE_KEY, PlanCatalogSource } from "./planCatalogSource";
@@ -337,8 +337,8 @@ describe("«Consultar precio» y «Próximamente» traducibles", () => {
     expect(priceView({}, ref, onReq, "es").message).toBe("Consultar precio");
     expect(priceView({}, ref, soon, "es").message).toBe("Próximamente");
     expect(priceView({}, ref, onReq, "de").message).toBe("Preis auf Anfrage");
-    expect(priceView({}, ref, soon, "de").message).toBe("Demnächst");
-    expect(priceView({}, ref, onReq, "en").message).toBe("Request a price");
+    expect(priceView({}, ref, soon, "de").message).toBe("Demnächst verfügbar");
+    expect(priceView({}, ref, onReq, "en").message).toBe("Price on request");
   });
   it("la empresa los traduce por idioma; si falta el idioma, el principal; si falta, el de serie", () => {
     const byLocale = { de: { on_request: "Preis auf Anfrage – wir beraten Sie" }, es: { coming_soon: "Muy pronto" } };
@@ -348,5 +348,22 @@ describe("«Consultar precio» y «Próximamente» traducibles", () => {
     expect(priceView({}, ref, onReq, "es", resolveStateTexts(byLocale, "es", "de")).message).toBe("Preis auf Anfrage – wir beraten Sie");
     // idioma sin nada configurado ni principal con textos: el de serie del idioma
     expect(priceView({}, ref, soon, "en", resolveStateTexts({}, "en", "de")).message).toBe("Coming soon");
+  });
+});
+
+describe("referencia plana de Studio (#1442) y requisitos del cargador", () => {
+  it("lee priceRefPlan/Tariff/V; sin nada = sin enlace; ilegible = broken (nunca «sin referencia»)", () => {
+    expect(readFlatPriceRef({ priceRefPlan: "plan-pro", priceRefTariff: "yearly", priceRefV: "1" })).toEqual({ kind: "ref", ref: { v: 1, plan: "plan-pro", tariff: "yearly" } });
+    expect(readFlatPriceRef({ priceRefPlan: "plan-pro", priceRefTariff: "monthly" })).toMatchObject({ kind: "ref" });
+    for (const none of [undefined, null, {}, { priceRefPlan: "", priceRefTariff: "", priceRefV: "" }, { price: "9 €" }]) expect(readFlatPriceRef(none as never)).toEqual({ kind: "none" });
+    for (const bad of [{ priceRefPlan: "Plan raro!", priceRefTariff: "monthly" }, { priceRefPlan: "", priceRefTariff: "monthly" }, { priceRefPlan: "plan-pro", priceRefTariff: "weekly" }, { priceRefPlan: "plan-pro", priceRefTariff: "monthly", priceRefV: "2" }, { priceRefPlan: "plan-pro" }, { priceRefPlan: "a.b", priceRefTariff: "monthly" }]) expect(readFlatPriceRef(bad)).toEqual({ kind: "broken" });
+  });
+  it("la expresión de clave coincide con la de Studio: 64 caracteres sí, 65 no", () => {
+    expect(parsePriceRef({ v: 1, plan: "a" + "b".repeat(63), tariff: "monthly" })).not.toBeNull();
+    expect(parsePriceRef({ v: 1, plan: "a" + "b".repeat(64), tariff: "monthly" })).toBeNull();
+  });
+  it("un ref roto resuelve a unavailable/invalid_ref con contratación cerrada", async () => {
+    const r = await resolvePriceRef(null, () => { throw new Error("no debe leerse"); });
+    expect(r).toMatchObject({ state: "unavailable", canContract: false, reason: "invalid_ref" });
   });
 });
