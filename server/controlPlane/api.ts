@@ -135,6 +135,10 @@ import { saleGuard } from "../licensing/heldCapabilities";
 import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "../implementation/paidNet";
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
+import { createDataSourcesRouter } from "../dataSources/api";
+import { DataGrantService } from "../dataSources/service";
+import { SOURCE_DESCRIPTORS } from "../dataSources/descriptors";
+import type { DataGrantStore } from "../dataSources/store";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
 import { pickEntryDomain } from "../internalTenants/entryDomain";
@@ -437,6 +441,8 @@ export interface ControlPlaneDeps {
   limits?: TenantLimitStore;
   /** Concesiones sin cargo (registro 0020). Sin ellas no existen las rutas `/courtesy`. */
   courtesy?: CourtesyStore;
+  /** Concesiones de fuentes de datos de Studio (registro 0025). Sin ellas no existen las rutas `/data-sources`. */
+  dataSources?: DataGrantStore;
   /** Empresas corporativas internas (registro 0021). Sin él no existen las rutas de empresas internas y nada se excluye. */
   internalTenants?: InternalTenantStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
@@ -2920,6 +2926,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           now: d.subscriptions.now,
         });
         router.use(createCourtesyRouter(courtesyRef.service));
+      }
+      if (d.dataSources) {
+        router.use(createDataSourcesRouter({ service: new DataGrantService(d.dataSources), store: d.dataSources, sources: () => SOURCE_DESCRIPTORS, tenantExists: async (tid) => !!(await d.reader.getTenant(tid)), audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) }));
       }
       if (d.internalTenants) {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
