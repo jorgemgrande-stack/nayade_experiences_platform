@@ -1496,6 +1496,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           }}
           onRestore={(id) => (perms.canPublish ? setConfirmRestore(id) : void toast.error(denied("publish")))}
           restoring={restore.isPending}
+          onRestorePoint={(id) => {
+            if (!slug || viewing || !doc.loaded) return;
+            void utils.cms.pagePoint.fetch({ slug, id }).then((p) => {
+              if (countBlocks(p.blocks as PageBlock[]) > PAGE_LIMITS.blocks) return toast.error(tx("Ese borrador tiene demasiados bloques para esta página."));
+              doc.change(p.blocks as PageBlock[]);
+              setVersionsOpen(false);
+              toast(tx("Borrador recuperado. Con Ctrl+Z vuelves a lo que tenías."));
+            }).catch((e: Error) => toast.error(e.message));
+          }}
         />
       )}
 
