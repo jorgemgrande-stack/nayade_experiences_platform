@@ -61,4 +61,9 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "{count} bloques listos para importar.": "{count} Blöcke bereit zum Import.",
   "Título de la página nueva": "Titel der neuen Seite",
   "Borrador creado. Revisa lo señalado y publícalo cuando esté listo.": "Entwurf erstellt. Prüfen Sie die Hinweise und veröffentlichen Sie ihn, wenn er fertig ist.",
+  "Estas imágenes o archivos son de otra web y no viajan con la página: hay que volver a elegirlos.": "Diese Bilder oder Dateien stammen von einer anderen Website und werden nicht mit der Seite übertragen: Sie müssen neu ausgewählt werden.",
+  "Estos enlaces apuntan a páginas de la web de origen: comprueba que existen en la tuya.": "Diese Links verweisen auf Seiten der Ursprungswebsite: Prüfen Sie, ob sie auf Ihrer existieren.",
+  "Estas referencias a productos o datos son de la web de origen y se han dejado vacías: elígelas de nuevo.": "Diese Verweise auf Produkte oder Daten stammen von der Ursprungswebsite und wurden leer gelassen: Wählen Sie sie neu aus.",
+  "Se han quitado {count} campos que parecían credenciales.": "{count} Felder, die wie Zugangsdaten aussahen, wurden entfernt.",
+  "El archivo viene de una versión más nueva del formato: se importa lo que se reconoce y puede faltar contenido.": "Die Datei stammt aus einer neueren Formatversion: Es wird importiert, was erkannt wird, Inhalte können fehlen.",
 };

@@ -450,6 +450,16 @@ function ImportFileDialog({ open, pages, onClose, onCreated }: { open: boolean; 
     preview.mutate({ file: text }, { onSuccess: (r) => setTitle(r.title || f.name.replace(/\.json$/i, "")) });
   }
   const p = preview.data;
+  const warningText = (w: { code: string; message: string; count?: number }) => {
+    switch (w.code) {
+      case "media": return tx("Estas imágenes o archivos son de otra web y no viajan con la página: hay que volver a elegirlos.");
+      case "pages": return tx("Estos enlaces apuntan a páginas de la web de origen: comprueba que existen en la tuya.");
+      case "dataRefs": return tx("Estas referencias a productos o datos son de la web de origen y se han dejado vacías: elígelas de nuevo.");
+      case "sensitiveRemoved": return tx("Se han quitado {count} campos que parecían credenciales.", { count: w.count ?? 0 });
+      case "versionNewer": return tx("El archivo viene de una versión más nueva del formato: se importa lo que se reconoce y puede faltar contenido.");
+      default: return w.message;
+    }
+  };
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-lg">
@@ -472,7 +482,7 @@ function ImportFileDialog({ open, pages, onClose, onCreated }: { open: boolean; 
               </div>
               {p.warnings.map((w) => (
                 <div key={w.code} className="rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
-                  <p>{w.message}</p>
+                  <p>{warningText(w)}</p>
                   {w.items && <ul className="mt-1 max-h-24 list-disc overflow-auto pl-5 text-xs">{w.items.map((i) => <li key={i} className="break-all">{i}</li>)}</ul>}
                 </div>
               ))}

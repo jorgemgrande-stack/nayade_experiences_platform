@@ -39,4 +39,11 @@ describe.skipIf(!URL_)("Studio — intercambio de páginas", () => {
     expect(c.isPublished).toBe(false);
     expect(c.inHeader).toBeFalsy();
   });
+  it("nunca sobrescribe una página existente: con la dirección ocupada se rechaza y el contenido sigue igual", async () => {
+    const antes = JSON.stringify(data(await ess.q("a", "cms.pageEditor", { slug: "origen" }, adm)).blocks);
+    const r = await ess.m("a", "cms.pageImportDraft", { file: file.replace("Origen", "Otro"), title: "Otra", slug: "origen" }, adm);
+    expect(r.status).not.toBe(200);
+    const despues = JSON.stringify(data(await ess.q("a", "cms.pageEditor", { slug: "origen" }, adm)).blocks);
+    expect(despues).toBe(antes);
+  });
 });

@@ -42,6 +42,8 @@ export interface ImportWarning {
   code: "media" | "pages" | "dataRefs" | "sensitiveRemoved" | "versionNewer";
   message: string;
   items?: string[];
+  /** Para «sensitiveRemoved»: cuántos campos se quitaron (el texto lo compone la interfaz en su idioma) */
+  count?: number;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -101,7 +103,7 @@ export function validateImport(raw: unknown): ValidateResult {
   const blocks = scrub(doc.blocks, { dropDataRefs: true }, found) as unknown[];
   const deps: PageExchangeDependencies = { media: [], pages: [], dataRefs: found.dataRefs };
   collect(blocks, deps);
-  if (found.sensitive) warnings.push({ code: "sensitiveRemoved", message: `Se han quitado ${found.sensitive} campos que parecían credenciales.` });
+  if (found.sensitive) warnings.push({ code: "sensitiveRemoved", count: found.sensitive, message: `Se han quitado ${found.sensitive} campos que parecían credenciales.` });
   if (deps.media.length) warnings.push({ code: "media", message: "Estas imágenes o archivos son de otra web y no viajan con la página: hay que volver a elegirlos.", items: deps.media });
   if (deps.pages.length) warnings.push({ code: "pages", message: "Estos enlaces apuntan a páginas de la web de origen: comprueba que existen en la tuya.", items: deps.pages });
   if (found.dataRefs.length) warnings.push({ code: "dataRefs", message: "Estas referencias a productos o datos son de la web de origen y se han dejado vacías: elígelas de nuevo.", items: found.dataRefs.map((r) => `${r.key}: ${r.value}`) });
