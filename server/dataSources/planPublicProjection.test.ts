@@ -12,7 +12,7 @@ import { DataGrantService } from "./service";
 import { MemoryDataGrantStore } from "./store";
 import { describeSource } from "./descriptors";
 import { SOURCE_DESCRIPTORS } from "./descriptors";
-import { TariffError } from "./planCatalogProjection";
+import { TariffError, projectPlans } from "./planCatalogProjection";
 
 type Site = Awaited<ReturnType<ConstructorParameters<typeof PlanCatalogAuthority>[0]>>;
 const price = (kind: string, amountCents: number, extra: Record<string, unknown> = {}) => ({ kind, amountCents, currency: "EUR", unit: null, taxRateBp: 2100, taxIncluded: false, ...extra });
@@ -176,5 +176,63 @@ describe("fuente «catalogo-planes»: concesiones, aislamiento, invalidación, r
     const d = describeSource(new PlanCatalogSource(new PlanCatalogAuthority(new Db().loader)));
     expect(d.status).toBe("provisional");
     expect(d.key).toBe("catalogo-planes");
+  });
+});
+
+describe("TTL acotado: nunca un precio obsoleto más allá del TTL; revocaciones inmediatas", () => {
+  it("dentro del TTL sirve la caché (ventana máxima conocida); pasado el TTL con la base caída es «unavailable», no el precio viejo", async () => {
+    const db = new Db();
+    let now = 0;
+    const a = new PlanCatalogAuthority(db.loader, { ttlMs: 30_000, now: () => now });
+    expect((await resolvePriceRef({ v: 1, plan: "essential", tariff: "monthly" }, () => a.read())).state).toBe("available");
+    db.fail = true;
+    now = 29_999;
+    expect((await resolvePriceRef({ v: 1, plan: "essential", tariff: "monthly" }, () => a.read())).state).toBe("available");
+    now = 30_001;
+    expect(await resolvePriceRef({ v: 1, plan: "essential", tariff: "monthly" }, () => a.read())).toMatchObject({ state: "unavailable", reason: "catalog_error" });
+  });
+  it("revocar una concesión corta el acceso en la lectura siguiente aunque el catálogo esté en caché (la concesión no se cachea)", async () => {
+    const db = new Db();
+    const auth = new PlanCatalogAuthority(db.loader, { ttlMs: 600_000 });
+    const store = new MemoryDataGrantStore();
+    const svc = new DataGrantService(store);
+    const reg = new DataSourceRegistry(store).register(new PlanCatalogSource(auth));
+    const g = await svc.grant({ actor: "central", granteeId: "acme", sourceKey: PLAN_CATALOG_SOURCE_KEY, collection: "tarifas", limits: { maxItems: 50 }, reason: "web de Acme" });
+    expect((await reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).length).toBeGreaterThan(0);
+    await svc.revoke(g.id, "central", "fin del acuerdo");
+    await expect(reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).rejects.toMatchObject({ reason: "no_grant" });
+  });
+  it("una concesión con vencimiento deja de valer sola al vencer (mínimo privilegio)", async () => {
+    const db = new Db();
+    const store = new MemoryDataGrantStore();
+    let now = 1_000;
+    const svc = new DataGrantService(store, () => now);
+    const reg = new DataSourceRegistry(store, () => {}, () => now).register(new PlanCatalogSource(new PlanCatalogAuthority(db.loader)));
+    await svc.grant({ actor: "central", granteeId: "acme", sourceKey: PLAN_CATALOG_SOURCE_KEY, collection: "tarifas", endsAt: 5_000, reason: "piloto de 4 segundos" });
+    expect((await reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).length).toBeGreaterThan(0);
+    now = 5_001;
+    await expect(reg.read({ tenantId: "acme", draft: false }, PLAN_CATALOG_SOURCE_KEY, "tarifas")).rejects.toMatchObject({ reason: "no_grant" });
+  });
+});
+
+describe("EUR hoy y moneda extensible por lista explícita; textos de estado configurables", () => {
+  const doc = site("v1", [plan("essential", [price("monthly", 2900), price("yearly", 27900, { currency: "USD" })])]);
+  it("por defecto solo EUR (USD se rechaza); con lista explícita de monedas se admite y se formatea con su moneda", () => {
+    expect(projectPlans(doc).rejected.some((r) => r.priceKind === "yearly" && /moneda/.test(r.reason))).toBe(true);
+    const ext = projectPlans(doc, { currencies: ["EUR", "USD"] });
+    expect(ext.plans[0].prices.map((p) => p.currency).sort()).toEqual(["EUR", "USD"]);
+    const state: PriceState = { state: "available", canContract: true, plan: "essential", tariff: "yearly", tariffKey: "essential:yearly", period: "year", amountCents: 27900, currency: "USD", tax: { treatment: "excluded", rateBp: 0 } };
+    expect(priceView({}, { v: 1, plan: "essential", tariff: "yearly" }, state, "en").text).toMatch(/\$279/);
+  });
+  it("avisos por defecto en es/de/en y sustituibles por la empresa; retirada/indisponible sin aviso salvo texto propio; nunca HTML", () => {
+    const ref = { v: 1 as const, plan: "essential", tariff: "monthly" as const };
+    const base = { plan: "essential", tariff: "monthly" as const, tariffKey: "essential:monthly" };
+    const onReq: PriceState = { ...base, state: "on_request", canContract: false };
+    expect(priceView({}, ref, onReq, "es").message).toBe("Consultar");
+    expect(priceView({}, ref, onReq, "de").message).toBe("Auf Anfrage");
+    expect(priceView({}, ref, onReq, "es", { on_request: "Habla con ventas" }).message).toBe("Habla con ventas");
+    expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es").message).toBeNull();
+    expect(priceView({}, ref, { ...base, state: "retired", canContract: false }, "es", { retired: "<b>Ya no disponible</b>" }).message).toBe("bYa no disponible/b");
+    expect(priceView({ price: "29 €" }, ref, { ...base, state: "retired", canContract: false }, "es", {}).text).toBeNull();
   });
 });

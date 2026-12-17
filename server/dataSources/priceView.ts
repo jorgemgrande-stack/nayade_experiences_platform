@@ -8,21 +8,26 @@ import type { PriceRef, PriceState } from "./planPriceRef";
 
 export interface ManualPrice { price?: string; period?: string; note?: string }
 export type PriceMode = "manual" | "catalog" | "consult" | "hidden";
+/** Textos de estado configurables por empresa e idioma (Studio › Sitio). Lo que falte usa el texto por defecto del idioma. */
+export type StateTexts = Partial<Record<"on_request" | "coming_soon" | "in_preparation" | "retired" | "unavailable", string>>;
 export interface PriceView {
   mode: PriceMode;
   /** Texto de precio a pintar; null = no pintar precio. */
   text: string | null;
   periodText: string | null;
   taxNote: string | null;
+  /** Aviso en lugar del precio (p. ej. «Consultar»); null = nada. Nunca el texto manual. */
+  message: string | null;
   /** `enabled`: el botón de contratar puede salir (la contratación real siempre revalida en servidor). */
   contract: "enabled" | "disabled";
   state: PriceState["state"] | "unresolved" | null;
 }
 
-const T: Record<string, { month: string; year: string; excluded: string; included: string }> = {
-  es: { month: "/mes", year: "/año", excluded: "IVA no incluido", included: "IVA incluido" },
-  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt." },
-  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included" },
+type Defaults = { month: string; year: string; excluded: string; included: string; on_request: string; coming_soon: string; in_preparation: string };
+const T: Record<string, Defaults> = {
+  es: { month: "/mes", year: "/año", excluded: "IVA no incluido", included: "IVA incluido", on_request: "Consultar", coming_soon: "Próximamente", in_preparation: "En preparación" },
+  de: { month: "/Monat", year: "/Jahr", excluded: "zzgl. MwSt.", included: "inkl. MwSt.", on_request: "Auf Anfrage", coming_soon: "Demnächst", in_preparation: "In Vorbereitung" },
+  en: { month: "/month", year: "/year", excluded: "VAT not included", included: "VAT included", on_request: "On request", coming_soon: "Coming soon", in_preparation: "In preparation" },
 };
 const tr = (locale: string) => T[locale.slice(0, 2).toLowerCase()] ?? T.es;
 
@@ -31,13 +36,19 @@ export function formatCents(cents: number, currency: string, locale: string): st
   return new Intl.NumberFormat(locale, { style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(cents / 100);
 }
 
-export function priceView(manual: ManualPrice, ref: PriceRef | null, state: PriceState | null, locale = "es"): PriceView {
-  if (!ref) return { mode: "manual", text: manual.price ?? null, periodText: manual.period ?? null, taxNote: manual.note ?? null, contract: "enabled", state: null };
-  if (!state) return { mode: "hidden", text: null, periodText: null, taxNote: null, contract: "disabled", state: "unresolved" };
+const clean = (s: string | undefined) => (typeof s === "string" ? s.replace(/[<>]/g, "").trim().slice(0, 80) : "");
+
+export function priceView(manual: ManualPrice, ref: PriceRef | null, state: PriceState | null, locale = "es", texts: StateTexts = {}): PriceView {
+  if (!ref) return { mode: "manual", text: manual.price ?? null, periodText: manual.period ?? null, taxNote: manual.note ?? null, message: null, contract: "enabled", state: null };
+  if (!state) return { mode: "hidden", text: null, periodText: null, taxNote: null, message: null, contract: "disabled", state: "unresolved" };
   if (state.state === "available") {
     const t = tr(locale);
-    return { mode: "catalog", text: formatCents(state.amountCents, state.currency, locale), periodText: state.period === "month" ? t.month : t.year, taxNote: state.tax.treatment === "excluded" ? t.excluded : t.included, contract: "enabled", state: "available" };
+    return { mode: "catalog", text: formatCents(state.amountCents, state.currency, locale), periodText: state.period === "month" ? t.month : t.year, taxNote: state.tax.treatment === "excluded" ? t.excluded : t.included, message: null, contract: "enabled", state: "available" };
   }
-  if (state.state === "on_request") return { mode: "consult", text: null, periodText: null, taxNote: null, contract: "disabled", state: "on_request" };
-  return { mode: "hidden", text: null, periodText: null, taxNote: null, contract: "disabled", state: state.state };
+  const t = tr(locale);
+  // Aviso configurable; retirada e indisponible no muestran nada por defecto (solo si la empresa escribe un texto neutro)
+  const dflt: Partial<Record<string, string>> = { on_request: t.on_request, coming_soon: t.coming_soon, in_preparation: t.in_preparation };
+  const message = clean(texts[state.state as keyof StateTexts]) || dflt[state.state] || null;
+  const mode: PriceMode = state.state === "on_request" ? "consult" : "hidden";
+  return { mode, text: null, periodText: null, taxNote: null, message, contract: "disabled", state: state.state };
 }
