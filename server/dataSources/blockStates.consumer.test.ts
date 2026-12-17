@@ -5,9 +5,9 @@
  */
 import { describe, it, expect } from "vitest";
 import { computeBlockStates, withBlockStates, type DynamicBlockRef, type RowLoader } from "./blockStates";
-import type { BlockState, CatalogRowLike } from "./emptyState";
+import { resolveBlockLocale, type BlockState, type CatalogRowLike } from "./emptyState";
 
-const row = (o: Partial<CatalogRowLike> = {}): CatalogRowLike => ({ isPublished: true, isActive: true, tenantId: "t1", lang: "es", ...o });
+const row = (o: Partial<CatalogRowLike> = {}): CatalogRowLike => ({ isPublished: true, isActive: true, tenantId: "t1", translations: [], ...o });
 const SKELETON_PX = 256; // el esqueleto acotado actual de Studio (documento #1429)
 const CARD_PX = 320;
 
@@ -23,7 +23,8 @@ const blocks: DynamicBlockRef[] = [
   { id: "b-text", type: "text", limit: 0 },
   { id: "b-products2", type: "products", limit: 3 },
 ];
-const ctx = { tenantId: "t1", lang: "es" };
+const i18n = { defaultLocale: "es", locales: [{ locale: "es", isDefault: true, status: "validated" as const, sortOrder: 0 }, { locale: "de", isDefault: false, status: "validated" as const, sortOrder: 1 }, { locale: "fr", isDefault: false, status: "draft" as never, sortOrder: 2 }] };
+const ctx = { tenantId: "t1", requestedLocale: "es", i18n };
 
 describe("QA: consumo del estado de bloque (simulado)", () => {
   it("solo se calculan los bloques dinámicos con cargador; el resto no aparece y la página sin estados queda igual que hoy", async () => {
@@ -56,13 +57,13 @@ describe("QA: consumo del estado de bloque (simulado)", () => {
     const states = await computeBlockStates(blocks, { products: async (b) => { if (b.id === "b-products") throw new Error("x"); return [row()]; } }, ctx);
     expect(states).toEqual([{ blockId: "b-products", state: "unavailable" }, { blockId: "b-products2", state: "ready", count: 1 }]);
   });
-  it("borradores, retirados y otro idioma o empresa: el visitante ve vacío; el payload no filtra nada más", async () => {
-    const rows = [row({ isPublished: false }), row({ isActive: false }), row({ lang: "de" }), row({ tenantId: "t2" }), { ...row({ tenantId: "t2" }), name: "Secreto", price: 1 } as CatalogRowLike];
+  it("borradores, retirados y otra empresa: el visitante ve vacío; el payload no filtra nada más", async () => {
+    const rows = [row({ isPublished: false }), row({ isActive: false }), row({ tenantId: "t2" }), { ...row({ tenantId: "t2" }), name: "Secreto", price: 1 } as CatalogRowLike];
     const states = await computeBlockStates([blocks[0]], { products: async () => rows }, ctx);
     expect(states).toEqual([{ blockId: "b-products", state: "empty" }]);
     const page = withBlockStates({ slug: "inicio" }, states);
     expect(JSON.stringify(page)).not.toMatch(/Secreto|price/);
-    const t2 = await computeBlockStates([blocks[0]], { products: async () => rows }, { tenantId: "t2", lang: "es" });
+    const t2 = await computeBlockStates([blocks[0]], { products: async () => rows }, { ...ctx, tenantId: "t2" });
     expect(t2).toEqual([{ blockId: "b-products", state: "ready", count: 2 }]);
   });
   it("coherencia: si la consulta real discrepa del estado (caché), el cliente corrige con la real y no se queda con la pista", async () => {
@@ -74,5 +75,47 @@ describe("QA: consumo del estado de bloque (simulado)", () => {
   it("límite del bloque inválido → unavailable (nunca empty por defecto)", async () => {
     const [s] = await computeBlockStates([{ id: "b", type: "products", limit: 0 }], { products: async () => [] }, ctx);
     expect(s.state).toBe("unavailable");
+  });
+});
+
+describe("QA: idioma efectivo de la consulta que renderiza el bloque (página y visitante en idiomas distintos)", () => {
+  const sinTraducir = [row(), row()]; // fichas del principal (es) sin traducción
+  const traducidas = [row({ translations: ["de"] }), row({ translations: ["de"] }), row()];
+  it("resolveBlockLocale: mismas reglas que la consulta (principal, validado, no validado, desconocido, una sola lengua)", () => {
+    expect(resolveBlockLocale(i18n, "de")).toBe("de");
+    expect(resolveBlockLocale(i18n, "DE_")).toBe("es"); // código no válido → principal
+    expect(resolveBlockLocale(i18n, "fr")).toBe("es"); // adicional NO validado → principal
+    expect(resolveBlockLocale(i18n, "xx")).toBe("es"); // desconocido
+    expect(resolveBlockLocale(i18n, undefined)).toBe("es");
+    expect(resolveBlockLocale(i18n, "es")).toBe("es");
+    expect(resolveBlockLocale({ defaultLocale: "es", locales: [] }, "de")).toBe("es"); // empresa de un solo idioma
+  });
+  it("página en alemán con fichas solo en el principal: el listado las muestra con el principal (fallback), NO es vacío ni cambia el recuento", async () => {
+    const [es] = await computeBlockStates([blocks[0]], { products: async () => sinTraducir }, ctx);
+    const [de] = await computeBlockStates([blocks[0]], { products: async () => sinTraducir }, { ...ctx, requestedLocale: "de" });
+    expect(de).toEqual(es);
+    expect(de).toEqual({ blockId: "b-products", state: "ready", count: 2 });
+  });
+  it("visitante y página en idiomas distintos: manda el idioma de la CONSULTA del bloque, no el del visitante", async () => {
+    // El visitante acepta «fr» (no validado) pero la página se sirve en «de»: la consulta usa «de»
+    const rl = resolveBlockLocale(i18n, "de");
+    const [s] = await computeBlockStates([{ ...blocks[0], translationRule: "translated_only" }], { products: async () => traducidas }, { ...ctx, requestedLocale: rl });
+    expect(s).toEqual({ blockId: "b-products", state: "ready", count: 2 }); // solo las traducidas a «de»
+    // y con la petición «fr» (no validado) la consulta cae al principal: ve las 3
+    const [f] = await computeBlockStates([{ ...blocks[0], translationRule: "translated_only" }], { products: async () => traducidas }, { ...ctx, requestedLocale: "fr" });
+    expect(f).toEqual({ blockId: "b-products", state: "ready", count: 3 });
+  });
+  it("regla «solo traducidas»: sin ninguna traducción validada a ese idioma → empty (la consulta tampoco las mostraría)", async () => {
+    const [s] = await computeBlockStates([{ ...blocks[0], translationRule: "translated_only" }], { products: async () => sinTraducir }, { ...ctx, requestedLocale: "de" });
+    expect(s).toEqual({ blockId: "b-products", state: "empty" });
+  });
+  it("en el idioma principal la regla «solo traducidas» no excluye nada", async () => {
+    const [s] = await computeBlockStates([{ ...blocks[0], translationRule: "translated_only" }], { products: async () => sinTraducir }, ctx);
+    expect(s).toEqual({ blockId: "b-products", state: "ready", count: 2 });
+  });
+  it("el consumidor reserva lo mismo en es y en de cuando el listado muestra las mismas fichas (sin salto de diseño al cambiar de idioma)", async () => {
+    const [es] = await computeBlockStates([blocks[0]], { products: async () => sinTraducir }, ctx);
+    const [de] = await computeBlockStates([blocks[0]], { products: async () => sinTraducir }, { ...ctx, requestedLocale: "de" });
+    expect(consume(de, false)).toEqual(consume(es, false));
   });
 });

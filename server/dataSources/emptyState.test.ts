@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { blockStateOf, safeBlockState, type CatalogRowLike } from "./emptyState";
+import { blockStateOf, resolveBlockLocale, safeBlockState, type CatalogRowLike } from "./emptyState";
 
-const row = (o: Partial<CatalogRowLike> = {}): CatalogRowLike => ({ isPublished: true, isActive: true, tenantId: "t1", lang: "es", ...o });
-const ctx = { tenantId: "t1", lang: "es", limit: 6 };
+const row = (o: Partial<CatalogRowLike> = {}): CatalogRowLike => ({ isPublished: true, isActive: true, tenantId: "t1", translations: [], ...o });
+const ctx = { tenantId: "t1", locale: "es", defaultLocale: "es", limit: 6 };
 
 describe("Web: estado de bloque dinámico según el contrato de Studio (#1429)", () => {
   it("1. catálogo con 0, 1 y N elementos visibles → empty, ready(1), ready(min(N, límite))", () => {
@@ -10,8 +10,8 @@ describe("Web: estado de bloque dinámico según el contrato de Studio (#1429)",
     expect(blockStateOf("b1", [row()], ctx)).toEqual({ blockId: "b1", state: "ready", count: 1 });
     expect(blockStateOf("b1", Array.from({ length: 40 }, () => row()), ctx)).toEqual({ blockId: "b1", state: "ready", count: 6 });
   });
-  it("2. borradores, retirados (inactivos) y de otro idioma cuentan como vacío para el visitante", () => {
-    expect(blockStateOf("b", [row({ isPublished: false }), row({ isActive: false }), row({ lang: "de" })], ctx).state).toBe("empty");
+  it("2. borradores y retirados (inactivos) cuentan como vacío para el visitante", () => {
+    expect(blockStateOf("b", [row({ isPublished: false }), row({ isActive: false })], ctx).state).toBe("empty");
     expect(blockStateOf("b", [row({ isPublished: false }), row()], ctx)).toMatchObject({ state: "ready", count: 1 });
   });
   it("3. dos empresas: el estado de una no depende de la otra", () => {
