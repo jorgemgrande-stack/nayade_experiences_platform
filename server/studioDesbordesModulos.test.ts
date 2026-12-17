@@ -16,4 +16,10 @@ describe("módulos con textos largos", () => {
   it("formulario de contacto: el botón puede partir el texto", () => {
     expect(s).toContain(`className="h-auto max-w-full whitespace-normal py-2 ${WRAP}"`);
   });
+  it("planes de precios y newsletter (hallado en QA en alemán a 150 % y 300 % de zoom)", () => {
+    expect(s).toContain(`className="min-w-0 max-w-full ${WRAP} font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan"`);
+    expect(s).toContain(`className="mt-1 ${WRAP} text-sm text-muted-foreground" placeholder="Descripción (opcional)"`);
+    expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />`);
+    expect(s).toContain(`"mx-auto mt-4 max-w-xl ${WRAP} text-base md:text-lg"`);
+  });
 });
