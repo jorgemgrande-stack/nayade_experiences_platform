@@ -86,6 +86,7 @@ export default {
     withdrawRequested: "Antrag gesendet. Während der Prüfung ist die Datei gesperrt.",
     withdrawPending: "Entfernung beantragt: in Prüfung (Zugriff gesperrt)",
     withdrawRejected: "Das Team hat diese Datei nicht entfernt",
+    csvReview: "Diese CSV-Datei enthält mehrdeutige Anführungszeichen oder Leerzeichen, die jedes Programm anders liest: {n} Zellen wurden entschärft, die Sicherheit ist aber NICHT garantiert. Öffnen Sie sie nur, wenn Sie dem Absender vertrauen.",
     csvOriginal: "Original herunterladen",
     csvOriginalWarn: "Die ursprüngliche CSV-Datei kann Formeln enthalten, die beim Öffnen in einer Tabellenkalkulation ausgeführt werden. Trotzdem das Original herunterladen?",
     attachExpired: "Diese Dateien sind abgelaufen, ohne gesendet zu werden ({name}). Hänge sie erneut an; dein Text ist nicht verloren gegangen.",

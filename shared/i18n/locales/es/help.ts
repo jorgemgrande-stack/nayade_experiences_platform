@@ -78,6 +78,7 @@ export default {
     scan_scanning: "Analizando… estará disponible en unos instantes",
     scan_blocked: "Bloqueado por seguridad: no se puede descargar",
     scan_failed: "No se pudo analizar: el equipo de soporte lo revisará",
+    csvReview: "Este CSV tiene comillas o espacios ambiguos que cada programa interpreta de forma distinta: se han neutralizado {n} celdas, pero NO se garantiza que sea seguro. Ábrelo solo si confías en quien lo envió.",
     csvOriginal: "Descargar original",
     withdrawRequest: "Solicitar retirada",
     withdrawPrompt: "¿Por qué quieres retirar este documento? (por ejemplo, lo enviaste por error). El equipo de soporte lo revisará y te responderá aquí.",
