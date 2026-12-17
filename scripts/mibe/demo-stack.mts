@@ -34,6 +34,8 @@ const s = await startElephantStack(URL_, {
   humanOperators: true,
   usage: true,
   telephony: true,
+  // Con el QA de permisos de telefonía: canal del plano de control para contrastar las capacidades de la sesión abierta (#1415)
+  ...(process.env.DEMO_QA_TELEFONIA === "1" ? { support: true } : {}),
   corporateSecret: crypto.randomBytes(24).toString("hex"),
   // Canal del plano de control con el Core para leer el estado real de las integraciones (DEMO_OPS_ACCESS=1)
   ...(process.env.DEMO_OPS_ACCESS === "1" ? { opsAccessSecret: crypto.randomBytes(24).toString("hex") } : {}),

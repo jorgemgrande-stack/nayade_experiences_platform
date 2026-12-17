@@ -22,7 +22,9 @@ const bad = (m) => { problems.push(m); results.push(`FALLO ${m}`); console.log(`
 const check = (c, m) => (c ? ok(m) : bad(m));
 const ctl = async (p, body) => (await fetch(QA.control + p, { method: "POST", body: JSON.stringify(body ?? {}) })).json();
 const license = (tenant, capability, status) => ctl("/qa/license", { tenant, capability, status });
-const grant = async (who, allowed) => check((await ctl("/qa/grant", { who, allowed })).status === 200, `concesión por la interfaz del CRM: telephony.manage ${allowed ? "concedido a" : "retirado a"} ${who}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// El servidor contrasta las capacidades de la sesión con el plano de control cada ≤15 s (#1415): tras cada cambio se espera ese plazo
+const grant = async (who, allowed) => { check((await ctl("/qa/grant", { who, allowed })).status === 200, `concesión por la interfaz del CRM: telephony.manage ${allowed ? "concedido a" : "retirado a"} ${who}`); await sleep(16000); };
 
 const browser = await chromium.launch();
 const ctxOpts = { viewport: { width: W, height: W <= 390 ? 844 : W <= 768 ? 1024 : 900 }, isMobile: W <= 390, hasTouch: W <= 768, locale: "es-ES" };
@@ -124,7 +126,6 @@ sara = await enterAs("sara");
 await expectPanel(sara, "administración con permiso", ["telefonia", "mis-numeros", "centralita"]);
 // 5 · Revocación con la sesión abierta: al recargar, aviso (y el servidor ya rechaza)
 await grant("sara", false);
-await new Promise((r) => setTimeout(r, 17000)); // el servidor contrasta con el plano de control cada ≤15 s (#1415)
 await go(sara, "telefonia");
 await expectNotice(sara, "no_capability", "revocado en sesión abierta", ["telefonia"]);
 // 6 · Licencia independiente: permiso sí, sin Phone ni Voice
