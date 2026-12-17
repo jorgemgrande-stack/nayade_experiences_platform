@@ -154,14 +154,16 @@ describe("cookie obsoleta y plano de control (sobre la recorte de #1415)", () =>
   const env = { CP_COMMERCE_URL: "https://cp.example", CP_COMMERCE_TOKEN: "t" } as NodeJS.ProcessEnv;
   it("lo revocado en el plano de control se recorta de la cookie; nunca se amplía", async () => {
     const f = async () => ({ status: 200, json: async () => ({ capabilities: ["usage.view", "studio.admin"] }) });
-    const eff = await effectiveSessionCaps({ ...base, issuedAtMs: Date.now(), env, fetchImpl: f });
+    const r = await effectiveSessionCaps({ ...base, issuedAtMs: Date.now(), env, fetchImpl: f });
+    const eff = r.caps;
+    expect(r.verified).toBe(true);
     expect(telephonyManageAllowed(eff)).toBe(false);
     expect(eff.has("studio.admin")).toBe(false);
   });
   it("persona desactivada (404) o plano de control caído sin margen: sin capacidades (cerrado)", async () => {
     const nf = async () => ({ status: 404, json: async () => ({}) });
-    expect(telephonyManageAllowed(await effectiveSessionCaps({ ...base, tenant: "propia404", issuedAtMs: Date.now(), env, fetchImpl: nf }))).toBe(false);
+    expect(telephonyManageAllowed((await effectiveSessionCaps({ ...base, tenant: "propia404", issuedAtMs: Date.now(), env, fetchImpl: nf })).caps)).toBe(false);
     const down = async () => { throw new Error("caído"); };
-    expect(telephonyManageAllowed(await effectiveSessionCaps({ ...base, tenant: "propiaCaida", issuedAtMs: Date.now() - 3_600_000, env, fetchImpl: down }))).toBe(false);
+    expect(telephonyManageAllowed((await effectiveSessionCaps({ ...base, tenant: "propiaCaida", issuedAtMs: Date.now() - 3_600_000, env, fetchImpl: down })).caps)).toBe(false);
   });
 });
