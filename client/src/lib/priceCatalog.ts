@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type { PriceProjection, PriceRef, PriceRefRead, PriceTariff, ProjectionStatus } from "@shared/priceRef";
 
 /**
@@ -48,6 +48,30 @@ export const priceCatalogConnected = import.meta.env.VITE_PRICE_SIM === "1";
 /** Planes que se pueden elegir en el inspector (de la fuente; nunca escritos a mano). */
 export function usePlanOptions(locale: string) {
   return useQuery({ queryKey: ["priceCatalog", "plans", locale], queryFn: () => priceCatalogSource.listPlans(locale), staleTime: 60_000, retry: false });
+}
+
+/**
+ * Estado actual de los planes enlazados de la página, para la revisión previa a publicar. Comparte clave de caché con el inspector
+ * (mismo idioma «es»), pero siempre vuelve a preguntar al abrirse la revisión: así se ve la recuperación de la fuente. Sin referencias
+ * o con la revisión cerrada no consulta nada.
+ */
+export function usePublishPriceReview(refs: PriceRef[], enabled: boolean): { status: Record<string, ProjectionStatus>; connected: boolean } {
+  const results = useQueries({
+    queries: refs.map((r) => ({
+      queryKey: ["priceCatalog", "ref", r.plan, r.tariff, "es"],
+      queryFn: () => priceCatalogSource.resolve(r, "es"),
+      enabled,
+      staleTime: 0,
+      refetchOnMount: "always" as const,
+      retry: false,
+    })),
+  });
+  const status: Record<string, ProjectionStatus> = {};
+  refs.forEach((r, i) => {
+    const q = results[i];
+    status[`${r.plan}|${r.tariff}`] = q.isError ? "error" : q.isPending || q.isFetching ? "loading" : q.data;
+  });
+  return { status, connected: priceCatalogConnected };
 }
 
 /** Estado publicado de una referencia: «loading», «error» o la proyección. Sin referencia válida no consulta. */
