@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_ALERTS, alertById, type AlertFacts } from "./adminAlerts/catalog";
 import { AdminAlertService, DEFAULT_ADMIN_RECIPIENT, DEFAULT_TEST_RECIPIENT, defaultAdminSettings, normalizeAdminSettings, type AlertMailer } from "./adminAlerts/service";
 import { MemoryAdminAlertStore } from "./adminAlerts/store";
-import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, withExternalAlerts } from "./adminAlerts/sources";
+import { CommercialEventWatcher, commercialEventAlerts, externalEventAlerts, incidentAlert, suspensionNear, teamResponded, ticketDeadlines, businessMs, awaitingSince, pausedIntervals, elapsedMs, withExternalAlerts } from "./adminAlerts/sources";
 import { runAlertCycle } from "./adminAlerts/runtime";
 import { MemorySettingsStore } from "./crm/leadNotices";
 import { MemoryExternalStore } from "./external/store";
@@ -43,10 +43,10 @@ function setup(o: { now?: () => number; env?: string[] } = {}) {
 const facts = (key: string, extra: Partial<AlertFacts> = {}): AlertFacts => ({ key, occurredAt: T0, tenantId: "empresa-demo", companyId: 42, company: "Empresa Demo, S.L.", summary: "Hecho de prueba.", status: { label: "Estado", tone: "info" }, link: "#/comercial/contrataciones/42", ...extra });
 
 describe("catálogo de alertas administrativas", () => {
-  it("49 alertas (baja por autorizar, 42 del catálogo aprobado, vencimientos fiscales, traza de altas y cuatro de dominios) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
-    expect(ADMIN_ALERTS).toHaveLength(49);
-    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual([...Array.from({ length: 43 }, (_, i) => i + 1), 45, 46, 47, 48, 44, 49]);
-    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(49);
+  it("50 alertas (respuesta del cliente en tickets, baja por autorizar, 42 del catálogo aprobado, vencimientos fiscales, traza de altas y cuatro de dominios) numeradas, ids únicos, críticas bloqueadas y pendientes con motivo", () => {
+    expect(ADMIN_ALERTS).toHaveLength(50);
+    expect(ADMIN_ALERTS.map((a) => a.n)).toEqual([...Array.from({ length: 30 }, (_, i) => i + 1), 50, ...Array.from({ length: 13 }, (_, i) => i + 31), 45, 46, 47, 48, 44, 49]);
+    expect(new Set(ADMIN_ALERTS.map((a) => a.id)).size).toBe(50);
     for (const a of ADMIN_ALERTS) {
       expect(a.locked, a.id).toBe(a.severity === "critical");
       if (a.state === "pendiente") expect(a.pending?.length, a.id).toBeGreaterThan(40);
@@ -169,7 +169,7 @@ describe("envío de alertas", () => {
     const { svc, sent, store } = setup();
     await expect(svc.test(DEFAULT_ADMIN_RECIPIENT, null, "operator:1")).rejects.toThrow(/destinatario de pruebas/);
     const r = await svc.test(DEFAULT_TEST_RECIPIENT, null, "operator:1");
-    expect(r.results).toHaveLength(49);
+    expect(r.results).toHaveLength(50);
     expect(new Set(sent.map((s) => s.to))).toEqual(new Set([DEFAULT_TEST_RECIPIENT]));
     expect(sent.every((s) => s.c.subject.startsWith("[PRUEBA]"))).toBe(true);
     expect(await store.list({})).toHaveLength(0);
@@ -291,6 +291,57 @@ describe("revisión periódica", () => {
     expect(out.map((a) => a.id)).toEqual(["admin.ticket_unanswered", "admin.ticket_escalated"]);
     expect(teamResponded(t(3, 1), [{ ...reply, internal: true }])).toBe(false);
   });
+  it("tickets: el plazo corre desde el último mensaje de la empresa, se pausa esperando al cliente y renueva turno", () => {
+    const base = (status: Ticket["status"]): Ticket => ({ id: 9, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status, requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 100 * H, updatedAt: T0 } as Ticket);
+    const ev = (id: number, ageH: number, actor: string, internal = false): TicketEvent => ({ id, ticketId: 9, at: T0 - ageH * H, actor, kind: "comment", fromValue: null, toValue: null, comment: "x", internal });
+    // El equipo respondió hace 90 h y la empresa volvió hace 30 h: lleva 30 h esperando (aviso), no 100
+    const turn2 = ticketDeadlines([{ ticket: base("open"), events: [ev(1, 90, "operator:1"), ev(2, 30, "customer:t/c@e.x")] }], T0, 24);
+    expect(turn2.map((a) => [a.id, a.facts.key])).toEqual([["admin.ticket_unanswered", `ticket:9:unanswered:${T0 - 30 * H}`]]);
+    // Una nota interna posterior no cuenta como respuesta
+    expect(ticketDeadlines([{ ticket: base("open"), events: [ev(1, 90, "operator:1"), ev(2, 30, "customer:t/c@e.x"), ev(3, 5, "operator:1", true)] }], T0, 24)).toHaveLength(1);
+    // Esperando al cliente: pausado; resuelto: nada; en curso: corre
+    expect(ticketDeadlines([{ ticket: base("waiting_customer"), events: [] }], T0, 24)).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: base("in_progress"), events: [] }], T0, 24)).toHaveLength(1);
+    // Primer turno: clave histórica
+    expect(ticketDeadlines([{ ticket: base("open"), events: [] }], T0, 24).map((a) => a.facts.key)).toEqual(["ticket:9:escalated"]);
+  });
+  it("calendario laboral: el fin de semana y la noche no cuentan", () => {
+    const fri17 = Date.UTC(2026, 11, 11, 16); // viernes 17:00 en Madrid (invierno, UTC+1)
+    const mon10 = Date.UTC(2026, 11, 14, 9); // lunes 10:00 en Madrid
+    expect(businessMs(fri17, mon10)).toBe(2 * H); // 1 h del viernes + 1 h del lunes
+    expect(businessMs(fri17, fri17 + 24 * H)).toBe(H);
+  });
+  it("plazo: dos mensajes seguidos de la empresa no reinician el reloj (cuenta desde el primero pendiente del turno)", () => {
+    const tk = { id: 9, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 200 * H, updatedAt: T0 } as Ticket;
+    const ev = (id: number, ageH: number, actor: string): TicketEvent => ({ id, ticketId: 9, at: T0 - ageH * H, actor, kind: "comment", fromValue: null, toValue: null, comment: "x", internal: false });
+    const events = [ev(1, 80, "operator:1"), ev(2, 30, "customer:t/c@e.x"), ev(3, 2, "customer:t/c@e.x"), ev(4, 1, "customer:t/c@e.x")];
+    expect(awaitingSince(tk, events)).toBe(T0 - 30 * H);
+    const out = ticketDeadlines([{ ticket: tk, events }], T0, 24);
+    expect(out).toHaveLength(1);
+    expect(out[0].facts.key).toBe(`ticket:9:unanswered:${T0 - 30 * H}`);
+    // Con el reloj reiniciado por el último mensaje (hace 1 h) no habría aviso: no debe ocurrir
+    expect(ticketDeadlines([{ ticket: tk, events: [ev(1, 80, "operator:1"), ev(4, 1, "customer:t/c@e.x")] }], T0, 24)).toHaveLength(0);
+  });
+  it("plazo en horario laboral: el fin de semana no cuenta y el ajuste se normaliza", () => {
+    const fri = Date.UTC(2026, 11, 11, 16); // viernes 17:00 Madrid
+    const tk = { id: 8, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: fri, updatedAt: fri } as Ticket;
+    const monday = Date.UTC(2026, 11, 14, 9); // lunes 10:00 Madrid: 2 h laborales, 65 h naturales
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], monday, 24, "continuous")).toHaveLength(1);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], monday, 24, "business")).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], Date.UTC(2026, 11, 15, 16), 12, "business")).toHaveLength(1);
+    expect(normalizeAdminSettings({}).ticketSlaCalendar).toBe("continuous");
+    expect(normalizeAdminSettings({ ticketSlaCalendar: "business" }).ticketSlaCalendar).toBe("business");
+    expect(normalizeAdminSettings({ ticketSlaCalendar: "otro" }).ticketSlaCalendar).toBe("continuous");
+  });
+  it("plazo: el tiempo en «esperando al cliente» dentro del turno no cuenta", () => {
+    const tk = { id: 7, tenantId: "t", title: "A", description: "d", category: "general", priority: "normal", status: "open", requester: null, assignee: null, createdBy: "customer:t/c@e.x", createdAt: T0 - 30 * H, updatedAt: T0 } as Ticket;
+    const st = (id: number, ageH: number, to: string): TicketEvent => ({ id, ticketId: 7, at: T0 - ageH * H, actor: "operator:1", kind: "status", fromValue: null, toValue: to, comment: null, internal: false });
+    // 30 h desde el mensaje, 10 h de ellas pausado (pidió datos y el cliente tardó): 20 h efectivas < 24 h
+    const evs = [st(1, 20, "waiting_customer"), st(2, 10, "open")];
+    expect(ticketDeadlines([{ ticket: tk, events: evs }], T0, 24)).toHaveLength(0);
+    expect(ticketDeadlines([{ ticket: tk, events: [] }], T0, 24)).toHaveLength(1);
+    expect(elapsedMs(T0 - 30 * H, T0, pausedIntervals(tk, evs, T0 - 30 * H, T0), "continuous")).toBe(20 * H);
+  });
   it("el ciclo completo ejecuta cada parte y sigue aunque una falle", async () => {
     const { svc } = setup();
     const out = await runAlertCycle({ alerts: svc, pastDueOrders: async () => { throw new Error("x"); }, openTickets: async () => [] });
@@ -340,7 +391,19 @@ describe("remitente de la plataforma con alertas administrativas", () => {
     expect(rows.filter((k) => k === "admin:admin.ticket_urgent")).toHaveLength(2);
     expect(rows.filter((k) => k === "admin:admin.ticket_created")).toHaveLength(2);
     // Al cliente solo el acuse de recibo, nunca el cambio de prioridad
-    expect(mailStore.rows.filter((r) => r.idempotencyKey.startsWith(`ticket:${t.id}:`)).map((r) => r.idempotencyKey.split(":")[2])).toEqual(["received"]);
+    expect(mailStore.rows.filter((r) => r.idempotencyKey.startsWith(`ticket:${t.id}:`)).map((r) => r.idempotencyKey.split(':')[2])).toEqual(['received']);
+  });
+  it('respuesta de la empresa: una alerta al equipo por turno y nada a la empresa', async () => {
+    const { mailStore, platform } = build();
+    let tick = T0;
+    const tickets = new TicketService(new MemoryTicketStore(), async () => true, () => ++tick, platform.ticketNotifier());
+    const t = await tickets.create({ tenantId: 'empresa-demo', title: 'Caída', description: 'No funciona', requester: 'cliente@example.com' }, 'customer:empresa-demo/cliente@example.com');
+    await tickets.comment(t.id, 'Lo revisamos', 'operator:1', { tenantId: 'empresa-demo' });
+    await tickets.comment(t.id, 'Sigue igual', 'customer:empresa-demo/cliente@example.com', { tenantId: 'empresa-demo' });
+    await tickets.comment(t.id, 'Otra vez', 'customer:empresa-demo/cliente@example.com', { tenantId: 'empresa-demo' });
+    const keys = mailStore.rows.map((r) => r.idempotencyKey);
+    expect(keys.filter((k) => k.startsWith('admin:admin.ticket_customer_reply:'))).toHaveLength(2);
+    expect(keys.some((k) => k.includes(':customer_reply:') && k.startsWith('ticket:'))).toBe(false);
   });
 });
 
