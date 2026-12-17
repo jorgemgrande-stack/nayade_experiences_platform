@@ -29,7 +29,7 @@ describe("priceRef: qué se pinta (nunca el precio manual)", () => {
   it("available: importe, periodo e IVA del catálogo, en cada idioma, y permite contratar", () => {
     const es = linkedPriceView(read(REF), ok, "es");
     expect(es).toMatchObject({ canContract: true, state: "available", periodText: "/ mes", noteText: "+ IVA" });
-    expect(es.priceText.replace(/\s/g, " ")).toMatch(/^29,00 €$/);
+    expect(es.priceText.replace(/\s/g, " ")).toBe("29 €");
     const de = linkedPriceView(read(REF), ok, "de");
     expect(de.periodText).toBe("/ Monat");
     expect(de.noteText).toBe("zzgl. MwSt.");
@@ -133,5 +133,28 @@ describe("priceRef: revisión antes de publicar (solo avisa; la referencia retir
   it("el aviso tiene su traducción alemana", async () => {
     const { STUDIO_DE_PARIDAD } = await import("../shared/i18n/studioLabels/paridad");
     expect(STUDIO_DE_PARIDAD[issues([plan({ priceRefTariff: "x" })])[0].message]).toMatch(/Preisreferenz/);
+  });
+});
+
+describe("priceRef: decimales del importe (29,00 € → «29 €»; 29,50 € conserva los dos)", () => {
+  const price = (amountMinor: number, locale: string, currency = "EUR") => linkedPriceView(read(REF), { state: "available", amountMinor, currency, taxIncluded: false }, locale).priceText.replace(/\s/g, " ");
+  it("importe entero: sin decimales, en cada idioma", () => {
+    expect(price(2900, "es")).toBe("29 €");
+    expect(price(2900, "de")).toBe("29 €");
+    expect(price(2900, "en")).toBe("€29");
+    expect(price(29000, "es")).toBe("290 €");
+    expect(price(0, "es")).toBe("0 €");
+  });
+  it("con céntimos: conserva siempre los dos decimales", () => {
+    expect(price(2950, "es")).toBe("29,50 €");
+    expect(price(2950, "de")).toBe("29,50 €");
+    expect(price(2950, "en")).toBe("€29.50");
+    expect(price(1999, "es")).toBe("19,99 €");
+    expect(price(99, "es")).toBe("0,99 €");
+    expect(price(105, "es")).toBe("1,05 €");
+  });
+  it("monedas sin decimales (JPY) y un importe con céntimos sobre euros no se redondean", () => {
+    expect(price(2900, "es", "JPY")).toMatch(/2900|2\.900/);
+    expect(price(2901, "es")).toBe("29,01 €");
   });
 });

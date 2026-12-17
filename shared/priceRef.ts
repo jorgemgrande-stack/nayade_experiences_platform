@@ -81,6 +81,9 @@ export function linkedPriceView(read: PriceRefRead, status: ProjectionStatus, lo
   let fmt: Intl.NumberFormat;
   try { fmt = new Intl.NumberFormat(l, { style: "currency", currency }); } catch { return NONE("unavailable", PRICE_STATUS_TEXT.unavailable[l]); }
   const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+  // Importe entero sin decimales («29 €», no «29,00 €»); con céntimos se conservan los dos («29,50 €»). Igual en el catálogo corporativo
+  const whole = amountMinor % 10 ** digits === 0;
+  if (whole) { try { fmt = new Intl.NumberFormat(l, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }); } catch { /* se queda el formato con decimales */ } }
   return {
     priceText: fmt.format(amountMinor / 10 ** digits),
     periodText: PERIOD[read.ref.tariff][l],
