@@ -50,3 +50,9 @@ Conectar la reconciliación a una tarea periódica y a la vista de «Mis recurso
 ## Esquema final de la migración 0103 (única)
 
 La migración 0103 es inédita (no está en `main` ni en ninguna rama de integración, ningún entorno la ha aplicado) y esta rama es la única dueña de su contenido. Incluye ya las columnas que usa la revisión humana de discrepancias (PR apilado): `revision` en `zadarma_call_usage` (se incrementa con cada cambio de la fila) y `actor_name` y `reason` en `zadarma_call_usage_log`. Las ramas apiladas no deben volver a editarla: si hiciera falta otro cambio de esquema, irá en una migración nueva. El número definitivo se asigna al fusionar.
+
+## Revisión humana y diferencia con el contador del Resource Manager
+
+- **Consumo informado en la pantalla «Consumo de llamadas»**: sale del registro persistido (`zadarma_call_usage`, suma por empresa). Tras resolver una discrepancia y tras reiniciar el servicio (almacén y servicio nuevos, sin memoria) coincide con ese registro: lo comprueban la prueba MySQL y la prueba de interfaz a 1440, 768 y 390 px.
+- **Diferencia conocida**: el contador de métricas del Resource Manager (`telephony.minutes.*`, `telephony.calls.*`) se incrementa en el momento del aviso y **no se corrige** al resolver una discrepancia. Tras una resolución el registro y ese contador pueden diferir en la cantidad decidida (por ejemplo +65 s si se adopta la lectura mayor). Es una cifra informativa, no genera facturación; `reconcile()` informa de esa deriva sin corregirla. Una corrección retroactiva del contador queda como decisión pendiente.
+- La demostración local (`demo-stack.mts`) aprovisiona una empresa nueva en cada arranque, por lo que el «reinicio» no se puede probar con datos de interfaz entre arranques; se cubre con el almacén nuevo contra MySQL real.

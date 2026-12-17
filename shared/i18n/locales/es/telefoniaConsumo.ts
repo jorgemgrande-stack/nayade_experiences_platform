@@ -4,6 +4,8 @@ export default {
   description: "Cuando el proveedor da dos duraciones distintas para la misma llamada y no hay forma fiable de saber cuál es la buena, aquí decides cuál cuenta. Es un dato informativo: no genera cobros ni facturas.",
   infoTitle: "Solo consumo informativo.",
   infoText: "Tu decisión cambia la cifra que ves en el consumo de telefonía y queda registrada con tu nombre y el motivo. No factura nada ni se envía nada al proveedor.",
+  registered: "Consumo registrado.",
+  registeredValue: "{calls} llamadas · {seconds} s ({minutes} min), según el registro guardado. Cambia al resolver una discrepancia.",
   refresh: "Actualizar",
   openTitle: "Discrepancias pendientes",
   emptyTitle: "No hay discrepancias pendientes",

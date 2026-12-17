@@ -7,6 +7,8 @@ export default {
   description: "Meldet der Anbieter für dasselbe Gespräch zwei unterschiedliche Dauern und lässt sich nicht verlässlich sagen, welche stimmt, entscheidest du hier, welche zählt. Es ist ein rein informativer Wert: Er löst keine Abrechnung und keine Rechnung aus.",
   infoTitle: "Nur informativer Verbrauch.",
   infoText: "Deine Entscheidung ändert den Wert im Telefonie-Verbrauch und wird mit deinem Namen und der Begründung protokolliert. Es wird nichts abgerechnet und nichts an den Anbieter gesendet.",
+  registered: "Erfasster Verbrauch.",
+  registeredValue: "{calls} Anrufe · {seconds} s ({minutes} Min.) laut gespeichertem Register. Ändert sich, wenn eine Abweichung entschieden wird.",
   refresh: "Aktualisieren",
   openTitle: "Offene Abweichungen",
   emptyTitle: "Keine offenen Abweichungen",

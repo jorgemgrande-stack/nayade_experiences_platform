@@ -249,6 +249,7 @@ export const zadarmaRouter = router({
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
   // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
   usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
+  usageReport: adminFor("pbx", "voice").query(() => handle(async () => { const r = await callUsage().report(); return { calls: r.totals.calls, seconds: r.totals.seconds, openConflicts: r.totals.openConflicts }; })),
   usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
   usageResolve: adminFor("pbx", "voice")
     .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))

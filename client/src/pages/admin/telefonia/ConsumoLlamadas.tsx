@@ -114,7 +114,8 @@ export default function ConsumoLlamadas() {
   const utils = trpc.useUtils();
   const conflicts = trpc.zadarma.usageConflicts.useQuery(undefined, { retry: false });
   const reviews = trpc.zadarma.usageReviews.useQuery({ limit: 30 }, { retry: false });
-  const refetch = () => { void utils.zadarma.usageConflicts.invalidate(); void utils.zadarma.usageReviews.invalidate(); };
+  const report = trpc.zadarma.usageReport.useQuery(undefined, { retry: false });
+  const refetch = () => { void utils.zadarma.usageConflicts.invalidate(); void utils.zadarma.usageReviews.invalidate(); void utils.zadarma.usageReport.invalidate(); };
   return (
     <AdminLayout>
       <div className="mx-auto max-w-4xl space-y-4">
@@ -123,6 +124,11 @@ export default function ConsumoLlamadas() {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <p><strong>{t("telefoniaConsumo.infoTitle")}</strong> {t("telefoniaConsumo.infoText")}</p>
         </div>
+        {report.data && (
+          <p data-testid="usage-registered" className="rounded-xl border border-border p-3 text-sm">
+            <strong>{t("telefoniaConsumo.registered")}</strong> {t("telefoniaConsumo.registeredValue", { calls: report.data.calls, seconds: report.data.seconds, minutes: (Math.round((report.data.seconds / 60) * 10) / 10).toLocaleString() })}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-foreground">{t("telefoniaConsumo.openTitle")}</h2>
           <div className="flex gap-2">

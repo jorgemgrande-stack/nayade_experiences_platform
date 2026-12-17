@@ -3,7 +3,7 @@
  * aislada de scripts/mibe/demo-stack.mts (Zadarma SIMULADO, MySQL local, dominios *.localhost). Datos ficticios: dos llamadas con
  * lecturas discrepantes insertadas en la base de la empresa de demostración. Ni una llamada, ni proveedor, ni cobro, ni correo.
  *
- *   OUT=<carpeta> VP=1440|390 MYSQL_CONTAINER=<contenedor local> node scripts/mibe/qa-consumo-llamadas.mjs
+ *   OUT=<carpeta> VP=1440|768|390 [SOLO_VERIFICAR=1] MYSQL_CONTAINER=<contenedor local> node scripts/mibe/qa-consumo-llamadas.mjs
  */
 import { chromium } from "@playwright/test";
 import { execSync } from "node:child_process";
@@ -25,7 +25,7 @@ const check = (cond, m) => (cond ? ok(m) : bad(m));
 const sql = (db, q) => execSync(`docker exec -i ${DB} mysql -uroot -p${PW} -N ${db ? db : ""}`, { input: q, encoding: "utf8" }).trim();
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: W, height: W === 390 ? 844 : 900 }, isMobile: W === 390, locale: "es-ES" });
+const ctx = await browser.newContext({ viewport: { width: W, height: W <= 390 ? 844 : W <= 768 ? 1024 : 900 }, isMobile: W <= 390, hasTouch: W <= 768, locale: "es-ES" });
 const page = await ctx.newPage();
 const NOISE = /\/cp\/v1\/(domain-center|tickets|incidents|backups|implementations|finance|auth\/session)|\/api\/ghl\/inbox\/stream/;
 page.on("pageerror", (e) => bad(`excepción: ${e.message.slice(0, 160)}`));
@@ -60,6 +60,30 @@ await page.waitForSelector("[data-corporate-bar]", { timeout: 25000 });
 const base = new URL(page.url()).origin;
 const tenant = new URL(base).hostname.replace(".localhost", "");
 
+const totalsDb = (db) => sql(db, "SELECT COUNT(*), COALESCE(SUM(seconds),0) FROM zadarma_call_usage").split(/\s+/).map(Number);
+const checkRegistered = async (db, when) => {
+  const el = page.getByTestId("usage-registered");
+  await el.waitFor({ timeout: 15000 });
+  const txt = (await el.innerText()).replace(/\s+/g, " ");
+  const m = txt.match(/(\d+) llamadas · (\d+) s/);
+  const [c, sec] = totalsDb(db);
+  check(!!m && Number(m[1]) === c && Number(m[2]) === sec, `${when}: el consumo informado (${m ? m[1] + " llamadas, " + m[2] + " s" : txt}) coincide con el registro persistido (${c} llamadas, ${sec} s)`);
+};
+
+if (process.env.SOLO_VERIFICAR) {
+  const dbV = sql("", "SHOW DATABASES LIKE 'es_bigelephant_%'").split("\n").find(Boolean);
+  await page.goto(base + "/admin/atencion-comercial/telefonia/consumo");
+  await page.waitForSelector("text=Resoluciones recientes", { timeout: 20000 });
+  await checkRegistered(dbV, "tras reiniciar");
+  const body0 = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  check(/Se adoptó 125 s \(\+65 s\)/.test(body0) && /La segunda lectura era un reintento/.test(body0), "tras reiniciar el rastro de las dos resoluciones sigue ahí");
+  await snap("tras-reiniciar");
+  fs.writeFileSync(path.join(OUT, `reinicio-${W}.txt`), results.join("\n") + "\n");
+  console.log(problems.length ? `PROBLEMAS: ${problems.length}` : "SIN PROBLEMAS");
+  await browser.close();
+  process.exit(problems.length ? 1 : 0);
+}
+
 // Datos ficticios: dos llamadas con dos lecturas distintas y sin versión del proveedor
 const dbName = sql("", "SHOW DATABASES LIKE 'es_bigelephant_%'").split("\n").find(Boolean);
 const h = (s) => s.padEnd(40, "0");
@@ -79,6 +103,7 @@ check(await page.getByText(/2 pendientes/).count() > 0, "el panel de telefonía 
 await snap("panel-con-enlace");
 await page.getByRole("link", { name: "Revisar discrepancias" }).click();
 await page.waitForSelector('article[aria-label*="qa-0001"]');
+await checkRegistered(dbName, "antes de resolver");
 
 // 2 · La pantalla muestra las dos lecturas con su procedencia
 const a1 = page.locator('article[aria-label*="qa-0001"]');
@@ -107,6 +132,7 @@ await resolve1.click();
 await page.waitForSelector("text=Decisión registrada");
 await page.waitForSelector('article[aria-label*="qa-0001"]', { state: "detached", timeout: 10000 });
 ok("la decisión se guarda y la discrepancia sale de la lista");
+await checkRegistered(dbName, "tras resolver");
 await snap("tras-resolver");
 
 // 6 · La segunda pestaña, con la vista antigua, intenta resolver lo mismo: se rechaza sin escribir nada
@@ -134,6 +160,7 @@ check(/El extracto del proveedor confirma 125 segundos/.test(body), "el rastro c
 check(!/Persona no identificada/.test(body), "el rastro conserva quién lo decidió");
 const finalSeconds = sql(dbName, "SELECT seconds, status FROM zadarma_call_usage WHERE call_key='qa-0001'");
 check(/^125\s+ok$/.test(finalSeconds), `el consumo guardado de qa-0001 es 125 s y sin conflicto (${finalSeconds})`);
+await checkRegistered(dbName, "tras recargar");
 await snap("reabierta");
 
 // 8 · Conservar la cifra actual en la otra discrepancia
@@ -148,6 +175,7 @@ const s2 = sql(dbName, "SELECT seconds, status FROM zadarma_call_usage WHERE cal
 check(/^30\s+ok$/.test(s2), `qa-0002 conserva 30 s (${s2})`);
 const rev = Number(sql(dbName, "SELECT COUNT(*) FROM zadarma_call_usage_log WHERE source='review'"));
 check(rev === 2, `dos resoluciones en el rastro (hay ${rev})`);
+await checkRegistered(dbName, "al final");
 await snap("sin-pendientes");
 
 fs.writeFileSync(path.join(OUT, `resultado-${W}.txt`), results.join("\n") + "\n");

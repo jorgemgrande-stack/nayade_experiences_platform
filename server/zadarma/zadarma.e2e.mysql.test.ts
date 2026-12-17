@@ -561,6 +561,16 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(reviews[0]).toMatchObject({ callKey: "rev1", actorName: expect.any(String) });
     expect(reviews[0].reason).toMatch(/^Confirmado con el extracto [AB]$/);
     expect([0, 65]).toContain(reviews[0].deltaSeconds);
+    // El consumo informado tras resolver y tras «reiniciar» (almacén y servicio nuevos, sin estado en memoria) coincide con el registro persistido
+    const persisted = async () => { const [row] = (await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS c, COALESCE(SUM(seconds), 0) AS s FROM zadarma_call_usage"))[0]; return { calls: Number(row.c), seconds: Number(row.s) }; };
+    const shown = ok(await query(A, "zadarma.usageReport")) as { calls: number; seconds: number };
+    expect({ calls: shown.calls, seconds: shown.seconds }).toEqual(await persisted());
+    const { runWithTenant } = await import("../_core/tenant");
+    const { TenantDbZadarmaStore } = await import("./store");
+    const { CallUsageService } = await import("./callUsage");
+    const fresh = await runWithTenant(A, () => new CallUsageService({ store: new TenantDbZadarmaStore() }).report());
+    expect({ calls: fresh.totals.calls, seconds: fresh.totals.seconds }).toEqual(await persisted());
+    expect(fail(await query(B, "zadarma.usageReport")).status).toBe(403);
     // B no ve las resoluciones de A
     expect(fail(await query(B, "zadarma.usageReviews")).status).toBe(403);
   }, 60_000);
