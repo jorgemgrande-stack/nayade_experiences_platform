@@ -182,6 +182,21 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    // Elephant Voice · credenciales SIP de la EXTENSIÓN de la centralita (las de la guía «Zadarma + Vapi»), distintas de las claves de la API
+    // de la cuenta. Se guardan desde Telefonía; nunca se muestran ni se registran.
+    id: "zadarma_sip",
+    name: "Zadarma (extensión SIP para la voz con IA)",
+    description: "Usuario y contraseña SIP de una extensión de la centralita, para conectar el agente de voz.",
+    capabilities: ["Conectar el agente de voz (Vapi) como una extensión de la centralita por SIP"],
+    check: "Sin comprobación automática: la validación del SIP exige una llamada real y no se hace desde aquí",
+    panel: { group: "customer", title: "Telefonía (extensión SIP)", summary: "Extensión SIP para el agente de voz.", requires: ["voice-ai"] },
+    fields: [
+      { key: "pbxId", label: "Centralita", secret: false, pattern: /^\d{3,10}$/, panel: { label: "Centralita", hidden: true } },
+      { key: "extension", label: "Extensión", secret: false, pattern: /^\d{3,5}$/, panel: { label: "Extensión", hidden: true } },
+      { key: "password", label: "Contraseña SIP de la extensión", secret: true, pattern: /^[\x21-\x7E]{8,64}$/, panel: { label: "Contraseña SIP", hidden: true, help: "Se conecta desde Telefonía.", formatMessage: "Entre 8 y 64 caracteres visibles, sin espacios." } },
+    ],
+  },
+  {
     // Elephant IA · «Tu propia IA»: la clave de la empresa sustituye al servicio de IA de Big Elephant (server/ai/provider.ts)
     id: "ai",
     name: "Tu propia IA (OpenAI)",

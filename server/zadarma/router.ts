@@ -25,6 +25,7 @@ import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
+import { SipCredentialsService } from "./sipCredentials";
 import { receptionLicensed } from "../receptionAi/runtime";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 
@@ -89,6 +90,7 @@ const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
+const sipCreds = () => new SipCredentialsService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
 const catalog = () => new CatalogService(zadarmaDeps());
 /** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
@@ -233,9 +235,15 @@ export const zadarmaRouter = router({
       const num = await d.store.number(input.numberId);
       if (!num) throw new ZadarmaServiceError("not_found", "Número no encontrado.");
       const cfg = await pbx().get();
-      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: null, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
+      const sip = await sipCreds().status();
+      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: sip.login, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
     }),
   ),
+
+  // Credenciales SIP de la extensión (separadas de las claves de la API). La respuesta NUNCA lleva la contraseña.
+  sipStatus: adminFor("voice").query(() => handle(() => sipCreds().status())),
+  saveSipCredentials: adminFor("voice").input(z.object({ pbxId: z.string().max(10), extension: z.string().max(5), password: z.string().max(64) })).mutation(({ ctx, input }) => handle(() => sipCreds().save(input, `user:${ctx.user.id}`))),
+  clearSipCredentials: adminFor("voice").mutation(({ ctx }) => handle(() => sipCreds().clear(`user:${ctx.user.id}`))),
 
   saveVoiceTransfer: adminFor("voice").input(z.object({ destination: z.string().max(30).nullable(), message: z.string().max(200).nullable() })).mutation(({ ctx, input }) => handle(() => pbx().saveVoiceTransfer(input.destination, input.message, ctx.user.id))),
 

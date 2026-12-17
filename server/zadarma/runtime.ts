@@ -10,6 +10,7 @@
  */
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
+import { ZADARMA_SIP_PROVIDER, type SipCredentials } from "./sipCredentials";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { capabilitiesFor, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
@@ -66,14 +67,14 @@ export const realActionsOpen = (tenant: string = getTenantId()) => {
 export const smsEnabled = () => process.env.ZADARMA_SMS_ENABLED === "1";
 
 /** Estado simulado por empresa (en memoria del proceso: se pierde al reiniciar; solo para el recorrido de prueba). */
-const simulated = new Map<string, { client: SimulatedZadarmaClient; creds: ProviderCredentials | null }>();
+const simulated = new Map<string, { client: SimulatedZadarmaClient; creds: ProviderCredentials | null; sip: SipCredentials | null }>();
 /** Distribuidor simulado e índice global: UNO para todo el proceso (como el distribuidor y el registro reales), no uno por empresa. */
 const simDirectory = new SimDirectory();
 const simIndex = new MemoryProviderAccountIndex();
 const simFor = (tenant: string) => {
   let s = simulated.get(tenant);
   if (!s) {
-    s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null };
+    s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null, sip: null };
     applySimScenarios(s.client, process.env.ZADARMA_SIM_SCENARIO ?? "");
     simulated.set(tenant, s);
   }
@@ -152,8 +153,29 @@ export function zadarmaDeps(): ZadarmaDeps {
       await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);
     },
     clearCredentials: async () => {
-      if (mode === "simulated") { simFor(tenant).creds = null; return; }
+      // Desconectar la cuenta también retira las credenciales SIP de esa cuenta (son de la misma cuenta del proveedor)
+      if (mode === "simulated") { simFor(tenant).creds = null; simFor(tenant).sip = null; return; }
       await getVault().clear(ZADARMA_PROVIDER);
+      await getVault().clear(ZADARMA_SIP_PROVIDER);
+    },
+    sip: {
+      get: async () => {
+        if (mode === "simulated") return simFor(tenant).sip;
+        try {
+          const v = await getVault().resolve(ZADARMA_SIP_PROVIDER);
+          return v.pbxId && v.extension && v.password ? { pbxId: v.pbxId, extension: v.extension, password: v.password } : null;
+        } catch {
+          return null;
+        }
+      },
+      save: async (c, actor) => {
+        if (mode === "simulated") { simFor(tenant).sip = c; return; }
+        await getVault().save(ZADARMA_SIP_PROVIDER, { pbxId: c.pbxId, extension: c.extension, password: c.password }, actor);
+      },
+      clear: async () => {
+        if (mode === "simulated") { simFor(tenant).sip = null; return; }
+        await getVault().clear(ZADARMA_SIP_PROVIDER);
+      },
     },
     hasCredentials: async () => (mode === "simulated" ? !!simFor(tenant).creds : !!(await vaultCreds())),
     webhookUrl: () => {
