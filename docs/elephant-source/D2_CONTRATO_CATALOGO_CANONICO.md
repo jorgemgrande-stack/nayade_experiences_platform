@@ -37,3 +37,19 @@ Registrar la fuente, concesiones reales, cambios de esquema o de permisos, y la 
 `experiences` es el catálogo de **experiencias turísticas** de la plataforma heredada, **no** el catálogo de planes y productos de Elephant Source.
 El catálogo central de planes vive en `server/catalog/` (semilla `elephantSourceV1.ts`, especificaciones `commercial/specs.ts`; en producción la verdad es la BD editable desde el CRM): `SeedProduct{ key, family, draft(ProductDraft), prices[{kind monthly|yearly, amountCents, unit}] }`, importes en céntimos **sin IVA (21 % aparte)**, estado comercial (`coming_soon|in_preparation|on_request|available`) y CTA (`demo|contact|waitlist`).
 Para la Portada de big-elephant (planes y tarifas) la fuente correcta sería ese catálogo, no `experiences`. **Falta:** (1) contrato de columnas/campos equivalente para `ProductDraft` y precios (públicos: nombre, descripción, `includes`, precio y periodo; reservados: notas internas, composición propuesta; internos: `internal.notes`); (2) decidir si se expone la BD del catálogo o su instantánea publicada; (3) IVA y periodo como campos explícitos de la fuente, no texto manual; (4) estado comercial visible al visitante. Sin descriptor registrado ni concesión.
+
+## Proyección publicada del catálogo de planes (borrador de diseño, 17/12)
+
+Código: `server/dataSources/planCatalogProjection.ts` (+ test). Función pura sobre el `SiteDocument` ya publicado; no registra fuentes ni concesiones.
+
+| Aspecto | Regla |
+|---|---|
+| Origen | Solo documento publicado (`preview:false`); una vista previa se rechaza entera. Nunca el seed ni importes copiados a mano. |
+| Moneda | Explícita por tarifa; solo `EUR` admitida (ampliar exige decisión de Dirección). Ausente o distinta → tarifa rechazada. |
+| Periodo | `monthly`→`month`, `yearly`→`year` (la tarifa anual es una tarifa propia, no se deriva). Dos tarifas del mismo periodo = ambiguo → plan rechazado. |
+| IVA | `tax:{treatment: excluded|included, rateBp}` obligatorio (hoy: excluido, 2100 pb). Sin tratamiento explícito → rechazada. |
+| Vigencia | `validFrom` = generación de la versión de catálogo; `validUntil:null` mientras sea la versión vigente; cada tarifa lleva `catalogVersion`. |
+| Retirada | `ProjectionHolder.apply(nueva)` devuelve lo retirado (plan o tarifa) y lo marca; deja de poder contratarse hasta que se vuelva a publicar. |
+| Contratar | `contractableTariff(holder, plan, periodo, {seenVersion?, contractable?})` no recibe importes: devuelve la tarifa vigente o lanza `TariffError` (sin proyección, desconocido/retirado, versión caducada, estado no contratable —solo `available` por defecto—, sin tarifa para ese periodo). |
+
+Pendiente (no hecho, requiere decisión): dónde se guarda la proyección vigente en producción (hoy solo en memoria), cómo el Checkout de Stripe compara `seenVersion` con la versión vigente, y si `on_request` puede contratarse tras aprobación comercial.
