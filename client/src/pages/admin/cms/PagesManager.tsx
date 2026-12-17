@@ -471,7 +471,7 @@ function ImportFileDialog({ open, pages, onClose, onCreated }: { open: boolean; 
                 <Input id="import-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
               </div>
               {p.warnings.map((w) => (
-                <div key={w.code} className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-900">
+                <div key={w.code} className="rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
                   <p>{w.message}</p>
                   {w.items && <ul className="mt-1 max-h-24 list-disc overflow-auto pl-5 text-xs">{w.items.map((i) => <li key={i} className="break-all">{i}</li>)}</ul>}
                 </div>
