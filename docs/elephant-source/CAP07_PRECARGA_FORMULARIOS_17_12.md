@@ -10,7 +10,7 @@ Lectura pasiva (solo GET) de las 60 páginas de la web actual y de su script pú
 |---|---|---|---|---|---|
 | `/contacto` | `tipo=extension`, `ext`, `motivo` | 74 | 25 (sobre todo `/elephant-connect` ×21, `/paquetes`, las fichas Connect) | `?tipo=extension&ext=connect-ai&motivo=proposal` | Contexto «extensión» validado contra el catálogo; el mensaje arranca con el texto del motivo y el nombre del producto |
 | `/contacto` | `tipo=modulo`, `modulo`, `motivo` | 22 | 6 (fichas Net) | `?tipo=modulo&modulo=hotel-net-complete&motivo=assisted_contract` | Igual con «módulo»; si el módulo es de plan personal se oculta «empresa» y deja de ser obligatoria |
-| `/contacto` | `tipo=modulo`, `modulo`, `aviso=1` | 4 | 2 (`/precios`, `/elephant-net/life`) | `?tipo=modulo&modulo=life-net&aviso=1` | Mensaje «Quiero que me avisen cuando esté disponible: …» |
+| `/contacto` | `tipo=modulo`, `modulo`, `aviso=1` | 4 | 2 (`/precios`, `/elephant-net/life`) | `?tipo=modulo&modulo=life-net&aviso=1` | Mensaje «Quiero que me aviséis cuando esté disponible: …» |
 | `/contacto` | `asunto` | 4 | 4 | `?asunto=Entorno dedicado` | Mensaje «Me interesa: …» (texto libre) |
 | `/configurador` | `plan`, `items` | 58 | 30 | `?plan=essential&items=connect-pack-communications` | Selecciona plan y suplementos (28 claves distintas) |
 | `/configurador` | `plan` | 3 | 3 (fichas de plan Core) | `?plan=essential` | Selecciona plan |

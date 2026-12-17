@@ -108,7 +108,7 @@ export function readPrefill(search: string | URLSearchParams, spec: PrefillSpec 
     const key = out.context.ext ?? out.context.modulo;
     const topic = (key && spec.names?.[key]) || subject || undefined;
     if (reason && topic) out.message = `${reason}: ${topic}\n`;
-    else if (notify && topic) out.message = `Quiero que me avisen cuando esté disponible: ${topic}\n`;
+    else if (notify && topic) out.message = `Quiero que me aviséis cuando esté disponible: ${topic}\n`;
     else if (quote) out.message = "Solicito un presupuesto para esta configuración. ";
     else if (topic) out.message = `Me interesa: ${topic}\n`;
   }

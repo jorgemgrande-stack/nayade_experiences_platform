@@ -29,7 +29,7 @@ describe("precarga por URL (CAP-07): enlaces reales de la web actual", () => {
     expect(r.message).toBe("Contratación con implantación asistida: Hotel Net completo\n");
   });
   it("/contacto?tipo=modulo&modulo=life-net&aviso=1 (4): frase de aviso", () => {
-    expect(readPrefill("?tipo=modulo&modulo=life-net&aviso=1", spec).message).toBe("Quiero que me avisen cuando esté disponible: Life Net\n");
+    expect(readPrefill("?tipo=modulo&modulo=life-net&aviso=1", spec).message).toBe("Quiero que me aviséis cuando esté disponible: Life Net\n");
   });
   it("/contacto?asunto=Entorno dedicado (4): texto libre al mensaje", () => {
     expect(readPrefill("?asunto=Entorno%20dedicado", spec).message).toBe("Me interesa: Entorno dedicado\n");
