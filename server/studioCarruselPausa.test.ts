@@ -29,4 +29,13 @@ describe("carrusel: móvil y fuera de vista", () => {
     expect(s).toContain("IntersectionObserver");
     expect(s).toMatch(/!autoplay \|\| !inView/);
   });
+  it("puntos de paginación: zona de toque de 24 px, separación y anillo de foco propio", () => {
+    const c = fs.readFileSync(path.join(__dirname, "../client/src/components/site/Carousel.tsx"), "utf8");
+    const sl = fs.readFileSync(path.join(__dirname, "../client/src/components/site/Slideshow.tsx"), "utf8");
+    for (const src of [c, sl]) {
+      expect(src).toContain("before:-inset-2");
+      expect(src).toContain("focus-visible:outline-2");
+      expect(src).toContain("gap-4\" role=\"tablist\"");
+    }
+  });
 });
