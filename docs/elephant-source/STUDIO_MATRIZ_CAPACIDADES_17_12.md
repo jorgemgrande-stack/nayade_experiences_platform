@@ -91,7 +91,44 @@ Estado original = el de `MATRIZ-CAPACIDADES-codigo.md`. «Observado» = lo medid
 
 ## Coordinación con Studio sobre #1429 (para enviar o comentar; no publicado en GitHub)
 1. **`unavailable` ≠ `empty`**: Web adopta la regla de Studio. Un fallo del cargador o un límite inválido da `unavailable`; solo «cero elementos visibles» da `empty`. Un cliente sin el campo se comporta como `unavailable`.
-2. **Filtro**: `empty`/`ready` se calculan con visibilidad pública (publicado y activo) **más idioma y empresa**. Pregunta a Studio: ¿el idioma del bloque es el de la página o el del visitante? (`lang` de la fila se compara con el de la petición).
+2. **Filtro**: `empty`/`ready` se calculan con visibilidad pública (publicado y activo) **más idioma y empresa**. Pregunta a Studio: ¿el idioma del bloque es el de la página o el del visitante? (**actualizado:** ya no se compara `lang` de la fila; se usa el idioma efectivo de la consulta, con su mismo fallback).
 3. **Dónde enganchar**: `server/dataSources/blockStates.ts` (`computeBlockStates`, `withBlockStates`) es independiente de `getTenantPage` y de los componentes; Studio decide el punto de integración y el cargador de filas por tipo de bloque (hoy solo «products»).
 4. **Qué no hace Web**: no toca componentes de cliente (#1426, #1422) ni `getTenantPage`.
 5. **Pruebas del consumo**: `server/dataSources/blockStates.consumer.test.ts` (8) con un consumidor simulado de la tabla del contrato; Studio puede reutilizar las expectativas para su cliente.
+
+## Idioma efectivo del estado del bloque (17/12 noche)
+
+- El estado (`ready|empty|unavailable`, `count`) se calcula con el **idioma efectivo de la consulta que renderiza el bloque** (`resolveBlockLocale`): el del visitante si está validado para la empresa; si no, el principal (mismo fallback que `publicExtraLocale`).
+- Un producto sin traducción **no deja el bloque vacío**: se muestra con el contenido principal (como `localizeProducts`). Excepción: bloques con regla `translated_only`, donde solo cuentan las filas traducidas al idioma efectivo.
+- Pruebas: página y visitante en idiomas distintos, idioma no validado (cae al principal), `translated_only`, dos empresas y fallo→`unavailable` (`blockStates.consumer.test.ts`, `emptyState.test.ts`).
+- Punto de integración de `computeBlockStates` sigue pendiente de lo que concrete Studio en #1429; no se tocan sus componentes.
+
+## Pruebas MySQL en entorno aislado (17/12 noche)
+
+12/12 superadas en contenedor propio, en serie: D0 (2), D1 e2e (6) y D2 dos procesos con reinicio y réplicas (4). Formularios #1425: 8/8 (antes). Contenedor eliminado.
+
+## Precios de Portada: ¿dinámicos o estáticos?
+
+`PricingPlan.price/period` son cadenas libres, **sin campo de enlace al catálogo**. Ningún precio de Portada es dinámico: todos son texto estático (29/279, 79/759, desde 199/1.899, «IVA no incluido»). Hoy coinciden con el catálogo central de semilla, pero no están enlazados: **siguen pendientes del catálogo (CAP-02/D2)**. No se han copiado tarifas a mano ni se ha leído el catálogo de producción.
+
+## CAP-10, 13, 14 y 18 por interfaz en web QA propia (local, comportamiento público)
+
+Web QA aislada (empresa ficticia, `*.localhost`), sin tocar `big-elephant`; los borradores de Portada y demo siguen privados.
+
+| CAP | Resultado |
+|---|---|
+| 13 Cookies/consentimiento | Aviso con «Entendido»; pie con «Cookies» y «Configurar cookies». Se guarda `{accepted, necessary, analytics:false, marketing:false, preferences:false, timestamp}` **sin campo de versión** (brecha original confirmada); sin captura de UTM; sin cookies propias escritas. «Configurar cookies» reabre el mismo aviso, sin conmutadores por categoría |
+| 14 Botón de WhatsApp | Bloque de biblioteca con destino número/enlace, mensaje inicial, modelo, color y posición. Valida móviles: rechaza `+34 900…` («un fijo no sirve»), acepta móvil. Tras publicar: un enlace con `aria-label` «Contactar por WhatsApp», `rel="noopener noreferrer"`, visible abajo a la derecha en todo el sitio. El diálogo de publicación avisa de que afecta a todo el sitio |
+| 10 Carrusel/diapositivas | «Carrusel de imágenes» exige imágenes (0 en la QA: no verificable). «Presentación de diapositivas» pública: `aria-roledescription` «presentación», botones anterior/siguiente, indicadores, 1 región `aria-live`; **sin botón de pausa** (hay avance automático 4–10 s que se pausa por hover/táctil según el editor) |
+| 18 Animaciones | Entrada «Fundido/Subir/Acercar/Ninguna» en Comportamiento del bloque; el texto del editor indica que no se anima con «menos movimiento». Aplicada «Fundido» y publicada |
+
+El diálogo de publicación avisa (5) de fotos y textos de ejemplo sin cambiar: advertencia útil, publicable igualmente.
+
+## No validado (constancia)
+
+- Carrusel de imágenes con imágenes reales; pausa por hover/táctil y `prefers-reduced-motion` de la presentación y de la animación (solo texto del editor, no emulado).
+- Entrega real de WhatsApp (sin envío; el número era ficticio) y su solape con el aviso de cookies en móvil.
+- Versionado del consentimiento y bloqueo de scripts de terceros (no hay analítica que bloquear).
+- Precios del catálogo de producción y cualquier enlace real Portada↔catálogo.
+- Cableado de D2 en pagos (`revalidateCatalog`, 409 con detalle, `mustReconfirm`): pendiente de la revisión de Stripe; sin ventas ni cobros.
+- CI de `ba4135b0` y posteriores.
