@@ -362,7 +362,7 @@ export default function SupportTicketsPage() {
                         <span className={cn("block text-foreground overflow-hidden text-ellipsis whitespace-nowrap", tk.unread ? "font-bold" : "font-medium")}>{tk.title}</span>
                         <span className="block text-xs text-muted-foreground">{tr("help.support.updated", { id: tk.id, category: categoryLabel(tk.category), date: when(tk.updatedAt) })}</span>
                       </span>
-                      {tk.unread && <Badge className="bg-destructive text-white border-0" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
+                      {tk.unread && <Badge variant="destructive" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
                       <StatusBadge s={tk.status} />
                     </Link>
                   </li>
