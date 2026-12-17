@@ -1172,3 +1172,7 @@ header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-pri
 [data-site-root][data-page-loading] footer {
   visibility: hidden;
 }
+/* Si el foco ya está dentro del pie, nunca se oculta */
+[data-site-root][data-page-loading] footer:focus-within {
+  visibility: visible;
+}

@@ -11,6 +11,9 @@ import { brandTokens } from "@shared/loginBrand";
 import { siteAccentVars } from "@shared/siteAppearance";
 import { useSiteAppearance } from "@/lib/useSiteAppearance";
 
+/** Tiempo máximo que el pie permanece oculto mientras carga la página (después vuelve a ser visible y enfocable). */
+export const FOOTER_HOLD_MS = 2500;
+
 interface PublicLayoutProps {
   children: React.ReactNode;
   fullWidthHero?: boolean;
@@ -109,6 +112,15 @@ export default function PublicLayout({
     };
   }, [forcePublicLight]);
 
+  // El pie solo se retiene un tiempo acotado: si la petición no termina, vuelve a ser accesible (teclado y lectores)
+  const [footerWaitOver, setFooterWaitOver] = useState(false);
+  useEffect(() => {
+    if (!loading) { setFooterWaitOver(false); return; }
+    const t = window.setTimeout(() => setFooterWaitOver(true), FOOTER_HOLD_MS);
+    return () => window.clearTimeout(t);
+  }, [loading]);
+  const holdFooter = loading && !footerWaitOver;
+
   // admin oscuro + public claro → forzar variables de light mode en la sección pública
   const forceLight = !look && !forcePublicLight && adminTheme === "dark" && publicTheme === "light";
   // admin claro + public oscuro → añadir clase dark al wrapper para que dark: active
@@ -118,7 +130,7 @@ export default function PublicLayout({
     <div className={cn(addDark && "dark")}>
       <div
         data-site-root
-        data-page-loading={loading ? "" : undefined}
+        data-page-loading={holdFooter ? "" : undefined}
         className={cn(
           "min-h-screen flex flex-col",
           forceLight && "force-light",
