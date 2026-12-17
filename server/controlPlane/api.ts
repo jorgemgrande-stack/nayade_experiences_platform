@@ -83,6 +83,7 @@ import type { CrmService } from "../crm/service";
 import { CrmError } from "../crm/types";
 import type { CrmStore } from "../crm/store";
 import type { TicketService } from "../_core/support/tickets";
+import type { SupportDirectory } from "../_core/support/directory";
 import { createTicketsRouter } from "./tickets";
 import { createTicketRepliesRouter } from "./ticketReplies";
 import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAttachments";
@@ -372,6 +373,8 @@ export interface ControlPlaneDeps {
   supportAttachments?: AttachmentService | null;
   /** Estado del análisis antivirus (cola, ClamAV, firmas, métricas) para el panel del equipo. */
   supportScanStatus?: (() => Promise<unknown>) | null;
+  /** Personas y equipos a los que se puede asignar un ticket (sin él, el responsable sigue siendo texto libre). */
+  supportDirectory?: SupportDirectory | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -4233,7 +4236,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   if (d.tickets) {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
-    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { scanStatus: d.supportScanStatus ?? null }));
+    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
     router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null));
