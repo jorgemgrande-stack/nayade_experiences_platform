@@ -5,10 +5,9 @@ Código: `server/dataSources/catalogContract.ts` (clasificación explícita de c
 
 ## Clasificación (`experiences`)
 - **Pública** (se sirve si hay concesión; sin lista de campos, solo estas): `slug`, `title`, `shortDescription`, `description`,
-  `coverImageUrl`, `gallery`, `image1–4`, `metaTitle`, `metaDescription`, `basePrice`, `currency`, `discountPercent`,
-  `discountExpiresAt`, `duration`, `durationDays`, `minPersons`, `maxPersons`, `difficulty`, `includes`, `excludes`,
+  `coverImageUrl`, `gallery`, `image1–4`, `metaTitle`, `metaDescription`, `currency`, `duration`, `durationDays`, `minPersons`, `maxPersons`, `difficulty`, `includes`, `excludes`,
   `requirements`, `requestCtaLabel`.
-- **Reservada** (solo si la concesión la nombra y se confirma el aviso): `isFeatured`, `sortOrder`, `offerMode`,
+- **Reservada** (solo si la concesión la nombra y se confirma el aviso): `basePrice`, `discountPercent`, `discountExpiresAt` (precio solo si se publica expresamente como precio comercial; nunca coste ni tarifa privada), `isFeatured`, `sortOrder`, `offerMode`,
   `requestDatesFrom/Until`, `taxRate`, `pricingType`, `unitCapacity`, `maxUnits`, `hasTimeSlots`, `serviceDateMode`, `productType`, `updatedAt`.
 - **Interna** (jamás exponible, ni con aviso): `id`, `categoryId`, `locationId`, `isActive`, `isPublished`, `isPresentialSale`,
   `fiscalRegime`, `providerPercent`, `agencyMarginPercent`, `supplierId`, `supplierCommissionPercent`, `supplierCostType`,
@@ -28,3 +27,13 @@ dinámicos, otra sesión); D2 no toca `PageBlocksView`, `Editions` ni `siteUiTex
 
 ## Fuera de alcance
 Registrar la fuente, concesiones reales, cambios de esquema o de permisos, y la presentación de Studio.
+
+## Decisiones de Dirección adoptadas en QA (17/12)
+- Categorías y ubicaciones por **nombre/slug** (`CATALOG_RESOLVED_FIELDS`), nunca por id.
+- Público: solo publicado y activo. Borradores: solo vista privada autorizada del propietario, con aviso (`isVisibleTo`).
+- Precios dinámicos siempre desde la fuente. `basePrice` reservado; `taxRate` y `productType` reservados; internos y columnas nuevas, cerrados.
+
+## Contraste con el catálogo central real (pendiente de decidir la fuente)
+`experiences` es el catálogo de **experiencias turísticas** de la plataforma heredada, **no** el catálogo de planes y productos de Elephant Source.
+El catálogo central de planes vive en `server/catalog/` (semilla `elephantSourceV1.ts`, especificaciones `commercial/specs.ts`; en producción la verdad es la BD editable desde el CRM): `SeedProduct{ key, family, draft(ProductDraft), prices[{kind monthly|yearly, amountCents, unit}] }`, importes en céntimos **sin IVA (21 % aparte)**, estado comercial (`coming_soon|in_preparation|on_request|available`) y CTA (`demo|contact|waitlist`).
+Para la Portada de big-elephant (planes y tarifas) la fuente correcta sería ese catálogo, no `experiences`. **Falta:** (1) contrato de columnas/campos equivalente para `ProductDraft` y precios (públicos: nombre, descripción, `includes`, precio y periodo; reservados: notas internas, composición propuesta; internos: `internal.notes`); (2) decidir si se expone la BD del catálogo o su instantánea publicada; (3) IVA y periodo como campos explícitos de la fuente, no texto manual; (4) estado comercial visible al visitante. Sin descriptor registrado ni concesión.

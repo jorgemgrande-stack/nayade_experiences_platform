@@ -31,10 +31,12 @@ export const CATALOG_PRODUCTS_CONTRACT: Readonly<Record<string, Exposure>> = {
   metaTitle: "public",
   metaDescription: "public",
   // Venta visible
-  basePrice: "public", // precio de venta; cualquier uso en web dinámica debe ir de esta fuente, nunca manual
+  // Precio: RESERVADO. Solo si la concesión lo nombra y se confirma que es el precio comercial publicado (nunca coste ni tarifa privada);
+  // en web dinámica siempre se lee de la fuente, jamás se copia a mano.
+  basePrice: "reserved",
   currency: "public",
-  discountPercent: "public",
-  discountExpiresAt: "public",
+  discountPercent: "reserved",
+  discountExpiresAt: "reserved",
   duration: "public",
   durationDays: "public",
   minPersons: "public",
@@ -78,3 +80,20 @@ export const CATALOG_PRODUCTS_CONTRACT: Readonly<Record<string, Exposure>> = {
 export const grantableCatalogFields = (c: Readonly<Record<string, Exposure>> = CATALOG_PRODUCTS_CONTRACT) => Object.keys(c).filter((k) => c[k] !== "internal");
 /** Exposición de una columna; lo no clasificado es interno (cerrado por defecto). */
 export const exposureOf = (column: string, c: Readonly<Record<string, Exposure>> = CATALOG_PRODUCTS_CONTRACT): Exposure => c[column] ?? "internal";
+
+/**
+ * Campos RESUELTOS que la fuente expondría en lugar de los ids internos (`categoryId`, `locationId`): solo el nombre y el slug.
+ * Públicos como parte de la ficha; el id jamás sale.
+ */
+export const CATALOG_RESOLVED_FIELDS: Readonly<Record<string, { from: string; exposes: readonly string[] }>> = {
+  category: { from: "categoryId", exposes: ["name", "slug"] },
+  location: { from: "locationId", exposes: ["name", "slug"] },
+};
+
+/** Visibilidad de una ficha según quién mira: público = solo publicado y activo; vista privada autorizada del propietario = también borradores (con aviso). */
+export type CatalogAudience = "public" | "owner_preview";
+export function isVisibleTo(row: { isPublished: boolean; isActive: boolean }, audience: CatalogAudience): { visible: boolean; draftNotice: boolean } {
+  const live = row.isPublished && row.isActive;
+  if (live) return { visible: true, draftNotice: false };
+  return audience === "owner_preview" ? { visible: true, draftNotice: true } : { visible: false, draftNotice: false };
+}
