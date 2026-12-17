@@ -4240,9 +4240,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   if (d.tickets) {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
-    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { access: d.supportAttachmentAccess }));
+    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { scanStatus: d.supportScanStatus ?? null, access: d.supportAttachmentAccess }));
     if (d.supportAttachments && d.supportAttachmentAccess) router.use("/", createAttachmentAccessRouter(d.supportAttachmentAccess, async (t) => (await d.reader.getTenant(t)) !== null));
-    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
+    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null, directory: d.supportDirectory ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
     router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null, { access: d.supportAttachmentAccess }));
     router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, attachmentAccess: d.supportAttachmentAccess, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));

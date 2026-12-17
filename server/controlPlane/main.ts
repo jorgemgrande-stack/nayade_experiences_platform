@@ -154,6 +154,7 @@ import { ScanWorker } from "../_core/files/scan/worker";
 import { opsLog } from "../_core/ops/log";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { SupportDirectory } from "../_core/support/directory";
+import { AntivirusWatcher, type AvStatus } from "../adminAlerts/antivirus";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -336,6 +337,8 @@ async function main() {
     const t = setInterval(() => void platformMail.mailer!.service.drain(50).catch(() => undefined), every);
     t.unref?.();
   }
+  // Estado del antivirus para las alertas (se rellena cuando arranca el análisis de adjuntos, más abajo)
+  const avStatusRef: { current?: () => Promise<AvStatus | null> } = {};
   const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
@@ -1060,6 +1063,8 @@ async function main() {
     // son de prueba y las publicaciones las vigila production); CP_UPTIME_WATCH / CP_DEPLOY_WATCH = 1 o 0 lo fuerzan
     const isProduction = (process.env.RAILWAY_ENVIRONMENT_NAME ?? "").trim() === "production";
     const watch = (v: string | undefined) => v === "1" || (v !== "0" && isProduction);
+    // Una sola instancia: guarda en memoria la caída en curso, las muestras de errores y el último recuento de bloqueos
+    const antivirusWatcher = new AntivirusWatcher({ status: async () => (avStatusRef.current ? avStatusRef.current() : null), store: alertStore, raise });
     const uptime = watch(process.env.CP_UPTIME_WATCH)
       ? new UptimeMonitor({
           store: alertStore,
@@ -1112,6 +1117,8 @@ async function main() {
           ...(internalAlerts && internalStoreRef.current
             ? [{ name: "internalResources", run: async () => { let n = 0; for (const id of Array.from(await internalStoreRef.current!.ids())) n += (await internalAlerts.service.run(id)).newEvents; return n; } }]
             : []),
+          // Antivirus: no disponible, firmas, cola, errores, saturación, hallazgos y recuperación (una alerta por causa)
+          { name: "antivirus", run: () => antivirusWatcher.tick() },
           ...(uptime ? [{ name: "uptime", run: async () => (await uptime.tick()).down }] : []),
           ...(deploys ? [{ name: "deploys", run: () => deploys.tick() }] : []),
           // Traza de las altas de pago: al detectar el primer cobro, a los 20 minutos y a las 48 horas (factura)
@@ -1224,6 +1231,7 @@ async function main() {
   if (supportAttachments && scanner) {
     supportScanWorker = new ScanWorker(supportAttachments.scanStore(), scanner, { log: (event, data) => opsLog(event === "scan_failed" || event === "scan_tick_failed" ? "error" : event === "scan_blocked" ? "warn" : "info", "Support", event, data) });
     supportScanWorker.start();
+    avStatusRef.current = () => supportScanWorker!.status();
   }
   console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable, scan: scanOff ? "off" : scanner ? "clamd" : "none", ...(attachmentsSwitch && attachmentsTable && !scanOff && !scanner ? { reason: "scanner_not_configured" } : {}) }));
   if (scanOff && supportAttachments) console.warn(JSON.stringify({ ctx: "Support", event: "attachments_scan_disabled", warning: "Los adjuntos se aceptan SIN análisis antivirus (CP_SUPPORT_ATTACHMENTS_SCAN=off)" }));
