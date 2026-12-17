@@ -137,6 +137,47 @@ describe("adjuntos de la empresa", () => {
     expect((await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: "x.png", contentBase64: "***" })).status).toBe(400);
     close();
   });
+  it("retirada: acceso revocado al instante (también con enlaces anteriores), motivo obligatorio, rastro en el historial y aislamiento", async () => {
+    const { svc, call, close } = await boot();
+    const a = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket retirada", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const up = (await call("POST", `/tickets/${a.id}/attachments`, { filename: "equivocado.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    expect((await call("POST", `/tickets/${a.id}/comments`, { text: "Le paso el archivo", internal: false, attachmentIds: [up] }, TEAM)).status).toBe(201);
+    // antes: la empresa lo descarga
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`)).status).toBe(200);
+    // sin motivo o con motivo corto: no se retira
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, {}, TEAM)).status).toBe(400);
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "no" }, TEAM)).status).toBe(400);
+    // la empresa no puede retirar (ni siquiera lo suyo) por la ruta del equipo, ni sin scope de escritura
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "motivo de prueba" })).status).toBe(403);
+    // retirada correcta
+    const w = await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "Enviado al cliente equivocado" }, TEAM);
+    expect(w.status).toBe(200);
+    expect(w.body.attachment).toMatchObject({ withdrawn: true, withdrawnBy: "crm:sara", withdrawReason: "Enviado al cliente equivocado" });
+    // después: descarga imposible (410) para empresa y equipo, con el mismo enlace de antes
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`)).status).toBe(410);
+    expect((await call("GET", `/tickets/${a.id}/attachments/${up}`, undefined, TEAM)).status).toBe(410);
+    // la empresa ve el indicador, pero NO el motivo ni quién
+    const cl = (await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments`)).body.attachments;
+    expect(cl).toHaveLength(1);
+    expect(cl[0]).toMatchObject({ fileName: "equivocado.png", withdrawn: true });
+    expect(JSON.stringify(cl)).not.toMatch(/equivocado\.png.*Enviado al cliente|withdrawReason|withdrawnBy|sara/);
+    // el equipo ve motivo y autor; y queda una nota interna con el rastro (el historial no se borra)
+    const tm = (await call("GET", `/tickets/${a.id}/attachments`, undefined, TEAM)).body.attachments;
+    expect(tm[0]).toMatchObject({ withdrawn: true, withdrawReason: "Enviado al cliente equivocado" });
+    const { events } = await svc.get(a.id);
+    const note = events.filter((e) => e.internal && /Archivo retirado/.test(e.comment ?? ""));
+    expect(note).toHaveLength(1);
+    expect(note[0].comment).toContain("Enviado al cliente equivocado");
+    expect(note[0].actor).toBe("crm:sara");
+    // retirar dos veces: no se duplica el rastro
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "otra vez" }, TEAM)).status).toBe(410);
+    // un pendiente (no enviado) no se «retira»: se descarta solo
+    const pend = (await call("POST", `/tickets/${a.id}/attachments`, { filename: "p.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    expect((await call("POST", `/tickets/${a.id}/attachments/${pend}/withdraw`, { reason: "motivo de prueba" }, TEAM)).status).toBe(404);
+    // otra empresa: ni ve el rastro ni puede retirar
+    expect((await call("GET", `/commerce/tenants/beta/tickets/${a.id}/attachments`)).status).toBe(404);
+    close();
+  });
   it("tipos no admitidos y tickets resueltos", async () => {
     const { svc, call, close } = await boot();
     const t = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket de acme", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;

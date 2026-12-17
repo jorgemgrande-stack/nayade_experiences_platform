@@ -30,8 +30,8 @@ describe("purga de adjuntos pendientes", () => {
   it("nunca toca lo ya enviado, aunque sea muy antiguo", async () => {
     const { store, a, tick } = boot();
     const f = await a.upload(T, { name: "a.png", data: PNG }, "u");
-    await a.assertLinkable(1, [f.id], "u");
-    await a.link([f.id], 10, false);
+    await a.reserve(1, [f.id], "u");
+    await a.link([f.id], 10, false, "u");
     tick(400 * 24 * H);
     expect(await a.purgePending()).toBe(0);
     expect((await store.get(f.id))?.eventId).toBe(10);
@@ -41,7 +41,8 @@ describe("purga de adjuntos pendientes", () => {
     const { store, a, tick } = boot();
     const old = await a.upload(T, { name: "o.png", data: PNG }, "u");
     const sent = await a.upload(T, { name: "s.png", data: PNG }, "u");
-    await a.link([sent.id], 5, true);
+    await a.reserve(1, [sent.id], "u");
+    await a.link([sent.id], 5, true, "u");
     tick(25 * H);
     const fresh = await a.upload(T, { name: "f.png", data: PNG }, "u");
     expect(await a.purgePending()).toBe(1);
@@ -57,21 +58,49 @@ describe("purga de adjuntos pendientes", () => {
     expect(x + y + z).toBe(5);
     expect(await store.forTicket(1)).toEqual([]);
   });
-  it("sin carrera con el envío: un pendiente a punto de caducar ya no se acepta, y uno aceptado no lo borra la purga", async () => {
+  it("reserva explícita: lo reservado sobrevive a la purga aunque ya sea antiguo, y se enlaza sin carreras", async () => {
     const { store, a, b, tick } = boot();
     const f = await a.upload(T, { name: "a.png", data: PNG }, "u");
-    // dentro del margen de caducidad: se rechaza con un mensaje claro
-    tick(ATTACHMENT_LIMITS.pendingTtlMs - 5 * 60_000);
-    await expect(a.assertLinkable(1, [f.id], "u")).rejects.toThrow(AttachmentError);
-    // uno aceptado justo antes del margen: la purga de otra instancia, aunque corra a la vez, no lo borra
-    const { a: a2, b: b2, tick: tick2, store: store2 } = boot();
-    const g = await a2.upload(T, { name: "g.png", data: PNG }, "u");
-    tick2(ATTACHMENT_LIMITS.pendingTtlMs - 15 * 60_000);
-    await a2.assertLinkable(1, [g.id], "u");
-    tick2(14 * 60_000);
-    const [purged] = await Promise.all([b2.purgePending(), a2.link([g.id], 9, false)]);
-    expect(purged).toBe(0);
-    expect((await store2.get(g.id))?.eventId).toBe(9);
-    void store; void b;
+    tick(ATTACHMENT_LIMITS.pendingTtlMs - 1000); // casi caducado, pero válido
+    await a.reserve(1, [f.id], "u");
+    tick(2000); // ahora ya es «antiguo»: sin reserva sería purgable
+    expect(await b.purgePending()).toBe(0); // la reserva lo protege, sin depender de ningún margen
+    expect(await a.link([f.id], 9, false, "u")).toBe(1);
+    expect((await store.get(f.id))?.eventId).toBe(9);
+  });
+  it("un pendiente caducado se rechaza con un error claro (expired) y no se pierde nada más", async () => {
+    const { a, tick } = boot();
+    const f = await a.upload(T, { name: "informe.png", data: PNG }, "u");
+    tick(ATTACHMENT_LIMITS.pendingTtlMs + 1000);
+    await expect(a.reserve(1, [f.id], "u")).rejects.toMatchObject({ code: "expired", message: expect.stringContaining("informe.png") });
+  });
+  it("dos envíos simultáneos con el mismo adjunto: solo uno lo reserva; liberar lo devuelve; el enlace exige la reserva propia", async () => {
+    const { store, a, b } = boot();
+    const f = await a.upload(T, { name: "a.png", data: PNG }, "u");
+    const r = await Promise.allSettled([a.reserve(1, [f.id], "u"), b.reserve(1, [f.id], "u")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(await a.link([f.id], 5, false, "otro")).toBe(0); // otra persona no puede enlazarlo
+    await a.release([f.id], "u"); // el envío falló: se libera
+    await b.reserve(1, [f.id], "u");
+    expect(await b.link([f.id], 6, false, "u")).toBe(1);
+    expect(await a.link([f.id], 7, true, "u")).toBe(0); // un segundo enlace no lo reasigna
+    expect((await store.get(f.id))?.eventId).toBe(6);
+  });
+  it("todo o nada: si uno de los adjuntos no es reservable, ninguno queda reservado", async () => {
+    const { store, a, tick } = boot();
+    const f1 = await a.upload(T, { name: "1.png", data: PNG }, "u");
+    tick(ATTACHMENT_LIMITS.pendingTtlMs + 1000);
+    const f2 = await a.upload(T, { name: "2.png", data: PNG }, "u");
+    await expect(a.reserve(1, [f2.id, f1.id], "u")).rejects.toThrow(AttachmentError);
+    expect((await store.get(f2.id))?.reservedBy).toBeNull();
+  });
+  it("si el envío se interrumpe sin liberar, la reserva caduca y la purga puede actuar después", async () => {
+    const { store, a, tick } = boot();
+    const f = await a.upload(T, { name: "a.png", data: PNG }, "u");
+    tick(ATTACHMENT_LIMITS.pendingTtlMs - 1000);
+    await a.reserve(1, [f.id], "u"); // el proceso muere aquí
+    tick(ATTACHMENT_LIMITS.reserveMs + ATTACHMENT_LIMITS.pendingTtlMs);
+    expect(await a.purgePending()).toBe(1);
+    expect(await store.get(f.id)).toBeNull();
   });
 });

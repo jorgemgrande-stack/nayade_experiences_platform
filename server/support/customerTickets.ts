@@ -14,6 +14,7 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
+import { attachmentStatus } from "../controlPlane/ticketAttachments";
 import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
 import type { CapabilityGrant } from "../_core/capabilities/model";
 import { licenceSummary } from "../planSeats";
@@ -71,7 +72,7 @@ const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, _next: NextFunction) => {
     fn(req, res).catch((e) => {
-      if (e instanceof AttachmentError) return void res.status(e.code === "not_found" ? 404 : e.code === "too_large" ? 413 : e.code === "unsupported" ? 415 : e.code === "limit" ? 422 : 400).json({ error: e.code, message: e.message });
+      if (e instanceof AttachmentError) return void res.status(attachmentStatus(e.code)).json({ error: e.code, message: e.message });
       if (e instanceof TicketError) {
         const status = e.code === "not_found" ? 404 : e.code === "invalid_input" ? 400 : 409;
         return void res.status(status).json({ error: e.code, message: e.message });
@@ -164,9 +165,15 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     const fileIds = b.attachmentIds ?? [];
     if (fileIds.length && !opts.attachments) throw new AttachmentError("invalid_input", "Los adjuntos no están disponibles");
     // Los adjuntos se validan ANTES de guardar el mensaje (de este ticket, pendientes y subidos por esta misma persona)
-    if (fileIds.length) await opts.attachments!.assertLinkable(n, fileIds, actor);
-    const sent = await tickets.reply(n, b.text, actor, { tenantId: t });
-    if (fileIds.length) await opts.attachments!.link(fileIds, sent.eventId, false);
+    if (fileIds.length) await opts.attachments!.reserve(n, fileIds, actor);
+    let sent: Awaited<ReturnType<typeof tickets.reply>>;
+    try {
+      sent = await tickets.reply(n, b.text, actor, { tenantId: t });
+    } catch (e) {
+      if (fileIds.length) await opts.attachments!.release(fileIds, actor).catch(() => undefined);
+      throw e;
+    }
+    if (fileIds.length && (await opts.attachments!.link(fileIds, sent.eventId, false, actor)) !== fileIds.length) opsLog("error", "Support", "attachment_link_incomplete", { ticket: n, event: sent.eventId });
     if (before.status === "waiting_customer") await tickets.setStatus(n, "in_progress", actor, undefined, t);
     const { ticket, events } = await tickets.get(n, { tenantId: t });
     res.status(201).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
