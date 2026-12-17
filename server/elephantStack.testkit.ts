@@ -299,7 +299,14 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     const tickets = new TicketService(new MysqlTicketStore(regPool), async (id) => (await store.getTenant(id)) !== null, Date.now, mailer.ticketNotifier());
     supportKit = { tickets, mailStore, provider, mailer };
   }
+  // Adjuntos y respuestas guardadas de soporte (fase 3): en memoria, sobre el mismo servicio de tickets
+  const { AttachmentService, MemoryAttachmentStore } = await import("./_core/support/attachments");
+  const { CannedReplyStore } = await import("./_core/support/cannedReplies");
+  const { MemorySettingsStore } = await import("./crm/leadNotices");
+  const supportAttachments = supportKit ? new AttachmentService(new MemoryAttachmentStore()) : null;
+  const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
   const cpApp = createControlPlaneApp({
+    ...(supportKit ? { supportAttachments, supportReplies } : {}),
     ...(supportKit ? { supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),

@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
-import { ArrowLeft, LifeBuoy, MessageSquarePlus, RotateCcw, Send } from "lucide-react";
+import { ArrowLeft, LifeBuoy, MessageSquarePlus, Paperclip, RotateCcw, Send, X } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,35 @@ function TicketDetail({ id }: { id: number }) {
     void utils.support.get.invalidate({ id });
     void utils.support.list.invalidate();
   };
-  const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), refresh()), onError: (e) => toastError(e) });
+  const [pending, setPending] = useState<Array<{ id: number; name: string }>>([]);
+  const files = trpc.support.files.useQuery({ id }, { retry: false, refetchInterval: 30_000 });
+  const upload = trpc.support.uploadFile.useMutation({ onError: (e) => toastError(e) });
+  const download = trpc.support.downloadFile.useMutation({
+    onSuccess: (f) => {
+      const bytes = Uint8Array.from(Array.from(atob(f.contentBase64)), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: f.contentType }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = f.fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    },
+    onError: () => toast.error(t("help.support.fileDownloadError")),
+  });
+  const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => toastError(e) });
+  const pick = async (list: FileList | null) => {
+    for (const f of Array.from(list ?? []).slice(0, 5 - pending.length)) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)));
+      try {
+        const r = (await upload.mutateAsync({ id, filename: f.name, contentBase64: btoa(bin) })) as { attachment: { id: number; fileName: string } };
+        setPending((p) => [...p, { id: r.attachment.id, name: r.attachment.fileName }]);
+      } catch {
+        /* el aviso ya lo muestra onError */
+      }
+    }
+  };
   const reopen = trpc.support.reopen.useMutation({ onSuccess: () => (setReason(""), refresh(), toast.success(t("help.support.reopened"))), onError: (e) => toastError(e) });
   const data = q.data as { ticket: TicketView; timeline: Entry[] } | undefined;
 
@@ -197,16 +225,61 @@ function TicketDetail({ id }: { id: number }) {
             ))}
           </ol>
 
+          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number }> } | undefined)?.attachments ?? []).length > 0 && (
+            <section aria-label={t("help.support.files")} className="space-y-1">
+              <h2 className="text-sm font-medium text-foreground">{t("help.support.files")}</h2>
+              <ul className="flex flex-wrap gap-2">
+                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number }> }).attachments).map((a) => (
+                  <li key={a.id}>
+                    <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
+                      <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {data.ticket.status !== "resolved" && data.ticket.status !== "closed" && (
             <form
               className="space-y-2"
               onSubmit={(ev) => {
                 ev.preventDefault();
-                if (text.trim()) reply.mutate({ id, text: text.trim() });
+                if (text.trim()) reply.mutate({ id, text: text.trim(), ...(pending.length ? { attachmentIds: pending.map((p) => p.id) } : {}) });
               }}
             >
               <Label htmlFor="soporte-respuesta">{t("help.support.reply")}</Label>
               <Textarea id="soporte-respuesta" value={text} rows={3} maxLength={5000} onChange={(e) => setText(e.target.value)} />
+              <div className="space-y-1">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-primary hover:underline">
+                  <Paperclip className="w-4 h-4" aria-hidden="true" /> {upload.isPending ? t("help.support.sending") : t("help.support.attach")}
+                  <input
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    data-testid="soporte-adjuntar"
+                    disabled={upload.isPending || pending.length >= 5}
+                    accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.docx,.xlsx,.txt,.csv,.log"
+                    onChange={(ev) => {
+                      void pick(ev.target.files);
+                      ev.target.value = "";
+                    }}
+                  />
+                </label>
+                <p className="text-xs text-muted-foreground">{t("help.support.attachHint")}</p>
+                {pending.length > 0 && (
+                  <ul className="flex flex-wrap gap-2">
+                    {pending.map((p) => (
+                      <li key={p.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
+                        {p.name}
+                        <button type="button" aria-label={t("help.support.attachRemove", { name: p.name })} onClick={() => setPending((l) => l.filter((x) => x.id !== p.id))}>
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <Button type="submit" disabled={!text.trim() || reply.isPending}>
                 <Send className="w-4 h-4 mr-1.5" aria-hidden="true" /> {reply.isPending ? t("help.support.sending") : t("help.support.sendReply")}
               </Button>

@@ -1,0 +1,83 @@
+/** Adjuntos contra MySQL real (opt-in con REGISTRY_TEST_DATABASE_URL; ejecutar en serie): migración 0024, enlace y aislamiento. */
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import mysql from "mysql2/promise";
+import { MysqlTicketStore, TicketService } from "./_core/support/tickets";
+import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "./_core/support/attachments";
+
+const url = process.env.REGISTRY_TEST_DATABASE_URL;
+const d = url ? describe : describe.skip;
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(2048, 7)]);
+
+d("adjuntos de tickets (MySQL)", () => {
+  let pool: mysql.Pool;
+  const sql = (f: string) => fs.readFileSync(path.resolve(__dirname, "../db/registry", f), "utf8");
+  beforeAll(async () => {
+    pool = mysql.createPool({ uri: url!, multipleStatements: true, connectionLimit: 2 });
+    await pool.query("DROP TABLE IF EXISTS support_ticket_attachments, support_ticket_events, support_tickets");
+    await pool.query("CREATE TABLE IF NOT EXISTS registry_meta (k VARCHAR(64) PRIMARY KEY, v VARCHAR(255) NOT NULL)");
+    await pool.query("INSERT IGNORE INTO registry_meta (k, v) VALUES ('schema_version', '0000')");
+    await pool.query(sql("0006_support_tickets.sql"));
+  });
+  afterAll(async () => {
+    await pool?.query("DROP TABLE IF EXISTS support_ticket_attachments, support_ticket_events, support_tickets");
+    await pool?.end();
+  });
+
+  it("sin la migración no se ofrecen; con ella (y repetida) funcionan: subir, pendiente, enlazar, descargar y borrar en cascada", async () => {
+    expect(await attachmentsTableReady(pool)).toBe(false);
+    await pool.query(sql("0024_support_ticket_attachments.sql"));
+    await pool.query(sql("0024_support_ticket_attachments.sql")); // idempotente
+    expect(await attachmentsTableReady(pool)).toBe(true);
+
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => ["acme", "beta"].includes(t));
+    const files = new AttachmentService(new MysqlAttachmentStore(pool));
+    const a = await tickets.create({ tenantId: "acme", title: "a", description: "x" }, "customer:acme/x@example.com");
+    const b = await tickets.create({ tenantId: "beta", title: "b", description: "x" }, "customer:beta/x@example.com");
+    const up = await files.upload({ id: a.id, tenantId: "acme" }, { name: "captura.png", data: PNG }, "operator:sara");
+    expect(up).toMatchObject({ mime: "image/png", sizeBytes: PNG.length, eventId: null });
+    expect(await files.list(a.id)).toHaveLength(0); // pendiente
+    await expect(files.open(a.id, up.id, { publicOnly: true })).rejects.toMatchObject({ code: "not_found" });
+    const ev = await tickets.reply(a.id, "Con adjunto", "operator:sara", { internal: false });
+    await files.assertLinkable(a.id, [up.id], "operator:sara");
+    await expect(files.assertLinkable(a.id, [up.id], "operator:otra")).rejects.toMatchObject({ code: "not_found" });
+    await files.link([up.id], ev.eventId, false);
+    expect(await files.list(a.id, { publicOnly: true })).toHaveLength(1);
+    const got = await files.open(a.id, up.id, { tenantId: "acme", publicOnly: true });
+    expect(Buffer.compare(got.data, PNG)).toBe(0);
+    // aislamiento: otra empresa y otro ticket no lo ven
+    await expect(files.open(a.id, up.id, { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(files.open(b.id, up.id, { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
+    // un enlace ya hecho no se reasigna ni cambia de visibilidad por un segundo enlace
+    await files.link([up.id], ev.eventId + 99, true);
+    expect((await files.open(a.id, up.id)).internal).toBe(false);
+    // los pendientes caducan
+    const pend = await files.upload({ id: a.id, tenantId: "acme" }, { name: "x.png", data: PNG }, "operator:sara");
+    await pool.query("UPDATE support_ticket_attachments SET created_at = 1 WHERE id = ?", [pend.id]);
+    expect(await files.purgePending()).toBe(1);
+    // al borrar el ticket se borran sus adjuntos
+    await pool.query("DELETE FROM support_tickets WHERE id = ?", [a.id]);
+    const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM support_ticket_attachments WHERE ticket_id = ?", [a.id]);
+    expect(Number(rows[0].n)).toBe(0);
+  });
+
+  it("purga con varias réplicas a la vez: borra registro y contenido de los caducados, respeta lo enviado y lo reciente, sin errores", async () => {
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const t = await tickets.create({ tenantId: "acme", title: "p", description: "x" }, "customer:acme/x@example.com");
+    const r1 = new AttachmentService(new MysqlAttachmentStore(pool));
+    const r2 = new AttachmentService(new MysqlAttachmentStore(mysql.createPool({ uri: url!, connectionLimit: 2 })));
+    const old = [] as number[];
+    for (let i = 0; i < 4; i++) old.push((await r1.upload({ id: t.id, tenantId: "acme" }, { name: `o${i}.png`, data: PNG }, "u")).id);
+    const sent = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "s.png", data: PNG }, "u");
+    const ev = await tickets.reply(t.id, "enviado", "operator:sara", { internal: false });
+    await r1.link([sent.id], ev.eventId, false);
+    const fresh = await r1.upload({ id: t.id, tenantId: "acme" }, { name: "f.png", data: PNG }, "u");
+    await pool.query(`UPDATE support_ticket_attachments SET created_at = 1 WHERE id IN (${old.join(",")}, ${sent.id})`); // el enviado también «antiguo»
+    const res = await Promise.all([r1.purgePending(), r2.purgePending(), r1.purgePending()]);
+    expect(res.reduce((a, b) => a + b, 0)).toBe(4);
+    const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id, event_id, LENGTH(data) AS n FROM support_ticket_attachments WHERE ticket_id = ? ORDER BY id", [t.id]);
+    expect(rows.map((x) => Number(x.id))).toEqual([sent.id, fresh.id]); // los caducados desaparecen con su contenido
+    expect(Number(rows[0].n)).toBe(PNG.length); // lo enviado conserva su archivo
+  });
+});
