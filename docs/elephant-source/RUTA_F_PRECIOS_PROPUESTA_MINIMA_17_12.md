@@ -54,3 +54,26 @@ Objetivo: servir el precio enlazado a la web de un tenant sin tocar el `authGuar
 ## 3. Qué no se ha hecho
 
 Sin fusión, sin publicación, sin cambios de dominio, sin registrar el descriptor, sin tocar ramas de Studio, sin aplicar el parche del cargador a #1435.
+
+## 4. Validación automatizada de la propuesta (17/12, QA local aislada)
+
+Implementación inerte en `server/dataSources/planPriceRoute.ts` y pruebas en `server/dataSources/planPriceRoute.test.ts` (8 pruebas, en memoria, con un servidor Express en puerto efímero local; sin base de datos, sin Stripe, sin Checkout). Ningún archivo de producción la importa: `mountPlanPriceRoute` solo la monta con `enabled: true` y no se invoca desde el arranque. No se registra el descriptor (`SOURCE_DESCRIPTORS` sigue `[]`) y `authGuard` no se toca. Se reutiliza `projectionFromRows` de la QA con navegador, ahora con prueba propia.
+
+| Requisito | Prueba |
+|---|---|
+| Desactivada por defecto | Sin configuración, con `enabled: false` o con `null` devuelve `false` y la ruta responde 404. |
+| Descriptor sin registrar | `SOURCE_DESCRIPTORS` es `[]`. |
+| Separación entre empresas | Empresa sin concesión: `unavailable`, incluso con `tenant`/`tenantId` en la consulta; sin empresa resuelta: `unavailable`. |
+| Campos públicos | La respuesta solo trae `state`, `amountMinor`, `currency`, `taxIncluded`; no aparecen límites, incluidos, claves, nombres ni motivos. Cabecera `no-store`. |
+| Entradas raras | 8 variantes (falta de parámetros, mayúsculas, periodo desconocido, `../`, 80 caracteres, arrays, parámetro repetido): 200 con `unavailable`. |
+| Revocación | Tras revocar la concesión, la lectura siguiente es `unavailable`. |
+| Caída de fuente | `unavailable` (nunca `retired`) y recuperación al volver. |
+| Cambio de precio | Reflejado en la lectura siguiente. |
+
+Reutilizado sin repetir: estados, sonda de versión, concesiones y TTL (`planPublicProjection.test.ts`), 401 anónimo de `planOptions` y renderizado en navegador (rondas anteriores).
+
+Lagunas que quedan: la resolución real del empresa por host y el montaje en el servidor real, que dependen de decidir el cableado; no se han hecho.
+
+### Comparación de Portada y solicitar-demostracion
+
+No se pudo: no hay ninguna sesión de administración de `big-elephant` abierta y autorizada accesible desde este navegador, y no inicio sesión. Queda a la espera de que el operador la abra.
