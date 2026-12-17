@@ -32,7 +32,7 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(await attachmentsTableReady(pool)).toBe(true);
 
     const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => ["acme", "beta"].includes(t));
-    const files = new AttachmentService(new MysqlAttachmentStore(pool));
+    const files = new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: "skipped" });
     const a = await tickets.create({ tenantId: "acme", title: "a", description: "x" }, "customer:acme/x@example.com");
     const b = await tickets.create({ tenantId: "beta", title: "b", description: "x" }, "customer:beta/x@example.com");
     const up = await files.upload({ id: a.id, tenantId: "acme" }, { name: "captura.png", data: PNG }, "operator:sara");
@@ -85,6 +85,43 @@ d("adjuntos de tickets (MySQL)", () => {
       }
     }
     expect(wins + losses).toBe(25);
+  });
+
+  it("cola de análisis con varias réplicas (MySQL real): cada archivo lo reclama UNA réplica; el veredicto se anota y el reintento respeta la espera", async () => {
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const t = await tickets.create({ tenantId: "acme", title: "av", description: "x" }, "customer:acme/x@example.com");
+    const poolB = mysql.createPool({ uri: url!, connectionLimit: 3 });
+    const A = new AttachmentService(new MysqlAttachmentStore(pool));
+    const B = new AttachmentService(new MysqlAttachmentStore(poolB));
+    const ids: number[] = [];
+    for (let i = 0; i < 8; i++) ids.push((await A.upload({ id: t.id, tenantId: "acme" }, { name: `av${i}.png`, data: PNG }, "u")).id);
+    const sa = A.scanStore(), sb = B.scanStore();
+    const now = Date.now();
+    const [x, y] = await Promise.all([sa.claim(5, now, 60_000), sb.claim(5, now, 60_000)]);
+    const all = [...x, ...y].map((j) => j.id);
+    expect(new Set(all).size).toBe(all.length); // sin solapes entre réplicas
+    expect(all.length).toBeGreaterThanOrEqual(8 - 2); // lo reclamable entre ambas (los bloqueos se saltan, no se esperan)
+    // el lease impide reclamar de nuevo lo ya tomado
+    expect((await sa.claim(10, now + 1000, 60_000)).map((j) => j.id).filter((i) => all.includes(i))).toEqual([]);
+    // veredictos: limpio, bloqueado y reintento
+    await sa.finish(x[0].id, "clean", null, now);
+    await sb.finish(y[0].id, "blocked", "Eicar-Test-Signature", now);
+    await sa.retryLater(x[1].id, now + 5000, "caido", now);
+    const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id, scan_status, scan_detail, scan_attempts FROM support_ticket_attachments WHERE id IN (?, ?, ?)", [x[0].id, y[0].id, x[1].id]);
+    const by = Object.fromEntries(rows.map((r) => [Number(r.id), r]));
+    expect(by[x[0].id].scan_status).toBe("clean");
+    expect(by[y[0].id]).toMatchObject({ scan_status: "blocked", scan_detail: "Eicar-Test-Signature" });
+    expect(by[x[1].id]).toMatchObject({ scan_status: "pending", scan_detail: "caido" });
+    expect(Number(by[x[1].id].scan_attempts)).toBe(1);
+    // reintento: antes de la hora no se reclama; después sí
+    expect((await sa.claim(10, now + 2000, 60_000)).map((j) => j.id)).not.toContain(x[1].id);
+    expect((await sa.claim(10, now + 6000, 60_000)).map((j) => j.id)).toContain(x[1].id);
+    // un finalizado no vuelve a cambiar por una réplica rezagada
+    await sb.finish(x[0].id, "blocked", "tarde", now);
+    expect((await A.list(t.id)).length).toBe(0); // (pendientes sin enviar no se listan)
+    const [again] = await pool.query<mysql.RowDataPacket[]>("SELECT scan_status FROM support_ticket_attachments WHERE id = ?", [x[0].id]);
+    expect(again[0].scan_status).toBe("clean");
+    await poolB.end();
   });
 
   it("purga con varias réplicas a la vez: borra registro y contenido de los caducados, respeta lo enviado y lo reciente, sin errores", async () => {

@@ -102,6 +102,7 @@ import {
   type TaxSettingsInput,
 } from "./taxTypes";
 import { FinanceError, type EntryOrigin, type FinanceActor, type PostedLine } from "./types";
+import { neutralizeCell } from "../_core/csvSafe";
 
 export interface FinanceTaxDeps {
   store: FinanceTaxStore;
@@ -1507,7 +1508,7 @@ export class FinanceTaxService {
       for (const doc of await this.d.documents.documents("tax_obligation", o.id)) docRows.push([`${o.model} ${o.period} ${o.year}`, String(doc.id), doc.filename, doc.mime, String(doc.sizeBytes), doc.sha256, doc.archived ? "archivado" : ""]);
     }
     const cell = (v: string | number | null) => {
-      const s = String(v ?? "");
+      const s = typeof v === "number" ? String(v) : neutralizeCell(String(v ?? ""));
       return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const csv = (rows: Array<Array<string | number | null>>) => "﻿" + rows.map((x) => x.map(cell).join(";")).join("\r\n") + "\r\n";

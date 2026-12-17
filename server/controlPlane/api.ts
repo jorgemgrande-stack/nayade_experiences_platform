@@ -371,6 +371,8 @@ export interface ControlPlaneDeps {
   supportReplies?: CannedReplyStore | null;
   /** Adjuntos de tickets (requiere la migración 0024; sin él no se ofrecen). */
   supportAttachments?: AttachmentService | null;
+  /** Estado del análisis antivirus (cola, ClamAV, firmas, métricas) para el panel del equipo. */
+  supportScanStatus?: (() => Promise<unknown>) | null;
   /** Personas y equipos a los que se puede asignar un ticket (sin él, el responsable sigue siendo texto libre). */
   supportDirectory?: SupportDirectory | null;
   /** SSO corporativo (OIDC → sesión corta). */
@@ -4235,7 +4237,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
     router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
-    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null, directory: d.supportDirectory ?? null }));
+    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
     router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null));
     router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
