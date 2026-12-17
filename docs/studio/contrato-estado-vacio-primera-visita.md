@@ -35,3 +35,43 @@ Con `empty` el cliente no reserva esqueleto ni espacio (o muestra el mensaje que
 5. El payload no contiene ningún dato del catálogo más allá de los tres campos.
 
 Lo que ya hace el cliente (#1426) sin este contrato: pista local 1/0 por bloque, `aria-busy` y `role=status` «Cargando…» solo para lectores, y el mensaje opcional visible (#1422) cuando el editor lo escribe.
+
+---
+
+## Punto de integración e idioma efectivo (decisión de Studio, 17/12; responde a las notas de Web en #1421 · 0ca457ea)
+Estado: **decidido y validado en QA aislada; NO implementado** (no hay cambios en `getTenantPage` ni en el cliente). Lo implementa Studio cuando #1421 esté en la integración.
+
+### 1. Dónde se engancha
+- En `public.getTenantPage` (`server/routers.ts`), en los dos `return` que devuelven `blocks` (versión traducida y principal/respaldo), **después** de calcular los bloques que se envían (`renderBlockTokens` + `filterScheduledBlocks`). Un único ayudante `attachBlockStates(page, blocks, { tenantId, lang })` que llama a `computeBlockStates` y `withBlockStates` de `server/dataSources/blockStates.ts` evita duplicar la lógica en los dos retornos.
+- Nunca en redirecciones, `notFound` ni `null`; nunca en la vista previa privada del equipo (`cms.pagePreview`): solo visitante.
+- Campo aditivo `blockStates?: { blockId, state, count? }[]`: un cliente que no lo lee se comporta como hoy. `tenantId` sale del contexto de empresa de la petición.
+- Los bloques sin cargador (todos salvo «products» por ahora) no aparecen.
+
+### 2. Idioma efectivo: el MISMO que usa la consulta pública del bloque
+El bloque «Productos» pide `public.getExperiences({ limit: 50, offset: 0, includeSoldOut: true, withFromPrice: true, locale: <prefijo de la URL> })`; el prefijo (`useSiteLocale().prefix`) es `undefined` en el idioma principal y el código del idioma adicional en `/es/…`. Por tanto:
+- `ctx.lang` = **el idioma solicitado en la petición de la página** (`input.locale` de `getTenantPage`) cuando la página se resuelve como **traducida** o **respaldo**; en el idioma **principal** (sin `locale`, o resuelta como `principal`) es el código del idioma principal del sitio, y el cargador llama a la consulta **sin `locale`**.
+- **Nunca** `i18n.htmlLang`: en el respaldo (`fallback = default`) la página sirve los bloques del principal con `htmlLang` del principal, pero los productos se piden y se muestran en el idioma de la URL.
+- Misma resolución de página, visitante y respaldo: si la resolución da `notFound`/`redirect` no hay estados; el visitante es siempre el público (mismo filtro que la consulta pública).
+
+### 3. El cargador de «products» debe ser la consulta del bloque, no una copia aproximada
+Extraer la lógica de la consulta (`getPublicExperiences` + `catalogRows` + categoría + `firstSlugs` + límite) a una función compartida que usen el procedimiento tRPC y el cargador. Puntos que Web debe saber (medidos):
+- **El idioma no cambia el CONJUNTO de productos**, solo textos y slug traducidos (los productos sin traducción validada salen con el texto principal). Por eso el cargador **no debe rellenar `lang`** en las filas de productos: `blockStateOf` solo filtra por idioma si la fila lo trae. Fuentes futuras cuyo conjunto sí dependa del idioma deben informar `lang`.
+- **Visibilidad**: la consulta del bloque usa `includeSoldOut: true` ⇒ salen todos los **publicados** aunque no estén activos/a la venta (se muestran como agotados o bajo petición). `isVisibleTo(…, "public")` exige además `isActive`; con él, un producto publicado e inactivo contaría como «no visible» y el estado sería `empty` con el bloque mostrando una tarjeta. El cargador debe pasar `isActive: true` a las filas que la consulta del bloque devuelve (ya están filtradas por ella) o usar un `isVisibleTo` de bloque equivalente.
+- **Categoría y orden**: el bloque filtra por la categoría del bloque y antepone `firstSlugs` en el cliente; el recuento debe replicarlo (misma función) y recortar al límite.
+- **Límite «todo»** (`limit: "all"`) y más de 50 productos: sin límite entero ⇒ `unavailable` (el cliente se comporta como hoy).
+
+### 4. Validación en QA aislada (MySQL, dos idiomas; datos ficticios)
+Empresa con alemán principal y español validado; productos: 1 con traducción validada al español, 2 sin traducción, 3 en borrador, 4 publicado e inactivo.
+| Caso | Resultado |
+|---|---|
+| Consulta del bloque sin `locale` (principal) | ids 1, 2, 4; textos en alemán |
+| Consulta del bloque con `locale=es` (URL `/es/…`) | **ids 1, 2, 4 (mismo conjunto)**; el 1 en español, el resto con texto principal; el borrador (3) no sale; el inactivo publicado (4) **sí sale** |
+| Página sin versión española y `fallback = hide` | `getTenantPage(es)` → `null` (sin estados) |
+| `fallback = default` | `getTenantPage(es)` → `i18n { locale: "es", htmlLang: "de", fallback: true }` con los bloques del principal; el bloque pide `locale=es`: **el idioma efectivo es `es`, no `htmlLang`** |
+| Versión española publicada | `getTenantPage(inicio2-es, es)` → `i18n { locale: "es", htmlLang: "es", fallback: false }`; misma consulta con `locale=es` |
+
+### 5. Ruta y contrato para Web
+- Función de Web: `server/dataSources/blockStates.ts` (`computeBlockStates`, `withBlockStates`) y `emptyState.ts` en #1421 (0ca457ea). Contrato de Studio: este documento, rama `docs/contrato-estado-vacio`, PR #1429.
+- Respuesta: `blockStates?: Array<{ blockId: string; state: "ready" | "empty" | "unavailable"; count?: number }>` (count recortado al límite del bloque).
+- Pruebas a añadir al integrar (Studio): los 5 casos de arriba con MySQL (principal, `/es` traducida, `/es` respaldo, borrador, publicado inactivo) y que el payload no tenga más campos.
+- Cliente (Studio): `PageBlocksView` lee `blockStates` por `blockId`; con `empty` sin mensaje no reserva esqueleto (sustituye a la pista local de #1426 cuando el dato llega), con `unavailable` o sin campo se comporta como hoy.
