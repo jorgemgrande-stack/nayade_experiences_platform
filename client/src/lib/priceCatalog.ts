@@ -20,6 +20,7 @@ const NO_SOURCE: PriceCatalogSource = {
 // --- Fuente simulada (solo QA) -------------------------------------------------------------------------------------
 const SIM_PLANS: Array<CatalogPlanOption & { sim: Partial<Record<PriceTariff, PriceProjection>> }> = [
   { key: "plan-pro", label: "Plan Pro", tariffs: ["monthly", "yearly"], sim: { monthly: { state: "available", amountMinor: 2900, currency: "EUR", taxIncluded: false }, yearly: { state: "available", amountMinor: 29000, currency: "EUR", taxIncluded: false } } },
+  { key: "plan-decimales", label: "Plan con céntimos", tariffs: ["monthly"], sim: { monthly: { state: "available", amountMinor: 2950, currency: "EUR", taxIncluded: false } } },
   { key: "plan-equipo", label: "Plan Equipo", tariffs: ["monthly"], sim: { monthly: { state: "on_request" } } },
   { key: "plan-academia", label: "Plan Academia", tariffs: ["monthly", "yearly"], sim: { monthly: { state: "coming_soon" }, yearly: { state: "coming_soon" } } },
   { key: "plan-preparacion", label: "Plan en preparación", tariffs: ["yearly"], sim: { yearly: { state: "in_preparation" } } },
