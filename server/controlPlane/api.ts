@@ -137,7 +137,7 @@ import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
 import { createDataSourcesRouter } from "../dataSources/api";
 import { DataGrantService } from "../dataSources/service";
-import { SOURCE_DESCRIPTORS } from "../dataSources/descriptors";
+import { SOURCE_DESCRIPTORS, type SourceDescriptor } from "../dataSources/descriptors";
 import type { DataGrantStore } from "../dataSources/store";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
@@ -443,6 +443,8 @@ export interface ControlPlaneDeps {
   courtesy?: CourtesyStore;
   /** Concesiones de fuentes de datos de Studio (registro 0025). Sin ellas no existen las rutas `/data-sources`. */
   dataSources?: DataGrantStore;
+  /** Fuentes AUTORIZADAS para conceder (lista permitida). Por defecto la de `descriptors.ts`, hoy vacía: cerrado por defecto. Solo las pruebas la sustituyen. */
+  dataSourceDescriptors?: readonly SourceDescriptor[];
   /** Empresas corporativas internas (registro 0021). Sin él no existen las rutas de empresas internas y nada se excluye. */
   internalTenants?: InternalTenantStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
@@ -2928,7 +2930,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         router.use(createCourtesyRouter(courtesyRef.service));
       }
       if (d.dataSources) {
-        router.use(createDataSourcesRouter({ service: new DataGrantService(d.dataSources), store: d.dataSources, sources: () => SOURCE_DESCRIPTORS, tenantExists: async (tid) => !!(await d.reader.getTenant(tid)), audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) }));
+        router.use(createDataSourcesRouter({ service: new DataGrantService(d.dataSources), store: d.dataSources, sources: () => d.dataSourceDescriptors ?? SOURCE_DESCRIPTORS, tenantExists: async (tid) => !!(await d.reader.getTenant(tid)), audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) }));
       }
       if (d.internalTenants) {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });

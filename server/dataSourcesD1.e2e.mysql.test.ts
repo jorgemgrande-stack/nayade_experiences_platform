@@ -3,11 +3,11 @@
  * Opt-in (REGISTRY_TEST_DATABASE_URL, URL de SERVIDOR sin base). Empresas y personas ficticias, dominios `.example`.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import crypto from "node:crypto";
 import { startElephantStack, type ElephantStack, type Res } from "./elephantStack.testkit";
 import { DataSourceRegistry, DataAccessError } from "./dataSources/registry";
 import { MysqlDataGrantStore } from "./dataSources/store";
 import { SOURCE_DESCRIPTORS } from "./dataSources/descriptors";
+import { FICTITIOUS_SOURCES } from "./dataSources/descriptors.fixture";
 import type { DataSource, SourceItem } from "./dataSources/model";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -27,7 +27,7 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
   };
   const req = async (who: "root" | "sara" | "ana" | "token", m: string, p: string, body?: unknown) =>
     who === "token" ? s.cp(m, `/data-sources${p}`, { token: s.adminToken, ...(body !== undefined ? { body } : {}) }) : s.cp(m, `/data-sources${p}`, { headers: (await as(who)).headers, ...(body !== undefined ? { body } : {}) });
-  const grantBody = (o: Record<string, unknown> = {}) => ({ granteeId: a, sourceKey: "elephant-catalog", collection: "products", fields: ["name", "price"], reason: "Web corporativa de prueba", ...o });
+  const grantBody = (o: Record<string, unknown> = {}) => ({ granteeId: a, sourceKey: "fuente-ficticia-qa", collection: "elementos", fields: ["titulo", "detalle"], reason: "Web corporativa de prueba", ...o });
 
   beforeAll(async () => {
     s = await startElephantStack(URL_!, { label: "d1", perMinute: 100_000, humanOperators: true });
@@ -48,10 +48,11 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
 
   it("catálogo de fuentes: consulta con permiso de lectura, y marca qué campos son privados", async () => {
     const r = ok(await req("token", "GET", ""));
-    const src = (r.sources as any[]).find((x) => x.key === "elephant-catalog");
+    const src = (r.sources as any[]).find((x) => x.key === "fuente-ficticia-qa");
     expect(src.grantable).toBe(true);
-    expect(src.privateFields).toEqual(expect.arrayContaining(["products.internalCost", "products.supplier"]));
-    expect(src.privateFields).not.toContain("products.name");
+    expect(src.privateFields).toEqual(expect.arrayContaining(["elementos.nota_reservada"]));
+    expect(src.privateFields).not.toContain("elementos.coste_interno"); // lo interno ni se ofrece
+    expect(src.privateFields).not.toContain("elementos.titulo");
   });
 
   it("solo una PERSONA administradora concede: ventas, token de servicio y sin sesión no", async () => {
@@ -66,7 +67,7 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
   it("validación: fuente, colección, campo y empresa inexistentes, y fuente de datos propios no concedible", async () => {
     expect((await req("sara", "POST", "/grants", grantBody({ sourceKey: "no-existe" }))).status).toBe(404);
     expect((await req("sara", "POST", "/grants", grantBody({ collection: "otra" }))).status).toBe(400);
-    const f = await req("sara", "POST", "/grants", grantBody({ fields: ["name", "inventado"] }));
+    const f = await req("sara", "POST", "/grants", grantBody({ fields: ["titulo", "inventado"] }));
     expect(f.status).toBe(400);
     expect(f.json.error).toBe("unknown_field");
     expect((await req("sara", "POST", "/grants", grantBody({ granteeId: "empresa-que-no-existe" }))).status).toBe(404);
@@ -76,19 +77,19 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
 
   it("concede, no duplica, limita, amplía y revoca con todo el rastro; campos privados exigen aviso", async () => {
     // Privado: sin confirmación, 409 con la lista; con confirmación, concede y queda anotado
-    const priv = await req("sara", "POST", "/grants", grantBody({ fields: ["name", "internalCost"] }));
+    const priv = await req("sara", "POST", "/grants", grantBody({ fields: ["titulo", "nota_reservada"] }));
     expect(priv.status).toBe(409);
-    expect(priv.json.privateFields).toEqual(["internalCost"]);
+    expect(priv.json.privateFields).toEqual(["nota_reservada"]);
     expect((await req("sara", "GET", `/tenants/${a}/grants`)).json.grants).toEqual([]); // el rechazo no dejó nada
-    const g = ok(await req("sara", "POST", "/grants", grantBody({ fields: ["name", "internalCost"], acknowledgePrivate: true }))).grant;
+    const g = ok(await req("sara", "POST", "/grants", grantBody({ fields: ["titulo", "nota_reservada"], acknowledgePrivate: true }))).grant;
     expect(g.effective).toBe(true);
-    expect(g.limits.fields).toEqual(["name", "internalCost"]);
+    expect(g.limits.fields).toEqual(["titulo", "nota_reservada"]);
     expect((await req("sara", "POST", "/grants", grantBody())).status).toBe(409); // duplicada
     // Limitar a públicos: no necesita aviso
-    const l = ok(await req("sara", "POST", `/grants/${g.id}/limit`, { fields: ["name", "price"], maxItems: 20, reason: "solo públicos" })).grant;
-    expect(l.limits).toEqual({ fields: ["name", "price"], maxItems: 20 });
+    const l = ok(await req("sara", "POST", `/grants/${g.id}/limit`, { fields: ["titulo", "detalle"], maxItems: 20, reason: "solo públicos" })).grant;
+    expect(l.limits).toEqual({ fields: ["titulo", "detalle"], maxItems: 20 });
     // Volver a abrir un privado exige aviso otra vez
-    expect((await req("sara", "POST", `/grants/${g.id}/limit`, { fields: ["supplier"], reason: "ampliar a privado" })).status).toBe(409);
+    expect((await req("sara", "POST", `/grants/${g.id}/limit`, { fields: ["nota_reservada"], reason: "ampliar a privado" })).status).toBe(409);
     const end = Date.now() + 30 * 86_400_000;
     expect(ok(await req("sara", "POST", `/grants/${g.id}/extend`, { endsAt: end, reason: "un mes de prueba" })).grant.endsAt).toBe(end);
     expect((await req("ana", "POST", `/grants/${g.id}/revoke`, { reason: "intento de ventas" })).status).toBe(403);
@@ -105,30 +106,37 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
 
   it("aislamiento y revocación efectiva: la concesión a A no abre nada a B y, al revocar, A pierde el acceso en la siguiente lectura", async () => {
     const source: DataSource = {
-      key: "elephant-catalog",
+      key: "fuente-ficticia-qa",
       label: "Catálogo",
       access: "granted",
       supportsDraft: false,
-      collections: SOURCE_DESCRIPTORS[0].collections,
+      collections: FICTITIOUS_SOURCES[0].collections,
       version: async () => "v1",
-      list: async (): Promise<SourceItem[]> => [{ key: "p1", name: "Plan", price: 10, internalCost: 3 }],
+      list: async (): Promise<SourceItem[]> => [{ key: "p1", titulo: "Uno", detalle: "Dos", nota_reservada: "x", coste_interno: 3 }],
       get: async () => null,
     };
     const reg = new DataSourceRegistry(new MysqlDataGrantStore(s.regPool)).register(source);
     const ctx = (tenantId: string) => ({ tenantId, draft: false });
-    await expect(reg.read(ctx(a), "elephant-catalog", "products")).rejects.toBeInstanceOf(DataAccessError); // sin concesión
-    const g = ok(await req("sara", "POST", "/grants", grantBody({ fields: ["name", "price"] }))).grant;
-    const items = await reg.read(ctx(a), "elephant-catalog", "products");
-    expect(items).toEqual([{ key: "p1", name: "Plan", price: 10 }]); // sin el coste interno
-    await expect(reg.read(ctx(b), "elephant-catalog", "products")).rejects.toBeInstanceOf(DataAccessError); // otra empresa: nada
+    await expect(reg.read(ctx(a), "fuente-ficticia-qa", "elementos")).rejects.toBeInstanceOf(DataAccessError); // sin concesión
+    const g = ok(await req("sara", "POST", "/grants", grantBody({ fields: ["titulo", "detalle"] }))).grant;
+    const items = await reg.read(ctx(a), "fuente-ficticia-qa", "elementos");
+    expect(items).toEqual([{ key: "p1", titulo: "Uno", detalle: "Dos" }]); // sin lo reservado ni lo interno
+    await expect(reg.read(ctx(b), "fuente-ficticia-qa", "elementos")).rejects.toBeInstanceOf(DataAccessError); // otra empresa: nada
     ok(await req("sara", "POST", `/grants/${g.id}/revoke`, { reason: "revocación efectiva" }));
-    await expect(reg.read(ctx(a), "elephant-catalog", "products")).rejects.toBeInstanceOf(DataAccessError);
+    await expect(reg.read(ctx(a), "fuente-ficticia-qa", "elementos")).rejects.toBeInstanceOf(DataAccessError);
   }, 120_000);
 
-  it("el descriptor del CRM coincide con el contrato público de la fuente real (guarda contra desajustes)", () => {
-    const d = SOURCE_DESCRIPTORS.find((x) => x.key === "elephant-catalog")!;
-    expect(d.access).toBe("granted");
-    expect(d.collections[0].fields.filter((f) => !f.public).map((f) => f.key).sort()).toEqual(["internalCost", "supplier"]);
-    void crypto;
+  it("cerrado por defecto: la lista real está vacía; campos internos y fuentes provisionales o propias nunca se conceden", async () => {
+    expect(SOURCE_DESCRIPTORS).toEqual([]); // ningún descriptor habilita acceso real hasta que D2 valide el catálogo canónico
+    const internal = await req("sara", "POST", "/grants", grantBody({ fields: ["coste_interno"], acknowledgePrivate: true }));
+    expect(internal.status).toBe(403); // ni con el aviso confirmado
+    expect(internal.json.error).toBe("internal_field");
+    const prov = await req("sara", "POST", "/grants", grantBody({ sourceKey: "fuente-provisional-qa", fields: ["titulo"] }));
+    expect(prov.status).toBe(409);
+    expect(prov.json.error).toBe("source_not_authorized");
+    expect((await req("sara", "POST", "/grants", grantBody({ sourceKey: "fuente-propia-qa", fields: ["titulo"] }))).status).toBe(409); // datos propios: sin concesiones
+    const list = ok(await req("token", "GET", "")).sources as any[];
+    expect(list.find((x) => x.key === "fuente-provisional-qa").grantable).toBe(false);
+    expect((await req("sara", "GET", "/grants?status=active")).json.grants.filter((g: any) => g.sourceKey !== "fuente-ficticia-qa")).toEqual([]);
   });
 });

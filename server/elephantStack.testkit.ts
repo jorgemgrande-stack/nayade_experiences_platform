@@ -347,6 +347,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     limits: new MysqlTenantLimitStore(regPool),
     courtesy: new MysqlCourtesyStore(regPool),
     dataSources: new (await import("./dataSources/store")).MysqlDataGrantStore(regPool),
+    dataSourceDescriptors: (await import("./dataSources/descriptors.fixture")).FICTITIOUS_SOURCES,
     internalTenants,
     ...(o.usage ? { usage: new (await import("./_core/erm/usage")).MysqlUsageStore(regPool) } : {}),
     organization: new MysqlOrganizationStore(regPool),

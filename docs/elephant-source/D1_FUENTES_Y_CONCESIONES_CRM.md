@@ -14,6 +14,13 @@ acceso entre empresas**: solo da a la administración central la herramienta par
   de una fuente concedida seguirá exigiendo que la sesión conserve la capacidad de Studio (ya garantizado por #1415).
 - Telefonía: sin solape (otras tablas y rutas). Si Telefonía publica fuentes propias, entran como un descriptor más.
 
+## Cerrado por defecto (decisión de Dirección)
+- La lista de fuentes concedibles (`descriptors.ts`) es una **lista permitida explícita y hoy está vacía**: el plano de control no
+  ofrece ni admite concesiones de ninguna fuente hasta que D2 valide el catálogo canónico y se añada su descriptor.
+- No hay atributos comerciales inventados. Un descriptor `provisional` solo se muestra; no admite concesiones (409 `source_not_authorized`).
+- Campos **internos** (`internal: true`: costes, proveedores, márgenes…) jamás se conceden, ni con el aviso confirmado (403 `internal_field`).
+- Las pruebas usan solo fuentes ficticias (`descriptors.fixture.ts`), que producción no importa.
+
 ## Rutas (`/cp/v1/data-sources`)
 | Método y ruta | Permiso | Qué hace |
 |---|---|---|
@@ -26,7 +33,7 @@ acceso entre empresas**: solo da a la administración central la herramienta par
 | POST `/data-sources/grants/:id/extend` | ídem | Cambiar vencimiento |
 | POST `/data-sources/grants/:id/revoke` | ídem | Revocar (con motivo; efecto en la siguiente lectura) |
 
-Reglas: el destinatario es una empresa existente; solo se conceden fuentes `granted` del catálogo de descriptores; los campos
+Reglas: el destinatario es una empresa existente; solo se conceden fuentes `granted` y autorizadas de la lista permitida; los campos
 nombrados deben existir; cuerpo estricto (sin campos desconocidos); motivo obligatorio. Cada cambio queda en el historial de la
 concesión (D0) **y** en el de la empresa destinataria (`data_source.*`).
 

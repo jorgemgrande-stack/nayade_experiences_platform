@@ -1,44 +1,33 @@
 /**
- * Descriptores de las fuentes de datos que el CRM puede conceder (D1).
+ * Descriptores de las fuentes de datos que el CRM puede conceder (D1). LISTA PERMITIDA EXPLÍCITA y cerrada por defecto.
  *
- * El plano de control no ejecuta fuentes: solo necesita saber qué fuentes existen, qué colecciones y campos tienen y cuáles de
- * esos campos son públicos. Es el MISMO contrato que declara cada `DataSource` del Core (`model.ts`); un test comprueba que
- * ambos coinciden cuando la fuente real se registre (D2). No hay aquí ninguna lectura de datos ni ningún permiso.
+ * El plano de control no ejecuta fuentes: solo necesita saber qué fuentes están AUTORIZADAS para concederse, con qué
+ * colecciones y campos. Hoy la lista está VACÍA a propósito: ninguna fuente está autorizada hasta que D2 valide el catálogo
+ * canónico y se añada aquí su descriptor, con su revisión. Un descriptor provisional (`status: "provisional"`) se muestra
+ * pero NO admite concesiones. No hay aquí atributos comerciales inventados ni ninguna lectura de datos.
+ *
+ * Campos: `public` (se devuelve sin más), no público (solo si la concesión lo nombra y se confirma el aviso) e `internal`
+ * (jamás concedible, ni con aviso: costes, proveedores, márgenes…).
  */
-import type { DataSource, SourceCollection } from "./model";
+import type { DataSource, SourceCollection, SourceField } from "./model";
 
+export type DescriptorField = SourceField & { /** Nunca se concede, ni siquiera con aviso confirmado. */ internal?: boolean };
+export interface DescriptorCollection extends Omit<SourceCollection, "fields"> {
+  fields: DescriptorField[];
+}
 export interface SourceDescriptor {
   key: string;
   label: string;
   access: DataSource["access"];
+  /** `authorized`: puede concederse. `provisional`: solo se muestra; sin contrato definitivo no hay concesiones. */
+  status: "authorized" | "provisional";
   /** Empresa propietaria; null = la plataforma. */
   ownerTenantId: string | null;
-  collections: SourceCollection[];
+  collections: DescriptorCollection[];
 }
 
-/** Resumen de un descriptor a partir de una fuente real del Core (para el test de coincidencia). */
-export const describeSource = (s: DataSource, ownerTenantId: string | null = null): SourceDescriptor => ({ key: s.key, label: s.label, access: s.access, ownerTenantId, collections: s.collections });
+/** Resumen de un descriptor a partir de una fuente real del Core (para el test de coincidencia en D2). */
+export const describeSource = (s: DataSource, ownerTenantId: string | null = null): SourceDescriptor => ({ key: s.key, label: s.label, access: s.access, status: "provisional", ownerTenantId, collections: s.collections });
 
-export const SOURCE_DESCRIPTORS: readonly SourceDescriptor[] = [
-  {
-    key: "elephant-catalog",
-    label: "Catálogo central de Elephant",
-    access: "granted",
-    ownerTenantId: null,
-    collections: [
-      {
-        key: "products",
-        label: "Productos y planes",
-        fields: [
-          { key: "name", label: "Nombre", type: "text", public: true },
-          { key: "description", label: "Descripción", type: "text", public: true },
-          { key: "price", label: "Precio de venta", type: "money", public: true },
-          { key: "image", label: "Imagen", type: "text", public: true },
-          { key: "sku", label: "Referencia", type: "text", public: true },
-          { key: "internalCost", label: "Coste interno", type: "money", public: false },
-          { key: "supplier", label: "Proveedor", type: "text", public: false },
-        ],
-      },
-    ],
-  },
-];
+/** Fuentes autorizadas para conceder. Vacía hasta D2 (catálogo canónico validado). */
+export const SOURCE_DESCRIPTORS: readonly SourceDescriptor[] = [];

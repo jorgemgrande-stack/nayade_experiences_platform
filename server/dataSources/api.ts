@@ -56,7 +56,7 @@ const limitBody = z.object({ fields: fields.optional(), maxItems: z.number().int
 const extendBody = z.object({ endsAt: z.number().int().positive().nullable(), reason }).strict();
 const revokeBody = z.object({ reason }).strict();
 
-const STATUS: Record<string, number> = { invalid: 400, duplicate: 409, not_found: 404, self_grant: 409, unknown_source: 404, unknown_collection: 400, unknown_field: 400, tenant_not_found: 404, private_fields: 409, not_grantable: 409 };
+const STATUS: Record<string, number> = { invalid: 400, duplicate: 409, not_found: 404, self_grant: 409, unknown_source: 404, unknown_collection: 400, unknown_field: 400, internal_field: 403, source_not_authorized: 409, tenant_not_found: 404, private_fields: 409, not_grantable: 409 };
 class ApiError extends Error {
   constructor(public readonly code: string, message: string, public readonly extra: Record<string, unknown> = {}) {
     super(message);
@@ -84,6 +84,7 @@ export function createDataSourcesRouter(d: DataSourcesApiDeps): express.Router {
     const s = d.sources().find((x) => x.key === key);
     if (!s) throw new ApiError("unknown_source", "La fuente de datos no existe.");
     if (s.access !== "granted") throw new ApiError("not_grantable", "Esa fuente es de datos propios de cada empresa: no admite concesiones.");
+    if (s.status !== "authorized") throw new ApiError("source_not_authorized", "Esa fuente aún no está autorizada para conceder acceso (contrato definitivo pendiente).");
     return s;
   };
   /** Campos nombrados que existen en la colección (o en todas con «*») y cuáles de ellos no son públicos. */
@@ -94,6 +95,8 @@ export function createDataSourcesRouter(d: DataSourcesApiDeps): express.Router {
     const all = cols.flatMap((c) => c.fields);
     const unknown = named.filter((f) => !all.some((x) => x.key === f));
     if (unknown.length) throw new ApiError("unknown_field", `Campos que no existen en la fuente: ${unknown.join(", ")}.`, { fields: unknown });
+    const internal = named.filter((f) => all.some((x) => x.key === f && x.internal));
+    if (internal.length) throw new ApiError("internal_field", `Campos internos que no se pueden conceder: ${internal.join(", ")}.`, { fields: internal });
     const priv = named.filter((f) => all.some((x) => x.key === f && !x.public));
     if (priv.length && !acknowledged) throw new ApiError("private_fields", "Entre los campos hay datos privados (no públicos). Confirma que la empresa destinataria puede verlos.", { privateFields: priv });
     return priv;
@@ -108,8 +111,8 @@ export function createDataSourcesRouter(d: DataSourcesApiDeps): express.Router {
     return {
       sources: d.sources().map((s) => ({
         ...s,
-        grantable: s.access === "granted",
-        privateFields: s.collections.flatMap((c) => c.fields.filter((f) => !f.public).map((f) => `${c.key}.${f.key}`)),
+        grantable: s.access === "granted" && s.status === "authorized",
+        privateFields: s.collections.flatMap((c) => c.fields.filter((f) => !f.public && !f.internal).map((f) => `${c.key}.${f.key}`)),
         activeGrants: grants.filter((g) => g.sourceKey === s.key && isGrantActive(g, now())).length,
       })),
     };
