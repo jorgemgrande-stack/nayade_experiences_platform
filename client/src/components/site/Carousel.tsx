@@ -25,6 +25,9 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [paused, setPaused] = useState(false);
+  // Fuera de la pantalla no avanza (nadie lo ve ni puede detenerlo)
+  const [inView, setInView] = useState(true);
+  const root = useRef<HTMLDivElement>(null);
   // Botón de detener/reanudar el avance automático (WCAG 2.2.2): la decisión de la persona prevalece sobre el ratón y el foco
   // null: automático (se detiene con el ratón/foco); true: detenido por la persona; false: reanudado por la persona (ignora ratón y foco)
   const [stopped, setStopped] = useState<boolean | null>(null);
@@ -61,15 +64,24 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   }, [activeIndex, items.length]);
 
   useEffect(() => {
-    if (!autoplay || stopped === true || (stopped === null && paused) || pages < 2 || prefersReducedMotion()) return;
+    if (!autoplay || !inView || stopped === true || (stopped === null && paused) || pages < 2 || prefersReducedMotion()) return;
     const t = setInterval(() => go(page + 1), intervalMs);
     return () => clearInterval(t);
-  }, [autoplay, stopped, paused, pages, page, intervalMs, go]);
+  }, [autoplay, inView, stopped, paused, pages, page, intervalMs, go]);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const many = pages > 1;
   const moving = autoplay && stopped !== true && !prefersReducedMotion();
   return (
     <div
+      ref={root}
       className={cn("relative", className)}
       role="region"
       aria-roledescription="carrusel"
@@ -114,7 +126,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
             type="button"
             onClick={() => go(page - 1)}
             aria-label="Anterior"
-            className="absolute left-0 top-1/2 z-10 hidden h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:flex"
+            className="absolute left-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:left-0 sm:h-10 sm:w-10 sm:-translate-x-1/2"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -122,7 +134,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
             type="button"
             onClick={() => go(page + 1)}
             aria-label="Siguiente"
-            className="absolute right-0 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 translate-x-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:flex"
+            className="absolute right-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:right-0 sm:h-10 sm:w-10 sm:translate-x-1/2"
           >
             <ChevronRight className="h-5 w-5" />
           </button>

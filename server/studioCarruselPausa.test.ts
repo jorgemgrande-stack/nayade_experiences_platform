@@ -17,3 +17,16 @@ describe("carrusel y presentación: detener el avance automático", () => {
     });
   }
 });
+
+describe("carrusel: móvil y fuera de vista", () => {
+  const s = read("Carousel.tsx");
+  it("las flechas se ven también en móvil y con tamaño táctil", () => {
+    expect(s).not.toMatch(/aria-label="(Anterior|Siguiente)"[\s\S]{0,40}hidden/);
+    expect(s).toContain("h-11 w-11");
+    expect(s).not.toContain("hidden h-10 w-10");
+  });
+  it("no avanza solo fuera de la pantalla", () => {
+    expect(s).toContain("IntersectionObserver");
+    expect(s).toMatch(/!autoplay \|\| !inView/);
+  });
+});
