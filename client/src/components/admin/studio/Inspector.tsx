@@ -595,6 +595,17 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
   const update = (key: string, patch: Partial<CarouselMedia>) => write((cur) => patchByKey(cur, key, () => patch), !("url" in patch) && !("kind" in patch));
+  // ST-06: cambiar la foto (o la portada de un vídeo) retira la descripción de la anterior
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    write((cur) => patchByKey(cur, key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<CarouselMedia>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= value.length) return;
@@ -635,7 +646,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
               </>
             )}
-            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
           </div>
         );
@@ -788,9 +799,20 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                     targets={targets}
                     blockId={`${blockId}-${key}`}
                     ctx={{ items: value, index: i }}
-                    set={(k, v, coalesce = true) =>
-                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
-                    }
+                    set={(k, v, coalesce = true) => {
+                      // ST-06: cambiar la foto de una tarjeta o diapositiva retira la descripción y lo demás que era de la anterior
+                      if (sub.kind === "image" && k === sub.key && typeof v === "string") {
+                        const r = changeImage(item as unknown as Record<string, unknown>, k, v, sub.altKey);
+                        write((cur) => patchByKey(cur, key, (it) => {
+                          const out = changeImage(it as unknown as Record<string, unknown>, k, v, sub.altKey).data as Record<string, unknown>;
+                          for (const kk of Object.keys(it)) if (!(kk in out)) out[kk] = undefined;
+                          return out as Partial<typeof it>;
+                        }), false);
+                        if (r.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+                        return;
+                      }
+                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce);
+                    }}
                   />
                   )
                 ))}
