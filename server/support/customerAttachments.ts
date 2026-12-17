@@ -10,7 +10,8 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
-import { attachmentStatus, attachmentView, customerAttachmentView, decodeUpload, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
+import { attachmentStatus, attachmentView, customerAttachmentView, decodeUpload, requireAttachmentsEnabled, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { customerActor } from "./customerTickets";
 import { opsLog } from "../_core/ops/log";
 
@@ -36,12 +37,15 @@ const wrap =
     });
   };
 
-export function createCustomerAttachmentsRouter(tickets: TicketService, files: AttachmentService | null): Router {
+export function createCustomerAttachmentsRouter(tickets: TicketService, files: AttachmentService | null, o: { access?: AttachmentAccess | null } = {}): Router {
   const r = express.Router();
   if (!files) return r;
   r.use("/tenants/:tenantId/tickets/:id/attachments", requireCoreSupport, (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
-    next();
+    // Control por empresa (denegación por defecto): vale para subir, listar, descargar y pedir retirada
+    const t = tenant.safeParse(_req.params.tenantId);
+    if (!t.success) return void res.status(400).json({ error: "invalid_request", message: "Empresa no válida" });
+    requireAttachmentsEnabled(o.access, t.data).then(() => next(), (e) => (e instanceof AttachmentError ? res.status(attachmentStatus(e.code)).json({ error: e.code, message: e.message }) : res.status(500).json({ error: "internal_error", message: "Error interno" })));
   });
 
   r.post("/tenants/:tenantId/tickets/:id/attachments", uploadJson, wrap(async (req, res) => {

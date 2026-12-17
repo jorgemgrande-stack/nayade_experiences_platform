@@ -15,7 +15,7 @@ import type { ScanStore } from "../files/scan/worker";
 
 export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, reserveMs: 5 * 60_000 } as const;
 
-export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed" | "restricted";
+export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed" | "restricted" | "not_enabled";
 export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped";
 export class AttachmentError extends Error {
   constructor(public readonly code: AttachmentErrorCode, message: string) {

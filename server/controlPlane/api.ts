@@ -87,6 +87,8 @@ import type { SupportDirectory } from "../_core/support/directory";
 import { createTicketsRouter } from "./tickets";
 import { createTicketRepliesRouter } from "./ticketReplies";
 import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAttachments";
+import { createAttachmentAccessRouter } from "./attachmentAccessRouter";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import type { AttachmentService } from "../_core/support/attachments";
 import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
@@ -375,6 +377,8 @@ export interface ControlPlaneDeps {
   supportScanStatus?: (() => Promise<unknown>) | null;
   /** Personas y equipos a los que se puede asignar un ticket (sin él, el responsable sigue siendo texto libre). */
   supportDirectory?: SupportDirectory | null;
+  /** Control por empresa de los adjuntos (denegación por defecto). Sin él, el servidor de producción no monta adjuntos. */
+  supportAttachmentAccess?: AttachmentAccess | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -4236,11 +4240,12 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   if (d.tickets) {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
-    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
+    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { access: d.supportAttachmentAccess }));
+    if (d.supportAttachments && d.supportAttachmentAccess) router.use("/", createAttachmentAccessRouter(d.supportAttachmentAccess, async (t) => (await d.reader.getTenant(t)) !== null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
-    router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null));
-    router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
+    router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null, { access: d.supportAttachmentAccess }));
+    router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, attachmentAccess: d.supportAttachmentAccess, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
     // Vista por empresa: el tenant de la ruta fuerza el filtro y valida su existencia.
     router.get(
       "/tenants/:id/tickets",
