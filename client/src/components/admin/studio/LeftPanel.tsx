@@ -372,7 +372,7 @@ function Library({
             {g.key === "sections" &&
               categories.map((c) => (
                 <div key={c.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h2>
                   <div className="grid grid-cols-2 gap-2">
                     {c.presetList.map((p) => {
                       const blocks = presetSamples.get(p.key) ?? [];
@@ -397,7 +397,7 @@ function Library({
             {g.key === "elements" &&
               elements.map((cat) => (
                 <div key={cat.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h2>
                   <div className={cn("grid", columns === 3 ? "grid-cols-3 gap-1" : "grid-cols-2 gap-2")}>
                 {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
@@ -651,7 +651,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
   const sub = (title: string, list: SitePage[]) =>
     list.length > 0 && (
       <div className="space-y-0.5">
-        <h4 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h4>
+        <h3 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h3>
         {list.map((p) => (
           <PageRow key={p.slug} p={p} current={p.slug === currentSlug} onOpen={() => onOpenPage(p.slug)} />
         ))}
@@ -662,7 +662,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
     <div className="space-y-4 p-3">
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-paginas">
         <div className="flex items-center justify-between px-2 pb-1 pt-1">
-          <h3 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h3>
+          <h2 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h2>
           <Link href="/admin/cms/paginas?nueva=1" className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary hover:bg-muted">
             <Plus className="h-3.5 w-3.5" />{" "}{tx("Nueva página")}</Link>
         </div>
@@ -672,7 +672,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
         <Link href="/admin/cms/paginas" className="mt-1 block rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">{tx("Gestionar páginas: crear, duplicar y eliminar")}</Link>
       </section>
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-ajustes">
-        <h3 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h3>
+        <h2 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h2>
         <p className="px-2 pb-1 text-xs text-muted-foreground">{tx("Afecta a todas las páginas de tu web.")}</p>
         <button type="button" onClick={onGlobalStyle} className={settingClass}>
           <Palette className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
