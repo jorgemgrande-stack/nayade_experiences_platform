@@ -10,6 +10,8 @@ import { QuotaExceededError } from "./erm/types";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor, stripPublicationFields } from "../internalTenants/catalogPermissions";
 import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
+import { TELEPHONY_ERROR_CODE, TelephonyCapabilityError, isTelephonyManagement, telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
+import { isCorporateInternal } from "./licenseClass/access";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
@@ -45,6 +47,7 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
     data.appCode = error.cause.appCode;
     data.requiredLevel = error.cause.level;
   }
+  if (error.cause instanceof TelephonyCapabilityError) data.appCode = TELEPHONY_ERROR_CODE;
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
     data.requiredLevel = error.cause.level;
@@ -89,6 +92,22 @@ const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawI
   if (cat === "edit" && ctx.corporate && type === "mutation" && !catalogLevelAllowed(ctx.corporate.caps, "publish")) {
     const raw = await getRawInput().catch(() => undefined);
     return next({ getRawInput: async () => stripPublicationFields(path, raw) });
+  }
+  return next();
+});
+
+/**
+ * Gestión de telefonía en la EMPRESA INTERNA: exige `telephony.manage` en la sesión corporativa (ya recortada a las capacidades vigentes).
+ * Sin sesión corporativa válida (entrada local, cookie ajena, caducada o revocada) se deniega. No cambia las empresas clientes ni el soporte
+ * delegado, y no sustituye al rol de panel ni a la licencia (los comprueban `adminProcedure` y `gate` de zadarma). Ver internalTenants/telephonyPermissions.ts.
+ */
+const corporateTelephonyGate = t.middleware(async ({ ctx, path, next }) => {
+  if (!ctx.user || !isTelephonyManagement(path)) return next();
+  if ((ctx.user as { loginMethod?: string }).loginMethod === "support") return next();
+  if (!(await isCorporateInternal())) return next();
+  if (!telephonyManageAllowed(ctx.corporate?.caps)) {
+    const cause = new TelephonyCapabilityError();
+    throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
   }
   return next();
 });
@@ -146,7 +165,7 @@ const supportGate = t.middleware(async ({ ctx, path, type, next, getRawInput }) 
   return r;
 });
 
-const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate).use(corporateStudioGate);
+const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate).use(corporateStudioGate).use(corporateTelephonyGate);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {

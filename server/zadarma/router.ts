@@ -7,7 +7,9 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router, staffProcedure } from "../_core/trpc";
+import { isCorporateInternal } from "../_core/licenseClass/access";
+import { telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
 import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
@@ -140,6 +142,11 @@ export const zadarmaRouter = router({
   // Menú del panel: ¿está encendida la telefonía en esta instalación? (sin datos; la licencia de cada módulo la comprueba cada procedimiento)
   status: staffProcedure.query(async () => ({ enabled: zadarmaMode() !== "off" })),
   // ── Punto común ──────────────────────────────────────────────────────────────────
+  // Informa a la interfaz de si la persona puede gestionar la telefonía (no es una barrera: la guarda es del servidor, `corporateTelephonyGate`)
+  permissions: protectedProcedure.query(async ({ ctx }) => {
+    const internal = await isCorporateInternal();
+    return { restricted: internal, canManage: !internal || telephonyManageAllowed(ctx.corporate?.caps) };
+  }),
   overview: adminSetup(...ANY).query(() =>
     handle(async () => {
       const d = zadarmaDeps();
