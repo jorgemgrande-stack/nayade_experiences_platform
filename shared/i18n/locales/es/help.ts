@@ -75,6 +75,7 @@ export default {
     fileDownloadError: "No se ha podido descargar el archivo",
     fileWithdrawn: "Archivo retirado por el equipo de soporte",
     csvSafe: "Descargada la versión segura del CSV ({n} celdas neutralizadas: las que parecían fórmulas llevan un apóstrofo delante). El original no se ha modificado.",
+    csvReview: "Este CSV tiene comillas o espacios ambiguos que cada programa interpreta de forma distinta: se han neutralizado {n} celdas, pero NO se garantiza que sea seguro. Ábrelo solo si confías en quien lo envió.",
     csvOriginal: "Descargar original",
     csvOriginalWarn: "El CSV original puede contener fórmulas que se ejecuten al abrirlo en una hoja de cálculo. ¿Descargar el original de todos modos?",
     attachExpired: "Estos archivos han caducado sin enviarse ({name}). Vuelve a adjuntarlos; tu texto no se ha perdido.",
