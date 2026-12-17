@@ -132,3 +132,43 @@ El diálogo de publicación avisa (5) de fotos y textos de ejemplo sin cambiar: 
 - Precios del catálogo de producción y cualquier enlace real Portada↔catálogo.
 - Cableado de D2 en pagos (`revalidateCatalog`, 409 con detalle, `mustReconfirm`): pendiente de la revisión de Stripe; sin ventas ni cobros.
 - CI de `ba4135b0` y posteriores.
+
+## Integración del estado de bloques en `public.getTenantPage` (17/12, noche 7)
+
+Implementada en la rama de D2 (#1421), sin tocar componentes de Studio ni pagos:
+
+- **Dónde:** `server/routers.ts` → `getTenantPage`, en los dos `return` que devuelven bloques (traducida y principal/respaldo), **después** de `renderBlockTokens` + `filterScheduledBlocks`, mediante `attachPageBlockStates` (`server/dataSources/attachPageBlockStates.ts` → `attachBlockStates.ts`). Nunca en `redirect`, `notFound`, `null` ni en `cms.pagePreview` (comprobado). Campo aditivo `blockStates`; solo `blockId`, `state`, `count`. Sin bloques dinámicos, la respuesta no lleva el campo. Un fallo del cálculo nunca rompe la página (se devuelve sin estados).
+- **Idioma:** el de la petición (`input.locale`; `undefined` si la página se resuelve como principal), **nunca `htmlLang`**. La consulta recibe ese mismo valor y aplica su propio fallback (`publicExtraLocale`); `resolveBlockLocale` lo resuelve para `translated_only`.
+- **Misma lógica que la consulta real:** el listado sale de `publicProductListing` (nuevo, en `server/publicCatalog.ts`), que ahora usa también `public.getExperiences`; mismos argumentos fijos que el cliente (`PRODUCTS_BLOCK_QUERY`: 50, `includeSoldOut`, precio «desde»). Los publicados e inactivos cuentan (se pintan como agotados); los borradores no. Categoría y `firstSlugs` replican la selección del cliente (`selectProductsForBlock`). Bloques dentro de secciones y ventanas también se recogen.
+- **`limit: "all"` → `unavailable`** (sin tope entero, como pide #1429); categoría inexistente → `empty`; fallo de la consulta → `unavailable`, nunca `empty`.
+- **Duplicación conocida:** la selección existe también en `PageBlocksView` (cliente). Hasta que Studio la comparta desde `shared/`, la paridad se protege con pruebas; no se ha modificado su componente.
+- **Pruebas:** 8 unitarias (`productsBlock.test.ts`) y 7 MySQL (`blockStates.tenantPage.mysql.test.ts`: principal, español con respaldo, español traducida y publicada, prefijo del principal (redirección sin estados), `unavailable`, categoría ausente, sin bloques, dos empresas, página inexistente y `pagePreview`). Regresión de `getTenantPage` en MySQL: edición multilingüe, constructor y idioma principal (19 pruebas) en verde.
+
+## Carrusel con imágenes y movimiento reducido (QA propia, 17/12 noche 7)
+
+Web de QA aislada; las tres imágenes de prueba se subieron **desde la interfaz** (Studio › Carrusel de imágenes › Añadir imagen); publicado solo en la web de QA.
+- Público: 3 imágenes cargadas (`loading="lazy"`), cada una con botón «Ampliar imagen»; contenedor `role="region"` con desplazamiento por fijación (`snap-x mandatory`), sin avance automático. En 390 px: 3 indicadores (`role="tab"`), flechas ocultas por diseño por debajo de `sm`, y la flecha derecha del teclado avanza una página (indicador 2 seleccionado).
+- **Movimiento reducido:** el componente aplica `motion-reduce:scroll-auto` y la hoja compilada trae la regla dentro de `@media (prefers-reduced-motion: reduce)` (`scroll-behavior: auto`). Verificado **por análisis del código y de la hoja compilada, no emulado** (la herramienta del navegador no permite activar la preferencia).
+- Hallazgo menor: sin descripción escrita, las imágenes salen con `alt=""` y el diálogo de publicación no lo avisa como en la presentación de diapositivas (carencia de claridad, no de función).
+- Carencia de la propia pila de QA, no del producto: el arnés `elephantStack.testkit` no monta las rutas de subida ni de ficheros; para esta prueba se añadieron temporalmente (sin commit) y se revirtieron.
+
+## Qué falta para mostrar precios dinámicos desde el inspector
+
+Hoy `PricingPlan` (`shared/pageBlocks.ts`) guarda `price`, `period`, `note` y sus variantes anuales como **texto libre**; no hay vínculo con el catálogo. Para que una persona los enlace desde el inspector, sin tocar código (principio P0), falta:
+
+1. **Modelo:** un campo opcional de enlace en cada plan, p. ej. `source?: { kind: "catalog_plan"; planKey: string }`, con el texto actual como **valor de respaldo**. Sin enlace, todo igual que hoy (compatibilidad total con páginas guardadas).
+2. **Fuente única y pública:** exponer en `getTenantPage` (o una consulta pública) solo la proyección publicada de D2 (`projectPlans` / `PlanCatalogAuthority`): `key`, importe, moneda, periodicidad, impuestos («IVA no incluido»), estado y tipo de venta (`self_service` vs `on_request`). Nada de tarifas copiadas a mano.
+3. **Resolución en servidor:** sustituir precio, periodo y nota en la respuesta de página (como `renderBlockTokens`), con formato por idioma, y con las mismas reglas de estado: sin catálogo o plan retirado → `unavailable` (se mantiene el texto de respaldo o se oculta el precio, a decidir con Studio); `on_request` → «Consultar», sin importe ni botón de contratación directa.
+4. **Inspector:** selector de plan (de la proyección, no escrito), selector de periodicidad (mensual/anual, que ya existe como par `price`/`priceAnnual`), vista previa del importe resuelto, aviso si el plan no existe, está retirado o es solo a petición, y botón «Desvincular».
+5. **Coherencia con Checkout:** el botón de contratar debe llevar versión y tarifa vistas; Checkout ya prepara la revalidación (`revalidateCatalog`, apagada) y la reconfirmación (`mustReconfirm`): **requiere la revisión de Stripe** antes de cablearse.
+6. **Invalidación:** al publicar el catálogo central, la autoridad invalida su caché (`invalidate()`); las páginas con precios enlazados deben recalcularse (sin caché larga en el lado público).
+7. **Pruebas:** el plan cambia de importe (editorial vs comercial, `catalogChange`), plan retirado, `on_request`, otro idioma, dos empresas, y páginas antiguas sin enlace idénticas a hoy.
+
+Estado: **no implementado** (depende de D2/CAP-02, de la decisión de Studio sobre el campo del bloque y de la revisión de Stripe). Los precios de la Portada de `big-elephant` siguen siendo estáticos.
+
+## No validado (actualización de noche 7)
+
+- Reducción de movimiento emulada en el navegador (solo análisis de código y de la hoja compilada).
+- `alt` real de imágenes y vídeos del carrusel; arrastre táctil físico y visor ampliado.
+- Rendimiento del cálculo de estados con catálogos de más de 50 productos (el contrato los trata como `unavailable` con «todo»).
+- CI de `f59ae45b` y posteriores; el cliente de Studio leyendo `blockStates` (no se tocó).
