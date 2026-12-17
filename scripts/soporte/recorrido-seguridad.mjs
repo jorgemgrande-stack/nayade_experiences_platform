@@ -200,6 +200,23 @@ const martaApi = await marta.p.evaluate(async () => {
   return { status: r.status, type: r.headers.get("content-type") };
 });
 ok("6d3 El servidor deniega el acceso excepcional a Soporte (403) y no hay descarga", martaApi.status === 403 && !martaDownloaded, String(martaApi.status));
+// ADMINISTRADOR (sara): tampoco hereda tickets:restricted (solo superadmin); gestiona la solicitud pero no abre el documento
+await openTicket(sara, "Seguridad de adjuntos QA");
+let saraDownloaded = false;
+sara.p.on("download", () => (saraDownloaded = true));
+ok("6d4 Administrador NO ve «Abrir (acceso excepcional)» y sigue viendo aceptar/rechazar", (await sara.p.locator('[data-testid="abrir-restringido"]').count()) === 0 && (await sara.p.locator('[data-testid="aceptar-retirada"]').count()) >= 1);
+const saraApi = await sara.p.evaluate(async () => {
+  const csrf = (JSON.parse(localStorage.getItem("be-crm-session") || sessionStorage.getItem("be-crm-session") || "{}")).csrf || "";
+  const tl = (await (await fetch("/cp/v1/tickets?limit=100", { credentials: "include" })).json()).tickets;
+  const t = tl.find((x) => JSON.stringify(x).includes("Seguridad de adjuntos QA")).id;
+  const list = (await (await fetch("/cp/v1/tickets/" + t + "/attachments", { credentials: "include" })).json()).attachments;
+  const req = list.find((x) => x.request && x.request.state === "pending") || list[0];
+  const r = await fetch("/cp/v1/tickets/" + t + "/attachments/" + req.id + "/restricted-access", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ reason: "Intento de administrador sin el permiso reservado" }) });
+  return { status: r.status };
+});
+ok("6d5 El servidor deniega el acceso excepcional al Administrador (403) y no hay descarga", saraApi.status === 403 && !saraDownloaded, String(saraApi.status));
+const sesionSara = await sara.p.evaluate(async () => { const r = await fetch("/cp/v1/auth/session", { credentials: "include" }); return r.ok ? (await r.json()).scopes ?? null : null; });
+ok("6d6 La sesión del Administrador no contiene tickets:restricted (y conserva tickets:write)", Array.isArray(sesionSara) ? !sesionSara.includes("tickets:restricted") && sesionSara.includes("tickets:write") : false, Array.isArray(sesionSara) ? String(sesionSara.length) + " scopes" : "sesión no disponible");
 const root = await crm(ROOT);
 await openTicket(root, "Seguridad de adjuntos QA");
 const d6 = root.p.waitForEvent("download", { timeout: 15000 });
