@@ -17,6 +17,8 @@ interface PublicLayoutProps {
   darkContent?: boolean;
   /** Fuerza siempre light mode eliminando html.dark mientras el componente está montado */
   forcePublicLight?: boolean;
+  /** La página aún está cargando: el pie no se pinta hasta que llegue el contenido (así no salta de sitio). Sin efecto en el diseño final. */
+  loading?: boolean;
 }
 
 /**
@@ -75,6 +77,7 @@ export default function PublicLayout({
   fullWidthHero = false,
   darkContent = false,
   forcePublicLight = false,
+  loading = false,
 }: PublicLayoutProps) {
   const { adminTheme, publicTheme } = useTheme();
   // Web neutra de una empresa: sin la barra superior de la instalación propia (32 px menos de cabecera)
@@ -115,6 +118,7 @@ export default function PublicLayout({
     <div className={cn(addDark && "dark")}>
       <div
         data-site-root
+        data-page-loading={loading ? "" : undefined}
         className={cn(
           "min-h-screen flex flex-col",
           forceLight && "force-light",
