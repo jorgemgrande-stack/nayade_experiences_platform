@@ -13,6 +13,7 @@
  *    proyección anterior deja de valer (`ProjectionHolder.apply`) y `contractableTariff` lo detecta por versión caducada.
  *  - Contratar nunca recibe un importe: `contractableTariff` devuelve el de la proyección vigente, o lanza `TariffError`.
  */
+import crypto from "node:crypto";
 import type { SiteDocument } from "../web/service";
 
 /** Monedas admitidas por la proyección (ampliable solo con decisión de Dirección). */
@@ -33,12 +34,33 @@ export interface PlanPrice {
   catalogVersion: string;
 }
 
+/** Condiciones comerciales del plan (lo que cambia lo que la persona contrata, no cómo se cuenta en la web). */
+export interface PlanTerms {
+  billingModel: unknown;
+  limits: unknown;
+  quotas: unknown;
+  includes: unknown;
+  dependencies: unknown;
+  capabilities: unknown;
+  thirdPartyCosts: unknown;
+}
 export interface PlanProjection {
   key: string;
   name: string;
   family: string;
   commercialStatus: CommercialStatus;
   prices: PlanPrice[];
+  terms: PlanTerms;
+  /** Huella de lo comercial (estado, tarifas con moneda/periodo/IVA, condiciones). NO incluye textos editoriales. */
+  commercialFingerprint: string;
+}
+
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+/** Huella comercial de un plan: dos versiones del catálogo con la misma huella solo se diferencian en lo editorial. */
+export function fingerprintOf(p: Pick<PlanProjection, "key" | "commercialStatus" | "prices" | "terms">): string {
+  const prices = p.prices.map((x) => ({ kind: x.kind, amountCents: x.amountCents, currency: x.currency, tax: x.tax })).sort((a, b) => (a.kind < b.kind ? -1 : 1));
+  return crypto.createHash("sha256").update(canon({ key: p.key, status: p.commercialStatus, prices, terms: p.terms })).digest("hex").slice(0, 16);
 }
 
 export interface RejectedEntry {
@@ -106,7 +128,10 @@ export function projectPlans(site: Pick<SiteDocument, "version" | "generatedAt" 
     if (dup) { rejected.push({ key: p.key, reason: "dos tarifas para el mismo periodo" }); continue; }
     if (!prices.length) { rejected.push({ key: p.key, reason: "sin ninguna tarifa válida" }); continue; }
     const cat = p.catalog as { commercialStatus?: unknown } | undefined;
-    plans.push({ key: p.key, name: typeof p.name === "string" ? p.name : p.key, family: p.family, commercialStatus: isStatus(cat?.commercialStatus) ? cat.commercialStatus : "on_request", prices });
+    const c = (p.catalog ?? {}) as Record<string, unknown>;
+    const terms: PlanTerms = { billingModel: p.billingModel ?? null, limits: p.limits ?? [], quotas: c.quotas ?? [], includes: p.includes ?? [], dependencies: p.dependencies ?? [], capabilities: c.capabilities ?? [], thirdPartyCosts: p.thirdPartyCosts ?? null };
+    const base = { key: p.key, commercialStatus: isStatus(cat?.commercialStatus) ? cat.commercialStatus : ("on_request" as CommercialStatus), prices, terms };
+    plans.push({ ...base, name: typeof p.name === "string" ? p.name : p.key, family: p.family, commercialFingerprint: fingerprintOf(base) });
   }
   return { version: site.version, generatedAt: site.generatedAt, plans, rejected };
 }

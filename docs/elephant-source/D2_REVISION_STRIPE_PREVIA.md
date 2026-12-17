@@ -40,3 +40,11 @@ Nada en gateway, store, webhooks, eventos, facturación, Prices ni Customer Port
 2. Decidir el falso positivo de `version` (§4).
 3. Cablear `selfService`/`panelConversion` y la pantalla (PR aparte, tras 1-2).
 4. QA con dos réplicas reales y Stripe TEST; solo entonces, interruptor en live por decisión de Dirección.
+
+## 7. Cambios editoriales frente a comerciales (casos simulados, 17/12)
+Para resolver el falso positivo de §4 sin tocar pagos: `server/dataSources/catalogChange.ts` (`classifyChange`, `mustReconfirm`) y la huella comercial `commercialFingerprint` de cada plan proyectado (estado, tarifas con moneda/periodo/IVA y condiciones: facturación, límites, cuotas, inclusiones, dependencias, capacidades y costes de terceros; **sin** nombre, eslogan, descripción, presentación ni orden).
+- Editorial (no reconfirma): nombre, eslogan, descripción, presentación, orden.
+- Comercial (reconfirma al que contrata ese plan y periodo): importe, moneda, periodicidad (tarifa retirada), IVA (tratamiento o tipo), estado comercial, límites, cuotas, inclusiones, costes de terceros, plan retirado.
+- Un cambio comercial en otro plan, o en el otro periodo (anual vs mensual), no obliga a reconfirmar.
+- Una moneda no admitida invalida la tarifa (se ve como retirada).
+20 casos simulados en `catalogChange.test.ts`. **No cableado**: sustituir la comparación de `catalogVersion` en `catalogRevalidation.ts` por `mustReconfirm` es un cambio en el servicio de pagos y queda a la revisión de Stripe.
