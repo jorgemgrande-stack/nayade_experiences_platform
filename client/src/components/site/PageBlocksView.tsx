@@ -56,6 +56,7 @@ import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { useTestSale } from "@/components/site/TestSale";
 import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
+import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 
@@ -1993,7 +1994,10 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   const failed = products.isError && !products.data;
   const emptyMessage = (d.emptyText ?? "").trim();
   // Pista de «vacío la última vez»: sin mensaje y sin edición, no se reserva esqueleto que luego se colapsaría (salto de diseño)
-  const knownEmpty = useCatalogEmptyHint(`products:${site.locale}:${d.categorySlug ?? ""}:${limit}`, !products.isLoading && !failed, !items.length);
+  // El estado calculado por el servidor manda; sin él (servidor antiguo) vale la pista local
+  const serverState = useServerBlockState(b.id);
+  const localHint = useCatalogEmptyHint(`products:${site.locale}:${d.categorySlug ?? ""}:${limit}`, !products.isLoading && !failed, !items.length);
+  const knownEmpty = knownEmptyFrom(serverState, localHint);
   if (!products.isLoading && !failed && !items.length && !ed && !emptyMessage) return null;
   if (products.isLoading && knownEmpty && !ed && !emptyMessage) return <div role="status" aria-live="polite" className="sr-only">{ui.blockLoading}</div>;
   return (
