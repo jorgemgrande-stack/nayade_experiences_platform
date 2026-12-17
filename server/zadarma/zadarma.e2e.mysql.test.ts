@@ -187,7 +187,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const tables = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SHOW TABLES LIKE 'zadarma_%'"))[0].map((r) => String(Object.values(r)[0])).sort();
 
   it("la migración 0102 creó sus tablas en cada empresa; sin licencia, 403", async () => {
-    const want = ["zadarma_account", "zadarma_assignments", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
+    const want = ["zadarma_account", "zadarma_assignments", "zadarma_call_usage", "zadarma_call_usage_log", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
     expect(await tables(A)).toEqual(want);
     expect(await tables(B)).toEqual(want);
     expect(fail(await query(A, "zadarma.overview")).status).toBe(403);
@@ -401,17 +401,19 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       expect(six.filter((r) => r.json.outcome === "duplicate")).toHaveLength(5);
       expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(1);
       expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(1, 5);
-      // 2) 60 y 120 s a la vez: la llamada cuenta una vez y los minutos suman 2 (120 s) sea cual sea el orden
+      // 2) 60 y 120 s a la vez SIN versión del proveedor: la llamada cuenta una vez y se conserva la cifra que entró primero (60 o 120 s);
+      //    la otra queda como conflicto para revisión (ver la prueba «consumo de llamadas sobre MySQL real»)
       await Promise.all([webhook(A, end("m2", 60)), webhook(A, end("m2", 120))]);
       expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(2);
-      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(3, 5);
+      const afterM2 = totals()[TELEPHONY_METRICS.MINUTES_IN];
+      expect([2, 3].some((m) => Math.abs(afterM2 - m) < 1e-5)).toBe(true);
       expect((await callRows(A)).filter((r) => r.call_key === "m2")).toHaveLength(1);
       // 3) Fuera de orden: fin, inicio, inicio repetido
       await webhook(A, end("m3", 90));
       await webhook(A, ev("NOTIFY_START", "m3", { caller_id: "34699000444", called_did: DID }));
       await webhook(A, ev("NOTIFY_START", "m3", { caller_id: "34699000444", called_did: DID }));
       expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(3);
-      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(4.5, 5);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(afterM2 + 1.5, 5);
       // 4) Interrupción: si falla el guardado no se mide nada; el reintento mide una sola vez
       const before = { ...totals() };
       await dbs[A].query("RENAME TABLE zadarma_calls TO zadarma_calls_x");
@@ -424,11 +426,95 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       expect((await webhook(A, end("m4", 30))).json.outcome).toBe("applied");
       expect((await webhook(A, end("m4", 30))).json.outcome).toBe("duplicate");
       expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(4);
-      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(5, 5);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(afterM2 + 2, 5);
     } finally {
       setMeterSink(null);
     }
   });
+
+  it("consumo de llamadas sobre MySQL real: caída, simultáneos, versiones, conflicto, aislamiento, reconciliación e idempotencia", async () => {
+    const { runWithTenant } = await import("../_core/tenant");
+    const { TenantDbZadarmaStore } = await import("./store");
+    const { CallUsageService } = await import("./callUsage");
+    const st = new TenantDbZadarmaStore();
+    const usage = new CallUsageService({ store: st });
+    const inA = <T,>(f: () => Promise<T>) => runWithTenant(A, f);
+    const inB = <T,>(f: () => Promise<T>) => runWithTenant(B, f);
+    const end = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000555", called_did: DID, duration: String(d), disposition: "answered" });
+    const usageRow = async (t: string, k: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SELECT * FROM zadarma_call_usage WHERE call_key = ?", [k]))[0][0];
+    const logOf = async (t: string, k: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SELECT outcome, delta_seconds, delta_calls, source FROM zadarma_call_usage_log WHERE call_key = ? ORDER BY id", [k]))[0];
+    const obs = (seconds: number, version: number | null) => ({ seconds, version });
+    const endPatch = (d: number) => ({ state: "ended" as const, durationSeconds: d, disposition: "answered" });
+
+    // 1) Caída entre la llamada y su consumo: la transacción lo deshace todo (llamada, huella y consumo) y el reintento se aplica una sola vez
+    await dbs[A].query("RENAME TABLE zadarma_call_usage TO zadarma_call_usage_x");
+    try {
+      expect((await webhook(A, end("q1", 60))).status).toBe(500);
+    } finally {
+      await dbs[A].query("RENAME TABLE zadarma_call_usage_x TO zadarma_call_usage");
+    }
+    expect((await callRows(A)).filter((r) => r.call_key === "q1")).toHaveLength(0);
+    expect(await usageRow(A, "q1")).toBeUndefined();
+    expect((await webhook(A, end("q1", 60))).json.outcome).toBe("applied");
+    expect((await webhook(A, end("q1", 60))).json.outcome).toBe("duplicate");
+    expect((await usageRow(A, "q1")).seconds).toBe(60);
+    expect(await logOf(A, "q1")).toEqual([{ outcome: "first", delta_seconds: 60, delta_calls: 1, source: "webhook" }]);
+
+    // 2) Seis avisos idénticos a la vez: una cifra y un solo apunte
+    await Promise.all(Array.from({ length: 6 }, () => webhook(A, end("q2", 90))));
+    expect((await logOf(A, "q2")).map((l) => l.outcome)).toEqual(["first"]);
+
+    // 3) 60 y 120 s a la vez sin versión: un solo registro, la cifra que entró primero y el conflicto abierto con la otra
+    await Promise.all([webhook(A, end("q3", 60)), webhook(A, end("q3", 120))]);
+    const q3 = await usageRow(A, "q3");
+    expect(q3.status).toBe("conflict");
+    expect([60, 120]).toContain(q3.seconds);
+    expect([60, 120]).toContain(q3.conflict_seconds);
+    expect(q3.seconds).not.toBe(q3.conflict_seconds);
+    expect((await logOf(A, "q3")).map((l) => l.outcome).sort()).toEqual(["conflict", "first"]);
+    // La revisión lo cierra con quién decidió
+    await inA(() => usage.review("q3", "candidate", 5));
+    expect((await usageRow(A, "q3"))).toMatchObject({ status: "ok", seconds: q3.conflict_seconds });
+    expect((await logOf(A, "q3")).at(-1)).toMatchObject({ outcome: "resolved", source: "review" });
+
+    // 4) Correcciones con versión fiable: al alza, a la baja, versión antigua tarde y duplicado exacto
+    const step = (h: string, k: string, s: number, v: number | null) => inA(() => st.processCallEvent(h, k, "in", endPatch(s), obs(s, v)));
+    await step("v-a", "q4", 60, 1);
+    await step("v-b", "q4", 120, 2);
+    await step("v-c", "q4", 45, 3);
+    await step("v-d", "q4", 999, 2);
+    expect((await step("v-c", "q4", 45, 3)).fresh).toBe(false);
+    expect(await usageRow(A, "q4")).toMatchObject({ seconds: 45, provider_version: 3, status: "ok" });
+    expect((await logOf(A, "q4")).map((l) => [l.outcome, l.delta_seconds])).toEqual([["first", 60], ["raised", 60], ["lowered", -75], ["stale", 0]]);
+
+    // 5) Versiones 1..6 a la vez en desorden: gana la 6 sea cual sea el orden de llegada, sin conflicto
+    const order = [4, 1, 6, 3, 2, 5];
+    await Promise.all(order.map((v) => step(`v6-${v}`, "q5", v * 10, v)));
+    expect(await usageRow(A, "q5")).toMatchObject({ seconds: 60, provider_version: 6, status: "ok" });
+    expect((await inA(() => usage.reconcile())).integrity).toEqual([]);
+
+    // 6) Aislamiento: el mismo identificador en otra empresa es otro consumo
+    await inB(() => st.processCallEvent("iso-b", "q1", "in", endPatch(777), obs(777, null)));
+    expect((await usageRow(B, "q1")).seconds).toBe(777);
+    expect((await usageRow(A, "q1")).seconds).toBe(60);
+    expect((await dbs[B].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_usage WHERE call_key IN ('q2','q3','q4','q5')"))[0][0].n).toBe(0);
+
+    // 7) Reconciliación: rellena lo anterior (solo una llamada terminada sin registro), es idempotente y detecta una cifra manipulada
+    await dbs[A].query("INSERT INTO zadarma_calls (call_key, direction, state, duration_s, disposition, started_at) VALUES ('old1','in','ended',75,'answered','2026-12-12 10:00:00')");
+    await dbs[A].query("INSERT INTO zadarma_calls (call_key, direction, state, duration_s, disposition) VALUES ('old2','in','ringing',NULL,NULL)");
+    const r1 = await inA(() => usage.reconcile());
+    expect(r1.backfilled).toBe(1);
+    expect(await usageRow(A, "old1")).toMatchObject({ seconds: 75, status: "ok" });
+    expect(await usageRow(A, "old2")).toBeUndefined();
+    const r2 = await inA(() => usage.reconcile());
+    expect(r2.backfilled).toBe(0);
+    expect(r2.totals).toEqual(r1.totals);
+    expect(r2.integrity).toEqual([]);
+    await dbs[A].query("UPDATE zadarma_call_usage SET seconds = 1 WHERE call_key = 'old1'");
+    expect((await inA(() => usage.reconcile())).integrity).toEqual([{ callKey: "old1", rowSeconds: 1, logSeconds: 75, callsLogged: 1 }]);
+    await dbs[A].query("UPDATE zadarma_call_usage SET seconds = 75 WHERE call_key = 'old1'");
+    expect((await inA(() => usage.reconcile())).integrity).toEqual([]);
+  }, 60_000);
 
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {
     expect(fail(await query(B, "zadarma.smsSenders")).status).toBe(403); // B no tiene la licencia de voz/SMS
@@ -529,8 +615,14 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   });
 
   it("la migración 0102 se revierte y se reaplica con las sentencias reales del carril; sin ella, error claro y el resto del panel sigue", async () => {
-    const m = loadMigrations(MIGRATIONS_DIR).migrations.find((x) => x.id.endsWith("_zadarma_numeracion"))!;
+    const all = loadMigrations(MIGRATIONS_DIR).migrations;
+    const m = all.find((x) => x.id.endsWith("_zadarma_numeracion"))!;
+    const u = all.find((x) => x.id.endsWith("_zadarma_call_usage"))!;
     expect(m.down).toBeTruthy();
+    expect(u.down).toBeTruthy();
+    // Se revierte en orden inverso: primero el consumo de llamadas (0103) y después la numeración (0102)
+    for (const st of splitStatements(u.down!)) await dbs[B].query(st);
+    await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [u.id]);
     for (const st of splitStatements(m.down!)) await dbs[B].query(st);
     await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [m.id]);
     expect(await tables(B)).toEqual([]);
@@ -538,7 +630,9 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect((await query(B, "products.getAll")).status).toBe(200);
     for (const st of splitStatements(m.up)) await dbs[B].query(st);
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [m.id, m.checksum]);
-    expect((await tables(B)).length).toBe(12);
+    for (const st of splitStatements(u.up)) await dbs[B].query(st);
+    await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [u.id, u.checksum]);
+    expect((await tables(B)).length).toBe(14);
     expect(ok(await query(B, "zadarma.numbers"))).toEqual([]);
   }, 60_000);
 });

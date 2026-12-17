@@ -1,0 +1,48 @@
+# Reconciliación del consumo de llamadas (Zadarma) — borrador técnico
+
+Alcance: SOLO consumo de llamadas (cantidad de llamadas y segundos contestados). Sin facturación, sin alta comercial, sin acciones reales del proveedor, sin llamadas.
+
+## Problema
+El consumo de llamadas se medía en un contador en memoria (`meter()`), sin clave de idempotencia y fuera de la transacción que confirma el aviso. Si el proceso moría entre la confirmación y el registro, la cantidad se perdía (y el reintento del proveedor se descartaba como duplicado). Además, una segunda cifra distinta de la misma llamada se resolvía «tomando la mayor», es decir, inventando cuál era la buena.
+
+## Diseño
+- `zadarma_call_usage`: una cifra VIGENTE por llamada. `zadarma_call_usage_log`: historial solo de añadir (cada observación y lo que se decidió, también duplicados y versiones antiguas).
+- La cifra se escribe en la MISMA transacción que la huella del aviso y el estado de la llamada (`processCallEvent`). Si algo falla, no queda nada y el reintento del proveedor se aplica una sola vez.
+- Regla de decisión pura y comprobable (`shared/zadarmaCallUsage.ts`):
+
+| Situación | Resultado | Consumo |
+|---|---|---|
+| Primera observación | `first` | cuenta la llamada y sus segundos |
+| Misma cifra (con o sin versión) | `same` | sin cambio |
+| Versión posterior fiable, cifra mayor / menor | `raised` / `lowered` | cambia, con delta (+/-) en el historial |
+| Versión anterior a la vigente | `stale` | sin cambio |
+| Misma versión, otra cifra | `conflict` | sin cambio; se guarda la candidata |
+| Falta la versión en algún lado y la cifra difiere | `conflict` | sin cambio; no se inventa |
+| Conflicto abierto + versión posterior a todas las vistas | `resolved` | cambia |
+| Revisión humana (`review`) | `resolved` | queda con quién decidió |
+
+- «Versión fiable» = número creciente que asigna el propio proveedor. Zadarma NO documenta ninguno en los avisos de llamada, así que hoy `version` es `null`: dos cifras distintas de la misma llamada dejan un CONFLICTO ABIERTO para revisión (se conserva la primera cifra aceptada y la candidata). La función admite la versión (`handleDetailed(body, { providerVersion })`) para cuando exista una fuente fiable (p. ej. la API de estadísticas), sin cambiar nada más.
+- `CallUsageService.reconcile`: rellena las llamadas terminadas anteriores a esta función, comprueba que cada cifra vigente es la suma de su historial, lista conflictos y, si se aporta el contador en memoria, informa de la deriva SIN corregir nada. Idempotente.
+- Interbloqueo: dos avisos DISTINTOS de una llamada nueva a la vez provocaban un interbloqueo de MySQL (500 y reintento del proveedor). `processCallEvent` repite la transacción hasta 5 veces ante `ER_LOCK_DEADLOCK`; es seguro porque es atómica.
+- El contador en memoria sigue existiendo como vista informativa y solo recibe incrementos positivos; las correcciones a la baja y los conflictos se ven en el registro.
+
+## Migración
+`db/migrations/0103_zadarma_call_usage` (carril de la aplicación, aditiva). El número es PROVISIONAL: se asigna al fusionar (cola serie). Soporte (registro 0024) y Studio (registro 0025) están en OTRO carril (`db/registry`) y no colisionan; a fecha de esta rama no hay otra PR abierta con migración de aplicación posterior a 0102. Revertible (`.down.sql`).
+
+## Criterios de aceptación y pruebas
+| Criterio | Prueba |
+|---|---|
+| Caída entre la llamada y su consumo no pierde ni duplica | `callUsage.test.ts` (memoria) y e2e MySQL (tabla de consumo renombrada: 500, nada queda, reintento aplicado una vez) |
+| Duplicados exactos y seis avisos simultáneos: una llamada, un apunte | ambas |
+| Corrección al alza y a la baja con versión fiable; versión antigua ignorada | ambas |
+| Versiones 1..6 simultáneas y desordenadas: gana la 6 sin conflicto | e2e MySQL |
+| Eventos desordenados (fin antes que inicio) no cambian el consumo | `callUsage.test.ts` |
+| Sin versión y cifra distinta: conflicto abierto, consumo no inventado, candidata guardada | ambas |
+| Revisión humana y versión posterior cierran el conflicto con rastro | ambas |
+| Aislamiento: misma clave en dos empresas = dos consumos | ambas |
+| Reconciliación idempotente, rellena histórico, detecta cifra manipulada, deriva solo informada | ambas |
+| Migración 0103 se revierte y se reaplica | e2e MySQL |
+| Nada de importes ni facturación | el módulo solo maneja cantidades |
+
+## Pendiente (no incluido)
+Conectar la reconciliación a una tarea periódica y a la vista de «Mis recursos»; fuente fiable de versión del proveedor (API de estadísticas de Zadarma) tras su certificación real; vista de revisión de conflictos en el panel; el consumo de Elephant IA y el coste operativo interno.
