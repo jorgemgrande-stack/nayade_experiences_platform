@@ -852,6 +852,7 @@ const COLLAPSED = new Set<string>();
  * automático es el que la persona acepta con «Aplicar», después de ver cómo quedaría, y se deshace con Ctrl+Z.
  */
 function ContrastControls({ style, setStyle }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void }) {
+  const tx = useStudioText();
   const accent = /^#[0-9a-fA-F]{6}$/.test(style.accentColor) ? style.accentColor : "";
   const current = style.btnText === "dark" ? DARK_TEXT : LIGHT_TEXT;
   const ratio = accent && style.btnText !== "auto" ? contrastRatio(current, accent) : null;
