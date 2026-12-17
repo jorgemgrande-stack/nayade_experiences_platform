@@ -684,6 +684,85 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     await license(B, "voice-ai", "suspended");
   }, 120_000);
 
+  it("permisos corporativos: revocar y volver a entrar con Phone y Voice reabre lo que toca y nada más; las capacidades de Mi Big Elephant no conceden ni quitan telefonía", async () => {
+    const { SignJWT } = await import("jose");
+    const secret = "secreto-corporativo-de-prueba-" + run + "-0123456789";
+    const prev = process.env.CORPORATE_ACCESS_SECRET;
+    process.env.CORPORATE_ACCESS_SECRET = secret;
+    // Cookie de capacidades de Mi Big Elephant, con las mismas notas que firma el acceso corporativo (tipo, audiencia, empresa y correo)
+    const capsCookie = async (tid: string, email: string, caps: string[]) =>
+      `es_corp_caps=${await new SignJWT({ typ: "es_corporate_caps", tid, email: email.toLowerCase(), caps }).setProtectedHeader({ alg: "HS256" }).setAudience("corporate-access").setIssuedAt().setExpirationTime("600s").sign(new TextEncoder().encode(secret))}`;
+    const withCaps = (t: string, cookie: string | null, who = t) => (cookie ? { cookie: `${cookies[who]}; ${cookie}` } : {});
+    const report = (t: string, cookie: string | null, who = t) => call(t, "GET", `/api/trpc/zadarma.usageReport`, undefined, withCaps(t, cookie, who), who);
+    const access = async (t: string, cookie: string | null) => {
+      const r = await call(t, "GET", `/api/trpc/zadarma.overview`, undefined, withCaps(t, cookie), t);
+      return (ok(r).access ?? {}) as Record<string, { allowed: boolean }>;
+    };
+    try {
+      const adminEmail = `admin@${B}.example`;
+      // Mismo empleado, cuatro «entradas»: sin cookie, con todas las capacidades, con una sola (solo lectura) y con la cookie de otra empresa o de otra persona
+      const full = await capsCookie(B, adminEmail, ["modules.view", "modules.manage", "credentials.manage", "usage.view", "cost.authorize"]);
+      const minimal = await capsCookie(B, adminEmail, ["modules.view"]);
+      const other = await capsCookie(A, adminEmail, ["modules.view"]);
+      const stranger = await capsCookie(B, "otra.persona@example.org", []);
+      const cookiesSet: Array<[string, string | null]> = [["sin cookie", null], ["todas", full], ["solo modules.view", minimal], ["de otra empresa", other], ["de otra persona", stranger]];
+      const allSame = async (want: { report: number; voice: boolean; pbx: boolean; sms: boolean }, label: string) => {
+        for (const [name, c] of cookiesSet) {
+          expect((await report(B, c)).status, `${label} · ${name} · usageReport`).toBe(want.report);
+          const a = await access(B, c);
+          expect({ voice: a.voice?.allowed, pbx: a.pbx?.allowed, sms: a.sms?.allowed }, `${label} · ${name} · acceso`).toEqual({ voice: want.voice, pbx: want.pbx, sms: want.sms });
+        }
+      };
+      const states = async (phone: string, voice: string) => { await license(B, "phone", phone); await license(B, "voice-ai", voice); };
+
+      // 0 · Sin Phone ni Voice (solo WhatsApp): la telefonía está cerrada, tenga la cookie que tenga
+      await states("suspended", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "sin licencias");
+      // 1 · Entra Phone: centralita y SMS abiertos, voz con IA no
+      await license(B, "phone", "active");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Phone");
+      expect(fail(await call(B, "POST", "/api/trpc/zadarma.saveVoiceTransfer", { json: { destination: null, message: null } }, withCaps(B, full), B)).status).toBe(403);
+      // 2 · Revocación de Phone: se cierra al instante (sin esperar a que caduque la cookie de capacidades) y la reentrada lo reabre
+      await license(B, "phone", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "Phone revocado");
+      await license(B, "phone", "active");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Phone reentrado");
+      // 3 · Voice incluye la telefonía: con Voice y Phone revocado sigue la centralita; al revocar Voice con Phone vigente se pierde solo la voz con IA
+      await states("suspended", "active");
+      await allSame({ report: 200, voice: true, pbx: true, sms: true }, "Voice sin Phone");
+      await license(B, "phone", "active");
+      await license(B, "voice-ai", "suspended");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Voice revocado, Phone vigente");
+      // 4 · Ambas revocadas y reentrada solo de Voice: reabre todo lo que Voice incluye
+      await states("suspended", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "ambas revocadas");
+      await license(B, "voice-ai", "active");
+      await allSame({ report: 200, voice: true, pbx: true, sms: true }, "reentrada solo de Voice");
+      expect(fail(await call(B, "POST", "/api/trpc/zadarma.saveVoiceTransfer", { json: { destination: null, message: null } }, withCaps(B, minimal), B)).status).not.toBe(403);
+
+      // 4b · Control de que la cookie SÍ se lee: con una sola capacidad, el catálogo (que sí se rige por ella) se cierra; sin cookie no
+      const del = (c: string | null) => call(B, "POST", "/api/trpc/products.hardDelete", { json: { id: 999999 } }, withCaps(B, c), B);
+      // La guarda del catálogo llega con la integración (catalogPermissions.ts): sobre una base anterior no hay nada que controlar
+      if (fs.existsSync(path.resolve(__dirname, "../internalTenants/catalogPermissions.ts"))) {
+        const sinCookie = await del(null), conMinima = await del(minimal);
+        expect(conMinima.status).toBe(403);
+        expect(JSON.stringify(conMinima.json)).toContain("CATALOG_CAPABILITY_REQUIRED");
+        expect(JSON.stringify(sinCookie.json)).not.toContain("CATALOG_CAPABILITY_REQUIRED");
+      }
+      // 5 · Las capacidades corporativas no elevan: una persona sin permisos de panel con TODAS las capacidades sigue sin entrar (empresa A, con Voice activo)
+      const fullA = await capsCookie(A, `sinperm@${A}.example`, ["modules.view", "modules.manage", "credentials.manage", "usage.view", "cost.authorize", "studio.admin", "catalog.admin"]);
+      expect([401, 403]).toContain((await report(A, fullA, "sinperm")).status);
+      expect((await report(A, null)).status).toBe(200);
+      // 6 · Y la licencia de otra empresa no se filtra: A (Voice activo) no cambia por lo que se haga en B
+      await states("suspended", "suspended");
+      expect((await report(A, null)).status).toBe(200);
+    } finally {
+      await license(B, "phone", "suspended");
+      await license(B, "voice-ai", "suspended");
+      if (prev === undefined) delete process.env.CORPORATE_ACCESS_SECRET; else process.env.CORPORATE_ACCESS_SECRET = prev;
+    }
+  }, 120_000);
+
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {
     expect(fail(await query(B, "zadarma.smsSenders")).status).toBe(403); // B no tiene la licencia de voz/SMS
     expect(ok(await query(A, "zadarma.smsSenders"))).toEqual([]); // A solo tiene fijos: sin remitente
