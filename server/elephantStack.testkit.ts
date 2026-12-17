@@ -240,7 +240,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const crmStore = new MysqlCrmStore(crmPool);
   const port = memoryEmailPort();
   const provider = new SignedTestProvider({ webhookSecret: PAY_SECRET });
-  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : []), ...(o.support ? (["commerce:purchase", "tickets:read", "tickets:write"] as const) : [])] as const;
+  const scopes = ["tenants:read", "provisioning:write", "subscriptions:read", "subscriptions:write", "entitlements:write", "crm:read", "crm:write", "web:read", "orders:read", "orders:write", "orders:approve", "billing:write", "usage:read", ...(o.opsAccessSecret ? (["support:write"] as const) : []), ...(o.support ? (["commerce:purchase", "tickets:read", "tickets:write", "operators:write"] as const) : [])] as const;
   // El Core escucha después que el plano de control: su dirección se resuelve al llamar
   let coreBase = "";
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
@@ -298,7 +298,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     const provider = memoryProvider();
     const policy = mailPolicyFromEnv({ MAIL_MODE: "sandbox", MAIL_SENDING_DOMAIN: "bigelephant.es", MAIL_SANDBOX_ALLOWLIST: "example.com,bigelephant.es" } as NodeJS.ProcessEnv);
     const mailService = new MailService({ lane: "platform", store: mailStore, provider, policy, now: () => Date.now() });
-    const mailer = new PlatformMailer(mailService, policy, { opsRecipients: [] });
+    const mailer = new PlatformMailer(mailService, policy, { opsRecipients: process.env.QA_OPS_RECIPIENT ? [process.env.QA_OPS_RECIPIENT] : [] });
     const tickets = new TicketService(new MysqlTicketStore(regPool), async (id) => (await store.getTenant(id)) !== null, Date.now, mailer.ticketNotifier());
     supportKit = { tickets, mailStore, provider, mailer, av: { down: false } };
   }
@@ -320,7 +320,9 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
   const cpApp = createControlPlaneApp({
-    ...(supportKit ? { supportAttachments, supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null } : {}),
+    ...(supportKit ? { supportAttachments, supportReplies } : {}),
+    ...(supportKit ? { supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
+
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps

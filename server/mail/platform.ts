@@ -182,6 +182,11 @@ export class PlatformMailer {
       const facts = (summary: string, status: AlertFacts["status"]): AlertFacts => ({ key: `ticket:${t.id}:${kind}:${n}`, occurredAt: t.updatedAt, tenantId: t.tenantId, summary, status, reference: ticketRef, details: [{ label: "Asunto", value: t.title.slice(0, 120) }, { label: "Prioridad", value: t.priority }], link: "#/soporte" });
       if (kind === "received") await this.alert("admin.ticket_created", facts(`Nuevo ticket ${ticketRef} (prioridad ${t.priority}).`, { label: "Abierto", tone: "info" }));
       if (kind === "urgent" || (kind === "received" && t.priority === "urgent")) await this.alert("admin.ticket_urgent", { ...facts(`El ticket ${ticketRef} tiene prioridad urgente.`, { label: "Urgente", tone: "error" }), key: `ticket:${t.id}:urgent:${n}` });
+      if (kind === "customer_reply") {
+        await this.alert("admin.ticket_customer_reply", { ...facts(`La empresa ha respondido en el ticket ${ticketRef} y espera al equipo.`, { label: "Cliente esperando", tone: "warning" }), key: `ticket:${t.id}:customer_reply:${n}` });
+        await this.opsNotice(`ticket:${t.id}:customer_reply:${n}`, `Respuesta del cliente en ${ticketRef}`, [`Empresa: ${t.tenantId}.`, `Asunto: ${t.title.slice(0, 120)}.`, "Le toca al equipo: el último mensaje es suyo."]);
+        return { status: "not_applicable", reason: "internal_only", outboxId: null };
+      }
       if (kind === "reopened") await this.alert("admin.ticket_reopened", facts(`El ticket ${ticketRef} se ha reabierto.`, { label: "Reabierto", tone: "warning" }));
       // La urgencia es solo un aviso interno: el cliente no recibe nada
       if (kind === "urgent") return { status: "not_applicable", reason: "internal_only", outboxId: null };
