@@ -31,6 +31,7 @@ import { EditorialColumnsFooter } from "@/components/site/EditorialColumnsFooter
 import { whatsappTarget } from "@shared/whatsappButton";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
+import { BlockStatesProvider } from "@/lib/blockStates";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export function useTenantTheme() {
@@ -536,7 +537,9 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
             Esta página todavía no está traducida a este idioma. Se muestra la versión original.
           </p>
         )}
-        <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+        <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
+          <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+        </BlockStatesProvider>
         {cookiePolicy && <p className="container pb-10"><CookieSettingsButton /></p>}
       </PublicLayout>
     );
