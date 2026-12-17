@@ -30,8 +30,8 @@ No se asume: permisos de distribuidor/reseller, combinar modalidades, reglas de 
 | G3 | **No había dónde guardar credenciales SIP** (el plan citaba una «bóveda» inexistente) | **Hecho.** Proveedor propio `zadarma_sip` en la bóveda de la empresa, separado de `zadarma` (API). Procedimientos `sipStatus`, `saveSipCredentials`, `clearSipCredentials` (administración + licencia Voice). La respuesta solo lleva estado y usuario, nunca la contraseña |
 | G4 | Desconectar la cuenta no retiraba secretos SIP | **Hecho.** `disconnectAccount` limpia también `zadarma_sip` |
 | G5 | Guardado genérico de integraciones podría escribir `zadarma_sip` | **Hecho.** Campos ocultos (no editables desde Integraciones) y borrado genérico rechazado |
-| G6 | **Autorización del titular** para configurar la centralita por API: no hay constancia explícita | **Abierta (PR propuesta 3)**: registro de autorización (quién, cuándo, alcance) previa a `applyPbx` |
-| G7 | La **interfaz del CRM** no tiene el campo de «enlace comprobado» | **Abierta (PR propuesta 4, repo del CRM)** |
+| G6 | **Autorización del titular** para configurar la centralita por API: no había constancia explícita | **Hecho (revocable).** Registro dentro de la configuración de la centralita (`zadarma_pbx_config`, sin migración): titular, quién y cuándo, más historial acotado (20 hechos). Procedimientos `pbxAuthorization`, `authorizePbx` (exige casilla de confirmación y nombre), `revokePbxAuthorization`, **solo administración con licencia del módulo** (los mismos que ya gestionan la centralita: no se amplía ningún acceso). El cliente no puede escribirla ni sobrescribirla al guardar la centralita. **En modo real, `applyPbx` se niega sin autorización vigente**; en simulación solo se anota. Tarjeta en Centralita (alta, revocación, historial) en español y alemán. Sin credenciales |
+| G7 | La **interfaz del CRM** no tiene el campo de «enlace comprobado» | **Contrato documentado (§7 bis); sin tocar el CRM.** Mientras el CRM no envíe el campo, **un enlace guardado desde el CRM actual no se podrá entregar** (queda «sin comprobar»): es el comportamiento seguro buscado, pero hay que coordinar la PR del CRM antes de usar el enlace |
 | G8 | Firma de avisos: la página describe la cabecera `Signature` pero no su cálculo; se aceptan dos variantes (hex+base64 y binario+base64) | **Abierta**: confirmar con un aviso real del piloto y dejar una |
 | G9 | `set_sip_id` y el alta por distribuidor siguen en el cliente de la API aunque no se usan en este modelo | Se mantienen desactivados; retirar tras el piloto |
 | G10 | Texto del catálogo de credenciales de `zadarma` aún menciona «al dar de alta la cuenta (distribuidor)» | Corregir al fusionar la PR 1 (cambio de redacción) |
@@ -70,23 +70,59 @@ Tres circuitos que **no se mezclan**: (a) **comisión de afiliado**: la paga Zad
 
 ## 7. ¿Hay API de atribución y liquidaciones para asociados?
 
-En las partes de `zadarma.com/es/support/api/` leídas **literalmente** no aparece ninguna sección de afiliados, referidos, comisiones ni liquidaciones; el índice tampoco. La atribución solo figura en el aviso `CALL_TRACKING` (etiquetas UTM) y en los campos `utms` de Teamsale, que son de otro asunto. El programa de asociados tiene su propia página (`/es/solutions/partners/`) y una guía «White Label» que **no se han leído**. Conclusión provisional: **no consta API de atribución ni de liquidaciones**; la atribución y la conciliación siguen siendo manuales (panel del proveedor ↔ plano de control). **Pregunta para Sergio**: ¿existe exportación, informe o API de referidos, comisiones y pagos? Mientras tanto, no se promete atribución retroactiva.
+**Contraste del 17/12 con las páginas oficiales** (`zadarma.com/es/solutions/partners/` y la guía de API para socios/White Label; lectura solo de páginas públicas):
+
+| Asunto | Lo que dicen las páginas |
+|---|---|
+| Programa de enlace de referencia | Automático, sin coste inicial; el enlace está en el área personal («Programa de socios»); comisión **mínima del 10 %** de los pagos y recargas de los clientes (puede ser mayor «según condiciones individuales»); se cuentan los clics salvo publicidad contextual; el cliente recarga directamente en la web de Zadarma |
+| Liquidación | Dos veces al mes (días 1 y 15), mínimo **100 €/$** acumulados, por el sistema de pago electrónico que se pida en el área personal |
+| Cuenta de distribuidor (reseller) | Se solicita a `manage@zadarma.com`; registra clientes propios, recibe sus pagos y recarga sus cuentas; el margen es «la diferencia» (la página escribe «(10 %)» de forma ambigua) |
+| White Label por API | «Telefonía bajo tu marca»; exige acceso al área de socios (si no, solicitud al departamento financiero) |
+| API que listan esas páginas | Cuenta, teléfono, claves, saldo, centralita, IVR, avisos. **Ningún método para consultar referidos, atribuciones, comisiones, liquidaciones o historial de pagos**, ni informe de panel descrito |
+| **No figura** | Código de referencia, duración de la cookie/ventana de atribución, si aplica a cuentas ya existentes, escalones, retención, restricciones por país (España) |
+
+**Conclusión:** con la documentación disponible **no hay API de atribución ni de liquidaciones**; la conciliación sigue siendo manual (panel del proveedor ↔ plano de control: atribuciones manuales y liquidaciones) y no se promete atribución retroactiva. No se leyeron las reglas del programa (`/es/solutions/partners/rules/`) ni las condiciones de uso: **se piden a Sergio** (abajo).
+
+### 7 bis. Contrato Core ↔ CRM del programa de socios (G7)
+
+La pila CRM (rama `feat/zadarma-central`, `src/telephony.ts` y `PartnerTab.tsx`, **leída sin modificar**) consume `GET/PUT /cp/v1/telephony/partner-program`. Cambios de esta rama, todos **compatibles hacia atrás**:
+
+- **Lectura:** `program.referralVerifiedOn` (`AAAA-MM-DD` | `null`) y un elemento nuevo en `readiness`: `referral_verified` («Enlace comprobado en el panel del proveedor»). `program.referralConfigured` y `referralMasked` no cambian. El enlace nunca sale completo.
+- **Escritura (PUT):** campo opcional `referralVerifiedOn`: fecha `AAAA-MM-DD`, `null` para borrarla, **ausente = conservar**. No se puede fijar sin enlace; **cambiar o quitar el enlace la borra automáticamente**.
+- **Efecto sin cambio en el CRM:** el CRM actual no envía el campo, de modo que guardar un enlace nuevo deja la comprobación en `null` y `issuePartnerLink` cierra («sin comprobar»). Tampoco puede fijarla, así que **el enlace no se entregará hasta publicar la PR del CRM**; no hay ruptura de lo existente (hoy no hay enlace entregado).
+- **PR propuesta para el CRM (no abierta, no es mi rama):** en `PartnerForm` añadir `referralVerifiedOn` (selector de fecha), enviarlo en `partnerPayload` solo si el usuario lo toca; mostrar el elemento `referral_verified` de `readiness` y un aviso «enlace sin comprobar: no se entregará a las empresas»; pruebas de formulario y de que quitar el enlace limpia la fecha.
+
+### 7 ter. Consultas pendientes para Sergio (Zadarma) — **no se le ha contactado**
+
+1. ¿Existe **exportación, informe o API** de referidos, comisiones y pagos del programa de enlace? Si no, ¿cómo concilian los socios?
+2. ¿La atribución por enlace alcanza a **cuentas ya existentes** del cliente? ¿Cuál es la **ventana de atribución** (duración de la cookie) y qué ocurre si el cliente se registra sin pasar por el enlace?
+3. ¿Hay **escalones o condiciones individuales** por encima del 10 % mínimo? ¿Es por tiempo de vida del cliente o limitada? ¿Qué significa «(10 %)» en la cuenta de distribuidor?
+4. ¿Hay **restricciones o requisitos específicos para España** en las reglas del programa (`/es/solutions/partners/rules/`)?
+5. ¿La **configuración de la centralita por API** sobre la cuenta de un cliente exige una autorización escrita del titular? ¿De qué forma?
+6. ¿Cómo se calcula exactamente la cabecera **`Signature`** de los avisos (G8)? ¿Hay IP fijas de emisión además de 185.45.152.40/30?
+7. ¿Los métodos `/v1/reseller/*` requieren cuenta de distribuidor o también sirven con el programa de enlace?
+8. Para Vapi: ¿**códecs, canales simultáneos** y lista de IP admitidas en `pbx.zadarma.com` para troncales SIP de terceros?
 
 ## 8. Pruebas
 
-- Unitarias: `sipCredentials.test.ts` (6: validación, separación de secretos, revocación, desconexión, aislamiento entre dos empresas, plan sin contraseña), `voiceBridge.test.ts` (5), `telephonyPartnerVerified.test.ts` (3) y ajustes de `partnerProgram`/`telephonyApi`. Conjunto `server/zadarma`, `controlPlane/telephony`, `credentials`, `routers`, `shared`: 269 pasan, 38 omitidas (e2e MySQL opt-in).
-- Navegador (`scripts/mibe/qa-telefonia-sip.mjs`, 1440 px, Zadarma simulado, dos empresas): sin problemas. Requiere el arnés de QA de #1417 (`DEMO_QA_TELEFONIA=1`).
+- Unitarias: `sipCredentials.test.ts` (6: validación, separación de secretos, revocación, desconexión, aislamiento entre dos empresas, plan sin contraseña), `voiceBridge.test.ts` (5), `telephonyPartnerVerified.test.ts` (3), `pbxAuthorization.test.ts` (6: alta/revocación/historial, nombre válido, el guardado de la centralita y del destino de Voice conserva el registro, el cliente no puede sobrescribirlo, en real `applyPbx` se niega sin autorización) y ajustes de `partnerProgram`/`telephonyApi`.
+- **Permisos por rol** (`sipPermissions.test.ts`, 6): administración con licencia guarda/ve/revoca SIP sin que la contraseña vuelva; **operador (`user`) y ventas (`sales`) reciben FORBIDDEN en las tres rutas SIP y en las tres de autorización, y nada cambia por los intentos**; sin sesión, denegado; sin licencia de Voz, denegado ni para administración; **otra empresa** no ve ni borra las credenciales de la primera. Conjunto `server/zadarma`, `controlPlane/telephony`, `credentials`, `routers`, `shared`: 281 pasan, 38 omitidas (e2e MySQL opt-in). `tsc`: 6 = 6 (línea base).
+- Navegador (`scripts/mibe/qa-telefonia-sip.mjs`, Zadarma simulado, dos empresas, **1440, 768 y 390 px**): recorrido P0 desde la interfaz — conectar cuenta, guardar SIP (estado sin contraseña, ni en DOM ni en respuestas), aislamiento entre empresas, revocar SIP, registrar y revocar la autorización del titular (con historial), desconectar y que se retire el SIP — y comprobación de que no hay desbordamiento horizontal. Requiere el arnés de QA de #1417 (`DEMO_QA_TELEFONIA=1`). Elegir número y extensión de la centralita se cubre en la QA de la centralita de #1394/#1383, no aquí.
 - Ya cubiertas por pruebas existentes: firmas de webhooks, aislamiento de cuentas, revocación y desconexión (`webhook.test.ts`, `blockers.test.ts`, `zadarma.e2e.mysql.test.ts`).
-- **No ejecutado**: nada contra Zadarma ni Vapi reales; permisos por rol de las rutas SIP (dependen de `adminFor`, probadas en general, no de forma específica para SIP); 768 y 390 px del QA SIP.
+- **No ejecutado**: nada contra Zadarma ni Vapi reales; elegir número principal en el navegador en esta rama.
 
 ## 9. PR propuestas (orden)
 
 1. **Core · esta rama** (`feat/telefonia-asistente-referencia`): G1–G5 y esta auditoría. Sin migraciones ni variables. Reversión: revertir la PR; los secretos SIP guardados quedan en la bóveda y se borran con `clearSipCredentials` o al desconectar la cuenta.
 2. **Piloto real con una cuenta propia** (autorización expresa): confirmar firma de avisos (G8) y la ruta Vapi de extremo a extremo.
-3. **Core · autorización del titular** (G6): registro (quién, cuándo, alcance) obligatorio antes de `applyPbx`; con pantalla de consentimiento y retirada.
-4. **CRM** (repo privado): campo «enlace comprobado el día…» en la configuración del programa de socios (G7) y aviso de enlace sin comprobar.
+3. **Core · autorización del titular** (G6): **ya incluida en esta rama** (registro revocable; obligatoria en modo real antes de `applyPbx`).
+4. **CRM** (repo privado, a cargo de su pila): campo «enlace comprobado el día…» y aviso de enlace sin comprobar, según el contrato de §7 bis (G7). **Debe publicarse antes de entregar ningún enlace de referencia.**
 5. **Documentación pública**: retirar los restos de distribuidor tras el piloto (G9, G10).
+
+## 9 bis. Secuencia de integración
+
+Esta rama es **independiente de las dos cadenas** de permisos y de consumo (parte de `integration/elephant-source` 493cdbb7 y no toca la migración 0103). Orden global confirmado: **#1415 → #1417 → #1420 → #1383 → #1394 → #1395**, y **#1430 en cualquier punto posterior a que Soporte libere la ventana**; para su QA de navegador hace falta el arnés `DEMO_QA_TELEFONIA` de #1417. Archivos compartidos con las cadenas: `router.ts`, `pbx.ts` y `Centralita.tsx` de Zadarma (tocados en líneas distintas; si #1383/#1394 los cambian, se resuelve conservando ambos bloques: procedimientos `sip*`/`*PbxAuthorization` y la tarjeta `<PbxAuthorizationCard />` antes de las secciones de la Centralita). Sin migraciones, sin variables nuevas. **Reversión:** revertir la PR; el registro de autorización vive dentro de `zadarma_pbx_config.config` y el código anterior lo ignora; los secretos SIP se borran con `clearSipCredentials` o al desconectar la cuenta.
 
 ## 10. Bloqueos y límites
 
-Sin credenciales reales, registros, llamadas, cambios de cuenta, cobros, comunicaciones, compras, activaciones, fusiones ni despliegues. Pendiente de Dirección: confirmar con Sergio la existencia de API de atribución/liquidación y la guía White Label.
+Sin credenciales reales, registros, llamadas, cambios de cuenta, cobros, comunicaciones, compras, activaciones, fusiones ni despliegues. Pendiente de Dirección: autorizar el envío de las consultas de §7 ter (no se ha contactado a nadie), publicar la PR del CRM de G7 y decidir el piloto real (G8).

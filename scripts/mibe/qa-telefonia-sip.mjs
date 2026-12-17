@@ -78,6 +78,8 @@ if (shown) {
   await A.page.waitForTimeout(2500);
   check(!(await A.page.content()).includes(SIP.pass), "tras recargar tampoco aparece la contraseña");
   await snap(A.page, "sip-guardada");
+  const ov = await A.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 1, `sin desbordamiento horizontal en la puesta en marcha de Voz (${ov}px)`);
 }
 check(A.bodies.every((b) => !b.includes(SIP.pass)), "ninguna respuesta del servidor contiene la contraseña SIP");
 check(A.bodies.every((b) => !b.includes(FAKE_SEC)), "ninguna respuesta contiene el secreto de la API");
@@ -95,6 +97,34 @@ if (shown) {
   await A.page.waitForFunction(() => document.querySelector('[data-testid="sip-state"]')?.textContent?.includes("Sin credenciales"), null, { timeout: 15000 }).then(() => ok("revocadas desde la interfaz: vuelve a «Sin credenciales SIP»"), () => bad("la revocación no se reflejó"));
   await snap(A.page, "sip-revocada");
 }
+// 4b · autorización del titular (G6): registro y revocación desde la interfaz de la centralita, sin desbordes
+await A.page.goto(`${A.base}/admin/atencion-comercial/centralita`);
+await A.page.waitForTimeout(2500);
+const auth = A.page.getByTestId("pbx-authorization");
+const authShown = await auth.waitFor({ timeout: 15000 }).then(() => true, () => false);
+check(authShown, "la tarjeta de autorización del titular aparece en la centralita");
+if (authShown) {
+  check((await A.page.getByTestId("pbx-auth-state").innerText()).includes("Sin autorización"), "estado inicial: sin autorización registrada");
+  const grantBtn = auth.getByRole("button", { name: "Registrar autorización" });
+  check(await grantBtn.isDisabled(), "registrar está desactivado sin nombre ni confirmación");
+  await auth.getByLabel("Nombre del titular de la cuenta de Zadarma").fill("Titular Ficticio SL");
+  await auth.getByRole("checkbox").check();
+  await snap(A.page, "auth-rellena");
+  await grantBtn.click();
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="pbx-auth-state"]')?.textContent?.includes("Titular Ficticio SL"), null, { timeout: 15000 }).then(() => ok("autorización registrada: la interfaz muestra titular y fecha"), () => bad("la autorización no se registró"));
+  await snap(A.page, "auth-registrada");
+  // otra empresa no la ve
+  r = await rpcGet(B, "zadarma.pbxAuthorization");
+  check(r.status === 200 && !r.body.includes("Titular Ficticio"), "otra empresa no ve la autorización de la primera");
+  await auth.getByRole("button", { name: "Revocar autorización" }).click();
+  await A.page.waitForFunction(() => document.querySelector('[data-testid="pbx-auth-state"]')?.textContent?.includes("Sin autorización"), null, { timeout: 15000 }).then(() => ok("autorización revocada desde la interfaz"), () => bad("la revocación no se reflejó"));
+  await auth.getByText("Historial").click();
+  check((await A.page.getByTestId("pbx-auth-history").innerText()).includes("Revocada"), "el historial conserva el alta y la revocación");
+  await snap(A.page, "auth-revocada");
+}
+const over = await A.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+check(over <= 1, `sin desbordamiento horizontal en la centralita (${over}px)`);
+check(A.bodies.every((b) => !b.includes(SIP.pass) && !b.includes(FAKE_SEC)), "ni la autorización ni la centralita exponen contraseñas ni secretos");
 // 5 · desconectar la cuenta retira también el SIP
 await rpc(A, "zadarma.saveSipCredentials", { pbxId: SIP.pbx, extension: SIP.ext, password: SIP.pass });
 r = await rpc(A, "zadarma.disconnectAccount");
