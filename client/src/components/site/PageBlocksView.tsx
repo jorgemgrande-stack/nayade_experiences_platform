@@ -1965,7 +1965,8 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
-  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
+  // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
+  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000, retry: 1 });
   // Una categoría completa: si el catálogo no cabe en una página, se pide también la siguiente
   const rest = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 50 }, { staleTime: 60_000, enabled: d.limit === "all" && (products.data as unknown[] | undefined)?.length === 50 });
   const categories = trpc.public.getCategories.useQuery(site.prefix ? { locale: site.prefix } : undefined, { staleTime: 300_000, enabled: !!d.categorySlug });
@@ -1987,7 +1988,8 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // Sin título escrito, las tarjetas de tienda llevan el nombre de su categoría en el idioma de la página
   const categoryName = d.categorySlug ? (categories.data as Array<{ slug: string; name: string }> | undefined)?.find((c) => c.slug === d.categorySlug)?.name : undefined;
   const title = d.title || (offerCards && !ed ? categoryName ?? "" : "");
-  if (!products.isLoading && !items.length && !ed) return null;
+  const failed = products.isError && !products.data;
+  if (!products.isLoading && !failed && !items.length && !ed) return null;
   return (
     <section className="container py-10 md:py-14" data-testid="bloque-productos" data-categoria={d.categorySlug || undefined}>
       {(title || d.intro || ed) && (
@@ -2001,13 +2003,18 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
           const n = Math.min(limit, offerCards ? 3 : 4);
           const g = cardGridClasses(n, 4);
           return (
-            <div className={g.wrap} aria-hidden>
+            <div className={cn(g.wrap, "max-h-[26rem] overflow-hidden")} aria-hidden>
               {Array.from({ length: n }, (_, i) => (
                 <div key={i} className={cn(g.item, "h-96 animate-pulse rounded-2xl bg-muted")} />
               ))}
             </div>
           );
         })()
+      ) : failed ? (
+        <div role="alert" data-testid="bloque-error" className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">
+          <p>{ui.blockLoadError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void products.refetch()}>{ui.blockRetry}</Button>
+        </div>
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <ShoppingBag className="h-7 w-7" aria-hidden />

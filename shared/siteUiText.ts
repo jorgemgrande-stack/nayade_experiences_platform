@@ -129,6 +129,8 @@ export const SITE_UI_TEXT = {
     footerWhatsapp: "WhatsApp",
     footerNewTab: "se abre en una pestaña nueva",
     poweredBy: "Plataforma Big Elephant",
+    blockLoadError: "No se ha podido cargar esta sección.",
+    blockRetry: "Reintentar",
     // Catálogo (/tienda)
     searchShop: "Buscar en el catálogo",
     searchPlaceholder: "Buscar…",
@@ -642,6 +644,8 @@ export const SITE_UI_TEXT = {
     footerWhatsapp: "WhatsApp",
     footerNewTab: "öffnet in einem neuen Tab",
     poweredBy: "Plattform Big Elephant",
+    blockLoadError: "Dieser Bereich konnte nicht geladen werden.",
+    blockRetry: "Erneut versuchen",
     // Catálogo (/tienda)
     searchShop: "Im Angebot suchen",
     searchPlaceholder: "Suchen…",
@@ -1150,6 +1154,8 @@ export const SITE_UI_TEXT = {
     footerWhatsapp: "WhatsApp",
     footerNewTab: "opens in a new tab",
     poweredBy: "Big Elephant platform",
+    blockLoadError: "This section could not be loaded.",
+    blockRetry: "Try again",
     // Catálogo (/tienda)
     searchShop: "Search the catalogue",
     searchPlaceholder: "Search…",
