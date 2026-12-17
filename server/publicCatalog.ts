@@ -34,6 +34,15 @@ export function catalogPrice(p: Row, variants: VariantRow[]): { fromPrice: numbe
   return { fromPrice: fromPrice(base, variants as never), hasOptions: variants.length > 0 };
 }
 
+/**
+ * Listado público de productos de `public.getExperiences` (sin convocatorias): lo comparten la consulta y el estado del bloque
+ * «Productos» para no divergir. Sin precio «desde» ni idioma devuelve las filas tal cual.
+ */
+export async function publicProductListing<T extends Row>(input: { withFromPrice?: boolean; locale?: string }, rows: T[]) {
+  if (!input.withFromPrice && !input.locale) return rows;
+  return catalogRows(rows, { withFromPrice: !!input.withFromPrice, locale: input.locale });
+}
+
 export async function catalogRows<T extends Row>(rows: T[], opts: { withFromPrice: boolean; locale?: string }, load: (ids: number[]) => Promise<Map<number, VariantRow[]>> = variantsByProduct): Promise<Array<T & { fromPrice?: number | null; hasOptions?: boolean }>> {
   let out: Array<T & { fromPrice?: number | null; hasOptions?: boolean }> = rows;
   if (opts.withFromPrice) {
