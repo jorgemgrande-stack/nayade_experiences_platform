@@ -21,6 +21,8 @@ import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { linkedPriceView, readPriceRef } from "@shared/priceRef";
+import { usePriceProjection } from "@/lib/priceCatalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +41,7 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -1359,56 +1361,83 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
         </div>
       )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
-        {d.plans.map((p, i) => {
-          const hl = p.highlighted === "on";
-          const useAnnual = toggle && annual && !!p.priceAnnual;
-          const price = useAnnual ? p.priceAnnual! : p.price;
-          const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
-          const note = useAnnual ? (p.noteAnnual || p.note) : p.note;
-          const b1 = PLAN_BUTTON[p.buttonStyle && p.buttonStyle !== "auto" ? p.buttonStyle : hl ? "primary" : "outline"];
-          const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
-          const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
-          return (
-            <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
-              {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
-              <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
-              <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
+        {d.plans.map((p, i) => (
+          <PricingPlanCard key={i} p={p} i={i} b={b} d={d} ed={ed} annual={annual} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
+function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended, lang }: { p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
+  const read = readPriceRef(p as unknown as Record<string, unknown>);
+  const linked = read.kind !== "none";
+  const status = usePriceProjection(read, lang);
+  const view = linked ? linkedPriceView(read, status, lang) : null;
+        const hl = p.highlighted === "on";
+        // Un plan enlazado resuelve su propia tarifa: el selector mensual/anual no le afecta
+        const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
+        const price = useAnnual ? p.priceAnnual! : p.price;
+        const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
+        const note = useAnnual ? (p.noteAnnual || p.note) : p.note;
+        const b1 = PLAN_BUTTON[p.buttonStyle && p.buttonStyle !== "auto" ? p.buttonStyle : hl ? "primary" : "outline"];
+        const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
+        const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
+  const contract = !view || view.canContract;
+  return (
+          <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
+            {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
+            <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
+            <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
+            {view ? (
+              <>
+                <p className="mt-4 flex min-h-9 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-testid="precio-catalogo" data-estado={view.state} aria-busy={view.state === "loading" || undefined}>
+                  {view.priceText ? (
+                    <>
+                      <span className="font-heading text-3xl font-bold text-foreground">{view.priceText}</span>
+                      <span className="min-w-0 max-w-full break-words text-sm text-muted-foreground">{view.periodText}</span>
+                    </>
+                  ) : (
+                    <span className="font-heading text-xl font-semibold text-foreground">{view.statusText}</span>
+                  )}
+                </p>
+                {view.noteText && <p className="mt-1 break-words text-xs text-muted-foreground">{view.noteText}</p>}
+              </>
+            ) : (
               <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                 <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
                 <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
               </p>
-              {(note || (ed && ed.selectedId === b.id)) && (
-                <Txt k={useAnnual ? `plans.${i}.noteAnnual` : `plans.${i}.note`} value={note ?? ""} as="p" multiline className="mt-1 break-words text-xs text-muted-foreground" placeholder="Nota de facturación (opcional)" />
-              )}
-              {feats.length > 0 && (
-                <ul className="mt-5 flex-1 space-y-2 text-sm">
-                  {feats.map((x, j) => (
-                    <li key={j} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-                      <span className="text-foreground">{x}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
-                <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
-                  <SmartLink href={p.buttonUrl || "#"} preview={preview}>
-                    <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
-                  </SmartLink>
-                </Button>
-              )}
-              {itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
-                <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
-                  <SmartLink href={p.button2Url || "#"} preview={preview}>
-                    <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
-                  </SmartLink>
-                </Button>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </section>
+            )}
+            {!view && (note || (ed && ed.selectedId === b.id)) && (
+              <Txt k={useAnnual ? `plans.${i}.noteAnnual` : `plans.${i}.note`} value={note ?? ""} as="p" multiline className="mt-1 break-words text-xs text-muted-foreground" placeholder="Nota de facturación (opcional)" />
+            )}
+            {feats.length > 0 && (
+              <ul className="mt-5 flex-1 space-y-2 text-sm">
+                {feats.map((x, j) => (
+                  <li key={j} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                    <span className="text-foreground">{x}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
+              <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
+                <SmartLink href={p.buttonUrl || "#"} preview={preview}>
+                  <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
+                </SmartLink>
+              </Button>
+            )}
+            {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
+              <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
+                <SmartLink href={p.button2Url || "#"} preview={preview}>
+                  <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
+                </SmartLink>
+              </Button>
+            )}
+          </article>
   );
 }
 
