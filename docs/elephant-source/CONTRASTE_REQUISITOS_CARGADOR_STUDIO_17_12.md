@@ -32,3 +32,27 @@ Documento de Studio: `entrega_fidelidad/REQUISITOS-INTEGRACION-CARGADOR-PARA-WEB
 **No verificado:** el renderizado en navegador de un plan enlazado y su vista previa en QA. Requiere la rama de Studio con el inspector (#1442) más una ruta pública de la fuente, que no existe ni se cablea hasta decidir F; la comprobación es por función, no por pantalla.
 
 **Contrato del descriptor `catalogo-planes`:** preparado en `planCatalogDescriptor.ts` y sin registrar (`SOURCE_DESCRIPTORS` sigue vacía): clave `catalogo-planes`, acceso por concesión, sin borradores, propietaria la plataforma, estado `provisional` (no admite concesiones) hasta que Dirección lo autorice. Colecciones `planes` y `tarifas`; públicos: identidad, estado y tarifa; solo con concesión que los nombre: límites e inclusiones del plan y versión del catálogo; ningún campo interno. Pruebas en aislamiento (8): coincidencia con la fuente real, ausencia de campos internos, revocación en dos réplicas con caché caliente, aislamiento entre empresas y colecciones, retirada visible por la sonda sin esperar al TTL, cierre seguro con la fuente caída y recuperación, invalidación y TTL. No se ha creado ninguna concesión real.
+
+## QA local en navegador con `catalogo-planes` conectado (17/12 noche, decisión F limitada a QA aislada)
+
+**Montaje (rama temporal local, no subida; queda como parche fuera de git):** #1435 + el inspector de Studio (#1442), sin tocar ninguna rama de Studio. Una ruta pública `public.planPrice` y una lista `cms.planOptions` (solo administración) leen **exclusivamente a través del registro de fuentes** (`catalogo-planes`, colecciones `planes` y `tarifas`), así que solo salen los campos públicos que la concesión autoriza; el cliente de Studio usa esa fuente en lugar de la simulada. Dos empresas ficticias en MySQL aislado, catálogo ficticio controlable, una con concesión y otra sin ella. Nada de red real, sin Stripe, sin dominios, sin descriptor en `SOURCE_DESCRIPTORS`, sin publicar nada fuera de la empresa de prueba local.
+
+| Comprobación (navegador, escritorio y 390 px) | Resultado |
+|---|---|
+| Web pública con concesión: plan disponible, a petición, próximamente, retirado, referencia ilegible y precio manual | Disponible = importe del catálogo (el texto manual «1 € OBSOLETO» no aparece nunca); a petición «Consultar precio» y próximamente «Próximamente», ambos sin botón de contratar; referencia ilegible «No disponible» sin botón; plan manual igual que hoy, con su botón |
+| Retirar un plan en el catálogo | La lectura siguiente ya dice «No disponible» sin botón (revalidación por sonda; sin esperar al TTL de 600 s configurado) |
+| Revocar la concesión | Todos los planes enlazados pasan a «No disponible» sin precio ni botón; el precio manual sigue; al volver a conceder, vuelven los precios |
+| Empresa sin concesión, también estando concedida la otra | Siempre «No disponible»; no ve ningún importe |
+| Fuente caída | «No disponible» en vez del precio guardado en caché (cierre seguro); recupera sola al volver |
+| Respuesta de la ruta | Solo `state`, `amountMinor`, `currency`, `taxIncluded`; ningún límite, inclusión ni versión del catálogo; la lista de planes sin sesión da 401 |
+| Vista previa privada de un borrador | Se ve con precios del catálogo; el mismo borrador no es público (la consulta pública devuelve nulo) |
+| Inspector de Studio | «Origen del precio: Del catálogo», lista de planes de la fuente, periodo y estado «Disponible 29,00 € / mes» |
+| 390 px | Sin desbordamiento horizontal; mismos textos |
+
+**Hallazgos**
+1. La ruta pública necesita estar en la lista de rutas públicas de `authGuard` (sin ella, 401 a visitantes). Hay que decidirlo al cablear F.
+2. El cliente de Studio en #1442 aún pinta «29,00 €» (decimales en importes redondos), como se anticipó; el ajuste de Studio es posterior.
+3. Un plan sin ninguna tarifa no aparece en la proyección: un plan «a petición» o «próximamente» debe llevar al menos una línea de precio en el catálogo, o se vería como retirado.
+4. Un máximo de 6 planes por bloque de precios (restricción de Studio) obliga a partir tablas largas.
+
+**No verificado:** la distinción «retirado» frente a «sin datos fiables» dentro del inspector (el cliente de Studio muestra el mismo «No disponible»; el diagnóstico de esta rama no está conectado a su pantalla), y el aviso de revisión previa a publicar. Nada de esto está en un entorno compartido.
