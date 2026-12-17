@@ -31,6 +31,7 @@ import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, t
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -69,6 +70,7 @@ export function BlockInspector({
   inside?: { id: string; col: number; modal?: boolean } | null;
 }) {
   const tx = useStudioText();
+  const [testing, setTesting] = useState(false);
   const def = moduleDef(block.type);
   const data = block.data as unknown as Record<string, unknown>;
   const set: SetField = (key, value, coalesce = true) =>
@@ -155,6 +157,12 @@ export function BlockInspector({
       ) : current === "content" ? (
         <div className="space-y-4">
           <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
+          {block.type === "form" && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setTesting(true)}>{tx("Probar formulario")}</Button>
+              <FormTestDialog block={block} open={testing} onClose={() => setTesting(false)} />
+            </>
+          )}
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
               <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
