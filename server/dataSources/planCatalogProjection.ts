@@ -76,7 +76,7 @@ export function projectPlans(site: Pick<SiteDocument, "version" | "generatedAt" 
   const families = opts.families ?? ["core_plan"];
   const plans: PlanProjection[] = [];
   const rejected: RejectedEntry[] = [];
-  for (const p of site.catalog.products as RawProduct[]) {
+  for (const p of site.catalog.products as unknown as RawProduct[]) {
     if (!families.includes(p.family)) continue;
     const prices: PlanPrice[] = [];
     for (const raw of p.prices ?? []) {
