@@ -40,7 +40,8 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
-import { prePublishIssues } from "@shared/studio/prePublish";
+import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
+import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
@@ -747,7 +748,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   useEffect(() => () => void saveRef.current(), []);
 
   // ── Publicación e historial ──
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks) : []), [confirmPublish, blocks]);
+  // El estado de los planes enlazados al catálogo se pregunta al abrir la revisión; mientras no se sabe, no se avisa
+  const priceRefs = useMemo(() => (confirmPublish ? collectPriceRefs(blocks) : []), [confirmPublish, blocks]);
+  const priceReview = usePublishPriceReview(priceRefs, confirmPublish && priceRefs.length > 0);
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview) : []), [confirmPublish, blocks, priceReview]);
   const doPublish = async () => {
     if (!slug) return;
     if (settingsPending.current) {
