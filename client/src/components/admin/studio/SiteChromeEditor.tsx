@@ -20,6 +20,8 @@ import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { parseFooterSocial } from "@shared/footer";
+import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
 const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
@@ -250,6 +252,8 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
         <FooterTranslationsButton />
       </section>
 
+      <LinksOrigin v={v} />
+
       <div className="sticky bottom-0 flex justify-end border-t border-border bg-background py-3">
         <Button onClick={onSave} disabled={save.isPending}>
           {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{" "}{tx("Guardar cabecera y pie")}</Button>
@@ -259,6 +263,50 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
 }
 
 /** Color opcional: vacío = el de la paleta o el de serie. */
+function LinksOrigin({ v }: { v: ChromeValues }) {
+  const tx = useStudioText();
+  const header = trpc.cms.getMenuItems.useQuery({ zone: "header" });
+  const footer = trpc.cms.getMenuItems.useQuery({ zone: "footer" });
+  const where: Record<LinkOriginSource, string> = {
+    menuHeader: tx("Menú de la cabecera (arriba)"),
+    menuFooter: tx("Enlaces del pie (arriba)"),
+    autoLegal: tx("Automático: textos legales (se enlazan siempre)"),
+    autoContact: tx("Automático: interruptor «Contacto» de la cabecera"),
+    cta: tx("Botón destacado de la cabecera (arriba)"),
+    phone: tx("Teléfono"),
+    social: tx("Redes sociales del pie (arriba)"),
+  };
+  const rows = linkOrigins({
+    header: (header.data ?? []) as MenuLike[],
+    footer: (footer.data ?? []) as MenuLike[],
+    ctaOn: v.site_header_cta === "custom",
+    ctaLabel: v.site_header_cta_label,
+    ctaUrl: v.site_header_cta_url,
+    contactAuto: v.site_header_contact !== "false",
+    phoneOn: false,
+    social: parseFooterSocial(v.site_footer_social),
+  });
+  return (
+    <section className="space-y-3 border-t border-border pt-6" aria-labelledby="origen-enlaces">
+      <h3 id="origen-enlaces" className="text-sm font-semibold">{tx("Origen de los enlaces")}</h3>
+      <p className="text-xs text-muted-foreground">{tx("De dónde sale cada enlace que ve el visitante y dónde se cambia. Es solo una lista: no modifica nada.")}</p>
+      <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+        {rows.map((r, i) => (
+          <li key={i} className="space-y-0.5 p-2.5">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <span className="font-medium">{r.label}</span>
+              {r.external && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900">{tx("Web externa")}</span>}
+              {r.note && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Ya enlazado en el menú: no se repite")}</span>}
+            </div>
+            <div className="break-all text-xs text-muted-foreground">{r.url}</div>
+            <div className="text-xs">{where[r.source]}</div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ChromeColor({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const tx = useStudioText();
   return (
