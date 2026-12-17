@@ -89,6 +89,8 @@ const isStatus = (v: unknown): v is CommercialStatus => v === "coming_soon" || v
 export interface ProjectOptions {
   /** Familias que se proyectan (por defecto, solo planes de Elephant Core). */
   families?: readonly string[];
+  /** Monedas admitidas. Por defecto solo EUR; ampliar exige decisión de Dirección y es una lista explícita (cerrada por defecto). */
+  currencies?: readonly string[];
 }
 
 /** Proyección de los planes del documento publicado. Rechaza documentos de vista previa. */
@@ -96,6 +98,7 @@ export function projectPlans(site: Pick<SiteDocument, "version" | "generatedAt" 
   if (site.preview) throw new ProjectionError("preview_document", "La proyección solo se genera desde el catálogo PUBLICADO, no desde una vista previa.");
   if (!site.version || !Array.isArray(site.catalog?.products)) throw new ProjectionError("invalid_document", "Documento de catálogo no válido.");
   const families = opts.families ?? ["core_plan"];
+  const currencies = (opts.currencies ?? SUPPORTED_CURRENCIES).map((c) => c.toUpperCase());
   const plans: PlanProjection[] = [];
   const rejected: RejectedEntry[] = [];
   for (const p of site.catalog.products as unknown as RawProduct[]) {
@@ -109,7 +112,7 @@ export function projectPlans(site: Pick<SiteDocument, "version" | "generatedAt" 
       const amount = raw.amountCents;
       if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0) { reject("importe no válido"); continue; }
       const currency = typeof raw.currency === "string" ? raw.currency.toUpperCase() : "";
-      if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) { reject("moneda no admitida o ausente"); continue; }
+      if (!currencies.includes(currency)) { reject("moneda no admitida o ausente"); continue; }
       const rate = raw.taxRateBp;
       if (typeof rate !== "number" || !Number.isInteger(rate) || rate < 0 || rate > 10_000 || typeof raw.taxIncluded !== "boolean") { reject("tratamiento de IVA no explícito"); continue; }
       prices.push({
