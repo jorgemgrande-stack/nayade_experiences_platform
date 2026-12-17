@@ -49,6 +49,8 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Vertical": "Vertikal",
   "Diagonal": "Diagonal",
   "Horizontal": "Horizontal",
+  "Ir a editarlo": "Zum Bearbeiten",
+  "Ir a enlazar el mío": "Eigenen Link setzen",
   "Origen de los enlaces": "Herkunft der Links",
   "De dónde sale cada enlace que ve el visitante y dónde se cambia. Es solo una lista: no modifica nada.": "Woher jeder Link kommt, den Besucher sehen, und wo er geändert wird. Nur eine Liste: sie ändert nichts.",
   "Menú de la cabecera (arriba)": "Kopfzeilenmenü (oben)",

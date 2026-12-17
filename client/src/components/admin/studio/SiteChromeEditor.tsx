@@ -286,6 +286,14 @@ function LinksOrigin({ v }: { v: ChromeValues }) {
     phoneOn: false,
     social: parseFooterSocial(v.site_footer_social),
   });
+  const goTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+    el.classList.add("ring-2", "ring-primary");
+    window.setTimeout(() => el.classList.remove("ring-2", "ring-primary"), 2500);
+  };
   return (
     <section className="space-y-3 border-t border-border pt-6" aria-labelledby="origen-enlaces">
       <h3 id="origen-enlaces" className="text-sm font-semibold">{tx("Origen de los enlaces")}</h3>
@@ -299,7 +307,10 @@ function LinksOrigin({ v }: { v: ChromeValues }) {
               {r.note && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Ya enlazado en el menú: no se repite")}</span>}
             </div>
             <div className="break-all text-xs text-muted-foreground">{r.url}</div>
-            <div className="text-xs">{where[r.source]}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <span className="text-xs">{where[r.source]}</span>
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => goTo(r.target)}>{r.source === "autoLegal" ? tx("Ir a enlazar el mío") : tx("Ir a editarlo")}</Button>
+            </div>
           </li>
         ))}
       </ul>
@@ -352,7 +363,7 @@ function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "foo
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" id={`chrome-menu-${zone}`} tabIndex={-1}>
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">{title}</span>
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-label={tx("Guardando")} />}
@@ -363,6 +374,7 @@ function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "foo
         <div key={m.id} className={cn("space-y-2 rounded-lg border border-border p-3", !m.isActive && "opacity-60")}>
           <div className="flex items-center gap-2">
             <Input
+              id={`chrome-menu-${zone}-${m.id}-label`}
               aria-label={tx("Texto del enlace")}
               defaultValue={m.label}
               maxLength={60}
@@ -396,6 +408,7 @@ function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "foo
         </div>
       ))}
       <Button
+        id={`chrome-menu-${zone}-add`}
         type="button"
         variant="outline"
         size="sm"
