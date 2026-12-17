@@ -96,3 +96,18 @@ Pruebas en `server/dataSources/planPriceRoute.host.test.ts` (8) y adaptador `ser
 | Dominio desactivado | 404 del resolvedor. |
 
 No cubierto aquí: la protección de lecturas sin sesión de empresas suspendidas (`suspendedPublicReadGuard`, del paso de enlazado con base de datos) ni el límite de tasa por tenant (`erm.guard`); ambos corren después en el servidor real y solo añaden restricciones. La ruta quedará, además, bajo el límite general de peticiones por IP: para una web pública con muchas visitas conviene decidir la caché (CDN o `max-age` corto) antes de cablearla; hoy responde `no-store`.
+
+## 6. Montaje en el Core (PR independiente, desactivado por defecto)
+
+`server/dataSources/installPlanPriceRoute.ts`, llamado una vez desde `server/_core/index.ts` justo después de `installTenantResolution(app)` (3 líneas, único cambio en un archivo de arranque). No altera ninguna protección compartida (`authGuard`, resolvedor, limitadores, cabeceras, prueba del binario de Náyade).
+
+Se monta solo si se cumplen **todas**: `PLAN_PRICE_ROUTE=on` (cualquier otro valor no monta ni escribe en el registro), `TENANT_MODE=multi` y un proveedor de conexiones registrado con `registerPlanPriceConnections`. **Hoy nadie lo registra, así que, aunque se active la variable, no monta nada** y deja `missing_connections_provider` en el registro (sin valores). Comportamiento ya probado: empresa por `canonicalTenantOf`, concesión leída en cada solicitud, solo `PublicProjection`, fallo cerrado, `no-store`, sin descriptor.
+
+### Punto exacto en el que me detengo (decisión de diseño pendiente)
+
+El catálogo publicado de planes se ensambla en `WebAdminService.site("published")` (`server/web/`), y `server/web/` está excluido del binario de Náyade: `server/nayadeBundle.test.ts` falla si `server/_core/index.ts` importa, incluso de forma dinámica, cualquier archivo de `server/web/`, `controlPlane/`, etc. (lo comprobé: un primer intento con la conexión real dio `server/web/store.ts` y otras dos rutas). Conectar la fuente real exige una de estas opciones, que cambian protecciones o infraestructura compartidas y por eso no las he aplicado:
+1. **Proveedor fuera del grafo de Náyade**: un archivo bajo `server/web/` (p. ej. `server/web/planPriceConnections.ts`) que llame a `registerPlanPriceConnections`, cargado por el arranque del Core multiempresa y no por el de Náyade. Exige decidir el punto de carga (otro entrypoint o carga condicionada) y revisar los filtros de despliegue.
+2. **Servicio a servicio**: el Core pide la proyección pública al plano de control por HTTP con token de servicio (endpoint nuevo en el plano de control + variable nueva). Más trabajo, sin tocar los filtros.
+3. **Mover el ensamblado del catálogo público** a un módulo común: riesgo alto (toca precios), descartado.
+
+Recomendación: 1, porque reutiliza `site("published")` sin duplicar lógica de precios. Necesita además una variable de solo lectura nueva para la base del catálogo (`PLAN_PRICE_CATALOG_DB_URL`, aún no definida) y conceder `catalogo-planes` a cada empresa por el flujo habitual. Ninguna de esas acciones está hecha.
