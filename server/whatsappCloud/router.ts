@@ -7,7 +7,11 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router, staffProcedure } from "../_core/trpc";
+import { isCorporateInternal } from "../_core/licenseClass/access";
+import { checkRbacOrLegacy } from "../_core/rbac";
+import { managementAllowed } from "../internalTenants/corporateManagement";
+import { WHATSAPP_MANAGE } from "../internalTenants/whatsappPermissions";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { publicBaseUrl } from "../_core/productIdentity";
@@ -74,6 +78,19 @@ const L = WHATSAPP_LIMITS;
 const knowledgeInput = z.object({ kind: z.enum(KNOWLEDGE_KINDS), question: z.string().max(RECEPTION_LIMITS.questionMax + 50), answer: z.string().max(RECEPTION_LIMITS.answerMax + 100) });
 
 export const whatsappCloudRouter = router({
+  // Informa a la interfaz de si la persona puede administrar WhatsApp IA (no es una barrera: la guarda es del servidor, `corporateManagementGate`).
+  // Cuatro causas independientes: sesión corporativa no verificable, falta del permiso, rol de panel que no administra y falta de licencia.
+  permissions: protectedProcedure.query(async ({ ctx }) => {
+    const internal = await isCorporateInternal();
+    const lic = await checkConnectLicence(WHATSAPP_CAPABILITY, { type: "query", path: "whatsappCloud.status" }).catch(() => null);
+    const licensed = !!lic?.allowed;
+    const caps = ctx.corporate?.caps;
+    const session = !internal ? "not_applicable" : caps && caps.size > 0 && ctx.corporate?.verified !== false ? "verified" : "unverifiable";
+    const canManage = !internal || managementAllowed(ctx.corporate, WHATSAPP_MANAGE);
+    const panelAdmin = !internal || (await checkRbacOrLegacy(ctx.user.id, ctx.user.role as string, "settings.manage", ["admin"]).catch(() => false));
+    const state = internal && session === "unverifiable" ? "session_unverifiable" : !canManage ? "no_capability" : !panelAdmin ? "no_panel_role" : !licensed ? "no_license" : "ok";
+    return { restricted: internal, canManage, panelAdmin, licensed, licenseReason: licensed ? null : (lic?.reason ?? null), session, state } as const;
+  }),
   // ── Conexión ─────────────────────────────────────────────────────────────────
   status: staff.query(() => handle(() => svc().status())),
   verify: admin.mutation(() => handle(() => svc().verify())),

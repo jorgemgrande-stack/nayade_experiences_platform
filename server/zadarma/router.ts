@@ -10,7 +10,8 @@ import { z } from "zod";
 import { adminProcedure, protectedProcedure, router, staffProcedure } from "../_core/trpc";
 import { isCorporateInternal } from "../_core/licenseClass/access";
 import { checkRbacOrLegacy } from "../_core/rbac";
-import { telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
+import { managementAllowed } from "../internalTenants/corporateManagement";
+import { TELEPHONY_MANAGE } from "../internalTenants/telephonyPermissions";
 import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
@@ -153,7 +154,7 @@ export const zadarmaRouter = router({
     const caps = ctx.corporate?.caps;
     // Sin sesión corporativa, o con una sin ninguna capacidad vigente (cookie ausente, ajena, caducada, persona desactivada o plano de control sin respuesta), no se puede verificar
     const session = !internal ? "not_applicable" : caps && caps.size > 0 && ctx.corporate?.verified !== false ? "verified" : "unverifiable";
-    const canManage = !internal || telephonyManageAllowed(caps);
+    const canManage = !internal || managementAllowed(ctx.corporate, TELEPHONY_MANAGE);
     // El permiso no sustituye al rol de panel (sin escalada): quien no administra el panel no ve acciones administrativas inutilizables
     const panelAdmin = !internal || (await checkRbacOrLegacy(ctx.user.id, ctx.user.role as string, "settings.manage", ["admin"]).catch(() => false));
     const state = internal && session === "unverifiable" ? "session_unverifiable" : !canManage ? "no_capability" : !panelAdmin ? "no_panel_role" : !licensed ? "no_license" : "ok";
