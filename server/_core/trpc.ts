@@ -10,6 +10,7 @@ import { QuotaExceededError } from "./erm/types";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor, stripPublicationFields } from "../internalTenants/catalogPermissions";
 import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
+import { CapabilityUnverifiableError } from "./corporate/currentCaps";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
@@ -44,6 +45,9 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
   if (error.cause instanceof CatalogCapabilityError) {
     data.appCode = error.cause.appCode;
     data.requiredLevel = error.cause.level;
+  }
+  if (error.cause instanceof CapabilityUnverifiableError) {
+    data.appCode = error.cause.appCode;
   }
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
@@ -83,6 +87,11 @@ const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawI
   const cat = catalogLevelFor(path);
   if (cat && ctx.corporate && !catalogLevelAllowed(ctx.corporate.caps, cat)) {
     const cause = new CatalogCapabilityError(cat);
+    throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
+  }
+  // Estado de permisos no verificable (plano de control sin respuesta): leer y editar siguen, pero publicar y administrar se deniegan
+  if (ctx.corporate && ctx.corporate.verified === false && type === "mutation" && (level === "publish" || level === "admin" || cat === "publish" || cat === "admin")) {
+    const cause = new CapabilityUnverifiableError();
     throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
   }
   // Solo edita (sin «publicar»): sus guardados no activan ni publican nada; el producto nuevo nace en borrador
