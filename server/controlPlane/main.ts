@@ -56,6 +56,7 @@ import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
+import { MysqlDataGrantStore } from "../dataSources/store";
 import { REGISTRY_FEATURE_TABLES, missingTables, watchLateMigrations } from "./lateMigrations";
 import { MysqlInternalTenantStore } from "../internalTenants/store";
 import { MysqlCorporateCapabilityStore } from "../internalTenants/capabilities";
@@ -455,6 +456,10 @@ async function main() {
   const courtesyReady = await pool.query("SELECT 1 FROM tenant_courtesy_grants LIMIT 0").then(() => true, () => false);
   const courtesy = courtesyReady ? new MysqlCourtesyStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "Courtesy", enabled: courtesyReady, ...(courtesyReady ? {} : { reason: "registry_migration_0020_missing" }) }));
+  // Concesiones de fuentes de datos de Studio (registro 0025): sin la migración no existen las rutas de gestión (y el acceso a fuentes ajenas sigue cerrado)
+  const dataSourcesReady = await pool.query("SELECT 1 FROM data_source_grants LIMIT 0").then(() => true, () => false);
+  const dataSources = dataSourcesReady ? new MysqlDataGrantStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "DataSources", enabled: dataSourcesReady, ...(dataSourcesReady ? {} : { reason: "registry_migration_0025_missing" }) }));
   // Empresas corporativas internas (registro 0021): sin la migración no hay empresas internas y nada cambia
   const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
   const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
@@ -1279,6 +1284,7 @@ async function main() {
     capabilities,
     limits,
     courtesy,
+    ...(dataSources ? { dataSources } : {}),
     internalTenants,
     quotaExceptions,
     trials,
