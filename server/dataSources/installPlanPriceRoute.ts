@@ -16,6 +16,7 @@ import { PlanCatalogAuthority, type PublishedSiteLoader } from "./planCatalogAut
 import { PlanCatalogSource } from "./planCatalogSource";
 import { DataSourceRegistry } from "./registry";
 import type { DataGrantReader } from "./store";
+import type { PlanPriceDepsLoader } from "./planPriceArtifact";
 import { mountPlanPriceRoute } from "./planPriceRoute";
 import { canonicalTenantOf } from "./planPriceTenant";
 
@@ -30,13 +31,22 @@ export function registerPlanPriceConnections(p: (() => PlanPriceRouteDeps) | nul
 
 const log = (event: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ ctx: "PlanPriceRoute", event, ...extra }));
 
-/** Devuelve true solo si la ruta quedó montada. `deps` solo lo usan las pruebas. */
-export function installPlanPriceRoute(app: Pick<Express, "get">, env: NodeJS.ProcessEnv = process.env, deps?: PlanPriceRouteDeps): boolean {
+const build = (d: PlanPriceRouteDeps) => new DataSourceRegistry(d.grants).register(new PlanCatalogSource(new PlanCatalogAuthority(d.loadSite)));
+
+/**
+ * Devuelve true solo si la ruta quedó montada. `deps` lo usan las pruebas; `loadDeps` es la carga perezosa del segundo artefacto
+ * (opción A): la ruta se monta ya (para quedar en su sitio del orden de middleware) pero las conexiones se crean en la primera solicitud.
+ */
+export function installPlanPriceRoute(app: Pick<Express, "get">, env: NodeJS.ProcessEnv = process.env, deps?: PlanPriceRouteDeps, loadDeps?: PlanPriceDepsLoader | null): boolean {
   if (env.PLAN_PRICE_ROUTE !== "on") return false; // por defecto: nada, ni registro
   if (!isMultiTenant()) { log("not_mounted", { reason: "tenant_mode_not_multi" }); return false; }
   const d = deps ?? provider?.();
-  if (!d) { log("not_mounted", { reason: "missing_connections_provider" }); return false; }
-  const registry = new DataSourceRegistry(d.grants).register(new PlanCatalogSource(new PlanCatalogAuthority(d.loadSite)));
+  let registry: DataSourceRegistry | (() => Promise<DataSourceRegistry>);
+  if (d) registry = build(d);
+  else if (loadDeps) {
+    let pending: Promise<DataSourceRegistry> | null = null;
+    registry = () => (pending ??= loadDeps().then((x) => { if (!x) throw new Error("sin conexiones"); return build(x); }).catch((e) => { pending = null; throw e; }));
+  } else { log("not_mounted", { reason: "missing_connections_provider" }); return false; }
   const mounted = mountPlanPriceRoute(app, { enabled: true, registry, tenantOf: canonicalTenantOf });
   log(mounted ? "mounted" : "not_mounted");
   return mounted;

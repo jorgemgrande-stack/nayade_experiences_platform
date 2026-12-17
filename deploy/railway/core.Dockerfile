@@ -28,6 +28,9 @@ COPY . .
 ARG VITE_LOCAL_AUTH=true
 ENV VITE_LOCAL_AUTH=$VITE_LOCAL_AUTH
 RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm build
+# Ruta F (precio público del catálogo de planes): segundo artefacto SOLO de este Core multiempresa; la imagen de Náyade (./Dockerfile) no lo construye.
+# Inerte salvo PLAN_PRICE_ROUTE=on (ver server/dataSources/planPriceArtifact.ts).
+RUN npx esbuild server/web/planPriceEntry.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/planPrice.js
 
 # ─── Etapa 2: Producción ──────────────────────────────────────
 FROM node:22.23.4-alpine AS runner

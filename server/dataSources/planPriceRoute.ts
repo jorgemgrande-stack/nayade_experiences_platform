@@ -33,7 +33,8 @@ export function projectionFromRows(plans: readonly SourceItem[], tariffs: readon
 export interface PlanPriceRouteConfig {
   /** Interruptor explícito: sin `enabled: true` no se monta nada. */
   enabled: boolean;
-  registry: DataSourceRegistry;
+  /** El registro, o quien lo crea de forma perezosa (primera solicitud; si falla, esa solicitud es «unavailable» y se reintenta). */
+  registry: DataSourceRegistry | (() => Promise<DataSourceRegistry>);
   /** El empresa sale del host de la petición (resuelto por el llamador), nunca de un parámetro. */
   tenantOf: (req: Request) => string | null | undefined;
 }
@@ -47,9 +48,10 @@ export function planPriceHandler(cfg: Pick<PlanPriceRouteConfig, "registry" | "t
       const tenantId = cfg.tenantOf(req);
       if (!tenantId || !KEY_RE.test(plan) || (tariff !== "monthly" && tariff !== "yearly")) return res.json(UNAVAILABLE);
       const ctx = { tenantId, draft: false };
+      const registry = typeof cfg.registry === "function" ? await cfg.registry() : cfg.registry;
       const [plans, tariffs] = await Promise.all([
-        cfg.registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "planes"),
-        cfg.registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "tarifas"),
+        registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "planes"),
+        registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "tarifas"),
       ]);
       return res.json(projectionFromRows(plans, tariffs, { plan, tariff }));
     } catch {
