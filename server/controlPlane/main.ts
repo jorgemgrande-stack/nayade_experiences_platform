@@ -148,6 +148,9 @@ import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
 import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
 import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "../_core/support/attachments";
+import { clamdFromEnv } from "../_core/files/scan/scanner";
+import { ScanWorker } from "../_core/files/scan/worker";
+import { opsLog } from "../_core/ops/log";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { SupportDirectory } from "../_core/support/directory";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
@@ -1208,8 +1211,19 @@ async function main() {
   // salvaguardas de seguridad (análisis antivirus, retirada, CSV seguro). Sin el interruptor no hay rutas ni subida.
   const attachmentsSwitch = (process.env.CP_SUPPORT_ATTACHMENTS ?? "").trim().toLowerCase() === "on";
   const attachmentsTable = await attachmentsTableReady(pool);
-  const supportAttachments = attachmentsSwitch && attachmentsTable ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
-  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable }));
+  // Análisis antivirus: con ClamAV (CLAMD_HOST) los archivos nacen en CUARENTENA; sin él, los adjuntos NO se activan.
+  // CP_SUPPORT_ATTACHMENTS_SCAN=off lo desactiva de forma explícita (solo para pruebas): los archivos pasan como «skipped».
+  const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
+  const scanner = scanOff ? null : clamdFromEnv(process.env);
+  const attachmentsReady = attachmentsSwitch && attachmentsTable && (scanOff || !!scanner);
+  const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: scanOff ? "skipped" : "pending" }) : null;
+  let supportScanWorker: ScanWorker | null = null;
+  if (supportAttachments && scanner) {
+    supportScanWorker = new ScanWorker(supportAttachments.scanStore(), scanner, { log: (event, data) => opsLog(event === "scan_failed" || event === "scan_tick_failed" ? "error" : event === "scan_blocked" ? "warn" : "info", "Support", event, data) });
+    supportScanWorker.start();
+  }
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable, scan: scanOff ? "off" : scanner ? "clamd" : "none", ...(attachmentsSwitch && attachmentsTable && !scanOff && !scanner ? { reason: "scanner_not_configured" } : {}) }));
+  if (scanOff && supportAttachments) console.warn(JSON.stringify({ ctx: "Support", event: "attachments_scan_disabled", warning: "Los adjuntos se aceptan SIN análisis antivirus (CP_SUPPORT_ATTACHMENTS_SCAN=off)" }));
   // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
   if (supportAttachments) {
     const purge = () => void supportAttachments.purgePending().catch(() => undefined);
@@ -1224,6 +1238,7 @@ async function main() {
     tickets,
     supportReplies,
     supportAttachments,
+    supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
     supportDirectory,
     billing,
     billingStore,

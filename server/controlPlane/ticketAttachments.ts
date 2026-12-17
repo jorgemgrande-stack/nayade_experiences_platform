@@ -10,29 +10,55 @@ import { getAuth, requireScope } from "./auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
 import { opsLog } from "../_core/ops/log";
+import { sanitizeCsvBuffer } from "../_core/csvSafe";
 
 /** Rutas con el archivo en el cuerpo: el lector general (256 KB) no las lee, lo hacen ellas. */
 export const TICKET_UPLOAD_PATHS = /^\/cp\/v1\/(?:commerce\/tenants\/[^/]+\/)?tickets\/\d+\/attachments\/?(\?|$)/;
 export const uploadJson = express.json({ limit: "8mb" });
 export const uploadBody = z.object({ filename: z.string().min(1).max(200), contentBase64: z.string().min(1).max(7_400_000) }).strict();
 
-type ViewIn = { id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean; withdrawnAt?: number | null; withdrawnBy?: string | null; withdrawReason?: string | null };
+type ViewIn = { scanStatus?: string; scanDetail?: string | null; id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean; withdrawnAt?: number | null; withdrawnBy?: string | null; withdrawReason?: string | null };
 /** Vista para el EQUIPO: incluye quién retiró el archivo y por qué. */
-export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null });
+export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, scanStatus: a.scanStatus ?? "clean", scanDetail: a.scanDetail ?? null, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null });
 /** Vista para la EMPRESA: sabe que un archivo fue retirado y cuándo, pero no el motivo ni quién. */
-export const customerAttachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
+export const customerAttachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, scan: ((s) => (s === "clean" || s === "skipped" ? "available" : s === "pending" ? "scanning" : s === "blocked" ? "blocked" : "failed"))(a.scanStatus ?? "clean"), withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
 
-export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }) {
+/** ¿Es un CSV (texto con extensión .csv)? Es el único formato que una hoja de cálculo interpreta con fórmulas. */
+export const isCsv = (a: { fileName: string; mime: string }) => a.mime === "text/plain" && /\.csv$/i.test(a.fileName);
+
+/**
+ * Entrega un adjunto. Un CSV se entrega por defecto en su VERSIÓN SEGURA (celdas con apariencia de fórmula neutralizadas,
+ * nombre «… (versión segura).csv» y cabecera X-Attachment-Variant: safe); el ORIGINAL solo con `variant=original` y queda
+ * registrado. El archivo guardado nunca se modifica.
+ */
+export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }, o: { variant?: unknown; onOriginalCsv?: () => void } = {}) {
+  let { fileName, data } = a;
+  if (isCsv(a)) {
+    if (o.variant === "original") {
+      o.onOriginalCsv?.();
+      res.setHeader("X-Attachment-Variant", "original");
+    } else {
+      const r = sanitizeCsvBuffer(data);
+      data = r.data;
+      // «segura» solo si el análisis no encontró nada ambiguo; si lo hubo, se neutraliza lo que parece fórmula pero se pide revisarlo
+      const safe = r.ambiguous === 0;
+      fileName = fileName.replace(/\.csv$/i, safe ? " (versión segura).csv" : " (revisar antes de abrir).csv");
+      res.setHeader("X-Attachment-Variant", safe ? "safe" : "review");
+      res.setHeader("X-Csv-Cells-Neutralized", String(r.neutralized));
+      res.setHeader("X-Csv-Ambiguous", String(r.ambiguous));
+      res.setHeader("Access-Control-Expose-Headers", "X-Attachment-Variant, X-Csv-Cells-Neutralized, X-Csv-Ambiguous, Content-Disposition");
+    }
+  }
   res.setHeader("Content-Type", a.mime);
-  res.setHeader("Content-Length", String(a.data.length));
-  res.setHeader("Content-Disposition", `attachment; filename="${a.fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(a.fileName)}`);
+  res.setHeader("Content-Length", String(data.length));
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
   res.setHeader("Cache-Control", "private, no-store");
-  res.end(a.data);
+  res.end(data);
 }
 
-export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
+export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "scanning" || code === "scan_failed" ? 423 : code === "blocked" ? 403 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
 
 export const decodeUpload = (raw: unknown): { name: string; data: Buffer } => {
   const b = uploadBody.parse(raw);
@@ -52,7 +78,7 @@ const wrap =
     });
   };
 
-export function createTicketAttachmentsRouter(tickets: TicketService, files: AttachmentService | null): Router {
+export function createTicketAttachmentsRouter(tickets: TicketService, files: AttachmentService | null, o: { scanStatus?: (() => Promise<unknown>) | null } = {}): Router {
   const r = express.Router();
   const who = (req: Request) => `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
   const id = z.coerce.number().int().positive();
@@ -65,6 +91,19 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     res.status(201).json({ attachment: attachmentView(meta) });
   }));
 
+  // Estado del análisis antivirus (cola, ClamAV, firmas, métricas): lo consulta el equipo desde el CRM
+  r.get("/attachments/scan-status", requireScope("tickets:read"), wrap(async (_req, res) => {
+    res.json({ enabled: true, scan: o.scanStatus ? await o.scanStatus() : null });
+  }));
+
+  // Reintento de un análisis fallido (el equipo lo resuelve desde la interfaz)
+  r.post("/:id/attachments/:aid/rescan", requireScope("tickets:write"), wrap(async (req, res) => {
+    const { ticket } = await tickets.get(id.parse(req.params.id));
+    await files.rescan(ticket.id, id.parse(req.params.aid), { tenantId: ticket.tenantId });
+    opsLog("info", "Support", "attachment_rescan_requested", { ticket: ticket.id, attachment: id.parse(req.params.aid), by: who(req) });
+    res.json({ ok: true });
+  }));
+
   r.get("/:id/attachments", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
     res.json({ attachments: (await files.list(ticket.id)).map(attachmentView) });
@@ -72,7 +111,8 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
 
   r.get("/:id/attachments/:aid", requireScope("tickets:read"), wrap(async (req, res) => {
     const { ticket } = await tickets.get(id.parse(req.params.id));
-    sendAttachment(res, await files.open(ticket.id, id.parse(req.params.aid), { tenantId: ticket.tenantId }));
+    const aid = id.parse(req.params.aid);
+    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, tenant: ticket.tenantId, attachment: aid, by: who(req), via: "team" }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial

@@ -11,10 +11,11 @@
 import crypto from "node:crypto";
 import type mysql from "mysql2/promise";
 import { DOCX_MIME, XLSX_MIME, inspectOffice } from "./officeFiles";
+import type { ScanStore } from "../files/scan/worker";
 
 export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, reserveMs: 5 * 60_000 } as const;
 
-export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn";
+export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed";
 export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped";
 export class AttachmentError extends Error {
   constructor(public readonly code: AttachmentErrorCode, message: string) {
@@ -38,6 +39,8 @@ export interface AttachmentMeta {
   scanStatus: ScanStatus;
   scanDetail: string | null;
   scannedAt: number | null;
+  scanAttempts: number;
+  scanNextAt: number | null;
   withdrawnAt: number | null;
   withdrawnBy: string | null;
   withdrawReason: string | null;
@@ -107,6 +110,13 @@ export interface AttachmentStore {
   withdraw(id: number, by: string, reason: string, now: number): Promise<boolean>;
   /** Borra pendientes caducados NO reservados. */
   purgePending(olderThan: number, now: number): Promise<number>;
+  // ── Análisis antivirus (cola con lease; varias réplicas) ──
+  claimScan(limit: number, now: number, leaseMs: number): Promise<Array<{ id: number; attempts: number }>>;
+  finishScan(id: number, status: "clean" | "blocked" | "failed", detail: string | null, now: number): Promise<void>;
+  retryScan(id: number, nextAt: number, detail: string): Promise<void>;
+  /** El equipo reintenta un análisis fallido (vuelve a la cola con intentos a cero). */
+  requeueScan(id: number): Promise<boolean>;
+  scanSummary(): Promise<{ pending: number; oldestPendingAt: number | null; blocked: number; failed: number }>;
 }
 
 export class MemoryAttachmentStore implements AttachmentStore {
@@ -151,6 +161,36 @@ export class MemoryAttachmentStore implements AttachmentStore {
     Object.assign(r, { data: null, withdrawnAt: now, withdrawnBy: by, withdrawReason: reason });
     return true;
   }
+  async claimScan(limit: number, now: number, leaseMs: number) {
+    const out: Array<{ id: number; attempts: number }> = [];
+    for (const r of Array.from(this.rows.values()).sort((a, b) => a.id - b.id)) {
+      if (out.length >= limit) break;
+      if (r.scanStatus !== "pending" || r.withdrawnAt !== null || (r.scanNextAt !== null && r.scanNextAt > now)) continue;
+      r.scanNextAt = now + leaseMs;
+      r.scanAttempts++;
+      out.push({ id: r.id, attempts: r.scanAttempts });
+    }
+    return out;
+  }
+  async finishScan(id: number, status: "clean" | "blocked" | "failed", detail: string | null, now: number) {
+    const r = this.rows.get(id);
+    if (r && r.scanStatus === "pending") Object.assign(r, { scanStatus: status, scanDetail: detail, scannedAt: now, scanNextAt: null });
+  }
+  async retryScan(id: number, nextAt: number, detail: string) {
+    const r = this.rows.get(id);
+    if (r && r.scanStatus === "pending") Object.assign(r, { scanNextAt: nextAt, scanDetail: detail });
+  }
+  async requeueScan(id: number) {
+    const r = this.rows.get(id);
+    if (!r || r.scanStatus !== "failed" || r.withdrawnAt !== null) return false;
+    Object.assign(r, { scanStatus: "pending", scanAttempts: 0, scanNextAt: null, scanDetail: null });
+    return true;
+  }
+  async scanSummary() {
+    const rows = Array.from(this.rows.values());
+    const pend = rows.filter((r) => r.scanStatus === "pending" && r.withdrawnAt === null);
+    return { pending: pend.length, oldestPendingAt: pend.length ? Math.min(...pend.map((r) => r.createdAt)) : null, blocked: rows.filter((r) => r.scanStatus === "blocked").length, failed: rows.filter((r) => r.scanStatus === "failed").length };
+  }
   async purgePending(olderThan: number, now: number) {
     let n = 0;
     for (const [id, r] of Array.from(this.rows)) if (r.eventId === null && r.createdAt < olderThan && (r.reservedUntil === null || r.reservedUntil < now)) (this.rows.delete(id), n++);
@@ -160,11 +200,11 @@ export class MemoryAttachmentStore implements AttachmentStore {
 
 const mapMeta = (r: mysql.RowDataPacket): AttachmentMeta => ({
   id: Number(r.id), ticketId: Number(r.ticket_id), tenantId: r.tenant_id, eventId: r.event_id === null ? null : Number(r.event_id), internal: !!r.internal, fileName: r.file_name, mime: r.mime, sizeBytes: Number(r.size_bytes), sha256: r.sha256, uploadedBy: r.uploaded_by, createdAt: Number(r.created_at),
-  scanStatus: r.scan_status as ScanStatus, scanDetail: r.scan_detail ?? null, scannedAt: r.scanned_at === null ? null : Number(r.scanned_at),
+  scanStatus: r.scan_status as ScanStatus, scanDetail: r.scan_detail ?? null, scannedAt: r.scanned_at === null ? null : Number(r.scanned_at), scanAttempts: Number(r.scan_attempts ?? 0), scanNextAt: r.scan_next_at === null || r.scan_next_at === undefined ? null : Number(r.scan_next_at),
   withdrawnAt: r.withdrawn_at === null ? null : Number(r.withdrawn_at), withdrawnBy: r.withdrawn_by ?? null, withdrawReason: r.withdraw_reason ?? null,
   reservedUntil: r.reserved_until === null ? null : Number(r.reserved_until), reservedBy: r.reserved_by ?? null,
 });
-const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at, scan_status, scan_detail, scanned_at, withdrawn_at, withdrawn_by, withdraw_reason, reserved_until, reserved_by";
+const META_COLS = "id, ticket_id, tenant_id, event_id, internal, file_name, mime, size_bytes, sha256, uploaded_by, created_at, scan_status, scan_detail, scanned_at, scan_attempts, scan_next_at, withdrawn_at, withdrawn_by, withdraw_reason, reserved_until, reserved_by";
 const marks = (n: number) => Array(n).fill("?").join(",");
 
 export class MysqlAttachmentStore implements AttachmentStore {
@@ -226,6 +266,42 @@ export class MysqlAttachmentStore implements AttachmentStore {
     );
     return res.affectedRows === 1;
   }
+  // Reclamo con lease: SKIP LOCKED evita que dos réplicas tomen el mismo archivo
+  async claimScan(limit: number, now: number, leaseMs: number) {
+    const conn = await this.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows] = await conn.query<mysql.RowDataPacket[]>(
+        "SELECT id, scan_attempts FROM support_ticket_attachments WHERE scan_status = 'pending' AND withdrawn_at IS NULL AND (scan_next_at IS NULL OR scan_next_at <= ?) ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED",
+        [now, limit],
+      );
+      if (rows.length) await conn.query(`UPDATE support_ticket_attachments SET scan_next_at = ?, scan_attempts = scan_attempts + 1 WHERE id IN (${marks(rows.length)})`, [now + leaseMs, ...rows.map((r) => r.id)]);
+      await conn.commit();
+      return rows.map((r) => ({ id: Number(r.id), attempts: Number(r.scan_attempts) + 1 }));
+    } catch (e) {
+      await conn.rollback().catch(() => undefined);
+      throw e;
+    } finally {
+      conn.release();
+    }
+  }
+  async finishScan(id: number, status: "clean" | "blocked" | "failed", detail: string | null, now: number) {
+    await this.pool.query("UPDATE support_ticket_attachments SET scan_status = ?, scan_detail = ?, scanned_at = ?, scan_next_at = NULL WHERE id = ? AND scan_status = 'pending'", [status, detail, now, id]);
+  }
+  async retryScan(id: number, nextAt: number, detail: string) {
+    await this.pool.query("UPDATE support_ticket_attachments SET scan_next_at = ?, scan_detail = ? WHERE id = ? AND scan_status = 'pending'", [nextAt, detail.slice(0, 200), id]);
+  }
+  async requeueScan(id: number) {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>("UPDATE support_ticket_attachments SET scan_status = 'pending', scan_attempts = 0, scan_next_at = NULL, scan_detail = NULL WHERE id = ? AND scan_status = 'failed' AND withdrawn_at IS NULL", [id]);
+    return res.affectedRows === 1;
+  }
+  async scanSummary() {
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+      "SELECT SUM(scan_status = 'pending' AND withdrawn_at IS NULL) AS pending, MIN(CASE WHEN scan_status = 'pending' AND withdrawn_at IS NULL THEN created_at END) AS oldest, SUM(scan_status = 'blocked') AS blocked, SUM(scan_status = 'failed') AS failed FROM support_ticket_attachments",
+    );
+    const r = rows[0] ?? {};
+    return { pending: Number(r.pending ?? 0), oldestPendingAt: r.oldest === null || r.oldest === undefined ? null : Number(r.oldest), blocked: Number(r.blocked ?? 0), failed: Number(r.failed ?? 0) };
+  }
   async purgePending(olderThan: number, now: number) {
     const [res] = await this.pool.query<mysql.ResultSetHeader>("DELETE FROM support_ticket_attachments WHERE event_id IS NULL AND created_at < ? AND (reserved_until IS NULL OR reserved_until < ?)", [olderThan, now]);
     return res.affectedRows;
@@ -259,7 +335,7 @@ export class AttachmentService {
     const meta: Omit<AttachmentMeta, "id"> = {
       ticketId: t.id, tenantId: t.tenantId, eventId: null, internal: false, fileName: safeFileName(file.name, mime), mime, sizeBytes: file.data.length,
       sha256: crypto.createHash("sha256").update(file.data).digest("hex"), uploadedBy: actor.slice(0, 100), createdAt: this.now(),
-      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, reservedUntil: null, reservedBy: null,
+      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, scanAttempts: 0, scanNextAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, reservedUntil: null, reservedBy: null,
     };
     return { ...meta, id: await this.store.insert(meta, file.data) };
   }
@@ -302,6 +378,11 @@ export class AttachmentService {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || (o.publicOnly && (a.internal || a.eventId === null))) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (a.withdrawnAt !== null || !a.data) throw new AttachmentError("withdrawn", "Este archivo fue retirado por el equipo de soporte");
+    // CUARENTENA, fail-closed: solo un archivo analizado y limpio (o con el análisis desactivado a propósito) se descarga
+    if (a.scanStatus === "pending") throw new AttachmentError("scanning", "El archivo se está analizando: estará disponible en unos instantes");
+    if (a.scanStatus === "blocked") throw new AttachmentError("blocked", "El archivo se ha bloqueado por motivos de seguridad");
+    if (a.scanStatus === "failed") throw new AttachmentError("scan_failed", "No se ha podido analizar el archivo: el equipo debe revisarlo");
+    if (a.scanStatus !== "clean" && a.scanStatus !== "skipped") throw new AttachmentError("scanning", "El archivo no está disponible");
     return a as AttachmentFile & { data: Buffer };
   }
 
@@ -315,6 +396,28 @@ export class AttachmentService {
     if (!(await this.store.withdraw(id, by, why, this.now()))) throw new AttachmentError("withdrawn", "Este archivo ya estaba retirado");
     const { data: _d, ...meta } = (await this.store.get(id))!;
     return meta;
+  }
+
+  /** Adaptador para la cola genérica de análisis (server/_core/files/scan). */
+  scanStore(): ScanStore {
+    const s = this.store;
+    return {
+      claim: (limit, now, lease) => s.claimScan(limit, now, lease),
+      read: async (id) => {
+        const a = await s.get(id);
+        return a && a.withdrawnAt === null ? a.data : null;
+      },
+      finish: (id, status, detail, now) => s.finishScan(id, status, detail, now),
+      retryLater: (id, nextAt, detail) => s.retryScan(id, nextAt, detail),
+      summary: async () => s.scanSummary(),
+    };
+  }
+
+  /** El equipo reintenta el análisis de un archivo que se agotó sin veredicto. */
+  async rescan(ticketId: number, id: number, o: { tenantId?: string } = {}): Promise<void> {
+    const a = await this.store.get(id);
+    if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId)) throw new AttachmentError("not_found", "Adjunto no encontrado");
+    if (!(await this.store.requeueScan(id))) throw new AttachmentError("invalid_input", "Solo se puede reintentar un análisis fallido");
   }
 
   async purgePending(): Promise<number> {

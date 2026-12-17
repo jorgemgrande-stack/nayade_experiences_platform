@@ -150,6 +150,8 @@ function TicketDetail({ id }: { id: number }) {
   const upload = trpc.support.uploadFile.useMutation({ onError: (e) => toastError(e) });
   const download = trpc.support.downloadFile.useMutation({
     onSuccess: (f) => {
+      if (f.variant === "safe") toast.info(t("help.support.csvSafe", { n: f.neutralized }));
+      else if (f.variant === "review") toast.info(t("help.support.csvReview", { n: f.neutralized }));
       const bytes = Uint8Array.from(Array.from(atob(f.contentBase64)), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: f.contentType }));
       const a = document.createElement("a");
@@ -158,7 +160,7 @@ function TicketDetail({ id }: { id: number }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     },
-    onError: (e) => (toast.error(/retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
+    onError: (e) => (toast.error(/analiz|bloquead|scan/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
   const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) }); // el texto escrito se conserva siempre
   const pick = async (list: FileList | null) => {
@@ -225,20 +227,31 @@ function TicketDetail({ id }: { id: number }) {
             ))}
           </ol>
 
-          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null }> } | undefined)?.attachments ?? []).length > 0 && (
+          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string }> } | undefined)?.attachments ?? []).length > 0 && (
             <section aria-label={t("help.support.files")} className="space-y-1">
               <h2 className="text-sm font-medium text-foreground">{t("help.support.files")}</h2>
               <ul className="flex flex-wrap gap-2">
-                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null }> }).attachments).map((a) => (
+                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string }> }).attachments).map((a) => (
                   <li key={a.id}>
                     {a.withdrawn ? (
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground" data-testid="archivo-retirado">
                         <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> <s>{a.fileName}</s> · {t("help.support.fileWithdrawn")}{a.withdrawnAt ? ` · ${when(a.withdrawnAt)}` : ""}
                       </span>
+                    ) : a.scan === "scanning" || a.scan === "blocked" || a.scan === "failed" ? (
+                      <span className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${a.scan === "scanning" ? "border-border text-muted-foreground" : "border-destructive/40 text-destructive"}`} data-testid={`archivo-${a.scan}`} role="status">
+                        <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName} · {t(`help.support.scan_${a.scan}`)}
+                      </span>
                     ) : (
+                    <>
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
+                    {/\.csv$/i.test(a.fileName) && (
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { if (window.confirm(t("help.support.csvOriginalWarn"))) download.mutate({ id, fileId: a.id, original: true }); }}>
+                        {t("help.support.csvOriginal")}
+                      </button>
+                    )}
+                    </>
                     )}
                   </li>
                 ))}

@@ -51,12 +51,13 @@ export const supportRouter = router({
     })),
   /** Descarga un adjunto público de la empresa de la sesión (≤ 5 MB): se devuelve en base64 y el navegador lo guarda. */
   downloadFile: protectedProcedure
-    .input(ticketId.extend({ fileId: z.number().int().positive() }).strict())
+    .input(ticketId.extend({ fileId: z.number().int().positive(), original: z.boolean().optional() }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, async (c, t) => {
       if (!c.downloadTicketFile) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Los archivos adjuntos no están disponibles" });
-      const f = await c.downloadTicketFile(t, input.id, input.fileId);
-      const name = /filename="?([^";]+)"?/.exec(f.disposition)?.[1] ?? `archivo-${input.fileId}`;
-      return { fileName: name, contentType: f.contentType, contentBase64: f.body.toString("base64") };
+      const f = await c.downloadTicketFile(t, input.id, input.fileId, { original: input.original });
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(f.disposition)?.[1];
+      const name = star ? decodeURIComponent(star) : (/filename="?([^";]+)"?/.exec(f.disposition)?.[1] ?? `archivo-${input.fileId}`);
+      return { fileName: name, contentType: f.contentType, contentBase64: f.body.toString("base64"), variant: f.variant ?? null, neutralized: f.neutralized ?? 0 };
     })),
   files: protectedProcedure.input(ticketId).query(({ ctx, input }) => withSupport(ctx.user, async (c, t) => (c.ticketFiles ? await c.ticketFiles(t, input.id) : { attachments: [] }))),
   /** La empresa abre el hilo: deja de constar como «respuesta nueva» (idempotente). */
