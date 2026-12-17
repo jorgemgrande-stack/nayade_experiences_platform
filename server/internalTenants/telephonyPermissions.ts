@@ -12,6 +12,7 @@
  *    `_core/corporate/currentCaps.ts` (la sesión llega aquí ya recortada a lo vigente): esta guarda solo lee `ctx.corporate.caps`.
  */
 import type { CorporateCapability } from "./capabilities";
+import { ManagementCapabilityError, type ManagementArea } from "./corporateManagement";
 
 export const TELEPHONY_MANAGE: CorporateCapability = "telephony.manage";
 export const TELEPHONY_ERROR_CODE = "TELEPHONY_CAPABILITY_REQUIRED";
@@ -24,10 +25,9 @@ export const TELEPHONY_NOT_MANAGEMENT: readonly string[] = [
   "permissions",
 ];
 
-export class TelephonyCapabilityError extends Error {
-  readonly appCode = TELEPHONY_ERROR_CODE;
+export class TelephonyCapabilityError extends ManagementCapabilityError {
   constructor() {
-    super(TELEPHONY_ERROR_MESSAGE);
+    super(TELEPHONY_ERROR_CODE, TELEPHONY_ERROR_MESSAGE);
     this.name = "TelephonyCapabilityError";
   }
 }
@@ -39,3 +39,11 @@ export function isTelephonyManagement(path: string): boolean {
 }
 
 export const telephonyManageAllowed = (caps: ReadonlySet<CorporateCapability> | null | undefined): boolean => !!caps && caps.has(TELEPHONY_MANAGE);
+
+export const TELEPHONY_AREA: ManagementArea = {
+  id: "telephony",
+  capability: TELEPHONY_MANAGE,
+  mayApply: (p) => p.startsWith("zadarma."),
+  isManagement: (p) => isTelephonyManagement(p),
+  denied: () => new TelephonyCapabilityError(),
+};

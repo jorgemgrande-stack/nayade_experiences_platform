@@ -10,7 +10,9 @@ import { QuotaExceededError } from "./erm/types";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor, stripPublicationFields } from "../internalTenants/catalogPermissions";
 import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
-import { TELEPHONY_ERROR_CODE, TelephonyCapabilityError, isTelephonyManagement, telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
+import { ManagementCapabilityError, managementAllowed, managementAreaFor } from "../internalTenants/corporateManagement";
+import { TELEPHONY_AREA } from "../internalTenants/telephonyPermissions";
+import { WHATSAPP_AREA } from "../internalTenants/whatsappPermissions";
 import { isCorporateInternal } from "./licenseClass/access";
 import { CapabilityUnverifiableError } from "./corporate/currentCaps";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
@@ -48,7 +50,7 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
     data.appCode = error.cause.appCode;
     data.requiredLevel = error.cause.level;
   }
-  if (error.cause instanceof TelephonyCapabilityError) data.appCode = TELEPHONY_ERROR_CODE;
+  if (error.cause instanceof ManagementCapabilityError) data.appCode = error.cause.appCode;
   if (error.cause instanceof CapabilityUnverifiableError) {
     data.appCode = error.cause.appCode;
   }
@@ -106,16 +108,20 @@ const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawI
 });
 
 /**
- * Gestión de telefonía en la EMPRESA INTERNA: exige `telephony.manage` en la sesión corporativa (ya recortada a las capacidades vigentes).
- * Sin sesión corporativa válida (entrada local, cookie ajena, caducada o revocada) se deniega. No cambia las empresas clientes ni el soporte
- * delegado, y no sustituye al rol de panel ni a la licencia (los comprueban `adminProcedure` y `gate` de zadarma). Ver internalTenants/telephonyPermissions.ts.
+ * Gestión por área (telefonía, WhatsApp IA) en la EMPRESA INTERNA: exige la capacidad del área en la sesión corporativa (ya recortada a las
+ * capacidades vigentes). Sin sesión corporativa válida (entrada local, cookie ajena, caducada o revocada) se deniega. No cambia las empresas
+ * clientes ni el soporte delegado, y no sustituye al rol de panel ni a la licencia. Ver internalTenants/corporateManagement.ts.
  */
-const corporateTelephonyGate = t.middleware(async ({ ctx, path, type, next }) => {
-  if (!ctx.user || !isTelephonyManagement(path)) return next();
-  if ((ctx.user as { loginMethod?: string }).loginMethod === "support") return next();
-  if (!(await isCorporateInternal())) return next();
-  if (!telephonyManageAllowed(ctx.corporate?.caps)) {
-    const cause = new TelephonyCapabilityError();
+const MANAGEMENT_AREAS = [TELEPHONY_AREA, WHATSAPP_AREA] as const;
+const corporateManagementGate = t.middleware(async ({ ctx, path, type, next, getRawInput }) => {
+  if (!ctx.user || (ctx.user as { loginMethod?: string }).loginMethod === "support") return next();
+  const candidates = MANAGEMENT_AREAS.filter((a) => a.mayApply(path));
+  if (!candidates.length) return next();
+  const input = candidates.some((a) => a.needsInput?.(path)) ? await getRawInput().catch(() => undefined) : undefined;
+  const area = managementAreaFor(candidates, path, input);
+  if (!area || !(await isCorporateInternal())) return next();
+  if (!managementAllowed(ctx.corporate, area.capability)) {
+    const cause = area.denied();
     throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
   }
   // Plano de control sin respuesta (#1415): se puede consultar con lo último conocido, pero NO se gestiona (mutaciones) hasta poder verificar
@@ -179,7 +185,7 @@ const supportGate = t.middleware(async ({ ctx, path, type, next, getRawInput }) 
   return r;
 });
 
-const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate).use(corporateStudioGate).use(corporateTelephonyGate);
+const baseProcedure = t.procedure.use(quotaErrors).use(readOnlyGuard).use(supportGate).use(corporateStudioGate).use(corporateManagementGate);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {
