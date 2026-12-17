@@ -28,7 +28,7 @@ type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
 
-export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]; onChanged: () => void }) {
+export function SiteChromeEditor({ targets, onChanged, onOpenGlobalStyle }: { targets: LinkTarget[]; onChanged: () => void; onOpenGlobalStyle?: () => void }) {
   const tx = useStudioText();
   const theme = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false });
   const save = trpc.integrations.themeSave.useMutation();
@@ -128,6 +128,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
           <Switch id="chrome-header-brand" checked={v.site_header_brand === "logo"} onCheckedChange={(x) => set({ site_header_brand: x ? "logo" : "logo_name" })} />
         </div>
         <Segmented
+          id="chrome-header-phone"
           label={tx("Teléfono en la cabecera")}
           value={v.site_header_phone}
           options={[
@@ -252,7 +253,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
         <FooterTranslationsButton />
       </section>
 
-      <LinksOrigin v={v} />
+      <LinksOrigin v={v} onOpenGlobalStyle={onOpenGlobalStyle} />
 
       <div className="sticky bottom-0 flex justify-end border-t border-border bg-background py-3">
         <Button onClick={onSave} disabled={save.isPending}>
@@ -263,17 +264,20 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
 }
 
 /** Color opcional: vacío = el de la paleta o el de serie. */
-function LinksOrigin({ v }: { v: ChromeValues }) {
+function LinksOrigin({ v, onOpenGlobalStyle }: { v: ChromeValues; onOpenGlobalStyle?: () => void }) {
   const tx = useStudioText();
   const header = trpc.cms.getMenuItems.useQuery({ zone: "header" });
   const footer = trpc.cms.getMenuItems.useQuery({ zone: "footer" });
+  const pub = trpc.public.getTheme.useQuery(undefined, { staleTime: 0, retry: false });
   const where: Record<LinkOriginSource, string> = {
     menuHeader: tx("Menú de la cabecera (arriba)"),
     menuFooter: tx("Enlaces del pie (arriba)"),
     autoLegal: tx("Automático: textos legales (se enlazan siempre)"),
     autoContact: tx("Automático: interruptor «Contacto» de la cabecera"),
     cta: tx("Botón destacado de la cabecera (arriba)"),
-    phone: tx("Teléfono"),
+    phoneHeader: tx("Teléfono de la cabecera (arriba, «Teléfono en la cabecera»)"),
+    phoneFooter: tx("Teléfono del pie (arriba, «Mostrar el teléfono en el pie»)"),
+    poweredBy: tx("Fijo de la plataforma: lo gestiona Big Elephant según la licencia; no se quita desde aquí"),
     social: tx("Redes sociales del pie (arriba)"),
   };
   const rows = linkOrigins({
@@ -283,9 +287,20 @@ function LinksOrigin({ v }: { v: ChromeValues }) {
     ctaLabel: v.site_header_cta_label,
     ctaUrl: v.site_header_cta_url,
     contactAuto: v.site_header_contact !== "false",
-    phoneOn: false,
+    phone: pub.data?.contact?.phone ?? null,
+    headerPhone: v.site_header_phone,
+    footerContact: v.site_footer_contact !== "false",
+    footerPhone: v.site_footer_phone !== "false",
+    poweredBy: pub.data?.poweredBy ?? null,
     social: parseFooterSocial(v.site_footer_social),
   });
+  const focusLater = (id: string) => {
+    let n = 0;
+    const t = window.setInterval(() => {
+      const el = document.getElementById(id);
+      if (el || ++n > 20) { window.clearInterval(t); if (el) { el.scrollIntoView({ block: "center" }); (el as HTMLElement).focus(); } }
+    }, 150);
+  };
   const goTo = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -304,12 +319,14 @@ function LinksOrigin({ v }: { v: ChromeValues }) {
             <div className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{r.label}</span>
               {r.external && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900">{tx("Web externa")}</span>}
+              {r.fixed && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Restringido")}</span>}
               {r.note && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Ya enlazado en el menú: no se repite")}</span>}
             </div>
             <div className="break-all text-xs text-muted-foreground">{r.url}</div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <span className="text-xs">{where[r.source]}</span>
-              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => goTo(r.target)}>{r.source === "autoLegal" ? tx("Ir a enlazar el mío") : tx("Ir a editarlo")}</Button>
+              {r.target && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => goTo(r.target)}>{r.source === "autoLegal" ? tx("Ir a enlazar el mío") : r.source === "phoneHeader" || r.source === "phoneFooter" ? tx("Ir al interruptor") : tx("Ir a editarlo")}</Button>}
+              {r.editField && onOpenGlobalStyle && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => { onOpenGlobalStyle(); focusLater(r.editField!); }}>{tx("Cambiar el número (Estilo global)")}</Button>}
             </div>
           </li>
         ))}

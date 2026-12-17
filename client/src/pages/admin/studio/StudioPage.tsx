@@ -1633,6 +1633,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <div className="px-4">
             <SiteChromeEditor
               targets={targets}
+              onOpenGlobalStyle={() => setGlobalOpen(true)}
               onChanged={() => {
                 setCanvasReady(false);
                 setCanvasKey((k) => k + 1);

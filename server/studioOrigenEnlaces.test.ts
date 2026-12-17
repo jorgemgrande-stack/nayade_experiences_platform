@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linkOrigins } from "../shared/studio/linkOrigins";
 
-const base = { header: [], footer: [], ctaOn: false, ctaLabel: "", ctaUrl: "", contactAuto: true, phoneOn: false, social: [] };
+const base = { header: [], footer: [], ctaOn: false, ctaLabel: "", ctaUrl: "", contactAuto: true, phone: null, headerPhone: "false", footerContact: true, footerPhone: true, poweredBy: null, social: [] };
 describe("Origen de los enlaces (ST-25)", () => {
   it("añade Contacto automático salvo que el menú ya lo tenga", () => {
     expect(linkOrigins(base).some((l) => l.source === "autoContact")).toBe(true);
@@ -45,5 +45,34 @@ describe("Origen de los enlaces: llegar al control de edición (P0)", () => {
     const r = linkOrigins({ ...base, ctaOn: true, ctaLabel: "A", ctaUrl: "/a", header: [{ id: 1, label: "H", url: "/h", parentId: null, isActive: true }], footer: [{ id: 2, label: "F", url: "https://x.com/y", parentId: null, isActive: true }], social: [{ network: "instagram", url: "https://instagram.com/a" }] });
     expect(r.every((l) => !!l.target)).toBe(true);
     expect(r.find((l) => l.label === "F")?.target).toBe("chrome-menu-footer-2-label");
+  });
+});
+
+describe("Origen de los enlaces: teléfono y powered-by", () => {
+  const src = readFileSync("client/src/components/admin/studio/SiteChromeEditor.tsx", "utf8");
+  it("el teléfono sale en cabecera y pie según sus interruptores y lleva a ellos y al número", () => {
+    const on = linkOrigins({ ...base, phone: "+34 910 000 000", headerPhone: "icon" });
+    expect(on.filter((l) => l.source === "phoneHeader" || l.source === "phoneFooter")).toHaveLength(2);
+    expect(on.find((l) => l.source === "phoneHeader")?.target).toBe("chrome-header-phone");
+    expect(on.find((l) => l.source === "phoneFooter")?.target).toBe("chrome-footer-phone");
+    expect(on.find((l) => l.source === "phoneHeader")?.url).toBe("tel:+34910000000");
+    expect(on.find((l) => l.source === "phoneHeader")?.external).toBe(false);
+    expect(on.find((l) => l.source === "phoneHeader")?.editField).toBe("brand_phone");
+    const off = linkOrigins({ ...base, phone: "+34 910 000 000", footerContact: false });
+    expect(off.some((l) => l.source === "phoneHeader" || l.source === "phoneFooter")).toBe(false);
+    expect(linkOrigins({ ...base, headerPhone: "true" }).some((l) => l.source === "phoneHeader")).toBe(false);
+  });
+  it("powered-by se enumera como fijo de la plataforma: sin control de edición y sin permisos nuevos", () => {
+    const r = linkOrigins({ ...base, poweredBy: { label: "Plataforma Big Elephant", url: "https://bigelephant.es" } }).find((l) => l.source === "poweredBy");
+    expect(r).toMatchObject({ fixed: true, external: true, target: "" });
+    expect(src).toContain("r.target && <Button");
+    expect(src).not.toContain("brand_show_powered_by");
+  });
+  it("los controles de teléfono existen y el número se abre en Estilo global", () => {
+    expect(src).toContain('id="chrome-header-phone"');
+    expect(src).toContain('id="chrome-footer-phone"');
+    expect(src).toContain("onOpenGlobalStyle");
+    expect(readFileSync("client/src/pages/admin/studio/StudioPage.tsx", "utf8")).toContain("onOpenGlobalStyle={() => setGlobalOpen(true)}");
+    expect(readFileSync("client/src/components/brand/BrandIdentityEditor.tsx", "utf8")).toContain('"brand_phone"');
   });
 });
