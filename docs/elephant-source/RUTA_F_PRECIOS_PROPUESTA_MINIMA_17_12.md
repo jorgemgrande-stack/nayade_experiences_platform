@@ -127,3 +127,12 @@ Mientras tanto, el estado es: sin proveedor cargado, ruta no montada, comportami
 
 ### Reversión
 Todo es aditivo: revertir el PR elimina `planPriceConnections.*` y las líneas de `env.example.txt`; revertir #1448 elimina las 3 líneas de `_core/index.ts`. No hay migraciones ni datos que deshacer.
+
+## 8. Opción 2: segundo artefacto solo en la imagen del Core multiempresa
+
+- **Artefacto:** `server/web/planPriceEntry.ts` → `dist/planPrice.js`, construido por un `RUN npx esbuild …` en `deploy/railway/core.Dockerfile` (la imagen del servicio `core` de Elephant Source). `package.json`, el `Dockerfile` raíz y `railway.toml` (Náyade) no cambian; una prueba lo comprueba, igual que que el primer `esbuild` y `start` siguen idénticos.
+- **Carga:** `server/dataSources/planPriceArtifact.ts` (sin importar nada de `server/web/`) devuelve un cargador solo si `PLAN_PRICE_ROUTE=on`, el modo multiempresa está activo y existe `planPrice.js` junto al binario; si no, `null` y no hay ruta. La ruta se monta en su sitio del orden de middleware, pero el artefacto se carga y las conexiones se crean en la primera solicitud (si falla: `unavailable` y se reintenta).
+- **Medido:** el `index.js` construido no contiene `planPriceConnections`, `MysqlWebStore` ni `readOnlyPool`; `planPrice.js` sí. `nayadeBundle.test.ts` verde; `OUTSIDE_NAYADE_BUNDLE` sin cambios.
+- **Aislamiento del arranque:** el cambio de `server/_core/index.ts` (#1448) va en la rama de integración de Elephant Source, que se publica a su proyecto; es inerte sin la variable de activación.
+- **Antes de integrar (no hecho):** (1) comprobación en Railway, solo lectura, de que el servicio de Náyade no sigue la rama de integración; (2) autorización protegida del propietario: `deploy/` y `Dockerfile*` son rutas protegidas del despliegue ordinario de production; (3) definir las variables y conceder `catalogo-planes` por empresa (extraordinario).
+- **Reversión:** quitar la línea `RUN npx esbuild …` de `core.Dockerfile` deja la ruta sin montar; no hay migraciones ni datos.
