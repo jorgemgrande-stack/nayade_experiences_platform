@@ -80,6 +80,7 @@ export default {
     scan_failed: "No se pudo analizar: el equipo de soporte lo revisará",
     csvReview: "Este CSV tiene comillas o espacios ambiguos que cada programa interpreta de forma distinta: se han neutralizado {n} celdas, pero NO se garantiza que sea seguro. Ábrelo solo si confías en quien lo envió.",
     csvOriginal: "Descargar original",
+    csvOriginalConfirm: "Descargar el original",
     csvOriginalWarn: "El CSV original puede contener fórmulas que se ejecuten al abrirlo en una hoja de cálculo. ¿Descargar el original de todos modos?",
     attachExpired: "Estos archivos han caducado sin enviarse ({name}). Vuelve a adjuntarlos; tu texto no se ha perdido.",
     reopenHint: "¿No está resuelto? Reábrela y cuéntanos qué sigue pasando.",

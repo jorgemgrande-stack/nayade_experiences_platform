@@ -82,6 +82,7 @@ export default {
     scan_failed: "Prüfung fehlgeschlagen: das Support-Team wird die Datei prüfen",
     csvReview: "Diese CSV-Datei enthält mehrdeutige Anführungszeichen oder Leerzeichen, die jedes Programm anders liest: {n} Zellen wurden entschärft, die Sicherheit ist aber NICHT garantiert. Öffnen Sie sie nur, wenn Sie dem Absender vertrauen.",
     csvOriginal: "Original herunterladen",
+    csvOriginalConfirm: "Original herunterladen",
     csvOriginalWarn: "Die ursprüngliche CSV-Datei kann Formeln enthalten, die beim Öffnen in einer Tabellenkalkulation ausgeführt werden. Trotzdem das Original herunterladen?",
     attachExpired: "Diese Dateien sind abgelaufen, ohne gesendet zu werden ({name}). Hänge sie erneut an; dein Text ist nicht verloren gegangen.",
     reopenHint: "Noch nicht gelöst? Öffne die Anfrage wieder und schreib uns, was weiterhin passiert.",
