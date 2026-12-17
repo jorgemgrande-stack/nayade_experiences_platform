@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS zadarma_call_usage (
   status           VARCHAR(10)   NOT NULL DEFAULT 'ok',
   conflict_seconds INT UNSIGNED  NULL,
   conflict_version BIGINT UNSIGNED NULL,
+  -- Se incrementa en cada cambio de la fila: la revisión de un conflicto solo vale si el conflicto sigue siendo el que se estaba viendo.
+  revision         INT UNSIGNED  NOT NULL DEFAULT 0,
   created_at       TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at       TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -32,6 +34,8 @@ CREATE TABLE IF NOT EXISTS zadarma_call_usage_log (
   delta_calls      TINYINT       NOT NULL DEFAULT 0,
   source           VARCHAR(10)   NOT NULL DEFAULT 'webhook',
   actor            INT           NULL,
+  actor_name       VARCHAR(160)  NULL,
+  reason           VARCHAR(500)  NULL,
   created_at       TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
   UNIQUE KEY uq_zadarma_call_usage_log_event (event_hash),
