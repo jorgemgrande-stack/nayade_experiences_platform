@@ -128,7 +128,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -303,7 +303,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { AttachmentService, MemoryAttachmentStore } = await import("./_core/support/attachments");
   const { CannedReplyStore } = await import("./_core/support/cannedReplies");
   const { MemorySettingsStore } = await import("./crm/leadNotices");
-  const supportAttachments = supportKit ? new AttachmentService(new MemoryAttachmentStore()) : null;
+  const supportAttachments = supportKit && o.supportAttachments !== false ? new AttachmentService(new MemoryAttachmentStore()) : null;
   // Antivirus simulado en proceso (sin ClamAV): reconoce la cadena de prueba EICAR; analiza cada segundo
   const { ScanWorker } = await import("./_core/files/scan/worker");
   const scanWorker = supportAttachments

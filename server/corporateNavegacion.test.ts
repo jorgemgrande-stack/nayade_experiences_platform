@@ -73,7 +73,7 @@ describe("módulos corporativos: salen de las licencias reales, no de un menú f
     const has = (...caps: string[]) => (c: string) => caps.includes(c);
     expect(modulesWhere(has()).map((x) => x.id)).toEqual([]);
     expect(modulesWhere(has("cms-pages-forms")).map((x) => x.id)).toEqual([]); // Studio exige las dos
-    expect(modulesWhere(has("cms-pages-forms", "cms-editor", "whatsapp-ai")).map((x) => x.id)).toEqual(["studio", "whatsapp-ai"]);
+    expect(modulesWhere(has("cms-pages-forms", "cms-editor", "whatsapp-ai")).map((x) => x.id)).toEqual(["studio", "web-pages", "web-content", "web-brand", "whatsapp-ai"]);
   });
   it("revocar una licencia hace desaparecer el módulo", () => {
     expect(modulesWhere((c) => ["whatsapp-ai", "email-campaigns"].includes(c)).map((x) => x.id)).toEqual(["whatsapp-ai", "campaigns"]);
