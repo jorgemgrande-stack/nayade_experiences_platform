@@ -52,4 +52,13 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Página exportada. Las imágenes no viajan en el archivo: habrá que volver a elegirlas al importar.": "Seite exportiert. Bilder sind nicht in der Datei enthalten: Sie müssen beim Import neu ausgewählt werden.",
+  "No se pudo exportar la página.": "Die Seite konnte nicht exportiert werden.",
+  "Importar página desde archivo": "Seite aus Datei importieren",
+  "Exportar a archivo": "In Datei exportieren",
+  "Elige un archivo exportado desde Elephant Studio. Se crea una página nueva en borrador, sin publicar y fuera del menú.": "Wählen Sie eine aus Elephant Studio exportierte Datei. Es entsteht eine neue Seite als Entwurf, unveröffentlicht und nicht im Menü.",
+  "Archivo de página (.json)": "Seitendatei (.json)",
+  "{count} bloques listos para importar.": "{count} Blöcke bereit zum Import.",
+  "Título de la página nueva": "Titel der neuen Seite",
+  "Borrador creado. Revisa lo señalado y publícalo cuando esté listo.": "Entwurf erstellt. Prüfen Sie die Hinweise und veröffentlichen Sie ihn, wenn er fertig ist.",
 };

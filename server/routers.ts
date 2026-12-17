@@ -1548,6 +1548,46 @@ export const appRouter = router({
         return previewHtmlImport(input.html, { baseUrl: input.baseUrl, mode: input.mode });
       }),
 
+    /** Intercambio de páginas (ST-28 v1): exportar a un JSON versionado. Solo lee; sin credenciales ni datos de la empresa. */
+    pageExport: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const { getPageEditor } = await import("./pageBuilderDb");
+        const { buildExport } = await import("../shared/studio/pageExchange");
+        const page = await getPageEditor(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "No existe esa página." });
+        return buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+      }),
+
+    /** Valida un archivo de página y avisa de lo que habrá que revisar; no guarda nada. */
+    pageImportPreview: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000) }))
+      .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        const blocks = await pageBuilderCall(async () => normalizeBlocks(r.blocks));
+        return { title: r.document.page.title, blockCount: blocks.length, warnings: r.warnings };
+      }),
+
+    /** Crea una página NUEVA en borrador (fuera del menú, sin publicar) con el contenido del archivo. */
+    pageImportDraft: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000), title: z.string().trim().min(1).max(200), slug: z.string().trim().max(64) }))
+      .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const { createSitePage, savePageDraft } = await import("./pageBuilderDb");
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        return pageBuilderCall(async () => {
+          const blocks = normalizeBlocks(r.blocks);
+          await createSitePage({ title: input.title, slug: input.slug, template: "blank", addToMenu: false });
+          await savePageDraft(input.slug, blocks);
+          return { success: true, slug: input.slug, warnings: r.warnings };
+        });
+      }),
+
     savePageDraft: adminProcedure
       .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
       .mutation(async ({ input }) => {
