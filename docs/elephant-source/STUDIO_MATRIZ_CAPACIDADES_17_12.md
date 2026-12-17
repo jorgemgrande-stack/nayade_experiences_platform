@@ -172,3 +172,18 @@ Estado: **no implementado** (depende de D2/CAP-02, de la decisión de Studio sob
 - `alt` real de imágenes y vídeos del carrusel; arrastre táctil físico y visor ampliado.
 - Rendimiento del cálculo de estados con catálogos de más de 50 productos (el contrato los trata como `unavailable` con «todo»).
 - CI de `f59ae45b` y posteriores; el cliente de Studio leyendo `blockStates` (no se tocó).
+
+## Noche 8 — CI de #1421, proyección pública D2 y catálogo grande
+
+- **CI exacta de #1421 `e8602a39`:** validación previa, secretos y baseline en verde (sin relanzamientos). Esta tanda va en una rama aparte para no mover ese SHA.
+- **H-13 (hallazgo, cliente):** con más de 50 productos, un bloque «Productos» de categoría cuyos productos quedan tras el puesto 50 se oculta (el cliente pide 50 y filtra en el navegador). El estado del servidor coincide (`empty`); la causa y el arreglo son del cliente (filtrar por categoría en servidor o paginar). Probado en MySQL con 60 productos y dos idiomas.
+- **Catálogo grande e idiomas:** el recuento se recorta al límite del bloque; el conjunto es el mismo en alemán y español; «Todo» → `unavailable`.
+- **Referencias de precio y proyección pública:** diseño, contrato de `priceRef`, estados (`available`, `on_request`, `coming_soon`, `in_preparation`, `retired`, `unavailable`), invalidación, concesiones y criterios de aceptación en `docs/elephant-source/D2_PROYECCION_PUBLICA_CATALOGO.md`. Decisiones pendientes A–G allí; nada se implementa de lo que dependa de ellas.
+
+### Texto para Studio (integración del cliente y contrato de referencias; para trasladar, no publicado en GitHub)
+
+1. **Cliente de `blockStates`:** `PageBlocksView` lee `blockStates` por `blockId` (contrato #1429); `empty` sin mensaje no reserva esqueleto; `unavailable` o ausente = como hoy. Ya está en la respuesta de `getTenantPage` (#1421 `e8602a39`).
+2. **`priceRef` en el plan del bloque de precios:** `{ v: 1, plan: <key del catálogo>, tariff: "monthly" | "yearly" }`, opcional. Sin él, nada cambia. Con él, el bloque **no puede mostrar** `price/period/note/priceAnnual…` manuales ni contratar si el estado no es `available`.
+3. **Estados que consumirá el cliente:** `available` (importe/periodo/IVA del catálogo), `on_request`, `coming_soon`, `in_preparation`, `retired`, `unavailable`. Textos de `on_request`/«próximamente» por decidir con Studio.
+4. **Inspector:** selector de plan/tarifa tomado de la fuente (no escrito), vista previa del importe resuelto, aviso si está retirada o es solo a petición, «Desvincular».
+5. **H-13:** filtrar la categoría del bloque «Productos» en servidor (`categorySlug`) o paginar.
