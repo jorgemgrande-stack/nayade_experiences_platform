@@ -49,6 +49,8 @@ Procedimientos: los 52 `adminFor`/`adminSetup` actuales → «gestionar»; los 9
 ### 3.5 Límite con otro trabajo
 La **revocación con la sesión corporativa abierta** (la cookie vive hasta 30 días) la tratan Web y Core. Esta propuesta solo consume `ctx.corporate.caps`, venga de donde venga; si ese trabajo hace que las capacidades se reevalúen por petición, esta guarda lo hereda sin cambios. No se toca emisión, verificación ni caducidad de la cookie.
 
+**Actualización:** la PR de Core #1415 (borrador, de la sesión de migración a Studio) contrasta la cookie con las capacidades vigentes del plano de control y usa la intersección (revocación en ≤15 s, sin ampliar nunca lo que la cookie lleva). Esta propuesta encaja sin cambios: solo registra `telephony.manage` en `server/internalTenants/capabilities.ts` y lee `ctx.corporate.caps` (ya recortado). Para no chocar con #1415 no toca `server/_core/corporate/*`, `server/internalTenants/api.ts` ni `context.ts`; la implementación debe rebasarse sobre #1415 y la prueba «revocar y reentrar» pasa a cubrir también la sesión abierta.
+
 ## 4. Pruebas previstas
 
 1. **Matriz de roles** (puras): `superadmin`, `admin`, `sales`, `support`, `readonly`, con y sin ajuste por persona, para `telephony.manage` (y `view` si D2): superadmin siempre; admin solo con ajuste; el resto nunca por defecto; el ajuste a la baja no afecta al superadmin.
