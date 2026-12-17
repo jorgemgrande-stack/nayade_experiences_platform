@@ -53,3 +53,13 @@ Código: `server/dataSources/planCatalogProjection.ts` (+ test). Función pura s
 | Contratar | `contractableTariff(holder, plan, periodo, {seenVersion?, contractable?})` no recibe importes: devuelve la tarifa vigente o lanza `TariffError` (sin proyección, desconocido/retirado, versión caducada, estado no contratable —solo `available` por defecto—, sin tarifa para ese periodo). |
 
 Pendiente (no hecho, requiere decisión): dónde se guarda la proyección vigente en producción (hoy solo en memoria), cómo el Checkout de Stripe compara `seenVersion` con la versión vigente, y si `on_request` puede contratarse tras aprobación comercial.
+
+## Autoridad persistente y revalidación en Checkout (decisiones de Jorge, 17/12) — integración en QA, sin producción
+
+**Autoridad:** la versión PUBLICADA PERSISTENTE del catálogo central, la que ya guarda `MysqlWebStore` y sirve `WebService.site("published")` (compartida por todas las réplicas; hoy ya la releen de la base el cotizador, la licencia y el pedido). No se crea almacenamiento nuevo. La memoria es solo caché invalidable: `server/dataSources/planCatalogAuthority.ts`.
+- `read()` puede servir caché (TTL) para listados; `fresh()` y `tariffForContract()` releen SIEMPRE de la base. Reiniciar o añadir una réplica no requiere estado previo.
+- La versión es la huella del contenido publicado (`site().version`): si cambia, la caché se sustituye y se anota lo retirado.
+
+**Checkout (`server/stripe/catalogRevalidation.ts` + gancho en `StripeCheckoutService.start`):** con `revalidateCatalog: true` (apagado por defecto), antes de abrir el pago el servidor recotiza con el catálogo vigente y compara con el presupuesto del pedido y con lo que vio la persona (`seen`: versión, importe, moneda). Si cambia versión, importe, moneda o la configuración deja de ser válida → `StripeCheckoutError("reconfirm", …, {changes, current})` (HTTP 409 en la API de Stripe) y no se crea nada en Stripe; la persona debe revisar y confirmar de nuevo (nuevo pedido con las condiciones vigentes). `on_request` o `contractable ≠ self_service` → `unsupported`: solo solicitud, ni cobro ni contratación directa. Los controles anteriores (Price real de Stripe, importes, IVA exclusivo) siguen igual.
+
+**Pendiente de decidir/hacer antes de activar:** (1) cablear `revalidateCatalog` y el parámetro `seen` en `selfService.ts`/`panelConversion.ts` (hoy esas capas devuelven un 409 genérico: hay que mostrar `details`); (2) pantalla de «nueva confirmación» con importe anterior/vigente; (3) activar el interruptor solo tras QA con réplicas reales; (4) prueba MySQL con dos procesos (las de aquí simulan réplicas con una «base» compartida en memoria).
