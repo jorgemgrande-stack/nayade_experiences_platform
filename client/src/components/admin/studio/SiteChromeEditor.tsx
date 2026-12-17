@@ -37,6 +37,8 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
   const [v, setV] = useState<ChromeValues | null>(null);
   /** Lo último guardado: «Deshacer» vuelve a ello */
   const lastSaved = useRef<ChromeValues | null>(null);
+  /** Valores anteriores al último guardado: el botón «Deshacer el último guardado» vuelve a ellos (no depende del aviso, que en un panel modal no se puede pulsar) */
+  const [undoTo, setUndoTo] = useState<ChromeValues | null>(null);
   /** Acento que de verdad tiene la web cuando no se ha elegido uno propio (el heredado de la marca) */
   const { theme: siteTheme } = useTenantTheme();
   const [probedAccent, setProbedAccent] = useState("");
@@ -82,6 +84,21 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
   const set = (p: Partial<ChromeValues>) => setV({ ...v, ...p });
   const customIncomplete = v.site_header_cta === "custom" && (!v.site_header_cta_label.trim() || !v.site_header_cta_url.trim());
 
+  const onUndo = async () => {
+    if (!undoTo) return;
+    try {
+      await save.mutateAsync({ values: undoTo });
+      lastSaved.current = undoTo;
+      setV(undoTo);
+      setUndoTo(null);
+      await utils.integrations.themeGet.invalidate();
+      toast.success(tx("Se ha deshecho el último guardado."));
+      onChanged();
+    } catch (e) {
+      toast.error((e as Error).message || tx("No se ha podido guardar"));
+    }
+  };
+
   const onSave = async () => {
     if (customIncomplete) return toast.error(tx("Para un botón propio, escribe su texto y elige a dónde lleva."));
     try {
@@ -89,23 +106,8 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
       await save.mutateAsync({ values: v });
       lastSaved.current = v;
       await utils.integrations.themeGet.invalidate();
-      toast.success(tx("Cabecera y pie guardados: ya se ven en toda tu web."), before ? {
-        action: {
-          label: tx("Deshacer"),
-          onClick: async () => {
-            try {
-              await save.mutateAsync({ values: before });
-              lastSaved.current = before;
-              setV(before);
-              await utils.integrations.themeGet.invalidate();
-              toast.success(tx("Se ha deshecho el último guardado."));
-              onChanged();
-            } catch (e) {
-              toast.error((e as Error).message || tx("No se ha podido guardar"));
-            }
-          },
-        },
-      } : undefined);
+      setUndoTo(before && JSON.stringify(before) !== JSON.stringify(v) ? before : null);
+      toast.success(tx("Cabecera y pie guardados: ya se ven en toda tu web."));
       onChanged();
     } catch (e) {
       toast.error((e as Error).message || tx("No se ha podido guardar"));
@@ -262,7 +264,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
                 </Button>
               )}
               <p className="text-xs text-muted-foreground">{own ? tx("Se usa el color de acento que has elegido.") : accent ? tx("Se usa el acento heredado de tu marca ({c}); «Automático» lo recalcula al verse la web. No cambia la marca.", { c: accent }) : tx("Con el color de marca heredado, «Automático» calcula el texto al verse la web; no cambia la marca.")}</p>
-              <p className="text-xs text-muted-foreground">{tx("Nada cambia en la web hasta que pulses «Guardar». Después, «Deshacer» en el aviso lo revierte.")}</p>
+              <p className="text-xs text-muted-foreground">{tx("Nada cambia en la web hasta que pulses «Guardar cabecera y pie». Después, «Deshacer el último guardado» lo revierte.")}</p>
             </div>
           );
         })()}
@@ -324,7 +326,8 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
         <FooterTranslationsButton />
       </section>
 
-      <div className="sticky bottom-0 flex justify-end border-t border-border bg-background py-3">
+      <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-background py-3">
+        {undoTo && <Button type="button" variant="outline" onClick={onUndo} disabled={save.isPending}>{tx("Deshacer el último guardado")}</Button>}
         <Button onClick={onSave} disabled={save.isPending}>
           {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{" "}{tx("Guardar cabecera y pie")}</Button>
       </div>

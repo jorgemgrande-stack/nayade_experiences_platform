@@ -27,10 +27,10 @@ describe("texto del botón de la cabecera", () => {
   it("el inspector tiene vista previa, guardado explícito, deshacer y alemán", () => {
     const ed = read("../client/src/components/admin/studio/SiteChromeEditor.tsx");
     expect(ed).toContain("data-cta-contrast");
-    expect(ed).toContain('tx("Deshacer")');
+    expect(ed).toContain('tx("Deshacer el último guardado")');
     expect(ed).toContain("lastSaved.current");
     const de = read("../shared/i18n/studioLabels/paridad.ts");
-    for (const k of ["Texto del botón destacado", "Deshacer", "Probar «Automático»"]) expect(de).toContain(`"${k}"`);
+    for (const k of ["Texto del botón destacado", "Deshacer el último guardado", "Probar «Automático»"]) expect(de).toContain(`"${k}"`);
   });
   it("hay un theme válido exportado", () => { expect(typeof theme).toBe("object"); });
 });
