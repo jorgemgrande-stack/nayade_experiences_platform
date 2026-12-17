@@ -40,6 +40,8 @@ export interface SubmissionRecord {
   formTitle: string;
   email: string;
   consent: (FormConsent & { given: boolean; at: number }) | null;
+  /** CAP-07: constancia de la casilla comercial (null: el formulario no la ofrece); given=false también queda anotado */
+  marketing?: (FormConsent & { given: boolean; at: number }) | null;
   ipHash: string | null;
   page: string;
   utm: Record<string, string>;
@@ -202,6 +204,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
   const title = form.title || "Formulario de la web";
   const extra = [`Origen: ${page}`, ...Object.entries(utm).map(([k, v]) => `UTM ${k}: ${v}`)];
   if (result.consent) extra.push(`Consentimiento RGPD: aceptado el ${new Date(now).toISOString()} · texto v${result.consent.version}: «${result.consent.text}»`);
+  if (result.marketing) extra.push(result.marketing.given ? `Novedades comerciales (consentimiento separado): ACEPTADAS el ${new Date(now).toISOString()} · texto v${result.marketing.version}: «${result.marketing.text}»` : `Novedades comerciales (consentimiento separado): NO aceptadas · texto v${result.marketing.version}`);
   const message = [result.lead.message, "", ...extra].join("\n").slice(0, 8000);
   const lead = { ...result.lead, message };
   const record = (leadId: number, duplicate: boolean): SubmissionRecord => ({
@@ -211,6 +214,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     formTitle: title.slice(0, 200),
     email: lead.email,
     consent: result.consent ? { ...result.consent, given: true, at: now } : null,
+    marketing: result.marketing ? { ...result.marketing, at: now } : null,
     ipHash: ipFingerprint(ip, deps.tenantId, deps.ipSecret),
     page,
     utm,

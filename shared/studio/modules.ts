@@ -527,6 +527,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "redirectUrl", label: "Después de enviar, llevar a (opcional)", kind: "link", advanced: true },
     { key: "consent", label: "Pedir aceptar la política de privacidad", kind: "select", options: ON_OFF },
     { key: "consentText", label: "Texto de la casilla de privacidad (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Vacío: «He leído y acepto la política de privacidad». Se guarda con cada envío tal como lo vio la persona." },
+    { key: "marketingConsent", label: "Casilla opcional de novedades comerciales (separada de la privacidad)", kind: "select", options: ON_OFF, advanced: true },
+    { key: "marketingConsentText", label: "Texto de la casilla comercial (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Vacío: «Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras)». Se guarda con cada envío tal como lo vio la persona, con su fecha." },
     { key: "errorMessage", label: "Mensaje si el envío falla (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Texto sin formato. Vacío: el mensaje habitual." },
     { key: "notifyOwner", label: "Avisarme por correo de cada envío (al correo de reservas de la empresa)", kind: "select", options: ON_OFF, advanced: true },
     { key: "captcha", label: "Verificación antirrobots Turnstile (necesita sus claves en Integraciones; solo con cookies aceptadas)", kind: "select", options: ON_OFF, advanced: true },
