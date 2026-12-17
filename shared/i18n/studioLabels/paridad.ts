@@ -52,4 +52,9 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.": "{names} des vorherigen Bildes wurden entfernt. Mit Strg+Z werden sie wiederhergestellt.",
+  "el encuadre": "den Bildausschnitt",
+  "el pie de foto": "die Bildunterschrift",
+  "la descripción": "die Beschreibung",
+  "la foto de móvil": "das Handy-Foto",
 };
