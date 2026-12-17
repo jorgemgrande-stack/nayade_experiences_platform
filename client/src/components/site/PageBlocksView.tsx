@@ -1859,8 +1859,8 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   return (
     <section className="container py-12 md:py-16">
       <div className="mx-auto max-w-3xl text-center">
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
-        <Txt k="text" value={d.text} as="p" multiline className="mt-4 text-lg text-muted-foreground" placeholder="Texto" />
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
+        <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {showMain && (

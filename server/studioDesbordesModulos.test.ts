@@ -22,4 +22,7 @@ describe("módulos con textos largos", () => {
     expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />`);
     expect(s).toContain(`"mx-auto mt-4 max-w-xl ${WRAP} text-base md:text-lg"`);
   });
+  it("llamada a la acción: título y texto parten palabras largas (300 % de zoom)", () => {
+    expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />`);
+  });
 });
