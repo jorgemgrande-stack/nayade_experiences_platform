@@ -294,11 +294,20 @@ function LinksOrigin({ v, onOpenGlobalStyle }: { v: ChromeValues; onOpenGlobalSt
     poweredBy: pub.data?.poweredBy ?? null,
     social: parseFooterSocial(v.site_footer_social),
   });
-  const focusLater = (id: string) => {
+  // Abre el campo en la hoja superior y, al cerrarla, devuelve el foco al botón que la abrió (teclado)
+  const focusLater = (id: string, back: HTMLElement | null) => {
     let n = 0;
     const t = window.setInterval(() => {
       const el = document.getElementById(id);
-      if (el || ++n > 20) { window.clearInterval(t); if (el) { el.scrollIntoView({ block: "center" }); (el as HTMLElement).focus(); } }
+      if (el || ++n > 20) {
+        window.clearInterval(t);
+        if (!el) return;
+        el.scrollIntoView({ block: "center" });
+        el.focus();
+        const w = window.setInterval(() => {
+          if (!document.getElementById(id)) { window.clearInterval(w); if (back?.isConnected) back.focus(); }
+        }, 200);
+      }
     }, 150);
   };
   const goTo = (id: string) => {
@@ -326,7 +335,7 @@ function LinksOrigin({ v, onOpenGlobalStyle }: { v: ChromeValues; onOpenGlobalSt
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <span className="text-xs">{where[r.source]}</span>
               {r.target && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => goTo(r.target)}>{r.source === "autoLegal" ? tx("Ir a enlazar el mío") : r.source === "phoneHeader" || r.source === "phoneFooter" ? tx("Ir al interruptor") : tx("Ir a editarlo")}</Button>}
-              {r.editField && onOpenGlobalStyle && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => { onOpenGlobalStyle(); focusLater(r.editField!); }}>{tx("Cambiar el número (Estilo global)")}</Button>}
+              {r.editField && onOpenGlobalStyle && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={(e) => { onOpenGlobalStyle(); focusLater(r.editField!, e.currentTarget); }}>{tx("Cambiar el número (Estilo global)")}</Button>}
             </div>
           </li>
         ))}

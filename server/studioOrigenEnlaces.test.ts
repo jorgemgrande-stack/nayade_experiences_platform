@@ -76,3 +76,11 @@ describe("Origen de los enlaces: teléfono y powered-by", () => {
     expect(readFileSync("client/src/components/brand/BrandIdentityEditor.tsx", "utf8")).toContain('"brand_phone"');
   });
 });
+
+describe("Origen de los enlaces: teclado", () => {
+  it("al cerrar Estilo global el foco vuelve al botón que lo abrió", () => {
+    const src = readFileSync("client/src/components/admin/studio/SiteChromeEditor.tsx", "utf8");
+    expect(src).toContain("focusLater(r.editField!, e.currentTarget)");
+    expect(src).toContain("back.focus()");
+  });
+});
