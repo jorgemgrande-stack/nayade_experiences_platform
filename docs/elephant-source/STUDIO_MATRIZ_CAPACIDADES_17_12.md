@@ -15,7 +15,7 @@ Recuento actual de Portada: **26 bloques en 9 secciones originales**. Todo lo ob
 | H-06 | Icono por tarjeta | ⚠️ hueco | Sin icono en las tarjetas de la demo |
 | H-07 | Formulario: campos, orden, obligatoriedad, opciones, validación servidor | ✅ | Bloque `form` existente |
 | H-07b | Consentimiento comercial opcional, separado y trazable | 🟡 #1425 (borrador) | Validación previa y secretos verdes; MySQL formularios 8/8 |
-| H-08 | Tamaño de letra «solo móvil» de las tarjetas | ❌ **no surte efecto** | Ver reproducción abajo |
+| H-08 | «Tamaño del texto» solo móvil de Tarjetas | ✅ comportamiento existente, **validado por Studio**; ⚠️ carencia de claridad del control | «Pequeño» equivale por diseño a 14 px (el tamaño heredado) y «Grande» cambia a 18 px solo en móvil tras guardar y reabrir. El control no dice a cuántos px equivale cada opción ni que «Pequeño» = el de serie. Los **titulares de tarjeta (h3)** tienen otra limitación (no responden a «Tamaño de los títulos» del bloque): reproducción en la sección H-08 |
 | H-09 | Estado vacío de bloques con datos | 🟡 contraste hecho | Ver «Contraste con #1429» |
 | H-10 | Contratar con tarifa válida (D2) | 🟡 #1421 (borrador) | Pendiente revisión de Stripe |
 | H-11 | Publicar la página de demostración | ⏸ decisión | Privada: el botón daría 404 en público hasta publicarla |
@@ -30,23 +30,19 @@ Recuento actual de Portada: **26 bloques en 9 secciones originales**. Todo lo ob
 | H-05 | CAP-19 (imágenes responsivas), CAP-12 | Sirve la imagen; `srcset`/formatos siguen sin cubrir |
 | H-06 | CAP-22 (insignias/caja de precio) | Hallazgo nuevo de presentación |
 | H-07, H-07b | **CAP-07** (formulario con destino y antispam) | CAP-07 original pedía «opt-in comercial separado»: cubierto por #1425; sigue pendiente destino configurable y pantalla de resultado |
-| H-08, H-12 | CAP-10 (carrusel accesible), CAP-19 (imágenes responsivas) | **Hallazgo nuevo** (ajuste por dispositivo); H-08 es un defecto, H-12 una ampliación |
+| H-08 | CAP-10 (carrusel accesible), CAP-19 (imágenes responsivas) | **Hallazgo nuevo** (claridad del control por dispositivo) |
+| H-12 | CAP-10, CAP-19 | **Hallazgo nuevo**: ajustes por dispositivo de presentación, columnas e imagen |
 | H-09 | CAP-02 (datos enlazados), CAP-06 (listado: «estado vacío») | Contrato de Studio #1429 |
 | H-10 | CAP-02, CAP-04, CAP-09 (configurador/cotizador) | D2 es el soporte de datos de CAP-02 para planes; CAP-09 sigue «No disponible» |
 | H-11 | CAP-07 (`/solicitar-demostracion` figura como página dependiente) | Decisión de publicación |
 | — | **CAP-08** (alta con verificación) | **Sin avance**: No disponible, XL, Alta; bloquea la prueba gratuita. Ningún hallazgo de esta matriz lo toca |
 | — | CAP-03, 05, 13, 14, 15, 16, 17, 18, 20, 23, 24 | Sin hallazgo en esta pasada |
 
-## H-08: el ajuste «solo móvil» del tamaño del texto no cambia el tamaño efectivo (reproducción para Studio)
-Entorno: tenant `big-elephant` (borrador privado, sin publicar), página `portada`, bloque «Tarjetas» 5 de 26 (5 tarjetas), 17/12/2026.
-1. Abrir `/admin/studio/portada`, cambiar a vista móvil (icono de móvil), seleccionar el bloque en Estructura.
-2. Pestaña **Diseño → «Por dispositivo · Solo móvil» → Tamaño del texto = «Pequeño»** (el inspector marca «Personalizado»). Guardar (aparece «Borrador guardado»).
-3. Recargar el editor: el valor persiste («Pequeño», «Personalizado»). Abrir `/admin/cms/paginas/vista-previa/portada`.
-4. Medir con un iframe a 390 px (y a 1280 px) los estilos calculados de la sección:
-   - Antes: párrafo de tarjeta **14 px**, titular **18 px**; altura de la sección **2.527 px** (390) / 1.136 px (1280).
-   - Después de guardar y reabrir: párrafo **14 px**, titular **18 px**, mismas alturas. **Sin cambio.**
-5. Esperado: el texto del cuerpo (y/o de las tarjetas) más pequeño a 390 px. Hipótesis para Studio: el valor se guarda en el estilo del bloque pero el texto interno de cada tarjeta (con tamaño propio) no lo hereda, o la regla móvil no llega al render del bloque `cards`. Comprobar también «Tamaño de los títulos», «Interlineado» y espacio interior, no probados porque no cambian la altura.
-Restablecido y guardado después de cada prueba (Portada sin ajustes residuales).
+## H-08 (corregido tras el contraste de Studio, 17/12)
+Mi conclusión anterior («no surte efecto») era errónea: medí con «Pequeño», que por diseño es 14 px, justo el tamaño que ya tenía el texto heredado. Studio comprobó que **«Grande» cambia a 18 px solo en móvil tras guardar y reabrir**. Queda como comportamiento existente validado.
+- **Carencia real (claridad):** el selector «Tamaño del texto» no indica a qué tamaño equivale cada opción ni que «Pequeño» coincide con el valor de serie; quien lo prueba cree que no hace nada. Propuesta: mostrar el valor efectivo en px y marcar «Pequeño = el de serie» (o añadir un nivel realmente menor).
+- **Limitación aparte (titulares h3 de tarjeta):** en la medición de 390 px, el titular de tarjeta (h3) se mantiene en 18 px con «Pequeño» y no tengo evidencia de que «Tamaño de los títulos» lo alcance; Studio indica que tiene su propia limitación. No probado por mí con «Grande».
+- Lo que medí (para el registro): antes y después de «Pequeño», párrafo 14 px y titular 18 px; altura de la sección 2.527 px (390) y 1.136 px (1280). Restablecido y guardado.
 
 ## Contraste con el contrato de estado vacío (Core #1429, `docs/studio/contrato-estado-vacio-primera-visita.md`)
 | Punto | Web (mi diseño anterior de D2) | #1429 | Resolución |
@@ -59,3 +55,43 @@ Restablecido y guardado después de cada prueba (Portada sin ajustes residuales)
 | Coherencia con la versión publicada | La autoridad de D2 relee de la base en cada contratación | El estado usa la misma caché/versión de la página publicada (o TTL corto) | Compatible: lectura de listados con TTL, contratación siempre fresca |
 | Pruebas pedidas a Web (5) | — | 0/1/N · borrador y otro idioma · dos empresas · fallo→`unavailable` · payload mínimo | Las 5 implementadas en `server/dataSources/emptyState.test.ts` (6 pruebas) |
 Pendiente de integración: nadie llama aún a `blockStateOf` desde `getTenantPage`; el contrato de Studio lo pide en esa respuesta.
+
+## Las 24 capacidades originales — fila a fila (completada 17/12)
+Estado original = el de `MATRIZ-CAPACIDADES-codigo.md`. «Observado» = lo medido en la vista previa del borrador de Portada (26 bloques, 1280 px) o dicho expresamente cuando no se ha podido observar. Nada de esto cambia el estado original salvo donde se indica.
+| CAP | Estado original | Observado en el borrador / acción |
+|---|---|---|
+| 01 Temas de sección | Disponible y validada | Tipografías del tema Montserrat (titulares) e Inter (cuerpo) en uso. Sin novedad |
+| 02 Datos enlazados al catálogo | No disponible | Los importes del borrador (29/79/199 €…) son **texto de bloque**, no enlazados. D2 (#1421, borrador) es el soporte de datos para planes; sin cablear |
+| 03 Páginas desde colección | No disponible | No probado (no hay colecciones). Sin novedad |
+| 04 Conmutador mensual/anual | Incompleta | La tabla de precios del borrador **no tiene conmutador** (0 `radiogroup`); muestra mensual y anual a la vez («29 € /mes · 279 €/año»). Condiciones y periodos persisten |
+| 05 Comparador avanzado | Incompleta | La Portada no usa el bloque; sin observación |
+| 06 Lista filtrable | No disponible | Sin observación. Su «estado vacío» se coordina con #1429 (H-09) |
+| 07 Formulario con destino y antispam | Incompleta | Formulario de la demo con 8 campos persistidos y en orden; consentimiento de privacidad presente (1 casilla); casilla comercial separada = #1425 (no desplegada) |
+| 08 Alta con verificación | No disponible (XL, alta) | **Sin avance ni observación.** No confundir con H-08 |
+| 09 Configurador / cotizador | No disponible | Sin observación |
+| 10 Carrusel accesible | Incompleta | El borrador **no tiene carrusel** (0 elementos); el «carrusel de 4 pantallas» del original no está reproducido (tarjetas). Pendiente |
+| 11 Pestañas con enlace profundo | Incompleta | 1 bloque de pestañas (`tablist`) en la Portada. Enlace profundo (#hash) no probado |
+| 12 Marco de captura | Incompleta | 25 imágenes sin marco de navegador (captura plana). Sin novedad |
+| 13 Cookies y medición | Incompleta | La vista previa del panel **no muestra banner** (0 elementos): no se puede evaluar fuera de la web pública; sin observación válida |
+| 14 Elemento flotante global | Disponible y validada | La biblioteca ofrece «Botón flotante de WhatsApp»; **no añadido** al borrador (0 en la vista previa) |
+| 15 Cabecera, pie y migas | Incompleta | Cabecera con marca + enlace «Contacto» (repetido en el menú), **sin «saltar al contenido»** (0), **sin migas** (0), pie con 1 bloque de navegación. Coincide con la brecha original |
+| 16 SEO técnico | Incompleta | `canonical` presente (1) y `og:image` presente (1); **JSON-LD: 0**; `robots` por página: 0. Un `h1` por página; `lang="es"`. Coincide con la brecha original (JSON-LD inexistente) |
+| 17 Documentos legales | No disponible | Sin observación |
+| 18 Animación de entrada | Disponible y validada | No hay animaciones aplicadas en el borrador (0 marcas); no probado |
+| 19 Imágenes responsivas | Incompleta | 25 imágenes: 24 con `loading=lazy`, **0 con `srcset`**, **0 sin `alt`**. Coincide con la brecha original (sin `srcset`) |
+| 20 Bloques globales | No disponible | Sin observación |
+| 21 Acordeón con ancla | Incompleta | 12 elementos de acordeón en el borrador; apertura por #ancla no probada |
+| 22 Chips de estado y caja de precio | Incompleta | Etiquetas en tarjetas («Incluido en Elephant Core»); nota «IVA no incluido» ×4; sin vínculo a datos (CAP-02) |
+| 23 Tipografías del tema | Disponible y validada | Confirmado en el borrador (Montserrat + Inter) |
+| 24 UTM a enlaces | Incompleta | **0 enlaces con `utm_`** en el contenido; las UTM solo se capturan en formularios |
+
+## Recorrido de persistencia de los dos borradores (verificado 17/12 desde la vista previa, tras guardar y reabrir)
+**Portada (`portada`)**: 26 bloques de primer nivel; tarifas **29 €/mes · 279 €/año, 79 €/mes · 759 €/año, desde 199 €/mes · desde 1.899 €/año**; 4 notas «IVA no incluido»; 3 botones «Solicitar demostración» → `/solicitar-demostracion`; ajuste «solo móvil» de tarjetas restablecido (heredado). No publicada; sin cambio de dominio.
+**Demostración (`solicitar-demostracion`)**: 4 bloques (texto, tarjetas con 3 imágenes, texto «Qué puedes esperar», formulario «Pide tu demostración»); campos en orden: Nombre y apellidos*, Correo electrónico*, Empresa*, Teléfono, Sector*, ¿Cuándo te viene mejor?*, ¿Qué te gustaría ver?, Web de tu empresa (más el campo antispam oculto); 1 casilla de consentimiento (privacidad); sin casilla comercial hasta #1425. No está en el menú; no publicada.
+
+## Coordinación con Studio sobre #1429 (para enviar o comentar; no publicado en GitHub)
+1. **`unavailable` ≠ `empty`**: Web adopta la regla de Studio. Un fallo del cargador o un límite inválido da `unavailable`; solo «cero elementos visibles» da `empty`. Un cliente sin el campo se comporta como `unavailable`.
+2. **Filtro**: `empty`/`ready` se calculan con visibilidad pública (publicado y activo) **más idioma y empresa**. Pregunta a Studio: ¿el idioma del bloque es el de la página o el del visitante? (`lang` de la fila se compara con el de la petición).
+3. **Dónde enganchar**: `server/dataSources/blockStates.ts` (`computeBlockStates`, `withBlockStates`) es independiente de `getTenantPage` y de los componentes; Studio decide el punto de integración y el cargador de filas por tipo de bloque (hoy solo «products»).
+4. **Qué no hace Web**: no toca componentes de cliente (#1426, #1422) ni `getTenantPage`.
+5. **Pruebas del consumo**: `server/dataSources/blockStates.consumer.test.ts` (8) con un consumidor simulado de la tabla del contrato; Studio puede reutilizar las expectativas para su cliente.
