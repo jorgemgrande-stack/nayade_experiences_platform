@@ -4,7 +4,9 @@
  * servidor sanea el resultado con su lista blanca al guardar.
  */
 import { useEffect, useRef, useState } from "react";
-import { Bold, Heading2, Italic, Link2, List, ListOrdered, Unlink } from "lucide-react";
+import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Unlink } from "lucide-react";
+import { toast } from "sonner";
+import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,24 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
     emit();
   };
 
+  // «Limpiar formato»: ordena el texto que hay en este editor (párrafos vacíos, espacios y saltos repetidos, restos de
+  // Word). Solo cuando la persona lo pide; se puede deshacer con Ctrl+Z. No toca ninguna otra parte de la web.
+  const cleanFormat = () => {
+    const el = ref.current;
+    if (!el) return;
+    const current = badgesToTokens(el.innerHTML);
+    const clean = normalizeEditorialHtml(current);
+    if (clean === current) {
+      toast.message(tx("El texto ya está limpio"));
+      return;
+    }
+    el.focus();
+    document.execCommand("selectAll", false);
+    document.execCommand("insertHTML", false, tokensToBadges(clean));
+    emit();
+    toast.success(tx("Formato limpiado. Puedes deshacerlo con Ctrl+Z."));
+  };
+
   const openLink = () => {
     const sel = window.getSelection();
     saved.current = sel && sel.rangeCount && ref.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
@@ -77,6 +97,9 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
         ))}
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Enlace")} aria-label={tx("Enlace")} onMouseDown={(e) => e.preventDefault()} onClick={openLink}>
           <Link2 className="h-4 w-4" />
+        </Button>
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Limpiar formato")} aria-label={tx("Limpiar formato")} onMouseDown={(e) => e.preventDefault()} onClick={cleanFormat}>
+          <Eraser className="h-4 w-4" />
         </Button>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Quitar enlace")} aria-label={tx("Quitar enlace")} onMouseDown={(e) => e.preventDefault()} onClick={() => run("unlink")}>
           <Unlink className="h-4 w-4" />
