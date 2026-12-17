@@ -46,3 +46,7 @@ El consumo de llamadas se medía en un contador en memoria (`meter()`), sin clav
 
 ## Pendiente (no incluido)
 Conectar la reconciliación a una tarea periódica y a la vista de «Mis recursos»; fuente fiable de versión del proveedor (API de estadísticas de Zadarma) tras su certificación real; vista de revisión de conflictos en el panel; el consumo de Elephant IA y el coste operativo interno.
+
+## Esquema final de la migración 0103 (única)
+
+La migración 0103 es inédita (no está en `main` ni en ninguna rama de integración, ningún entorno la ha aplicado) y esta rama es la única dueña de su contenido. Incluye ya las columnas que usa la revisión humana de discrepancias (PR apilado): `revision` en `zadarma_call_usage` (se incrementa con cada cambio de la fila) y `actor_name` y `reason` en `zadarma_call_usage_log`. Las ramas apiladas no deben volver a editarla: si hiciera falta otro cambio de esquema, irá en una migración nueva. El número definitivo se asigna al fusionar.
