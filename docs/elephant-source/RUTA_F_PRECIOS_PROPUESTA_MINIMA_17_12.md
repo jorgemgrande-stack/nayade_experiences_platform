@@ -111,3 +111,19 @@ El catálogo publicado de planes se ensambla en `WebAdminService.site("published
 3. **Mover el ensamblado del catálogo público** a un módulo común: riesgo alto (toca precios), descartado.
 
 Recomendación: 1, porque reutiliza `site("published")` sin duplicar lógica de precios. Necesita además una variable de solo lectura nueva para la base del catálogo (`PLAN_PRICE_CATALOG_DB_URL`, aún no definida) y conceder `catalogo-planes` a cada empresa por el flujo habitual. Ninguna de esas acciones está hecha.
+
+## 7. Proveedor de conexiones (opción 1 aprobada, PR separado)
+
+`server/web/planPriceConnections.ts` (excluido del binario de Náyade; `_core/index.ts` no lo importa). Reutiliza `WebAdminService.site("published")` y `MysqlDataGrantStore` sobre pools **de solo lectura**: `readOnlyPool` solo deja pasar una sentencia `SELECT` (rechaza escrituras, DDL, varias sentencias, `FOR UPDATE`, `INTO OUTFILE` y `getConnection`/transacciones). A la ruta solo llega la proyección pública (campos de `planes` y `tarifas` según `projectionFromRows`) y la concesión se comprueba en cada solicitud. Los pools se crean solo al montar la ruta (con `PLAN_PRICE_ROUTE=on`); registrar el proveedor no abre ninguna conexión.
+
+Configuración de ejemplo (comentada) en `env.example.txt`; ningún secreto real, ningún alta, ninguna concesión.
+
+### Qué falta (punto exacto, no aplicado por requerir cambio de infraestructura o de filtros)
+
+Alguien debe llamar a `registerPlanPriceConnectionsFromEnv()` solo en el Core multiempresa. `dist/index.js` es un único binario para todos (`pnpm build`: un solo `esbuild server/_core/index.ts`), así que cargarlo desde `index.ts` lo metería también en Náyade y rompería `nayadeBundle.test.ts` y su filtro de despliegue. Las dos salidas, ambas fuera de este PR:
+- **A (recomendada):** segundo punto de entrada en `pnpm build` (`dist/planPrice.js`) cargado en tiempo de ejecución por `index.ts` con una ruta calculada solo si `PLAN_PRICE_ROUTE=on` y `TENANT_MODE=multi` (cambio en `package.json`, a verificar aislado) y ajustar `OUTSIDE_NAYADE_BUNDLE`/filtro de despliegue si procede.
+- **B:** servicio a servicio desde el plano de control (endpoint y token nuevos).
+Mientras tanto, el estado es: sin proveedor cargado, ruta no montada, comportamiento idéntico al actual.
+
+### Reversión
+Todo es aditivo: revertir el PR elimina `planPriceConnections.*` y las líneas de `env.example.txt`; revertir #1448 elimina las 3 líneas de `_core/index.ts`. No hay migraciones ni datos que deshacer.
