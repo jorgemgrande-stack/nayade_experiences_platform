@@ -163,34 +163,31 @@ function bomlessUtf16(b: Buffer): "utf16le" | "utf16be" | null {
  * cualquier otra de un byte por carácter (Windows-1252, ISO-8859-1…), que se recorre como latin1 para que cada byte
  * vuelva idéntico. Antes se asumía UTF-8: un CSV en Windows-1252 perdía las tildes y uno en UTF-16 no se saneaba.
  */
+/** Unidades UTF-16 -> cadena sin pérdida (conserva sustitutos sueltos, que `Buffer#toString` cambiaría por U+FFFD). */
+function units16(b: Buffer, be: boolean): string {
+  let s = "";
+  for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(be ? (b[i] << 8) | b[i + 1] : b[i] | (b[i + 1] << 8));
+  return s;
+}
+function bytes16(s: string, be: boolean): Buffer {
+  const o = Buffer.alloc(s.length * 2);
+  for (let i = 0; i < s.length; i++) { const u = s.charCodeAt(i); if (be) o.writeUInt16BE(u, i * 2); else o.writeUInt16LE(u, i * 2); }
+  return o;
+}
+/** Saneo de UTF-16 sin pérdida: un byte final suelto (longitud impar) se conserva tal cual y cuenta como ambiguo (no se anuncia como seguro). */
+function sanitize16(body: Buffer, be: boolean, bom?: Buffer): SanitizeBufferResult {
+  const even = body.length - (body.length % 2);
+  const tail = body.subarray(even);
+  const r = sanitizeCsv(units16(body.subarray(0, even), be));
+  const data = Buffer.concat([bom ?? Buffer.alloc(0), bytes16(r.text, be), tail]);
+  return { data, neutralized: r.neutralized, ambiguous: r.ambiguous + (tail.length ? 1 : 0), encoding: be ? "utf16be" : "utf16le" };
+}
+
 export function sanitizeCsvBuffer(buf: Buffer): SanitizeBufferResult {
-  const toBuf = (s: string, enc: BufferEncoding, bom?: Buffer) => (bom ? Buffer.concat([bom, Buffer.from(s, enc)]) : Buffer.from(s, enc));
-  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
-    const r = sanitizeCsv(buf.subarray(2).toString("utf16le"));
-    return { data: toBuf(r.text, "utf16le", Buffer.from([0xff, 0xfe])), neutralized: r.neutralized, ambiguous: r.ambiguous, encoding: "utf16le" };
-  }
-  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
-    const sw = Buffer.from(buf.subarray(2));
-    sw.swap16();
-    const r = sanitizeCsv(sw.toString("utf16le"));
-    const out = Buffer.from(r.text, "utf16le");
-    out.swap16();
-    return { data: Buffer.concat([Buffer.from([0xfe, 0xff]), out]), neutralized: r.neutralized, ambiguous: r.ambiguous, encoding: "utf16be" };
-  }
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return sanitize16(buf.subarray(2), false, Buffer.from([0xff, 0xfe]));
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return sanitize16(buf.subarray(2), true, Buffer.from([0xfe, 0xff]));
   const nobom = bomlessUtf16(buf);
-  if (nobom === "utf16le") {
-    const r = sanitizeCsv(buf.toString("utf16le"));
-    return { data: toBuf(r.text, "utf16le"), neutralized: r.neutralized, ambiguous: r.ambiguous, encoding: "utf16le" };
-  }
-  if (nobom === "utf16be") {
-    const sw = Buffer.from(buf);
-    if (sw.length % 2 === 1) return { ...sanitizeFallback(buf) };
-    sw.swap16();
-    const r = sanitizeCsv(sw.toString("utf16le"));
-    const out = Buffer.from(r.text, "utf16le");
-    out.swap16();
-    return { data: out, neutralized: r.neutralized, ambiguous: r.ambiguous, encoding: "utf16be" };
-  }
+  if (nobom) return sanitize16(buf, nobom === "utf16be");
   try {
     const r = sanitizeCsv(UTF8.decode(buf));
     return { data: Buffer.from(r.text, "utf8"), neutralized: r.neutralized, ambiguous: r.ambiguous, encoding: "utf8" };
