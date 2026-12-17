@@ -111,15 +111,16 @@ describe("consumo de llamadas sobre el almacén (en memoria)", () => {
     const { calls, usage } = await kit();
     await calls.handleDetailed(end("c6", 60));
     await calls.handleDetailed(end("c6", 120));
-    await usage.review("c6", "candidate", 7);
+    const [view] = await usage.conflicts();
+    await usage.resolve({ callKey: "c6", choose: "candidate", reason: "Confirmado con el extracto del proveedor", expectedRevision: view.revision, by: { id: 7, name: "Ana Ficticia" } });
     expect((await usage.report()).totals).toMatchObject({ seconds: 120, openConflicts: 0 });
     const h = await usage.history("c6");
-    expect(h.at(-1)).toMatchObject({ source: "review", actor: 7, outcome: "resolved", deltaSeconds: 60 });
+    expect(h.at(-1)).toMatchObject({ source: "review", actor: 7, actorName: "Ana Ficticia", reason: "Confirmado con el extracto del proveedor", outcome: "resolved", deltaSeconds: 60 });
     await calls.handleDetailed(end("c7", 30));
     await calls.handleDetailed(end("c7", 50));
     await calls.handleDetailed(end("c7", 40), { providerVersion: 9 });
     expect((await usage.report()).totals).toMatchObject({ seconds: 160, openConflicts: 0 });
-    expect(await usage.review("nope", "accepted", 1)).toBeNull();
+    await expect(usage.resolve({ callKey: "nope", choose: "accepted", reason: "motivo suficiente", expectedRevision: 0, by: { id: 1, name: null } })).rejects.toMatchObject({ code: "not_found" });
   });
   it("llamada no contestada: cuenta la llamada con 0 segundos", async () => {
     const { calls, usage } = await kit();
@@ -159,5 +160,76 @@ describe("consumo de llamadas sobre el almacén (en memoria)", () => {
     }
     expect((await usage.report({ from: "2026-12-01T00:00:00.000Z", to: "2026-12-15T00:00:00.000Z" })).totals).toMatchObject({ calls: 1, seconds: 30 });
     expect((await usage.report({ from: "2026-12-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" })).totals).toMatchObject({ calls: 2, seconds: 60 });
+  });
+});
+
+describe("revisión de discrepancias (la que ejecuta la interfaz)", () => {
+  const who = { id: 3, name: "Marta Ficticia" };
+  async function conflict() {
+    const k = await kit();
+    await k.calls.handleDetailed(end("r1", 60));
+    await k.calls.handleDetailed(end("r1", 125));
+    const [v] = await k.usage.conflicts();
+    return { ...k, v };
+  }
+  it("muestra las dos lecturas con su procedencia y el rastro de la llamada", async () => {
+    const { v } = await conflict();
+    expect(v).toMatchObject({ callKey: "r1", accepted: { seconds: 60, source: "webhook" }, candidate: { seconds: 125, source: "webhook" } });
+    expect(v.accepted.noticeRef).toMatch(/^[0-9a-f]{10}$/);
+    expect(v.candidate.noticeRef).toMatch(/^[0-9a-f]{10}$/);
+    expect(v.accepted.noticeRef).not.toBe(v.candidate.noticeRef);
+    expect(v.history.map((h) => h.outcome)).toEqual(["first", "conflict"]);
+  });
+  it("el motivo es obligatorio (sin él no se resuelve ni se toca el consumo)", async () => {
+    const { usage, v } = await conflict();
+    for (const reason of ["", "   ", "corto"]) {
+      await expect(usage.resolve({ callKey: "r1", choose: "candidate", reason, expectedRevision: v.revision, by: who })).rejects.toMatchObject({ code: "invalid_input" });
+    }
+    await expect(usage.resolve({ callKey: "r1", choose: "candidate", reason: "x".repeat(501), expectedRevision: v.revision, by: who })).rejects.toMatchObject({ code: "invalid_input" });
+    expect((await usage.report()).totals).toMatchObject({ seconds: 60, openConflicts: 1 });
+  });
+  it("al resolver queda el rastro: quién, motivo, decisión, antes y después; y la lista de conflictos se vacía", async () => {
+    const { usage, v } = await conflict();
+    await usage.resolve({ callKey: "r1", choose: "candidate", reason: "  El extracto del proveedor confirma 125 s  ", expectedRevision: v.revision, by: who });
+    expect(await usage.conflicts()).toEqual([]);
+    const [r] = await usage.reviews();
+    expect(r).toMatchObject({ callKey: "r1", actor: 3, actorName: "Marta Ficticia", reason: "El extracto del proveedor confirma 125 s", outcome: "resolved", seconds: 125, deltaSeconds: 65, source: "review" });
+    expect((await usage.report()).totals).toMatchObject({ seconds: 125, openConflicts: 0 });
+  });
+  it("conservar la cifra vigente también exige motivo y deja rastro sin cambiar el consumo", async () => {
+    const { usage, v } = await conflict();
+    await usage.resolve({ callKey: "r1", choose: "accepted", reason: "La segunda lectura era un reintento erróneo", expectedRevision: v.revision, by: who });
+    expect((await usage.report()).totals).toMatchObject({ seconds: 60, openConflicts: 0 });
+    expect((await usage.reviews())[0]).toMatchObject({ deltaSeconds: 0, seconds: 60 });
+  });
+  it("doble resolución: la segunda recibe «ya resuelto» y no se escribe nada más", async () => {
+    const { usage, v } = await conflict();
+    const req = (choose: "accepted" | "candidate") => usage.resolve({ callKey: "r1", choose, reason: "motivo de la decisión", expectedRevision: v.revision, by: who });
+    const r = await Promise.allSettled([req("candidate"), req("accepted")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(r.find((x) => x.status === "rejected")).toMatchObject({ reason: { code: "conflict" } });
+    expect(await usage.reviews()).toHaveLength(1);
+  });
+  it("si el conflicto cambió mientras se revisaba (otra lectura distinta), la resolución con la vista antigua se rechaza", async () => {
+    const { calls, usage, v } = await conflict();
+    await calls.handleDetailed(end("r1", 300)); // llega una tercera lectura: el conflicto es otro
+    await expect(usage.resolve({ callKey: "r1", choose: "candidate", reason: "motivo de la decisión", expectedRevision: v.revision, by: who })).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("cambió") });
+    const [now] = await usage.conflicts();
+    expect(now.candidate.seconds).toBe(300);
+    expect(now.revision).toBeGreaterThan(v.revision);
+    await usage.resolve({ callKey: "r1", choose: "candidate", reason: "motivo de la decisión", expectedRevision: now.revision, by: who });
+    expect((await usage.report()).totals.seconds).toBe(300);
+  });
+  it("una llamada sin conflicto no se puede «resolver»", async () => {
+    const { calls, usage } = await kit();
+    await calls.handleDetailed(end("ok1", 40));
+    await expect(usage.resolve({ callKey: "ok1", choose: "candidate", reason: "motivo de la decisión", expectedRevision: 0, by: who })).rejects.toMatchObject({ code: "conflict" });
+  });
+  it("aislamiento: los conflictos y las resoluciones de una empresa no se ven ni se pueden resolver desde otra", async () => {
+    const a = await conflict();
+    const b = await kit();
+    expect(await b.usage.conflicts()).toEqual([]);
+    await expect(b.usage.resolve({ callKey: "r1", choose: "candidate", reason: "motivo de la decisión", expectedRevision: a.v.revision, by: who })).rejects.toMatchObject({ code: "not_found" });
+    expect((await a.usage.conflicts())).toHaveLength(1);
   });
 });

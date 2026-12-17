@@ -339,6 +339,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     return `sim-secret-${a.provider_user_id}`;
   };
   const DID = "34910000011";
+  const usageSeconds = async (t: string, k: string) => Number((await dbs[t].query<mysql.RowDataPacket[]>("SELECT seconds FROM zadarma_call_usage WHERE call_key = ?", [k]))[0][0]?.seconds);
   const ev = (event: string, id: string, extra: Record<string, string> = {}) => ({ event, pbx_call_id: id, call_start: "2026-12-12 10:00:00", ...extra });
   const callRows = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SELECT * FROM zadarma_calls ORDER BY id"))[0];
 
@@ -473,7 +474,8 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(q3.seconds).not.toBe(q3.conflict_seconds);
     expect((await logOf(A, "q3")).map((l) => l.outcome).sort()).toEqual(["conflict", "first"]);
     // La revisión lo cierra con quién decidió
-    await inA(() => usage.review("q3", "candidate", 5));
+    const [v3] = (await inA(() => usage.conflicts())).filter((c) => c.callKey === "q3");
+    await inA(() => usage.resolve({ callKey: "q3", choose: "candidate", reason: "Revisado con el extracto", expectedRevision: v3.revision, by: { id: 5, name: "Revisora" } }));
     expect((await usageRow(A, "q3"))).toMatchObject({ status: "ok", seconds: q3.conflict_seconds });
     expect((await logOf(A, "q3")).at(-1)).toMatchObject({ outcome: "resolved", source: "review" });
 
@@ -514,6 +516,53 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect((await inA(() => usage.reconcile())).integrity).toEqual([{ callKey: "old1", rowSeconds: 1, logSeconds: 75, callsLogged: 1 }]);
     await dbs[A].query("UPDATE zadarma_call_usage SET seconds = 75 WHERE call_key = 'old1'");
     expect((await inA(() => usage.reconcile())).integrity).toEqual([]);
+  }, 60_000);
+
+  it("revisión de discrepancias por los routers reales: permisos, aislamiento por empresa, motivo, doble resolución simultánea y rastro", async () => {
+    const end = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000666", called_did: DID, duration: String(d), disposition: "answered" });
+    // Dos lecturas distintas de la misma llamada, sin versión del proveedor: conflicto abierto
+    await webhook(A, end("rev1", 60));
+    await webhook(A, end("rev1", 125));
+    await webhook(A, end("rev2", 30));
+    await webhook(A, end("rev2", 45));
+    const list = ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number; accepted: { seconds: number; source: string; noticeRef: string }; candidate: { seconds: number } }>;
+    const r1 = list.find((c) => c.callKey === "rev1")!;
+    expect(r1).toMatchObject({ accepted: { seconds: 60, source: "webhook" }, candidate: { seconds: 125 } });
+    expect(r1.accepted.noticeRef).toMatch(/^[0-9a-f]{10}$/);
+    // Permisos: la persona sin permisos de administración y la empresa sin el módulo no ven ni resuelven nada
+    expect([401, 403]).toContain(fail(await query(A, "zadarma.usageConflicts", undefined, "sinperm")).status);
+    expect([401, 403]).toContain(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "motivo suficiente", expectedRevision: r1.revision }, "sinperm")).status);
+    expect(fail(await query(B, "zadarma.usageConflicts")).status).toBe(403);
+    expect(fail(await mutate(B, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "motivo suficiente", expectedRevision: r1.revision })).status).toBe(403);
+    // Aislamiento: aunque B tuviera el módulo, el conflicto es de la base de A (se comprueba contra la base de B)
+    expect((await dbs[B].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_usage WHERE call_key IN ('rev1','rev2')"))[0][0].n).toBe(0);
+    // Motivo obligatorio: sin él, 400 y no cambia nada
+    expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "corto", expectedRevision: r1.revision })).status).toBe(400);
+    expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "", expectedRevision: r1.revision })).status).toBe(400);
+    expect((await usageSeconds(A, "rev1"))).toBe(60);
+    // Doble resolución simultánea: solo una gana; la otra recibe «ya resuelto» (409)
+    const both = await Promise.all([
+      mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "Confirmado con el extracto A", expectedRevision: r1.revision }),
+      mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "accepted", reason: "Confirmado con el extracto B", expectedRevision: r1.revision }),
+    ]);
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(both.filter((r) => r.status === 409)).toHaveLength(1);
+    expect(((await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_usage_log WHERE call_key = 'rev1' AND source = 'review'"))[0][0]).n).toBe(1);
+    // Resolver con una vista antigua (el conflicto cambió): 409 «cambió»
+    const r2 = (ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number }>).find((c) => c.callKey === "rev2")!;
+    await webhook(A, end("rev2", 99));
+    const stale = await mutate(A, "zadarma.usageResolve", { callKey: "rev2", choose: "candidate", reason: "motivo suficiente", expectedRevision: r2.revision });
+    expect(fail(stale)).toMatchObject({ status: 409, message: expect.stringContaining("cambió") });
+    // Guardar y reabrir: la lista de pendientes ya no incluye rev1 y el rastro conserva quién, qué y por qué
+    const after = ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string }>;
+    expect(after.map((c) => c.callKey).filter((k) => k.startsWith("rev"))).toEqual(["rev2"]);
+    const reviews = (ok(await query(A, "zadarma.usageReviews")) as Array<{ callKey: string; actorName: string; reason: string; deltaSeconds: number }>).filter((r) => r.callKey.startsWith("rev"));
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]).toMatchObject({ callKey: "rev1", actorName: expect.any(String) });
+    expect(reviews[0].reason).toMatch(/^Confirmado con el extracto [AB]$/);
+    expect([0, 65]).toContain(reviews[0].deltaSeconds);
+    // B no ve las resoluciones de A
+    expect(fail(await query(B, "zadarma.usageReviews")).status).toBe(403);
   }, 60_000);
 
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {

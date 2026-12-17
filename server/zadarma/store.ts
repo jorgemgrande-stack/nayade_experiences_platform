@@ -88,12 +88,15 @@ export interface CallRow {
   contactRef: string | null;
 }
 /** Cifra vigente de consumo de una llamada (ver shared/zadarmaCallUsage.ts). Su existencia = la llamada cuenta una vez. */
-export interface UsageRow extends UsageState { callKey: string; direction: CallDirection; occurredAt: string | null }
+export interface UsageRow extends UsageState { callKey: string; direction: CallDirection; occurredAt: string | null; /** Cambia con cada modificación: sirve para no resolver un conflicto distinto del que se estaba viendo. */ revision: number }
 /** Historial solo de añadir: cada observación y lo que se decidió. */
 export interface UsageLogRow {
   id: number; callKey: string; eventHash: string | null; outcome: UsageOutcome; seconds: number; version: number | null;
-  deltaSeconds: number; deltaCalls: number; source: "webhook" | "backfill" | "review"; actor: number | null; createdAt: string;
+  deltaSeconds: number; deltaCalls: number; source: "webhook" | "backfill" | "review"; actor: number | null; actorName: string | null; reason: string | null; createdAt: string;
 }
+/** Quién resuelve un conflicto de consumo (se guarda con el nombre de ese momento). */
+export interface UsageReviewer { id: number | null; name: string | null }
+export type UsageReviewResult = { ok: true; decision: UsageDecision } | { ok: false; reason: "not_found" | "not_in_conflict" | "stale" };
 /** Una llamada cuya cifra vigente no coincide con la suma de su historial (nunca debería existir). */
 export interface UsageAudit { callKey: string; rowSeconds: number; logSeconds: number; callsLogged: number }
 export type CallPatch = Partial<Omit<CallRow, "id" | "key" | "extensions">> & { addExtension?: string };
@@ -146,8 +149,13 @@ export interface ZadarmaStore {
   callUsage(key: string): Promise<UsageRow | null>;
   usageRows(f: { from?: string; to?: string; onlyConflicts?: boolean }): Promise<UsageRow[]>;
   usageLog(key: string): Promise<UsageLogRow[]>;
-  /** Decisión de revisión sobre un conflicto abierto. `null` si la llamada no tiene registro de consumo. */
-  reviewUsage(key: string, choose: "accepted" | "candidate", actor: number | null): Promise<UsageDecision | null>;
+  /**
+   * Decisión de revisión sobre un conflicto abierto: con el motivo y quién la toma, y SOLO si el conflicto sigue siendo el que se veía
+   * (`expectedRevision`). Dos personas resolviendo a la vez: la segunda recibe `not_in_conflict` (o `stale`), nunca una segunda resolución.
+   */
+  reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult>;
+  /** Últimas resoluciones de conflictos (rastro de revisión), de la más reciente a la más antigua. */
+  usageReviews(limit: number): Promise<UsageLogRow[]>;
   /** Crea el registro de las llamadas ya terminadas que no lo tienen (idempotente). Devuelve cuántas creó. */
   backfillUsage(): Promise<number>;
   usageAudit(): Promise<UsageAudit[]>;
@@ -261,8 +269,10 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   private writeUsage(key: string, direction: CallDirection, obs: UsageObservation, hash: string | null, occurredAt: string | null, source: UsageLogRow["source"]): UsageDecision {
     const cur = this.usage.get(key) ?? null;
     const d = decideUsage(cur, obs);
-    this.usage.set(key, { callKey: key, direction: cur?.direction ?? direction, occurredAt: cur?.occurredAt ?? occurredAt, ...d.next });
-    this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: hash, outcome: d.outcome, seconds: obs.seconds, version: obs.version, deltaSeconds: d.deltaSeconds, deltaCalls: d.deltaCalls, source, actor: null, createdAt: this.clock() });
+    const n = d.next;
+    const changed = !cur || n.seconds !== cur.seconds || n.version !== cur.version || n.status !== cur.status || n.conflictSeconds !== cur.conflictSeconds || n.conflictVersion !== cur.conflictVersion;
+    this.usage.set(key, { callKey: key, direction: cur?.direction ?? direction, occurredAt: cur?.occurredAt ?? occurredAt, ...n, revision: (cur?.revision ?? 0) + (cur && changed ? 1 : 0) });
+    this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: hash, outcome: d.outcome, seconds: obs.seconds, version: obs.version, deltaSeconds: d.deltaSeconds, deltaCalls: d.deltaCalls, source, actor: null, actorName: null, reason: null, createdAt: this.clock() });
     return d;
   }
   async callUsage(key: string) { const u = this.usage.get(key); return u ? { ...u } : null; }
@@ -270,16 +280,17 @@ export class MemoryZadarmaStore implements ZadarmaStore {
     return Array.from(this.usage.values()).filter((u) => (!f.from || (u.occurredAt ?? "") >= f.from) && (!f.to || (u.occurredAt ?? "") < f.to) && (!f.onlyConflicts || u.status === "conflict")).map((u) => ({ ...u }));
   }
   async usageLog(key: string) { return this.usageLogs.filter((l) => l.callKey === key).map((l) => ({ ...l })); }
-  async reviewUsage(key: string, choose: "accepted" | "candidate", actor: number | null) {
+  async reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult> {
     const cur = this.usage.get(key);
-    if (!cur) return null;
+    if (!cur) return { ok: false, reason: "not_found" };
+    if (cur.status !== "conflict") return { ok: false, reason: "not_in_conflict" };
+    if (cur.revision !== expectedRevision) return { ok: false, reason: "stale" };
     const d = resolveUsage(cur, choose);
-    if (cur.status === "conflict") {
-      this.usage.set(key, { ...cur, ...d.next });
-      this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: null, outcome: d.outcome, seconds: d.next.seconds, version: d.next.version, deltaSeconds: d.deltaSeconds, deltaCalls: 0, source: "review", actor, createdAt: this.clock() });
-    }
-    return d;
+    this.usage.set(key, { ...cur, ...d.next, revision: cur.revision + 1 });
+    this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: null, outcome: d.outcome, seconds: d.next.seconds, version: d.next.version, deltaSeconds: d.deltaSeconds, deltaCalls: 0, source: "review", actor: by.id, actorName: by.name, reason, createdAt: this.clock() });
+    return { ok: true, decision: d };
   }
+  async usageReviews(limit: number) { return this.usageLogs.filter((l) => l.source === "review").slice(-limit).reverse().map((l) => ({ ...l })); }
   async backfillUsage() {
     let n = 0;
     for (const c of this.cs) {
@@ -420,11 +431,11 @@ const bool = (v: unknown) => v === true || v === 1 || v === "1";
 const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 const toUsage = (r: Row): UsageRow => ({
   callKey: String(r.call_key), direction: pick(r.direction, ["in", "out", "internal"] as const, "in"), occurredAt: iso(r.occurred_at),
-  seconds: Number(r.seconds), version: num(r.provider_version), status: r.status === "conflict" ? "conflict" : "ok", conflictSeconds: num(r.conflict_seconds), conflictVersion: num(r.conflict_version),
+  seconds: Number(r.seconds), version: num(r.provider_version), status: r.status === "conflict" ? "conflict" : "ok", conflictSeconds: num(r.conflict_seconds), conflictVersion: num(r.conflict_version), revision: Number(r.revision ?? 0),
 });
 const toUsageLog = (r: Row): UsageLogRow => ({
   id: Number(r.id), callKey: String(r.call_key), eventHash: str(r.event_hash), outcome: String(r.outcome) as UsageOutcome, seconds: Number(r.seconds), version: num(r.provider_version),
-  deltaSeconds: Number(r.delta_seconds), deltaCalls: Number(r.delta_calls), source: pick(r.source, ["webhook", "backfill", "review"] as const, "webhook"), actor: num(r.actor), createdAt: iso(r.created_at) ?? "",
+  deltaSeconds: Number(r.delta_seconds), deltaCalls: Number(r.delta_calls), source: pick(r.source, ["webhook", "backfill", "review"] as const, "webhook"), actor: num(r.actor), actorName: str(r.actor_name), reason: str(r.reason), createdAt: iso(r.created_at) ?? "",
 });
 const dt = (s: string | null | undefined) => (s ? new Date(s) : null);
 
@@ -562,7 +573,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     if (!cur) {
       await tx.execute(sql`INSERT INTO zadarma_call_usage (call_key, direction, occurred_at, seconds, provider_version, status, conflict_seconds, conflict_version) VALUES (${key}, ${direction}, ${dt(occurredAt)}, ${n.seconds}, ${n.version}, ${n.status}, ${n.conflictSeconds}, ${n.conflictVersion})`);
     } else if (n.seconds !== cur.seconds || n.version !== cur.version || n.status !== cur.status || n.conflictSeconds !== cur.conflictSeconds || n.conflictVersion !== cur.conflictVersion) {
-      await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = ${n.status}, conflict_seconds = ${n.conflictSeconds}, conflict_version = ${n.conflictVersion} WHERE call_key = ${key}`);
+      await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = ${n.status}, conflict_seconds = ${n.conflictSeconds}, conflict_version = ${n.conflictVersion}, revision = revision + 1 WHERE call_key = ${key}`);
     }
     await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source) VALUES (${key}, ${hash}, ${d.outcome}, ${obs.seconds}, ${obs.version}, ${d.deltaSeconds}, ${d.deltaCalls}, 'webhook')`);
     return d;
@@ -577,20 +588,22 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     });
   }
   usageLog(key: string) { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage_log WHERE call_key = ${key} ORDER BY id`)).map(toUsageLog)); }
-  reviewUsage(key: string, choose: "accepted" | "candidate", actor: number | null) {
+  reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult> {
     return this.exec((db) => db.transaction(async (tx) => {
+      // La fila queda bloqueada hasta el final: dos personas resolviendo a la vez se serializan y la segunda ya no encuentra el conflicto.
       const [r] = rowsOf(await tx.execute(sql`SELECT * FROM zadarma_call_usage WHERE call_key = ${key} FOR UPDATE`));
-      if (!r) return null;
+      if (!r) return { ok: false as const, reason: "not_found" as const };
       const cur = toUsage(r);
+      if (cur.status !== "conflict") return { ok: false as const, reason: "not_in_conflict" as const };
+      if (cur.revision !== expectedRevision) return { ok: false as const, reason: "stale" as const };
       const d = resolveUsage(cur, choose);
-      if (cur.status === "conflict") {
-        const n = d.next;
-        await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = 'ok', conflict_seconds = NULL, conflict_version = NULL WHERE call_key = ${key}`);
-        await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source, actor) VALUES (${key}, NULL, ${d.outcome}, ${n.seconds}, ${n.version}, ${d.deltaSeconds}, 0, 'review', ${actor})`);
-      }
-      return d;
+      const n = d.next;
+      await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = 'ok', conflict_seconds = NULL, conflict_version = NULL, revision = revision + 1 WHERE call_key = ${key}`);
+      await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source, actor, actor_name, reason) VALUES (${key}, NULL, ${d.outcome}, ${n.seconds}, ${n.version}, ${d.deltaSeconds}, 0, 'review', ${by.id}, ${by.name}, ${reason})`);
+      return { ok: true as const, decision: d };
     }));
   }
+  usageReviews(limit: number) { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage_log WHERE source = 'review' ORDER BY id DESC LIMIT ${limit}`)).map(toUsageLog)); }
   backfillUsage() {
     return this.exec((db) => db.transaction(async (tx) => {
       const made = affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_call_usage (call_key, direction, occurred_at, seconds, status)
