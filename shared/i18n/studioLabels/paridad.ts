@@ -52,4 +52,9 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Mover a…": "Verschieben nach …",
+  "«{type}» movido: {where}.": "„{type}“ verschoben: {where}.",
+  "Al principio de la página": "An den Seitenanfang",
+  "Después del bloque {n}: {type}": "Nach Block {n}: {type}",
+  "Dentro de «{type}» ({n}), columna {col}, al final": "In „{type}“ ({n}), Spalte {col}, am Ende",
 };
