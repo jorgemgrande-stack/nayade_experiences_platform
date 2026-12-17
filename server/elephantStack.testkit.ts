@@ -320,9 +320,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
   const cpApp = createControlPlaneApp({
-    ...(supportKit ? { supportAttachments, supportReplies } : {}),
-    ...(supportKit ? { supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
-
+    ...(supportKit ? { supportAttachments, supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
