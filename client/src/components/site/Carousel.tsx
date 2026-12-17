@@ -150,7 +150,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
               {stopped === true ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
             </button>
           )}
-          <div className="flex justify-center gap-2" role="tablist" aria-label="Páginas del carrusel">
+          <div className="flex justify-center gap-4" role="tablist" aria-label="Páginas del carrusel">
             {Array.from({ length: pages }, (_, i) => (
               <button
                 key={i}
@@ -159,7 +159,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
                 aria-selected={i === page}
                 aria-label={`Ir a la página ${i + 1}`}
                 onClick={() => go(i)}
-                className={cn("h-2 rounded-full transition-all", i === page ? "w-6 bg-primary" : "w-2 bg-foreground/25 hover:bg-foreground/40")}
+                className={cn("h-2 rounded-full transition-all relative before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary", i === page ? "w-6 bg-primary" : "w-2 bg-foreground/25 hover:bg-foreground/40")}
               />
             ))}
           </div>
