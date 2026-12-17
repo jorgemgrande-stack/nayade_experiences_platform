@@ -102,6 +102,47 @@ describe.skipIf(!URL_)("permiso corporativo de administración de WhatsApp IA (e
     await s?.close();
   }, 120_000);
 
+  it("exención de permissions: sin licencia, con licencia suspendida y sin sesión solo devuelve la causa mínima; ninguna lectura ni mutación de negocio queda exenta", async () => {
+    await reset();
+    const MIN = ["canManage", "licenseReason", "licensed", "panelAdmin", "restricted", "session", "state"];
+    const NEGOCIO_Q = ["whatsappCloud.status", "whatsappCloud.settings", "whatsappCloud.conversations", "whatsappCloud.aiLog", "whatsappCloud.templates", "whatsappCloud.knowledge", "whatsappCloud.setup", "whatsappCloud.metaRequirements"];
+    const NEGOCIO_M: Array<[string, unknown]> = [["whatsappCloud.markRead", { id: 1 }], ["whatsappCloud.reply", {}], ["whatsappCloud.sendTemplate", {}], ["whatsappCloud.saveSettings", {}], ["whatsappCloud.addKnowledge", {}], ["whatsappCloud.verify", {}], ["whatsappCloud.subscribe", {}]];
+    const licenceBlocked = (r: Res) => expect(r.status === 403 && /whatsapp-ai|Capacidad/.test(r.raw), r.raw.slice(0, 200)).toBe(true);
+    const minimal = (r: Res) => {
+      expect(r.status, r.raw.slice(0, 200)).toBe(200);
+      const d = r.json.result.data.json;
+      expect(Object.keys(d).sort()).toEqual(MIN);
+      expect(typeof d.licensed).toBe("boolean");
+      expect(d.licenseReason === null || typeof d.licenseReason === "string").toBe(true);
+      // ni credenciales, ni configuración, ni datos de WhatsApp
+      expect(/token|secret|phone|numero|aiMode|conversation|knowledge|waba|credential/i.test(JSON.stringify(d))).toBe(false);
+      return d;
+    };
+    // Sin sesión: nada (401), ni siquiera la causa
+    const anon = await s.q(corp, "whatsappCloud.permissions", undefined);
+    expect(anon.status === 401 || anon.status === 403, anon.raw.slice(0, 200)).toBe(true);
+    expect(anon.json?.result).toBeUndefined();
+    // Sin licencia (nunca contratada): causa mínima; negocio bloqueado incluso para el superadministrador
+    const root = await enter("root");
+    expect(minimal(await call(corp, "whatsappCloud.permissions", root))).toMatchObject({ licensed: false, state: "no_license" });
+    for (const q of NEGOCIO_Q) licenceBlocked(await call(corp, q, root));
+    for (const [m, i] of NEGOCIO_M) licenceBlocked(await s.m(corp, m, i, root));
+    // Licencia suspendida: igual
+    await license(corp, "whatsapp-ai", "active");
+    await license(corp, "whatsapp-ai", "suspended");
+    expect(minimal(await call(corp, "whatsappCloud.permissions", root))).toMatchObject({ licensed: false, state: "no_license" });
+    for (const q of NEGOCIO_Q) licenceBlocked(await call(corp, q, root));
+    for (const [m, i] of NEGOCIO_M) licenceBlocked(await s.m(corp, m, i, root));
+    // Empresa cliente sin licencia: mismo comportamiento (solo la causa mínima), negocio bloqueado
+    const cli = await localLogin(other, "clienteb");
+    const dc = minimal(await call(other, "whatsappCloud.permissions", cli));
+    expect(dc).toMatchObject({ restricted: false, licensed: false });
+    for (const q of NEGOCIO_Q) licenceBlocked(await call(other, q, cli));
+    // La exención es exactamente un procedimiento
+    const { PUBLIC_PROCEDURES } = await import("../_core/capabilities/routeGuard");
+    expect(Array.from(PUBLIC_PROCEDURES).filter((p) => p.startsWith("whatsappCloud.")).sort()).toEqual(["whatsappCloud.permissions"]);
+  });
+
   it("denegar por defecto: la administración NO recibe whatsapp.manage; el superadministrador sí; el catálogo de permisos la lista para concederla", async () => {
     await reset();
     await license(corp, "whatsapp-ai", "active");

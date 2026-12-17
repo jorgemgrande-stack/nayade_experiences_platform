@@ -65,6 +65,18 @@ const mgmtCount = async (s) => {
   return (await main.getByRole("tab", { name: MGMT_TABS }).count()) + (await main.getByRole("button", { name: MGMT_ACTIONS }).count());
 };
 
+/** Firma de la bandeja del equipo (buscador, filtro, mensajes): debe ser idéntica con permiso, sin permiso y en empresa cliente */
+const SIGS = {};
+async function inboxSig(s, key) {
+  const tab = s.page.locator("main").first().getByRole("tab", { name: "Bandeja" });
+  if (await tab.count()) await tab.first().click().catch(() => {});
+  await s.page.waitForTimeout(1200);
+  const main = s.page.locator("main").first();
+  const search = await main.getByLabel("Buscar conversaciones").count();
+  const filter = (await main.locator("label").allInnerTexts()).map((x) => x.trim()).filter(Boolean).join("|");
+  SIGS[key] = JSON.stringify({ search, filter });
+  check(search === 1, `${key}: la bandeja del equipo muestra el buscador (${search})`);
+}
 /** Aviso de acceso: causa, camino autorizado, sin gestión visible y sin desbordamiento. La bandeja (equipo) sigue disponible. */
 async function expectNotice(s, state, label) {
   await go(s);
@@ -116,6 +128,7 @@ await root.ctx.close();
 // 3 · Administración (sara): licencia sí, permiso no
 let sara = await enterAs("sara");
 await expectNotice(sara, "no_capability", "administración sin permiso");
+await inboxSig(sara, "sin permiso");
 // 4 · Concesión explícita; la sesión vieja no la lleva hasta reentrar
 await grant("sara", true);
 await go(sara);
@@ -123,6 +136,7 @@ check(await sara.page.getByTestId("whatsapp-access-notice").isVisible().catch(()
 await sara.ctx.close();
 sara = await enterAs("sara");
 await expectPanel(sara, "administración con permiso");
+await inboxSig(sara, "con permiso");
 // 5 · Revocación con la sesión abierta
 await grant("sara", false);
 await expectNotice(sara, "no_capability", "revocado en sesión abierta");
@@ -157,7 +171,9 @@ const cli = await localLogin(QA.client.panel, QA.client.email, QA.client.passwor
 await go(cli);
 check((await cli.page.getByTestId("whatsapp-access-notice").count()) === 0, "cliente con licencia: sin el aviso de la empresa interna");
 check((await cli.page.locator("main").first().getByRole("tab", { name: MGMT_TABS }).count()) >= 3 || (await cli.page.locator("main").first().innerText()).includes("Conecta tu WhatsApp"), "cliente con licencia: gestión disponible como siempre");
+await inboxSig(cli, "cliente");
 await snap(cli.page, "cliente-con-licencia");
+check(new Set(Object.values(SIGS)).size === 1, `bandeja idéntica con permiso, sin permiso y en empresa cliente (${JSON.stringify(SIGS)})`);
 await cli.ctx.close();
 await license("client", "whatsapp-ai", "suspended");
 
