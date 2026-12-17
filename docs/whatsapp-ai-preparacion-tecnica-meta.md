@@ -8,7 +8,7 @@ Estado a 17/12/2026. Solo lectura del estado de PRs y documentación, más prueb
 |---|---|
 | Qué se está validando | La app «Big Elephant» (App Review) para `whatsapp_business_messaging` y `whatsapp_business_management`, como Tech Provider independiente |
 | Verificación del negocio | Aprobada en Meta (11/12) |
-| App Review | Enviada el 11/12/2026, «Revisión en curso»; plazo habitual de Meta: hasta 20 días (hacia el 31/12/2026). Fecha de resolución: la decide Meta |
+| App Review | Enviada el 11/12/2026, «Revisión en curso»; la fecha de aprobación es una ESTIMACIÓN NO GARANTIZADA (el plazo habitual citado por Meta, hasta 20 días, apuntaría hacia el 31/12/2026, pero Meta puede tardar más, pedir cambios o rechazar). Nada de este plan depende de esa fecha |
 | Acceso del revisor | Usuario «Revisor Meta» en el entorno de pruebas; la contraseña la fija una persona, no la plataforma |
 | Efecto mientras no se apruebe | Solo conexión manual de la empresa con su propia app/número, o conexión con números de prueba. «Conectar con Meta» (Embedded Signup) no puede usarse con empresas externas |
 | Qué NO depende de Meta | Toda la plataforma: licencia, bandeja, control humano, IA, aislamiento y despliegue (pruebas de este documento) |
@@ -45,5 +45,6 @@ Ninguno de estos pasos se ejecuta ahora; cada uno exige confirmación expresa de
 ## 5. Riesgos y decisiones
 
 - Si Meta rechaza o pide cambios: se mantiene la conexión manual; no hay que tocar código, salvo textos o permisos que Meta exija.
-- Decisión abierta: permiso corporativo de WhatsApp AI para la empresa interna (ver «Permisos»).
+- Permiso corporativo de administración de WhatsApp IA para la empresa interna: preparado en la PR #1420 (borrador, apilada sobre #1417 y #1415); sin fusionar.
+- Qué falta para activar tras la aprobación (sin leer ni cambiar valores sensibles): comprobar con Dirección, en Railway y sin que la plataforma los lea ni escriba, que están definidas `ES_WA_APP_ID`, `ES_WA_APP_SECRET`, `ES_WA_SIGNUP_CONFIG_ID`, `ES_WA_SIGNUP_TENANTS` (empresa piloto) y las del servicio de IA (`ES_AI_*`). Su estado actual NO está verificado por esta sesión.
 - Documento `bloqueos-externos-voice-whatsapp.md` desactualizado: conviene retirarlo o fecharlo al cerrar este recorrido (cambio documental aparte).
