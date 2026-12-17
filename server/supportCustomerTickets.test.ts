@@ -122,7 +122,7 @@ describe("soporte desde el panel de la empresa", () => {
     const re = await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Sigue fallando con los abonos", requestedBy: "lucia@acme.example" } });
     expect(re.status).toBe(200);
     expect(re.json.ticket.status).toBe("open");
-    expect(told.filter((t) => t.id === id).map((t) => t.kind)).toEqual(["received", "replied", "resolved", "reopened"]);
+    expect(told.filter((t) => t.id === id).map((t) => t.kind)).toEqual(["received", "replied", "customer_reply", "resolved", "reopened"]); // la respuesta de la empresa avisa al equipo (no a la empresa)
     // Una abierta no se «reabre»
     expect((await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Otra vez", requestedBy: "lucia@acme.example" } })).status).toBe(409);
   });
