@@ -133,3 +133,14 @@ Procedimiento real (no ejecutado): backup verificado → dry-run → `up --apply
 ## 11. Aviso interno (preparado, SIN enviar)
 
 Borrador en `docs/avisos/aviso-interno-permisos-gestion.md`. Lo envía Dirección antes del despliegue de #1417/#1420; esta sesión no lo envía ni lo difunde.
+
+## 12. Orden fijado y reversión de 0103 que conserva registros
+
+**Orden de preparación fijado por Dirección:** #1415 → #1417 → #1420 y, después, la cadena de consumo #1383 → #1394 → #1395. Quien se fusione en segundo lugar (la cadena de consumo) resuelve los dos conflictos descritos en la sección 10. Una prueba de regresión (`server/internalTenants/secuenciasTelefoniaRegresion.test.ts`, estática) fija tras la combinación que: (1) todo procedimiento `zadarma.usage*` es de gestión y no figura como equipo; (2) las rutas de consumo del panel van envueltas en `TelephonyAccessGate`; (3) la línea `ready` del arnés no repite claves (`qa` = permisos, `qaEmpresas` = dos empresas) y los scripts de QA leen la clave que les corresponde. Hoy pasa sin la cadena de consumo y se vuelve efectiva al combinarla.
+
+**Reversión de 0103 cuando ya hay consumos.** `0103_zadarma_call_usage.down.sql` hace `DROP TABLE` de `zadarma_call_usage` y `zadarma_call_usage_log`: sirve para entornos sin datos y **no se ejecuta en entornos compartidos**. Si ya hay consumos, el orden es:
+1. **Preferible: no revertir el esquema.** La migración es solo aditiva. Revertir el código (la PR) deja las tablas inertes y los registros intactos; nada del resto de la aplicación depende de ellas.
+2. Si hubiera que retirar las tablas: backup verificado; contar filas (`SELECT COUNT(*)` en ambas); y **archivar sin copiar** con un renombrado atómico: `RENAME TABLE zadarma_call_usage TO zadarma_call_usage_arch_<AAAAMMDD>, zadarma_call_usage_log TO zadarma_call_usage_log_arch_<AAAAMMDD>`. Después `down --steps 1` solo elimina lo que ya no existe con los nombres originales y las tablas archivadas quedan íntegras.
+3. Volver atrás de la reversión: `up` recrea las tablas vacías y los registros se restauran con `INSERT INTO … SELECT * FROM …_arch_<AAAAMMDD>` (mismo esquema).
+
+Verificado en local (base desechable, filas ficticias, sin tocar ningún entorno compartido): con 2 llamadas y 1 evento, `RENAME` → `down --steps 1` → las tablas archivadas conservan 2 y 1 filas → `up` crea las originales vacías → restauración devuelve 2 y 1. Un `down` sin archivar destruiría los registros; por eso no se ejecuta en compartidos.
