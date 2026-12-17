@@ -220,18 +220,42 @@ describe.skipIf(!URL_)("permiso corporativo de gestión de telefonía (e2e)", ()
     await reset();
   });
 
+  it("permissions distingue los cuatro estados: sesión no verificable, falta de permiso, falta de licencia y todo en orden", async () => {
+    await reset();
+    await license(corp, "phone", "active");
+    const st = async (ck: string) => (await call(corp, "zadarma.permissions", ck)).json.result.data.json;
+    // Entrada local sin cookie corporativa: la sesión no es verificable
+    expect(await st(await localLogin(corp, "propia"))).toMatchObject({ restricted: true, session: "unverifiable", state: "session_unverifiable", canManage: false });
+    // Sesión verificada, licencia vigente, sin permiso
+    expect(await st(await enter("sara"))).toMatchObject({ session: "verified", state: "no_capability", licensed: true, canManage: false });
+    // Con permiso pero sin licencia Phone ni Voice
+    ok(await grant("root", "sara", "telephony.manage", true));
+    await license(corp, "phone", "suspended");
+    await license(corp, "voice-ai", "suspended");
+    const sinLic = await st(await enter("sara"));
+    expect(sinLic).toMatchObject({ session: "verified", state: "no_license", licensed: false, canManage: true });
+    expect(typeof sinLic.licenseReason).toBe("string");
+    // Todo en orden
+    await license(corp, "phone", "active");
+    expect(await st(await enter("sara"))).toMatchObject({ state: "ok", licensed: true, canManage: true });
+    // Ventas con el permiso: no sustituye al rol de panel
+    ok(await grant("root", "ana", "telephony.manage", true));
+    expect(await st(await enter("ana"))).toMatchObject({ canManage: true, panelAdmin: false, state: "no_panel_role" });
+    await reset();
+  });
+
   it("la interfaz recibe lo que puede hacer la persona (permissions)", async () => {
     await reset();
     await license(corp, "phone", "active");
     const sin = await enter("sara");
     const p0 = await call(corp, "zadarma.permissions", sin);
-    expect(p0.json.result.data.json).toEqual({ restricted: true, canManage: false });
+    expect(p0.json.result.data.json).toMatchObject({ restricted: true, canManage: false, state: "no_capability" });
     ok(await grant("root", "sara", "telephony.manage", true));
     const con = await enter("sara");
-    expect((await call(corp, "zadarma.permissions", con)).json.result.data.json).toEqual({ restricted: true, canManage: true });
+    expect((await call(corp, "zadarma.permissions", con)).json.result.data.json).toMatchObject({ restricted: true, canManage: true, licensed: true, state: "ok" });
     // Empresa cliente: sin restricción
     const cli = await localLogin(other, "clienteb");
-    expect((await call(other, "zadarma.permissions", cli)).json.result.data.json).toEqual({ restricted: false, canManage: true });
+    expect((await call(other, "zadarma.permissions", cli)).json.result.data.json).toMatchObject({ restricted: false, canManage: true, session: "not_applicable" });
     await reset();
     void sql;
   });

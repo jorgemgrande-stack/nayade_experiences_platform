@@ -70,6 +70,57 @@ for (let d = 0; d < 14; d++) {
 await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES ?", [seed]);
 json(await s.cp("PUT", `/internal-tenants/${tenantId}/budgets`, { headers: root.headers, body: { scope: "total", monthlyCents: 150, warnPct: 80 } }), 200);
 
+// ── QA de telefonía: permiso corporativo (solo con DEMO_QA_TELEFONIA=1; solo arnés) ─────────────────────────────
+// Empresa cliente ficticia + control LOCAL (127.0.0.1:PORT+1) para licenciar, conceder permisos por la interfaz del CRM (misma ruta
+// que una persona) y obtener enlaces de entrada desde Mi Big Elephant. Zadarma SIMULADO: ni llamadas, ni SMS, ni proveedor, ni cobro.
+let qa: Record<string, unknown> | null = null;
+if (process.env.DEMO_QA_TELEFONIA === "1") {
+  const bcrypt = (await import("bcryptjs")).default;
+  // Studio interno activo: la entrada desde Mi Big Elephant exige una pantalla de un módulo activo
+  json(await s.cp("POST", `/internal-tenants/${tenantId}/marketplace/internal-studio/activate`, { token: s.operatorTokens.admin, body: {} }), 200);
+  const clientId = `qacliente-${s.run}`;
+  const cCompany = json(await s.cp("POST", "/crm/companies", { token: s.adminToken, body: { name: "Cliente QA telefonía" } }), 201).company.id;
+  const cContact = json(await s.cp("POST", `/crm/companies/${cCompany}/contacts`, { token: s.adminToken, body: { name: "Administración", email: `admin-${clientId}@prueba.example` } }), 201).contact.id;
+  json(await s.cp("POST", `/crm/companies/${cCompany}/onboard`, { token: s.adminToken, body: { tenantId: clientId, adminContactId: cContact } }), 201);
+  s.tenants.push(clientId);
+  const pw = `Qa-${crypto.randomBytes(8).toString("hex")}!`;
+  for (const [t, email] of [[tenantId, "administracion@bigelephant.example"], [clientId, `admin-${clientId}@prueba.example`]] as const) {
+    const c = await s.tenantConn(t);
+    await c.query("UPDATE users SET passwordHash = ?, inviteAccepted = 1, isActive = 1 WHERE email = ?", [await bcrypt.hash(pw, 10), email]);
+    await c.end();
+  }
+  const { MysqlCapabilityStore } = await import("../../server/_core/capabilities/store");
+  const caps = new MysqlCapabilityStore(s.regPool);
+  let seq = 0;
+  const sessions = new Map<string, Awaited<ReturnType<typeof s.operatorSession>>>();
+  const sess = async (w: "root" | "sara" | "ana") => { if (!sessions.has(w)) sessions.set(w, await s.operatorSession(w)); return sessions.get(w)!; };
+  const ctl = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const ch of req) chunks.push(ch as Buffer);
+    const b = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
+    const out = (code: number, o: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+    try {
+      if (req.url === "/qa/license") {
+        await caps.apply(b.tenant === "client" ? clientId : tenantId, [{ capabilityId: b.capability, siteId: "", status: b.status, validUntil: null, source: "operator" }], { actor: "operator:qa", reason: "prueba", now: Date.now() + ++seq });
+        return out(200, { ok: true });
+      }
+      if (req.url === "/qa/grant") {
+        const list = await s.cp("GET", `/internal-tenants/${tenantId}/permissions`, { headers: (await sess("root")).headers });
+        const target = (list.json.operators as Array<{ id: number; email: string }>).find((o) => String(o.email).startsWith(b.who));
+        const r = await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${target!.id}`, { headers: (await sess("root")).headers, body: { capability: "telephony.manage", allowed: b.allowed } });
+        return out(r.status, { status: r.status });
+      }
+      if (req.url === "/qa/enter") {
+        const r = await s.cp("POST", `/internal-tenants/${tenantId}/enter`, { headers: (await sess(b.who)).headers, body: { path: b.path ?? "/admin/studio" } });
+        return out(r.status, { enterUrl: r.json?.enterUrl });
+      }
+      out(404, {});
+    } catch (e) { out(500, { error: String(e) }); }
+  });
+  await new Promise<void>((r) => ctl.listen(PORT + 1, "127.0.0.1", r));
+  qa = { control: `http://127.0.0.1:${PORT + 1}`, client: { tenantId: clientId, panel: `http://${clientId}.localhost:${PORT}/`, email: `admin-${clientId}@prueba.example`, password: pw }, internal: { email: "administracion@bigelephant.example", password: pw } };
+}
+
 // ── Origen único para el navegador ─────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {
@@ -99,7 +150,7 @@ const server = http.createServer((req, res) => {
   serveFrom(CORE_DIST, req, res);
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
-console.log(JSON.stringify({ ready: true, crm: `http://${CRM_HOST}:${PORT}/`, panel: `http://${tenantId}.localhost:${PORT}/`, tenantId, companyId, operator: "root" }));
+console.log(JSON.stringify({ ready: true, crm: `http://${CRM_HOST}:${PORT}/`, panel: `http://${tenantId}.localhost:${PORT}/`, tenantId, companyId, operator: "root", ...(qa ? { qa } : {}) }));
 
 const stop = async () => {
   server.close();
