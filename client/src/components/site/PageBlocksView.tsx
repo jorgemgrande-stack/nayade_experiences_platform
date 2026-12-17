@@ -1299,7 +1299,7 @@ function ContactFormBlock({ b, first, preview, pageTitle }: { b: BlockOf<"contac
                 {error}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={submit.isPending}>
+            <Button type="submit" size="lg" disabled={submit.isPending} className="h-auto max-w-full whitespace-normal py-2 [overflow-wrap:anywhere]">
               {submit.isPending ? "Enviando…" : b.data.buttonLabel || "Enviar mensaje"}
             </Button>
           </form>
@@ -1456,11 +1456,11 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
         {d.items.map((s, i) => (
           <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
             <dt className="sr-only">{s.label}</dt>
-            <dd className="font-heading text-4xl font-bold text-primary md:text-5xl">
+            <dd className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
               {/^[A-Za-zÀ-ÿ]/.test(s.suffix) ? ` ${s.suffix}` : s.suffix}
             </dd>
-            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
+            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
           </div>
         ))}
       </dl>
@@ -1662,8 +1662,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
               <div className="min-w-0">
-              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título" />
-              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
+              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
                   {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
