@@ -52,6 +52,21 @@ export const isDarkColor = (hex: string) => luminance(hex) < 0.2;
 /** Texto legible sobre un color: blanco o casi negro, el que más contraste dé. */
 export const textOn = (hex: string) => (luminance(hex) > 0.179 ? "#111111" : "#ffffff");
 
+/** Razón de contraste WCAG entre dos colores #rrggbb. */
+export function contrastOf(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  const [hi, lo] = x > y ? [x, y] : [y, x];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Texto de un botón sobre el acento de la marca: blanco o negro puro, el que más contraste dé. Con negro y blanco el peor
+ * caso es 4,58:1, así que cumple AA (4,5:1) para cualquier acento. No cambia el acento: solo el color del texto encima.
+ */
+export function accentInk(hex: string): "#ffffff" | "#000000" {
+  return contrastOf(hex, "#ffffff") >= contrastOf(hex, "#000000") ? "#ffffff" : "#000000";
+}
+
 /** Mezcla `b` sobre `a` en la proporción dada (0-1). */
 export function mixHex(a: string, b: string, t: number): string {
   const [x, y] = [rgb(a), rgb(b)];
@@ -73,7 +88,7 @@ const scope = (suffix: string) => ["html.site-palette", "html.site-palette.dark"
 export function siteAccentVars(a: SiteAppearance): Record<string, string> {
   if (!a.accent) return {};
   const on = textOn(a.accent);
-  return { "--primary": a.accent, "--primary-foreground": on, "--ring": a.accent, "--accent": a.accent, "--accent-foreground": on, "--accent-text": a.accent, "--brand-accent": a.accent };
+  return { "--primary": a.accent, "--primary-foreground": on, "--ring": a.accent, "--accent": a.accent, "--accent-foreground": on, "--accent-text": a.accent, "--brand-accent": a.accent, "--brand-accent-foreground": accentInk(a.accent), "--cta-fg": accentInk(a.accent) };
 }
 
 export function siteAppearanceCss(a: SiteAppearance): string {

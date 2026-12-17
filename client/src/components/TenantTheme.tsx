@@ -19,7 +19,7 @@ import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
 import { siteFontsCss, SITE_FONT_STYLE_ID } from "@shared/siteFonts";
-import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
+import { accentInk, footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
@@ -121,7 +121,11 @@ export function TenantThemeLoader() {
       const fg = contrast(theme.primaryColor);
       if (fg) root.style.setProperty("--primary-foreground", fg);
     }
-    if (!tokens && theme.accentColor) root.style.setProperty("--brand-accent", theme.accentColor);
+    if (!tokens && theme.accentColor) {
+      root.style.setProperty("--brand-accent", theme.accentColor);
+      // Texto legible (4,5:1) sobre el botón de cookies, que pinta este acento
+      if (/^#[0-9a-fA-F]{6}$/.test(theme.accentColor)) root.style.setProperty("--brand-accent-foreground", accentInk(theme.accentColor.toLowerCase()));
+    }
     if (theme.radius) root.style.setProperty("--radius", theme.radius);
     // Color del texto de la empresa (solo en claro: en la web pública, también con el sistema en oscuro, que se fuerza a claro)
     let textStyle = document.getElementById("tenant-text-color");

@@ -472,21 +472,21 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             )}
             {showQuote && (
             <Link href="/presupuesto">
-              <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+              <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                 {siteText.quoteCta}
               </Button>
             </Link>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" asChild size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                <Button data-chrome="cta" asChild size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
                 <Link href={customCta.href}>
-                  <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                  <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                     {customCta.label}
                   </Button>
                 </Link>
@@ -500,7 +500,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Con el teléfono como icono o la cabecera sobre la portada, lo principal sigue a la vista junto al menú */}
           {phoneIcon && phoneLink("")}
           {(phoneIcon || overlay?.classic) && customCta && (
-            <Button data-chrome="cta" asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-white shadow-md hover:bg-accent/90 sm:inline-flex">
+            <Button data-chrome="cta" asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-[color:var(--cta-fg,#fff)] shadow-md hover:bg-accent/90 sm:inline-flex">
               {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{customCta.label}</a> : <Link href={customCta.href}>{customCta.label}</Link>}
             </Button>
           )}
@@ -611,19 +611,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showQuote && (
-            <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
+            <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
               {siteText.quoteCta}
             </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" asChild className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full">
+                <Button data-chrome="cta" asChild className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
-                <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
+                <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
                   {customCta.label}
                 </Button>
               ))}

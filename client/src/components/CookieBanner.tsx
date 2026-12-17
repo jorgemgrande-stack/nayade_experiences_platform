@@ -190,8 +190,8 @@ export default function CookieBanner() {
             )}
             <button
               onClick={optional ? handleAcceptAll : handleNecessaryOnly}
-              className="rounded-lg px-5 py-2 text-xs font-semibold text-white transition-all hover:opacity-90 active:scale-95"
-              style={{ background: "var(--brand-accent, oklch(0.70 0.20 42))", boxShadow: `0 2px 12px color-mix(in srgb, var(--brand-accent, oklch(0.70 0.20 42)) 35%, transparent)` }}
+              className="rounded-lg px-5 py-2 text-xs font-semibold transition-all hover:opacity-90 active:scale-95"
+              style={{ background: "var(--brand-accent, oklch(0.70 0.20 42))", color: "var(--brand-accent-foreground, #fff)", boxShadow: `0 2px 12px color-mix(in srgb, var(--brand-accent, oklch(0.70 0.20 42)) 35%, transparent)` }}
             >
               {optional ? T.accept : T.understood}
             </button>
