@@ -1,5 +1,6 @@
 /** Cabecera, precios, pestañas y colores de sección de Elephant Studio: texto español → alemán. */
 export const STUDIO_DE_PARIDAD: Record<string, string> = {
+  "El plan «{name}» tiene una referencia de precio que no se puede leer: se verá «No disponible» y no se podrá contratar. Elige otro plan del catálogo o pasa a «Escrito a mano».": "Der Tarif „{name}“ hat eine Preisreferenz, die nicht gelesen werden kann: Es erscheint „Nicht verfügbar“ und der Tarif kann nicht gebucht werden. Wähle einen anderen Tarif aus dem Katalog oder wechsle zu „Von Hand geschrieben“.",
   "Antetítulo (opcional)": "Überzeile (optional)",
   "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión».": "Eine kurze Zeile über der Überschrift, zum Beispiel „Verwaltungsplattform“.",
   "Estilo del botón principal": "Stil der Hauptschaltfläche",

@@ -9,6 +9,7 @@ import { blockLabel, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
+import { readPriceRef } from "../priceRef";
 
 export interface PublishIssue {
   blockId: string;
@@ -43,6 +44,9 @@ export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     if (block.type === "before_after" && !(str(d.beforeImageUrl) && str(d.afterImageUrl))) add("Faltan las dos fotos de antes y después: no se verá.");
     if (block.type === "html" && list(d.removed).length) add("El bloque de código HTML retiró contenido no admitido: {items}.", { items: (d.removed as unknown as string[]).join(", ") });
+    // Un plan enlazado al catálogo con la referencia ilegible se verá «No disponible» y no se podrá contratar (nunca el precio escrito a mano).
+    // Si el plan está retirado lo sabe solo la fuente publicada (Web): eso se ve en el chip del inspector, no aquí.
+    if (block.type === "pricing") list(d.plans).forEach((p, i) => readPriceRef(p).kind === "broken" && add("El plan «{name}» tiene una referencia de precio que no se puede leer: se verá «No disponible» y no se podrá contratar. Elige otro plan del catálogo o pasa a «Escrito a mano».", { name: str(p.name) || `${i + 1}` }));
     if (block.type === "video" && !str(d.url)) add("El vídeo no tiene dirección: no se verá.");
     if (block.type === "carousel") list(d.images).forEach((s, i) => s.kind === "video" && !videoEmbedUrl(str(s.videoUrl)) && add("El vídeo {n} del carrusel no tiene un enlace de YouTube o Vimeo: no se verá.", { n: i + 1 }));
     if (block.type === "map" && d.source === "custom" && !safeMapEmbed(d.embedUrl) && !str(d.address)) add("El mapa no tiene un enlace admitido ni una dirección: no se verá.");

@@ -113,3 +113,25 @@ describe("priceRef: el servidor conserva la referencia al guardar", () => {
     expect(readPriceRef(saved).kind).toBe("broken");
   });
 });
+
+describe("priceRef: revisión antes de publicar (solo avisa; la referencia retirada la conoce la fuente, no el bloque)", async () => {
+  const { prePublishIssues } = await import("../shared/studio/prePublish");
+  const { createBlock } = await import("../shared/pageBlocks");
+  const plan = (extra: Record<string, unknown>) => ({ name: "Pro", price: "99 €", period: "/ mes", description: "", features: "", buttonLabel: "Contratar", buttonUrl: "https://example.com/comprar", highlighted: "off", ...extra });
+  const issues = (plans: unknown[]) => prePublishIssues([{ ...createBlock("pricing", { plans } as never), id: "p1" }]).filter((i) => /referencia de precio/.test(i.message));
+  it("avisa de una referencia ilegible (versión desconocida, periodo inválido, clave inválida o a medias)", () => {
+    for (const bad of [{ priceRefPlan: "plan-pro", priceRefTariff: "monthly", priceRefV: "2" }, { priceRefPlan: "plan-pro", priceRefTariff: "weekly" }, { priceRefPlan: "Plan Pro!", priceRefTariff: "monthly" }, { priceRefPlan: "plan-pro" }, { priceRefTariff: "yearly" }]) {
+      const r = issues([plan(bad)]);
+      expect(r, JSON.stringify(bad)).toHaveLength(1);
+      expect(r[0].params).toEqual({ name: "Pro" });
+    }
+  });
+  it("calla con referencia válida y con planes antiguos sin referencia", () => {
+    expect(issues([plan({ priceRefPlan: "plan-pro", priceRefTariff: "monthly", priceRefV: "1" })])).toHaveLength(0);
+    expect(issues([plan({})])).toHaveLength(0);
+  });
+  it("el aviso tiene su traducción alemana", async () => {
+    const { STUDIO_DE_PARIDAD } = await import("../shared/i18n/studioLabels/paridad");
+    expect(STUDIO_DE_PARIDAD[issues([plan({ priceRefTariff: "x" })])[0].message]).toMatch(/Preisreferenz/);
+  });
+});
