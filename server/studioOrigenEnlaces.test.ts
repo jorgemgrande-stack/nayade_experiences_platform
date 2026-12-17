@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { linkOrigins } from "../shared/studio/linkOrigins";
+import { STUDIO_DE } from "../shared/i18n/studioLabels";
 
 const base = { header: [], footer: [], ctaOn: false, ctaLabel: "", ctaUrl: "", contactAuto: true, phone: null, headerPhone: "false", footerContact: true, footerPhone: true, poweredBy: null, social: [] };
 describe("Origen de los enlaces (ST-25)", () => {
@@ -23,7 +24,7 @@ describe("Origen de los enlaces (ST-25)", () => {
   });
 });
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { EDIT_TARGETS } from "../shared/studio/linkOrigins";
 describe("Origen de los enlaces: llegar al control de edición (P0)", () => {
   const src = readFileSync("client/src/components/admin/studio/SiteChromeEditor.tsx", "utf8");
@@ -89,10 +90,13 @@ describe("Origen de los enlaces: teclado", () => {
     expect(line).toContain("bg-warning/15");
     expect(line).not.toMatch(/\b(bg|text)-(amber|yellow|orange)-\d/);
   });
-  it("«Teléfono» sigue traducido y vive fuera de paridad.ts para no duplicarse al unir con otras PR", () => {
-    const par = readFileSync("shared/i18n/studioLabels/paridad.ts", "utf8");
-    const stu = readFileSync("shared/i18n/studioLabels/studio.ts", "utf8");
-    expect(par).not.toMatch(/^ {2}"Teléfono":/m);
-    expect(stu.match(/^ {2}"Teléfono": "Telefon",$/gm)?.length).toBe(1);
+  it("«Teléfono» está traducido y ningún registro de etiquetas repite una clave (TS1117 al unir PR)", () => {
+    const dir = "shared/i18n/studioLabels";
+    for (const file of readdirSync(dir).filter((n) => n.endsWith(".ts") && n !== "index.ts")) {
+      const keys = [...readFileSync(`${dir}/${file}`, "utf8").matchAll(/^ {2}("(?:[^"\\]|\\.)*"):/gm)].map((m) => m[1]);
+      const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
+      expect(dup, `claves repetidas en ${file}`).toEqual([]);
+    }
+    expect(STUDIO_DE["Teléfono"]).toBe("Telefon");
   });
 });
