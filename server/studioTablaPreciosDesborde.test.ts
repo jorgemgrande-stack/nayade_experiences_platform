@@ -9,7 +9,7 @@ const src = readFileSync(new URL("../client/src/components/site/PageBlocksView.t
 
 describe("tabla de precios sin desborde", () => {
   it("el precio se adapta al ancho de la columna", () => {
-    const line = src.split("\n").find((l) => l.includes('placeholder="Precio"')) ?? "";
+    const line = src.split("\n").find((l) => l.includes("plans.${i}.priceAnnual")) ?? "";
     expect(line).toContain("text-2xl");
     expect(line).toContain("lg:text-3xl");
     expect(line).toContain("[overflow-wrap:anywhere]");
