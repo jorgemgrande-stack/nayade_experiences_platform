@@ -661,6 +661,17 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
   const tx = useStudioText();
   // Por identidad del elemento, no por posición: una subida tardía no cae en la imagen que ahora ocupa su sitio
   const update = (key: string, patch: Partial<Img>) => set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, () => patch), !("url" in patch));
+  // ST-06: cambiar la imagen de un elemento de la lista retira lo que era de la anterior (descripción, pie…), como en la imagen principal
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<Img>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const { setFocus } = useContext(ItemFocusContext);
   return (
     <div className="space-y-3">
@@ -675,7 +686,7 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
             <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((it) => itemKey(it) !== key), false)}>
               <Trash2 className="mr-1 h-3.5 w-3.5" />{" "}{tx("Quitar")}</Button>
           </div>
-          <ImageUploader value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+          <ImageUploader value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
           <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
         </div>
         );
