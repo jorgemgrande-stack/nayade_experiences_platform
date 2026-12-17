@@ -26,6 +26,7 @@ describe("módulos con textos largos", () => {
     expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />`);
   });
   it("red de seguridad: el contenedor de cada bloque rompe palabras que no caben", () => {
-    expect(s).toContain(`const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", MARGIN_TOP`);
+    // Tolera el modificador opcional de #1411 («Textos largos») entre la red de seguridad y el margen superior.
+    expect(s).toMatch(/const outerCls = cn\("scroll-mt-24 \[overflow-wrap:break-word\]"(, s\.longText === "wrap" && "studio-wrap")?, MARGIN_TOP/);
   });
 });
