@@ -56,6 +56,7 @@ import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { useTestSale } from "@/components/site/TestSale";
 import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
+import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
@@ -2021,7 +2022,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
       ) : failed ? (
         <div role="alert" data-testid="bloque-error" className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">
           <p>{ui.blockLoadError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void products.refetch()}>{ui.blockRetry}</Button>
+          <Button type="button" variant="outline" size="sm" onClick={(e) => retryKeepFocus(e.currentTarget, () => products.refetch())}>{ui.blockRetry}</Button>
         </div>
       ) : !items.length && emptyMessage ? (
         <div data-testid="bloque-vacio" className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-muted-foreground">

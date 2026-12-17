@@ -4,6 +4,8 @@ import { SITE_UI_TEXT } from "../shared/siteUiText";
 
 const blocks = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
 const hint = readFileSync("client/src/lib/useCatalogEmptyHint.ts", "utf8");
+const retry = readFileSync("client/src/lib/retryKeepFocus.ts", "utf8");
+const editions = readFileSync("client/src/components/site/Editions.tsx", "utf8");
 
 describe("Bloque de productos vacío sin mensaje: estable y semántico (ST-10/ST-11)", () => {
   it("hay texto de «cargando» en todos los idiomas de la web", () => {
@@ -26,5 +28,12 @@ describe("Bloque de productos vacío sin mensaje: estable y semántico (ST-10/ST
   it("el mensaje opcional de vacío sigue funcionando igual (sin imponerlo)", () => {
     expect(blocks).toContain('data-testid="bloque-vacio"');
     expect(blocks).toContain("const emptyMessage = (d.emptyText ?? \"\").trim();");
+  });
+  it("«Reintentar» no deja el foco en <body> cuando la carga sale bien (productos y fechas)", () => {
+    expect(blocks).toContain("retryKeepFocus(e.currentTarget, () => products.refetch())");
+    expect(editions).toContain("retryKeepFocus(e.currentTarget, () => q.refetch())");
+    expect(retry).toContain('closest<HTMLElement>("section")');
+    expect(retry).toContain('querySelector<HTMLElement>("main")');
+    expect(retry).toContain("if (r.isError) return;");
   });
 });
