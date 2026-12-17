@@ -12,6 +12,10 @@
  *  - sin respuesta conocida: solo se confía en la cookie si se emitió hace menos de CORP_CAPS_GRACE_MS (10 min, el pase se
  *    emite al entrar); pasado ese margen, sin capacidades (hay que volver a entrar desde Mi Big Elephant);
  *  - sin CP_COMMERCE_URL/TOKEN (despliegue sin plano de control): se mantiene el comportamiento anterior (solo la cookie).
+ *
+ * `verified`: el estado se comprobó (respuesta fresca del plano de control). Con la última respuesta conocida o con la cookie reciente
+ * (plano de control caído) NO está verificado: lectura y edición siguen, pero publicar y administrar se DENIEGAN (fail-closed) hasta que
+ * vuelva a poder comprobarse (ver `corporateStudioGate`).
  */
 import { isCapability, type CorporateCapability } from "../../internalTenants/capabilities";
 
@@ -23,6 +27,19 @@ interface Entry {
 const cache = new Map<string, Entry>();
 const inflight = new Map<string, Promise<Caps>>();
 let warnedUnconfigured = false;
+
+/** Estado de permisos no verificable (plano de control sin respuesta): las acciones sensibles se deniegan. */
+export class CapabilityUnverifiableError extends Error {
+  readonly appCode = "CORPORATE_CAPS_UNVERIFIABLE";
+  constructor() {
+    super("No se pueden comprobar tus permisos ahora mismo: publicar y administrar se reintentan cuando el servicio responda");
+  }
+}
+
+export interface SessionCaps {
+  caps: Caps;
+  verified: boolean;
+}
 
 export type CapsFetch = (url: string, init: { method: string; headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; json(): Promise<unknown> }>;
 
@@ -68,7 +85,7 @@ async function fetchCurrent(tenant: string, email: string, ep: { base: string; t
  * Capacidades que la sesión puede ejercer ahora: las de su cookie recortadas a las vigentes.
  * `issuedAtMs`: momento en que se emitió la cookie (para el margen de disponibilidad).
  */
-export async function effectiveSessionCaps(o: { tenant: string; email: string; cookieCaps: Caps; issuedAtMs: number; env?: NodeJS.ProcessEnv; now?: () => number; fetchImpl?: CapsFetch }): Promise<Caps> {
+export async function effectiveSessionCaps(o: { tenant: string; email: string; cookieCaps: Caps; issuedAtMs: number; env?: NodeJS.ProcessEnv; now?: () => number; fetchImpl?: CapsFetch }): Promise<SessionCaps> {
   const env = o.env ?? process.env;
   const now = (o.now ?? Date.now)();
   const ep = endpoint(env);
@@ -77,11 +94,12 @@ export async function effectiveSessionCaps(o: { tenant: string; email: string; c
       warnedUnconfigured = true;
       console.warn("[corporate] sin CP_COMMERCE_URL/TOKEN: las capacidades de la sesión no se contrastan con el plano de control");
     }
-    return o.cookieCaps;
+    return { caps: o.cookieCaps, verified: true };
   }
   const key = `${o.tenant}|${o.email.toLowerCase()}`;
   const known = cache.get(key);
   let current: Caps;
+  let verified = true;
   if (known && now - known.at < int(env.CORP_CAPS_TTL_MS, 15_000)) current = known.caps;
   else {
     try {
@@ -93,10 +111,11 @@ export async function effectiveSessionCaps(o: { tenant: string; email: string; c
       current = await p;
       cache.set(key, { caps: current, at: now });
     } catch {
+      verified = false;
       if (known && now - known.at <= int(env.CORP_CAPS_STALE_MS, 600_000)) current = known.caps;
-      else if (now - o.issuedAtMs <= int(env.CORP_CAPS_GRACE_MS, 600_000)) return o.cookieCaps;
-      else return new Set();
+      else if (now - o.issuedAtMs <= int(env.CORP_CAPS_GRACE_MS, 600_000)) return { caps: o.cookieCaps, verified };
+      else return { caps: new Set(), verified };
     }
   }
-  return new Set(Array.from(o.cookieCaps).filter((c) => current.has(c)));
+  return { caps: new Set(Array.from(o.cookieCaps).filter((c) => current.has(c))), verified };
 }
