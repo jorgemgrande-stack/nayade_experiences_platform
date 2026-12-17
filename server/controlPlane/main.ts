@@ -153,6 +153,7 @@ import { ScanWorker } from "../_core/files/scan/worker";
 import { opsLog } from "../_core/ops/log";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { SupportDirectory } from "../_core/support/directory";
+import { AntivirusWatcher, type AvStatus } from "../adminAlerts/antivirus";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
