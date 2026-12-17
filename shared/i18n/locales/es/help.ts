@@ -73,6 +73,8 @@ export default {
     attachRemove: "Quitar {name}",
     files: "Archivos de la incidencia",
     fileDownloadError: "No se ha podido descargar el archivo",
+    fileWithdrawn: "Archivo retirado por el equipo de soporte",
+    attachExpired: "Estos archivos han caducado sin enviarse ({name}). Vuelve a adjuntarlos; tu texto no se ha perdido.",
     reopenHint: "¿No está resuelto? Reábrela y cuéntanos qué sigue pasando.",
     reopenReason: "Motivo para reabrir",
     reopen: "Reabrir",

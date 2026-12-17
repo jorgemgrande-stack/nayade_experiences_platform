@@ -10,7 +10,7 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
-import { attachmentStatus, attachmentView, decodeUpload, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
+import { attachmentStatus, attachmentView, customerAttachmentView, decodeUpload, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
 import { customerActor } from "./customerTickets";
 import { opsLog } from "../_core/ops/log";
 
@@ -56,7 +56,7 @@ export function createCustomerAttachmentsRouter(tickets: TicketService, files: A
   r.get("/tenants/:tenantId/tickets/:id/attachments", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
-    res.json({ attachments: (await files.list(ticket.id, { publicOnly: true })).map(({ id: i, fileName, mime, sizeBytes, createdAt }) => ({ id: i, fileName, mime, sizeBytes, createdAt })) });
+    res.json({ attachments: (await files.list(ticket.id, { publicOnly: true })).map(customerAttachmentView) });
   }));
 
   r.get("/tenants/:tenantId/tickets/:id/attachments/:aid", wrap(async (req, res) => {

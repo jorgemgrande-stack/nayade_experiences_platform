@@ -9,13 +9,18 @@ import { z } from "zod";
 import { getAuth, requireScope } from "./auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
+import { opsLog } from "../_core/ops/log";
 
 /** Rutas con el archivo en el cuerpo: el lector general (256 KB) no las lee, lo hacen ellas. */
 export const TICKET_UPLOAD_PATHS = /^\/cp\/v1\/(?:commerce\/tenants\/[^/]+\/)?tickets\/\d+\/attachments\/?(\?|$)/;
 export const uploadJson = express.json({ limit: "8mb" });
 export const uploadBody = z.object({ filename: z.string().min(1).max(200), contentBase64: z.string().min(1).max(7_400_000) }).strict();
 
-export const attachmentView = (a: { id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean }) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal });
+type ViewIn = { id: number; fileName: string; mime: string; sizeBytes: number; createdAt: number; eventId: number | null; internal: boolean; withdrawnAt?: number | null; withdrawnBy?: string | null; withdrawReason?: string | null };
+/** Vista para el EQUIPO: incluye quién retiró el archivo y por qué. */
+export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null });
+/** Vista para la EMPRESA: sabe que un archivo fue retirado y cuándo, pero no el motivo ni quién. */
+export const customerAttachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
 
 export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }) {
   res.setHeader("Content-Type", a.mime);
@@ -27,7 +32,7 @@ export function sendAttachment(res: Response, a: { fileName: string; mime: strin
   res.end(a.data);
 }
 
-export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
+export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
 
 export const decodeUpload = (raw: unknown): { name: string; data: Buffer } => {
   const b = uploadBody.parse(raw);
@@ -70,6 +75,17 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     sendAttachment(res, await files.open(ticket.id, id.parse(req.params.aid), { tenantId: ticket.tenantId }));
   }));
 
+  // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
+  r.post("/:id/attachments/:aid/withdraw", requireScope("tickets:write"), wrap(async (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().min(5).max(500) }).strict().parse(req.body);
+    const { ticket } = await tickets.get(id.parse(req.params.id));
+    const meta = await files.withdraw(ticket.id, id.parse(req.params.aid), who(req), reason, { tenantId: ticket.tenantId });
+    // Constancia visible para el equipo en la conversación (nota interna sin aviso); el cliente ve el indicador «archivo retirado»
+    await tickets.reply(ticket.id, `Archivo retirado: «${meta.fileName}» (${meta.internal ? "interno" : "público"}). Motivo: ${reason}`, who(req), { internal: true, silent: true });
+    opsLog("info", "Support", "attachment_withdrawn", { ticket: ticket.id, attachment: meta.id, by: who(req) });
+    res.json({ attachment: attachmentView(meta) });
+  }));
+
   // Mensaje con adjuntos; sin `attachmentIds` pasa al manejador normal. Los adjuntos se validan ANTES de guardar el mensaje.
   r.post("/:id/comments", requireScope("tickets:write"), wrap(async (req, res, next) => {
     const ids = Array.isArray(req.body?.attachmentIds) ? req.body.attachmentIds : null;
@@ -77,9 +93,16 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     const b = z.object({ text: z.string().min(1).max(5000), internal: z.boolean().default(false), attachmentIds: z.array(z.number().int().positive()).max(20) }).parse(req.body);
     const n = id.parse(req.params.id);
     await tickets.get(n);
-    await files.assertLinkable(n, b.attachmentIds, who(req));
-    const out = await tickets.reply(n, b.text, who(req), { internal: b.internal });
-    await files.link(b.attachmentIds, out.eventId, b.internal);
+    // Reserva atómica ANTES de guardar el mensaje; si guardar falla, se libera
+    await files.reserve(n, b.attachmentIds, who(req));
+    let out: Awaited<ReturnType<TicketService["reply"]>>;
+    try {
+      out = await tickets.reply(n, b.text, who(req), { internal: b.internal });
+    } catch (e) {
+      await files.release(b.attachmentIds, who(req)).catch(() => undefined);
+      throw e;
+    }
+    if ((await files.link(b.attachmentIds, out.eventId, b.internal, who(req))) !== b.attachmentIds.length) opsLog("error", "Support", "attachment_link_incomplete", { ticket: n, event: out.eventId });
     res.status(201).json({ events: out.events, eventId: out.eventId, internal: b.internal, notice: out.notice, attachments: (await files.list(n)).filter((a) => a.eventId === out.eventId).map(attachmentView) });
   }));
   return r;
