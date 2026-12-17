@@ -49,6 +49,8 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Vertical": "Vertikal",
   "Diagonal": "Diagonal",
   "Horizontal": "Horizontal",
+  "Se usa el color de acento que has elegido.": "Es wird die von Ihnen gewählte Akzentfarbe verwendet.",
+  "Se usa el acento heredado de tu marca ({c}); «Automático» lo recalcula al verse la web. No cambia la marca.": "Es wird der von Ihrer Marke übernommene Akzent ({c}) verwendet; „Automatisch“ berechnet ihn neu, sobald die Website angezeigt wird. Die Marke bleibt unverändert.",
   "Texto del botón destacado": "Text des hervorgehobenen Buttons",
   "Contraste: {n} a 1.": "Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto del botón puede costar de leer.": "Geringer Kontrast ({n} zu 1): Der Button-Text ist womöglich schwer lesbar.",

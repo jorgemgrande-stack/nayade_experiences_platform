@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { useTenantTheme } from "@/components/TenantTheme";
+import { primaryOf } from "@/lib/colorProbe";
 import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio } from "@shared/studio/contrast";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { Segmented } from "@/components/admin/studio/Inspector";
@@ -35,6 +37,10 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
   const [v, setV] = useState<ChromeValues | null>(null);
   /** Lo último guardado: «Deshacer» vuelve a ello */
   const lastSaved = useRef<ChromeValues | null>(null);
+  /** Acento que de verdad tiene la web cuando no se ha elegido uno propio (el heredado de la marca) */
+  const { theme: siteTheme } = useTenantTheme();
+  const [probedAccent, setProbedAccent] = useState("");
+  useEffect(() => { setProbedAccent(primaryOf(document.body, "--accent") ?? ""); }, [siteTheme]);
 
   useEffect(() => {
     if (!theme.data || v) return;
@@ -218,7 +224,9 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
         </p>
         {v.site_header_cta !== "none" && (() => {
           const accentRaw = String((theme.data as Record<string, string> | undefined)?.theme_accent_color || (theme.data as Record<string, string> | undefined)?.brand_accent_color || "");
-          const accent = /^#[0-9a-fA-F]{6}$/.test(accentRaw) ? accentRaw : "";
+          const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+          const own = isHex(accentRaw) ? accentRaw : "";
+          const accent = own || (isHex(siteTheme?.accentColor) ? siteTheme.accentColor : probedAccent);
           const textFor = (m: string) => (m === "dark" ? DARK_TEXT : m === "auto" && accent ? bestTextColor(accent) : LIGHT_TEXT);
           const shown = textFor(v.site_header_cta_text);
           const ratio = accent ? contrastRatio(shown, accent) : null;
@@ -253,7 +261,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
                   {tx("Probar «Automático»")}
                 </Button>
               )}
-              {!accent && <p className="text-xs text-muted-foreground">{tx("Con el color de marca heredado, «Automático» calcula el texto al verse la web; no cambia la marca.")}</p>}
+              <p className="text-xs text-muted-foreground">{own ? tx("Se usa el color de acento que has elegido.") : accent ? tx("Se usa el acento heredado de tu marca ({c}); «Automático» lo recalcula al verse la web. No cambia la marca.", { c: accent }) : tx("Con el color de marca heredado, «Automático» calcula el texto al verse la web; no cambia la marca.")}</p>
               <p className="text-xs text-muted-foreground">{tx("Nada cambia en la web hasta que pulses «Guardar». Después, «Deshacer» en el aviso lo revierte.")}</p>
             </div>
           );
