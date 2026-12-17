@@ -220,3 +220,24 @@ Por dónde se comprobó (24): **QA aislada 4** (10, 13, 14, 18) · **producción
 - **QA:** ninguna de las 60 páginas se ha montado en QA aislada; la QA solo cubrió capacidades sueltas.
 - **No comprobado:** paridad visual y de contenido de las 2 páginas construidas frente a la web actual (no certificada), las 58 restantes (sin construir), enlaces internos y SEO de las páginas migradas, y el comportamiento público de los borradores (no publicados).
 - La clasificación «bloqueadas / construibles» es una **estimación por tipo** a partir de la columna «páginas que dependen» de la matriz original, no una comprobación página a página.
+
+## Comparativa por interfaz de los dos borradores frente a la web actual (17/12, solo lectura)
+
+**Estado: mitad medida.** La referencia (web actual) está medida a 1280, 768 y 390 px. Los borradores no se han podido medir: la sesión de administración estaba cerrada (pantalla de inicio de sesión) y la vista previa de un borrador privado exige esa sesión. No se ha iniciado sesión ni publicado nada. Fidelidad visual: **no certificada**.
+
+Método: HTML de la web actual (`www.bigelephant.es`) cargado en un iframe del mismo origen con el ancho indicado (el cambio de tamaño de ventana no altera el ancho útil), sin interacción con formularios.
+
+| Medida (web actual) | 1280 | 768 | 390 |
+|---|---|---|---|
+| Portada: altura total | 9.407 px | 14.131 px | 15.325 px |
+| Portada: tamaño del h1 | 46 px | 38 px | 27 px |
+| Portada: desbordamiento horizontal | no | no | no |
+| Demostración: altura total | 2.327 px | 3.645 px | 4.409 px |
+| Demostración: tamaño del h1 | 63 px | 47 px | 37 px |
+| Demostración: desbordamiento horizontal | no | no | no |
+
+Estructura de referencia, igual en los tres anchos: Portada con 17 secciones, 13 h2, 32 h3, 33 imágenes y 1 formulario (3 campos); Demostración con 4 secciones, 7 h2, 4 imágenes y 11 campos.
+
+Frente a esa referencia, lo ya sabido del borrador por la construcción (no por medición visual): Portada tiene 26 bloques de primer nivel en 9 secciones, y 47 de las 60 páginas dependen de capacidades que faltan. Demostración tiene 4 bloques, con las 8 entradas del formulario en el orden original; la casilla comercial depende de #1425 sin desplegar, y la nota y las garantías se reproducen como texto.
+
+**Por hacer cuando haya sesión:** medir en cada borrador, a los tres anchos, altura total, tamaño de h1, desbordamiento horizontal, número de imágenes y de h2/h3, y comparar con la tabla. Los umbrales de lectura serán la altura (±10 %), el tamaño de h1 y la ausencia de desbordamiento.
