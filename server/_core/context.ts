@@ -9,7 +9,7 @@ export type TrpcContext = {
   res: CreateExpressContextOptions["res"];
   user: User | null;
   /** Capacidades corporativas firmadas de la sesión (solo si el usuario entró desde Mi Big Elephant); `null`/ausente → sin restricción corporativa. */
-  corporate?: { caps: ReadonlySet<CorporateCapability> } | null;
+  corporate?: { caps: ReadonlySet<CorporateCapability>; verified?: boolean } | null;
 };
 
 export async function createContext(

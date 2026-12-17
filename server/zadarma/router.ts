@@ -152,7 +152,7 @@ export const zadarmaRouter = router({
     const licenseReason = licensed ? null : (acc?.pbx.reason ?? acc?.voice.reason ?? null);
     const caps = ctx.corporate?.caps;
     // Sin sesión corporativa, o con una sin ninguna capacidad vigente (cookie ausente, ajena, caducada, persona desactivada o plano de control sin respuesta), no se puede verificar
-    const session = !internal ? "not_applicable" : caps && caps.size > 0 ? "verified" : "unverifiable";
+    const session = !internal ? "not_applicable" : caps && caps.size > 0 && ctx.corporate?.verified !== false ? "verified" : "unverifiable";
     const canManage = !internal || telephonyManageAllowed(caps);
     // El permiso no sustituye al rol de panel (sin escalada): quien no administra el panel no ve acciones administrativas inutilizables
     const panelAdmin = !internal || (await checkRbacOrLegacy(ctx.user.id, ctx.user.role as string, "settings.manage", ["admin"]).catch(() => false));

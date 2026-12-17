@@ -12,6 +12,7 @@ import { CatalogCapabilityError, catalogLevelAllowed, catalogLevelFor, stripPubl
 import { STUDIO_ERROR_CODE, StudioCapabilityError, studioLevelAllowed, studioLevelFor } from "../internalTenants/studioPermissions";
 import { TELEPHONY_ERROR_CODE, TelephonyCapabilityError, isTelephonyManagement, telephonyManageAllowed } from "../internalTenants/telephonyPermissions";
 import { isCorporateInternal } from "./licenseClass/access";
+import { CapabilityUnverifiableError } from "./corporate/currentCaps";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
@@ -48,6 +49,9 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
     data.requiredLevel = error.cause.level;
   }
   if (error.cause instanceof TelephonyCapabilityError) data.appCode = TELEPHONY_ERROR_CODE;
+  if (error.cause instanceof CapabilityUnverifiableError) {
+    data.appCode = error.cause.appCode;
+  }
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
     data.requiredLevel = error.cause.level;
@@ -88,6 +92,11 @@ const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawI
     const cause = new CatalogCapabilityError(cat);
     throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
   }
+  // Estado de permisos no verificable (plano de control sin respuesta): leer y editar siguen, pero publicar y administrar se deniegan
+  if (ctx.corporate && ctx.corporate.verified === false && type === "mutation" && (level === "publish" || level === "admin" || cat === "publish" || cat === "admin")) {
+    const cause = new CapabilityUnverifiableError();
+    throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
+  }
   // Solo edita (sin «publicar»): sus guardados no activan ni publican nada; el producto nuevo nace en borrador
   if (cat === "edit" && ctx.corporate && type === "mutation" && !catalogLevelAllowed(ctx.corporate.caps, "publish")) {
     const raw = await getRawInput().catch(() => undefined);
@@ -101,12 +110,17 @@ const corporateStudioGate = t.middleware(async ({ ctx, path, type, next, getRawI
  * Sin sesión corporativa válida (entrada local, cookie ajena, caducada o revocada) se deniega. No cambia las empresas clientes ni el soporte
  * delegado, y no sustituye al rol de panel ni a la licencia (los comprueban `adminProcedure` y `gate` de zadarma). Ver internalTenants/telephonyPermissions.ts.
  */
-const corporateTelephonyGate = t.middleware(async ({ ctx, path, next }) => {
+const corporateTelephonyGate = t.middleware(async ({ ctx, path, type, next }) => {
   if (!ctx.user || !isTelephonyManagement(path)) return next();
   if ((ctx.user as { loginMethod?: string }).loginMethod === "support") return next();
   if (!(await isCorporateInternal())) return next();
   if (!telephonyManageAllowed(ctx.corporate?.caps)) {
     const cause = new TelephonyCapabilityError();
+    throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
+  }
+  // Plano de control sin respuesta (#1415): se puede consultar con lo último conocido, pero NO se gestiona (mutaciones) hasta poder verificar
+  if (ctx.corporate?.verified === false && type === "mutation") {
+    const cause = new CapabilityUnverifiableError();
     throw new TRPCError({ code: "FORBIDDEN", message: cause.message, cause });
   }
   return next();

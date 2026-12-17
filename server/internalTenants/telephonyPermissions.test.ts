@@ -121,6 +121,18 @@ describe("guarda de servidor", () => {
       expect(e?.code).toBe("UNAUTHORIZED");
     });
   });
+  it("plano de control sin respuesta (verified=false): se consulta con lo último conocido, pero no se gestiona (mutaciones) hasta poder verificar", async () => {
+    await inTenant("propia", async () => {
+      const c = appRouter.createCaller({ ...ctxOf("admin", caps("telephony.manage")), corporate: { caps: caps("telephony.manage"), verified: false } });
+      const m = await errorOf(c.zadarma.assign({ numberId: 1, module: "pbx", target: null, confirmReplace: false }));
+      expect(m?.code).toBe("FORBIDDEN");
+      expect((m?.cause as { appCode?: string } | undefined)?.appCode).toBe("CORPORATE_CAPS_UNVERIFIABLE");
+      // La consulta no es esta guarda la que la frena
+      const q = await errorOf(c.zadarma.overview());
+      expect(isTelephonyDenied(q)).toBe(false);
+      expect((q?.cause as { appCode?: string } | undefined)?.appCode).not.toBe("CORPORATE_CAPS_UNVERIFIABLE");
+    });
+  });
   it("los procedimientos de equipo (D2) no exigen la capacidad", async () => {
     await inTenant("propia", async () => {
       for (const call of [(c: ReturnType<typeof appRouter.createCaller>) => c.zadarma.status(), (c: ReturnType<typeof appRouter.createCaller>) => c.zadarma.calls()]) {

@@ -5,8 +5,9 @@ import type { CorporateCapability } from "../../internalTenants/capabilities";
 const ENV = { CP_COMMERCE_URL: "http://127.0.0.1:4000", CP_COMMERCE_TOKEN: "tok", NODE_ENV: "test" } as unknown as NodeJS.ProcessEnv;
 const cookie = new Set<CorporateCapability>(["content.edit", "catalog.edit", "catalog.publish"]);
 const reply = (status: number, body: unknown = {}): CapsFetch => async () => ({ status, json: async () => body });
-const run = (o: { fetchImpl: CapsFetch; now: number; issuedAtMs?: number; env?: NodeJS.ProcessEnv; caps?: Set<CorporateCapability> }) =>
+const runV = (o: { fetchImpl: CapsFetch; now: number; issuedAtMs?: number; env?: NodeJS.ProcessEnv; caps?: Set<CorporateCapability> }) =>
   effectiveSessionCaps({ tenant: "propia", email: "Ana@Big.Example", cookieCaps: o.caps ?? cookie, issuedAtMs: o.issuedAtMs ?? 0, env: o.env ?? ENV, now: () => o.now, fetchImpl: o.fetchImpl });
+const run = async (o: Parameters<typeof runV>[0]) => (await runV(o)).caps;
 const sorted = (s: ReadonlySet<string>) => Array.from(s).sort();
 
 describe("capacidades vigentes de la sesión corporativa", () => {
@@ -34,6 +35,16 @@ describe("capacidades vigentes de la sesión corporativa", () => {
     expect(sorted(await run({ now: 60_000, fetchImpl: down }))).toEqual(["catalog.edit"]);
     // pasados 10 min sin saber nada, con la cookie ya antigua: cerrado
     expect(sorted(await run({ now: 1_000 + 11 * 60_000, fetchImpl: down }))).toEqual([]);
+  });
+  it("verificado solo con respuesta fresca; última conocida o cookie reciente NO están verificadas", async () => {
+    const down: CapsFetch = async () => { throw new Error("ECONNREFUSED"); };
+    expect((await runV({ now: 1_000, fetchImpl: reply(200, { capabilities: ["catalog.edit"] }) })).verified).toBe(true);
+    expect((await runV({ now: 10_000, fetchImpl: down })).verified).toBe(true); // caché dentro de los 15 s
+    expect((await runV({ now: 60_000, fetchImpl: down })).verified).toBe(false); // última conocida
+    resetCurrentCapsCache();
+    expect((await runV({ now: 5 * 60_000, issuedAtMs: 4 * 60_000, fetchImpl: down })).verified).toBe(false); // cookie reciente
+    expect((await runV({ now: 60 * 60_000, issuedAtMs: 0, fetchImpl: down })).verified).toBe(false);
+    expect((await runV({ now: 70 * 60_000, fetchImpl: reply(404) })).verified).toBe(true); // desactivado: respuesta fresca, vacío
   });
   it("sin nada conocido: confía en la cookie solo si es reciente (margen de 10 min); si no, cerrado", async () => {
     const down: CapsFetch = async () => { throw new Error("timeout"); };
