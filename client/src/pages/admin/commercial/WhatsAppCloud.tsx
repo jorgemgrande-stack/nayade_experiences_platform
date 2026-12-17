@@ -36,6 +36,7 @@ import { explainWhatsappError } from "@shared/whatsappErrorCodes";
 import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { CallFromWhatsapp } from "@/components/whatsapp/CallFromWhatsapp";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS, isHumanHoursNow, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
+import { WhatsappAccessNotice, useWhatsappPermissions, type WhatsappBlockedState } from "./WhatsappAccessNotice";
 import {
   AI_LOG_OUTCOMES,
   pendingHandoffReason,
@@ -920,7 +921,11 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
     setupDescription: t("whatsappCloud.page.setupDescription"),
   };
   const { user } = useAuth();
-  const isAdmin = (user as { role?: string } | null)?.role === "admin";
+  // Permiso corporativo de gestión (solo empresa interna): sin él, quien tenga rol admin queda como operador de bandeja.
+  // El servidor es la autoridad (whatsappCloud.permissions + corporateManagementGate); aquí solo se oculta lo inutilizable.
+  const access = useWhatsappPermissions();
+  const blockedState = access.data?.restricted && access.data.state !== "ok" && access.data.state !== "no_license" ? (access.data.state as WhatsappBlockedState) : null;
+  const isAdmin = (user as { role?: string } | null)?.role === "admin" && !blockedState;
   const pending = licence === "pending_setup";
   const search = useSearch();
   const status = trpc.whatsappCloud.status.useQuery(undefined, { retry: false });
@@ -952,6 +957,16 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
         <PanelError error={status.error} onRetry={() => status.refetch()} />
       ) : !status.data ? (
         <PanelLoading />
+      ) : blockedState ? (
+        <>
+          <WhatsappAccessNotice state={blockedState} />
+          {!pending && (
+            <>
+              <Summary />
+              <Inbox />
+            </>
+          )}
+        </>
       ) : !isAdmin && pending ? (
         <PanelEmpty icon={<UserRound className="h-5 w-5" />} title={t("whatsappCloud.page.notYetTitle")} description={t("whatsappCloud.page.notYetDescription")} />
       ) : !isAdmin ? (
