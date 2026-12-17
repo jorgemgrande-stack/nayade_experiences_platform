@@ -52,4 +52,8 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Espacio lateral": "Seitlicher Abstand",
   "Contraste suficiente: {n} a 1.": "Ausreichender Kontrast: {n} zu 1.",
   "Contraste bajo ({n} a 1): el texto puede costar de leer. Prueba otro color de texto o de fondo.": "Geringer Kontrast ({n} zu 1): Der Text ist womöglich schwer lesbar. Probieren Sie eine andere Text- oder Hintergrundfarbe.",
+  "Código HTML: solo estilos": "HTML-Code: nur Stile",
+  "Código HTML: solo un script": "HTML-Code: nur ein Skript",
+  "Código HTML: contenido multimedia": "HTML-Code: Mediainhalt",
+  "Código HTML sin texto visible": "HTML-Code ohne sichtbaren Text",
 };
