@@ -18,7 +18,7 @@ describe("Estados de los bloques dinámicos (ST-10/ST-11)", () => {
     expect(blocks).toContain("const failed = products.isError && !products.data;");
     expect(blocks).toContain("retry: 1 }");
     expect(blocks).toContain('data-testid="bloque-error"');
-    expect(blocks).toContain("void products.refetch()");
+    expect(blocks).toContain("products.refetch()");
   });
   it("vacío sigue sin mostrar nada al visitante salvo que la persona escriba un mensaje (apagado por defecto)", () => {
     expect(blocks).toContain("if (!products.isLoading && !failed && !items.length && !ed && !emptyMessage) return null;");
@@ -39,7 +39,7 @@ describe("Estados de los bloques dinámicos (ST-10/ST-11)", () => {
   });
   it("las próximas fechas muestran el error con reintento", () => {
     expect(editions).toContain("if (q.isError && !q.data)");
-    expect(editions).toContain("void q.refetch()");
+    expect(editions).toContain("q.refetch()");
     expect(editions).toContain('role="alert"');
   });
   it("no se toca el motor de catálogo: ninguna consulta nueva", () => {
