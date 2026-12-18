@@ -836,8 +836,20 @@ export function newCard(title = "Nueva tarjeta"): CardItem {
   return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
 
+/** Bloques con botones: solo en ellos tiene sentido calcular el color del texto del botón. */
+export const BUTTON_BLOCK_TYPES: readonly BlockType[] = ["hero", "button", "button_group", "columns", "cta", "countdown", "products", "blog_posts", "newsletter", "contact_form", "form", "pricing", "cards", "slideshow"];
+
+/**
+ * Diseño de un bloque recién añadido (ST-08): el texto del botón sale «Automático» (blanco u oscuro, el de más contraste con el color de marca).
+ * Solo vale para altas nuevas: los bloques ya guardados conservan su valor («Sin cambios» si nunca se tocó), y la persona puede cambiarlo en el inspector.
+ */
+export function newBlockStyle(type: BlockType): BlockStyle | undefined {
+  return BUTTON_BLOCK_TYPES.includes(type) ? { ...DEFAULT_BLOCK_STYLE, btnText: "auto" } : undefined;
+}
+
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {
-  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) } } as unknown as BlockOf<K>;
+  const style = newBlockStyle(type);
+  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) }, ...(style ? { style } : {}) } as unknown as BlockOf<K>;
 }
 
 /** Copia de un bloque con otro identificador (duplicar). */
@@ -966,7 +978,7 @@ export const PAGE_TEMPLATES = [
 export type PageTemplateKey = (typeof PAGE_TEMPLATES)[number]["key"];
 
 /** Bloque con diseño propio (el resto, el de serie). */
-const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...DEFAULT_BLOCK_STYLE, ...style } });
+const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...(b.style ?? DEFAULT_BLOCK_STYLE), ...style } });
 
 /** Sección con columnas ya rellena (las plantillas no dependen del editor). */
 function sectionWith(layout: SectionLayout, columns: PageBlock[][], data: Partial<Omit<BlockDataMap["section"], "layout" | "columns">> = {}): BlockOf<"section"> {
