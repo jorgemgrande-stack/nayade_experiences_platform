@@ -51,13 +51,13 @@ export const supportRouter = router({
     })),
   /** Descarga un adjunto público de la empresa de la sesión (≤ 5 MB): se devuelve en base64 y el navegador lo guarda. */
   downloadFile: protectedProcedure
-    .input(ticketId.extend({ fileId: z.number().int().positive(), original: z.boolean().optional() }).strict())
+    .input(ticketId.extend({ fileId: z.number().int().positive(), original: z.boolean().optional(), acceptUnscanned: z.boolean().optional() }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, async (c, t) => {
       if (!c.downloadTicketFile) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Los archivos adjuntos no están disponibles" });
-      const f = await c.downloadTicketFile(t, input.id, input.fileId, { original: input.original });
+      const f = await c.downloadTicketFile(t, input.id, input.fileId, { original: input.original, acceptUnscanned: input.acceptUnscanned });
       const star = /filename\*=UTF-8''([^;]+)/i.exec(f.disposition)?.[1];
       const name = star ? decodeURIComponent(star) : (/filename="?([^";]+)"?/.exec(f.disposition)?.[1] ?? `archivo-${input.fileId}`);
-      return { fileName: name, contentType: f.contentType, contentBase64: f.body.toString("base64"), variant: f.variant ?? null, neutralized: f.neutralized ?? 0 };
+      return { fileName: name, scan: f.scan ?? null, contentType: f.contentType, contentBase64: f.body.toString("base64"), variant: f.variant ?? null, neutralized: f.neutralized ?? 0 };
     })),
   /** La empresa pide retirar un documento suyo enviado por error (el equipo decide; mientras, el acceso queda restringido). */
   requestFileWithdrawal: protectedProcedure

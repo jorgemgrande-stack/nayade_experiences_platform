@@ -99,7 +99,7 @@ export interface CommerceClient {
   uploadTicketFile?(tenantId: string, id: number, input: { filename: string; contentBase64: string; requestedBy: string }): Promise<unknown>;
   ticketFiles?(tenantId: string, id: number): Promise<unknown>;
   requestFileWithdrawal?(tenantId: string, id: number, fileId: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
-  downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean }): Promise<{ status: number; contentType: string; disposition: string; variant?: string | null; neutralized?: number; body: Buffer }>;
+  downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean; acceptUnscanned?: boolean }): Promise<{ status: number; contentType: string; disposition: string; scan?: string | null; variant?: string | null; neutralized?: number; body: Buffer }>;
   reopenTicket(tenantId: string, id: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
   readTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
   /** Catálogo de módulos y ampliaciones para el panel de la empresa (solo lectura). */
@@ -232,12 +232,12 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 30_000);
       try {
-        const r = await fetchImpl(`${base}/cp/v1/commerce${seg(tenantId)}/tickets/${id}/attachments/${fileId}${o?.original ? "?variant=original" : ""}`, { method: "GET", headers: { authorization: `Bearer ${token}` }, signal: ctrl.signal });
+        const r = await fetchImpl(`${base}/cp/v1/commerce${seg(tenantId)}/tickets/${id}/attachments/${fileId}${[o?.original ? "variant=original" : "", o?.acceptUnscanned ? "ack=unscanned" : ""].filter(Boolean).length ? `?${[o?.original ? "variant=original" : "", o?.acceptUnscanned ? "ack=unscanned" : ""].filter(Boolean).join("&")}` : ""}`, { method: "GET", headers: { authorization: `Bearer ${token}` }, signal: ctrl.signal });
         if (r.status >= 400) {
           const j = (await r.json().catch(() => null)) as { error?: string; message?: string } | null;
           throw new CommerceError(r.status, j?.error ?? "error", j?.message ?? DEFAULT_ERROR);
         }
-        return { status: r.status, contentType: r.headers.get("content-type") ?? "application/octet-stream", disposition: r.headers.get("content-disposition") ?? "attachment", variant: r.headers.get("x-attachment-variant"), neutralized: Number(r.headers.get("x-csv-cells-neutralized") ?? 0) || 0, body: Buffer.from(await r.arrayBuffer()) };
+        return { status: r.status, contentType: r.headers.get("content-type") ?? "application/octet-stream", disposition: r.headers.get("content-disposition") ?? "attachment", scan: r.headers.get("x-scan-status"), variant: r.headers.get("x-attachment-variant"), neutralized: Number(r.headers.get("x-csv-cells-neutralized") ?? 0) || 0, body: Buffer.from(await r.arrayBuffer()) };
       } catch (e) {
         if (e instanceof CommerceError) throw e;
         throw new CommerceError(503, "unreachable", "El servicio de compras no responde. Inténtalo de nuevo en unos minutos.");
