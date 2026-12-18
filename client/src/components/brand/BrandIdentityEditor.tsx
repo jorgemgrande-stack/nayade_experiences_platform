@@ -58,6 +58,9 @@ function previewTheme(v: Values, bg: Background, base: { neutralSite: boolean; p
 const textRatio = (c: string) => (HEX6.test(c.trim()) ? contrastRatio(c.trim(), readableOn(c.trim())) : null);
 
 /** Sección del editor: cabecera con número, título y texto de ayuda, y su contenido. */
+/** Botones de la barra de acciones: el texto largo (sobre todo en alemán o a 320 px) se parte en líneas en vez de salirse del botón. */
+const ACTION_BTN = "h-auto min-h-9 whitespace-normal py-2 text-center";
+
 function Section({ id, step, title, intro, children }: { id: string; step: number; title: string; intro?: string; children: ReactNode }) {
   return (
     <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm" aria-labelledby={id}>
@@ -416,6 +419,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
             <Button
               type="button"
               variant="outline"
+              className={ACTION_BTN}
               disabled={save.isPending}
               onClick={async () => {
                 if (!(await confirmAction({ description: t("brandEditor.actions.confirmReset"), destructive: true }))) return;
@@ -433,6 +437,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
               <Button
                 type="button"
                 variant="ghost"
+                className={ACTION_BTN}
                 disabled={save.isPending}
                 onClick={() => {
                   setV(saved);
@@ -446,12 +451,13 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
             )}
             {variant === "onboarding" && !dirty ? (
               // En Primeros pasos, quedarse con la marca tal cual también completa el paso (no es «omitirlo»)
-              <Button type="button" onClick={() => onSaved?.()}>
+              <Button type="button" className={ACTION_BTN} onClick={() => onSaved?.()}>
                 {t("brandEditor.actions.continueBrand")}
               </Button>
             ) : (
               <Button
                 type="button"
+                className={ACTION_BTN}
                 onClick={() => {
                   if (bg === "custom" && !(v.login_background_url ?? "").trim()) {
                     setBgError(true);

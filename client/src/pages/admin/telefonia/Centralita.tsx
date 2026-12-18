@@ -15,6 +15,7 @@ import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/a
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
+import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
 
 type Cfg = {
@@ -72,6 +73,7 @@ function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Arr
   };
   return (
     <div className="space-y-4">
+      <PbxAuthorizationCard />
       <Section icon={<PhoneIncoming />} title={t("telefoniaC.pbx.mainTitle")} help={t("telefoniaC.pbx.mainHelp")}>
         {q.data.mainNumberOptions.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("telefoniaC.pbx.noNumberYet")} <Link href={NUMBERS_PATH} className="text-primary underline">{t("telefoniaC.pbx.requestNumber")}</Link>.</p>

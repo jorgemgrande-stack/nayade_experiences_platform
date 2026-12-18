@@ -12,6 +12,7 @@ import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } 
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
+import { CallUsageService } from "./callUsage";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
@@ -25,6 +26,7 @@ import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
+import { SipCredentialsService } from "./sipCredentials";
 import { receptionLicensed } from "../receptionAi/runtime";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 
@@ -87,8 +89,10 @@ const needModule = async (module: ZadarmaModule | undefined, write: boolean) => 
 
 const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
+const callUsage = () => new CallUsageService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
+const sipCreds = () => new SipCredentialsService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
 const catalog = () => new CatalogService(zadarmaDeps());
 /** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
@@ -233,9 +237,15 @@ export const zadarmaRouter = router({
       const num = await d.store.number(input.numberId);
       if (!num) throw new ZadarmaServiceError("not_found", "Número no encontrado.");
       const cfg = await pbx().get();
-      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: null, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
+      const sip = await sipCreds().status();
+      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: sip.login, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
     }),
   ),
+
+  // Credenciales SIP de la extensión (separadas de las claves de la API). La respuesta NUNCA lleva la contraseña.
+  sipStatus: adminFor("voice").query(() => handle(() => sipCreds().status())),
+  saveSipCredentials: adminFor("voice").input(z.object({ pbxId: z.string().max(10), extension: z.string().max(5), password: z.string().max(64) })).mutation(({ ctx, input }) => handle(() => sipCreds().save(input, `user:${ctx.user.id}`))),
+  clearSipCredentials: adminFor("voice").mutation(({ ctx }) => handle(() => sipCreds().clear(`user:${ctx.user.id}`))),
 
   saveVoiceTransfer: adminFor("voice").input(z.object({ destination: z.string().max(30).nullable(), message: z.string().max(200).nullable() })).mutation(({ ctx, input }) => handle(() => pbx().saveVoiceTransfer(input.destination, input.message, ctx.user.id))),
 
@@ -243,8 +253,26 @@ export const zadarmaRouter = router({
   pbx: adminFor("pbx").query(() => handle(() => pbx().get())),
   savePbx: adminFor("pbx").input(pbxConfig).mutation(({ ctx, input }) => handle(() => pbx().save(input, ctx.user.id))),
   applyPbx: adminFor("pbx").mutation(() => handle(() => pbx().apply())),
+  pbxAuthorization: adminFor("pbx").query(() => handle(() => pbx().authorization())),
+  authorizePbx: adminFor("pbx").input(z.object({ holderName: z.string().max(120), confirmed: z.literal(true) })).mutation(({ ctx, input }) => handle(() => pbx().authorize(input.holderName, ctx.user.id))),
+  revokePbxAuthorization: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().revokeAuthorization(ctx.user.id))),
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
+  // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
+  usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
+  // Consumo registrado del periodo (mes natural en UTC, últimos 30 días o todo), siempre desde el registro persistido de la empresa
+  usageReport: adminFor("pbx", "voice")
+    .input(z.object({ period: z.enum(["month", "last30", "all"]).default("month") }).optional())
+    .query(({ input }) => handle(() => {
+      const now = new Date();
+      const p = input?.period ?? "month";
+      const from = p === "month" ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString() : p === "last30" ? new Date(now.getTime() - 30 * 86_400_000).toISOString() : undefined;
+      return callUsage().figures({ from });
+    })),
+  usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
+  usageResolve: adminFor("pbx", "voice")
+    .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
+    .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
   recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
   placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
 

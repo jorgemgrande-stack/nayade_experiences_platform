@@ -8,9 +8,36 @@
  * Nada de esto se aplica a una empresa comercial. Puro: sin consultas.
  */
 import type { ChannelCatalogItem } from "./connectMarketplace";
-import { INTERNAL_STUDIO_CAPABILITIES } from "./internalTenants/activation";
+import { INTERNAL_COMMERCE_CAPABILITIES, INTERNAL_STUDIO_CAPABILITIES } from "./internalTenants/activation";
 
 export const INTERNAL_STUDIO_KEY = "internal-studio";
+export const INTERNAL_COMMERCE_KEY = "internal-commerce";
+
+/** Producto virtual «Catálogo y comercio» (el catálogo propio del tenant); sin precio propio, no sustituye al catálogo central de Big Elephant. */
+export function internalCommerceChannelItem(): ChannelCatalogItem {
+  return {
+    key: INTERNAL_COMMERCE_KEY,
+    name: "Catálogo y comercio",
+    family: "internal_module",
+    kind: "module",
+    metric: null,
+    step: null,
+    commercialStatus: "available",
+    capabilities: [...INTERNAL_COMMERCE_CAPABILITIES],
+    monthly: null,
+    purchasable: false,
+    card: {
+      tagline: "Productos, servicios, variantes, precios y descuentos propios de la empresa.",
+      description: "El catálogo del tenant: fichas de producto y servicio, categorías, variantes y precios, lugares de servicio y descuentos. Los planes y condiciones de contratación de Big Elephant siguen gestionándose en el CRM central.",
+      includes: ["Productos y servicios", "Categorías", "Variantes y precios", "Lugares de servicio", "Descuentos y cupones", "Permisos de edición, publicación y administración por empleado"],
+      requirements: ["Dominio técnico de la empresa activo"],
+      dependencies: [],
+      thirdPartyCosts: null,
+      presentation: { icon: "package", highlight: false, forWho: "Quien mantiene el catálogo propio de la empresa." },
+      group: "web",
+    },
+  } as unknown as ChannelCatalogItem;
+}
 
 /** Familias que la licencia corporativa no ofrece (coinciden con `internalOffer`). */
 const EXCLUDED_FAMILIES = new Set(["core_plan", "addon", "service"]);
@@ -43,6 +70,6 @@ export function internalStudioChannelItem(): ChannelCatalogItem {
 
 /** Oferta corporativa del canal: lo comercial menos planes base, ampliaciones y servicios, más Studio. */
 export function corporateChannelItems(items: readonly ChannelCatalogItem[]): ChannelCatalogItem[] {
-  const own = items.filter((i) => !EXCLUDED_FAMILIES.has(String(i.family)) && i.key !== INTERNAL_STUDIO_KEY);
-  return [internalStudioChannelItem(), ...own];
+  const own = items.filter((i) => !EXCLUDED_FAMILIES.has(String(i.family)) && i.key !== INTERNAL_STUDIO_KEY && i.key !== INTERNAL_COMMERCE_KEY);
+  return [internalStudioChannelItem(), internalCommerceChannelItem(), ...own];
 }

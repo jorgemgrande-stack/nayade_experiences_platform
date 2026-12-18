@@ -139,6 +139,8 @@ import { MysqlDomainServiceStore, MysqlMailRenewalStore, MysqlMailAudit } from "
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
+import { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
 import { MysqlAdminAlertStore, adminAlertTablesReady } from "../adminAlerts/store";
@@ -147,6 +149,13 @@ import { startAlertCycle } from "../adminAlerts/runtime";
 import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
 import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
+import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "../_core/support/attachments";
+import { clamdFromEnv } from "../_core/files/scan/scanner";
+import { ScanWorker } from "../_core/files/scan/worker";
+import { opsLog } from "../_core/ops/log";
+import { CannedReplyStore } from "../_core/support/cannedReplies";
+import { SupportDirectory } from "../_core/support/directory";
+import { AntivirusWatcher, type AvStatus } from "../adminAlerts/antivirus";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -329,6 +338,8 @@ async function main() {
     const t = setInterval(() => void platformMail.mailer!.service.drain(50).catch(() => undefined), every);
     t.unref?.();
   }
+  // Estado del antivirus para las alertas (se rellena cuando arranca el análisis de adjuntos, más abajo)
+  const avStatusRef: { current?: () => Promise<AvStatus | null> } = {};
   const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
@@ -1053,6 +1064,8 @@ async function main() {
     // son de prueba y las publicaciones las vigila production); CP_UPTIME_WATCH / CP_DEPLOY_WATCH = 1 o 0 lo fuerzan
     const isProduction = (process.env.RAILWAY_ENVIRONMENT_NAME ?? "").trim() === "production";
     const watch = (v: string | undefined) => v === "1" || (v !== "0" && isProduction);
+    // Una sola instancia: guarda en memoria la caída en curso, las muestras de errores y el último recuento de bloqueos
+    const antivirusWatcher = new AntivirusWatcher({ status: async () => (avStatusRef.current ? avStatusRef.current() : null), store: alertStore, raise });
     const uptime = watch(process.env.CP_UPTIME_WATCH)
       ? new UptimeMonitor({
           store: alertStore,
@@ -1095,7 +1108,7 @@ async function main() {
         watcher,
         pastDueOrders: ordersStore ? () => ordersStore.list({ states: ["past_due"], limit: 500 }) : undefined,
         pastDueExternals: externalStore ? () => externalStore.list({ status: "past_due" }) : undefined,
-        openTickets: async () => Promise.all((await tickets.list({ status: "open", limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
+        openTickets: async () => Promise.all((await tickets.list({ active: true, limit: 200 })).items.map(async (t) => ({ ticket: t, events: (await tickets.get(t.id)).events }))),
         operations: [
           // Vencimientos fiscales de Big Elephant (fase 3): APAGADO salvo CP_FINANCE_TAX_REMINDERS_ENABLED=1
           ...(financeTax && taxRemindersEnabled(process.env) ? [{ name: "taxDeadlines", run: () => runTaxReminders(financeTax, raise) }] : []),
@@ -1105,6 +1118,8 @@ async function main() {
           ...(internalAlerts && internalStoreRef.current
             ? [{ name: "internalResources", run: async () => { let n = 0; for (const id of Array.from(await internalStoreRef.current!.ids())) n += (await internalAlerts.service.run(id)).newEvents; return n; } }]
             : []),
+          // Antivirus: no disponible, firmas, cola, errores, saturación, hallazgos y recuperación (una alerta por causa)
+          { name: "antivirus", run: () => antivirusWatcher.tick() },
           ...(uptime ? [{ name: "uptime", run: async () => (await uptime.tick()).down }] : []),
           ...(deploys ? [{ name: "deploys", run: () => deploys.tick() }] : []),
           // Traza de las altas de pago: al detectar el primer cobro, a los 20 minutos y a las 48 horas (factura)
@@ -1201,9 +1216,50 @@ async function main() {
   console.log(JSON.stringify({ ctx: "Domains", center: !!domainCenter, centerAlerts: !!domainCenter?.alerts }));
   console.log(JSON.stringify({ ctx: "Domains", mail: domainServices.modes.mail, transfer: domainServices.modes.transfer, reasons: domainServices.reasons }));
 
+  // Los adjuntos de soporte están APAGADOS por defecto: se activan con CP_SUPPORT_ATTACHMENTS=on una vez resueltas las
+  // salvaguardas de seguridad (análisis antivirus, retirada, CSV seguro). Sin el interruptor no hay rutas ni subida.
+  const attachmentsSwitch = (process.env.CP_SUPPORT_ATTACHMENTS ?? "").trim().toLowerCase() === "on";
+  const attachmentsTable = await attachmentsTableReady(pool);
+  // Análisis antivirus: con ClamAV (CLAMD_HOST) los archivos nacen en CUARENTENA; sin él, los adjuntos NO se activan.
+  // CP_SUPPORT_ATTACHMENTS_SCAN=off lo desactiva de forma explícita (solo para pruebas): los archivos pasan como «skipped».
+  const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
+  const scanner = scanOff ? null : clamdFromEnv(process.env);
+  // Control por empresa (denegación por defecto): sin el almacén de ajustes del CRM no se montan adjuntos para nadie
+  // Control del análisis antivirus: sin activación explícita de un superadmin NINGUNA empresa usa adjuntos (se suma a la lista por empresa)
+  const avRequeue: { fn: (() => Promise<number>) | null } = { fn: null };
+  const supportAttachmentAntivirus = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAntivirus({ settings: new MysqlSettingsStore(crmPool), scanner: clamdFromEnv(process.env), switchOn: attachmentsSwitch, tableReady: attachmentsTable, scanOff, onActivated: async () => (avRequeue.fn ? avRequeue.fn() : 0) }) : null;
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate() } : {}) }) : null;
+  // El escáner ya NO es requisito de arranque: la puerta global (antivirus activado o modo temporal «sin analizar» vigente) decide
+  // si hay adjuntos, y sin la puerta o con un fallo ninguna empresa los usa. Los archivos sin analizar nunca se marcan limpios.
+  const attachmentsReady = attachmentsSwitch && attachmentsTable && !!supportAttachmentAccess && !!supportAttachmentAntivirus;
+  const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: () => supportAttachmentAntivirus!.initialScan(), unscannedAllowed: () => supportAttachmentAntivirus!.unscannedAllowed() }) : null;
+  if (supportAttachments) avRequeue.fn = () => supportAttachments.requeueUnscanned();
+  let supportScanWorker: ScanWorker | null = null;
+  if (supportAttachments && scanner) {
+    supportScanWorker = new ScanWorker(supportAttachments.scanStore(), scanner, { log: (event, data) => opsLog(event === "scan_failed" || event === "scan_tick_failed" ? "error" : event === "scan_blocked" ? "warn" : "info", "Support", event, data) });
+    supportScanWorker.start();
+    avStatusRef.current = () => supportScanWorker!.status();
+  }
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable, scan: scanOff ? "off" : scanner ? "clamd" : "none", ...(attachmentsSwitch && attachmentsTable && !scanOff && !scanner ? { reason: "scanner_not_configured" } : {}) }));
+  if (scanOff && supportAttachments) console.warn(JSON.stringify({ ctx: "Support", event: "attachments_scan_disabled", warning: "Los adjuntos se aceptan SIN análisis antivirus (CP_SUPPORT_ATTACHMENTS_SCAN=off)" }));
+  // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
+  if (supportAttachments) {
+    const purge = () => void supportAttachments.purgePending().catch(() => undefined);
+    purge();
+    setInterval(purge, 3600_000).unref?.();
+  }
+  const supportReplies = crm && crmPool && (await settingsTablesReady(crmPool)) ? new CannedReplyStore({ settings: new MysqlSettingsStore(crmPool) }) : null;
+  // Responsables de tickets: personas (operadores con permiso de escritura) y equipos (ajuste versionado del CRM)
+  const supportDirectory = crm && crmPool && operators.service && (await settingsTablesReady(crmPool)) ? new SupportDirectory({ settings: new MysqlSettingsStore(crmPool), agents: async () => operatorAssignees(await operators.service!.list()) }) : null;
   const app = createControlPlaneApp({
     trialConclusion,
     tickets,
+    supportReplies,
+    supportAttachments,
+    supportAttachmentAccess,
+    supportAttachmentAntivirus,
+    supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
+    supportDirectory,
     billing,
     billingStore,
     ops: { incidents, runAlerts: () => alertScheduler.run(), alertStatus: () => alertScheduler.status() },
