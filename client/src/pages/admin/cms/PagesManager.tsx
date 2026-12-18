@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
-import { Check, CornerDownRight, Copy, Download, Eye, EyeOff, Upload, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
+import { Check, CornerDownRight, Copy, Download, Eye, EyeOff, Upload, FileText, Globe, History, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,7 @@ export default function PagesManager() {
 
   // El idioma va explícito en la dirección (`?contenido=`, el mecanismo de Studio): abre la versión elegida aunque no haya preferencia guardada
   const edit = (slug: string, locale = content.locale) => navigate(`/admin/studio/${slug}${content.multilingual ? `?contenido=${locale}` : ""}`);
+  const history = (slug: string, locale = content.locale) => navigate(`/admin/studio/${slug}?${content.multilingual ? `contenido=${locale}&` : ""}historial=1`);
 
   // Enlaces del editor anterior (?editar=<dirección>): abren la página en Elephant Studio
   useEffect(() => {
@@ -214,6 +215,7 @@ export default function PagesManager() {
             onExport={(slug) => void exportPage(slug)}
             onHome={(slug) => home.mutate({ slug })}
             onDelete={setToDelete}
+            onHistory={history}
             onToggle={(page, publish) => setToToggle({ page, publish })}
           />
           </>
@@ -279,7 +281,7 @@ interface PageRow {
 }
 
 /** Tabla de páginas con el formato común del panel: Página · Estado · Idiomas · Ubicación · Acciones. */
-function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle }: {
+function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle, onHistory }: {
   rows: PageRow[];
   tx: ReturnType<typeof useStudioText>;
   multilingual: boolean;
@@ -296,6 +298,7 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
   onHome: (slug: string) => void;
   onDelete: (p: SitePage) => void;
   onToggle: (p: SitePage, publish: boolean) => void;
+  onHistory: (slug: string) => void;
 }) {
   const language = localeAutonym(locale);
   const perms = useStudioPermissions();
@@ -413,6 +416,7 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
             menu={[
               ...(translation ? [{ label: tx("Dirección y buscadores en {language}", { language }), icon: <Search />, onSelect: () => onSettings(p) }] : []),
               ...(r.v?.review && translation ? [{ label: tx("Marcar como revisada"), icon: <Check />, onSelect: () => onReviewed(p.slug, translation) }] : []),
+              { label: tx("Ver historial"), icon: <History />, onSelect: () => onHistory(p.slug) },
               { label: tx("Duplicar"), icon: <Copy />, onSelect: () => onDuplicate(p.slug) },
               { label: tx("Exportar a archivo"), icon: <Download />, onSelect: () => onExport(p.slug) },
               ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onHome(p.slug) : void toast.error(denied("publish"))) }] : []),
@@ -543,7 +547,8 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [template, setTemplate] = useState<PageTemplateKey>("blank");
-  const [addToMenu, setAddToMenu] = useState(true);
+  // Desmarcado: una página de pruebas, de campaña o auxiliar no debe aparecer en el menú sin que alguien lo decida
+  const [addToMenu, setAddToMenu] = useState(false);
   const [metaDescription, setMetaDescription] = useState("");
   useEffect(() => {
     if (!open) return;
@@ -551,7 +556,7 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
     setSlug("");
     setSlugTouched(false);
     setTemplate("blank");
-    setAddToMenu(true);
+    setAddToMenu(false);
     setMetaDescription("");
   }, [open]);
 
@@ -634,6 +639,16 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
             <Label htmlFor="np-menu" className="font-normal leading-snug">{tx("Añadir al menú de la web")}<span className="block text-xs text-muted-foreground">{tx("El enlace aparecerá en el menú de arriba cuando publiques la página.")}</span>
             </Label>
           </div>
+          <section aria-label={tx("Dónde aparecerá")} className="space-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+            <p className="font-medium">{tx("Dónde aparecerá esta página")}</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+              <li>{tx("Se crea sin publicar: nadie la ve hasta que pulses «Publicar».")}</li>
+              <li>{slug ? tx("Dirección: /{slug}", { slug }) : tx("Dirección: la que elijas arriba")}</li>
+              <li>{addToMenu ? tx("Menú de la cabecera: sí, con el enlace «{title}».", { title: title.trim() || "…" }) : tx("Menú de la cabecera: no. Puedes añadirla después desde Menús.")}</li>
+              <li>{tx("Pie de página: no. Se añade desde Menús.")}</li>
+              <li>{tx("Los buscadores podrán encontrarla cuando esté publicada.")}</li>
+            </ul>
+          </section>
         </div>
         <DialogFooter>
           {onImport && <Button variant="outline" className="sm:mr-auto" onClick={onImport}>{tx("Importar HTML")}</Button>}
