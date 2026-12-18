@@ -310,6 +310,14 @@ async function pageBuilderCall<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** ST-28: el archivo debe llevar el sello de ESTA empresa y no estar alterado; si no, se rechaza (falla cerrado). */
+async function assertOwnPageSeal(file: string): Promise<void> {
+  const [{ verifyPageSeal, SEAL_REJECTED }, { sessionSecret }] = await Promise.all([import("./studioPageSeal"), import("./_core/sessionSecret")]);
+  let doc: unknown = null;
+  try { doc = JSON.parse(file); } catch { /* validateImport informará del formato; sin JSON no hay sello */ }
+  if (!verifyPageSeal(doc, getTenantIdOrDefault(), sessionSecret())) throw new TRPCError({ code: "BAD_REQUEST", message: SEAL_REJECTED });
+}
+
 /** Multidioma (E-1): ejecuta contra la base de datos de la empresa en curso; el error de validación es un BAD_REQUEST. */
 async function i18nCall<T>(fn: (repo: import("./i18nService").I18nRepo) => Promise<T>): Promise<T> {
   const [{ I18nError }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
@@ -1556,7 +1564,13 @@ export const appRouter = router({
         const { buildExport } = await import("../shared/studio/pageExchange");
         const page = await getPageEditor(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "No existe esa página." });
-        return buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+        const { sealPage } = await import("./studioPageSeal");
+        const { sessionSecret } = await import("./_core/sessionSecret");
+        const secret = sessionSecret();
+        if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No se puede firmar el archivo: falta la clave del servidor." });
+        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+        // Sello opaco ligado a esta empresa: sin él (o con otro) la importación se rechaza
+        return { ...doc, seal: sealPage(doc, getTenantIdOrDefault(), secret) };
       }),
 
     /** Valida un archivo de página y avisa de lo que habrá que revisar; no guarda nada. */
@@ -1565,6 +1579,7 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const { validateImport } = await import("../shared/studio/pageExchange");
         const { normalizeBlocks } = await import("./_core/pageBlocks");
+        await assertOwnPageSeal(input.file);
         const r = validateImport(input.file);
         if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
         const blocks = await pageBuilderCall(async () => normalizeBlocks(r.blocks));
@@ -1578,6 +1593,7 @@ export const appRouter = router({
         const { validateImport } = await import("../shared/studio/pageExchange");
         const { normalizeBlocks } = await import("./_core/pageBlocks");
         const { createSitePage, savePageDraft } = await import("./pageBuilderDb");
+        await assertOwnPageSeal(input.file);
         const r = validateImport(input.file);
         if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
         return pageBuilderCall(async () => {
