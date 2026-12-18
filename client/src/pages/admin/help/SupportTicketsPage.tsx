@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { confirmAction } from "@/components/admin/ConfirmHost";
+import { requestCsvOriginal } from "./csvOriginal";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -160,8 +162,9 @@ function TicketDetail({ id }: { id: number }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     },
-    onError: (e) => (toast.error(/analiz|bloquead|scan/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
+    onError: (e) => (toast.error(/analiz|bloquead|scan|restringid/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
+  const requestWithdrawal = trpc.support.requestFileWithdrawal.useMutation({ onSuccess: () => (toast.success(t("help.support.withdrawRequested")), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) });
   const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) }); // el texto escrito se conserva siempre
   const pick = async (list: FileList | null) => {
     for (const f of Array.from(list ?? []).slice(0, 5 - pending.length)) {
@@ -227,15 +230,19 @@ function TicketDetail({ id }: { id: number }) {
             ))}
           </ol>
 
-          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string }> } | undefined)?.attachments ?? []).length > 0 && (
+          {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string; canRequestWithdrawal?: boolean; request?: { state: "pending" | "accepted" | "rejected"; note?: string | null } | null }> } | undefined)?.attachments ?? []).length > 0 && (
             <section aria-label={t("help.support.files")} className="space-y-1">
               <h2 className="text-sm font-medium text-foreground">{t("help.support.files")}</h2>
               <ul className="flex flex-wrap gap-2">
-                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string }> }).attachments).map((a) => (
+                {((files.data as { attachments: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string; canRequestWithdrawal?: boolean; request?: { state: "pending" | "accepted" | "rejected"; note?: string | null } | null }> }).attachments).map((a) => (
                   <li key={a.id}>
                     {a.withdrawn ? (
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground" data-testid="archivo-retirado">
                         <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> <s>{a.fileName}</s> · {t("help.support.fileWithdrawn")}{a.withdrawnAt ? ` · ${when(a.withdrawnAt)}` : ""}
+                      </span>
+                    ) : a.request?.state === "pending" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground" data-testid="archivo-solicitud" role="status">
+                        <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName} · {t("help.support.withdrawPending")}
                       </span>
                     ) : a.scan === "scanning" || a.scan === "blocked" || a.scan === "failed" ? (
                       <span className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${a.scan === "scanning" ? "border-border text-muted-foreground" : "border-destructive/40 text-destructive"}`} data-testid={`archivo-${a.scan}`} role="status">
@@ -247,10 +254,16 @@ function TicketDetail({ id }: { id: number }) {
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
                     {/\.csv$/i.test(a.fileName) && (
-                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { if (window.confirm(t("help.support.csvOriginalWarn"))) download.mutate({ id, fileId: a.id, original: true }); }}>
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { void requestCsvOriginal(t("help.support.csvOriginalWarn"), t("help.support.csvOriginalConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, original: true })); }}>
                         {t("help.support.csvOriginal")}
                       </button>
                     )}
+                    {a.canRequestWithdrawal && (
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="solicitar-retirada" onClick={() => { const r = window.prompt(t("help.support.withdrawPrompt")); if (r && r.trim().length >= 5) requestWithdrawal.mutate({ id, fileId: a.id, reason: r.trim() }); else if (r !== null) toast.error(t("help.support.withdrawReasonShort")); }}>
+                        {t("help.support.withdrawRequest")}
+                      </button>
+                    )}
+                    {a.request?.state === "rejected" && <span className="ml-1 text-xs text-muted-foreground" data-testid="solicitud-rechazada">{t("help.support.withdrawRejected")}{a.request.note ? `: ${a.request.note}` : ""}</span>}
                     </>
                     )}
                   </li>
