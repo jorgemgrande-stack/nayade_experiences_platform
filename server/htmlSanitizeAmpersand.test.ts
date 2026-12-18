@@ -42,4 +42,16 @@ describe("saneado de enlaces: & y entidades", () => {
     const h = '<p><img src="/f/a.png?w=1&amp;h=2" alt="a &amp; b"></p>';
     expect(sanitizeRichHtml(sanitizeRichHtml(h))).toBe(h);
   });
+  it("un enlace ya dañado se mantiene estable (sin empeorar) y, al repararlo a mano, el valor correcto persiste sin tocar los válidos", () => {
+    const damaged = A("/contacto?tipo=extension&amp;amp;amp;amp;ext=x&amp;amp;amp;amp;motivo=proposal");
+    const valid = A("/contacto?a=1&amp;b=2", "Válido");
+    const doc = damaged + valid;
+    let s = sanitizeRichHtml(doc);
+    for (let i = 0; i < 3; i++) s = sanitizeRichHtml(s);
+    expect(s).toBe(doc); // ni mejora sola ni empeora: no hay descodificación recursiva
+    const repaired = s.replace(damaged, A("/contacto?tipo=extension&ext=x&motivo=proposal")); // lo que escribe la persona en «Editar enlace»
+    let r = sanitizeRichHtml(repaired);
+    for (let i = 0; i < 3; i++) r = sanitizeRichHtml(r);
+    expect(r).toBe(A("/contacto?tipo=extension&amp;ext=x&amp;motivo=proposal") + valid);
+  });
 });
