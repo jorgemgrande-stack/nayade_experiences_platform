@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
-import { Check, CornerDownRight, Copy, Download, Eye, Upload, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
+import { Check, CornerDownRight, Copy, Download, Eye, EyeOff, Upload, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,7 @@ export default function PagesManager() {
   const [importing, setImporting] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
   const [toDelete, setToDelete] = useState<SitePage | null>(null);
+  const [toToggle, setToToggle] = useState<{ page: SitePage; publish: boolean } | null>(null);
   const [settingsFor, setSettingsFor] = useState<SitePage | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<"all" | VersionState>("all");
@@ -213,6 +214,7 @@ export default function PagesManager() {
             onExport={(slug) => void exportPage(slug)}
             onHome={(slug) => home.mutate({ slug })}
             onDelete={setToDelete}
+            onToggle={(page, publish) => setToToggle({ page, publish })}
           />
           </>
         )}
@@ -258,6 +260,7 @@ export default function PagesManager() {
           edit(slug);
         }}
       />
+      <PublicationDialog target={toToggle} onClose={() => setToToggle(null)} />
       <DeletePageDialog page={toDelete} multilingual={content.multilingual} onClose={() => setToDelete(null)} />
       {content.translation && <TranslationSettingsDialog page={settingsFor} locale={content.translation} onClose={() => setSettingsFor(null)} />}
     </AdminLayout>
@@ -276,7 +279,7 @@ interface PageRow {
 }
 
 /** Tabla de páginas con el formato común del panel: Página · Estado · Idiomas · Ubicación · Acciones. */
-function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete }: {
+function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle }: {
   rows: PageRow[];
   tx: ReturnType<typeof useStudioText>;
   multilingual: boolean;
@@ -292,6 +295,7 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
   onExport: (slug: string) => void;
   onHome: (slug: string) => void;
   onDelete: (p: SitePage) => void;
+  onToggle: (p: SitePage, publish: boolean) => void;
 }) {
   const language = localeAutonym(locale);
   const perms = useStudioPermissions();
@@ -412,6 +416,8 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
               { label: tx("Duplicar"), icon: <Copy />, onSelect: () => onDuplicate(p.slug) },
               { label: tx("Exportar a archivo"), icon: <Download />, onSelect: () => onExport(p.slug) },
               ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onHome(p.slug) : void toast.error(denied("publish"))) }] : []),
+              ...(!p.isHome && p.isPublished ? [{ label: tx("Retirar de la web"), icon: <EyeOff />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onToggle(p, false) : void toast.error(denied("publish"))) }] : []),
+              ...(!p.isHome && !p.isPublished && !translation ? [{ label: tx("Volver a publicar"), icon: <Globe />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onToggle(p, true) : void toast.error(denied("publish"))) }] : []),
               { label: p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar"), icon: <Trash2 />, destructive: true, disabled: p.isHome || !perms.canAdmin, separated: true, onSelect: () => (perms.canAdmin ? onDelete(p) : void toast.error(denied("admin"))) },
             ]}
           />
@@ -663,6 +669,51 @@ function TranslationSettingsDialog({ page, locale, onClose }: { page: SitePage |
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Retirar de la web o volver a publicar, con lo que implica cada cosa (retirar NO borra nada). */
+function PublicationDialog({ target, onClose }: { target: { page: SitePage; publish: boolean } | null; onClose: () => void }) {
+  const tx = useStudioText();
+  const utils = trpc.useUtils();
+  const toggle = trpc.cms.setPagePublished.useMutation({
+    onSuccess: (_r, v) => {
+      toast.success(v.isPublished ? tx("La página vuelve a estar en tu web") : tx("La página se ha retirado de tu web. Sigue guardada como borrador."));
+      void utils.cms.sitePages.invalidate();
+      void utils.cms.pagesOverview.invalidate();
+      onClose();
+    },
+    onError: (e) => { toast.error(e.message); onClose(); },
+  });
+  const page = target?.page;
+  const publish = !!target?.publish;
+  return (
+    <AlertDialog open={!!target} onOpenChange={(v) => !v && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{publish ? tx("¿Volver a publicar «{title}»?", { title: page?.title }) : tx("¿Retirar «{title}» de la web?", { title: page?.title })}</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="space-y-2">
+              {publish ? (
+                <p>{tx("La página será visible de nuevo para cualquier visitante, con el último contenido publicado.")}</p>
+              ) : (
+                <>
+                  <p>{tx("Dejará de verse en tu web: quien tenga el enlace verá «página no encontrada». No se borra nada: el contenido y el historial se conservan y puedes volver a publicarla cuando quieras.")}</p>
+                  {(page?.inHeader || page?.inFooter) && <p>{tx("Su enlace en el menú no se verá mientras esté retirada.")}</p>}
+                  {page?.isLegal && <p className="rounded-md border px-3 py-2 border-warning/40 bg-warning/10 text-warning">{tx("Es un texto legal. Tu web debe informar a sus visitantes: retírala solo si la sustituyes por otra.")}</p>}
+                </>
+              )}
+            </div>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
+          <AlertDialogAction disabled={toggle.isPending} onClick={(e) => { e.preventDefault(); if (page) toggle.mutate({ slug: page.slug, isPublished: publish }); }}>
+            {publish ? tx("Publicar") : tx("Retirar de la web")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
