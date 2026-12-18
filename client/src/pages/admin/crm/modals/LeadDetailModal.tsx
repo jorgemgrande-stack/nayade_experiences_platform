@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { LeadWebRequestBlock } from "../LeadWebRequestBlock";
+import { LeadConsentsBlock } from "../LeadConsentsBlock";
 import { FileText, XCircle, Phone, Mail, MessageSquare, RefreshCw, BellOff, Bell } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import { DT_FULL, EUR2, OpportunityStatus, Priority, QuoteStatus, OpportunityBadge, QuoteStatusBadge, PriorityDot, ScheduledJobsMini } from "../shared/crmCommon";
@@ -160,6 +161,9 @@ export function LeadDetailModal({
             </ul>
           </CrmFormSection>
         )}
+
+        {/* CAP-07: consentimientos registrados (texto y versión, fecha, baja) */}
+        <LeadConsentsBlock leadId={leadId} />
 
         {/* Request details */}
         <CrmFormSection title={t("crmOpps.seccionSolicitud")} className="space-y-2">
