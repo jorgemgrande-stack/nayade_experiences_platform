@@ -38,6 +38,16 @@ export interface SubmissionConsents {
   boxes: ShownCheckbox[];
 }
 
+/** Estado visible de una finalidad. «not_ticked» (casilla sin marcar) NO es «refused» (oposición expresa). */
+export type PurposeStatus = "given" | "withdrawn" | "refused" | "not_ticked" | "none";
+export function purposeStatus(records: readonly ConsentRecord[], purpose: ConsentPurpose): PurposeStatus {
+  const mine = records.filter((r) => r.purpose === purpose).sort((a, b) => b.id - a.id);
+  if (mine.some((r) => r.given && r.withdrawnAt === null)) return "given";
+  if (!mine.length) return "none";
+  if (mine[0].withdrawnAt !== null) return mine[0].given ? "withdrawn" : "refused";
+  return "not_ticked";
+}
+
 export class ConsentRegistry {
   constructor(private d: ConsentDeps) {}
 
@@ -81,23 +91,45 @@ export class ConsentRegistry {
   async withdrawByToken(token: unknown): Promise<{ ok: boolean; changed: number }> {
     const r = await this.recordForToken(token);
     if (!r) return { ok: false, changed: 0 };
-    const changed = await this.withdrawNow(r.email, r.purpose, "email_link", "persona:enlace");
-    return { ok: true, changed };
+    const out = await this.withdrawNow(r.email, r.purpose, "email_link", "persona:enlace", r.leadId);
+    return { ok: true, changed: out.changed };
   }
 
-  /** Baja registrada por una persona del equipo desde la ficha. */
-  async withdrawFromFicha(leadId: number, purpose: ConsentPurpose, actor: string): Promise<{ changed: number }> {
+  /**
+   * Baja u oposición registrada por una persona del equipo desde la ficha. Si la persona nunca aceptó (casilla sin marcar o sin
+   * casilla), queda una OPOSICIÓN EXPRESA: no es lo mismo que la ausencia de aceptación.
+   */
+  async withdrawFromFicha(leadId: number, purpose: ConsentPurpose, actor: string, leadEmail?: string | null): Promise<{ changed: number; explicitRefusal: boolean }> {
     const mine = await this.d.store.listByLead(this.d.tenantId, leadId);
-    const rec = mine.find((r) => r.purpose === purpose);
-    if (!rec) throw new ConsentInputError("Esa solicitud no tiene registro de esa finalidad");
-    return { changed: await this.withdrawNow(rec.email, purpose, "ficha", `equipo:${actor}`.slice(0, 120)) };
+    const email = mine.find((r) => r.purpose === purpose)?.email ?? mine[0]?.email ?? normalizeEmail(leadEmail);
+    if (!email) throw new ConsentInputError("La solicitud no tiene un correo válido");
+    const r = await this.withdrawNow(email, purpose, "ficha", `equipo:${actor}`.slice(0, 120), leadId);
+    return { changed: r.changed, explicitRefusal: r.explicit };
   }
 
-  private async withdrawNow(email: string, purpose: ConsentPurpose, channel: WithdrawChannel, actor: string): Promise<number> {
+  private async withdrawNow(email: string, purpose: ConsentPurpose, channel: WithdrawChannel, actor: string, leadId: number | null): Promise<{ changed: number; explicit: boolean }> {
     const at = this.d.now();
-    const changed = await this.d.store.withdraw({ tenantId: this.d.tenantId, email, purpose, at, channel, actor });
+    let changed = await this.d.store.withdraw({ tenantId: this.d.tenantId, email, purpose, at, channel, actor });
+    let explicit = false;
+    if (changed === 0) {
+      // Nada vigente que retirar. Si ya consta una retirada/oposición, no se repite; si no, se registra la oposición expresa
+      // (distinta de «casilla sin marcar», que es solo ausencia de aceptación).
+      const all = await this.d.store.listByEmail(this.d.tenantId, email);
+      const mine = all.filter((x) => x.purpose === purpose).sort((a, b) => b.id - a.id);
+      if (mine.length === 0 || mine[0].withdrawnAt === null) {
+        const text = mine[0] ? { id: mine[0].textId, version: mine[0].textVersion } : await this.d.store.ensureText({ tenantId: this.d.tenantId, purpose, locale: "es", text: "(sin casilla) oposición expresa registrada", hash: sha256("(sin casilla) oposición expresa registrada"), now: at, by: "sistema" });
+        const policy = await this.d.store.getPolicy(this.d.tenantId);
+        await this.d.store.insertRecord(
+          { tenantId: this.d.tenantId, subjectHash: subjectHash(this.d.tenantId, email), email, leadId, purpose, textId: text.id, textVersion: "version" in text ? text.version : 0, given: false, givenAt: null, source: `oposicion:${channel}`, locale: mine[0]?.locale ?? "es", ipHash: null, createdAt: at, retainUntil: retainUntil(policy, at) },
+          { action: "withdrawn", channel, actor },
+          { channel, actor },
+        );
+        changed = 1;
+        explicit = true;
+      }
+    }
     if (changed > 0 && this.d.mail) await this.d.mail.send({ to: email, purposeLabel: purpose, at }).catch(() => {});
-    return changed;
+    return { changed, explicit };
   }
 
   /** Ficha: registros de la solicitud y de su correo (otras solicitudes del mismo correo), con historial y enlace de baja. */
@@ -107,7 +139,8 @@ export class ConsentRegistry {
     const byMail = mail ? await this.d.store.listByEmail(this.d.tenantId, mail) : [];
     const all = Array.from(new Map([...byLead, ...byMail].map((r) => [r.id, r])).values()).sort((a, b) => b.id - a.id);
     const events = await this.d.store.events(this.d.tenantId, all.map((r) => r.id));
-    return { records: all, events, current: Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, all.some((r) => r.purpose === p && r.given && r.withdrawnAt === null)])) as Record<ConsentPurpose, boolean> };
+    const status = Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, purposeStatus(all, p)])) as Record<ConsentPurpose, PurposeStatus>;
+    return { records: all, events, status, current: Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, all.some((r) => r.purpose === p && r.given && r.withdrawnAt === null)])) as Record<ConsentPurpose, boolean> };
   }
 
   /** Lectura para destinos (newsletter, medición): consentimiento vigente Y destino abierto. Cerrado de serie. */

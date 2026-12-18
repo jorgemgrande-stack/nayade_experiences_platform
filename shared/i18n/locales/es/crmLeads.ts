@@ -134,4 +134,9 @@ export default {
   consentPolAnalytics: "Permitir que la medición lea las aceptaciones de analítica (el banner de cookies sigue siendo la única fuente)",
   consentPolGuardar: "Guardar política",
   consentPolGuardada: "Política guardada",
+  consentOposicion: "Registrar que no desea comunicaciones",
+  consentOposicionAyuda: "Úsalo si la persona indica que no quiere recibir novedades comerciales. Queda como oposición expresa, distinta de no haber marcado la casilla.",
+  consentOposicionExpresa: "Oposición expresa",
+  consentSinMarcar: "No aceptó (casilla sin marcar): no es una oposición",
+  consentOposicionOk: "Oposición registrada",
 };

@@ -11,6 +11,13 @@ Estado: PR en borrador, apilada sobre #1425 (casilla comercial). Solo local/QA c
 - **Conservación**: política configurable (`retentionMonths`). Sin duración validada por Dirección (`null`) no se calcula ningún plazo ni existe ninguna purga (el servicio no expone borrado).
 - Política editable por un administrador en `/admin/configuracion/consentimientos` (permiso `settings.manage`); lectura y baja desde la ficha para el equipo con los permisos actuales de leads.
 
+## Ausencia de aceptación ≠ oposición expresa
+- Casilla mostrada y sin marcar = **«no aceptó»** (estado `not_ticked`): no es retirada ni oposición y no se trata como tal.
+- Si la persona indica que no desea comunicaciones, el control «Registrar que no desea comunicaciones» de la ficha (o su enlace de baja) crea un registro propio **ya retirado** (`refused`, origen `oposicion:<canal>`), con autor, fecha y canal; es idempotente y sirve aunque no haya habido casilla. Un sí posterior en un formulario vuelve a valer (nuevo registro).
+
+## Acceso por menú (QA local)
+Ajustes → Consentimientos (administración, ambos menús del panel; etiqueta alemana incluida). La ficha de la solicitud (Oportunidades → Ver ficha) lleva el bloque «Consentimientos» para el equipo (`crm.view`). Recorrido real en navegador sobre pila local aislada con datos ficticios: 21/21 comprobaciones (capturas y script en `entrega_fidelidad/migracion-web-corporativa/QA-CAP07-menu-y-ficha-18-12/`). Los registros de la prueba se sembraron por SQL; el camino formulario → registro lo cubren las pruebas de servidor.
+
 ## Reutiliza
 Formulario a medida y su validación contra lo publicado (E-7/#1425), constancia `studio_form_submissions`, firma de enlaces y secretos de la newsletter (`unsubscribeSecrets`), páginas con marca (`brandedPage`), procedimientos `staff`/`admin` de `crm.leads`, `system_settings` para la política. El motor de consentimientos del CRM central (`crm_contact_consents`) vive en el plano de control, por contacto comercial; esta PR no lo toca: aquí el sujeto es una solicitud de la web de la empresa.
 

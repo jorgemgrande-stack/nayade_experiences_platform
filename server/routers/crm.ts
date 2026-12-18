@@ -1311,7 +1311,7 @@ export const crmRouter = router({
           const v = await reg.viewForLead(lead.id, lead.email);
           return { installed: true as const, ...v, records: v.records.map((r) => ({ ...r, withdrawUrl: r.given && r.withdrawnAt === null ? reg.withdrawUrl(r.id) : null })) };
         } catch (e) {
-          if (e instanceof ConsentNotInstalled) return { installed: false as const, records: [], events: [], current: { privacy: false, marketing_email: false, analytics: false } };
+          if (e instanceof ConsentNotInstalled) return { installed: false as const, records: [], events: [], status: { privacy: "none", marketing_email: "none", analytics: "none" } as Record<"privacy" | "marketing_email" | "analytics", "given" | "withdrawn" | "refused" | "not_ticked" | "none">, current: { privacy: false, marketing_email: false, analytics: false } };
           throw e;
         }
       }),
@@ -1320,13 +1320,13 @@ export const crmRouter = router({
     withdrawConsent: staff
       .input(z.object({ id: z.number(), purpose: z.enum(["privacy", "marketing_email", "analytics"]) }))
       .mutation(async ({ input, ctx }) => {
-        const [lead] = await db.select({ id: leads.id }).from(leads).where(eq(leads.id, input.id));
+        const [lead] = await db.select({ id: leads.id, email: leads.email }).from(leads).where(eq(leads.id, input.id));
         if (!lead) throw new TRPCError({ code: "NOT_FOUND" });
         const { consentRegistry } = await import("../consent/runtime");
         const { ConsentInputError } = await import("../consent/core");
         try {
-          const r = await consentRegistry().withdrawFromFicha(lead.id, input.purpose, ctx.user.name ?? String(ctx.user.id));
-          await logActivity("lead", lead.id, "consent_withdrawn", ctx.user.id, ctx.user.name, { purpose: input.purpose, changed: r.changed });
+          const r = await consentRegistry().withdrawFromFicha(lead.id, input.purpose, ctx.user.name ?? String(ctx.user.id), lead.email);
+          await logActivity("lead", lead.id, r.explicitRefusal ? "consent_refused" : "consent_withdrawn", ctx.user.id, ctx.user.name, { purpose: input.purpose, changed: r.changed });
           return r;
         } catch (e) {
           if (e instanceof ConsentInputError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });

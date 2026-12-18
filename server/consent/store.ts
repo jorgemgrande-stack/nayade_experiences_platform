@@ -12,7 +12,8 @@ export type NewRecord = Omit<ConsentRecord, "id" | "withdrawnAt" | "withdrawnCha
 export interface ConsentStore {
   /** Versión del texto con ese contenido; si no existe, crea la siguiente (las anteriores no se tocan). */
   ensureText(t: { tenantId: string; purpose: ConsentPurpose; locale: string; text: string; hash: string; now: number; by: string }): Promise<ConsentText>;
-  insertRecord(r: NewRecord, ev: { action: ConsentAction; channel: string; actor: string }): Promise<ConsentRecord>;
+  /** `withdrawn`: oposición EXPRESA sin consentimiento previo (nace ya retirada; no es lo mismo que una casilla sin marcar). */
+  insertRecord(r: NewRecord, ev: { action: ConsentAction; channel: string; actor: string }, withdrawn?: { channel: WithdrawChannel; actor: string }): Promise<ConsentRecord>;
   getRecord(tenantId: string, id: number): Promise<ConsentRecord | null>;
   listByEmail(tenantId: string, email: string): Promise<ConsentRecord[]>;
   listByLead(tenantId: string, leadId: number): Promise<ConsentRecord[]>;
@@ -36,8 +37,8 @@ export class MemoryConsentStore implements ConsentStore {
     this.texts.push(row);
     return { ...row };
   }
-  async insertRecord(r: NewRecord, ev: { action: ConsentAction; channel: string; actor: string }) {
-    const row: ConsentRecord = { ...r, id: this.records.length + 1, withdrawnAt: null, withdrawnChannel: null, withdrawnBy: null };
+  async insertRecord(r: NewRecord, ev: { action: ConsentAction; channel: string; actor: string }, withdrawn?: { channel: WithdrawChannel; actor: string }) {
+    const row: ConsentRecord = { ...r, id: this.records.length + 1, withdrawnAt: withdrawn ? r.createdAt : null, withdrawnChannel: withdrawn?.channel ?? null, withdrawnBy: withdrawn?.actor ?? null };
     this.records.push(row);
     this.evs.push({ id: this.evs.length + 1, recordId: row.id, action: ev.action, channel: ev.channel, actor: ev.actor, at: r.createdAt });
     return { ...row };
@@ -142,17 +143,17 @@ export function mysqlConsentStore(getDb: () => Promise<{ execute: (q: ReturnType
       }
       throw new Error("No se pudo versionar el texto del consentimiento");
     },
-    async insertRecord(r, ev) {
+    async insertRecord(r, ev, withdrawn) {
       const db = await getDb();
       if (!db) throw new Error("Base de datos no disponible");
       return db.transaction(async (tx) => {
         const ins = await exec(
-          sql`INSERT INTO consent_records (tenant_id, subject_hash, email, lead_id, purpose, text_id, text_version, given, given_at, source, locale, ip_hash, created_at, retain_until)
-            VALUES (${r.tenantId}, ${r.subjectHash}, ${r.email}, ${r.leadId}, ${r.purpose}, ${r.textId}, ${r.textVersion}, ${r.given ? 1 : 0}, ${r.givenAt}, ${r.source}, ${r.locale}, ${r.ipHash}, ${r.createdAt}, ${r.retainUntil})`,
+          sql`INSERT INTO consent_records (tenant_id, subject_hash, email, lead_id, purpose, text_id, text_version, given, given_at, withdrawn_at, withdrawn_channel, withdrawn_by, source, locale, ip_hash, created_at, retain_until)
+            VALUES (${r.tenantId}, ${r.subjectHash}, ${r.email}, ${r.leadId}, ${r.purpose}, ${r.textId}, ${r.textVersion}, ${r.given ? 1 : 0}, ${r.givenAt}, ${withdrawn ? r.createdAt : null}, ${withdrawn?.channel ?? null}, ${withdrawn?.actor.slice(0, 120) ?? null}, ${r.source}, ${r.locale}, ${r.ipHash}, ${r.createdAt}, ${r.retainUntil})`,
           tx,
         );
         await exec(sql`INSERT INTO consent_events (tenant_id, record_id, action, channel, actor, created_at) VALUES (${r.tenantId}, ${ins.insertId}, ${ev.action}, ${ev.channel.slice(0, 24)}, ${ev.actor.slice(0, 120)}, ${r.createdAt})`, tx);
-        return { ...r, id: ins.insertId, withdrawnAt: null, withdrawnChannel: null, withdrawnBy: null };
+        return { ...r, id: ins.insertId, withdrawnAt: withdrawn ? r.createdAt : null, withdrawnChannel: withdrawn?.channel ?? null, withdrawnBy: withdrawn?.actor ?? null };
       });
     },
     async getRecord(tenantId, id) {

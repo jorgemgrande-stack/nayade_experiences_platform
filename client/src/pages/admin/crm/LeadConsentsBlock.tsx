@@ -14,8 +14,8 @@ export function LeadConsentsBlock({ leadId }: { leadId: number }) {
   const utils = trpc.useUtils();
   const { data } = trpc.crm.leads.consents.useQuery({ id: leadId });
   const withdraw = trpc.crm.leads.withdrawConsent.useMutation({
-    onSuccess: () => {
-      toast.success(t("crmLeads.consentBajaOk"));
+    onSuccess: (r) => {
+      toast.success(t(r.explicitRefusal ? "crmLeads.consentOposicionOk" : "crmLeads.consentBajaOk"));
       utils.crm.leads.consents.invalidate({ id: leadId });
     },
     onError: (e) => toast.error(errorToastMessage(e)),
@@ -27,10 +27,9 @@ export function LeadConsentsBlock({ leadId }: { leadId: number }) {
     <CrmFormSection title={t("crmLeads.consentimientos")} className="space-y-2">
       {!data.installed ? (
         <p className="text-sm text-muted-foreground">{t("crmLeads.consentNoInstalado")}</p>
-      ) : data.records.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("crmLeads.consentSinRegistro")}</p>
       ) : (
         <>
+          {data.records.length === 0 && <p className="text-sm text-muted-foreground">{t("crmLeads.consentSinRegistro")}</p>}
           <ul className="space-y-2">
             {data.records.map((r) => {
               const active = r.given && r.withdrawnAt === null;
@@ -39,12 +38,12 @@ export function LeadConsentsBlock({ leadId }: { leadId: number }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-foreground">{label[r.purpose as Purpose]}</span>
                     <span className={active ? "font-medium text-emerald-700" : "text-muted-foreground"}>
-                      {r.withdrawnAt !== null ? t("crmLeads.consentRetirada") : r.given ? t("crmLeads.consentDada") : t("crmLeads.consentNoDada")}
+                      {r.withdrawnAt !== null ? t(r.given ? "crmLeads.consentRetirada" : "crmLeads.consentOposicionExpresa") : r.given ? t("crmLeads.consentDada") : t("crmLeads.consentNoDada")}
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {t("crmLeads.consentTexto", { v: r.textVersion })} · {format.dateTime(new Date(r.createdAt).toISOString(), DT_FULL)}
-                    {r.withdrawnAt !== null && <> · {t("crmLeads.consentRetirada")} {format.dateTime(new Date(r.withdrawnAt).toISOString(), DT_FULL)} ({channel[r.withdrawnChannel ?? "api"]})</>}
+                    {r.withdrawnAt !== null && <> · {t(r.given ? "crmLeads.consentRetirada" : "crmLeads.consentOposicionExpresa")} {format.dateTime(new Date(r.withdrawnAt).toISOString(), DT_FULL)} ({channel[r.withdrawnChannel ?? "api"]})</>}
                   </div>
                   {active && (
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -58,7 +57,14 @@ export function LeadConsentsBlock({ leadId }: { leadId: number }) {
               );
             })}
           </ul>
-          <p className="text-xs text-muted-foreground">{t("crmLeads.consentPrueba")}</p>
+          {(data.status.marketing_email === "none" || data.status.marketing_email === "not_ticked") && (
+            <div className="rounded-lg border border-dashed px-3 py-2 text-sm">
+              {data.status.marketing_email === "not_ticked" && <p className="text-xs text-muted-foreground">{t("crmLeads.consentSinMarcar")}</p>}
+              <p className="text-xs text-muted-foreground">{t("crmLeads.consentOposicionAyuda")}</p>
+              <Button className="mt-2" size="sm" variant="outline" disabled={withdraw.isPending} onClick={() => withdraw.mutate({ id: leadId, purpose: "marketing_email" })}>{t("crmLeads.consentOposicion")}</Button>
+            </div>
+          )}
+          {data.records.length > 0 && <p className="text-xs text-muted-foreground">{t("crmLeads.consentPrueba")}</p>}
         </>
       )}
     </CrmFormSection>

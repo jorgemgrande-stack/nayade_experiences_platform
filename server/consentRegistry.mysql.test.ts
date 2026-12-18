@@ -75,8 +75,21 @@ describe.skipIf(!URL_)("registro de consentimientos (MySQL real)", () => {
     expect(v.records[0]).toMatchObject({ given: true, withdrawnChannel: "email_link", withdrawnAt: now });
     expect(v.events.map((e) => e.action)).toEqual(["given", "withdrawn"]);
     await a.recordSubmission({ ...box("Texto C"), email: "eva@ejemplo.es", leadId: 10 });
-    expect(await a.withdrawFromFicha(10, "marketing_email", "Marta")).toEqual({ changed: 1 });
+    expect(await a.withdrawFromFicha(10, "marketing_email", "Marta")).toEqual({ changed: 1, explicitRefusal: false });
     expect((await a.viewForLead(10, null)).current.marketing_email).toBe(false);
+  });
+
+  it("casilla sin marcar ≠ oposición expresa: la oposición queda como registro propio, ya retirado, y no se repite", async () => {
+    const a = reg("acme");
+    await a.recordSubmission({ ...box("Texto C", false), email: "marta@ejemplo.es", leadId: 20 });
+    expect((await a.viewForLead(20, null)).status.marketing_email).toBe("not_ticked");
+    now += 3;
+    expect(await a.withdrawFromFicha(20, "marketing_email", "Marta", "marta@ejemplo.es")).toEqual({ changed: 1, explicitRefusal: true });
+    const v = await a.viewForLead(20, null);
+    expect(v.status.marketing_email).toBe("refused");
+    expect(v.records[0]).toMatchObject({ given: false, withdrawnAt: now, withdrawnChannel: "ficha", source: "oposicion:ficha" });
+    expect(await a.withdrawFromFicha(20, "marketing_email", "Marta", "marta@ejemplo.es")).toEqual({ changed: 0, explicitRefusal: false });
+    expect(await a.withdrawFromFicha(21, "analytics", "Marta", "sin@registro.es")).toMatchObject({ explicitRefusal: true });
   });
 
   it("aislamiento entre empresas en la misma base: ni registros, ni textos, ni enlaces, ni política", async () => {

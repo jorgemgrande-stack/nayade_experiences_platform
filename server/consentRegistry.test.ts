@@ -116,11 +116,10 @@ describe("retirada", () => {
     expect(sent).toHaveLength(1);
     expect(store.evs.map((e) => e.action)).toEqual(["given", "withdrawn"]);
   });
-  it("desde la ficha: queda quién la hizo; sin registro de esa finalidad se rechaza", async () => {
+  it("desde la ficha: queda quién la hizo", async () => {
     const reg = registry();
     await given(reg);
-    await expect(reg.withdrawFromFicha(7, "analytics", "Marta")).rejects.toBeInstanceOf(ConsentInputError);
-    expect(await reg.withdrawFromFicha(7, "marketing_email", "Marta")).toEqual({ changed: 1 });
+    expect(await reg.withdrawFromFicha(7, "marketing_email", "Marta")).toEqual({ changed: 1, explicitRefusal: false });
     expect((await reg.viewForLead(7, null)).records[0]).toMatchObject({ withdrawnChannel: "ficha", withdrawnBy: "equipo:Marta" });
   });
   it("un «no» posterior no revoca un sí anterior; solo la retirada lo hace", async () => {
@@ -137,6 +136,52 @@ describe("retirada", () => {
     await reg.withdrawFromFicha(7, "marketing_email", "Marta");
     await given(reg);
     expect((await reg.viewForLead(7, "ana@ejemplo.es")).current.marketing_email).toBe(true);
+  });
+});
+
+describe("ausencia de aceptación ≠ oposición expresa", () => {
+  const unticked = (reg: ConsentRegistry, leadId = 7) => reg.recordSubmission({ email: "ana@ejemplo.es", leadId, locale: "es", source: "form:demo:b1", ipHash: null, boxes: [{ purpose: "marketing_email", text: "Novedades", given: false }] });
+  it("casilla sin marcar en una solicitud nueva: estado «no marcada», sin retirada ni oposición", async () => {
+    const reg = registry();
+    await unticked(reg);
+    const v = await reg.viewForLead(7, "ana@ejemplo.es");
+    expect(v.status.marketing_email).toBe("not_ticked");
+    expect(v.records[0]).toMatchObject({ given: false, withdrawnAt: null, withdrawnChannel: null });
+    expect(v.events.map((e) => e.action)).toEqual(["not_given"]);
+  });
+  it("la persona indica que no desea comunicaciones: queda oposición EXPRESA, visible y distinta de no haber marcado", async () => {
+    const reg = registry();
+    await unticked(reg);
+    clock += 10;
+    expect(await reg.withdrawFromFicha(7, "marketing_email", "Marta", "ana@ejemplo.es")).toEqual({ changed: 1, explicitRefusal: true });
+    const v = await reg.viewForLead(7, "ana@ejemplo.es");
+    expect(v.status.marketing_email).toBe("refused");
+    expect(v.records[0]).toMatchObject({ given: false, withdrawnAt: clock, withdrawnChannel: "ficha", withdrawnBy: "equipo:Marta", source: "oposicion:ficha" });
+    expect(v.events.map((e) => e.action)).toEqual(["not_given", "withdrawn"]);
+    expect(v.current.marketing_email).toBe(false);
+  });
+  it("sin ningún registro previo (ni casilla) también se puede registrar la oposición, y repetirla no duplica", async () => {
+    const reg = registry();
+    expect(await reg.withdrawFromFicha(9, "marketing_email", "Marta", "luis@ejemplo.es")).toMatchObject({ explicitRefusal: true });
+    expect(await reg.withdrawFromFicha(9, "marketing_email", "Marta", "luis@ejemplo.es")).toEqual({ changed: 0, explicitRefusal: false });
+    expect((await reg.viewForLead(9, "luis@ejemplo.es")).records).toHaveLength(1);
+    await expect(reg.withdrawFromFicha(10, "marketing_email", "Marta", "no-es-correo")).rejects.toBeInstanceOf(ConsentInputError);
+  });
+  it("la oposición expresa no abre ningún destino y un sí posterior en un formulario vuelve a valer", async () => {
+    const reg = registry();
+    await reg.setPolicy({ retentionMonths: null, destinations: { newsletter: true, analytics: false } });
+    await reg.withdrawFromFicha(9, "marketing_email", "Marta", "ana@ejemplo.es");
+    expect(await reg.allows("ana@ejemplo.es", "newsletter")).toBe(false);
+    await reg.recordSubmission({ email: "ana@ejemplo.es", leadId: 11, locale: "es", source: "form:demo:b1", ipHash: null, boxes: [{ purpose: "marketing_email", text: "Novedades", given: true }] });
+    expect(await reg.allows("ana@ejemplo.es", "newsletter")).toBe(true);
+  });
+  it("tras retirar un sí, el estado es «retirada»; el enlace público sobre una casilla sin marcar registra oposición expresa", async () => {
+    const reg = registry();
+    const [no] = await unticked(reg);
+    const token = reg.withdrawUrl(no.id).split("/").pop()!;
+    expect(await reg.withdrawByToken(token)).toEqual({ ok: true, changed: 1 });
+    expect((await reg.viewForLead(7, null)).status.marketing_email).toBe("refused");
+    expect(await reg.withdrawByToken(token)).toEqual({ ok: true, changed: 0 });
   });
 });
 

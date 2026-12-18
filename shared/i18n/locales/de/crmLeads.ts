@@ -136,4 +136,9 @@ export default {
   consentPolAnalytics: "Messung darf Einwilligungen zur Analyse lesen (das Cookie-Banner bleibt die einzige Quelle)",
   consentPolGuardar: "Richtlinie speichern",
   consentPolGuardada: "Richtlinie gespeichert",
+  consentOposicion: "Erfassen, dass keine Mitteilungen gewünscht sind",
+  consentOposicionAyuda: "Verwenden, wenn die Person keine werblichen Neuigkeiten erhalten möchte. Wird als ausdrücklicher Widerspruch erfasst, nicht als nicht angekreuztes Kästchen.",
+  consentOposicionExpresa: "Ausdrücklicher Widerspruch",
+  consentSinMarcar: "Nicht zugestimmt (Kästchen nicht angekreuzt): kein Widerspruch",
+  consentOposicionOk: "Widerspruch erfasst",
 } satisfies Mirror<typeof es>;
