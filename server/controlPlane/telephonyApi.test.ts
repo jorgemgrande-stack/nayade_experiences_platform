@@ -210,7 +210,7 @@ describe("economía", () => {
 // Todos los valores son ficticios y de prueba: ni el enlace ni los importes ni el porcentaje existen en ningún acuerdo real.
 const LINK = "https://my.zadarma.com/registration/?ref=PRUEBA-0000";
 const partner = (over: Record<string, unknown> = {}) => ({
-  model: "partner_program", referralUrl: LINK, commissionBps: 700, commissionLifetime: true, settlementTerms: "Condiciones ficticias de prueba.", currency: "EUR",
+  model: "partner_program", referralUrl: LINK, referralVerifiedOn: "2026-12-17", commissionBps: 700, commissionLifetime: true, settlementTerms: "Condiciones ficticias de prueba.", currency: "EUR",
   withdrawalMinMinor: { paypal: 5000, transfer: 20000 }, contract: { state: "none", reference: null, signedOn: null },
   resellerRequirements: { cnmcRegistered: false, minMonthlyMinor: 123400 }, reconciliation: { state: "not_started", checkedOn: null, note: null }, expectedUpdatedAt: null, ...over,
 });
