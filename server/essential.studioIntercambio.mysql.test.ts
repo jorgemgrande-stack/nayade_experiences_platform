@@ -18,7 +18,9 @@ describe.skipIf(!URL_)("Studio — intercambio de páginas", () => {
   it("exporta un documento versionado con los bloques", async () => {
     const r = await ess.q("a", "cms.pageExport", { slug: "origen" }, adm);
     expect(r.status).toBe(200);
-    const doc = data(r) as { format: string; version: number; blocks: unknown[] };
+    const doc = data(r) as { format: string; version: number; blocks: unknown[]; seal: string };
+    expect(typeof doc.seal).toBe("string"); // sello opaco de origen: no revela la empresa
+    expect(JSON.stringify(doc)).not.toMatch(/Empresa A|empresa-a/i);
     expect(doc.format).toBe("elephant-page");
     expect(doc.version).toBe(1);
     expect(doc.blocks.length).toBeGreaterThan(0);
@@ -39,9 +41,26 @@ describe.skipIf(!URL_)("Studio — intercambio de páginas", () => {
     expect(c.isPublished).toBe(false);
     expect(c.inHeader).toBeFalsy();
   });
+  it("rechaza (falla cerrado) archivos de otra empresa, sin sello o alterados, sin crear nada", async () => {
+    const admB = await ess.login("b", "admin");
+    await ess.q("b", "cms.sitePages", undefined, admB);
+    const sinSello = JSON.stringify({ ...JSON.parse(file), seal: undefined });
+    const alterado = file.replace("Origen", "Otro");
+    for (const bad of [file, sinSello, alterado]) {
+      const [who, tok] = bad === file ? (["b", admB] as const) : (["a", adm] as const);
+      const p = await ess.m(who, "cms.pageImportPreview", { file: bad }, tok);
+      expect(p.status).toBe(400);
+      const d = await ess.m(who, "cms.pageImportDraft", { file: bad, title: "Cruzada", slug: "cruzada" }, tok);
+      expect(d.status).toBe(400);
+    }
+    for (const [who, tok] of [["a", adm], ["b", admB]] as const) {
+      const pages = data(await ess.q(who, "cms.sitePages", undefined, tok)) as Array<{ slug: string }>;
+      expect(pages.some((p) => p.slug === "cruzada")).toBe(false);
+    }
+  });
   it("nunca sobrescribe una página existente: con la dirección ocupada se rechaza y el contenido sigue igual", async () => {
     const antes = JSON.stringify(data(await ess.q("a", "cms.pageEditor", { slug: "origen" }, adm)).blocks);
-    const r = await ess.m("a", "cms.pageImportDraft", { file: file.replace("Origen", "Otro"), title: "Otra", slug: "origen" }, adm);
+    const r = await ess.m("a", "cms.pageImportDraft", { file, title: "Otra", slug: "origen" }, adm);
     expect(r.status).not.toBe(200);
     const despues = JSON.stringify(data(await ess.q("a", "cms.pageEditor", { slug: "origen" }, adm)).blocks);
     expect(despues).toBe(antes);
