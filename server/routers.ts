@@ -307,6 +307,8 @@ async function pageBuilderCall<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (e) {
     if (e instanceof PageBlocksError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+    // Otra sesión guardó antes: el editor conserva el trabajo local y deja decidir (código estable CONFLICT)
+    if (e instanceof Error && e.name === "PageConflictError") throw new TRPCError({ code: "CONFLICT", message: e.message });
     throw e;
   }
 }
@@ -1550,17 +1552,17 @@ export const appRouter = router({
       }),
 
     savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks));
+        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force }));
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null));
+        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force }));
       }),
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
@@ -1585,14 +1587,14 @@ export const appRouter = router({
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
           return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
         }
         const { restorePageVersion } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => restorePageVersion(input.slug, input.id));
+        return pageBuilderCall(() => restorePageVersion(input.slug, input.id, { baseToken: input.baseToken, force: input.force }));
       }),
 
     studioTokens: adminProcedure.query(async () => {

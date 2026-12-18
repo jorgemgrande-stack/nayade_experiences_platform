@@ -106,12 +106,12 @@ export function blockToRowData(b: PageBlock): Record<string, unknown> {
   return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}), ...(b.parts ? { _parts: b.parts } : {}) };
 }
 
-async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null } | null> {
+async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null; rev: number } | null> {
   const d = await db();
   const [row] = await d.select().from(pageBlocks).where(eq(pageBlocks.pageSlug, draftKey(slug))).limit(1);
   if (!row) return null;
-  const data = (row.data ?? {}) as { blocks?: unknown; savedAt?: string };
-  return { blocks: readStoredBlocks(data.blocks), savedAt: data.savedAt ?? (row.updatedAt ? new Date(row.updatedAt).toISOString() : null) };
+  const data = (row.data ?? {}) as { blocks?: unknown; savedAt?: string; rev?: number };
+  return { blocks: readStoredBlocks(data.blocks), savedAt: data.savedAt ?? (row.updatedAt ? new Date(row.updatedAt).toISOString() : null), rev: typeof data.rev === "number" ? data.rev : 0 };
 }
 
 /** Lista de páginas para el panel, con su estado (borrador pendiente, portada, en el menú). */
@@ -191,7 +191,7 @@ export async function getPageEditor(slug: string) {
     source = "empty";
     blocks = [];
   }
-  return { page: info, blocks, source, draftSavedAt: draft?.savedAt ?? null };
+  return { page: info, blocks, source, draftSavedAt: draft?.savedAt ?? null, token: await pageToken(slug) };
 }
 
 // ─── Borrador y publicación ───────────────────────────────────────────────────
@@ -202,17 +202,66 @@ async function requirePage(slug: string) {
   return page;
 }
 
-async function writeDraft(slug: string, blocks: PageBlock[]) {
+async function writeDraft(slug: string, blocks: PageBlock[]): Promise<number> {
   const d = await db();
+  const prev = await getDraft(slug);
+  // La revisión solo crece (también tras descartar o publicar): un editor que cargó una versión antigua nunca coincide por azar.
+  const rev = Math.max((prev?.rev ?? 0) + 1, Date.now());
   await d.delete(pageBlocks).where(eq(pageBlocks.pageSlug, draftKey(slug)));
-  await d.insert(pageBlocks).values({ pageSlug: draftKey(slug), blockType: "borrador", sortOrder: 0, data: { blocks, savedAt: new Date().toISOString() } as never, isVisible: false });
+  await d.insert(pageBlocks).values({ pageSlug: draftKey(slug), blockType: "borrador", sortOrder: 0, data: { blocks, savedAt: new Date().toISOString(), rev } as never, isVisible: false });
+  return rev;
 }
 
-export async function savePageDraft(slug: string, raw: unknown) {
+/**
+ * Identificador de lo que hay en el servidor para esta página: la revisión del borrador y la última publicación.
+ * Cambia con cada guardado, publicación, recuperación o descarte, venga de la pestaña, el navegador o la persona que venga.
+ */
+export async function pageToken(slug: string): Promise<string> {
+  const [draft, versions] = await Promise.all([getDraft(slug), versionRows(slug)]);
+  return `${draft?.rev ?? 0}.${versions[0]?.sortOrder ?? 0}`;
+}
+
+/** Otra sesión ha cambiado la página desde que este editor la cargó: no se sobrescribe sin que la persona lo decida. */
+export class PageConflictError extends Error {
+  constructor(readonly current: { token: string; savedAt: string | null; blocks: PageBlock[] }) {
+    super("Esta página ha cambiado en otra pestaña, navegador o por otra persona desde que la abriste.");
+    this.name = "PageConflictError";
+  }
+}
+
+export type WriteGuard = { baseToken?: string | null; force?: boolean };
+
+/** Exclusión mutua por página: quien guarda o publica espera a quien ya está comprobando la versión. */
+async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+  const d = await db();
+  // Cerrojo con nombre (no bloquea filas: el trabajo de dentro escribe en otras conexiones sin esperar a esta)
+  return d.transaction(async (tx) => {
+    const got = (await tx.execute(sql`SELECT GET_LOCK(CONCAT(DATABASE(), ":studio-page:", ${slug}), 20) AS ok`)) as unknown as Array<Array<Record<string, unknown>>>;
+    if (Number(Object.values(got[0]?.[0] ?? {})[0]) !== 1) throw new PageBlocksError("Otra sesión está guardando esta página en este momento. Inténtalo de nuevo en unos segundos.");
+    try {
+      return await fn();
+    } finally {
+      await tx.execute(sql`SELECT RELEASE_LOCK(CONCAT(DATABASE(), ":studio-page:", ${slug}))`);
+    }
+  });
+}
+
+async function assertFresh(slug: string, guard: WriteGuard | undefined) {
+  if (!guard || guard.force || guard.baseToken == null) return;
+  const token = await pageToken(slug);
+  if (token === guard.baseToken) return;
+  const [draft, published] = await Promise.all([getDraft(slug), getPublishedBlocks(slug)]);
+  throw new PageConflictError({ token, savedAt: draft?.savedAt ?? null, blocks: draft?.blocks ?? published ?? [] });
+}
+
+export async function savePageDraft(slug: string, raw: unknown, guard?: WriteGuard) {
   await requirePage(slug);
   const blocks = normalizeBlocks(raw);
-  await writeDraft(slug, blocks);
-  return { success: true, blocks };
+  await withPageLock(slug, async () => {
+    await assertFresh(slug, guard);
+    await writeDraft(slug, blocks);
+  });
+  return { success: true, blocks, token: await pageToken(slug) };
 }
 
 export async function discardPageDraft(slug: string) {
@@ -225,7 +274,15 @@ export async function discardPageDraft(slug: string) {
  * Publica los bloques (los indicados o el borrador guardado): pasan a la web, el borrador se descarta y la publicación
  * queda en el historial. La primera vez se guarda también lo que la web mostraba hasta entonces, para poder volver.
  */
-export async function publishPage(slug: string, raw?: unknown, author?: string | null) {
+export async function publishPage(slug: string, raw?: unknown, author?: string | null, guard?: WriteGuard) {
+  return withPageLock(slug, async () => {
+    await assertFresh(slug, guard);
+    await publishPageUnlocked(slug, raw, author);
+    return { success: true, token: await pageToken(slug) };
+  });
+}
+
+async function publishPageUnlocked(slug: string, raw?: unknown, author?: string | null) {
   const page = await requirePage(slug);
   let blocks: PageBlock[];
   if (raw !== undefined) blocks = normalizeBlocks(raw);
@@ -243,7 +300,6 @@ export async function publishPage(slug: string, raw?: unknown, author?: string |
   await d.update(staticPages).set({ content: blocksToHtml(blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
   await discardPageDraft(slug);
   await addVersion(slug, blocks, { author: author ?? null, note: "Publicada" });
-  return { success: true };
 }
 
 /** Bloque que no existe en la principal, buscado en las versiones de idioma PUBLICADAS de la misma página. */
@@ -393,11 +449,14 @@ export async function getPageVersionPreview(slug: string, id: number, tokens: Si
  * Recupera una versión anterior como BORRADOR: la web no cambia hasta que se publique. El borrador que hubiera se
  * sustituye (el editor lo avisa antes).
  */
-export async function restorePageVersion(slug: string, id: number) {
+export async function restorePageVersion(slug: string, id: number, guard?: WriteGuard) {
   await requirePage(slug);
   const blocks = await getVersion(slug, id);
-  await writeDraft(slug, blocks);
-  return { success: true, blocks };
+  await withPageLock(slug, async () => {
+    await assertFresh(slug, guard);
+    await writeDraft(slug, blocks);
+  });
+  return { success: true, blocks, token: await pageToken(slug) };
 }
 
 /** Retira la página de la web (deja de verse y de salir en el menú); su contenido se conserva. */
