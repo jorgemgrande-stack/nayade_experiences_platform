@@ -21,6 +21,7 @@ import { DIAL_PREFIX, orderRule } from "../../shared/zadarmaPolicy";
 import { assignmentPlan } from "../../shared/zadarmaProcess";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import type { DocGroupRow, NumberInput, OrderRow } from "./store";
+import { meterNumberOrdered } from "./usageMeter";
 
 /** Estado literal de Zadarma → estado de Elephant Connect. */
 export function mapNumberStatus(s: string): { status: NumberStatus; docs: ZadarmaNumber["documents"]["state"] } {
@@ -372,6 +373,7 @@ export class NumbersService {
     try {
       const r = await api.orderNumber({ numberId: i.numberId, directionId: i.directionId, documentsGroupId: group?.providerGroupId ?? undefined, receiveSms: i.receiveSms, period: i.period });
       await this.d.store.updateOrder(order.id, { state: r.activated ? "active" : "submitted" });
+      meterNumberOrdered();
     } catch (e) {
       if (e instanceof ZadarmaError && e.uncertain) {
         await this.d.store.updateOrder(order.id, { state: "uncertain", error: "Zadarma no respondió: se comprueba su estado antes de repetir." });

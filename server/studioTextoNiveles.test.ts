@@ -23,7 +23,7 @@ describe("texto enriquecido: niveles de título", () => {
   it("el editor ofrece párrafo y títulos 2, 3 y 4 con selector accesible y deshacer/rehacer", () => {
     for (const l of ["Párrafo", "Título 2", "Título 3", "Título 4"]) expect(src).toContain(`"${l}"`);
     expect(src).toMatch(/aria-label=\{tx\("Nivel del texto"\)\}/);
-    expect(src).toContain('execCommand("formatBlock", false, tag)');
+    expect(src).toContain("applyLevel(ref.current, tag)");
     expect(src).toContain('tx("Deshacer")');
     expect(src).toContain('tx("Rehacer")');
   });
