@@ -1,6 +1,16 @@
 /** Cabecera, precios, pestañas y colores de sección de Elephant Studio: texto español → alemán. */
 export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Antetítulo (opcional)": "Überzeile (optional)",
+  "Nivel del texto": "Textebene",
+  "Párrafo": "Absatz",
+  "Título 2": "Überschrift 2",
+  "Título 3": "Überschrift 3",
+  "Título 4": "Überschrift 4",
+  "Deshacer": "Rückgängig",
+  "Rehacer": "Wiederholen",
+  "Editar enlace": "Link bearbeiten",
+  "Guardar enlace": "Link speichern",
+  "Escribe a dónde lleva el enlace": "Geben Sie ein, wohin der Link führt",
   "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión».": "Eine kurze Zeile über der Überschrift, zum Beispiel „Verwaltungsplattform“.",
   "Estilo del botón principal": "Stil der Hauptschaltfläche",
   "Botón secundario (opcional)": "Zweite Schaltfläche (optional)",
