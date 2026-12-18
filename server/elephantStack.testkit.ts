@@ -50,7 +50,7 @@ export interface ElephantStack {
     provider: ReturnType<typeof import("./mail/providers").memoryProvider>;
     mailer: import("./mail/platform").PlatformMailer;
     /** Antivirus simulado: `down = true` lo deja sin servicio (cuarentena y reintentos). */
-    av: { down: boolean };
+    av: { down: boolean; /** Pruebas: retiene el veredicto (el archivo sigue en cuarentena hasta soltarlo) */ hold?: boolean };
   };
   run: string;
   /** Reloj común del plano de control y de las decisiones de licencia. */
@@ -320,7 +320,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const av = supportKit?.av ?? { down: false };
   const scanWorker = supportAttachments
     ? new ScanWorker(supportAttachments.scanStore(), {
-        scan: async (d) => av.down ? { verdict: "error" as const, reason: "simulado_no_disponible" } : (d.includes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE") ? { verdict: "infected" as const, signature: "Eicar-Test-Signature" } : { verdict: "clean" as const }),
+        scan: async (d) => { while (av.hold) await new Promise((r) => setTimeout(r, 20)); return av.down ? { verdict: "error" as const, reason: "simulado_no_disponible" } : (d.includes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE") ? { verdict: "infected" as const, signature: "Eicar-Test-Signature" } : { verdict: "clean" as const }); },
         health: async () => ({ up: !av.down, version: "simulado", signaturesAt: Date.now() }),
       })
     : null;
