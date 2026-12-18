@@ -46,6 +46,12 @@ export interface TicketFilter {
   status?: TicketStatus;
   priority?: TicketPriority;
   assignee?: string;
+  /** Asignados a cualquiera de estos responsables (una persona y sus equipos: «Mis tickets»). */
+  assigneeIn?: string[];
+  /** Solo los que no tienen responsable (cola «Sin asignar»). Prevalece sobre . */
+  unassigned?: boolean;
+  /** Solo los que siguen en curso (abierto, en curso o esperando al cliente). */
+  active?: boolean;
   /** Texto en título/descripción. */
   q?: string;
   limit?: number;
@@ -188,8 +194,9 @@ export class MemoryTicketStore implements TicketStore {
         (r) =>
           (!f.tenantId || r.tenantId === f.tenantId) &&
           (!f.status || r.status === f.status) &&
+          (!f.active || ACTIVE_STATUSES.includes(r.status)) &&
           (!f.priority || r.priority === f.priority) &&
-          (!f.assignee || r.assignee === f.assignee) &&
+          (f.unassigned ? !r.assignee : f.assigneeIn?.length ? !!r.assignee && f.assigneeIn.includes(r.assignee) : !f.assignee || r.assignee === f.assignee) &&
           (!q || r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)),
       )
       .sort(ticketComparator(f));
@@ -269,8 +276,11 @@ export class MysqlTicketStore implements TicketStore {
     const args: unknown[] = [];
     if (f.tenantId) (where.push("tenant_id = ?"), args.push(f.tenantId));
     if (f.status) (where.push("status = ?"), args.push(f.status));
+    if (f.active) where.push("status IN ('open','in_progress','waiting_customer')");
     if (f.priority) (where.push("priority = ?"), args.push(f.priority));
-    if (f.assignee) (where.push("assignee = ?"), args.push(f.assignee));
+    if (f.unassigned) where.push("(assignee IS NULL OR assignee = '')");
+    else if (f.assigneeIn?.length) (where.push(`assignee IN (${f.assigneeIn.map(() => "?").join(",")})`), args.push(...f.assigneeIn));
+    else if (f.assignee) (where.push("assignee = ?"), args.push(f.assignee));
     if (f.q) {
       const like = `%${f.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       where.push("(title LIKE ? OR description LIKE ?)");
@@ -331,7 +341,7 @@ export class MysqlTicketStore implements TicketStore {
  * avisos del mismo tipo (número de eventos del ticket) para la idempotencia. Un fallo del aviso nunca rompe la operación.
  * `urgent`: el ticket pasa a prioridad urgente (solo aviso interno al equipo, nunca al cliente).
  */
-export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent", n: number, opts?: { retry?: boolean }) => Promise<TicketNotice | void>;
+export type TicketNotifier = (t: Ticket, kind: "received" | "replied" | "resolved" | "reopened" | "urgent" | "customer_reply", n: number, opts?: { retry?: boolean }) => Promise<TicketNotice | void>;
 
 /**
  * Resultado acreditable de un aviso al solicitante, tomado del registro de envíos (no de la intención de enviar).
@@ -467,17 +477,39 @@ export class TicketService {
     id: number,
     text: string,
     actor: string,
-    opts: { internal?: boolean; tenantId?: string } = {},
+    opts: { internal?: boolean; tenantId?: string; silent?: boolean } = {},
   ): Promise<{ events: TicketEvent[]; eventId: number; notice: TicketNotice | null }> {
     const tk = await this.must(id, opts.tenantId);
     const c = text.trim();
     if (!c) throw new TicketError("invalid_input", "El comentario no puede estar vacío");
     if (tk.status === "closed") throw new TicketError("invalid_transition", "El ticket está cerrado");
+    // ¿Había ya un mensaje de la empresa esperando al equipo? Solo el PRIMERO avisa: los siguientes no repiten el aviso
+    const fromCustomer = !opts.internal && actor.startsWith("customer:");
+    const wasWaiting = fromCustomer ? deriveActivity(tk.status, (await this.store.activity([id])).get(id)).awaitingTeam : false;
     await this.store.update(id, { updatedAt: this.now() });
     const eventId = await this.event(id, actor, "comment", null, null, c.slice(0, 5000), opts.internal ?? false);
+    // Respuesta de la empresa: aviso INTERNO al equipo (la empresa no recibe nada por su propio mensaje)
+    if (fromCustomer && !wasWaiting && tk.status !== "resolved") await this.tell(tk, "customer_reply", eventId);
     // Respuesta PÚBLICA que no escribe el propio solicitante: aviso al solicitante (las notas internas, nunca)
-    const notice = !opts.internal && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
+    const notice = !opts.internal && !opts.silent && tk.requester && !isRequesterActor(actor, tk.requester) ? await this.tell(tk, "replied", eventId) : null;
     return { events: await this.store.events(id), eventId, notice };
+  }
+
+  /**
+   * Responder y resolver: respuesta pública + «Resuelto». Se comprueba ANTES que el estado lo permite (no queda una
+   * respuesta suelta si falla) y se envía un solo aviso al solicitante: el de resolución. Si ya estaba resuelto, es
+   * una respuesta pública normal.
+   */
+  async replyAndResolve(id: number, text: string, actor: string, opts: { tenantId?: string } = {}): Promise<{ ticket: Ticket; events: TicketEvent[]; eventId: number }> {
+    const tk = await this.must(id, opts.tenantId);
+    if (tk.status === "resolved") {
+      const r = await this.reply(id, text, actor, opts);
+      return { ticket: tk, events: r.events, eventId: r.eventId };
+    }
+    if (!TRANSITIONS[tk.status].includes("resolved")) throw new TicketError("invalid_transition", `No se puede resolver un ticket ${tk.status === "closed" ? "cerrado" : "en este estado"}`);
+    const r = await this.reply(id, text, actor, { ...opts, silent: true });
+    const ticket = await this.setStatus(id, "resolved", actor, undefined, opts.tenantId);
+    return { ticket, events: await this.store.events(id), eventId: r.eventId };
   }
 
   /** Estado de la conversación pública de varios tickets (una consulta). */
