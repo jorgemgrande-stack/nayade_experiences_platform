@@ -25,4 +25,8 @@ describe("módulos con textos largos", () => {
   it("llamada a la acción: título y texto parten palabras largas (300 % de zoom)", () => {
     expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />`);
   });
+  it("red de seguridad: el contenedor de cada bloque rompe palabras que no caben", () => {
+    // Tolera el modificador opcional de #1411 («Textos largos») entre la red de seguridad y el margen superior.
+    expect(s).toMatch(/const outerCls = cn\("scroll-mt-24 \[overflow-wrap:break-word\]"(, s\.longText === "wrap" && "studio-wrap")?, MARGIN_TOP/);
+  });
 });
