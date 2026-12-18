@@ -447,6 +447,7 @@ export const TASK_NAV: NavSection[] = [
         children: [
           { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
           { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Consumo de llamadas", href: "/admin/atencion-comercial/telefonia/consumo", capabilities: ["phone", "voice-ai"], roles: ADMIN },
         ],
       },
       { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },

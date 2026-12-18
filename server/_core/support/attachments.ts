@@ -15,8 +15,9 @@ import type { ScanStore } from "../files/scan/worker";
 
 export const ATTACHMENT_LIMITS = { fileBytes: 5 * 1024 * 1024, perMessage: 5, perTicket: 20, ticketBytes: 25 * 1024 * 1024, pendingTtlMs: 24 * 3600_000, reserveMs: 5 * 60_000 } as const;
 
-export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed" | "restricted" | "not_enabled";
-export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped";
+export type AttachmentErrorCode = "invalid_input" | "not_found" | "too_large" | "unsupported" | "limit" | "expired" | "withdrawn" | "scanning" | "blocked" | "scan_failed" | "restricted" | "not_enabled" | "unscanned";
+/** `unscanned` = «Sin analizar»: aceptado sin pasar por el antivirus (modo temporal explícito). NUNCA equivale a `clean`. */
+export type ScanStatus = "pending" | "clean" | "blocked" | "failed" | "skipped" | "unscanned";
 export class AttachmentError extends Error {
   constructor(public readonly code: AttachmentErrorCode, message: string) {
     super(message);
@@ -129,6 +130,8 @@ export interface AttachmentStore {
   retryScan(id: number, nextAt: number, detail: string): Promise<void>;
   /** El equipo reintenta un análisis fallido (vuelve a la cola con intentos a cero). */
   requeueScan(id: number): Promise<boolean>;
+  /** Pasa a cuarentena (`pending`) todos los archivos sin analizar: se analizarán antes de poder descargarse. */
+  requeueUnscanned(): Promise<number>;
   scanSummary(): Promise<{ pending: number; oldestPendingAt: number | null; blocked: number; failed: number }>;
 }
 
@@ -207,6 +210,16 @@ export class MemoryAttachmentStore implements AttachmentStore {
   async retryScan(id: number, nextAt: number, detail: string) {
     const r = this.rows.get(id);
     if (r && r.scanStatus === "pending") Object.assign(r, { scanNextAt: nextAt, scanDetail: detail });
+  }
+  async requeueUnscanned() {
+    let n = 0;
+    for (const r of Array.from(this.rows.values())) {
+      if (r.scanStatus === "unscanned" && r.withdrawnAt === null) {
+        Object.assign(r, { scanStatus: "pending", scanAttempts: 0, scanNextAt: null, scanDetail: null });
+        n++;
+      }
+    }
+    return n;
   }
   async requeueScan(id: number) {
     const r = this.rows.get(id);
@@ -339,6 +352,10 @@ export class MysqlAttachmentStore implements AttachmentStore {
   async retryScan(id: number, nextAt: number, detail: string) {
     await this.pool.query("UPDATE support_ticket_attachments SET scan_next_at = ?, scan_detail = ? WHERE id = ? AND scan_status = 'pending'", [nextAt, detail.slice(0, 200), id]);
   }
+  async requeueUnscanned() {
+    const [res] = await this.pool.query<mysql.ResultSetHeader>("UPDATE support_ticket_attachments SET scan_status = 'pending', scan_attempts = 0, scan_next_at = NULL, scan_detail = NULL WHERE scan_status = 'unscanned' AND withdrawn_at IS NULL");
+    return res.affectedRows;
+  }
   async requeueScan(id: number) {
     const [res] = await this.pool.query<mysql.ResultSetHeader>("UPDATE support_ticket_attachments SET scan_status = 'pending', scan_attempts = 0, scan_next_at = NULL, scan_detail = NULL WHERE id = ? AND scan_status = 'failed' AND withdrawn_at IS NULL", [id]);
     return res.affectedRows === 1;
@@ -359,16 +376,35 @@ export class MysqlAttachmentStore implements AttachmentStore {
 export interface AttachmentServiceOptions {
   now?: () => number;
   /** Estado inicial de un archivo recién subido. `skipped` solo con el análisis desactivado de forma explícita. */
-  initialScan?: ScanStatus;
+  initialScan?: ScanStatus | (() => Promise<ScanStatus>);
+  /** ¿Está habilitada ahora la descarga de archivos sin analizar? Falla cerrado: sin función o con error, no. */
+  unscannedAllowed?: () => Promise<boolean>;
 }
 
 export class AttachmentService {
   private now: () => number;
-  private initialScan: ScanStatus;
+  private initialScan: ScanStatus | (() => Promise<ScanStatus>);
+  private unscannedAllowed: () => Promise<boolean>;
   constructor(private store: AttachmentStore, o: AttachmentServiceOptions | (() => number) = {}) {
     const opts = typeof o === "function" ? { now: o } : o;
     this.now = opts.now ?? Date.now;
     this.initialScan = opts.initialScan ?? "pending";
+    this.unscannedAllowed = async () => {
+      try {
+        return (await opts.unscannedAllowed?.()) === true;
+      } catch {
+        return false;
+      }
+    };
+  }
+
+  /** Estado de un archivo recién subido; si no se puede decidir, cuarentena (`pending`). */
+  private async resolveInitialScan(): Promise<ScanStatus> {
+    try {
+      return typeof this.initialScan === "function" ? await this.initialScan() : this.initialScan;
+    } catch {
+      return "pending";
+    }
   }
 
   /** Sube un archivo (queda pendiente y solo lo puede adjuntar quien lo subió). El ticket ya está verificado por el llamante. */
@@ -383,7 +419,7 @@ export class AttachmentService {
     const meta: Omit<AttachmentMeta, "id"> = {
       ticketId: t.id, tenantId: t.tenantId, eventId: null, internal: false, fileName: safeFileName(file.name, mime), mime, sizeBytes: file.data.length,
       sha256: crypto.createHash("sha256").update(file.data).digest("hex"), uploadedBy: actor.slice(0, 100), createdAt: this.now(),
-      scanStatus: this.initialScan, scanDetail: null, scannedAt: null, scanAttempts: 0, scanNextAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, requestState: null, requestAt: null, requestBy: null, requestReason: null, resolvedAt: null, resolvedBy: null, resolveNote: null, reservedUntil: null, reservedBy: null,
+      scanStatus: await this.resolveInitialScan(), scanDetail: null, scannedAt: null, scanAttempts: 0, scanNextAt: null, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, requestState: null, requestAt: null, requestBy: null, requestReason: null, resolvedAt: null, resolvedBy: null, resolveNote: null, reservedUntil: null, reservedBy: null,
     };
     return { ...meta, id: await this.store.insert(meta, file.data) };
   }
@@ -422,7 +458,7 @@ export class AttachmentService {
   }
 
   /** Descarga. Un pendiente o un adjunto interno no es descargable por la empresa; uno retirado, por nadie; de otro ticket o empresa, nunca. */
-  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean; exceptionalAccess?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
+  async open(ticketId: number, id: number, o: { tenantId?: string; publicOnly?: boolean; exceptionalAccess?: boolean; acceptUnscanned?: boolean } = {}): Promise<AttachmentFile & { data: Buffer }> {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId) || (o.publicOnly && (a.internal || a.eventId === null))) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (a.withdrawnAt !== null || !a.data) throw new AttachmentError("withdrawn", "Este archivo fue retirado por el equipo de soporte");
@@ -434,6 +470,13 @@ export class AttachmentService {
     if (a.scanStatus === "pending") throw new AttachmentError("scanning", "El archivo se está analizando: estará disponible en unos instantes");
     if (a.scanStatus === "blocked") throw new AttachmentError("blocked", "El archivo se ha bloqueado por motivos de seguridad");
     if (a.scanStatus === "failed") throw new AttachmentError("scan_failed", "No se ha podido analizar el archivo: el equipo debe revisarlo");
+    // SIN ANALIZAR: solo con el modo temporal habilitado Y con el aviso aceptado; si no, no se abre. Nunca se trata como limpio.
+    // (`skipped` es el estado heredado de las pruebas con el análisis desactivado: el servidor ya no lo genera.)
+    if (a.scanStatus === "unscanned") {
+      if (!(await this.unscannedAllowed())) throw new AttachmentError("scanning", "El archivo no ha sido analizado y la descarga de archivos sin analizar no está habilitada");
+      if (!o.acceptUnscanned) throw new AttachmentError("unscanned", "Este archivo no ha sido analizado por un antivirus. Confirma que quieres descargarlo");
+      return a as AttachmentFile & { data: Buffer };
+    }
     if (a.scanStatus !== "clean" && a.scanStatus !== "skipped") throw new AttachmentError("scanning", "El archivo no está disponible");
     return a as AttachmentFile & { data: Buffer };
   }
@@ -508,6 +551,11 @@ export class AttachmentService {
     const a = await this.store.get(id);
     if (!a || a.ticketId !== ticketId || (o.tenantId && a.tenantId !== o.tenantId)) throw new AttachmentError("not_found", "Adjunto no encontrado");
     if (!(await this.store.requeueScan(id))) throw new AttachmentError("invalid_input", "Solo se puede reintentar un análisis fallido");
+  }
+
+  /** Pasa a cuarentena todo lo subido sin analizar (al activar el antivirus real). */
+  async requeueUnscanned(): Promise<number> {
+    return this.store.requeueUnscanned();
   }
 
   async purgePending(): Promise<number> {

@@ -7,6 +7,7 @@
  * aquí además se descarta lo que se refiera a un número que no es de la empresa.
  */
 import { callRank, isMissed, type CallDirection } from "../../shared/zadarma";
+import type { UsageDecision } from "../../shared/zadarmaCallUsage";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 import { eventHash, type CallPatch, type CallRow } from "./store";
 import { ZadarmaError } from "./client";
@@ -27,6 +28,7 @@ export type WebhookOutcome = "applied" | "duplicate" | "ignored" | "foreign";
  * Lo que de un aviso de fin de llamada es consumo NUEVO: la llamada cuenta una sola vez (aunque lleguen varios avisos de fin con
  * huellas distintas) y los minutos solo cuentan por encima de lo ya medido; el dato guardado es siempre el último que acredita el proveedor.
  */
+/** `extraSeconds` lleva signo: una corrección a la baja del registro es un ajuste negativo de los minutos medidos. */
 export interface BillableDelta { newCall: boolean; extraSeconds: number }
 
 export class CallsService {
@@ -38,8 +40,8 @@ export class CallsService {
   }
 
   /** Igual que `handle`, y además indica el consumo nuevo de los avisos de fin de llamada (para el medidor). */
-  async handleDetailed(body: Record<string, unknown>): Promise<{ outcome: WebhookOutcome; billable: BillableDelta | null }> {
-    const none = (outcome: WebhookOutcome) => ({ outcome, billable: null });
+  async handleDetailed(body: Record<string, unknown>, opts: { providerVersion?: number | null } = {}): Promise<{ outcome: WebhookOutcome; billable: BillableDelta | null; usage: UsageDecision | null }> {
+    const none = (outcome: WebhookOutcome) => ({ outcome, billable: null, usage: null });
     const ev = s(body.event);
     if (!ev) return none("ignored");
     if (ev === "SMS") return none("ignored"); // lo trata SmsService
@@ -92,13 +94,15 @@ export class CallsService {
     const isEnd = ev === "NOTIFY_END" || ev === "NOTIFY_OUT_END";
     // El estado anterior lo da la propia transacción que guarda el aviso (fila bloqueada): nunca una lectura aparte que pueda fallar
     // o quedar desfasada. Si esa transacción falla, no queda huella y el reintento de Zadarma se aplica (y se mide) una sola vez.
-    const r = await this.d.store.processCallEvent(hash, key, direction, patch);
+    // Lo contestado de un aviso de fin es una OBSERVACIÓN de consumo. La versión del proveedor es `null` mientras Zadarma no documente
+    // ninguna en sus avisos (ver shared/zadarmaCallUsage.ts): sin ella, dos cifras distintas de la misma llamada quedan en conflicto.
+    const answered = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
+    const observation = isEnd ? { seconds: answered, version: opts.providerVersion ?? null } : null;
+    const r = await this.d.store.processCallEvent(hash, key, direction, patch, observation);
     if (!r.fresh) return none("duplicate");
-    if (!isEnd) return none("applied");
-    const prior = r.prior;
-    const meteredBefore = prior && prior.state === "ended" && prior.disposition === "answered" ? prior.durationSeconds ?? 0 : 0;
-    const nowSeconds = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
-    return { outcome: "applied", billable: { newCall: !(prior && prior.state === "ended"), extraSeconds: Math.max(0, nowSeconds - meteredBefore) } };
+    if (!isEnd || !r.usage) return none("applied");
+    // El medidor en memoria solo recibe lo que se SUMA; las correcciones a la baja y los conflictos los resuelve la reconciliación.
+    return { outcome: "applied", billable: { newCall: r.usage.deltaCalls > 0, extraSeconds: r.usage.deltaSeconds }, usage: r.usage };
   }
 
   private endPatch(body: Record<string, unknown>, ext: string | null): CallPatch {

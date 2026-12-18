@@ -25,6 +25,13 @@ export const TELEPHONY_METRICS = {
   NUMBERS_ORDERED: "telephony.numbers.ordered",
 } as const;
 
+/**
+ * Métricas que admiten cantidades NEGATIVAS (correcciones a la baja). El registro persistido de llamadas es la fuente de verdad:
+ * cuando una llamada baja de duración (versión posterior fiable del proveedor o decisión humana) el contador de minutos recibe el
+ * ajuste con signo y vuelve a coincidir con el registro. Solo estas dos; el resto de métricas sigue rechazando negativos.
+ */
+export const SIGNED_TELEPHONY_METRICS: readonly string[] = [TELEPHONY_METRICS.MINUTES_IN, TELEPHONY_METRICS.MINUTES_OUT];
+
 export type CostBearer = "customer_direct" | "internal_operating" | "platform";
 
 export type TelephonyResource =

@@ -89,6 +89,8 @@ import { createTicketRepliesRouter } from "./ticketReplies";
 import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAttachments";
 import { createAttachmentAccessRouter } from "./attachmentAccessRouter";
 import type { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { createAttachmentAntivirusRouter } from "./attachmentAntivirusRouter";
+import type { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import type { AttachmentService } from "../_core/support/attachments";
 import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
@@ -379,6 +381,8 @@ export interface ControlPlaneDeps {
   supportDirectory?: SupportDirectory | null;
   /** Control por empresa de los adjuntos (denegación por defecto). Sin él, el servidor de producción no monta adjuntos. */
   supportAttachmentAccess?: AttachmentAccess | null;
+  /** Control del análisis antivirus (activación por superadmin). Independiente de que los adjuntos estén montados. */
+  supportAttachmentAntivirus?: AttachmentAntivirus | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -4241,6 +4245,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
     router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { scanStatus: d.supportScanStatus ?? null, access: d.supportAttachmentAccess }));
+    if (d.supportAttachmentAntivirus) router.use("/", createAttachmentAntivirusRouter(d.supportAttachmentAntivirus));
     if (d.supportAttachments && d.supportAttachmentAccess) router.use("/", createAttachmentAccessRouter(d.supportAttachmentAccess, async (t) => (await d.reader.getTenant(t)) !== null));
     router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null, directory: d.supportDirectory ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)

@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import { decideUsage, resolveUsage, type UsageDecision, type UsageObservation, type UsageOutcome, type UsageState } from "../../shared/zadarmaCallUsage";
 import {
   ACCOUNT_STATES, NO_CAPABILITIES, NUMBER_STATUSES, ORDER_BLOCKS_RESUBMIT, ORDER_STATES, callRank,
   type AccountState, type CallDirection, type DocFile, type DocGroup, type DocGroupState, type DocIssue, type DocType, DOC_GROUP_STATES, type CallState, type ConfirmationMode, type NumberStatus, type OrderState, type ZadarmaAssignment,
@@ -86,6 +87,18 @@ export interface CallRow {
   recordingRef: string | null;
   contactRef: string | null;
 }
+/** Cifra vigente de consumo de una llamada (ver shared/zadarmaCallUsage.ts). Su existencia = la llamada cuenta una vez. */
+export interface UsageRow extends UsageState { callKey: string; direction: CallDirection; occurredAt: string | null; /** Cambia con cada modificación: sirve para no resolver un conflicto distinto del que se estaba viendo. */ revision: number }
+/** Historial solo de añadir: cada observación y lo que se decidió. */
+export interface UsageLogRow {
+  id: number; callKey: string; eventHash: string | null; outcome: UsageOutcome; seconds: number; version: number | null;
+  deltaSeconds: number; deltaCalls: number; source: "webhook" | "backfill" | "review"; actor: number | null; actorName: string | null; reason: string | null; createdAt: string;
+}
+/** Quién resuelve un conflicto de consumo (se guarda con el nombre de ese momento). */
+export interface UsageReviewer { id: number | null; name: string | null }
+export type UsageReviewResult = { ok: true; decision: UsageDecision } | { ok: false; reason: "not_found" | "not_in_conflict" | "stale" };
+/** Una llamada cuya cifra vigente no coincide con la suma de su historial (nunca debería existir). */
+export interface UsageAudit { callKey: string; rowSeconds: number; logSeconds: number; callsLogged: number }
 export type CallPatch = Partial<Omit<CallRow, "id" | "key" | "extensions">> & { addExtension?: string };
 
 export const SMS_STATUSES = ["queued", "sent", "delivered", "failed", "received"] as const;
@@ -131,7 +144,21 @@ export interface ZadarmaStore {
    * Aviso de llamada: la huella del aviso y su efecto se escriben JUNTOS (una transacción). Si el efecto falla no queda huella y el
    * reintento de Zadarma se aplica; si la huella ya consta, el aviso es un duplicado. `fresh: false` = duplicado.
    */
-  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch): Promise<{ fresh: boolean; call: CallRow | null; prior: CallRow | null }>;
+  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch, usage?: UsageObservation | null): Promise<{ fresh: boolean; call: CallRow | null; prior: CallRow | null; usage: UsageDecision | null }>;
+  /** Consumo de llamadas: cifra vigente, historial, revisión de conflictos, relleno de lo anterior a esta función y comprobación de integridad. */
+  callUsage(key: string): Promise<UsageRow | null>;
+  usageRows(f: { from?: string; to?: string; onlyConflicts?: boolean }): Promise<UsageRow[]>;
+  usageLog(key: string): Promise<UsageLogRow[]>;
+  /**
+   * Decisión de revisión sobre un conflicto abierto: con el motivo y quién la toma, y SOLO si el conflicto sigue siendo el que se veía
+   * (`expectedRevision`). Dos personas resolviendo a la vez: la segunda recibe `not_in_conflict` (o `stale`), nunca una segunda resolución.
+   */
+  reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult>;
+  /** Últimas resoluciones de conflictos (rastro de revisión), de la más reciente a la más antigua. */
+  usageReviews(limit: number): Promise<UsageLogRow[]>;
+  /** Crea el registro de las llamadas ya terminadas que no lo tienen (idempotente). Devuelve cuántas creó. */
+  backfillUsage(): Promise<number>;
+  usageAudit(): Promise<UsageAudit[]>;
   /** Crea o completa la llamada: nunca retrocede de estado ni pisa datos ya conocidos con vacíos. */
   applyCall(key: string, direction: CallDirection, p: CallPatch): Promise<CallRow>;
   call(key: string): Promise<CallRow | null>;
@@ -184,6 +211,10 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   async setSetting(key: SettingKey, value: unknown) { this.settings.set(key, structuredClone(value)); }
   /** Prueba: el siguiente efecto de aviso falla (para comprobar que el reintento se aplica). */
   failNextEffect = false;
+  /** Prueba: la siguiente escritura de consumo falla DESPUÉS de aplicar la llamada (la transacción simulada lo deshace todo). */
+  failNextUsage = false;
+  usage = new Map<string, UsageRow>();
+  usageLogs: UsageLogRow[] = [];
   constructor(private clock: () => string = nowIso) {}
 
   async account() { return { ...this.acc }; }
@@ -235,19 +266,71 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   async order(id: number) { const o = this.ords.find((x) => x.id === id); return o ? { ...o } : null; }
   async orders() { return this.ords.map((o) => ({ ...o })); }
   async updateOrder(id: number, p: Partial<OrderRow>) { const o = this.ords.find((x) => x.id === id); if (o) Object.assign(o, p, { updatedAt: this.clock() }); }
-  async processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
-    if (this.evs.has(hash)) return { fresh: false, call: null, prior: null };
+  private writeUsage(key: string, direction: CallDirection, obs: UsageObservation, hash: string | null, occurredAt: string | null, source: UsageLogRow["source"]): UsageDecision {
+    const cur = this.usage.get(key) ?? null;
+    const d = decideUsage(cur, obs);
+    const n = d.next;
+    const changed = !cur || n.seconds !== cur.seconds || n.version !== cur.version || n.status !== cur.status || n.conflictSeconds !== cur.conflictSeconds || n.conflictVersion !== cur.conflictVersion;
+    this.usage.set(key, { callKey: key, direction: cur?.direction ?? direction, occurredAt: cur?.occurredAt ?? occurredAt, ...n, revision: (cur?.revision ?? 0) + (cur && changed ? 1 : 0) });
+    this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: hash, outcome: d.outcome, seconds: obs.seconds, version: obs.version, deltaSeconds: d.deltaSeconds, deltaCalls: d.deltaCalls, source, actor: null, actorName: null, reason: null, createdAt: this.clock() });
+    return d;
+  }
+  async callUsage(key: string) { const u = this.usage.get(key); return u ? { ...u } : null; }
+  async usageRows(f: { from?: string; to?: string; onlyConflicts?: boolean }) {
+    return Array.from(this.usage.values()).filter((u) => (!f.from || (u.occurredAt ?? "") >= f.from) && (!f.to || (u.occurredAt ?? "") < f.to) && (!f.onlyConflicts || u.status === "conflict")).map((u) => ({ ...u }));
+  }
+  async usageLog(key: string) { return this.usageLogs.filter((l) => l.callKey === key).map((l) => ({ ...l })); }
+  async reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult> {
+    const cur = this.usage.get(key);
+    if (!cur) return { ok: false, reason: "not_found" };
+    if (cur.status !== "conflict") return { ok: false, reason: "not_in_conflict" };
+    if (cur.revision !== expectedRevision) return { ok: false, reason: "stale" };
+    const d = resolveUsage(cur, choose);
+    this.usage.set(key, { ...cur, ...d.next, revision: cur.revision + 1 });
+    this.usageLogs.push({ id: this.usageLogs.length + 1, callKey: key, eventHash: null, outcome: d.outcome, seconds: d.next.seconds, version: d.next.version, deltaSeconds: d.deltaSeconds, deltaCalls: 0, source: "review", actor: by.id, actorName: by.name, reason, createdAt: this.clock() });
+    return { ok: true, decision: d };
+  }
+  async usageReviews(limit: number) { return this.usageLogs.filter((l) => l.source === "review").slice(-limit).reverse().map((l) => ({ ...l })); }
+  async backfillUsage() {
+    let n = 0;
+    for (const c of this.cs) {
+      if (c.state !== "ended" || this.usage.has(c.key)) continue;
+      this.writeUsage(c.key, c.direction, { seconds: c.disposition === "answered" ? c.durationSeconds ?? 0 : 0, version: null }, null, c.startedAt ?? c.endedAt ?? this.clock(), "backfill");
+      n++;
+    }
+    return n;
+  }
+  async usageAudit() {
+    const out: UsageAudit[] = [];
+    for (const u of Array.from(this.usage.values())) {
+      const logs = this.usageLogs.filter((l) => l.callKey === u.callKey);
+      const logSeconds = logs.reduce((a, l) => a + l.deltaSeconds, 0);
+      const callsLogged = logs.reduce((a, l) => a + l.deltaCalls, 0);
+      if (logSeconds !== u.seconds || callsLogged !== 1) out.push({ callKey: u.callKey, rowSeconds: u.seconds, logSeconds, callsLogged });
+    }
+    return out;
+  }
+  async processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch, usage?: UsageObservation | null) {
+    if (this.evs.has(hash)) return { fresh: false, call: null, prior: null, usage: null };
     // Transacción simulada: la huella y el efecto quedan juntos o no queda ninguno.
     const evs = new Set(this.evs);
     const cs = structuredClone(this.cs);
+    const usg = structuredClone(Array.from(this.usage.entries()));
+    const logs = structuredClone(this.usageLogs);
     try {
       this.evs.add(hash);
       if (this.failNextEffect) { this.failNextEffect = false; throw new Error("fallo de escritura simulado"); }
       const prior = this.cs.find((x) => x.key === key);
       const before = prior ? { ...prior, extensions: [...prior.extensions] } : null;
-      return { fresh: true, call: await this.applyCall(key, direction, p), prior: before };
+      const call = await this.applyCall(key, direction, p);
+      let decided: UsageDecision | null = null;
+      if (usage) {
+        if (this.failNextUsage) { this.failNextUsage = false; throw new Error("fallo de escritura de consumo simulado"); }
+        decided = this.writeUsage(key, call.direction, usage, hash, call.startedAt ?? this.clock(), "webhook");
+      }
+      return { fresh: true, call, prior: before, usage: decided };
     } catch (e) {
-      this.evs = evs; this.cs = cs;
+      this.evs = evs; this.cs = cs; this.usage = new Map(usg); this.usageLogs = logs;
       throw e;
     }
   }
@@ -346,6 +429,14 @@ const str = (v: unknown) => (v == null || v === "" ? null : String(v));
 const num = (v: unknown) => (v == null ? null : Number(v));
 const bool = (v: unknown) => v === true || v === 1 || v === "1";
 const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
+const toUsage = (r: Row): UsageRow => ({
+  callKey: String(r.call_key), direction: pick(r.direction, ["in", "out", "internal"] as const, "in"), occurredAt: iso(r.occurred_at),
+  seconds: Number(r.seconds), version: num(r.provider_version), status: r.status === "conflict" ? "conflict" : "ok", conflictSeconds: num(r.conflict_seconds), conflictVersion: num(r.conflict_version), revision: Number(r.revision ?? 0),
+});
+const toUsageLog = (r: Row): UsageLogRow => ({
+  id: Number(r.id), callKey: String(r.call_key), eventHash: str(r.event_hash), outcome: String(r.outcome) as UsageOutcome, seconds: Number(r.seconds), version: num(r.provider_version),
+  deltaSeconds: Number(r.delta_seconds), deltaCalls: Number(r.delta_calls), source: pick(r.source, ["webhook", "backfill", "review"] as const, "webhook"), actor: num(r.actor), actorName: str(r.actor_name), reason: str(r.reason), createdAt: iso(r.created_at) ?? "",
+});
 const dt = (s: string | null | undefined) => (s ? new Date(s) : null);
 
 export function isMissingZadarmaTable(err: unknown): boolean {
@@ -474,15 +565,85 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       await db.execute(sql`UPDATE zadarma_orders SET state = COALESCE(${p.state ?? null}, state), number_id = COALESCE(${p.numberId ?? null}, number_id), provider_ref = COALESCE(${p.providerRef ?? null}, provider_ref), error = ${p.error === undefined ? sql`error` : p.error} WHERE id = ${id}`);
     });
   }
-  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
-    // Una sola transacción: huella + efecto. Si algo falla, nada queda y el reintento se aplica.
+  private async applyUsageOn(tx: Pick<Db, "execute">, key: string, direction: CallDirection, obs: UsageObservation, hash: string | null, occurredAt: string | null): Promise<UsageDecision> {
+    const [r] = rowsOf(await tx.execute(sql`SELECT * FROM zadarma_call_usage WHERE call_key = ${key} FOR UPDATE`));
+    const cur = r ? toUsage(r) : null;
+    const d = decideUsage(cur, obs);
+    const n = d.next;
+    if (!cur) {
+      await tx.execute(sql`INSERT INTO zadarma_call_usage (call_key, direction, occurred_at, seconds, provider_version, status, conflict_seconds, conflict_version) VALUES (${key}, ${direction}, ${dt(occurredAt)}, ${n.seconds}, ${n.version}, ${n.status}, ${n.conflictSeconds}, ${n.conflictVersion})`);
+    } else if (n.seconds !== cur.seconds || n.version !== cur.version || n.status !== cur.status || n.conflictSeconds !== cur.conflictSeconds || n.conflictVersion !== cur.conflictVersion) {
+      await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = ${n.status}, conflict_seconds = ${n.conflictSeconds}, conflict_version = ${n.conflictVersion}, revision = revision + 1 WHERE call_key = ${key}`);
+    }
+    await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source) VALUES (${key}, ${hash}, ${d.outcome}, ${obs.seconds}, ${obs.version}, ${d.deltaSeconds}, ${d.deltaCalls}, 'webhook')`);
+    return d;
+  }
+  callUsage(key: string) { return this.exec(async (db) => { const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage WHERE call_key = ${key}`)); return r ? toUsage(r) : null; }); }
+  usageRows(f: { from?: string; to?: string; onlyConflicts?: boolean }) {
+    return this.exec(async (db) => {
+      const from = f.from ? sql`AND occurred_at >= ${dt(f.from)}` : sql``;
+      const to = f.to ? sql`AND occurred_at < ${dt(f.to)}` : sql``;
+      const only = f.onlyConflicts ? sql`AND status = 'conflict'` : sql``;
+      return rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage WHERE 1 = 1 ${from} ${to} ${only} ORDER BY id`)).map(toUsage);
+    });
+  }
+  usageLog(key: string) { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage_log WHERE call_key = ${key} ORDER BY id`)).map(toUsageLog)); }
+  reviewUsage(key: string, choose: "accepted" | "candidate", by: UsageReviewer, reason: string, expectedRevision: number): Promise<UsageReviewResult> {
     return this.exec((db) => db.transaction(async (tx) => {
-      if (affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) === 0) return { fresh: false, call: null, prior: null };
+      // La fila queda bloqueada hasta el final: dos personas resolviendo a la vez se serializan y la segunda ya no encuentra el conflicto.
+      const [r] = rowsOf(await tx.execute(sql`SELECT * FROM zadarma_call_usage WHERE call_key = ${key} FOR UPDATE`));
+      if (!r) return { ok: false as const, reason: "not_found" as const };
+      const cur = toUsage(r);
+      if (cur.status !== "conflict") return { ok: false as const, reason: "not_in_conflict" as const };
+      if (cur.revision !== expectedRevision) return { ok: false as const, reason: "stale" as const };
+      const d = resolveUsage(cur, choose);
+      const n = d.next;
+      await tx.execute(sql`UPDATE zadarma_call_usage SET seconds = ${n.seconds}, provider_version = ${n.version}, status = 'ok', conflict_seconds = NULL, conflict_version = NULL, revision = revision + 1 WHERE call_key = ${key}`);
+      await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source, actor, actor_name, reason) VALUES (${key}, NULL, ${d.outcome}, ${n.seconds}, ${n.version}, ${d.deltaSeconds}, 0, 'review', ${by.id}, ${by.name}, ${reason})`);
+      return { ok: true as const, decision: d };
+    }));
+  }
+  usageReviews(limit: number) { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_usage_log WHERE source = 'review' ORDER BY id DESC LIMIT ${limit}`)).map(toUsageLog)); }
+  backfillUsage() {
+    return this.exec((db) => db.transaction(async (tx) => {
+      const made = affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_call_usage (call_key, direction, occurred_at, seconds, status)
+        SELECT c.call_key, c.direction, COALESCE(c.started_at, c.ended_at, c.created_at), IF(c.disposition = 'answered', COALESCE(c.duration_s, 0), 0), 'ok'
+        FROM zadarma_calls c WHERE c.state = 'ended' AND NOT EXISTS (SELECT 1 FROM zadarma_call_usage u WHERE u.call_key = c.call_key)`));
+      await tx.execute(sql`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, provider_version, delta_seconds, delta_calls, source)
+        SELECT u.call_key, NULL, 'first', u.seconds, NULL, u.seconds, 1, 'backfill' FROM zadarma_call_usage u
+        WHERE NOT EXISTS (SELECT 1 FROM zadarma_call_usage_log l WHERE l.call_key = u.call_key)`);
+      return made;
+    }));
+  }
+  usageAudit() {
+    return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT u.call_key, u.seconds AS row_seconds, COALESCE(SUM(l.delta_seconds), 0) AS log_seconds, COALESCE(SUM(l.delta_calls), 0) AS calls_logged
+      FROM zadarma_call_usage u LEFT JOIN zadarma_call_usage_log l ON l.call_key = u.call_key GROUP BY u.call_key, u.seconds
+      HAVING row_seconds <> log_seconds OR calls_logged <> 1`)).map((r) => ({ callKey: String(r.call_key), rowSeconds: Number(r.row_seconds), logSeconds: Number(r.log_seconds), callsLogged: Number(r.calls_logged) })));
+  }
+  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch, usage?: UsageObservation | null) {
+    // Una sola transacción: huella + efecto. Si algo falla, nada queda y el reintento se aplica.
+    // Dos avisos DISTINTOS de una llamada nueva a la vez pueden provocar un interbloqueo en la base (ambos crean la fila y la bloquean):
+    // MySQL deshace uno y la transacción entera es repetible sin efectos, así que se reintenta unas pocas veces antes de fallar.
+    return this.withDeadlockRetry(() => this.exec((db) => db.transaction(async (tx) => {
+      if (affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) === 0) return { fresh: false, call: null, prior: null, usage: null };
       // El estado anterior se lee DENTRO de esta transacción y con la fila bloqueada: de él sale el consumo nuevo del aviso.
       const prior: { value: CallRow | null } = { value: null };
       const call = await this.applyCallOn(tx, key, direction, p, (c) => { prior.value = c; });
-      return { fresh: true, call, prior: prior.value };
-    }));
+      // El consumo se escribe en la MISMA transacción: confirmación de la llamada y cifra de consumo quedan juntas o no queda ninguna.
+      const decided = usage ? await this.applyUsageOn(tx, key, call.direction, usage, hash, call.startedAt ?? new Date().toISOString()) : null;
+      return { fresh: true, call, prior: prior.value, usage: decided };
+    })));
+  }
+  private async withDeadlockRetry<T>(run: () => Promise<T>, attempts = 5): Promise<T> {
+    for (let i = 1; ; i++) {
+      try {
+        return await run();
+      } catch (e) {
+        const code = (e as { code?: string; cause?: { code?: string } })?.cause?.code ?? (e as { code?: string })?.code;
+        if (code !== "ER_LOCK_DEADLOCK" || i >= attempts) throw e;
+        await new Promise((r) => setTimeout(r, 10 * i + Math.floor(Math.random() * 20)));
+      }
+    }
   }
   applyCall(key: string, direction: CallDirection, p: CallPatch) {
     return this.exec((db) => this.applyCallOn(db, key, direction, p));
