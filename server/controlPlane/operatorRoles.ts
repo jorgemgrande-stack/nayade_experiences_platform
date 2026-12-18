@@ -18,9 +18,13 @@ export const ROLE_LABEL: Record<OperatorRole, string> = {
 
 const READ: Scope[] = ["tenants:read", "billing:read", "usage:read", "crm:read", "ops:read", "tickets:read", "web:read", "subscriptions:read", "orders:read", "finance:read"];
 
+/** Ámbitos reservados al superadministrador (ni siquiera el administrador los recibe). */
+export const SUPERADMIN_ONLY: readonly Scope[] = ["tickets:restricted"];
+
 export const ROLE_SCOPES: Record<OperatorRole, readonly Scope[]> = {
   superadmin: SCOPES,
-  admin: SCOPES,
+  // El acceso excepcional a documentos con solicitud de retirada pendiente es SOLO del superadministrador: el administrador no lo hereda
+  admin: SCOPES.filter((s) => !SUPERADMIN_ONLY.includes(s)),
   // Comercial edita borradores de la web; publicar queda para administración
   // Comercial consulta suscripciones; operar sobre ellas queda para administración
   // Comercial prepara pedidos (cotización, contrato, aceptación, pago de prueba); aprobar sin pago y activar, administración

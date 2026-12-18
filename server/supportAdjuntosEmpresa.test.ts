@@ -23,7 +23,7 @@ const b64 = (b: Buffer) => b.toString("base64");
 async function boot() {
   let now = 10_000;
   const svc = new TicketService(new MemoryTicketStore(), async (t) => ["acme", "beta"].includes(t), () => ++now);
-  const files = new AttachmentService(new MemoryAttachmentStore(), () => ++now);
+  const files = new AttachmentService(new MemoryAttachmentStore(), { now: () => ++now, initialScan: "skipped" });
   const app = express();
   app.use(express.json({ limit: "256kb" }));
   app.use(authenticate(tokens));
@@ -37,7 +37,7 @@ async function boot() {
   const call = async (m: string, p: string, body?: unknown, tok = CORE) => {
     const r = await fetch(base + p, { method: m, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const ct = r.headers.get("content-type") ?? "";
-    return { status: r.status, body: ct.includes("json") ? ((await r.json()) as any) : Buffer.from(await r.arrayBuffer()) };
+    return { status: r.status, headers: r.headers, body: ct.includes("json") ? ((await r.json()) as any) : Buffer.from(await r.arrayBuffer()) };
   };
   return { svc, call, close: () => server.close() };
 }
@@ -135,6 +135,71 @@ describe("adjuntos de la empresa", () => {
     }
     // cuerpo mal codificado
     expect((await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: "x.png", contentBase64: "***" })).status).toBe(400);
+    close();
+  });
+  it("retirada: acceso revocado al instante (también con enlaces anteriores), motivo obligatorio, rastro en el historial y aislamiento", async () => {
+    const { svc, call, close } = await boot();
+    const a = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket retirada", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const up = (await call("POST", `/tickets/${a.id}/attachments`, { filename: "equivocado.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    expect((await call("POST", `/tickets/${a.id}/comments`, { text: "Le paso el archivo", internal: false, attachmentIds: [up] }, TEAM)).status).toBe(201);
+    // antes: la empresa lo descarga
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`)).status).toBe(200);
+    // sin motivo o con motivo corto: no se retira
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, {}, TEAM)).status).toBe(400);
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "no" }, TEAM)).status).toBe(400);
+    // la empresa no puede retirar (ni siquiera lo suyo) por la ruta del equipo, ni sin scope de escritura
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "motivo de prueba" })).status).toBe(403);
+    // retirada correcta
+    const w = await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "Enviado al cliente equivocado" }, TEAM);
+    expect(w.status).toBe(200);
+    expect(w.body.attachment).toMatchObject({ withdrawn: true, withdrawnBy: "crm:sara", withdrawReason: "Enviado al cliente equivocado" });
+    // después: descarga imposible (410) para empresa y equipo, con el mismo enlace de antes
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`)).status).toBe(410);
+    expect((await call("GET", `/tickets/${a.id}/attachments/${up}`, undefined, TEAM)).status).toBe(410);
+    // la empresa ve el indicador, pero NO el motivo ni quién
+    const cl = (await call("GET", `/commerce/tenants/acme/tickets/${a.id}/attachments`)).body.attachments;
+    expect(cl).toHaveLength(1);
+    expect(cl[0]).toMatchObject({ fileName: "equivocado.png", withdrawn: true });
+    expect(JSON.stringify(cl)).not.toMatch(/equivocado\.png.*Enviado al cliente|withdrawReason|withdrawnBy|sara/);
+    // el equipo ve motivo y autor; y queda una nota interna con el rastro (el historial no se borra)
+    const tm = (await call("GET", `/tickets/${a.id}/attachments`, undefined, TEAM)).body.attachments;
+    expect(tm[0]).toMatchObject({ withdrawn: true, withdrawReason: "Enviado al cliente equivocado" });
+    const { events } = await svc.get(a.id);
+    const note = events.filter((e) => e.internal && /Archivo retirado/.test(e.comment ?? ""));
+    expect(note).toHaveLength(1);
+    expect(note[0].comment).toContain("Enviado al cliente equivocado");
+    expect(note[0].actor).toBe("crm:sara");
+    // retirar dos veces: no se duplica el rastro
+    expect((await call("POST", `/tickets/${a.id}/attachments/${up}/withdraw`, { reason: "otra vez" }, TEAM)).status).toBe(410);
+    // un pendiente (no enviado) no se «retira»: se descarta solo
+    const pend = (await call("POST", `/tickets/${a.id}/attachments`, { filename: "p.png", contentBase64: b64(PNG) }, TEAM)).body.attachment.id;
+    expect((await call("POST", `/tickets/${a.id}/attachments/${pend}/withdraw`, { reason: "motivo de prueba" }, TEAM)).status).toBe(404);
+    // otra empresa: ni ve el rastro ni puede retirar
+    expect((await call("GET", `/commerce/tenants/beta/tickets/${a.id}/attachments`)).status).toBe(404);
+    close();
+  });
+  it("CSV: la descarga por defecto es la versión segura, identificada; el original solo bajo petición y sin alterarse en el almacén", async () => {
+    const { call, close } = await boot();
+    const a = (await call("POST", "/commerce/tenants/acme/tickets", { title: "Ticket csv", description: "Detalle suficiente aquí", requestedBy: U })).body.ticket;
+    const evil = 'nombre,nota,importe\r\nAna,"=HYPERLINK(""http://evil.example/?x=1"",""clic"")",-12.5\r\nLuis,+cmd|\' /C calc\'!A0,@SUM(1)\r\n';
+    const up = (await call("POST", `/commerce/tenants/acme/tickets/${a.id}/attachments`, { requestedBy: U, filename: "datos.csv", contentBase64: Buffer.from(evil).toString("base64") })).body.attachment.id;
+    await call("POST", `/commerce/tenants/acme/tickets/${a.id}/comments`, { text: "csv", requestedBy: U, attachmentIds: [up] });
+    for (const [path, tok] of [[`/commerce/tenants/acme/tickets/${a.id}/attachments/${up}`, CORE], [`/tickets/${a.id}/attachments/${up}`, TEAM]] as const) {
+      const safe = await call("GET", path, undefined, tok);
+      expect(safe.status).toBe(200);
+      expect(safe.headers.get("x-attachment-variant")).toBe("safe");
+      expect(decodeURIComponent(safe.headers.get("content-disposition") ?? "")).toContain("datos (versión segura).csv");
+      expect(Number(safe.headers.get("x-csv-cells-neutralized"))).toBe(3);
+      const text = (safe.body as Buffer).toString("utf8");
+      expect(text).toContain("'=HYPERLINK");
+      expect(text).toContain("'+cmd|");
+      expect(text).toContain("'@SUM(1)");
+      expect(text).toContain(",-12.5"); // los números no se tocan
+      expect(text).not.toMatch(/(^|,|\n)=HYPERLINK|,"=HYPERLINK/);
+      const orig = await call("GET", `${path}?variant=original`, undefined, tok);
+      expect(orig.headers.get("x-attachment-variant")).toBe("original");
+      expect((orig.body as Buffer).toString("utf8")).toBe(evil); // byte a byte el original
+    }
     close();
   });
   it("tipos no admitidos y tickets resueltos", async () => {
