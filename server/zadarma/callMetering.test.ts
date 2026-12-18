@@ -43,7 +43,7 @@ describe("medición de llamadas: sin duplicar", () => {
     expect(t[TELEPHONY_METRICS.MINUTES_IN]).toBe(1);
     expect(t[TELEPHONY_METRICS.WEBHOOK_DUPLICATES]).toBe(1);
   });
-  it("actualizaciones sucesivas de duración: la llamada cuenta una vez, los minutos suman solo la diferencia y se guarda el último dato", async () => {
+  it("dos cifras distintas SIN versión del proveedor: la llamada cuenta una vez, el consumo no cambia y queda el conflicto para revisión", async () => {
     const sink = new InMemoryMeterSink();
     setMeterSink(sink);
     const { calls } = await kit();
@@ -51,9 +51,9 @@ describe("medición de llamadas: sin duplicar", () => {
     await receive(calls, end("d2", 90));
     const t = totals(sink);
     expect(t[TELEPHONY_METRICS.CALLS_IN]).toBe(1);
-    expect(t[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(1.5, 5);
+    expect(t[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(1, 5); // se conserva la primera cifra: no se inventa cuál es la buena
     const [c] = await calls.list({});
-    expect(c.durationSeconds).toBe(90);
+    expect(c.durationSeconds).toBe(90); // el dato de la llamada sí refleja el último aviso; el CONSUMO lo decide la reconciliación
   });
   it("una duración posterior menor no resta lo ya medido ni lo cuenta otra vez", async () => {
     const sink = new InMemoryMeterSink();

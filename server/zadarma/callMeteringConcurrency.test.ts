@@ -48,12 +48,16 @@ describe("medición de llamadas: avisos simultáneos", () => {
   }
   const end = (id: string, duration: number) => callEvent("NOTIFY_END", id, { caller_id: "34600111222", called_did: DID, duration, disposition: "answered", is_recorded: 0 });
 
-  it("dos avisos simultáneos de 60 y 120 segundos suman 120 en total, en cualquier orden de llegada", async () => {
+  it("dos avisos simultáneos de 60 y 120 segundos sin versión: una sola llamada, se conserva la cifra que entró primero y el resto queda en conflicto", async () => {
     for (const order of [[60, 120], [120, 60]]) {
-      const { receive, totals } = await kit();
+      const { k, receive, totals } = await kit();
       await Promise.all(order.map((d) => receive(end("conc2", d))));
       expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(1);
-      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(2, 5);
+      const accepted = totals()[TELEPHONY_METRICS.MINUTES_IN];
+      expect([1, 2].some((m) => Math.abs(accepted - m) < 1e-5)).toBe(true); // 60 o 120 s según quién entró primero, nunca la suma ni un invento
+      const u = await k.store.callUsage("conc2");
+      expect(u?.status).toBe("conflict");
+      expect(u?.seconds).toBe(Math.round(accepted * 60));
     }
   });
   it("avisos fuera de orden (fin, inicio, contestada, inicio repetido) miden la llamada una sola vez", async () => {
