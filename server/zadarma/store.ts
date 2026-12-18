@@ -131,7 +131,7 @@ export interface ZadarmaStore {
    * Aviso de llamada: la huella del aviso y su efecto se escriben JUNTOS (una transacción). Si el efecto falla no queda huella y el
    * reintento de Zadarma se aplica; si la huella ya consta, el aviso es un duplicado. `fresh: false` = duplicado.
    */
-  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch): Promise<{ fresh: boolean; call: CallRow | null }>;
+  processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch): Promise<{ fresh: boolean; call: CallRow | null; prior: CallRow | null }>;
   /** Crea o completa la llamada: nunca retrocede de estado ni pisa datos ya conocidos con vacíos. */
   applyCall(key: string, direction: CallDirection, p: CallPatch): Promise<CallRow>;
   call(key: string): Promise<CallRow | null>;
@@ -236,14 +236,16 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   async orders() { return this.ords.map((o) => ({ ...o })); }
   async updateOrder(id: number, p: Partial<OrderRow>) { const o = this.ords.find((x) => x.id === id); if (o) Object.assign(o, p, { updatedAt: this.clock() }); }
   async processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
-    if (this.evs.has(hash)) return { fresh: false, call: null };
+    if (this.evs.has(hash)) return { fresh: false, call: null, prior: null };
     // Transacción simulada: la huella y el efecto quedan juntos o no queda ninguno.
     const evs = new Set(this.evs);
     const cs = structuredClone(this.cs);
     try {
       this.evs.add(hash);
       if (this.failNextEffect) { this.failNextEffect = false; throw new Error("fallo de escritura simulado"); }
-      return { fresh: true, call: await this.applyCall(key, direction, p) };
+      const prior = this.cs.find((x) => x.key === key);
+      const before = prior ? { ...prior, extensions: [...prior.extensions] } : null;
+      return { fresh: true, call: await this.applyCall(key, direction, p), prior: before };
     } catch (e) {
       this.evs = evs; this.cs = cs;
       throw e;
@@ -475,19 +477,23 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
   processCallEvent(hash: string, key: string, direction: CallDirection, p: CallPatch) {
     // Una sola transacción: huella + efecto. Si algo falla, nada queda y el reintento se aplica.
     return this.exec((db) => db.transaction(async (tx) => {
-      if (affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) === 0) return { fresh: false, call: null };
-      return { fresh: true, call: await this.applyCallOn(tx, key, direction, p) };
+      if (affected(await tx.execute(sql`INSERT IGNORE INTO zadarma_events (event_hash) VALUES (${hash})`)) === 0) return { fresh: false, call: null, prior: null };
+      // El estado anterior se lee DENTRO de esta transacción y con la fila bloqueada: de él sale el consumo nuevo del aviso.
+      const prior: { value: CallRow | null } = { value: null };
+      const call = await this.applyCallOn(tx, key, direction, p, (c) => { prior.value = c; });
+      return { fresh: true, call, prior: prior.value };
     }));
   }
   applyCall(key: string, direction: CallDirection, p: CallPatch) {
     return this.exec((db) => this.applyCallOn(db, key, direction, p));
   }
-  private async applyCallOn(db: Pick<Db, "execute">, key: string, direction: CallDirection, p: CallPatch): Promise<CallRow> {
+  private async applyCallOn(db: Pick<Db, "execute">, key: string, direction: CallDirection, p: CallPatch, onLocked?: (before: CallRow) => void): Promise<CallRow> {
     {
       await db.execute(sql`INSERT IGNORE INTO zadarma_calls (call_key, direction, state) VALUES (${key}, ${direction}, 'ringing')`);
       // Lectura bloqueante de la fila y fusión en servidor: dos avisos simultáneos de la misma llamada se serializan.
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key} FOR UPDATE`));
       const c = toCall(r);
+      onLocked?.({ ...c, extensions: [...c.extensions] });
       mergeCall(c, p);
       await db.execute(sql`UPDATE zadarma_calls SET direction = ${c.direction}, state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef} WHERE call_key = ${key}`);
       return c;

@@ -45,8 +45,9 @@ export function zadarmaWebhookHandlers(o: ZadarmaWebhookOptions = {}) {
     }
     if (!(await licensed())) return void res.status(200).json({ ok: true, ignored: "not_licensed" });
     try {
-      const outcome = event === "SMS" ? await new SmsService(d).handleInbound(body) : await new CallsService(d).handle(body);
-      meterWebhook(body, outcome);
+      const detail = event === "SMS" ? { outcome: await new SmsService(d).handleInbound(body), billable: null } : await new CallsService(d).handleDetailed(body);
+      const outcome = detail.outcome;
+      meterWebhook(body, outcome, detail.billable);
       res.status(200).json({ ok: true, outcome });
     } catch (e) {
       log("webhook_error", { error: e instanceof Error ? e.name.slice(0, 60) : "error" });

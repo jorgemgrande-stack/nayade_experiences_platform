@@ -23,21 +23,33 @@ const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
 
 export type WebhookOutcome = "applied" | "duplicate" | "ignored" | "foreign";
 
+/**
+ * Lo que de un aviso de fin de llamada es consumo NUEVO: la llamada cuenta una sola vez (aunque lleguen varios avisos de fin con
+ * huellas distintas) y los minutos solo cuentan por encima de lo ya medido; el dato guardado es siempre el último que acredita el proveedor.
+ */
+export interface BillableDelta { newCall: boolean; extraSeconds: number }
+
 export class CallsService {
   constructor(private readonly d: ZadarmaDeps) {}
 
   /** Aplica un aviso ya verificado (firma y empresa). Nunca lanza por datos raros: devuelve «ignored». */
   async handle(body: Record<string, unknown>): Promise<WebhookOutcome> {
+    return (await this.handleDetailed(body)).outcome;
+  }
+
+  /** Igual que `handle`, y además indica el consumo nuevo de los avisos de fin de llamada (para el medidor). */
+  async handleDetailed(body: Record<string, unknown>): Promise<{ outcome: WebhookOutcome; billable: BillableDelta | null }> {
+    const none = (outcome: WebhookOutcome) => ({ outcome, billable: null });
     const ev = s(body.event);
-    if (!ev) return "ignored";
-    if (ev === "SMS") return "ignored"; // lo trata SmsService
+    if (!ev) return none("ignored");
+    if (ev === "SMS") return none("ignored"); // lo trata SmsService
     const key = s(body.pbx_call_id);
-    if (!key) return "ignored";
+    if (!key) return none("ignored");
     const hash = eventHash([ev, key, body.call_start, body.internal, body.destination, body.called_did, body.caller_id, body.duration, body.disposition, body.call_id_with_rec]);
 
     const mine = (await this.d.store.numbers()).map((n) => digits(n.e164));
     const did = s(body.called_did);
-    if (did && mine.length && !mine.includes(digits(did))) return "foreign";
+    if (did && mine.length && !mine.includes(digits(did))) return none("foreign");
 
     let direction: CallDirection = "in";
     const patch: CallPatch = {};
@@ -68,7 +80,7 @@ export class CallsService {
         patch.recordingRef = s(body.call_id_with_rec) ?? undefined;
         break;
       default:
-        return "ignored";
+        return none("ignored");
     }
     if (ev === "NOTIFY_START" || ev === "NOTIFY_INTERNAL" || ev === "NOTIFY_END") patch.direction = "in";
     const external = direction === "out" ? patch.to : patch.from;
@@ -77,8 +89,16 @@ export class CallsService {
       if (c) patch.contactRef = c.ref;
     }
     // Huella y efecto en UNA transacción: si guardar falla, no queda marcado como procesado y el reintento de Zadarma se aplica.
+    const isEnd = ev === "NOTIFY_END" || ev === "NOTIFY_OUT_END";
+    // El estado anterior lo da la propia transacción que guarda el aviso (fila bloqueada): nunca una lectura aparte que pueda fallar
+    // o quedar desfasada. Si esa transacción falla, no queda huella y el reintento de Zadarma se aplica (y se mide) una sola vez.
     const r = await this.d.store.processCallEvent(hash, key, direction, patch);
-    return r.fresh ? "applied" : "duplicate";
+    if (!r.fresh) return none("duplicate");
+    if (!isEnd) return none("applied");
+    const prior = r.prior;
+    const meteredBefore = prior && prior.state === "ended" && prior.disposition === "answered" ? prior.durationSeconds ?? 0 : 0;
+    const nowSeconds = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
+    return { outcome: "applied", billable: { newCall: !(prior && prior.state === "ended"), extraSeconds: Math.max(0, nowSeconds - meteredBefore) } };
   }
 
   private endPatch(body: Record<string, unknown>, ext: string | null): CallPatch {

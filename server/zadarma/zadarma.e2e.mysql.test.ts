@@ -387,6 +387,49 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect((await callRows(A)).filter((r) => r.call_key === "w3")).toHaveLength(1);
   });
 
+  it("medición de llamadas sobre MySQL real: simultáneos, 60 y 120 s, desorden e interrupción con reintento", async () => {
+    const { InMemoryMeterSink, setMeterSink } = await import("../_core/metering");
+    const { TELEPHONY_METRICS } = await import("./usageMeter");
+    const sink = new InMemoryMeterSink();
+    setMeterSink(sink);
+    const totals = () => sink.events.filter((e) => e.tenantId === A).reduce<Record<string, number>>((t, e) => ({ ...t, [e.metric]: (t[e.metric] ?? 0) + e.quantity }), {});
+    const end = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000444", called_did: DID, duration: String(d), disposition: "answered" });
+    try {
+      // 1) Seis avisos idénticos a la vez: una sola vez
+      const six = await Promise.all(Array.from({ length: 6 }, () => webhook(A, end("m1", 60))));
+      expect(six.filter((r) => r.json.outcome === "applied")).toHaveLength(1);
+      expect(six.filter((r) => r.json.outcome === "duplicate")).toHaveLength(5);
+      expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(1);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(1, 5);
+      // 2) 60 y 120 s a la vez: la llamada cuenta una vez y los minutos suman 2 (120 s) sea cual sea el orden
+      await Promise.all([webhook(A, end("m2", 60)), webhook(A, end("m2", 120))]);
+      expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(2);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(3, 5);
+      expect((await callRows(A)).filter((r) => r.call_key === "m2")).toHaveLength(1);
+      // 3) Fuera de orden: fin, inicio, inicio repetido
+      await webhook(A, end("m3", 90));
+      await webhook(A, ev("NOTIFY_START", "m3", { caller_id: "34699000444", called_did: DID }));
+      await webhook(A, ev("NOTIFY_START", "m3", { caller_id: "34699000444", called_did: DID }));
+      expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(3);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(4.5, 5);
+      // 4) Interrupción: si falla el guardado no se mide nada; el reintento mide una sola vez
+      const before = { ...totals() };
+      await dbs[A].query("RENAME TABLE zadarma_calls TO zadarma_calls_x");
+      try {
+        expect((await webhook(A, end("m4", 30))).status).toBe(500);
+      } finally {
+        await dbs[A].query("RENAME TABLE zadarma_calls_x TO zadarma_calls");
+      }
+      expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(before[TELEPHONY_METRICS.CALLS_IN]);
+      expect((await webhook(A, end("m4", 30))).json.outcome).toBe("applied");
+      expect((await webhook(A, end("m4", 30))).json.outcome).toBe("duplicate");
+      expect(totals()[TELEPHONY_METRICS.CALLS_IN]).toBe(4);
+      expect(totals()[TELEPHONY_METRICS.MINUTES_IN]).toBeCloseTo(5, 5);
+    } finally {
+      setMeterSink(null);
+    }
+  });
+
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {
     expect(fail(await query(B, "zadarma.smsSenders")).status).toBe(403); // B no tiene la licencia de voz/SMS
     expect(ok(await query(A, "zadarma.smsSenders"))).toEqual([]); // A solo tiene fijos: sin remitente
