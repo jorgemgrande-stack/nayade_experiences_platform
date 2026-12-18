@@ -28,6 +28,8 @@ const DRAFT_PREFIX = "borrador:";
 const draftKey = (slug: string) => `${DRAFT_PREFIX}${slug}`;
 const VERSION_PREFIX = "version:";
 const versionKey = (slug: string) => `${VERSION_PREFIX}${slug}`;
+const POINT_PREFIX = "punto:";
+const pointKey = (slug: string) => `${POINT_PREFIX}${slug}`;
 /** Versiones publicadas que se conservan por página. */
 export const MAX_VERSIONS = 30;
 /** Dirección del menú que lleva a una página (la portada, a «/»). */
@@ -229,7 +231,77 @@ export class PageConflictError extends Error {
   }
 }
 
-export type WriteGuard = { baseToken?: string | null; force?: boolean };
+export type WriteGuard = { baseToken?: string | null; force?: boolean; /** Quién guarda (id de usuario): dueño de sus puntos de restauración */ owner?: string | null };
+
+// ─── Puntos de restauración (ST-03): propios de cada persona y de cada página ────────────────────────────────────
+export const MAX_POINTS = 50;
+export const POINT_DAYS = 30;
+export const POINT_MIN_GAP_MS = 5 * 60 * 1000;
+export type PointReason = "auto" | "publicar" | "recuperar" | "conflicto" | "importar";
+interface PointData { blocks: PageBlock[]; savedAt: string; reason: PointReason; owner: string }
+
+async function ownPointRows(slug: string, owner: string) {
+  const d = await db();
+  const rows = await d.select().from(pageBlocks).where(eq(pageBlocks.pageSlug, pointKey(slug))).orderBy(desc(pageBlocks.sortOrder));
+  return rows.filter((r) => (r.data as unknown as PointData | null)?.owner === owner);
+}
+
+/**
+ * Guarda lo que está a punto de sustituirse como punto de restauración de ESTA persona. Los automáticos se espacian
+ * (uno cada 5 min como máximo); los de publicar, recuperar o conflicto se guardan siempre. Se conservan los 50 últimos
+ * y los de los últimos 30 días, solo de esta persona y página: el historial de publicaciones no se toca. No impide
+ * nunca guardar: si falla, la operación sigue.
+ */
+export async function addRestorePoint(slug: string, owner: string | null | undefined, blocks: PageBlock[] | null | undefined, reason: PointReason): Promise<boolean> {
+  try {
+    if (!owner || !blocks?.length) return false;
+    const d = await db();
+    const own = await ownPointRows(slug, owner);
+    const last = own[0]?.data as unknown as PointData | undefined;
+    const now = Date.now();
+    if (last) {
+      if (JSON.stringify(last.blocks) === JSON.stringify(blocks)) return false;
+      if (reason === "auto" && now - Date.parse(last.savedAt) < POINT_MIN_GAP_MS) return false;
+    }
+    const [top] = await d.select({ n: pageBlocks.sortOrder }).from(pageBlocks).where(eq(pageBlocks.pageSlug, pointKey(slug))).orderBy(desc(pageBlocks.sortOrder)).limit(1);
+    await d.insert(pageBlocks).values({ pageSlug: pointKey(slug), blockType: "punto", sortOrder: (top?.n ?? 0) + 1, isVisible: false, data: { blocks, savedAt: new Date(now).toISOString(), reason, owner } as never });
+    const cutoff = now - POINT_DAYS * 24 * 3600 * 1000;
+    const drop = [...own].filter((r, i) => i >= MAX_POINTS - 1 || Date.parse((r.data as unknown as PointData).savedAt) < cutoff).map((r) => r.id);
+    if (drop.length) await d.delete(pageBlocks).where(inArray(pageBlocks.id, drop));
+    return true;
+  } catch (e) {
+    console.warn("[studio] no se pudo guardar el punto de restauración:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+export async function listRestorePoints(slug: string, owner: string) {
+  await requirePage(slug);
+  return (await ownPointRows(slug, owner)).map((r) => {
+    const p = r.data as unknown as PointData;
+    return { id: r.id, savedAt: p.savedAt, reason: p.reason, blockCount: Array.isArray(p.blocks) ? p.blocks.length : 0 };
+  });
+}
+
+/** El contenido de un punto, solo si es de esta persona y de esta página. */
+export async function getRestorePoint(slug: string, owner: string, id: number) {
+  await requirePage(slug);
+  const row = (await ownPointRows(slug, owner)).find((r) => r.id === id);
+  if (!row) throw new PageBlocksError("Ese punto de restauración no existe o no es tuyo.");
+  return { id, blocks: normalizeBlocks((row.data as unknown as PointData).blocks), savedAt: (row.data as unknown as PointData).savedAt, reason: (row.data as unknown as PointData).reason };
+}
+
+/**
+ * Recuperar un punto de restauración: ANTES de entregarlo se guarda siempre el borrador vigente como punto «recuperar»
+ * (sin el espaciado de 5 minutos), de modo que recuperar dos puntos seguidos nunca deja sin copia lo que se sustituye.
+ * El punto pedido se lee antes de guardar (guardar puede purgar el más antiguo si se llegó al tope).
+ */
+export async function recoverRestorePoint(slug: string, owner: string, id: number) {
+  const point = await getRestorePoint(slug, owner, id);
+  const current = await getDraft(slug);
+  await addRestorePoint(slug, owner, current?.blocks, "recuperar");
+  return point;
+}
 
 /** Exclusión mutua por página: quien guarda o publica espera a quien ya está comprobando la versión. */
 async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
@@ -258,7 +330,11 @@ export async function savePageDraft(slug: string, raw: unknown, guard?: WriteGua
   await requirePage(slug);
   const blocks = normalizeBlocks(raw);
   await withPageLock(slug, async () => {
+    const forced = !!guard?.force && guard.baseToken != null && (await pageToken(slug)) !== guard.baseToken;
     await assertFresh(slug, guard);
+    const prev = await getDraft(slug);
+    // Lo que se va a sustituir queda recuperable: «conservar la mía» sobre lo de otra sesión, siempre; si no, cada 5 min
+    if (prev) await addRestorePoint(slug, guard?.owner, prev.blocks, forced ? "conflicto" : "auto");
     await writeDraft(slug, blocks);
   });
   return { success: true, blocks, token: await pageToken(slug) };
@@ -277,6 +353,7 @@ export async function discardPageDraft(slug: string) {
 export async function publishPage(slug: string, raw?: unknown, author?: string | null, guard?: WriteGuard) {
   return withPageLock(slug, async () => {
     await assertFresh(slug, guard);
+    await addRestorePoint(slug, guard?.owner, (await getDraft(slug))?.blocks, "publicar");
     await publishPageUnlocked(slug, raw, author);
     return { success: true, token: await pageToken(slug) };
   });
@@ -454,6 +531,7 @@ export async function restorePageVersion(slug: string, id: number, guard?: Write
   const blocks = await getVersion(slug, id);
   await withPageLock(slug, async () => {
     await assertFresh(slug, guard);
+    await addRestorePoint(slug, guard?.owner, (await getDraft(slug))?.blocks, "recuperar");
     await writeDraft(slug, blocks);
   });
   return { success: true, blocks, token: await pageToken(slug) };
@@ -528,6 +606,7 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
     await d.update(pageBlocks).set({ pageSlug: target }).where(eq(pageBlocks.pageSlug, input.slug));
     await d.update(pageBlocks).set({ pageSlug: draftKey(target) }).where(eq(pageBlocks.pageSlug, draftKey(input.slug)));
     await d.update(pageBlocks).set({ pageSlug: versionKey(target) }).where(eq(pageBlocks.pageSlug, versionKey(input.slug)));
+    await d.update(pageBlocks).set({ pageSlug: pointKey(target) }).where(eq(pageBlocks.pageSlug, pointKey(input.slug)));
     await d.update(menuItems).set({ url: `/${target}`, updatedAt: new Date() }).where(eq(menuItems.url, `/${input.slug}`));
     if ((await getHomeSlug()) === input.slug) {
       await d.update(systemSettings).set({ value: target }).where(eq(systemSettings.key, HOME_PAGE_SETTING_KEY));
@@ -563,7 +642,7 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
   if (slug === home) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de eliminarla.");
   if (isLegalPageSlug(slug) && !opts.confirmLegal) throw new PageBlocksError("Es un texto legal que tu web enlaza en el pie. Confirma que quieres eliminarlo.");
   const d = await db();
-  await d.delete(pageBlocks).where(or(eq(pageBlocks.pageSlug, slug), eq(pageBlocks.pageSlug, draftKey(slug)), eq(pageBlocks.pageSlug, versionKey(slug))));
+  await d.delete(pageBlocks).where(or(eq(pageBlocks.pageSlug, slug), eq(pageBlocks.pageSlug, draftKey(slug)), eq(pageBlocks.pageSlug, versionKey(slug)), eq(pageBlocks.pageSlug, pointKey(slug))));
   const links = await d.select({ id: menuItems.id }).from(menuItems).where(eq(menuItems.url, `/${slug}`));
   if (links.length) {
     const ids = links.map((l) => l.id);

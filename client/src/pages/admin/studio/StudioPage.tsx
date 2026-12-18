@@ -227,6 +227,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const importDraft = trpc.cms.savePageDraft.useMutation();
+  const recoverPoint = trpc.cms.recoverPoint.useMutation();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Lo que hay ahora en el servidor, para que la persona vea qué ha cambiado la otra sesión antes de decidir
@@ -1496,6 +1497,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           }}
           onRestore={(id) => (perms.canPublish ? setConfirmRestore(id) : void toast.error(denied("publish")))}
           restoring={restore.isPending}
+          onRestorePoint={(id) => {
+            if (!slug || viewing || !doc.loaded) return;
+            // Primero se guarda lo que hay en pantalla y el servidor lo conserva como punto propio; solo entonces se sustituye
+            void (async () => {
+              if (!(await doc.save())) return toast.error(tx("Guarda el borrador antes de recuperar otro."));
+              const p = await recoverPoint.mutateAsync({ slug, id });
+              if (countBlocks(p.blocks as PageBlock[]) > PAGE_LIMITS.blocks) return toast.error(tx("Ese borrador tiene demasiados bloques para esta página."));
+              doc.change(p.blocks as PageBlock[]);
+              setVersionsOpen(false);
+              toast(tx("Borrador recuperado. Con Ctrl+Z vuelves a lo que tenías."));
+            })().catch((e: Error) => toast.error(e.message));
+          }}
         />
       )}
 
