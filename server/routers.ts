@@ -1576,6 +1576,15 @@ export const appRouter = router({
         if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
         return pageBuilderCall(() => getRestorePoint(input.slug, owner, input.id));
       }),
+    // Recuperar un punto: guarda SIEMPRE antes el borrador vigente como punto propio y devuelve el elegido (ST-03)
+    recoverPoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const { recoverRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => recoverRestorePoint(input.slug, owner, input.id));
+      }),
 
     publishPage: adminProcedure
       .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))

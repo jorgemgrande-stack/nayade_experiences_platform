@@ -66,6 +66,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Recuperar mi copia": "Meine Kopie wiederherstellen",
   "Descartar copia": "Kopie verwerfen",
   "Ese borrador tiene demasiados bloques para esta página.": "Dieser Entwurf hat zu viele Blöcke für diese Seite.",
+  "Guarda el borrador antes de recuperar otro.": "Speichere den Entwurf, bevor du einen anderen wiederherstellst.",
   "Borrador recuperado. Con Ctrl+Z vuelves a lo que tenías.": "Entwurf wiederhergestellt. Mit Strg+Z kehren Sie zum vorherigen Stand zurück.",
   "Qué ver": "Was anzeigen",
   "Mis borradores": "Meine Entwürfe",

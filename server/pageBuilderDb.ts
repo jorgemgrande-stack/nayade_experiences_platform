@@ -291,6 +291,18 @@ export async function getRestorePoint(slug: string, owner: string, id: number) {
   return { id, blocks: normalizeBlocks((row.data as unknown as PointData).blocks), savedAt: (row.data as unknown as PointData).savedAt, reason: (row.data as unknown as PointData).reason };
 }
 
+/**
+ * Recuperar un punto de restauración: ANTES de entregarlo se guarda siempre el borrador vigente como punto «recuperar»
+ * (sin el espaciado de 5 minutos), de modo que recuperar dos puntos seguidos nunca deja sin copia lo que se sustituye.
+ * El punto pedido se lee antes de guardar (guardar puede purgar el más antiguo si se llegó al tope).
+ */
+export async function recoverRestorePoint(slug: string, owner: string, id: number) {
+  const point = await getRestorePoint(slug, owner, id);
+  const current = await getDraft(slug);
+  await addRestorePoint(slug, owner, current?.blocks, "recuperar");
+  return point;
+}
+
 /** Exclusión mutua por página: quien guarda o publica espera a quien ya está comprobando la versión. */
 async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
   const d = await db();
