@@ -5,6 +5,7 @@ import type { ZadarmaStore } from "./store";
 import type { EffectivePolicy } from "../../shared/zadarmaPolicy";
 import type { CatalogSource } from "../../shared/zadarmaCatalog";
 import type { PartnerLinkIssuer } from "./partnerLink";
+import type { SipVault } from "./sipCredentials";
 
 /** API de SOLO LECTURA para consultar el catálogo y de dónde salen sus datos. */
 export interface CatalogHandle { api: ZadarmaApi; source: CatalogSource }
@@ -36,6 +37,8 @@ export interface ZadarmaDeps {
   /** Borra las claves de la cuenta de la empresa de su bóveda (no toca la cuenta de Zadarma ni sus números). Idempotente. */
   clearCredentials: (actor: string) => Promise<void>;
   hasCredentials: () => Promise<boolean>;
+  /** Credenciales SIP de la extensión para el motor de voz: bóveda propia de la empresa, separada de las claves de la API. */
+  sip: SipVault;
   /** Modo de la integración: simulado (sin credenciales de distribuidor o forzado) o real. */
   mode: () => "simulated" | "live";
   /**
