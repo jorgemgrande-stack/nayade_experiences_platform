@@ -163,8 +163,8 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
-    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las genera la
-    // plataforma al dar de alta la cuenta (distribuidor) o las pega la empresa si ya tenía cuenta. El secreto también verifica la
+    // Elephant Connect · numeración y telefonía (Zadarma): las claves de la API de la cuenta de la propia empresa. Las pega la
+    // empresa desde su propia cuenta de Zadarma (la plataforma no da de alta cuentas ni actúa como distribuidor). El secreto también verifica la
     // firma de los avisos de llamadas y SMS que llegan al dominio de la empresa.
     id: "zadarma",
     name: "Zadarma (telefonía y numeración)",
@@ -179,6 +179,21 @@ export const PROVIDERS: ProviderDef[] = [
     fields: [
       { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", hidden: true, help: "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.", formatMessage: "Solo letras, números, guiones." } },
       { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", hidden: true, help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
+    ],
+  },
+  {
+    // Elephant Voice · credenciales SIP de la EXTENSIÓN de la centralita (las de la guía «Zadarma + Vapi»), distintas de las claves de la API
+    // de la cuenta. Se guardan desde Telefonía; nunca se muestran ni se registran.
+    id: "zadarma_sip",
+    name: "Zadarma (extensión SIP para la voz con IA)",
+    description: "Usuario y contraseña SIP de una extensión de la centralita, para conectar el agente de voz.",
+    capabilities: ["Conectar el agente de voz (Vapi) como una extensión de la centralita por SIP"],
+    check: "Sin comprobación automática: la validación del SIP exige una llamada real y no se hace desde aquí",
+    panel: { group: "customer", title: "Telefonía (extensión SIP)", summary: "Extensión SIP para el agente de voz.", requires: ["voice-ai"] },
+    fields: [
+      { key: "pbxId", label: "Centralita", secret: false, pattern: /^\d{3,10}$/, panel: { label: "Centralita", hidden: true } },
+      { key: "extension", label: "Extensión", secret: false, pattern: /^\d{3,5}$/, panel: { label: "Extensión", hidden: true } },
+      { key: "password", label: "Contraseña SIP de la extensión", secret: true, pattern: /^[\x21-\x7E]{8,64}$/, panel: { label: "Contraseña SIP", hidden: true, help: "Se conecta desde Telefonía.", formatMessage: "Entre 8 y 64 caracteres visibles, sin espacios." } },
     ],
   },
   {

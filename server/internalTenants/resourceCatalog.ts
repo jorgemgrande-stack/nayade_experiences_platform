@@ -56,6 +56,7 @@ const METRICS: Record<string, MetricMeta> = {
   "telephony.minutes.out": m("count", "Minutos salientes", "Ausgehende Minuten", "Minutos de las llamadas realizadas. Cantidad orientativa: se paga al proveedor.", "Minuten der geführten Anrufe. Richtwert: wird beim Anbieter bezahlt."),
   "telephony.sms.in": m("messages", "SMS recibidos", "Empfangene SMS", "SMS recibidos en los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Auf den Nummern des Unternehmens empfangene SMS. Richtwert: wird beim Anbieter bezahlt."),
   "telephony.sms.out": m("messages", "SMS enviados", "Gesendete SMS", "SMS enviados desde los números de la empresa. Cantidad orientativa: se paga al proveedor.", "Von den Nummern des Unternehmens gesendete SMS. Richtwert: wird beim Anbieter bezahlt."),
+  "telephony.numbers.ordered": m("count", "Números pedidos", "Bestellte Nummern", "Números de teléfono pedidos al proveedor. Cantidad orientativa: el coste lo cobra el proveedor.", "Beim Anbieter bestellte Telefonnummern. Richtwert: die Kosten stellt der Anbieter in Rechnung."),
   // Límites de negocio (cantidades totales, no consumo acumulado)
   users: m("users", "Usuarios", "Benutzer", "Personas con acceso al panel de la empresa.", "Personen mit Zugang zum Panel des Unternehmens."),
   sites: m("sites", "Sedes", "Standorte", "Sedes (centros de trabajo) dadas de alta.", "Angelegte Standorte (Betriebsstätten)."),

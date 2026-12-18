@@ -287,6 +287,20 @@ export function createCentralHandoffRouter(): Router | null {
   });
 }
 
+/** Roles que el acceso corporativo asigna solo (ver `panelRoleFor`), de menos a más privilegio. */
+const AUTO_RANK: Readonly<Record<string, number>> = { readonly: 0, agente: 1, admin: 2 };
+/**
+ * Fila creada por el propio acceso corporativo (`corp:` en openId; método «corporate», o «corporate:<rol>» con el último rol
+ * que asignó el sistema). Si el rol actual ya no coincide con ese, alguien lo cambió a mano y se respeta.
+ */
+function autoCorporateRole(u: { openId: string | null; loginMethod: string | null; role: string | null }): { auto: boolean; marked: boolean; follows: (to: string) => boolean } {
+  const m = /^corporate(?::(admin|agente|readonly))?$/.exec(String(u.loginMethod ?? ""));
+  const auto = !!m && String(u.openId ?? "").startsWith("corp:") && u.role !== null && u.role in AUTO_RANK;
+  // Con marca: sigue a los permisos en ambos sentidos mientras nadie lo toque. Sin marca (filas anteriores, de procedencia
+  // ambigua: pudieron cambiarse a mano) NO se modifica el rol; solo se adopta la marca cuando ya coincide con lo que dan los permisos.
+  return { auto, marked: !!m?.[1], follows: () => !!m?.[1] && u.role === m[1] };
+}
+
 /**
  * Acceso corporativo (empresa interna): canje del pase firmado por el plano de control. Ver `_core/corporate/access.ts`.
  * Inactivo sin secreto. NO es soporte delegado: sesión habitual, usuario propio y permisos propios.
@@ -301,9 +315,17 @@ export function createCorporateRouter(): Router {
       const mail = email.trim().toLowerCase();
       const rows = await db.select().from(users).where(eq(users.email, mail)).limit(1);
       const found = rows[0];
-      // Un usuario que ya existe conserva su rol y sus permisos: aquí no se modifican nunca
-      if (found) return { id: found.id, passwordHash: found.passwordHash ?? null, isActive: !!found.isActive, created: false };
-      await db.insert(users).values({ openId: `corp:${randomUUID()}`, email: mail, name, role, loginMethod: "corporate", isActive: true, inviteAccepted: true });
+      if (found) {
+        // Un usuario que ya existe conserva su rol y sus permisos propios. Solo el rol que ESTE acceso asignó automáticamente
+        // sigue a los permisos vigentes del empleado, para que quien pierde permisos en Mi Big Elephant no se quede como «equipo»
+        // en el panel (y recupere el rol al devolvérselos). Nunca toca roles cambiados a mano, ajenos (cliente, invitaciones, altas
+        // propias), ni reactiva usuarios; las filas anteriores a esta marca (procedencia ambigua) conservan su rol y solo adoptan la marca cuando ya coincide.
+        const auto = autoCorporateRole(found);
+        if (auto.auto && found.role !== role && auto.follows(role)) await db.update(users).set({ role, loginMethod: `corporate:${role}` }).where(eq(users.id, found.id));
+        else if (auto.auto && !auto.marked && found.role === role) await db.update(users).set({ loginMethod: `corporate:${role}` }).where(eq(users.id, found.id));
+        return { id: found.id, passwordHash: found.passwordHash ?? null, isActive: !!found.isActive, created: false };
+      }
+      await db.insert(users).values({ openId: `corp:${randomUUID()}`, email: mail, name, role, loginMethod: `corporate:${role}`, isActive: true, inviteAccepted: true });
       const again = (await db.select().from(users).where(eq(users.email, mail)).limit(1))[0];
       return again ? { id: again.id, passwordHash: null, isActive: !!again.isActive, created: true } : null;
     },
