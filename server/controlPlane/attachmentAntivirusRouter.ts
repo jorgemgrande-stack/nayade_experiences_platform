@@ -1,7 +1,7 @@
 /**
  * Control del análisis antivirus de los adjuntos: `/cp/v1/support/attachments/antivirus`.
  *  - GET (tickets:read): estado REAL (requisitos medidos ahora contra el servicio) y ajuste guardado.
- *  - PUT (tickets:restricted, solo superadmin): activar o desactivar con motivo, versión esperada y confirmación explícita.
+ *  - PUT (tickets:restricted, solo superadmin): activar/desactivar el análisis o habilitar/cerrar el modo temporal «sin analizar» (`expectedVersion` = versión del ajuste que se cambia: `version` o `unscanned.version`), con motivo, versión esperada y confirmación explícita.
  *    Activar re-valida todo contra el servicio real; si falta algo, responde 422 con los requisitos que fallan y no cambia nada.
  */
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
@@ -26,10 +26,10 @@ export function createAttachmentAntivirusRouter(av: AttachmentAntivirus): Router
     res.json(await av.status());
   }));
   r.put("/support/attachments/antivirus", requireScope("tickets:restricted"), wrap(async (req, res) => {
-    const b = z.object({ action: z.enum(["activate", "deactivate"]), reason: z.string().max(500), expectedVersion: z.number().int().min(0), confirm: z.literal(true) }).strict().parse(req.body);
+    const b = z.object({ action: z.enum(["activate", "deactivate", "allow_unscanned", "disallow_unscanned"]), reason: z.string().max(500), expectedVersion: z.number().int().min(0), confirm: z.literal(true) }).strict().parse(req.body);
     const by = `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
-    const out = b.action === "activate" ? await av.activate(b.reason, b.expectedVersion, by) : await av.deactivate(b.reason, b.expectedVersion, by);
-    opsLog("warn", "Support", b.action === "activate" ? "attachment_antivirus_activated" : "attachment_antivirus_deactivated", { by, version: out.version });
+    const out = b.action === "activate" ? await av.activate(b.reason, b.expectedVersion, by) : b.action === "deactivate" ? await av.deactivate(b.reason, b.expectedVersion, by) : b.action === "allow_unscanned" ? await av.allowUnscanned(b.reason, b.expectedVersion, by) : await av.disallowUnscanned(b.reason, b.expectedVersion, by);
+    opsLog("warn", "Support", `attachment_antivirus_${b.action}`, { by, version: b.action.includes("unscanned") ? out.unscanned.version : out.version });
     res.json(out);
   }));
   return r;

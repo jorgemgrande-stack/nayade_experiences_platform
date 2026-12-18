@@ -306,7 +306,14 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { AttachmentService, MemoryAttachmentStore } = await import("./_core/support/attachments");
   const { CannedReplyStore } = await import("./_core/support/cannedReplies");
   const { MemorySettingsStore } = await import("./crm/leadNotices");
-  const supportAttachments = supportKit && o.supportAttachments !== false ? new AttachmentService(new MemoryAttachmentStore()) : null;
+  // Control del antivirus y del modo temporal «sin analizar» (opcional): mismos ajustes en MySQL del CRM que en producción
+  const avMode = o.antivirus;
+  const avSettings = avMode ? new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool) : null;
+  const fakeScanner = avMode && avMode !== "unconfigured" ? { scan: async () => ({ verdict: "clean" as const }), health: async () => (avMode === "down" ? { up: false, version: null, signaturesAt: null, reason: "timeout" } : { up: true, version: "ClamAV 1.4.1/27500", signaturesAt: Date.now() - (avMode === "stale" ? 72 : 2) * 3600_000 }) } : null;
+  const avRequeue: { fn: (() => Promise<number>) | null } = { fn: null };
+  const supportAttachmentAntivirus = avSettings ? new (await import("./_core/support/attachmentAntivirus")).AttachmentAntivirus({ settings: avSettings, scanner: fakeScanner, switchOn: true, tableReady: true, onActivated: async () => (avRequeue.fn ? avRequeue.fn() : 0) }) : undefined;
+  const supportAttachments = supportKit && o.supportAttachments !== false ? new AttachmentService(new MemoryAttachmentStore(), supportAttachmentAntivirus ? { initialScan: () => supportAttachmentAntivirus.initialScan(), unscannedAllowed: () => supportAttachmentAntivirus.unscannedAllowed() } : {}) : null;
+  if (supportAttachments) avRequeue.fn = () => supportAttachments.requeueUnscanned();
   // Antivirus simulado en proceso (sin ClamAV): reconoce la cadena de prueba EICAR; analiza cada segundo
   const { ScanWorker } = await import("./_core/files/scan/worker");
   // Interruptor de pruebas: `av.down = true` simula ClamAV caído (los archivos siguen en cuarentena y se reintentan)
@@ -319,11 +326,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     : null;
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
-  const avMode = o.antivirus;
-  const avSettings = avMode ? new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool) : null;
-  const fakeScanner = avMode && avMode !== "unconfigured" ? { scan: async () => ({ verdict: "clean" as const }), health: async () => (avMode === "down" ? { up: false, version: null, signaturesAt: null, reason: "timeout" } : { up: true, version: "ClamAV 1.4.1/27500", signaturesAt: Date.now() - (avMode === "stale" ? 72 : 2) * 3600_000 }) } : null;
-  const supportAttachmentAntivirus = avSettings ? new (await import("./_core/support/attachmentAntivirus")).AttachmentAntivirus({ settings: avSettings, scanner: fakeScanner, switchOn: true, tableReady: true }) : undefined;
-  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.active() } : {}) }) : undefined;
+  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate() } : {}) }) : undefined;
   const cpApp = createControlPlaneApp({
     ...(supportKit ? { supportAttachments, ...(supportAttachmentAccess ? { supportAttachmentAccess } : {}), ...(supportAttachmentAntivirus ? { supportAttachmentAntivirus } : {}), supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),

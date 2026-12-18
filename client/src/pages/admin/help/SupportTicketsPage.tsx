@@ -248,6 +248,11 @@ function TicketDetail({ id }: { id: number }) {
                       <span className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${a.scan === "scanning" ? "border-border text-muted-foreground" : "border-destructive/40 text-destructive"}`} data-testid={`archivo-${a.scan}`} role="status">
                         <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName} · {t(`help.support.scan_${a.scan}`)}
                       </span>
+                    ) : a.scan === "unscanned" ? (
+                    <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" data-testid="archivo-sin-analizar" onClick={() => { void requestCsvOriginal(t("help.support.unscannedWarn"), t("help.support.unscannedConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, acceptUnscanned: true })); }}>
+                      <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
+                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
+                    </button>
                     ) : (
                     <>
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>

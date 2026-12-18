@@ -106,3 +106,123 @@ describe("control del análisis antivirus de adjuntos", () => {
     expect(await access.allowed("acme")).toBe(false);
   });
 });
+
+import { AttachmentService, MemoryAttachmentStore } from "./_core/support/attachments";
+import { UNSCANNED_MAX_MS, ATTACHMENT_SCAN_MODE_KEY } from "./_core/support/attachmentAntivirus";
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 3)]);
+const makeMode = (o: Parameters<typeof make>[0] = {}) => {
+  let now = NOW;
+  const settings = new MemSettings();
+  let requeued = 0;
+  const av = new AttachmentAntivirus({ settings: settings as never, scanner: o.scanner === undefined ? scanner({}) : o.scanner, switchOn: o.switchOn ?? true, tableReady: o.tableReady ?? true, now: () => now, onActivated: async () => ++requeued });
+  return { settings, av, tick: (ms: number) => (now += ms), requeued: () => requeued };
+};
+
+describe("modo temporal «sin analizar»", () => {
+  it("por defecto no está permitido; habilitarlo exige motivo, interruptor y tabla, y no necesita el servicio antivirus", async () => {
+    const { av } = makeMode({ scanner: null });
+    expect(await av.unscannedAllowed()).toBe(false);
+    expect(await av.gate()).toBe(false);
+    await expect(av.allowUnscanned("corto", 0, "operator:x")).rejects.toMatchObject({ code: "invalid_input" });
+    const off = makeMode({ scanner: null, switchOn: false });
+    await expect(off.av.allowUnscanned("Decisión de Dirección", 0, "operator:x")).rejects.toMatchObject({ code: "requirements_not_met", failed: ["switch"] });
+    const out = await av.allowUnscanned("Decisión expresa de Dirección", 0, "operator:jorge");
+    expect(out.mode).toBe("unscanned");
+    expect(out.unscanned).toMatchObject({ allowed: true, expiresAt: NOW + UNSCANNED_MAX_MS });
+    expect(await av.gate()).toBe(true);
+    expect(await av.initialScan()).toBe("unscanned");
+  });
+
+  it("caduca solo a los 30 días y se cierra al instante a mano; ajuste corrupto o almacén caído = no permitido", async () => {
+    const m = makeMode({ scanner: null });
+    await m.av.allowUnscanned("Decisión expresa de Dirección", 0, "operator:x");
+    m.tick(UNSCANNED_MAX_MS - 1000);
+    expect(await m.av.unscannedAllowed()).toBe(true);
+    m.tick(2000);
+    expect(await m.av.unscannedAllowed()).toBe(false);
+    await m.av.allowUnscanned("Renovación expresa de Dirección", 1, "operator:x");
+    expect(await m.av.unscannedAllowed()).toBe(true);
+    await m.av.disallowUnscanned("Cierre por decisión de Dirección", 2, "operator:x");
+    expect(await m.av.unscannedAllowed()).toBe(false);
+    m.settings.rows.set(ATTACHMENT_SCAN_MODE_KEY, { value: { mode: "unscanned_allowed" }, version: 9 });
+    expect(await m.av.unscannedAllowed()).toBe(false);
+    m.settings.rows.set(ATTACHMENT_SCAN_MODE_KEY, { value: { mode: "unscanned_allowed", by: "x", at: 1, reason: "r", expiresAt: NOW + 3 * UNSCANNED_MAX_MS }, version: 10 });
+    expect(await m.av.unscannedAllowed()).toBe(true);
+    m.settings.failing = true;
+    expect(await m.av.unscannedAllowed()).toBe(false);
+  });
+
+  it("activar el antivirus apaga el modo, devuelve lo subido a cuarentena y a partir de ahí los archivos nacen pendientes", async () => {
+    const m = makeMode();
+    await m.av.allowUnscanned("Decisión expresa de Dirección", 0, "operator:x");
+    await m.av.activate("Servicio validado por Dirección", 0, "operator:x");
+    expect(m.requeued()).toBe(1);
+    expect(await m.av.unscannedAllowed()).toBe(false);
+    expect((await m.av.status()).mode).toBe("scan");
+    expect(await m.av.initialScan()).toBe("pending");
+    await expect(m.av.allowUnscanned("Decisión expresa de Dirección", 2, "operator:x")).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  it("una caída del servicio antivirus tras activarlo NUNCA habilita el modo: los archivos siguen en cuarentena", async () => {
+    let up = true;
+    const flaky: FileScanner = { scan: async () => ({ verdict: "clean" }), health: async () => ({ up, version: "ClamAV 1.4", signaturesAt: NOW - 3600_000 }) };
+    const m = makeMode({ scanner: flaky });
+    await m.av.activate("Servicio validado por Dirección", 0, "operator:x");
+    up = false;
+    expect(await m.av.initialScan()).toBe("pending");
+    expect(await m.av.unscannedAllowed()).toBe(false);
+    expect(await m.av.gate()).toBe(true); // el análisis sigue activado: los archivos esperan en cuarentena, no se abren
+    expect((await m.av.status()).mode).toBe("scan");
+  });
+});
+
+describe("archivos «Sin analizar» (servicio)", () => {
+  const boot = (allowed: () => Promise<boolean>) => {
+    const store = new MemoryAttachmentStore();
+    const files = new AttachmentService(store, { initialScan: "unscanned", unscannedAllowed: allowed });
+    return { files, store };
+  };
+  const up = (files: AttachmentService) => files.upload({ id: 1, tenantId: "acme" }, { name: "ficticio.png", data: PNG }, "customer:acme/persona@ficticia.example");
+
+  it("nace «unscanned» (nunca limpio); sin el modo vigente no se abre; con el modo y sin aceptar el aviso tampoco; con ambos sí", async () => {
+    let allowed = false;
+    const { files } = boot(async () => allowed);
+    const a = await up(files);
+    expect(a.scanStatus).toBe("unscanned");
+    await expect(files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true })).rejects.toMatchObject({ code: "scanning" });
+    allowed = true;
+    await expect(files.open(1, a.id, { tenantId: "acme" })).rejects.toMatchObject({ code: "unscanned" });
+    const f = await files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true });
+    expect(f.scanStatus).toBe("unscanned");
+    allowed = false; // reversión: cerrado al instante
+    await expect(files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true })).rejects.toMatchObject({ code: "scanning" });
+  });
+
+  it("aislamiento: otra empresa no lo abre aunque se acepte el aviso", async () => {
+    const { files } = boot(async () => true);
+    const a = await up(files);
+    await expect(files.open(1, a.id, { tenantId: "beta", acceptUnscanned: true })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("si el estado del modo falla, falla cerrado (no se abre)", async () => {
+    const { files } = boot(async () => { throw new Error("db"); });
+    const a = await up(files);
+    await expect(files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true })).rejects.toMatchObject({ code: "scanning" });
+  });
+
+  it("al activar el antivirus lo «sin analizar» vuelve a cuarentena; bloqueados y fallidos NO se liberan", async () => {
+    const { files, store } = boot(async () => true);
+    const a = await up(files);
+    const b = await up(files);
+    const c = await up(files);
+    const rows = (store as unknown as { rows: Map<number, { scanStatus: string }> }).rows;
+    rows.get(b.id)!.scanStatus = "blocked";
+    rows.get(c.id)!.scanStatus = "failed";
+    expect(await files.requeueUnscanned()).toBe(1);
+    expect(rows.get(a.id)!.scanStatus).toBe("pending");
+    expect(rows.get(b.id)!.scanStatus).toBe("blocked");
+    expect(rows.get(c.id)!.scanStatus).toBe("failed");
+    await expect(files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true })).rejects.toMatchObject({ code: "scanning" });
+  });
+});

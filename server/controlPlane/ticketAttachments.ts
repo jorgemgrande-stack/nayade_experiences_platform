@@ -22,7 +22,7 @@ type ViewIn = { scanStatus?: string; scanDetail?: string | null; id: number; fil
 /** Vista para el EQUIPO: incluye quién retiró el archivo y por qué. */
 export const attachmentView = (a: ViewIn) => ({ id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, internal: a.internal, scanStatus: a.scanStatus ?? "clean", scanDetail: a.scanDetail ?? null, withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null, withdrawnBy: a.withdrawnBy ?? null, withdrawReason: a.withdrawReason ?? null, request: a.requestState ? { state: a.requestState, at: a.requestAt ?? null, by: a.requestBy ?? null, reason: a.requestReason ?? null, resolvedAt: a.resolvedAt ?? null, resolvedBy: a.resolvedBy ?? null, note: a.resolveNote ?? null } : null });
 /** Vista para la EMPRESA: sabe que un archivo fue retirado y cuándo, pero no el motivo ni quién. */
-export const customerAttachmentView = (a: ViewIn, tenantId?: string) => ({ request: a.requestState ? { state: a.requestState, at: a.requestAt ?? null, resolvedAt: a.resolvedAt ?? null, note: a.requestState === "rejected" ? (a.resolveNote ?? null) : null } : null, canRequestWithdrawal: !!tenantId && (a.withdrawnAt ?? null) === null && a.requestState !== "pending" && (a.uploadedBy ?? "").startsWith(`customer:${tenantId}/`), id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, scan: ((s) => (s === "clean" || s === "skipped" ? "available" : s === "pending" ? "scanning" : s === "blocked" ? "blocked" : "failed"))(a.scanStatus ?? "clean"), withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
+export const customerAttachmentView = (a: ViewIn, tenantId?: string) => ({ request: a.requestState ? { state: a.requestState, at: a.requestAt ?? null, resolvedAt: a.resolvedAt ?? null, note: a.requestState === "rejected" ? (a.resolveNote ?? null) : null } : null, canRequestWithdrawal: !!tenantId && (a.withdrawnAt ?? null) === null && a.requestState !== "pending" && (a.uploadedBy ?? "").startsWith(`customer:${tenantId}/`), id: a.id, fileName: a.fileName, mime: a.mime, sizeBytes: a.sizeBytes, createdAt: a.createdAt, eventId: a.eventId, scan: ((s) => (s === "clean" || s === "skipped" ? "available" : s === "unscanned" ? "unscanned" : s === "pending" ? "scanning" : s === "blocked" ? "blocked" : "failed"))(a.scanStatus ?? "clean"), withdrawn: (a.withdrawnAt ?? null) !== null, withdrawnAt: a.withdrawnAt ?? null });
 
 /** ¿Es un CSV (texto con extensión .csv)? Es el único formato que una hoja de cálculo interpreta con fórmulas. */
 export const isCsv = (a: { fileName: string; mime: string }) => a.mime === "text/plain" && /\.csv$/i.test(a.fileName);
@@ -32,8 +32,13 @@ export const isCsv = (a: { fileName: string; mime: string }) => a.mime === "text
  * nombre «… (versión segura).csv» y cabecera X-Attachment-Variant: safe); el ORIGINAL solo con `variant=original` y queda
  * registrado. El archivo guardado nunca se modifica.
  */
-export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer }, o: { variant?: unknown; onOriginalCsv?: () => void } = {}) {
+export function sendAttachment(res: Response, a: { fileName: string; mime: string; data: Buffer; scanStatus?: string }, o: { variant?: unknown; onOriginalCsv?: () => void } = {}) {
   let { fileName, data } = a;
+  // Un archivo sin analizar se identifica SIEMPRE como tal en la respuesta (nunca se presenta como limpio)
+  if (a.scanStatus === "unscanned") {
+    res.setHeader("X-Scan-Status", "unscanned");
+    res.setHeader("Access-Control-Expose-Headers", "X-Scan-Status, X-Attachment-Variant, X-Csv-Cells-Neutralized, X-Csv-Ambiguous, Content-Disposition");
+  }
   if (isCsv(a)) {
     if (o.variant === "original") {
       o.onOriginalCsv?.();
@@ -59,7 +64,7 @@ export function sendAttachment(res: Response, a: { fileName: string; mime: strin
   res.end(data);
 }
 
-export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "scanning" || code === "scan_failed" || code === "restricted" ? 423 : code === "blocked" || code === "not_enabled" ? 403 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
+export const attachmentStatus = (code: string) => (code === "not_found" ? 404 : code === "withdrawn" || code === "expired" ? 410 : code === "scanning" || code === "scan_failed" || code === "restricted" ? 423 : code === "blocked" || code === "not_enabled" ? 403 : code === "unscanned" ? 428 : code === "too_large" ? 413 : code === "unsupported" ? 415 : code === "limit" ? 422 : 400);
 
 /** Denegación por defecto: la empresa solo usa adjuntos si el control por empresa lo permite (sin control, solo pruebas). */
 export async function requireAttachmentsEnabled(access: AttachmentAccess | null | undefined, tenantId: string): Promise<void> {
@@ -121,7 +126,9 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     const { ticket } = await tickets.get(id.parse(req.params.id));
     const aid = id.parse(req.params.aid);
     await requireAttachmentsEnabled(o.access, ticket.tenantId);
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: ticket.tenantId }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, tenant: ticket.tenantId, attachment: aid, by: who(req), via: "team" }) });
+    const opened = await files.open(ticket.id, aid, { tenantId: ticket.tenantId, acceptUnscanned: req.query.ack === "unscanned" });
+    if (opened.scanStatus === "unscanned") opsLog("warn", "Support", "attachment_unscanned_downloaded", { ticket: ticket.id, tenant: ticket.tenantId, attachment: aid, by: who(req), via: "team" });
+    sendAttachment(res, opened, { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, tenant: ticket.tenantId, attachment: aid, by: who(req), via: "team" }) });
   }));
 
   // Retirada de un adjunto ya enviado (equipo): acceso revocado y contenido borrado al instante, con motivo y rastro en el historial
@@ -143,7 +150,7 @@ export function createTicketAttachmentsRouter(tickets: TicketService, files: Att
     const { ticket } = await tickets.get(id.parse(req.params.id));
     const aid = id.parse(req.params.aid);
     await requireAttachmentsEnabled(o.access, ticket.tenantId);
-    const file = await files.open(ticket.id, aid, { tenantId: ticket.tenantId, exceptionalAccess: true });
+    const file = await files.open(ticket.id, aid, { tenantId: ticket.tenantId, exceptionalAccess: true, acceptUnscanned: req.query.ack === "unscanned" });
     await tickets.reply(ticket.id, `ACCESO EXCEPCIONAL al documento «${file.fileName}» (solicitud de retirada pendiente). Motivo: ${reason}`, who(req), { internal: true, silent: true });
     opsLog("warn", "Support", "attachment_restricted_access", { ticket: ticket.id, attachment: aid, tenant: ticket.tenantId, by: who(req) });
     sendAttachment(res, file, { variant: "original" === req.query.variant ? "original" : undefined });

@@ -14,7 +14,7 @@ const ok = (r: Res, status = 200) => {
   return r.json;
 };
 
-async function setup(label: string, antivirus: "up" | "down") {
+async function setup(label: string, antivirus: "up" | "down" | "unconfigured") {
   const s = await startElephantStack(URL_!, { label, perMinute: 100_000, support: true, attachmentAccess: true, antivirus });
   const companyId = ok(await s.cp("POST", "/crm/companies", { token: s.adminToken, body: { name: "Empresa AV ficticia" } }), 201).company.id;
   const contactId = ok(await s.cp("POST", `/crm/companies/${companyId}/contacts`, { token: s.adminToken, body: { name: "Admin", email: `admin-av-${s.run}@prueba.example` } }), 201).contact.id;
@@ -112,4 +112,170 @@ describe.skipIf(!URL_)("control antivirus de adjuntos (e2e MySQL) — servicio c
     const t = await k.ticket();
     expect((await k.upload(t)).status).toBe(403);
   }, 60_000);
+});
+
+/** Segunda empresa ficticia en el mismo stack (aislamiento). */
+async function secondTenant(k: Awaited<ReturnType<typeof setup>>, id: string) {
+  const companyId = ok(await k.s.cp("POST", "/crm/companies", { token: k.s.adminToken, body: { name: `Empresa ${id} ficticia` } }), 201).company.id;
+  const contactId = ok(await k.s.cp("POST", `/crm/companies/${companyId}/contacts`, { token: k.s.adminToken, body: { name: "Admin", email: `admin-${id}-${k.s.run}@prueba.example` } }), 201).contact.id;
+  const tenantId = `${id}-${k.s.run}`;
+  ok(await k.s.cp("POST", `/crm/companies/${companyId}/onboard`, { token: k.s.adminToken, body: { tenantId, adminContactId: contactId } }), 201);
+  k.s.tenants.push(tenantId);
+  return tenantId;
+}
+
+describe.skipIf(!URL_)("modo temporal «sin analizar» (e2e MySQL) — sin servicio antivirus", () => {
+  let k: Awaited<ReturnType<typeof setup>>;
+  let B = "";
+  const putMode = async (action: "allow_unscanned" | "disallow_unscanned", token = k.s.operatorTokens.superadmin, extra: Record<string, unknown> = {}) => {
+    const v = (ok(await k.crm("GET", "/support/attachments/antivirus")) as { unscanned: { version: number } }).unscanned.version;
+    return k.crm("PUT", "/support/attachments/antivirus", { action, reason: "Decisión expresa de Dirección", expectedVersion: v, confirm: true, ...extra }, token);
+  };
+  const attach = async (tenant: string, t: number, internal = false) => {
+    // una nota interna la sube el EQUIPO (CRM); un mensaje de la empresa, la empresa
+    const up = internal ? await k.crm("POST", `/tickets/${t}/attachments`, { filename: "ficticio.png", contentBase64: PNG }) : await k.core("POST", `/tenants/${tenant}/tickets/${t}/attachments`, { requestedBy: U, filename: "ficticio.png", contentBase64: PNG });
+    expect(up.status).toBe(201);
+    const aid = up.json.attachment.id as number;
+    if (internal) ok(await k.crm("POST", `/tickets/${t}/comments`, { text: "Nota interna", internal: true, attachmentIds: [aid] }), 201);
+    else ok(await k.core("POST", `/tenants/${tenant}/tickets/${t}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [aid] }), 201);
+    return aid;
+  };
+  beforeAll(async () => {
+    k = await setup("avmode", "unconfigured");
+    B = await secondTenant(k, "av-b");
+  }, 300_000);
+  afterAll(async () => {
+    await k?.s.close();
+  }, 120_000);
+
+  it("sin habilitar el modo y sin antivirus no hay adjuntos aunque la empresa esté en la lista; el estado lo explica", async () => {
+    await k.grant();
+    const t = await k.ticket();
+    expect((await k.upload(t)).status).toBe(403);
+    const st = ok(await k.crm("GET", "/support/attachments/antivirus"));
+    expect(st.mode).toBe("off");
+    expect(st.canActivate).toBe(false);
+    expect(st.unscanned).toMatchObject({ allowed: false, available: true });
+  });
+
+  it("solo el superadmin habilita el modo; el resto 403; sin confirmación o con motivo corto 400; imposible activar el análisis sin servicio", async () => {
+    for (const tok of [k.s.operatorTokens.admin, k.s.operatorTokens.sales, k.s.operatorTokens.support, k.s.adminToken]) expect((await putMode("allow_unscanned", tok)).status).toBe(403);
+    expect((await putMode("allow_unscanned", k.s.operatorTokens.superadmin, { confirm: false })).status).toBe(400);
+    expect((await putMode("allow_unscanned", k.s.operatorTokens.superadmin, { reason: "corto" })).status).toBe(400);
+    expect((await k.putAv("activate")).status).toBe(422);
+    expect(ok(await k.crm("GET", "/support/attachments/antivirus")).mode).toBe("off");
+  });
+
+  it("habilitado: sube y descarga «Sin analizar» con aviso, sin marcarlo limpio; auditado; validación de contenido, notas internas y aislamiento intactos", async () => {
+    const out = ok(await putMode("allow_unscanned"));
+    expect(out.mode).toBe("unscanned");
+    expect(out.unscanned.expiresAt).toBeGreaterThan(Date.now() + 29 * 24 * 3600_000);
+    const [hist] = (await k.s.crmPool.query("SELECT 1 FROM crm_settings_history WHERE setting_key = 'support.attachments.scan_mode'")) as unknown as [any[]];
+    expect(hist.length).toBe(1);
+
+    // validación de contenido: un ejecutable o un tipo no admitido sigue rechazado
+    const bad = await k.core("POST", `/tenants/${k.tenantId}/tickets/${await k.ticket()}/attachments`, { requestedBy: U, filename: "virus.exe", contentBase64: Buffer.from("MZ\x90\x00fake").toString("base64") });
+    expect(bad.status).toBe(415);
+
+    const t = await k.ticket();
+    const aid = await attach(k.tenantId, t);
+    // identificado como «Sin analizar» en la vista de la empresa y en la del equipo (nunca limpio)
+    expect((ok(await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments`)).attachments as any[]).find((a) => a.id === aid).scan).toBe("unscanned");
+    expect((ok(await k.crm("GET", `/tickets/${t}/attachments`)).attachments as any[]).find((a) => a.id === aid).scanStatus).toBe("unscanned");
+    // descarga: sin aceptar el aviso, no
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}`)).status).toBe(428);
+    expect((await k.crm("GET", `/tickets/${t}/attachments/${aid}`)).status).toBe(428);
+    // aceptando el aviso: descarga forzada, marcada sin analizar
+    for (const r of [await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}?ack=unscanned`), await k.crm("GET", `/tickets/${t}/attachments/${aid}?ack=unscanned`)]) {
+      expect(r.status).toBe(200);
+      expect(r.headers["x-scan-status"]).toBe("unscanned");
+      expect(String(r.headers["content-disposition"])).toMatch(/^attachment;/);
+      expect(r.headers["x-content-type-options"]).toBe("nosniff");
+    }
+    // adjunto de una NOTA INTERNA: la empresa no lo ve ni lo descarga aunque acepte el aviso; el equipo sí
+    const ti = await k.ticket();
+    const iid = await attach(k.tenantId, ti, true);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ti}/attachments/${iid}?ack=unscanned`)).status).toBe(404);
+    expect((await k.crm("GET", `/tickets/${ti}/attachments/${iid}?ack=unscanned`)).status).toBe(200);
+    // aislamiento: la otra empresa (sin alta) no sube; con alta tampoco alcanza lo de la primera, ni por su ticket ni por el ajeno
+    const tb = ok(await k.core("POST", `/tenants/${B}/tickets`, { title: "Consulta ficticia", description: "Texto ficticio suficiente", requestedBy: U }), 201).ticket.id as number;
+    expect((await k.core("POST", `/tenants/${B}/tickets/${tb}/attachments`, { requestedBy: U, filename: "x.png", contentBase64: PNG })).status).toBe(403);
+    expect((await k.core("GET", `/tenants/${B}/tickets/${t}/attachments/${aid}?ack=unscanned`)).status).toBeGreaterThanOrEqual(403);
+    const v = (ok(await k.crm("GET", "/support/attachments/access")) as { version: number }).version;
+    ok(await k.crm("PUT", "/support/attachments/access", { tenantId: B, enabled: true, reason: "Prueba de aislamiento", expectedVersion: v }, k.s.operatorTokens.superadmin));
+    expect((await k.core("GET", `/tenants/${B}/tickets/${t}/attachments/${aid}?ack=unscanned`)).status).toBe(404);
+    const bid = await attach(B, tb);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${bid}?ack=unscanned`)).status).toBe(404);
+  }, 120_000);
+
+  it("retirada y reversión: el equipo retira lo sin analizar; cerrar el modo corta subida y descarga de inmediato y lo subido se conserva sin analizar", async () => {
+    const t = await k.ticket();
+    const aid = await attach(k.tenantId, t);
+    const w = await k.crm("POST", `/tickets/${t}/attachments/${aid}/withdraw`, { reason: "Retirada de prueba" });
+    expect(w.status).toBe(200);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}?ack=unscanned`)).status).toBe(410);
+    const keep = await attach(k.tenantId, t);
+    expect(ok(await putMode("disallow_unscanned")).mode).toBe("off");
+    expect((await k.upload(t)).status).toBe(403);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${keep}?ack=unscanned`)).status).toBe(403);
+    const [rows] = (await k.s.crmPool.query("SELECT 1 FROM crm_settings WHERE setting_key = 'support.attachments.tenants'")) as unknown as [any[]];
+    expect(rows.length).toBe(1);
+    expect(ok(await putMode("allow_unscanned")).mode).toBe("unscanned"); // se puede volver a habilitar
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${keep}?ack=unscanned`)).status).toBe(200);
+  }, 120_000);
+
+  it("falla cerrado: un ajuste del modo corrupto o caducado equivale a «no permitido»", async () => {
+    await k.s.crmPool.query("UPDATE crm_settings SET value_json = ? WHERE setting_key = 'support.attachments.scan_mode'", [JSON.stringify({ mode: "unscanned_allowed", by: "x", at: 1, reason: "r", expiresAt: Date.now() - 1000 })]);
+    const t = await k.ticket();
+    expect((await k.upload(t)).status).toBe(403);
+    await k.s.crmPool.query("UPDATE crm_settings SET value_json = ? WHERE setting_key = 'support.attachments.scan_mode'", [JSON.stringify({ mode: "unscanned_allowed" })]);
+    expect((await k.upload(t)).status).toBe(403);
+    expect(ok(await k.crm("GET", "/support/attachments/antivirus")).mode).toBe("off");
+  }, 60_000);
+});
+
+describe.skipIf(!URL_)("modo «sin analizar» → antivirus activado (e2e MySQL) — transición y caídas", () => {
+  let k: Awaited<ReturnType<typeof setup>>;
+  beforeAll(async () => {
+    k = await setup("avtrans", "up");
+  }, 300_000);
+  afterAll(async () => {
+    await k?.s.close();
+  }, 120_000);
+
+  it("al activar el análisis el modo se apaga, lo «sin analizar» vuelve a cuarentena y solo se abre cuando sale limpio; una caída del antivirus nunca reabre el modo", async () => {
+    await k.grant();
+    const v0 = (ok(await k.crm("GET", "/support/attachments/antivirus")) as { unscanned: { version: number } }).unscanned.version;
+    ok(await k.crm("PUT", "/support/attachments/antivirus", { action: "allow_unscanned", reason: "Decisión expresa de Dirección", expectedVersion: v0, confirm: true }, k.s.operatorTokens.superadmin));
+    const t = await k.ticket();
+    const up = await k.upload(t);
+    expect(up.status).toBe(201);
+    const aid = up.json.attachment.id as number;
+    ok(await k.core("POST", `/tenants/${k.tenantId}/tickets/${t}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [aid] }), 201);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}?ack=unscanned`)).status).toBe(200);
+
+    k.s.support!.av.down = true; // el análisis real no estará disponible tras activarlo
+    const out = ok(await k.putAv("activate"));
+    expect(out.mode).toBe("scan");
+    expect(out.unscanned.allowed).toBe(false);
+    // vuelve a cuarentena y, con el antivirus caído, NO se abre aunque se acepte el aviso
+    for (let i = 0; i < 3; i++) {
+      const r = await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}?ack=unscanned`);
+      expect(r.status).toBe(423);
+      await new Promise((r2) => setTimeout(r2, 400));
+    }
+    // un archivo nuevo con el antivirus caído nace en cuarentena (no «sin analizar»)
+    const t2 = await k.ticket();
+    const up2 = await k.upload(t2);
+    expect(up2.status).toBe(201);
+    ok(await k.core("POST", `/tenants/${k.tenantId}/tickets/${t2}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [up2.json.attachment.id] }), 201);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t2}/attachments/${up2.json.attachment.id}?ack=unscanned`)).status).toBe(423);
+    // no se puede volver a habilitar el modo mientras el análisis esté activado
+    const v1 = (ok(await k.crm("GET", "/support/attachments/antivirus")) as { unscanned: { version: number } }).unscanned.version;
+    expect((await k.crm("PUT", "/support/attachments/antivirus", { action: "allow_unscanned", reason: "Intento tras la caída", expectedVersion: v1, confirm: true }, k.s.operatorTokens.superadmin)).status).toBe(400);
+    // el archivo antes «sin analizar» está ahora en la cola del análisis (nunca limpio ni «sin analizar»)
+    const st = (await k.crm("GET", `/tickets/${t}/attachments`)).json.attachments.find((a: { id: number }) => a.id === aid).scanStatus;
+    expect(["pending", "failed"]).toContain(st);
+    k.s.support!.av.down = false;
+  }, 120_000);
 });
