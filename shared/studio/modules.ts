@@ -658,6 +658,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "cardLabel", label: "Botón de cada tarjeta (opcional)", kind: "text", max: 40 },
     { key: "requestLabel", label: "Botón de las que se piden (opcional)", kind: "text", max: 40 },
     { key: "firstSlugs", label: "Mostrar primero estos productos (direcciones separadas por comas, opcional)", kind: "text", max: 200, advanced: true },
+    { key: "emptyText", label: "Texto si no hay productos (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío, el bloque no se muestra mientras no haya productos publicados. Si lo escribes, tus visitantes verán este mensaje." },
   ], { capability: "shop-catalog", note: "Muestra los productos publicados en tu tienda, con su foto y su precio reales. Cuando cambias un producto en el catálogo, la web lo refleja sola." }),
   mod("upcoming_dates", "comercio", "calendar", "fechas convocatorias ediciones calendario plazas inscripcion cursos formacion retiros talleres proximas", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
