@@ -27,6 +27,7 @@ import { OFFER_MODES, MAX_REQUEST_CTA_LENGTH, offerModeOf, showsPrice, notForSal
 import { SERVICE_DATE_MODES, serviceDateForOrder } from "../shared/storefront";
 import { publicProcedure, protectedProcedure, staffProcedure, router, permissionProcedure } from "./_core/trpc";
 import { studioPermissionsFor } from "./internalTenants/studioPermissions";
+import { catalogPermissionsFor } from "./internalTenants/catalogPermissions";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -300,12 +301,17 @@ import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
+/** Quién guarda en Studio: el id de la persona (dueña de sus puntos de restauración); sin sesión de persona, ninguno. */
+const ownerOf = (user: { id?: number | string } | null | undefined): string | null => (user?.id != null ? String(user.id) : null);
+
 async function pageBuilderCall<T>(fn: () => Promise<T>): Promise<T> {
   const { PageBlocksError } = await import("./_core/pageBlocks");
   try {
     return await fn();
   } catch (e) {
     if (e instanceof PageBlocksError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+    // Otra sesión guardó antes: el editor conserva el trabajo local y deja decidir (código estable CONFLICT)
+    if (e instanceof Error && e.name === "PageConflictError") throw new TRPCError({ code: "CONFLICT", message: e.message });
     throw e;
   }
 }
@@ -1549,17 +1555,43 @@ export const appRouter = router({
       }),
 
     savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
-      .mutation(async ({ input }) => {
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks));
+        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
+      }),
+
+    // ── Puntos de restauración: propios de cada persona y de cada página (ST-03)
+    pagePoints: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input, ctx }) => {
+        const { listRestorePoints } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        return owner ? pageBuilderCall(() => listRestorePoints(input.slug, owner)) : [];
+      }),
+    pagePoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .query(async ({ input, ctx }) => {
+        const { getRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => getRestorePoint(input.slug, owner, input.id));
+      }),
+    // Recuperar un punto: guarda SIEMPRE antes el borrador vigente como punto propio y devuelve el elegido (ST-03)
+    recoverPoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const { recoverRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => recoverRestorePoint(input.slug, owner, input.id));
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null));
+        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
@@ -1584,14 +1616,14 @@ export const appRouter = router({
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
-      .mutation(async ({ input }) => {
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
           return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
         }
         const { restorePageVersion } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => restorePageVersion(input.slug, input.id));
+        return pageBuilderCall(() => restorePageVersion(input.slug, input.id, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     studioTokens: adminProcedure.query(async () => {
@@ -2071,6 +2103,12 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         return reorderExperiences(input.items);
       }),
+
+    /** Qué puede hacer la persona en el catálogo, para ocultar o explicar botones. El servidor decide siempre. */
+    catalogPermissions: protectedProcedure.query(({ ctx }) => {
+      if (!ctx.corporate) return { restricted: false as const, edit: true, publish: true, admin: true };
+      return { restricted: true as const, ...catalogPermissionsFor(ctx.corporate.caps) };
+    }),
 
     getCategories: adminProcedure.query(async () => {
       return getAllCategories();

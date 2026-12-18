@@ -29,7 +29,7 @@ describe("lectura tolerante", () => {
 });
 
 describe("preparación", () => {
-  const ok = { ...emptyPartnerDoc(), referralUrl: "https://my.zadarma.com/x?ref=1", commissionBps: 500, settlementTerms: "t", withdrawalMinMinor: { paypal: 1, transfer: null }, contract: { state: "active" as const, reference: null, signedOn: "2026-01-01" } };
+  const ok = { ...emptyPartnerDoc(), referralUrl: "https://my.zadarma.com/x?ref=1", referralVerifiedOn: "2026-12-17", commissionBps: 500, settlementTerms: "t", withdrawalMinMinor: { paypal: 1, transfer: null }, contract: { state: "active" as const, reference: null, signedOn: "2026-01-01" } };
   it("el enlace se puede entregar sin contrato, pero no se liquida sin contrato", () => {
     const r = partnerReadiness({ ...ok, contract: { state: "none", reference: null, signedOn: null } }, 500);
     expect(r.linkIssuable).toBe(true);
@@ -37,6 +37,13 @@ describe("preparación", () => {
   });
   it("el distribuidor oficial aplazado no abre el enlace", () => {
     expect(partnerReadiness({ ...ok, model: "official_reseller" }, 500).linkIssuable).toBe(false);
+    // Un enlace sin comprobar en el panel del proveedor NO se entrega, aunque el resto esté listo
+    const sinComprobar = partnerReadiness({ ...ok, referralVerifiedOn: null }, 500);
+    expect(sinComprobar.linkIssuable).toBe(false);
+    expect(sinComprobar.items.find((i) => i.id === "referral_verified")?.ok).toBe(false);
+    expect(sinComprobar.items.find((i) => i.id === "referral")?.ok).toBe(true);
+    // La comprobación no sobrevive sin enlace
+    expect(parsePartnerDoc({ referralVerifiedOn: "2026-12-17" }).referralVerifiedOn).toBeNull();
   });
   it("avisa si el porcentaje de cálculo no coincide con el contractual", () => {
     expect(partnerReadiness(ok, 400).items.find((i) => i.id === "rate")!.ok).toBe(false);

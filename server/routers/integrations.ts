@@ -141,6 +141,7 @@ export const integrationsRouter = router({
     requireMulti();
     // Las claves de Zadarma las gestiona Telefonía: borrarlas aquí dejaría la cuenta «activa» sin claves.
     if (input.provider === "zadarma") throw new TRPCError({ code: "BAD_REQUEST", message: "Las claves de Zadarma se gestionan desde Telefonía › «Desconectar la cuenta»." });
+    if (input.provider === "zadarma_sip") throw new TRPCError({ code: "BAD_REQUEST", message: "Las credenciales SIP se gestionan desde Telefonía › Voz con IA › «Quitar credenciales SIP»." });
     const whatsapp = input.provider === WHATSAPP_PROVIDER ? await disconnectWhatsapp(disconnectDeps(), { force: input.force }) : null;
     if (!whatsapp) await getVault().clear(input.provider);
     const ok = whatsapp?.ok ?? true;

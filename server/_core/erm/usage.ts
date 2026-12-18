@@ -9,6 +9,7 @@
  */
 import type mysql from "mysql2/promise";
 import { Metrics, meter, type MeterEvent, type MeterSink } from "../metering";
+import { SIGNED_TELEPHONY_METRICS } from "../../../shared/telephonyMetering";
 import { opsLog } from "../ops/log";
 import type { UsageStore } from "./types";
 
@@ -93,8 +94,8 @@ export class UsageAggregator implements MeterSink {
   }
 
   record(e: MeterEvent): void {
-    // Solo cantidades finitas y no negativas; los eventos «sin tenant» no se atribuyen
-    if (!Number.isFinite(e.quantity) || e.quantity < 0) return;
+    // Solo cantidades finitas y no negativas (salvo los minutos de llamadas, que admiten ajustes a la baja); los eventos «sin tenant» no se atribuyen
+    if (!Number.isFinite(e.quantity) || (e.quantity < 0 && !SIGNED_TELEPHONY_METRICS.includes(e.metric))) return;
     if (e.tenantId === "unresolved") return;
     const key = `${e.tenantId}\u0000${e.metric}\u0000${hourOf(e.at ?? this.now())}`;
     if (this.pending.size >= (this.opts.maxPendingKeys ?? 50_000) && !this.pending.has(key)) return; // protección de memoria
