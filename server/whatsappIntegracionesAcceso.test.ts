@@ -209,21 +209,22 @@ describe("servidor: gestionar (save/test/clear) exige licencia que sirva al prov
       await expect(c.save({ provider: "zadarma", values: {} })).rejects.toMatchObject(FORBIDDEN);
     });
   });
-  it("tener datos previos no da derecho a gestionar: se ve, pero guardar y comprobar no; quitar lo propio sí", async () => {
+  it("tener datos previos no da derecho a gestionar: se ve, pero guardar, comprobar y quitar no", async () => {
     await run(WA_ONLY, async (c) => {
       expect((await c.list()).map((p) => p.id)).toContain("redsys");
       await expect(c.save(REDSYS)).rejects.toMatchObject(FORBIDDEN);
       await expect(c.test({ provider: "redsys" })).rejects.toMatchObject(FORBIDDEN);
       expect(vaultCalls).toEqual([]);
-      await expect(c.clear({ provider: "redsys" })).resolves.toBeTruthy();
-      expect(vaultCalls).toEqual(["clear:redsys"]);
+      await expect(c.clear({ provider: "redsys" })).rejects.toMatchObject(FORBIDDEN);
+      expect(vaultCalls).toEqual([]);
     }, { configured: ["redsys"] });
   });
-  it("licencia en solo lectura: ver sí; guardar y comprobar no", async () => {
+  it("licencia en solo lectura: ver sí; guardar, comprobar y quitar no", async () => {
     await run([{ tenantId: "default", capabilityId: "whatsapp-ai", status: "read_only" }], async (c) => {
       expect((await c.list()).map((p) => p.id)).toContain("whatsapp_cloud");
       await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).rejects.toMatchObject(FORBIDDEN);
       await expect(c.test({ provider: "whatsapp_cloud" })).rejects.toMatchObject(FORBIDDEN);
+      await expect(c.clear({ provider: "whatsapp_cloud" })).rejects.toMatchObject(FORBIDDEN);
       expect(vaultCalls).toEqual([]);
     }, { configured: ["whatsapp_cloud"] });
   });
