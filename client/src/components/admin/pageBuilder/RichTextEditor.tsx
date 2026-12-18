@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { badgesToTokens, tokensToBadges } from "@shared/siteTokenLabels";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { applyLevel, levelBlockedBy, type TextLevel } from "@/lib/richTextLevel";
 
 const TOOLS = [
   { cmd: "bold", label: "Negrita", icon: Bold },
@@ -26,7 +27,7 @@ const LEVELS = [
   { tag: "h3", label: "Título 3" },
   { tag: "h4", label: "Título 4" },
 ] as const;
-type Level = (typeof LEVELS)[number]["tag"];
+type Level = TextLevel;
 
 /** Destino del enlace tal como se guarda (el servidor vuelve a validarlo con su lista blanca de protocolos). */
 export const hrefOf = (url: string): string => (/^(https?:|mailto:|tel:|\/|#)/i.test(url) ? url : /@/.test(url) ? `mailto:${url}` : `https://${url}`);
@@ -39,6 +40,7 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
   const [link, setLink] = useState("");
   const [level, setLevel] = useState<Level | "">("");
   const [inLink, setInLink] = useState(false);
+  const [inList, setInList] = useState(false);
   const [linkError, setLinkError] = useState(false);
   const anchor = useRef<HTMLAnchorElement | null>(null);
   // Solo se devuelve contenido si la persona ha hecho algo: abrir y cerrar un texto sin tocarlo no lo reescribe.
@@ -65,6 +67,7 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
       }
       setLevel((LEVELS as readonly { tag: string }[]).some((l) => l.tag === tag) ? (tag as Level) : "");
       setInLink(!!a);
+      setInList(!!levelBlockedBy(el, sel.anchorNode));
     };
     document.addEventListener("selectionchange", onSel);
     return () => document.removeEventListener("selectionchange", onSel);
@@ -91,20 +94,20 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
     }
   };
 
-  /** Cambia el nivel del bloque donde está el cursor (no divide nada: el texto, los enlaces y el formato se quedan). */
+  /** Cambia el nivel del bloque ENTERO donde está el cursor (no lo divide: el texto, los enlaces, los saltos de línea y el formato se quedan). */
   const setBlockLevel = (tag: Level) => {
-    if (tag === level) return;
+    if (tag === level || !ref.current) return;
     restore();
-    document.execCommand("formatBlock", false, tag);
-    emit();
+    if (applyLevel(ref.current, tag)) emit();
   };
 
   const run = (cmd: string) => {
     restore();
     if (cmd === "h3") {
-      const inHeading = document.queryCommandValue("formatBlock").toLowerCase() === "h3";
-      document.execCommand("formatBlock", false, inHeading ? "p" : "h3");
-    } else document.execCommand(cmd, false);
+      if (ref.current && applyLevel(ref.current, level === "h3" ? "p" : "h3")) emit();
+      return;
+    }
+    document.execCommand(cmd, false);
     emit();
   };
 
@@ -149,8 +152,9 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
       <div className="flex flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1" role="toolbar" aria-label={tx("Formato de {v}", { v: ariaLabel.toLowerCase() })}>
         <select
           value={level}
+          disabled={inList}
           aria-label={tx("Nivel del texto")}
-          title={tx("Nivel del texto")}
+          title={inList ? tx("En una lista el nivel no se cambia: quita antes la lista con el botón de lista") : tx("Cambia el nivel de todo el párrafo donde está el cursor")}
           onChange={(e) => setBlockLevel(e.target.value as Level)}
           className="h-8 rounded-md border border-input bg-background px-1.5 text-sm"
         >
