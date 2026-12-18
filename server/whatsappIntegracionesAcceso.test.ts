@@ -9,17 +9,25 @@ vi.mock("./_core/tenant", async (orig) => ({ ...(await orig<object>()), isMultiT
 vi.mock("./db", async (orig) => ({ ...(await orig<object>()), getDb: async () => null }));
 // Bóveda en memoria: guarda lo que recibe y expone el estado como la real (sin cifrado ni base de datos)
 const saved: Array<{ provider: string; keys: string[] }> = [];
+const vaultCalls: string[] = [];
+const configuredIds = new Set<string>();
+// Sin servicios externos: la comprobación de conexión de cualquier proveedor es un doble
+vi.mock("./_core/credentials/testers", () => ({ testProvider: async () => ({ ok: true, message: "simulado", outcome: "unsupported" }) }));
 vi.mock("./_core/credentials/runtime", async () => {
   const { PROVIDERS } = await import("./_core/credentials/catalog");
   return {
     getVault: () => ({
-      status: async () => PROVIDERS.map((p) => ({ id: p.id, name: p.name, description: p.description, configured: false, fields: p.fields.map((f) => ({ key: f.key, label: f.label, secret: !!f.secret, required: !!f.required, set: false, display: null, updatedAt: null })) })),
-      save: async (provider: string, values: Record<string, string>) => { saved.push({ provider, keys: Object.keys(values) }); return { saved: Object.keys(values) }; },
+      status: async () => PROVIDERS.map((p) => ({ id: p.id, name: p.name, description: p.description, configured: configuredIds.has(p.id), fields: p.fields.map((f) => ({ key: f.key, label: f.label, secret: !!f.secret, required: !!f.required, set: false, display: null, updatedAt: null })) })),
+      save: async (provider: string, values: Record<string, string>) => { vaultCalls.push("save:" + provider); saved.push({ provider, keys: Object.keys(values) }); return { saved: Object.keys(values) }; },
+      clear: async (provider: string) => { vaultCalls.push("clear:" + provider); },
+      resolve: async (provider: string) => { vaultCalls.push("resolve:" + provider); return {}; },
     }),
   };
 });
 
-import { configureCapabilityAccess, _resetCapabilityAccessForTests } from "./_core/capabilities/access";
+import { configureCapabilityAccess, getCapabilityAccess, _resetCapabilityAccessForTests } from "./_core/capabilities/access";
+import { integrationVisible } from "./_core/credentials/presentation";
+import { PROVIDERS } from "./_core/credentials/catalog";
 import { MemoryCapabilityStore } from "./_core/capabilities/store";
 import { buildSubscriptionOverview } from "./subscriptionOverview";
 import { capabilityStateFrom, routeAccess, routeCapabilities, setupPendingFrom, CONNECT_SETUP_SCREENS } from "../shared/adminNav";
@@ -130,5 +138,131 @@ describe("API integrations: rol, licencia y aislamiento", { timeout: 60_000 }, (
         _resetCapabilityAccessForTests();
       }
     }
+  });
+});
+
+describe("servidor: gestionar (save/test/clear) exige licencia que sirva al proveedor, no solo verlo", { timeout: 60_000 }, () => {
+  const admin = { id: 1, role: "admin", email: "a@example.invalid", name: "Admin" };
+  const ctx = (user: unknown): TrpcContext => ({ user, req: { protocol: "https", headers: {}, socket: {} } as never, res: { clearCookie: () => {}, cookie: () => {} } as never }) as TrpcContext;
+  const caller = async () => {
+    const { router } = await import("./_core/trpc");
+    const { integrationsRouter } = await import("./routers/integrations");
+    return router({ integrations: integrationsRouter }).createCaller(ctx(admin)).integrations;
+  };
+  type G = { tenantId: string; capabilityId: string; status: CapabilityGrant["status"] };
+  const run = async (grants: G[], body: (c: Awaited<ReturnType<typeof caller>>) => Promise<void>, o: { enforce?: boolean; configured?: string[] } = {}) => {
+    _resetCapabilityAccessForTests();
+    const store = new MemoryCapabilityStore();
+    for (const g of grants) await store.apply(g.tenantId, [{ capabilityId: g.capabilityId, siteId: "", status: g.status, validUntil: null, source: "subscription:7" }], { actor: "t", reason: null, now: NOW });
+    configureCapabilityAccess(store as never, { enforce: o.enforce ?? true, now: () => NOW });
+    vaultCalls.length = 0;
+    configuredIds.clear();
+    for (const id of o.configured ?? []) configuredIds.add(id);
+    try {
+      await body(await caller());
+    } finally {
+      _resetCapabilityAccessForTests();
+      configuredIds.clear();
+    }
+  };
+  const FICT = { phoneNumberId: "123456789", wabaId: "987654321", accessToken: "T".repeat(40) };
+  const WA_ONLY: G[] = [{ tenantId: "default", capabilityId: "whatsapp-ai", status: "pending_setup" }];
+  const REDSYS = { provider: "redsys", values: { environment: "test", merchantCode: "123456789" } };
+  const BREVO = { provider: "brevo_marketing", values: { apiKey: "xkeysib-" + "f".repeat(40) } };
+  const FORBIDDEN = { code: "FORBIDDEN" };
+
+  it("solo whatsapp-ai: WhatsApp sí (guardar, comprobar); pago con tarjeta y correo no (guardar, comprobar, quitar), y la bóveda no se toca", async () => {
+    await run(WA_ONLY, async (c) => {
+      await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).resolves.toBeTruthy();
+      await expect(c.test({ provider: "whatsapp_cloud" })).resolves.toBeTruthy();
+      expect(vaultCalls).toEqual(["save:whatsapp_cloud", "resolve:whatsapp_cloud"]);
+      vaultCalls.length = 0;
+      for (const p of [REDSYS, BREVO]) {
+        await expect(c.save(p)).rejects.toMatchObject(FORBIDDEN);
+        await expect(c.test({ provider: p.provider })).rejects.toMatchObject(FORBIDDEN);
+        await expect(c.clear({ provider: p.provider })).rejects.toMatchObject(FORBIDDEN);
+      }
+      expect(vaultCalls).toEqual([]);
+    });
+  });
+  it("ni el parámetro ni el proveedor elegido amplían derechos: el servidor decide solo por proveedor y licencia", async () => {
+    await run(WA_ONLY, async (c) => {
+      // La API no lee `?servicio=`: cualquier proveedor ajeno, escrito como sea, se rechaza igual
+      for (const provider of ["redsys", "mail_smtp", "postmark", "google_ads", "meta", "ai", "turnstile"]) await expect(c.save({ provider, values: {} }), provider).rejects.toMatchObject(FORBIDDEN);
+      await expect(c.save({ provider: "no_existe", values: {} })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(vaultCalls).toEqual([]);
+    });
+  });
+  it("Zadarma: se «lista» por la regla del catálogo (voice-ai o whatsapp-ai) pero la pantalla no la ofrece: sus datos se gestionan desde Telefonía", async () => {
+    const zadarma = PROVIDERS.find((p) => p.id === "zadarma")!;
+    expect(zadarma.panel.requires).toContain("whatsapp-ai");
+    expect(integrationVisible(zadarma, false, { licensed: true, can: (id) => id === "whatsapp-ai" })).toBe(true);
+    expect(zadarma.fields.every((f) => f.panel?.hidden)).toBe(true);
+    await run(WA_ONLY, async (c) => {
+      expect((await c.list()).map((p) => p.id)).not.toContain("zadarma");
+      await expect(c.save({ provider: "zadarma", values: { userKey: "ficticia1234" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(c.clear({ provider: "zadarma" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(vaultCalls).toEqual([]);
+    });
+    // Sin ninguna de las dos licencias, ni siquiera la regla del catálogo la sirve
+    await run([{ tenantId: "default", capabilityId: "crm-leads", status: "active" }], async (c) => {
+      await expect(c.save({ provider: "zadarma", values: {} })).rejects.toMatchObject(FORBIDDEN);
+    });
+  });
+  it("tener datos previos no da derecho a gestionar: se ve, pero guardar y comprobar no; quitar lo propio sí", async () => {
+    await run(WA_ONLY, async (c) => {
+      expect((await c.list()).map((p) => p.id)).toContain("redsys");
+      await expect(c.save(REDSYS)).rejects.toMatchObject(FORBIDDEN);
+      await expect(c.test({ provider: "redsys" })).rejects.toMatchObject(FORBIDDEN);
+      expect(vaultCalls).toEqual([]);
+      await expect(c.clear({ provider: "redsys" })).resolves.toBeTruthy();
+      expect(vaultCalls).toEqual(["clear:redsys"]);
+    }, { configured: ["redsys"] });
+  });
+  it("licencia en solo lectura: ver sí; guardar y comprobar no", async () => {
+    await run([{ tenantId: "default", capabilityId: "whatsapp-ai", status: "read_only" }], async (c) => {
+      expect((await c.list()).map((p) => p.id)).toContain("whatsapp_cloud");
+      await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).rejects.toMatchObject(FORBIDDEN);
+      await expect(c.test({ provider: "whatsapp_cloud" })).rejects.toMatchObject(FORBIDDEN);
+      expect(vaultCalls).toEqual([]);
+    }, { configured: ["whatsapp_cloud"] });
+  });
+  it("suspendida, cancelada o solo contratada: sin acceso", async () => {
+    for (const status of ["suspended", "cancelled", "contracted"] as const) {
+      await run([{ tenantId: "default", capabilityId: "whatsapp-ai", status }], async (c) => {
+        await expect(c.save({ provider: "whatsapp_cloud", values: FICT }), status).rejects.toMatchObject(FORBIDDEN);
+        expect(vaultCalls).toEqual([]);
+      });
+    }
+  });
+  it("usos legítimos ya contratados: la pasarela con shop-checkout activo sigue guardando; whatsapp-ai activo también", async () => {
+    await run([{ tenantId: "default", capabilityId: "shop-checkout", status: "active" }], async (c) => {
+      await expect(c.save(REDSYS)).resolves.toBeTruthy();
+      await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).rejects.toMatchObject(FORBIDDEN);
+    });
+    await run([{ tenantId: "default", capabilityId: "whatsapp-ai", status: "active" }], async (c) => {
+      await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).resolves.toBeTruthy();
+      await expect(c.save(REDSYS)).rejects.toMatchObject(FORBIDDEN);
+    });
+  });
+  it("aislamiento: la licencia de otra empresa no abre nada; sin licencias por capacidad, como siempre", async () => {
+    await run([{ tenantId: "otra", capabilityId: "whatsapp-ai", status: "active" }], async (c) => {
+      await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).rejects.toMatchObject(FORBIDDEN);
+      expect(vaultCalls).toEqual([]);
+    });
+    await run([], async (c) => {
+      await expect(c.save(REDSYS)).resolves.toBeTruthy();
+    }, { enforce: false });
+  });
+  it("si no se pueden leer las licencias, se deniega (no se abre por defecto)", async () => {
+    await run(WA_ONLY, async (c) => {
+      const spy = vi.spyOn(getCapabilityAccess(), "list").mockRejectedValue(new Error("fallo simulado"));
+      try {
+        await expect(c.save({ provider: "whatsapp_cloud", values: FICT })).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+        expect(vaultCalls).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });
