@@ -1298,6 +1298,58 @@ export const crmRouter = router({
         return { lead, activity, quotes: relatedQuotes, webRequest, attachments };
       }),
 
+    /** CAP-07: consentimientos registrados de una solicitud (y de su correo): texto y versión, fecha, historial y enlace de baja. */
+    consents: staff
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        const [lead] = await db.select({ id: leads.id, email: leads.email }).from(leads).where(eq(leads.id, input.id));
+        if (!lead) throw new TRPCError({ code: "NOT_FOUND" });
+        const { consentRegistry } = await import("../consent/runtime");
+        const { ConsentNotInstalled } = await import("../consent/store");
+        const reg = consentRegistry();
+        try {
+          const v = await reg.viewForLead(lead.id, lead.email);
+          return { installed: true as const, ...v, records: v.records.map((r) => ({ ...r, withdrawUrl: r.given && r.withdrawnAt === null ? reg.withdrawUrl(r.id) : null })) };
+        } catch (e) {
+          if (e instanceof ConsentNotInstalled) return { installed: false as const, records: [], events: [], current: { privacy: false, marketing_email: false, analytics: false } };
+          throw e;
+        }
+      }),
+
+    /** CAP-07: baja desde la ficha (queda quién, cuándo y por qué canal; nada se borra). */
+    withdrawConsent: staff
+      .input(z.object({ id: z.number(), purpose: z.enum(["privacy", "marketing_email", "analytics"]) }))
+      .mutation(async ({ input, ctx }) => {
+        const [lead] = await db.select({ id: leads.id }).from(leads).where(eq(leads.id, input.id));
+        if (!lead) throw new TRPCError({ code: "NOT_FOUND" });
+        const { consentRegistry } = await import("../consent/runtime");
+        const { ConsentInputError } = await import("../consent/core");
+        try {
+          const r = await consentRegistry().withdrawFromFicha(lead.id, input.purpose, ctx.user.name ?? String(ctx.user.id));
+          await logActivity("lead", lead.id, "consent_withdrawn", ctx.user.id, ctx.user.name, { purpose: input.purpose, changed: r.changed });
+          return r;
+        } catch (e) {
+          if (e instanceof ConsentInputError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+          throw e;
+        }
+      }),
+
+    /** CAP-07: política del registro (conservación sin decidir y destinos cerrados de serie). Solo lectura para el equipo. */
+    consentPolicy: staff.query(async () => (await import("../consent/runtime")).consentRegistry().getPolicy()),
+    setConsentPolicy: admin
+      .input(z.object({ retentionMonths: z.number().int().min(1).max(240).nullable(), destinations: z.object({ newsletter: z.boolean(), analytics: z.boolean() }).strict() }).strict())
+      .mutation(async ({ input, ctx }) => {
+        const { consentRegistry } = await import("../consent/runtime");
+        const { ConsentInputError } = await import("../consent/core");
+        try {
+          const p = await consentRegistry().setPolicy(input);
+          return p;
+        } catch (e) {
+          if (e instanceof ConsentInputError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+          throw e;
+        }
+      }),
+
     update: staff
       .input(
         z.object({

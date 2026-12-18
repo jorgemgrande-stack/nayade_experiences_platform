@@ -39,6 +39,7 @@ import { metaCapiRouter } from "../metaCapiRoute";
 import settlementExportRouter from "../settlementExportRoutes";
 import newsletterExportRouter from "../newsletter/exportRoutes";
 import { createNewsletterPublicRouter } from "../newsletter/publicRoutes";
+import { createConsentPublicRouter } from "../consent/publicRoutes";
 import invoicePreviewRouter from "../invoicePreviewRouter";
 import orderDocumentsRouter from "../orderDocumentsRouter";
 import { kbRouter } from "../kbRoute";
@@ -276,6 +277,8 @@ async function startServer() {
   // Settlement Excel export endpoint
   // Newsletter: confirmación y baja por enlace (sin sesión) y descarga de suscriptores (administración)
   app.use(createNewsletterPublicRouter());
+  // CAP-07: baja de un consentimiento desde el enlace del correo (sin sesión)
+  app.use(createConsentPublicRouter());
   app.use(newsletterExportRouter);
   app.use(settlementExportRouter);
   // Invoice HTML on-demand preview (no storage required)

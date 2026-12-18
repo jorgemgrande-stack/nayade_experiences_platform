@@ -11,7 +11,7 @@ import { readCaptchaConfig, verifyTurnstile } from "./studioFormsCaptcha";
 import { ENV } from "./env";
 import { allowFormSubmit, type FormAttachment } from "./studioForms";
 import { LEAD_ATTACHMENT_OWNER, splitAttachmentName } from "../../shared/formFiles";
-import { keyedLock, type SubmitDeps, type SubmissionRecord, type OwnerNotice } from "./studioFormsSubmit";
+import { keyedLock, type SubmitDeps, type SubmissionRecord, type OwnerNotice, type ConsentCapture } from "./studioFormsSubmit";
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -40,6 +40,17 @@ async function recordSubmission(r: SubmissionRecord) {
         ${r.ipHash}, ${r.page}, ${JSON.stringify(r.utm)}, ${r.duplicate ? 1 : 0}, ${r.at})`);
   } catch (e) {
     console.warn("[studioForms] no se pudo guardar la constancia del envío:", (e as Error).message);
+  }
+}
+
+/** CAP-07: registro versionado de consentimientos. Sin la migración 0104 aplicada, no registra nada y el formulario funciona igual. */
+async function recordConsents(c: ConsentCapture) {
+  const { consentRegistry } = await import("../consent/runtime");
+  const { ConsentNotInstalled } = await import("../consent/store");
+  try {
+    await consentRegistry().recordSubmission(c);
+  } catch (e) {
+    if (!(e instanceof ConsentNotInstalled)) throw e;
   }
 }
 
@@ -154,6 +165,7 @@ export async function defaultSubmitDeps(): Promise<SubmitDeps> {
     createLead: async (lead) => (await createLead({ ...lead, source: "web_formulario", leadSourceCode: "HOME_FORM" })).id,
     addLeadNote,
     recordSubmission,
+    recordConsents,
     notifyOwner,
     saveFiles,
     attachFiles,
