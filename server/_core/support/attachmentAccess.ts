@@ -30,7 +30,8 @@ export class AttachmentAccessError extends Error {
 }
 
 export class AttachmentAccess {
-  constructor(private d: { settings: SettingsStore; now?: () => number }) {}
+  /** `gate`: condición global adicional (p. ej. análisis antivirus activado); si falla o lanza, la respuesta es «no». */
+  constructor(private d: { settings: SettingsStore; now?: () => number; gate?: () => Promise<boolean> }) {}
 
   async state(): Promise<{ tenants: AttachmentTenantEntry[]; version: number }> {
     const row = await this.d.settings.get(ATTACHMENT_TENANTS_KEY);
@@ -41,6 +42,7 @@ export class AttachmentAccess {
   /** ¿Puede esta empresa usar adjuntos? Cualquier fallo es «no». */
   async allowed(tenant: string): Promise<boolean> {
     try {
+      if (this.d.gate && (await this.d.gate()) !== true) return false;
       return (await this.state()).tenants.some((t) => t.tenantId === tenant);
     } catch {
       return false;

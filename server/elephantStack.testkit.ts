@@ -130,7 +130,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean; /** Con `support`: control de adjuntos POR EMPRESA (denegación por defecto, ajuste en MySQL del CRM), como en producción. Por defecto sin límite. */ attachmentAccess?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean; /** Con `support`: control de adjuntos POR EMPRESA (denegación por defecto, ajuste en MySQL del CRM), como en producción. Por defecto sin límite. */ attachmentAccess?: boolean; /** Con `attachmentAccess`: control del análisis antivirus (denegado hasta que un superadmin lo active). El modo fija cómo responde el servicio antivirus simulado. */ antivirus?: "up" | "down" | "stale" | "unconfigured" } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -319,9 +319,13 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     : null;
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
-  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool) }) : undefined;
+  const avMode = o.antivirus;
+  const avSettings = avMode ? new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool) : null;
+  const fakeScanner = avMode && avMode !== "unconfigured" ? { scan: async () => ({ verdict: "clean" as const }), health: async () => (avMode === "down" ? { up: false, version: null, signaturesAt: null, reason: "timeout" } : { up: true, version: "ClamAV 1.4.1/27500", signaturesAt: Date.now() - (avMode === "stale" ? 72 : 2) * 3600_000 }) } : null;
+  const supportAttachmentAntivirus = avSettings ? new (await import("./_core/support/attachmentAntivirus")).AttachmentAntivirus({ settings: avSettings, scanner: fakeScanner, switchOn: true, tableReady: true }) : undefined;
+  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.active() } : {}) }) : undefined;
   const cpApp = createControlPlaneApp({
-    ...(supportKit ? { supportAttachments, ...(supportAttachmentAccess ? { supportAttachmentAccess } : {}), supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
+    ...(supportKit ? { supportAttachments, ...(supportAttachmentAccess ? { supportAttachmentAccess } : {}), ...(supportAttachmentAntivirus ? { supportAttachmentAntivirus } : {}), supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps

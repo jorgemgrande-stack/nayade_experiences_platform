@@ -140,6 +140,7 @@ import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
 import { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
 import { MysqlAdminAlertStore, adminAlertTablesReady } from "../adminAlerts/store";
@@ -1224,7 +1225,9 @@ async function main() {
   const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
   const scanner = scanOff ? null : clamdFromEnv(process.env);
   // Control por empresa (denegación por defecto): sin el almacén de ajustes del CRM no se montan adjuntos para nadie
-  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool) }) : null;
+  // Control del análisis antivirus: sin activación explícita de un superadmin NINGUNA empresa usa adjuntos (se suma a la lista por empresa)
+  const supportAttachmentAntivirus = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAntivirus({ settings: new MysqlSettingsStore(crmPool), scanner: clamdFromEnv(process.env), switchOn: attachmentsSwitch, tableReady: attachmentsTable, scanOff }) : null;
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.active() } : {}) }) : null;
   const attachmentsReady = attachmentsSwitch && attachmentsTable && (scanOff || !!scanner) && !!supportAttachmentAccess;
   const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: scanOff ? "skipped" : "pending" }) : null;
   let supportScanWorker: ScanWorker | null = null;
@@ -1250,6 +1253,7 @@ async function main() {
     supportReplies,
     supportAttachments,
     supportAttachmentAccess,
+    supportAttachmentAntivirus,
     supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
     supportDirectory,
     billing,
