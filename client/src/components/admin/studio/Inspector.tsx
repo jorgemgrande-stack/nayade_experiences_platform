@@ -15,6 +15,8 @@ import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { MIN_TEXT_CONTRAST, contrastRatio } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
+import { MANUAL_PRICE_KEYS, PRICE_TARIFFS, isLinked, linkedPriceView, readPriceRef, type PriceTariff } from "@shared/priceRef";
+import { priceCatalogConnected, usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -409,6 +411,8 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "priceRef":
+      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? {}} set={set} />;
     case "category":
       return <CategoryPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "product":
@@ -443,6 +447,78 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
     case "list":
       return <ListEditor field={f} value={Array.isArray(value) ? (value as Array<Record<string, string>>) : []} set={set} targets={targets} blockId={blockId} pro={pro} />;
   }
+}
+
+/**
+ * Origen del precio de un plan: escrito a mano (de serie) o del catálogo publicado. El precio escrito a mano se conserva al enlazar y
+ * vuelve al desvincular; un plan enlazado nunca enseña ese precio. Todo desde la interfaz, sin JSON ni claves a mano.
+ */
+function PriceRefField({ label, item, set }: { label: string; item: Record<string, string>; set: SetField }) {
+  const tx = useStudioText();
+  const planId = useId();
+  const tariffId = useId();
+  const read = readPriceRef(item);
+  const linked = read.kind !== "none";
+  const plans = usePlanOptions("es");
+  const status = usePriceProjection(read, "es");
+  const options = plans.data ?? [];
+  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan) : undefined;
+  const view = linkedPriceView(read, status, "es");
+  const tariffLabel: Record<PriceTariff, string> = { monthly: tx("Mensual"), yearly: tx("Anual") };
+  const stateLabel: Record<string, string> = {
+    available: tx("Disponible"), loading: tx("Comprobando…"), on_request: tx("Consultar precio"), coming_soon: tx("Próximamente"),
+    in_preparation: tx("En preparación"), retired: tx("Retirado"), unavailable: tx("No disponible"),
+  };
+  const noPlan = read.kind !== "ref";
+  const link = () => { set("priceRefV", "1", false); set("priceRefTariff", item.priceRefTariff || "monthly", false); };
+  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); };
+  const pickPlan = (key: string) => {
+    const opt = options.find((p) => p.key === key);
+    set("priceRefV", "1", false);
+    set("priceRefPlan", key, false);
+    if (opt && !(opt.tariffs as string[]).includes(item.priceRefTariff ?? "")) set("priceRefTariff", opt.tariffs[0] ?? "monthly", false);
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-2.5" data-testid="origen-precio">
+      <Segmented label={label} value={linked ? "catalog" : "manual"} options={[{ value: "manual", label: "Escrito a mano" }, { value: "catalog", label: "Del catálogo" }]} onChange={(v) => (v === "catalog" ? link() : unlink())} />
+      {linked && (
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={planId}>{tx("Plan del catálogo")}</Label>
+            <Select value={read.kind === "ref" && plan ? read.ref.plan : ""} onValueChange={pickPlan}>
+              <SelectTrigger id={planId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
+              <SelectContent>
+                {options.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {!plans.isLoading && options.length === 0 && (
+              <p className="text-xs text-muted-foreground">{priceCatalogConnected ? tx("No hay planes publicados para elegir.") : tx("Esta empresa aún no tiene acceso a los precios del catálogo: no hay planes para elegir.")}</p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={tariffId}>{tx("Periodo")}</Label>
+            <Select value={read.kind === "ref" ? read.ref.tariff : ""} onValueChange={(v) => set("priceRefTariff", v, false)} disabled={noPlan}>
+              <SelectTrigger id={tariffId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
+              <SelectContent>
+                {PRICE_TARIFFS.filter((t) => !plan || (plan.tariffs as string[]).includes(t)).map((t) => <SelectItem key={t} value={t}>{tariffLabel[t]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2" role="status" aria-live="polite">
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium" data-testid="estado-precio" data-estado={view.state}>
+              {noPlan ? tx("Elige un plan") : stateLabel[view.state]}
+            </span>
+            {view.priceText && <span className="text-sm font-semibold" data-testid="precio-resuelto">{view.priceText} {view.periodText}</span>}
+          </div>
+          {(view.state === "retired" || view.state === "unavailable") && !noPlan && (
+            <p className="text-xs text-destructive">{tx("Este plan ya no se ofrece o no se puede leer: la web no muestra precio ni permite contratar. Elige otro plan o desvincula.")}</p>
+          )}
+          <p className="text-xs text-muted-foreground">{tx("El precio, el periodo y el IVA salen del catálogo publicado. El precio escrito a mano se conserva y vuelve si desvinculas.")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={unlink}>{tx("Desvincular")}</Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function SelectField({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void }) {
@@ -742,7 +818,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => applies(sub, blockData) && (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => applies(sub, blockData) && !(isLinked(item) && (MANUAL_PRICE_KEYS as readonly string[]).includes(sub.key)) && sub.key !== "priceRefTariff" && sub.key !== "priceRefV" && (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}
