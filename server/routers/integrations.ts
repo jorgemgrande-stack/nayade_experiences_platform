@@ -75,10 +75,10 @@ async function integrationVisibility(): Promise<VisibilityInput> {
 /**
  * Control de servidor de save / test / clear (antes de abrir la bóveda): la integración debe servir a una licencia ACTIVA o
  * pendiente de configurar de la empresa en curso. Ni la lista de la pantalla, ni `?servicio=`, ni tener datos ya guardados
- * dan derecho a gestionar. Única excepción: quitar los datos propios de lo que ya está guardado (clear) no amplía nada.
+ * dan derecho a gestionar; tampoco para quitar (clear): sin licencia habilitante para escribir, las tres acciones se deniegan.
  * Si no se pueden leer las licencias, se deniega (aquí no se abre por defecto).
  */
-async function assertManageable(providerId: string, action: "save" | "test" | "clear"): Promise<void> {
+async function assertManageable(providerId: string): Promise<void> {
   const p = getProvider(providerId);
   if (!p) throw new TRPCError({ code: "BAD_REQUEST", message: "Proveedor desconocido" });
   let w: VisibilityInput;
@@ -92,7 +92,6 @@ async function assertManageable(providerId: string, action: "save" | "test" | "c
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo verificar la licencia. Inténtalo de nuevo en unos minutos." });
   }
   if (integrationWritable(p, w)) return;
-  if (action === "clear" && (await getVault().status()).some((s) => s.id === providerId && s.configured)) return;
   throw new TRPCError({ code: "FORBIDDEN", message: "Tu licencia actual no incluye esta integración." });
 }
 
@@ -143,7 +142,7 @@ export const integrationsRouter = router({
     .input(z.object({ provider: providerSchema, values: z.record(z.string().max(64), z.string().max(8000)) })) // cada campo tiene su límite (fieldProblems)
     .mutation(async ({ ctx, input }) => {
       requireMulti();
-      await assertManageable(input.provider, "save");
+      await assertManageable(input.provider);
       const provider = getProvider(input.provider)!;
       // Avisos en español con el nombre que ve el usuario (la bóveda vuelve a validar al guardar)
       const problems = fieldProblems(provider, input.values);
@@ -163,7 +162,7 @@ export const integrationsRouter = router({
   /** WhatsApp se desconecta antes en Meta; si Meta no lo confirma, no se borra nada. `force` borra solo en Elephant. */
   clear: adminProcedure.input(z.object({ provider: providerSchema, force: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
     requireMulti();
-    await assertManageable(input.provider, "clear");
+    await assertManageable(input.provider);
     // Las claves de Zadarma las gestiona Telefonía: borrarlas aquí dejaría la cuenta «activa» sin claves.
     if (input.provider === "zadarma") throw new TRPCError({ code: "BAD_REQUEST", message: "Las claves de Zadarma se gestionan desde Telefonía › «Desconectar la cuenta»." });
     if (input.provider === "zadarma_sip") throw new TRPCError({ code: "BAD_REQUEST", message: "Las credenciales SIP se gestionan desde Telefonía › Voz con IA › «Quitar credenciales SIP»." });
@@ -176,7 +175,7 @@ export const integrationsRouter = router({
 
   test: adminProcedure.input(z.object({ provider: providerSchema })).mutation(async ({ ctx, input }) => {
     requireMulti();
-    await assertManageable(input.provider, "test");
+    await assertManageable(input.provider);
     const values = await getVault().resolve(input.provider);
     const r = await testProvider(input.provider, values);
     // El resultado queda registrado (sin secretos) y se ve también en la ficha de la empresa del plano de control
