@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { confirmAction } from "@/components/admin/ConfirmHost";
+import { requestCsvOriginal } from "./csvOriginal";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -252,7 +254,7 @@ function TicketDetail({ id }: { id: number }) {
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
                     </button>
                     {/\.csv$/i.test(a.fileName) && (
-                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { if (window.confirm(t("help.support.csvOriginalWarn"))) download.mutate({ id, fileId: a.id, original: true }); }}>
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { void requestCsvOriginal(t("help.support.csvOriginalWarn"), t("help.support.csvOriginalConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, original: true })); }}>
                         {t("help.support.csvOriginal")}
                       </button>
                     )}
