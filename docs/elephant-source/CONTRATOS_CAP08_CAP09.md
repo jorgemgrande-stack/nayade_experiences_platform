@@ -26,3 +26,30 @@ Prueba: `server/catalog/configuradorContrato.test.ts` (11). Una sola implementac
 - Céntimos enteros, resultado determinista, producto/plan desconocido → `ok:false` con motivo; cantidad mayor que 1 en un producto por empresa → error (nunca se multiplica).
 - Estado en URL `?plan=&periodo=&items=&usuarios=`: **especificación ejecutable solo en la prueba** (traduce a `QuoteRequest`, descarta y avisa de lo inválido, sin datos personales). No existe aún en producto.
 Observaciones: con el catálogo de serie, Essential y Business salen `request` (no `self_service`); el estado «contratable» depende del estado comercial del catálogo (ruta F / CAP-02), no del cotizador. Pendiente: quién firma las reglas de dependencia y límites, y los 10 casos del configurador actual con capturas.
+
+---
+
+## Actualización 18/12 · contraste con la web actual (solo lectura)
+
+### CAP-08 · alta y verificación
+- **Enlace cerrado, inválido o inexistente:** el motor devuelve el mismo cuerpo neutro (`403 invalid_link`, «El enlace no es válido o ha caducado») sin confirmar si existe cuenta ni exponer datos. Prueba en `altaVerificacionContrato.test.ts`.
+- **Límite:** `429 rate_limited` con `Retry-After` (entero 1–3600 s) y sin datos privados. La espera/reintento solo se ofrece cuando llega esa cabecera/estado; la página actual ya lo trata («Vuelve a intentarlo dentro de un rato; tus datos siguen aquí»).
+- **Países:** fuente canónica = la lista de 18 países con prefijo de la página `/prueba-gratuita` (ES, PT, AD, FR, IT, DE, GB, IE, NL, BE, CH, MX, AR, CO, CL, PE, UY, US). El motor solo valida `^[A-Z]{2}$` (acepta p. ej. «ZZ»). **Decisión pendiente (no se cambia por suposición):** si el servidor debe restringir a esos 18.
+
+### CAP-09 · los 10 casos del configurador actual
+Evidencia (capturas + JSON, fuera de git): `entrega_fidelidad/migracion-web-corporativa/EVIDENCIA-CAP09-configurador-actual-18-12/`. Solo lectura: no se contrató ni se envió nada.
+
+| # | Caso | Web viva | `quote()` |
+|---|---|---|---|
+| 1 | Essential mensual | 29 €/mes | 29 € |
+| 2 | Essential anual | 279 €/año | 279 € |
+| 3 | Business mensual | 79 €/mes | 79 € |
+| 4 | Business anual | 759 €/año | 759 € |
+| 5 | Enterprise | desde 199 €/mes | 199 € (`not_available`) |
+| 6 | Essential + Tax | 48 €/mes | 48 € |
+| 7 | Business + Paquete Finance | 124 €/mes (ahorro 12 €) | 124 € |
+| 8 | Business anual + Hotel Net | 759 €/año + 119 €/mes | 759 + 119 |
+| 9 | Essential + Restaurant Net | 88 €/mes | 88 € |
+| 10 | Business + Contratos y firma | 94 €/mes | 94 € |
+
+**Importes: 10/10 coinciden** (prueba añadida). **Diferencia de estado documentada (sin decidir):** la web viva dice «Contratable directamente» para Essential/Business (casos 1-4, 6, 7, 10), mientras el catálogo de serie del repositorio da `request` (y `not_available` para el extra de firma, caso 10). Hotel/Restaurant Net: «bajo solicitud» en ambos. Corresponde a Dirección/Comercial decidir cuál es la fuente de verdad del estado contratable.

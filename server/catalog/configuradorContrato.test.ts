@@ -105,3 +105,20 @@ describe("CAP-09 · estado en la URL (especificación ejecutable, solo en esta p
     expect(JSON.stringify(request)).not.toMatch(/@|\bhttp/i);
   });
 });
+
+/** Los 10 casos leídos (solo lectura, 18/12) del configurador publicado: los TOTALES coinciden con el motor. Los estados contratable
+ *  difieren a propósito en la web viva (ver CONTRATOS_CAP08_CAP09.md §CAP-09): no se decide aquí. */
+describe("CAP-09 · los 10 casos del configurador actual coinciden en importes con quote()", () => {
+  const casos: Array<[string, "month" | "year", string[], number, number]> = [
+    ["essential", "month", [], 29, 0], ["essential", "year", [], 0, 279], ["business", "month", [], 79, 0], ["business", "year", [], 0, 759],
+    ["enterprise", "month", [], 199, 0], ["essential", "month", ["connect-tax"], 48, 0], ["business", "month", ["connect-pack-finance"], 124, 0],
+    ["business", "year", ["hotel-net-complete"], 119, 759], ["essential", "month", ["restaurant-net-complete"], 88, 0],
+    ["business", "month", ["extra-contracts-esign"], 94, 0],
+  ];
+  it.each(casos)("%s %s %j → %d €/mes · %d €/año", (plan, interval, items, m, y) => {
+    const r = quote(CAT, { plan, interval, ...(items.length ? { items: items.map((key) => ({ key })) } : {}) });
+    expect(r.ok).toBe(true);
+    expect(r.totals.monthlyCents).toBe(eur(m));
+    expect(r.totals.yearlyCents).toBe(eur(y));
+  });
+});

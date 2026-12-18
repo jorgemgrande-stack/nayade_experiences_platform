@@ -18,6 +18,7 @@ import { MemoryTrialStore } from "./store";
 import { TrialService } from "./service";
 import { TrialOnboardingService } from "./onboarding";
 import { createPublicTrialRouter } from "./api";
+import { normalizeProfile } from "./profile";
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 18, 9, 0);
@@ -149,5 +150,96 @@ describe("CAP-08 · estados de la página de alta con verificación", () => {
     expect((await post("/", signup("zz@ejemplo.test", { country: "Narnia" }))).status).toBe(400);
     // Observación: el motor NO valida el código contra una lista (ZZ pasa): la lista de 18 países debe validarla la página o decidirse en el motor
     expect((await post("/", signup("zy@ejemplo.test", { country: "ZZ" }))).status).toBe(202);
+  });
+});
+
+/**
+ * Lo que hace la página pública ACTUAL (www.bigelephant.es/prueba-gratuita, script `trial.*.js`, solo lectura) con cada respuesta
+ * del motor. Es una transcripción de su tabla de estados, no código de producto: sirve para comprobar que el motor sigue dando
+ * lo que esa página espera y para fijar los mensajes neutrales (no confirman si existe una cuenta).
+ */
+function pageKind(status: number, body: Record<string, any> | null): { kind: string; renewable?: boolean; already?: boolean } {
+  const n = body ?? {};
+  if (status === 200 || status === 202) {
+    const already = n.alreadyVerified === true ? { already: true } : {};
+    return n.activationPending === false && n.state === "active" ? { kind: "ready", ...already } : { kind: "pending", ...already };
+  }
+  if (status === 403) return n.renewable === true ? { kind: "invalid", renewable: true } : { kind: "invalid" };
+  if (status === 400) return { kind: "invalid" };
+  if (status === 404) return { kind: "closed" };
+  if (status === 429) return { kind: "rate_limited" };
+  return { kind: "error" };
+}
+
+/** Los 18 países de la página actual (código ISO y prefijo), tal como los publica; es la fuente canónica disponible, no una suposición. */
+const LIVE_COUNTRIES: ReadonlyArray<[string, string]> = [["ES", "+34"], ["PT", "+351"], ["AD", "+376"], ["FR", "+33"], ["IT", "+39"], ["DE", "+49"], ["GB", "+44"], ["IE", "+353"], ["NL", "+31"], ["BE", "+32"], ["CH", "+41"], ["MX", "+52"], ["AR", "+54"], ["CO", "+57"], ["CL", "+56"], ["PE", "+51"], ["UY", "+598"], ["US", "+1"]];
+
+describe("CAP-08 · el motor sirve lo que la página actual espera", () => {
+  it("cada estado del motor cae en el estado de página previsto", async () => {
+    const h = harness();
+    await h.ob.register({ email: "mapa@ejemplo.test", companyName: "Empresa Ficticia", idempotencyKey: "k-map-0000000000000000" });
+    const link = h.links[0];
+    const { post } = await serve(h.ob, { perIpHour: 50, resendPerIpHour: 50 });
+    const pending = await post("/", signup("otra@ejemplo.test"));
+    expect(pageKind(pending.status, pending.body)).toEqual({ kind: "pending" });
+    const fake = await post("/verify", { id: link.trialId, token: "z".repeat(43) });
+    expect(pageKind(fake.status, fake.body)).toEqual({ kind: "invalid" });
+    const ok = await post("/verify", { id: link.trialId, token: link.token });
+    expect(pageKind(ok.status, ok.body)).toEqual({ kind: "ready" });
+    const again = await post("/verify", { id: link.trialId, token: link.token });
+    expect(pageKind(again.status, again.body)).toEqual({ kind: "ready", already: true });
+    h.tick(2 * DAY);
+    await h.ob.register({ email: "cad@ejemplo.test", companyName: "Empresa Ficticia", idempotencyKey: "k-cad-0000000000000000" });
+    const cad = h.links[h.links.length - 1];
+    h.tick(2 * DAY);
+    const expired = await post("/verify", { id: cad.trialId, token: cad.token });
+    expect(pageKind(expired.status, expired.body)).toEqual({ kind: "invalid", renewable: true });
+    const bad = await post("/", { email: "mal" });
+    expect(pageKind(bad.status, bad.body)).toEqual({ kind: "invalid" });
+  });
+
+  it("enlace cerrado e inválido: mismo cuerpo neutral, sin confirmar si existe la cuenta ni su estado", async () => {
+    const h = harness();
+    await h.ob.register({ email: "neutro@ejemplo.test", companyName: "Empresa Ficticia", idempotencyKey: "k-neu-0000000000000000" });
+    const link = h.links[0];
+    const t = await h.trials.must(link.trialId);
+    await h.trials.cancel(t.id, t.version, "contrato", "qa");
+    const { post } = await serve(h.ob);
+    const cerrado = await post("/verify", { id: link.trialId, token: link.token });
+    const inexistente = await post("/verify", { id: 987654, token: link.token });
+    const falso = await post("/verify", { id: link.trialId, token: "q".repeat(43) });
+    for (const r of [cerrado, inexistente, falso]) expect(r.body).toEqual({ error: "invalid_link", message: "El enlace no es válido o ha caducado" });
+    expect(JSON.stringify([cerrado.body, inexistente.body, falso.body])).not.toMatch(/ejemplo\.test|cancel|cerrad|existe|rechaz/i);
+  });
+
+  it("límite: el 429 es lo único que la página puede acreditar; el motor manda Retry-After y no revela datos privados", async () => {
+    const h = harness();
+    const app = express();
+    app.use(express.json());
+    app.use("/trial", createPublicTrialRouter({ onboarding: h.ob, autoProvision: true, resendPerIpHour: 1 }));
+    const server = http.createServer(app);
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/trial/resend`;
+    const hit = () => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "limite@ejemplo.test" }) });
+    expect((await hit()).status).toBe(202);
+    const limited = await hit();
+    expect(limited.status).toBe(429);
+    const retry = Number(limited.headers.get("retry-after"));
+    expect(Number.isInteger(retry) && retry > 0 && retry <= 3600).toBe(true); // espera acreditada por el motor, como máximo una hora
+    const text = await limited.text();
+    expect(JSON.parse(text)).toEqual({ error: "rate_limited" });
+    expect(text).not.toMatch(/ejemplo|@/);
+  });
+
+  it("países: los 18 de la página actual (y su prefijo con teléfono) los acepta la validación del motor tal cual; no se cambia ninguno por suposición", () => {
+    expect(LIVE_COUNTRIES).toHaveLength(18);
+    for (const [code, dial] of LIVE_COUNTRIES) {
+      const p = normalizeProfile({ fullName: "Persona Ficticia", country: code, phone: `${dial} 600 000 000`, termsAccepted: true, termsVersion: "2026-10-21" }, T0);
+      expect([code, p.country]).toEqual([code, code]);
+    }
+    // El motor valida la FORMA del código (2 letras), no la pertenencia a la lista: restringirla a estos 18 es decisión pendiente (no se ha tocado)
+    expect(normalizeProfile({ fullName: "Persona Ficticia", country: "ZZ", termsAccepted: true }, T0).country).toBe("ZZ");
+    expect(() => normalizeProfile({ fullName: "Persona Ficticia", country: "ESP", termsAccepted: true }, T0)).toThrow();
   });
 });
