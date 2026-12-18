@@ -67,7 +67,7 @@ export interface ElephantStack {
   /** Token de operador solo de lectura (tenants:read), para las pruebas de permisos. */
   readerToken: string;
   /** Sesiones de persona (operador) con los permisos de cada rol, para las acciones que no admiten un token de servicio. */
-  operatorTokens: { admin: string; sales: string; support: string };
+  operatorTokens: { admin: string; sales: string; support: string; superadmin: string };
   cpPort: number;
   appPort: number;
   /** Con `humanOperators`: sesión de una PERSONA del CRM (cookie + CSRF + origen) para `username` (root=superadmin, sara=admin, ana=ventas). */
@@ -130,13 +130,13 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean; /** Con `support`: control de adjuntos POR EMPRESA (denegación por defecto, ajuste en MySQL del CRM), como en producción. Por defecto sin límite. */ attachmentAccess?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
   const ADMIN = `stack-admin-${run}-${crypto.randomBytes(12).toString("hex")}`;
   const READER = `stack-reader-${run}-${crypto.randomBytes(12).toString("hex")}`;
-  const OPERATOR = { admin: `stack-op-admin-${run}-${crypto.randomBytes(12).toString("hex")}`, sales: `stack-op-sales-${run}-${crypto.randomBytes(12).toString("hex")}`, support: `stack-op-support-${run}-${crypto.randomBytes(12).toString("hex")}` };
+  const OPERATOR = { admin: `stack-op-admin-${run}-${crypto.randomBytes(12).toString("hex")}`, sales: `stack-op-sales-${run}-${crypto.randomBytes(12).toString("hex")}`, support: `stack-op-support-${run}-${crypto.randomBytes(12).toString("hex")}`, superadmin: `stack-op-super-${run}-${crypto.randomBytes(12).toString("hex")}` };
   const PAY_SECRET = `secreto-pagos-de-pruebas-${crypto.randomBytes(16).toString("hex")}`;
   const clock = { now: Date.now() };
   const u = new URL(url);
@@ -319,8 +319,9 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     : null;
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
+  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool) }) : undefined;
   const cpApp = createControlPlaneApp({
-    ...(supportKit ? { supportAttachments, supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
+    ...(supportKit ? { supportAttachments, ...(supportAttachmentAccess ? { supportAttachmentAccess } : {}), supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),
     ...(humanOps ? { operators: humanOps, allowedOrigins: [HUMAN_ORIGIN] } : {}),
     ...(humanOps
@@ -336,6 +337,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
       { id: "op-admin", sha256: hashToken(OPERATOR.admin), scopes: [...ROLE_SCOPES.admin], actorType: "operator" as const },
       { id: "op-sales", sha256: hashToken(OPERATOR.sales), scopes: [...ROLE_SCOPES.sales], actorType: "operator" as const },
       { id: "op-support", sha256: hashToken(OPERATOR.support), scopes: [...ROLE_SCOPES.support], actorType: "operator" as const },
+      { id: "op-super", sha256: hashToken(OPERATOR.superadmin), scopes: [...ROLE_SCOPES.superadmin], actorType: "operator" as const },
     ],
     ...(o.opsAccessSecret
       ? { tenantAccess: { client: { call: (c: Parameters<ReturnType<typeof coreAccessClient>["call"]>[0]) => coreAccessClient({ baseUrl: coreBase, secret: o.opsAccessSecret!, fetch: realFetch }).call(c) } } }

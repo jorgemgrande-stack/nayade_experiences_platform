@@ -14,6 +14,7 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { attachmentStatus } from "../controlPlane/ticketAttachments";
 import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
 import type { CapabilityGrant } from "../_core/capabilities/model";
@@ -102,6 +103,8 @@ export function supportPriorityFor(grants: readonly CapabilityGrant[] | null, no
 export interface CustomerTicketsOptions {
   /** Adjuntos (migración 0024). Sin él, un mensaje con `attachmentIds` se rechaza. */
   attachments?: AttachmentService | null;
+  /** Control por empresa de los adjuntos (denegación por defecto). Omitido = sin límite (solo pruebas). */
+  attachmentAccess?: AttachmentAccess | null;
   /** Licencias de la empresa (plano de control). Sin ellas, o si fallan, la prioridad es la normal. */
   grants?: (tenantId: string) => Promise<CapabilityGrant[]>;
   now?: () => number;
@@ -164,6 +167,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     if (before.status === "resolved") throw new TicketError("invalid_transition", "La incidencia está resuelta: reábrela si necesitas seguir");
     const fileIds = b.attachmentIds ?? [];
     if (fileIds.length && !opts.attachments) throw new AttachmentError("invalid_input", "Los adjuntos no están disponibles");
+    if (fileIds.length && opts.attachmentAccess && !(await opts.attachmentAccess.allowed(t))) throw new AttachmentError("not_enabled", "Los adjuntos no están activados para esta empresa");
     // Los adjuntos se validan ANTES de guardar el mensaje (de este ticket, pendientes y subidos por esta misma persona)
     if (fileIds.length) await opts.attachments!.reserve(n, fileIds, actor);
     let sent: Awaited<ReturnType<typeof tickets.reply>>;

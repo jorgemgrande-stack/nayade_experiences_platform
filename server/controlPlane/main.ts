@@ -139,6 +139,7 @@ import { MysqlDomainServiceStore, MysqlMailRenewalStore, MysqlMailAudit } from "
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
+import { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
 import { MysqlAdminAlertStore, adminAlertTablesReady } from "../adminAlerts/store";
@@ -1222,7 +1223,9 @@ async function main() {
   // CP_SUPPORT_ATTACHMENTS_SCAN=off lo desactiva de forma explícita (solo para pruebas): los archivos pasan como «skipped».
   const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
   const scanner = scanOff ? null : clamdFromEnv(process.env);
-  const attachmentsReady = attachmentsSwitch && attachmentsTable && (scanOff || !!scanner);
+  // Control por empresa (denegación por defecto): sin el almacén de ajustes del CRM no se montan adjuntos para nadie
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool) }) : null;
+  const attachmentsReady = attachmentsSwitch && attachmentsTable && (scanOff || !!scanner) && !!supportAttachmentAccess;
   const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: scanOff ? "skipped" : "pending" }) : null;
   let supportScanWorker: ScanWorker | null = null;
   if (supportAttachments && scanner) {
@@ -1246,6 +1249,7 @@ async function main() {
     tickets,
     supportReplies,
     supportAttachments,
+    supportAttachmentAccess,
     supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
     supportDirectory,
     billing,
