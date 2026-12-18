@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CatalogPermissionNotice, useCatalogPermissions } from "@/hooks/useCatalogPermissions";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -160,6 +161,7 @@ export default function VariantsManager() {
 
   return (
     <AdminLayout>
+      <CatalogPermissionNotice className="mx-auto mb-4 max-w-7xl rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" />
       <div>
       <PanelPageHeader
         icon={<Tag />}

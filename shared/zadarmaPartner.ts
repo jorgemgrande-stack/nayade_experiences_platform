@@ -48,6 +48,8 @@ export interface PartnerProgramDoc {
   model: PartnerModel;
   /** Enlace personalizado de registro de socio. NUNCA se muestra completo en pantallas de lectura. */
   referralUrl: string | null;
+  /** Día en que una persona de Dirección comprobó en el panel del proveedor que ese enlace es el propio y registra con atribución. Sin esta fecha el enlace NO se entrega. Cambiar el enlace la borra. */
+  referralVerifiedOn: string | null;
   /** Porcentaje contractual en puntos básicos (100 = 1 %). */
   commissionBps: number | null;
   /** La comisión se paga mientras el cliente siga recargando. */
@@ -66,6 +68,7 @@ export interface PartnerProgramDoc {
 export const emptyPartnerDoc = (): PartnerProgramDoc => ({
   model: "partner_program",
   referralUrl: null,
+  referralVerifiedOn: null,
   commissionBps: null,
   commissionLifetime: null,
   settlementTerms: null,
@@ -114,6 +117,7 @@ export function parsePartnerDoc(raw: unknown): PartnerProgramDoc {
   return {
     model: oneOf(PARTNER_MODELS, o.model, d.model),
     referralUrl: url,
+    referralVerifiedOn: url ? day(o.referralVerifiedOn) : null,
     commissionBps: typeof o.commissionBps === "number" && Number.isInteger(o.commissionBps) && o.commissionBps >= 0 && o.commissionBps <= 10_000 ? o.commissionBps : null,
     commissionLifetime: bool(o.commissionLifetime),
     settlementTerms: str(o.settlementTerms, 2000),
@@ -137,10 +141,12 @@ export interface PartnerReadiness {
 const contractLive = (s: ContractState) => s === "signed" || s === "active";
 
 export function partnerReadiness(doc: PartnerProgramDoc, currentRateBps: number | null): PartnerReadiness {
-  const link = doc.model === "partner_program" && !!doc.referralUrl && validReferralUrl(doc.referralUrl);
+  const hasLink = doc.model === "partner_program" && !!doc.referralUrl && validReferralUrl(doc.referralUrl);
+  const link = hasLink && !!doc.referralVerifiedOn;
   const items: ReadinessItem[] = [
     { id: "model", label: "Modelo: programa de socios", ok: doc.model === "partner_program", hint: doc.model === "official_reseller" ? "El distribuidor oficial está aplazado: no abre ninguna función." : null },
-    { id: "referral", label: "Enlace de socio configurado", ok: link, hint: link ? null : "Sin enlace válido no se puede enviar a las empresas al registro." },
+    { id: "referral", label: "Enlace de socio configurado", ok: hasLink, hint: hasLink ? null : "Sin enlace válido no se puede enviar a las empresas al registro." },
+    { id: "referral_verified", label: "Enlace comprobado en el panel del proveedor", ok: link, hint: link ? null : "Comprueba en el panel del proveedor que es tu enlace propio y anota el día: sin comprobación no se entrega a ninguna empresa." },
     { id: "contract", label: "Contrato firmado o vigente", ok: contractLive(doc.contract.state), hint: contractLive(doc.contract.state) ? null : "La liquidación exige contrato: sin él no se debe esperar comisión." },
     { id: "commission", label: "Porcentaje contractual declarado", ok: doc.commissionBps !== null, hint: null },
     { id: "rate", label: "El porcentaje de cálculo coincide con el contractual", ok: doc.commissionBps !== null && currentRateBps !== null && doc.commissionBps === currentRateBps, hint: currentRateBps === null ? "No hay porcentaje de cálculo vigente en Comisiones." : null },

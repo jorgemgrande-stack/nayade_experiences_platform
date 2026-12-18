@@ -46,6 +46,14 @@ describe("mapa procedimiento → nivel de Studio", () => {
     expect(CLASSIFIED_CMS_PROCEDURES.filter((n) => !real.includes(n)), "nombres del mapa que ya no existen").toEqual([]);
     for (const p of ["whatsappButton.get", "whatsappButton.save", "whatsappButton.discard", "whatsappButton.publish"]) expect(procedures, p).toContain(p);
   });
+  it("importar HTML (solo analiza y valida, no guarda ni publica) es de edición y no de administración (PR #1365)", () => {
+    expect(procedures).toContain("cms.importHtmlPreview");
+    expect(studioLevelFor("cms.importHtmlPreview")).toBe("edit");
+    expect(studioLevelAllowed(caps("content.edit"), studioLevelFor("cms.importHtmlPreview") as "edit")).toBe(true);
+  });
+  it("las vistas previas y análisis sin efectos son de edición; nada que guarde borradores exige menos que edición", () => {
+    for (const p of procedures.filter((x) => /^cms\.(.*Preview|savePageDraft|discardPageDraft)$/.test(x))) expect(studioLevelFor(p), p).toBe("edit");
+  });
   it("todo lo mutable que cambia la web en vivo exige publicar y todo borrado definitivo, administrar", () => {
     for (const p of procedures.filter((x) => x.startsWith("cms."))) {
       if (/^cms\.(publish|setPagePublished|restore|setHomePage|setPageInMenu|validate|unvalidate)/.test(p)) expect(studioLevelFor(p), p).toBe("publish");

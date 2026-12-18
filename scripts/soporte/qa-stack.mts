@@ -25,7 +25,7 @@ const CRM_DIST = path.resolve(process.env.QA_CRM_DIST ?? "../wt-soporte-crm/dist
 const CORE_DIST = path.resolve("dist/public");
 const PW = "Panel-Segura-2026-qa!";
 
-const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, humanOrigin: `http://localhost:${PORT}` });
+const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, supportAttachments: process.env.QA_ADJUNTOS !== "off", attachmentAccess: process.env.QA_ACCESS === "on", humanOrigin: `http://localhost:${PORT}` });
 const kit = s.support!;
 
 const signUp = async (company: string, email: string) => {
@@ -67,6 +67,9 @@ const server = http.createServer((req, res) => {
     if (url.startsWith("/__qa/mail")) {
       const rows = kit.mailStore.rows.map((r) => ({ id: r.id, key: r.idempotencyKey, status: r.status, reason: r.reason, to: r.recipientMasked, subject: r.subject, tenant: r.tenantId }));
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ rows, sent: kit.provider.sent.length }));
+    } else if (url.startsWith("/__qa/av")) {
+      kit.av.down = url.includes("down=1");
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ avDown: kit.av.down }));
     } else if (url.startsWith("/__qa/fail")) {
       kit.provider.failWith = url.includes("on=1") ? new MailProviderError("rejected", false, 400) : null;
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ failing: !!kit.provider.failWith }));
@@ -80,7 +83,7 @@ const server = http.createServer((req, res) => {
   serveFrom(CORE_DIST, req, res);
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
-console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
+console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", marta: "Soporte-Alba-Mar-5521", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
 
 const stop = async () => {
   server.close();
