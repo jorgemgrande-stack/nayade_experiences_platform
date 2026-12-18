@@ -768,6 +768,10 @@ export const EXTRA_ROUTE_CAPABILITIES: ReadonlyArray<{ path: string; capabilitie
   { path: "/admin/contabilidad/gastos/categorias", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/gastos/centros-coste", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/cuenta-resultados", capabilities: ["bill-reports"] },
+  // «Abrir Integraciones» del asistente de WhatsApp Business: la empresa con ese módulo (aunque esté pendiente de configurar)
+  // y sin plan de pasarela de pago llegaba a «No incluido en tu plan». La pantalla solo enseña lo que su licencia sirve
+  // (el servidor filtra la lista) y, sin plan general, la página la acota al servicio pedido (focusIntegration)
+  { path: "/admin/configuracion/integraciones", capabilities: ["whatsapp-ai"] },
 ];
 
 /** Ruta del panel → capacidades que la licencian (unión si varias entradas comparten ruta). */
