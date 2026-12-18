@@ -53,3 +53,29 @@ Evidencia (capturas + JSON, fuera de git): `entrega_fidelidad/migracion-web-corp
 | 10 | Business + Contratos y firma | 94 €/mes | 94 € |
 
 **Importes: 10/10 coinciden** (prueba añadida). **Diferencia de estado documentada (sin decidir):** la web viva dice «Contratable directamente» para Essential/Business (casos 1-4, 6, 7, 10), mientras el catálogo de serie del repositorio da `request` (y `not_available` para el extra de firma, caso 10). Hotel/Restaurant Net: «bajo solicitud» en ambos. Corresponde a Dirección/Comercial decidir cuál es la fuente de verdad del estado contratable.
+
+---
+
+## Reconciliación pendiente (criterio de Dirección 18/12)
+
+**Principio:** el catálogo central autorizado gobierna la futura contratación; ni el texto de la web viva ni un precio copiado. No se cambian ofertas, catálogo ni la ruta F, y no se habilita contratación hasta resolver lo siguiente.
+
+| Producto / condición | Web viva | Catálogo de serie (repo) | Estado |
+|---|---|---|---|
+| Essential (mes/año) | «Contratable directamente» | `request` | Discrepancia: decidir fuente y estado |
+| Business (mes/año) | «Contratable directamente» | `request` | Discrepancia |
+| Enterprise | «desde 199 €», implantación asistida | `not_available` | Coincide en que no es autoservicio |
+| Elephant Tax (connect-tax) | «Contratable directamente» | `request` | Discrepancia |
+| Paquete Finance (connect-pack-finance) | «Contratación bajo solicitud» (con Business) | `request` | A confirmar con el catálogo central |
+| Hotel Net / Restaurant Net | «Contratación bajo solicitud» | `request` | Coincide |
+| Contratos y firma (extra-contracts-esign) | «Contratable directamente» | `not_available` | Discrepancia (la más fuerte) |
+| Importes (10 casos) | — | — | Coinciden 10/10; no hay discrepancia de precio |
+| Implantación | «se presupuesta aparte» | — | Sin importe en catálogo: confirmar |
+| Hotel Net con plan anual | «Sin tarifa anual: se factura mensualmente» | — | Confirmar que es regla de catálogo, no de la web |
+
+La web debe leer estado e importes del catálogo central (nunca copiarlos). Hasta resolverlo, `quote()` es el contrato de importes y el estado `contractable` queda sin decidir.
+
+## Países (CAP-08): divergencia documentada, comportamiento sin cambios
+- Motor: acepta cualquier código `^[A-Z]{2}$` (p. ej. «ZZ»).
+- UI actual: 18 países (ES, PT, AD, FR, IT, DE, GB, IE, NL, BE, CH, MX, AR, CO, CL, PE, UY, US).
+- No se restringe ni se amplía sin criterio de negocio validado. La prueba solo acredita que los 18 pasan; no afirma que el resto deba rechazarse.
