@@ -2,6 +2,8 @@
 export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Antetítulo (opcional)": "Überzeile (optional)",
   "Nivel del texto": "Textebene",
+  "En una lista el nivel no se cambia: quita antes la lista con el botón de lista": "In einer Liste wird die Ebene nicht geändert: Entfernen Sie zuerst die Liste mit der Listenschaltfläche",
+  "Cambia el nivel de todo el párrafo donde está el cursor": "Ändert die Ebene des gesamten Absatzes, in dem sich der Cursor befindet",
   "Párrafo": "Absatz",
   "Título 2": "Überschrift 2",
   "Título 3": "Überschrift 3",
