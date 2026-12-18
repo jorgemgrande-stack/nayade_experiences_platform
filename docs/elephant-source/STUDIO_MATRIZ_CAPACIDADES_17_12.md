@@ -172,3 +172,72 @@ Estado: **no implementado** (depende de D2/CAP-02, de la decisión de Studio sob
 - `alt` real de imágenes y vídeos del carrusel; arrastre táctil físico y visor ampliado.
 - Rendimiento del cálculo de estados con catálogos de más de 50 productos (el contrato los trata como `unavailable` con «todo»).
 - CI de `f59ae45b` y posteriores; el cliente de Studio leyendo `blockStates` (no se tocó).
+
+## Noche 8 — CI de #1421, proyección pública D2 y catálogo grande
+
+- **CI exacta de #1421 `e8602a39`:** validación previa, secretos y baseline en verde (sin relanzamientos). Esta tanda va en una rama aparte para no mover ese SHA.
+- **H-13 (hallazgo, cliente):** con más de 50 productos, un bloque «Productos» de categoría cuyos productos quedan tras el puesto 50 se oculta (el cliente pide 50 y filtra en el navegador). El estado del servidor coincide (`empty`); la causa y el arreglo son del cliente (filtrar por categoría en servidor o paginar). Probado en MySQL con 60 productos y dos idiomas.
+- **Catálogo grande e idiomas:** el recuento se recorta al límite del bloque; el conjunto es el mismo en alemán y español; «Todo» → `unavailable`.
+- **Referencias de precio y proyección pública:** diseño, contrato de `priceRef`, estados (`available`, `on_request`, `coming_soon`, `in_preparation`, `retired`, `unavailable`), invalidación, concesiones y criterios de aceptación en `docs/elephant-source/D2_PROYECCION_PUBLICA_CATALOGO.md`. Decisiones pendientes A–G allí; nada se implementa de lo que dependa de ellas.
+
+### Texto para Studio (integración del cliente y contrato de referencias; para trasladar, no publicado en GitHub)
+
+1. **Cliente de `blockStates`:** `PageBlocksView` lee `blockStates` por `blockId` (contrato #1429); `empty` sin mensaje no reserva esqueleto; `unavailable` o ausente = como hoy. Ya está en la respuesta de `getTenantPage` (#1421 `e8602a39`).
+2. **`priceRef` en el plan del bloque de precios:** `{ v: 1, plan: <key del catálogo>, tariff: "monthly" | "yearly" }`, opcional. Sin él, nada cambia. Con él, el bloque **no puede mostrar** `price/period/note/priceAnnual…` manuales ni contratar si el estado no es `available`.
+3. **Estados que consumirá el cliente:** `available` (importe/periodo/IVA del catálogo), `on_request`, `coming_soon`, `in_preparation`, `retired`, `unavailable`. Textos de `on_request`/«próximamente» por decidir con Studio.
+4. **Inspector:** selector de plan/tarifa tomado de la fuente (no escrito), vista previa del importe resuelto, aviso si está retirada o es solo a petición, «Desvincular».
+5. **H-13:** filtrar la categoría del bloque «Productos» en servidor (`categorySlug`) o paginar.
+
+## Cuadro cuantitativo (17/12, noche 9)
+
+Criterio: **Validada por interfaz** = comprobada en el navegador y sin carencia conocida para lo que se pidió; **Parcial** = existe y se ha visto, pero con una carencia concreta medida; **Pendiente** = no disponible, o sin observación. Entornos: **QA** = pila local aislada (comportamiento público, empresa ficticia); **Producción** = solo los dos borradores privados del tenant `big-elephant` vistos desde la vista previa del panel (la web pública y el dominio no se han tocado). Nada de esto se ha comprobado en la web pública de producción.
+
+### 24 capacidades: 4 validadas (17 %) · 12 parciales (50 %) · 8 pendientes (33 %)
+
+| Estado | Nº | Capacidades (entorno donde se comprobó) |
+|---|---|---|
+| **Validada por interfaz** | 4 | 01 temas (producción, vista previa) · 14 elemento flotante (QA público) · 18 animación de entrada (QA público; movimiento reducido solo por análisis de código) · 23 tipografías (producción, vista previa) |
+| **Parcial** | 12 | 04 sin conmutador (prod.) · 07 formulario persistido, sin destino configurable (prod.) · 10 presentación sin botón de pausa, carrusel correcto con imágenes (QA) · 11 pestañas, enlace profundo no probado (prod.) · 12 sin marco de captura (prod.) · 13 aviso sin versión de consentimiento (QA) · 15 sin «saltar al contenido» ni migas (prod.) · 16 JSON-LD = 0 (prod.) · 19 `srcset` = 0, `alt` vacío sin aviso en el carrusel (prod. y QA) · 21 acordeón, ancla no probada (prod.) · 22 etiquetas sin vínculo a datos (prod.) · 24 UTM = 0 en enlaces (prod.) |
+| **Pendiente** | 8 | 02 (los importes son texto estático; D2 en borrador) · 05 (sin observación) · 03, 06, 08, 09, 17, 20 (no disponibles: nada que comprobar) |
+
+Por dónde se comprobó (24): **QA aislada 4** (10, 13, 14, 18) · **producción, borradores privados 13** (01, 02, 04, 07, 11, 12, 15, 16, 19, 21, 22, 23, 24) · **sin comprobar 7** (03, 05, 06, 08, 09, 17, 20). Hay ausencias observadas en producción para 10, 14 y 18 (el borrador no los usa), por eso se validaron en QA.
+
+### 60 páginas de la web actual (inventario 16/12): estado de la migración a Studio
+
+| Tipo (nº) | Construida en Studio | Publicada en Studio | Dependencia de capacidades «no disponibles» |
+|---|---|---|---|
+| Portada (1) | 1 borrador (26 bloques, 9 secciones) | 0 | CAP-10 incompleta |
+| Hubs de familia (4) | 0 | 0 | precios vivos → CAP-02 (construibles con precio manual) |
+| Herramientas comerciales (6) | 0 | 0 | 4 bloqueadas (precios, configurador, implantación, módulos: CAP-02/06/09); comparador y paquetes con carencias |
+| Formularios (5) | 1 borrador (`/solicitar-demostracion`) | 0 | 2 bloqueados (prueba gratuita: CAP-08; contratación: CAP-09); 3 con CAP-07 incompleta |
+| Institucionales (4) | 0 | 0 | seguridad y soporte → CAP-17; nosotros y preguntas frecuentes construibles |
+| Fichas Core / Net / Connect (32) | 0 | 0 | bloqueadas: CAP-03 (páginas desde colección) y CAP-02 |
+| Legales (7) | 0 | 0 | bloqueadas: CAP-17 |
+| 404 (1) | 0 | 0 | — |
+| **Total 60** | **2 (3 %)** | **0 (0 %)** | **47 bloqueadas (78 %)** · **13 construibles con carencias (22 %)** |
+
+- **Producción:** las 60 URLs de la web actual siguen sirviéndose sin cambios (inventario por lectura pasiva el 16/12; no se ha vuelto a comprobar hoy).
+- **QA:** ninguna de las 60 páginas se ha montado en QA aislada; la QA solo cubrió capacidades sueltas.
+- **No comprobado:** paridad visual y de contenido de las 2 páginas construidas frente a la web actual (no certificada), las 58 restantes (sin construir), enlaces internos y SEO de las páginas migradas, y el comportamiento público de los borradores (no publicados).
+- La clasificación «bloqueadas / construibles» es una **estimación por tipo** a partir de la columna «páginas que dependen» de la matriz original, no una comprobación página a página.
+
+## Comparativa por interfaz de los dos borradores frente a la web actual (17/12, solo lectura)
+
+**Estado: mitad medida.** La referencia (web actual) está medida a 1280, 768 y 390 px. Los borradores no se han podido medir: la sesión de administración estaba cerrada (pantalla de inicio de sesión) y la vista previa de un borrador privado exige esa sesión. No se ha iniciado sesión ni publicado nada. Fidelidad visual: **no certificada**.
+
+Método: HTML de la web actual (`www.bigelephant.es`) cargado en un iframe del mismo origen con el ancho indicado (el cambio de tamaño de ventana no altera el ancho útil), sin interacción con formularios.
+
+| Medida (web actual) | 1280 | 768 | 390 |
+|---|---|---|---|
+| Portada: altura total | 9.407 px | 14.131 px | 15.325 px |
+| Portada: tamaño del h1 | 46 px | 38 px | 27 px |
+| Portada: desbordamiento horizontal | no | no | no |
+| Demostración: altura total | 2.327 px | 3.645 px | 4.409 px |
+| Demostración: tamaño del h1 | 63 px | 47 px | 37 px |
+| Demostración: desbordamiento horizontal | no | no | no |
+
+Estructura de referencia, igual en los tres anchos: Portada con 17 secciones, 13 h2, 32 h3, 33 imágenes y 1 formulario (3 campos); Demostración con 4 secciones, 7 h2, 4 imágenes y 11 campos.
+
+Frente a esa referencia, lo ya sabido del borrador por la construcción (no por medición visual): Portada tiene 26 bloques de primer nivel en 9 secciones, y 47 de las 60 páginas dependen de capacidades que faltan. Demostración tiene 4 bloques, con las 8 entradas del formulario en el orden original; la casilla comercial depende de #1425 sin desplegar, y la nota y las garantías se reproducen como texto.
+
+**Por hacer cuando haya sesión:** medir en cada borrador, a los tres anchos, altura total, tamaño de h1, desbordamiento horizontal, número de imágenes y de h2/h3, y comparar con la tabla. Los umbrales de lectura serán la altura (±10 %), el tamaño de h1 y la ausencia de desbordamiento.

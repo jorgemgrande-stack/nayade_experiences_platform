@@ -1,0 +1,98 @@
+# Ruta F del catálogo de planes: QA con #1445 y propuesta mínima (17/12)
+
+Estado: propuesta. Nada de esto está cableado en entornos compartidos. El descriptor `catalogo-planes` sigue sin registrarse (`SOURCE_DESCRIPTORS = []`) y el `authGuard` compartido no se toca.
+
+## 1. Resultados de la QA local aislada (#1445 sobre #1442, datos ficticios)
+
+| Comprobación | Resultado |
+|---|---|
+| Importe redondo frente a importe con céntimos | «29 €» con 2900 céntimos y «29,50 €» con 2950, en la web pública y en el lienzo de Studio. Correcto. |
+| Plan retirado del catálogo, en el inspector | Etiqueta «Retirado» con el aviso «Este plan ya no se ofrece o no se puede leer…». El selector de plan queda en «Elige un plan». Correcto. |
+| Fuente caída, en el inspector y en el lienzo | Todos los planes enlazados pasan a «No disponible» (estado `unavailable`), también los que tenían precio. Se recupera al restaurar la fuente. Correcto: falla cerrado. |
+| Referencia ilegible, aviso previo a publicar | El diálogo «Publicar» avisa: «El plan «Roto» tiene una referencia de precio que no se puede leer…». Se cerró con «Seguir editando»; no se publicó nada. Correcto. |
+| Plan retirado, aviso previo a publicar | **No avisa.** Con «Antiguo» retirado el diálogo solo menciona «Roto». |
+
+### Hallazgo para Studio (no corregido aquí)
+
+El aviso previo solo cubre la referencia ilegible. Un plan retirado se verá «No disponible» al publicar y el editor no lo advierte. Corrección propuesta, en la rama de Studio: ampliar la revisión previa para que, con la fuente conectada, avise también de los planes en estado `retired` y `unavailable`.
+
+### Qué datos recibe Studio y dónde se pierde el motivo
+
+La ruta devuelve solo `toPublicProjection(state)`: `{state, amountMinor?, currency?, taxIncluded?}`. Es deliberado: el cliente no debe conocer el motivo interno (`diagnostic.reason`: plan retirado, precio inválido, referencia inválida, error de catálogo). Consecuencia: en el inspector «Retirado» solo aparece si la proyección trae `state: retired`; un error de catálogo llega como `unavailable`. La distinción que se vio en la QA es la del propio estado, no la del motivo. Punto de desconexión del motivo: `toPublicProjection` en `server/dataSources/priceView.ts`. Si Studio quisiera el motivo, habría que añadir un campo cerrado (`reason` con lista corta) solo para sesiones de administración, nunca en la ruta pública.
+
+## 2. Propuesta mínima de ruta F
+
+Objetivo: servir el precio enlazado a la web de un tenant sin tocar el `authGuard` compartido y sin exponer rutas reales.
+
+1. **Montaje fuera de tRPC.** Una ruta Express propia, `GET /api/public/plan-price`, montada por una función `mountPlanPriceRoute(app, deps)` que no se llama desde el arranque real. Al no pasar por `/api/trpc`, no necesita entrada en la lista blanca del `authGuard`. Es pública pero de solo lectura.
+2. **Entrada cerrada.** Parámetros `plan`, `tariff` y `locale`; `plan` y `tariff` validados con la expresión `/^[a-z0-9][a-z0-9_-]{0,63}$/`; cualquier otro parámetro se ignora. El tenant sale del host de la petición, nunca de un parámetro.
+3. **Autorización por concesión.** Cada lectura pasa por `DataSourceRegistry.read` para `planes` y `tarifas` del tenant. Sin concesión, o revocada, devuelve `{state:"unavailable"}` con 200; la revocación es inmediata porque las concesiones se leen en cada llamada.
+4. **Respuesta mínima.** Solo `toPublicProjection`. Nunca ids internos, reglas, costes ni motivos.
+5. **Caché.** `PlanCatalogAuthority` con `probe` de versión: sin ventana de precio retirado; sin sonda, TTL de 30 s. Cabecera `Cache-Control: no-store` hasta decidir CDN.
+6. **Falla cerrado.** Cualquier error de fuente, de sonda o de concesión devuelve `unavailable`.
+7. **Sin interruptor, sin ruta.** La función solo monta si recibe una configuración explícita; por defecto no monta nada.
+8. **Sin cambios en el `authGuard`.** En la QA se necesitó una línea de lista blanca porque la ruta iba por tRPC; con la ruta Express propia deja de hacer falta. La rama temporal de QA no se publica.
+
+### Pruebas de acceso exigidas antes de cualquier cableado
+
+- Sin concesión: `unavailable`.
+- Concesión revocada entre dos lecturas: `unavailable` en la siguiente.
+- Tenant B con concesión de A: `unavailable` (aislamiento).
+- Parámetros inválidos o con caracteres raros: `unavailable`, sin error 500.
+- La respuesta solo contiene los campos de `PublicProjection`.
+- Fuente o sonda caída: `unavailable` y recuperación al volver.
+- Precio cambiado en el catálogo: la siguiente lectura lo refleja (con sonda).
+- La ruta no está montada si no hay configuración explícita.
+- La ruta de administración `planOptions` exige sesión (401 anónimo).
+
+### Límites hallados en la QA que condicionan el diseño
+
+- Un plan sin ninguna línea de precio no aparece en la proyección y se ve retirado.
+- Un bloque de precios admite 6 planes como máximo.
+- El `authGuard` exige lista blanca para cualquier ruta tRPC pública.
+
+## 3. Qué no se ha hecho
+
+Sin fusión, sin publicación, sin cambios de dominio, sin registrar el descriptor, sin tocar ramas de Studio, sin aplicar el parche del cargador a #1435.
+
+## 4. Validación automatizada de la propuesta (17/12, QA local aislada)
+
+Implementación inerte en `server/dataSources/planPriceRoute.ts` y pruebas en `server/dataSources/planPriceRoute.test.ts` (8 pruebas, en memoria, con un servidor Express en puerto efímero local; sin base de datos, sin Stripe, sin Checkout). Ningún archivo de producción la importa: `mountPlanPriceRoute` solo la monta con `enabled: true` y no se invoca desde el arranque. No se registra el descriptor (`SOURCE_DESCRIPTORS` sigue `[]`) y `authGuard` no se toca. Se reutiliza `projectionFromRows` de la QA con navegador, ahora con prueba propia.
+
+| Requisito | Prueba |
+|---|---|
+| Desactivada por defecto | Sin configuración, con `enabled: false` o con `null` devuelve `false` y la ruta responde 404. |
+| Descriptor sin registrar | `SOURCE_DESCRIPTORS` es `[]`. |
+| Separación entre empresas | Empresa sin concesión: `unavailable`, incluso con `tenant`/`tenantId` en la consulta; sin empresa resuelta: `unavailable`. |
+| Campos públicos | La respuesta solo trae `state`, `amountMinor`, `currency`, `taxIncluded`; no aparecen límites, incluidos, claves, nombres ni motivos. Cabecera `no-store`. |
+| Entradas raras | 8 variantes (falta de parámetros, mayúsculas, periodo desconocido, `../`, 80 caracteres, arrays, parámetro repetido): 200 con `unavailable`. |
+| Revocación | Tras revocar la concesión, la lectura siguiente es `unavailable`. |
+| Caída de fuente | `unavailable` (nunca `retired`) y recuperación al volver. |
+| Cambio de precio | Reflejado en la lectura siguiente. |
+
+Reutilizado sin repetir: estados, sonda de versión, concesiones y TTL (`planPublicProjection.test.ts`), 401 anónimo de `planOptions` y renderizado en navegador (rondas anteriores).
+
+Lagunas que quedan: la resolución real del empresa por host y el montaje en el servidor real, que dependen de decidir el cableado; no se han hecho.
+
+### Comparación de Portada y solicitar-demostracion
+
+No se pudo: no hay ninguna sesión de administración de `big-elephant` abierta y autorizada accesible desde este navegador, y no inicio sesión. Queda a la espera de que el operador la abra.
+
+## 5. Composición con el servidor y el resolvedor canónico de empresa (17/12, QA local aislada)
+
+Pruebas en `server/dataSources/planPriceRoute.host.test.ts` (8) y adaptador `server/dataSources/planPriceTenant.ts` (`canonicalTenantOf`). Se compone una aplicación Express igual que `server/_core/index.ts` (`trust proxy` a 1; `resolveTenantMiddleware` primero y sin cambios; después, la ruta con configuración explícita), con registro en memoria y dos empresas ficticias (`qa-a`, `qa-b`) bajo un dominio de plataforma ficticio. Sin producción, sin base de datos, sin descriptor real, sin cambios en `authGuard` ni en ningún archivo compartido.
+
+**Punto de montaje.** El resolvedor canónico ya corre antes de todo en modo multi (`installTenantResolution`, primera línea tras la salud y la medición). Una ruta Express montada después lo recibe sin tocar nada compartido: la empresa se lee con `getResolvedTenant(req)`. El montaje real no exige cambiar protecciones compartidas; solo añadir, cuando se decida, una llamada `mountPlanPriceRoute(app, config)` tras `installTenantResolution(app)` en `_core/index.ts` (cambio en un archivo de arranque, que por las reglas del repositorio va aislado y verificado). Hoy no existe esa llamada.
+
+| Comprobación | Resultado |
+|---|---|
+| Empresa por host | A con concesión ve su precio; B sin concesión, `unavailable`. |
+| Hosts desconocidos, vacíos, con IP, con `@`, con espacios o terminados en otro dominio | 404 del resolvedor; la ruta no se alcanza ni se filtra ningún importe. |
+| `X-Forwarded-Host`, `X-Tenant-Id`, `Forwarded`, `X-Original-Host` y parámetros `tenant`/`host`, con `trust proxy` a 1 | Se ignoran: el resolvedor solo lee `Host`. Un `X-Forwarded-Host` desconocido tampoco quita su resolución a la empresa legítima. |
+| Mayúsculas, puerto y punto final en el `Host` | Misma empresa. |
+| Sin configuración explícita | No se monta; 404 de la aplicación; `SOURCE_DESCRIPTORS` sigue `[]`. |
+| Revocación | Solo afecta a la empresa revocada. |
+| Empresa suspendida | El resolvedor deja pasar `/api/` (rutas de panel), por lo que el adaptador exige además `publicWeb`: sin él la ruta serviría precios de una web cerrada. Con el adaptador, `unavailable`. **Condición del montaje:** usar `canonicalTenantOf`, no leer el tenant directamente. |
+| Dominio desactivado | 404 del resolvedor. |
+
+No cubierto aquí: la protección de lecturas sin sesión de empresas suspendidas (`suspendedPublicReadGuard`, del paso de enlazado con base de datos) ni el límite de tasa por tenant (`erm.guard`); ambos corren después en el servidor real y solo añaden restricciones. La ruta quedará, además, bajo el límite general de peticiones por IP: para una web pública con muchas visitas conviene decidir la caché (CDN o `max-age` corto) antes de cablearla; hoy responde `no-store`.
