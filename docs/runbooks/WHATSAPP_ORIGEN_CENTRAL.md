@@ -95,7 +95,11 @@ el plan de Railway; comprobarlo en el panel antes de añadirlo.
 
 - Rápida (sin código): vaciar `ES_WA_SIGNUP_ORIGIN`. Desaparece el router central y el botón vuelve a abrir la ventana en el
   dominio de la empresa (o queda apagado si no hay `ES_WA_SIGNUP_TENANTS`).
-- Quitar `connect.bigelephant.es` de los dominios de Meta y de `PUBLIC_HOSTS`; borrar el dominio en Railway y el CNAME.
+- Retirada de la pasarela, **en este orden** (nunca dejar el host en `PUBLIC_HOSTS` sin la restricción de ruta):
+  1. Quitar `connect.bigelephant.es` de `PUBLIC_HOSTS`.
+  2. Comprobar que `GET https://connect.bigelephant.es/api/whatsapp/conectar` sin credenciales devuelve 401.
+  3. Solo entonces vaciar `CONNECT_ENTRY_HOST` o revertir el PR de la pasarela.
+  4. Después, quitar el dominio de Meta y, si se desea, borrar el dominio en Railway y el CNAME.
 - Revertir este PR (y el de la pasarela). No hay migraciones ni datos que deshacer.
 
 ## 8. Comprobado y pendiente
