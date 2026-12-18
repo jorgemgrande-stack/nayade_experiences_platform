@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { buildSync } from "esbuild";
+import { chromium } from "@playwright/test";
 import { sanitizeRichHtml } from "./_core/htmlSanitize";
 
 const root = path.join(__dirname, "..");
@@ -25,6 +26,17 @@ describe("nivel del texto: estructura del editor", () => {
   });
 });
 
+describe("nivel del texto: el helper no vuelve a partir bloques (regresión sin navegador)", () => {
+  const helper = fs.readFileSync(path.join(root, "client/src/lib/richTextLevel.ts"), "utf8");
+  it("un bloque se convierte seleccionando su contenido ENTERO antes de formatBlock, nunca solo el cursor", () => {
+    expect(helper).toMatch(/selectNodeContents\(target\.el\)[^]*formatBlock/);
+  });
+  it("lista, tabla y similares no se convierten", () => {
+    expect(helper).toMatch(/NOT_CONVERTIBLE = \/\^\(LI\|UL\|OL\|TD/);
+    expect(helper).toContain("levelBlockedBy(root, node)");
+  });
+});
+
 describe("nivel del texto: lo que se guarda es HTML válido y estable", () => {
   it("encabezado con saltos de línea y enlace con & sobrevive al guardado tal cual", () => {
     const h = '<h3>Elephant Studio<br>Calle Mayor 1<br>28001 Madrid<br>España</h3><h3><a href="/c?a=1&amp;b=2">Contacto</a> <strong>final</strong></h3>';
@@ -32,11 +44,16 @@ describe("nivel del texto: lo que se guarda es HTML válido y estable", () => {
   });
 });
 
+// Sin navegador instalado (p. ej. CI sin Playwright) las transiciones se REPORTAN como omitidas, no como superadas
+let hasBrowser = false;
+try { hasBrowser = fs.existsSync(chromium.executablePath()); } catch { hasBrowser = false; }
+const browserIt = it.skipIf(!hasBrowser);
+
 let browser: import("@playwright/test").Browser | null = null;
 let page: import("@playwright/test").Page | null = null;
 beforeAll(async () => {
   try {
-    const { chromium } = await import("@playwright/test");
+    if (!hasBrowser) return;
     browser = await chromium.launch();
     page = await browser.newPage();
     const code = buildSync({ entryPoints: [path.join(root, "client/src/lib/richTextLevel.ts")], bundle: true, format: "iife", globalName: "RL", write: false }).outputFiles[0].text;
@@ -64,8 +81,7 @@ async function change(text: string, level: string) {
 }
 
 describe("nivel del texto: transiciones en navegador real", () => {
-  it("párrafo de varias líneas → Título 3 → Párrafo convierte el bloque entero (reproducción de la incidencia)", async () => {
-    if (!page) return; // sin navegador en este entorno
+  browserIt("párrafo de varias líneas → Título 3 → Párrafo convierte el bloque entero (reproducción de la incidencia)", async () => {
     const a = await change("28001", "h3");
     expect(a.ok).toBe(true);
     expect(a.html).toContain("<h3>Elephant Studio<br>Calle Mayor 1<br>28001 Madrid<br>España</h3>");
@@ -76,24 +92,21 @@ describe("nivel del texto: transiciones en navegador real", () => {
     expect(b.html).not.toMatch(/<p>[^]*<p>[^]*<\/p>[^]*<\/p>/); // sin párrafos anidados
     expect(b.html).not.toMatch(/<h[1-6]>(<br>)?<\/h[1-6]>/); // sin encabezados vacíos
   });
-  it("la lista no se parte ni se convierte", async () => {
-    if (!page) return;
+  browserIt("la lista no se parte ni se convierte", async () => {
     const before = await page.evaluate(() => (document.getElementById("e") as HTMLElement).innerHTML);
     const r = await change("Uno", "h3");
     expect(r.ok).toBe(false);
     expect(r.html).toBe(before);
     expect(r.html).toContain("<ol><li>Uno</li><li>Dos</li></ol>");
   });
-  it("un enlace con & y formato interior se conserva en los dos sentidos", async () => {
-    if (!page) return;
+  browserIt("un enlace con & y formato interior se conserva en los dos sentidos", async () => {
     const a = await change("Contacto", "h3");
     expect(a.html).toContain('<h3><a href="/c?a=1&amp;b=2">Contacto</a> <b>final</b></h3>');
     const b = await change("Contacto", "p");
     expect(b.html).toContain('<p><a href="/c?a=1&amp;b=2">Contacto</a> <b>final</b></p>');
     expect(sanitizeRichHtml(b.html)).toContain('href="/c?a=1&amp;b=2"');
   });
-  it("texto suelto y div se convierten sin tocar lo contiguo; el mismo nivel no hace nada", async () => {
-    if (!page) return;
+  browserIt("texto suelto y div se convierten sin tocar lo contiguo; el mismo nivel no hace nada", async () => {
     const a = await change("texto suelto", "h3");
     expect(a.html).toContain("<h3>texto suelto</h3><div>caja</div>");
     const b = await change("caja", "h2");
@@ -101,8 +114,7 @@ describe("nivel del texto: transiciones en navegador real", () => {
     const c = await change("28001", "p");
     expect(c.ok).toBe(false);
   });
-  it("el resultado final se guarda sin cambios por el saneador (persistencia)", async () => {
-    if (!page) return;
+  browserIt("el resultado final se guarda sin cambios por el saneador (persistencia)", async () => {
     const html = await page.evaluate(() => (document.getElementById("e") as HTMLElement).innerHTML);
     expect(sanitizeRichHtml(html)).toBe(html);
   });
