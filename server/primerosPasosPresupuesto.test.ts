@@ -45,7 +45,18 @@ describe("primeros pasos: paso Marca", () => {
     expect(es).toContain('saveContinue: "Guardar y continuar"');
   });
   it("en móvil las rejillas del editor no se ensanchan con su contenido", () => {
-    expect(src).toContain('className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"');
+    // El editor mide su propio ancho (contenedor, no la pantalla: con el menú lateral abierto el espacio real es menor)
+    expect(src).toContain('<div className="@container">');
+    // Una columna por defecto; dos columnas solo a partir de ancho de contenedor, y siempre con minmax(0,…) para que el contenido no las ensanche
+    expect(src).toContain('className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @4xl:items-start"');
     expect(src).toContain('className="grid grid-cols-1 gap-4 sm:grid-cols-2"');
+    // Ninguna rejilla del editor empieza con varias columnas fijas: todas parten de una sola
+    const grids = [...src.matchAll(/"(grid [^"]*)"/g)].map((m) => m[1]);
+    expect(grids.length).toBeGreaterThan(3);
+    for (const g of grids) expect(g, g).toMatch(/^grid grid-cols-1\b/);
+  });
+  it("los botones de la barra de acciones parten el texto en líneas en vez de salirse del botón (320 px)", () => {
+    expect(src).toMatch(/const ACTION_BTN = "[^"]*whitespace-normal[^"]*"/);
+    expect(src.match(/className=\{ACTION_BTN\}/g)?.length).toBe(4);
   });
 });

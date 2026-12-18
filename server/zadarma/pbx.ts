@@ -31,6 +31,22 @@ export interface PbxConfig {
   voiceTransfer: { destination: string | null; message: string | null };
 }
 
+/**
+ * Autorización del titular de la cuenta de Zadarma para que Elephant Connect configure su centralita por la API.
+ * Es un registro, no un permiso nuevo: quien podía configurar la centralita sigue siendo el mismo (módulo «pbx», administrador)
+ * y quien no podía, sigue sin poder. Se guarda dentro de la propia configuración de la centralita (sin migración) y la
+ * revocación la puede hacer el mismo administrador desde la interfaz. No contiene ninguna credencial.
+ */
+export interface PbxAuthorization { holderName: string; grantedAt: string; grantedBy: number | null }
+export interface PbxAuthorizationEvent { action: "granted" | "revoked"; at: string; by: number | null; holderName: string }
+export interface PbxAuthorizationState { current: PbxAuthorization | null; history: PbxAuthorizationEvent[] }
+const AUTH_HISTORY_MAX = 20;
+const EMPTY_AUTH: PbxAuthorizationState = { current: null, history: [] };
+function parseAuth(v: unknown): PbxAuthorizationState {
+  const a = (v ?? {}) as Partial<PbxAuthorizationState>;
+  return { current: a.current ?? null, history: Array.isArray(a.history) ? a.history.slice(-AUTH_HISTORY_MAX) : [] };
+}
+
 export const EMPTY_PBX: PbxConfig = { mainNumber: null, greeting: { text: "" }, extensions: [], groups: [], fallback: { type: "voicemail", destination: null }, voiceTransfer: { destination: null, message: null } };
 
 export function validatePbx(c: PbxConfig): string[] {
@@ -86,7 +102,8 @@ export class PbxService {
     const [saved, nums] = await Promise.all([this.d.store.pbxConfig(), this.d.store.numbers()]);
     const options = nums.filter((n) => n.status === "active" && n.capabilities.voiceIn).map((n) => n.e164);
     const assigned = nums.find((n) => n.assignments.some((a) => a.module === "pbx"));
-    const config: PbxConfig = { ...EMPTY_PBX, ...(saved?.config as Partial<PbxConfig> | undefined), mainNumber: ((saved?.config as PbxConfig | undefined)?.mainNumber ?? assigned?.e164) ?? null };
+    const { authorization: _auth, ...rest } = (saved?.config ?? {}) as Partial<PbxConfig> & { authorization?: unknown };
+    const config: PbxConfig = { ...EMPTY_PBX, ...rest, mainNumber: (rest.mainNumber ?? assigned?.e164) ?? null };
     return { config, appliedAt: saved?.appliedAt ?? null, mainNumberOptions: options };
   }
 
@@ -98,7 +115,39 @@ export class PbxService {
       if (!n || n.status !== "active" || !n.capabilities.voiceIn) throw new ZadarmaServiceError("precondition", "El número principal debe ser uno de tus números activos con llamadas entrantes.");
       await this.d.store.assign(n.id, "pbx", null, actor);
     }
-    await this.d.store.savePbxConfig(config, actor);
+    await this.persist(config, actor);
+  }
+
+  /** Guarda la configuración conservando siempre el registro de autorización (que el cliente nunca envía ni puede sobrescribir). */
+  private async persist(config: PbxConfig, actor: number | null) {
+    const auth = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
+    await this.d.store.savePbxConfig({ ...config, authorization: auth }, actor);
+  }
+
+  async authorization(): Promise<PbxAuthorizationState & { requiredForRealApply: boolean }> {
+    const saved = await this.d.store.pbxConfig();
+    return { ...parseAuth((saved?.config as { authorization?: unknown } | undefined)?.authorization), requiredForRealApply: this.d.mode() !== "simulated" };
+  }
+
+  /** El titular (o quien actúa con su autorización escrita) declara que Elephant Connect puede configurar su centralita. */
+  async authorize(holderName: string, actor: number | null): Promise<PbxAuthorizationState> {
+    const name = holderName.trim();
+    if (name.length < 2 || name.length > 120) throw new ZadarmaServiceError("invalid_input", "Indica el nombre del titular de la cuenta de Zadarma (2 a 120 caracteres).");
+    const { config } = await this.get();
+    const st = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
+    const at = new Date().toISOString();
+    const next: PbxAuthorizationState = { current: { holderName: name, grantedAt: at, grantedBy: actor }, history: [...st.history, { action: "granted" as const, at, by: actor, holderName: name }].slice(-AUTH_HISTORY_MAX) };
+    await this.d.store.savePbxConfig({ ...config, authorization: next }, actor);
+    return next;
+  }
+
+  async revokeAuthorization(actor: number | null): Promise<PbxAuthorizationState> {
+    const { config } = await this.get();
+    const st = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
+    if (!st.current) return st;
+    const next: PbxAuthorizationState = { current: null, history: [...st.history, { action: "revoked" as const, at: new Date().toISOString(), by: actor, holderName: st.current.holderName }].slice(-AUTH_HISTORY_MAX) };
+    await this.d.store.savePbxConfig({ ...config, authorization: next }, actor);
+    return next;
   }
 
   /** Destino humano al que Voice transfiere una conversación: una extensión de la centralita o un teléfono internacional. */
@@ -107,7 +156,7 @@ export class PbxService {
     const next: PbxConfig = { ...config, voiceTransfer: { destination: destination?.trim() || null, message: message?.trim().slice(0, 200) || null } };
     const problems = validatePbx(next);
     if (problems.length) throw new ZadarmaServiceError("invalid_input", problems[0]);
-    await this.d.store.savePbxConfig(next, actor);
+    await this.persist(next, actor);
     return next.voiceTransfer;
   }
 
@@ -120,6 +169,7 @@ export class PbxService {
     const { config } = await this.get();
     if (!config.mainNumber) throw new ZadarmaServiceError("precondition", "Elige primero el número principal.");
     assertRealActions(this.d, "La aplicación de la centralita en Zadarma");
+    if (this.d.mode() !== "simulated" && !(await this.authorization()).current) throw new ZadarmaServiceError("precondition", "Falta la autorización del titular de la cuenta de Zadarma. Regístrala en Centralita antes de aplicar cambios.");
     const sim = this.d.mode() === "simulated";
     const done: ApplyState = sim ? "simulated" : "applied";
     const out: ApplyItem[] = [];

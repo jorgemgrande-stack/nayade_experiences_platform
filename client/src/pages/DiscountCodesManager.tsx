@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CatalogPermissionNotice, useCatalogPermissions } from "@/hooks/useCatalogPermissions";
 import AdminLayout from "@/components/AdminLayout";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { PanelPageHeader, PanelDataList, StatusBadge, type PanelColumn } from "@/components/admin/PanelUi";
@@ -259,6 +260,7 @@ export default function DiscountCodesManager() {
 
   return (
     <AdminLayout title={t("discounts.title")}>
+      <CatalogPermissionNotice className="mx-auto mb-4 max-w-7xl rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" />
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <PanelPageHeader
           icon={<Tag />}
