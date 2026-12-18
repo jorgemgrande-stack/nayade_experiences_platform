@@ -494,7 +494,7 @@ async function addVersion(slug: string, blocks: PageBlock[], meta: { author: str
 
 /** Versiones publicadas de una página, de la más reciente a la más antigua (sin su contenido). */
 export async function listPageVersions(slug: string) {
-  await requirePage(slug);
+  const page = await requirePage(slug);
   const rows = await versionRows(slug);
   return rows.map((r, i) => {
     const data = (r.data ?? {}) as { blocks?: unknown[]; publishedAt?: string; author?: string | null; note?: string };
@@ -505,7 +505,8 @@ export async function listPageVersions(slug: string) {
       author: data.author ?? null,
       note: data.note ?? "Publicada",
       blockCount: Array.isArray(data.blocks) ? data.blocks.length : 0,
-      isCurrent: i === 0,
+      // «En tu web» solo si la página está publicada: retirada, ninguna versión se está viendo
+      isCurrent: i === 0 && !!page.isPublished,
     };
   });
 }
