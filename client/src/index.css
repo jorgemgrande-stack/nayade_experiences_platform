@@ -1172,3 +1172,11 @@ header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-pri
 .studio-wrap :is([data-slot="button"], [data-slot="tabs-trigger"], [data-slot="accordion-trigger"], summary, th, td, label) { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
 .studio-wrap [data-slot="button"] { height: auto; min-height: 2.25rem; text-align: center; }
 .studio-wrap :is(a, span, p, h1, h2, h3, h4, li) { overflow-wrap: anywhere; }
+/* Página pública cargando: el pie no se pinta hasta tener el contenido, para que no salte de sitio al llegar (no cambia el diseño final) */
+[data-site-root][data-page-loading] footer {
+  visibility: hidden;
+}
+/* Si el foco ya está dentro del pie, nunca se oculta */
+[data-site-root][data-page-loading] footer:focus-within {
+  visibility: visible;
+}

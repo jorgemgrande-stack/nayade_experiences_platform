@@ -55,6 +55,9 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { useTestSale } from "@/components/site/TestSale";
+import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
+import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
+import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
@@ -1990,7 +1993,13 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   const title = d.title || (offerCards && !ed ? categoryName ?? "" : "");
   const failed = products.isError && !products.data;
   const emptyMessage = (d.emptyText ?? "").trim();
+  // Pista de «vacío la última vez»: sin mensaje y sin edición, no se reserva esqueleto que luego se colapsaría (salto de diseño)
+  // El estado calculado por el servidor manda; sin él (servidor antiguo) vale la pista local
+  const serverState = useServerBlockState(b.id);
+  const localHint = useCatalogEmptyHint(`products:${site.locale}:${d.categorySlug ?? ""}:${limit}`, !products.isLoading && !failed, !items.length);
+  const knownEmpty = knownEmptyFrom(serverState, localHint);
   if (!products.isLoading && !failed && !items.length && !ed && !emptyMessage) return null;
+  if (products.isLoading && knownEmpty && !ed && !emptyMessage) return <div role="status" aria-live="polite" className="sr-only">{ui.blockLoading}</div>;
   return (
     <section className="container py-10 md:py-14" data-testid="bloque-productos" data-categoria={d.categorySlug || undefined}>
       {(title || d.intro || ed) && (
@@ -2004,17 +2013,20 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
           const n = Math.min(limit, offerCards ? 3 : 4);
           const g = cardGridClasses(n, 4);
           return (
-            <div className={cn(g.wrap, "max-h-64 overflow-hidden")} aria-hidden>
-              {Array.from({ length: n }, (_, i) => (
-                <div key={i} className={cn(g.item, "h-96 animate-pulse rounded-2xl bg-muted")} />
-              ))}
+            <div aria-busy="true">
+              <p role="status" className="sr-only">{ui.blockLoading}</p>
+              <div className={cn(g.wrap, "max-h-64 overflow-hidden")} aria-hidden>
+                {Array.from({ length: n }, (_, i) => (
+                  <div key={i} className={cn(g.item, "h-96 animate-pulse rounded-2xl bg-muted")} />
+                ))}
+              </div>
             </div>
           );
         })()
       ) : failed ? (
         <div role="alert" data-testid="bloque-error" className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">
           <p>{ui.blockLoadError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void products.refetch()}>{ui.blockRetry}</Button>
+          <Button type="button" variant="outline" size="sm" onClick={(e) => retryKeepFocus(e.currentTarget, () => products.refetch())}>{ui.blockRetry}</Button>
         </div>
       ) : !items.length && emptyMessage ? (
         <div data-testid="bloque-vacio" className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-muted-foreground">
