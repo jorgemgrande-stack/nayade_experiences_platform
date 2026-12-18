@@ -44,3 +44,10 @@ Entre cada paso: esperar CI verde del SHA exacto, y suite completa si cambia el 
 - Meta: WhatsApp IA y #1420 no activan nada por sí solas; sigue pendiente la revisión de Meta.
 - Si otra PR reclamara 0103 antes, #1394 y #1395 se renumeran juntas (las dos usan 0103).
 - #1430 y CRM #301: el enlace de referencia no se entrega hasta que ambas estén publicadas y se anote la comprobación en el CRM.
+
+## 5. CRM #301 con CRM #299 integrado (18/12)
+
+- CRM #301 actualizado con la integración vigente del CRM, que ya incluye #299 (solicitud de retirada de adjuntos de Soporte): cabeza `8924ffdd5461d3ed88fb3e68dccdb3054f188609`, fusión sin conflictos, CI del CRM en verde, `tsc` limpio y 51 pruebas de telefonía y Soporte en verde.
+- Compatibilidad: #299 cambia solo `api.ts`, `App.tsx`, `TenantView.tsx`, `Tickets.tsx` y `soporte/*`; #301 cambia `telephony.ts`, `PartnerTab.tsx` y su prueba. No comparten ficheros ni contratos. El contrato con el Core no cambia: el campo `referralVerifiedOn` solo se envía si la vista de lectura lo incluye.
+- Reversión de #301: revertir su commit de fusión; no toca datos ni migraciones. El Core nuevo sigue aceptando el CRM anterior. Revertir #299 es independiente de #301.
+- Orden recomendado sin cambios: Core #1430 → CRM #301.

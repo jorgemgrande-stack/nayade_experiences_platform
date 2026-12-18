@@ -143,4 +143,28 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(rows.map((x) => Number(x.id))).toEqual([sent.id, fresh.id]); // los caducados desaparecen con su contenido
     expect(Number(rows[0].n)).toBe(PNG.length); // lo enviado conserva su archivo
   });
+
+  it("solicitud de retirada (MySQL): restringe, una sola pendiente, resolución atómica y carrera aceptar/rechazar", async () => {
+    await pool.query(sql("0024_support_ticket_attachments.sql"));
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const files = new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: "skipped" });
+    const a = await tickets.create({ tenantId: "acme", title: "w", description: "x" }, "customer:acme/lucia@acme.example");
+    const up = await files.upload({ id: a.id, tenantId: "acme" }, { name: "doc.png", data: PNG }, "customer:acme/lucia@acme.example");
+    const ev = await tickets.reply(a.id, "Adjunto", "customer:acme/lucia@acme.example", { internal: false });
+    await files.reserve(a.id, [up.id], "customer:acme/lucia@acme.example");
+    await files.link([up.id], ev.eventId, false, "customer:acme/lucia@acme.example");
+    await expect(files.requestWithdraw(a.id, up.id, "customer:otra/x@y.example", "Motivo suficiente", { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
+    await files.requestWithdraw(a.id, up.id, "customer:acme/lucia@acme.example", "Lo envié por error", { tenantId: "acme" });
+    await expect(files.requestWithdraw(a.id, up.id, "customer:acme/lucia@acme.example", "Otra vez por favor", { tenantId: "acme" })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(files.open(a.id, up.id, { tenantId: "acme" })).rejects.toMatchObject({ code: "restricted" });
+    expect((await files.open(a.id, up.id, { exceptionalAccess: true })).data.length).toBe(PNG.length); // el contenido se conserva
+    expect(await files.pendingRequests()).toHaveLength(1);
+    // dos resoluciones a la vez: solo una prospera
+    const r = await Promise.allSettled([files.resolveRequest(a.id, up.id, "crm:a", "accept", ""), files.resolveRequest(a.id, up.id, "crm:b", "reject", "Motivo del rechazo")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    const [row] = (await pool.query<any[]>("SELECT wreq_state, withdrawn_at, data IS NULL AS gone FROM support_ticket_attachments WHERE id = ?", [up.id]))[0] as any[];
+    expect(["accepted", "rejected"]).toContain(row.wreq_state);
+    expect(Number(row.gone)).toBe(row.wreq_state === "accepted" ? 1 : 0); // rechazada: el contenido sigue; aceptada: borrado (nunca mezclado)
+    expect(await files.pendingRequests()).toHaveLength(0);
+  });
 });
