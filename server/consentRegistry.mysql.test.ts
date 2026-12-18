@@ -1,5 +1,5 @@
 /**
- * CAP-07 sobre MySQL REAL (opt-in: REGISTRY_TEST_DATABASE_URL, base temporal propia): aplica 0104 y su reversión, y prueba el
+ * CAP-07 sobre MySQL REAL (opt-in: REGISTRY_TEST_DATABASE_URL, base temporal propia): aplica 0103 y su reversión, y prueba el
  * almacén: versionado concurrente, registro, retirada, aislamiento entre empresas, política persistida y «sin instalar».
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -48,8 +48,8 @@ describe.skipIf(!URL_)("registro de consentimientos (MySQL real)", () => {
     await expect(reg("acme").recordSubmission(box("N"))).rejects.toBeInstanceOf(ConsentNotInstalled);
   });
 
-  it("aplica 0104, versiona con concurrencia sin duplicar y conserva las versiones anteriores", async () => {
-    await run("0104_consent_registry.sql");
+  it("aplica 0103, versiona con concurrencia sin duplicar y conserva las versiones anteriores", async () => {
+    await run("0103_consent_registry.sql");
     const a = reg("acme");
     await Promise.all(Array.from({ length: 6 }, () => a.recordSubmission(box("Texto A"))));
     now += 1;
@@ -106,12 +106,12 @@ describe.skipIf(!URL_)("registro de consentimientos (MySQL real)", () => {
   });
 
   it("la reversión borra solo el registro y es repetible; el esquema vuelve a aplicarse", async () => {
-    await run("0104_consent_registry.down.sql");
+    await run("0103_consent_registry.down.sql");
     const [t] = (await admin.query("SHOW TABLES LIKE 'consent_%'")) as unknown as [unknown[]];
     expect(t).toHaveLength(0);
     const [[s]] = (await admin.query("SELECT COUNT(*) AS c FROM system_settings WHERE `key`='consent_registry_policy'")) as unknown as [[{ c: number }]];
     expect(Number(s.c)).toBe(0);
-    await run("0104_consent_registry.sql");
+    await run("0103_consent_registry.sql");
     const [t2] = (await admin.query("SHOW TABLES LIKE 'consent_%'")) as unknown as [unknown[]];
     expect(t2).toHaveLength(3);
   });

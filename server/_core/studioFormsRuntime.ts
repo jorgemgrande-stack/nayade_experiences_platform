@@ -43,7 +43,7 @@ async function recordSubmission(r: SubmissionRecord) {
   }
 }
 
-/** CAP-07: registro versionado de consentimientos. Sin la migración 0104 aplicada, no registra nada y el formulario funciona igual. */
+/** CAP-07: registro versionado de consentimientos. Sin la migración 0103 aplicada, no registra nada y el formulario funciona igual. */
 async function recordConsents(c: ConsentCapture) {
   const { consentRegistry } = await import("../consent/runtime");
   const { ConsentNotInstalled } = await import("../consent/store");

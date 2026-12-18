@@ -121,7 +121,7 @@ export function mysqlConsentStore(getDb: () => Promise<{ execute: (q: ReturnType
       const h = r as { insertId?: number; affectedRows?: number };
       return { rows: [], insertId: Number(h?.insertId ?? 0), affected: Number(h?.affectedRows ?? 0) };
     } catch (e) {
-      if (missingTable(e)) throw new ConsentNotInstalled("Registro de consentimientos sin instalar (migración 0104 sin aplicar)");
+      if (missingTable(e)) throw new ConsentNotInstalled("Registro de consentimientos sin instalar (migración 0103 sin aplicar)");
       throw e;
     }
   };

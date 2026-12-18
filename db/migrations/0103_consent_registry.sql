@@ -1,5 +1,5 @@
 -- CAP-07: registro de consentimientos de formularios. Aditiva, BD de cada empresa. Nunca se ejecuta al arrancar.
--- BORRADOR: no aplicar en entornos compartidos hasta aprobación. Numeración: 0103 la usa #1394 (Zadarma); si cambia el orden de fusión, renumerar.
+-- BORRADOR: no aplicar en entornos compartidos hasta aprobación. Número 0103 PROVISIONAL (último real integrado: 0102; acordado con Telefonía el 18/12: #1394 no reserva 0103 mientras no llegue a integración). Se renumera al fusionar según la base definitiva.
 --
 -- consent_texts   : versiones de cada texto de casilla (finalidad + idioma). Una versión nueva por cada cambio de texto; las
 --                   anteriores no se editan ni se borran.
