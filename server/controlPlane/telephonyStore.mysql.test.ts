@@ -60,7 +60,7 @@ describe.skipIf(!URL_)("telefonía central (MySQL real)", () => {
     const ring = keyringFromEnv({ REGISTRY_KEYS: `k1:${crypto.randomBytes(32).toString("base64")}`, REGISTRY_ACTIVE_KEY_ID: "k1" } as NodeJS.ProcessEnv);
     const LINK = "https://my.zadarma.com/registration/?ref=PRUEBA-MYSQL";
     const input = (over: Record<string, unknown> = {}) => partnerInput.parse({
-      model: "partner_program", referralUrl: LINK, commissionBps: 700, commissionLifetime: true, settlementTerms: "texto ficticio", currency: "EUR", withdrawalMinMinor: { paypal: 100, transfer: 300 },
+      model: "partner_program", referralUrl: LINK, referralVerifiedOn: "2026-12-17", commissionBps: 700, commissionLifetime: true, settlementTerms: "texto ficticio", currency: "EUR", withdrawalMinMinor: { paypal: 100, transfer: 300 },
       contract: { state: "none", reference: null, signedOn: null }, resellerRequirements: { cnmcRegistered: null, minMonthlyMinor: null }, reconciliation: { state: "not_started", checkedOn: null, note: null }, expectedUpdatedAt: null, ...over,
     });
     expect((await loadPartner(store, ring)).updatedAt).toBeNull();
@@ -87,6 +87,12 @@ describe.skipIf(!URL_)("telefonía central (MySQL real)", () => {
     await store.saveConfig({ ...cfg.config, mode: "simulated", modalities: ["existing_account", "partner_link"] }, cfg.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
     expect(await issuePartnerLink(store, ring, "empresa-a")).toEqual({ url: LINK });
     expect(await store.listAudit("telephony.partner.link_issued", 5)).toHaveLength(1);
+    // Sin la comprobación en el panel del proveedor el enlace deja de entregarse (G1); con ella vuelve a abrirse
+    const cur = await loadPartner(store, ring);
+    const sinComprobar = await savePartner(store, ring, input({ referralVerifiedOn: null, expectedUpdatedAt: cur.updatedAt }), "operator:test");
+    await expect(issuePartnerLink(store, ring, "empresa-a")).rejects.toThrow(/no está abierto/);
+    await savePartner(store, ring, input({ referralVerifiedOn: "2026-12-17", expectedUpdatedAt: sinComprobar.updatedAt }), "operator:test");
+    expect(await issuePartnerLink(store, ring, "empresa-a")).toEqual({ url: LINK });
   });
 
   it("reimportaciones simultáneas no duplican; un importe distinto es conflicto; anular libera", async () => {
