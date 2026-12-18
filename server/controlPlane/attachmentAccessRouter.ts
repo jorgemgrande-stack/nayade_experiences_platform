@@ -33,5 +33,22 @@ export function createAttachmentAccessRouter(access: AttachmentAccess, tenantExi
     opsLog("warn", "Support", b.enabled ? "attachment_access_enabled" : "attachment_access_revoked", { tenant: b.tenantId, by: `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`, version: out.version });
     res.json(out);
   }));
+  // Alcance: «todas las empresas» temporal y denegaciones expresas (decisión separada de la puerta global y del modo sin análisis)
+  r.get("/support/attachments/scope", requireScope("tickets:read"), wrap(async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      res.json(await access.scope());
+    } catch {
+      // ajuste corrupto: se informa como cerrado (el servidor ya deniega a todas las empresas)
+      res.json({ mode: "listed", allActive: false, expiresAt: null, by: null, at: null, reason: null, denied: [], version: -1, corrupt: true });
+    }
+  }));
+  r.put("/support/attachments/scope", requireScope("tickets:restricted"), wrap(async (req, res) => {
+    const b = z.object({ action: z.enum(["enable_all", "disable_all", "deny", "undeny"]), tenantId: z.string().optional(), reason: z.string().max(500), expectedVersion: z.number().int().min(0), confirm: z.literal(true) }).strict().parse(req.body);
+    const by = `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
+    const out = await access.setScope(b.action, { tenantId: b.tenantId, reason: b.reason }, b.expectedVersion, by);
+    opsLog("warn", "Support", `attachment_scope_${b.action}`, { tenant: b.tenantId ?? null, by, version: out.version });
+    res.json(out);
+  }));
   return r;
 }

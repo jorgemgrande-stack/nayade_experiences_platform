@@ -25,7 +25,7 @@ const CRM_DIST = path.resolve(process.env.QA_CRM_DIST ?? "../wt-soporte-crm/dist
 const CORE_DIST = path.resolve("dist/public");
 const PW = "Panel-Segura-2026-qa!";
 
-const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, supportAttachments: process.env.QA_ADJUNTOS !== "off", attachmentAccess: process.env.QA_ACCESS === "on", humanOrigin: `http://localhost:${PORT}` });
+const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, supportAttachments: process.env.QA_ADJUNTOS !== "off", attachmentAccess: process.env.QA_ACCESS === "on", antivirus: process.env.QA_AV === "unconfigured" ? "unconfigured" : undefined, humanOrigin: `http://localhost:${PORT}` });
 const kit = s.support!;
 
 const signUp = async (company: string, email: string) => {

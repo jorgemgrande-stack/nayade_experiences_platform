@@ -226,3 +226,71 @@ describe("archivos «Sin analizar» (servicio)", () => {
     await expect(files.open(1, a.id, { tenantId: "acme", acceptUnscanned: true })).rejects.toMatchObject({ code: "scanning" });
   });
 });
+
+describe("alcance «todas las empresas» (decisión separada de la puerta global y del modo sin análisis)", () => {
+  const build = (gate = true) => {
+    const settings = new MemSettings();
+    let t = NOW;
+    const access = new AttachmentAccess({ settings: settings as never, now: () => t, gate: async () => gate });
+    return { settings, access, tick: (ms: number) => (t += ms) };
+  };
+  const R = "Habilitación general temporal decidida por Dirección";
+
+  it("por defecto está apagado: sin altas individuales ninguna empresa usa adjuntos", async () => {
+    const { access } = build();
+    expect((await access.scope()).allActive).toBe(false);
+    expect(await access.allowed("acme")).toBe(false);
+  });
+
+  it("habilitar «todas» exige motivo, caduca a los 30 días y no sustituye a la puerta global", async () => {
+    const { access } = build();
+    await expect(access.setScope("enable_all", { reason: "corto" }, 0, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+    const s = await access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    expect(s.allActive).toBe(true);
+    expect(s.expiresAt).toBe(NOW + 30 * 24 * 3600_000);
+    expect(await access.allowed("acme")).toBe(true);
+    expect(await access.allowed("otra")).toBe(true);
+    const closedGate = build(false);
+    await closedGate.access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    expect(await closedGate.access.allowed("acme")).toBe(false);
+  });
+
+  it("caduca solo y revertir lo cierra al instante, conservando las altas individuales", async () => {
+    const { access, tick } = build();
+    await access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    tick(31 * 24 * 3600_000);
+    expect(await access.allowed("acme")).toBe(false);
+    const { access: a2 } = build();
+    await a2.setScope("enable_all", { reason: R }, 0, "operator:a");
+    await a2.set({ tenantId: "listada", enabled: true, reason: R }, 0, "operator:a");
+    await a2.setScope("disable_all", { reason: R }, 1, "operator:a");
+    expect(await a2.allowed("acme")).toBe(false);
+    expect(await a2.allowed("listada")).toBe(true);
+  });
+
+  it("la denegación expresa gana a «todas» y a las altas; se puede quitar; no se pisan versiones", async () => {
+    const { access } = build();
+    await access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    await access.set({ tenantId: "listada", enabled: true, reason: R }, 0, "operator:a");
+    await access.setScope("deny", { tenantId: "listada", reason: R }, 1, "operator:a");
+    await access.setScope("deny", { tenantId: "excluida", reason: R }, 2, "operator:a");
+    expect(await access.allowed("listada")).toBe(false);
+    expect(await access.allowed("excluida")).toBe(false);
+    expect(await access.allowed("acme")).toBe(true);
+    await expect(access.setScope("undeny", { tenantId: "excluida", reason: R }, 2, "operator:a")).rejects.toBeDefined();
+    await access.setScope("undeny", { tenantId: "excluida", reason: R }, 3, "operator:a");
+    expect(await access.allowed("excluida")).toBe(true);
+    await expect(access.setScope("deny", { tenantId: "NO VALIDA!", reason: R }, 4, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  it("falla cerrado: ajuste corrupto o base de datos caída deniega a todas", async () => {
+    const { access, settings } = build();
+    await access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    settings.rows.set("support.attachments.scope", { value: { mode: "all" }, version: 9 });
+    expect(await access.allowed("acme")).toBe(false);
+    settings.rows.set("support.attachments.scope", { value: { mode: "all", by: "x", at: NOW, reason: R, expiresAt: NOW + 1000, denied: [] }, version: 10 });
+    expect(await access.allowed("acme")).toBe(true);
+    settings.failing = true;
+    expect(await access.allowed("acme")).toBe(false);
+  });
+});

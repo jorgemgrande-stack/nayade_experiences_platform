@@ -279,3 +279,99 @@ describe.skipIf(!URL_)("modo «sin analizar» → antivirus activado (e2e MySQL)
     k.s.support!.av.down = false;
   }, 120_000);
 });
+
+describe.skipIf(!URL_)("alcance «todas las empresas» (e2e MySQL) — dos empresas ficticias sin altas individuales", () => {
+  let k: Awaited<ReturnType<typeof setup>>;
+  let B = "";
+  const V = async (p: string) => (ok(await k.crm("GET", p)) as { version: number }).version;
+  const putMode = async (action: "allow_unscanned" | "disallow_unscanned") =>
+    k.crm("PUT", "/support/attachments/antivirus", { action, reason: "Decisión expresa de Dirección", expectedVersion: (ok(await k.crm("GET", "/support/attachments/antivirus")) as { unscanned: { version: number } }).unscanned.version, confirm: true }, k.s.operatorTokens.superadmin);
+  const putScope = async (action: "enable_all" | "disable_all" | "deny" | "undeny", tenantId?: string, token = k.s.operatorTokens.superadmin, extra: Record<string, unknown> = {}) =>
+    k.crm("PUT", "/support/attachments/scope", { action, tenantId, reason: "Habilitación general temporal de Dirección", expectedVersion: await V("/support/attachments/scope"), confirm: true, ...extra }, token);
+  const up = (tenant: string, t: number) => k.core("POST", `/tenants/${tenant}/tickets/${t}/attachments`, { requestedBy: U, filename: "ficticio.png", contentBase64: PNG });
+  const tk = async (tenant: string) => ok(await k.core("POST", `/tenants/${tenant}/tickets`, { title: "Consulta ficticia", description: "Texto ficticio suficiente", requestedBy: U }), 201).ticket.id as number;
+  const send = async (tenant: string, t: number) => {
+    const r = await up(tenant, t);
+    expect(r.status).toBe(201);
+    const id = r.json.attachment.id as number;
+    ok(await k.core("POST", `/tenants/${tenant}/tickets/${t}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [id] }), 201);
+    return id;
+  };
+  beforeAll(async () => {
+    k = await setup("avscope", "unconfigured");
+    B = await secondTenant(k, "av-scope-b");
+  }, 300_000);
+  afterAll(async () => {
+    await k?.s.close();
+  }, 120_000);
+
+  it("apagado por defecto y la puerta global manda: «todas» sin modo sin análisis ni antivirus no abre nada", async () => {
+    const st = ok(await k.crm("GET", "/support/attachments/scope"));
+    expect(st).toMatchObject({ mode: "listed", allActive: false, denied: [] });
+    ok(await putScope("enable_all"));
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(403);
+    expect((await up(B, await tk(B))).status).toBe(403);
+  });
+
+  it("solo el superadmin cambia el alcance; sin confirmación, con motivo corto o con campos extra, 400", async () => {
+    for (const tok of [k.s.operatorTokens.admin, k.s.operatorTokens.sales, k.s.operatorTokens.support, k.s.adminToken]) expect((await putScope("disable_all", undefined, tok)).status).toBe(403);
+    expect((await putScope("disable_all", undefined, undefined, { confirm: false })).status).toBe(400);
+    expect((await putScope("disable_all", undefined, undefined, { reason: "corto" })).status).toBe(400);
+    expect((await putScope("disable_all", undefined, undefined, { otro: 1 })).status).toBe(400);
+    expect((await putScope("deny", undefined)).status).toBe(400);
+    expect(ok(await k.crm("GET", "/support/attachments/scope")).allActive).toBe(true);
+  });
+
+  it("todas las empresas suben y descargan sin altas individuales; archivos «Sin analizar» con aviso; aislamiento intacto", async () => {
+    ok(await putMode("allow_unscanned"));
+    const ta = await tk(k.tenantId);
+    const tb = await tk(B);
+    const a = await send(k.tenantId, ta);
+    const b = await send(B, tb);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ta}/attachments/${a}`)).status).toBe(428);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ta}/attachments/${a}?ack=unscanned`)).status).toBe(200);
+    expect((await k.core("GET", `/tenants/${B}/tickets/${tb}/attachments/${b}?ack=unscanned`)).status).toBe(200);
+    // acceso directo cruzado: nunca
+    expect((await k.core("GET", `/tenants/${B}/tickets/${ta}/attachments/${a}?ack=unscanned`)).status).toBe(404);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${tb}/attachments/${b}?ack=unscanned`)).status).toBe(404);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ta}/attachments/${b}?ack=unscanned`)).status).toBe(404);
+    // el tipo no admitido sigue rechazado
+    expect((await k.core("POST", `/tenants/${B}/tickets/${tb}/attachments`, { requestedBy: U, filename: "virus.exe", contentBase64: Buffer.from("MZ\x90\x00fake").toString("base64") })).status).toBe(415);
+  }, 120_000);
+
+  it("la denegación expresa corta a una empresa y solo a ella; quitarla la restituye; la auditoría queda", async () => {
+    const tb = await tk(B);
+    const ta = await tk(k.tenantId);
+    const b = await send(B, tb);
+    ok(await putScope("deny", B));
+    expect((await up(B, tb)).status).toBe(403);
+    expect((await k.core("GET", `/tenants/${B}/tickets/${tb}/attachments/${b}?ack=unscanned`)).status).toBe(403);
+    expect((await up(k.tenantId, ta)).status).toBe(201);
+    // una alta individual no levanta la denegación
+    const v = await V("/support/attachments/access");
+    ok(await k.crm("PUT", "/support/attachments/access", { tenantId: B, enabled: true, reason: "Alta que no debe levantar la exclusión", expectedVersion: v }, k.s.operatorTokens.superadmin));
+    expect((await up(B, tb)).status).toBe(403);
+    ok(await putScope("undeny", B));
+    expect((await up(B, tb)).status).toBe(201);
+    const [h] = (await k.s.crmPool.query("SELECT 1 FROM crm_settings_history WHERE setting_key = 'support.attachments.scope'")) as unknown as [any[]];
+    expect(h.length).toBe(3); // activar «todas», excluir B, quitar la exclusión
+  }, 120_000);
+
+  it("revertir «todas» corta de inmediato a las que no tienen alta; la que sí la tiene sigue; conserva lo subido", async () => {
+    ok(await putScope("disable_all"));
+    const ta = await tk(k.tenantId);
+    expect((await up(k.tenantId, ta)).status).toBe(403); // sin alta
+    expect((await up(B, await tk(B))).status).toBe(201); // con alta individual
+    expect(ok(await k.crm("GET", "/support/attachments/scope")).allActive).toBe(false);
+  }, 60_000);
+
+  it("falla cerrado: ajuste de alcance corrupto o caducado equivale a «no» para todas, también para las dadas de alta", async () => {
+    ok(await putScope("enable_all"));
+    await k.s.crmPool.query("UPDATE crm_settings SET value_json = ? WHERE setting_key = 'support.attachments.scope'", [JSON.stringify({ mode: "all", by: "x", at: 1, reason: "r", expiresAt: Date.now() - 1000, denied: [] })]);
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(403);
+    await k.s.crmPool.query("UPDATE crm_settings SET value_json = ? WHERE setting_key = 'support.attachments.scope'", [JSON.stringify({ mode: "all" })]);
+    expect((await up(B, await tk(B))).status).toBe(403);
+    const st = ok(await k.crm("GET", "/support/attachments/scope"));
+    expect(st.allActive).toBe(false);
+  }, 60_000);
+});
