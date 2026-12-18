@@ -46,6 +46,8 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   let port: number;
   const cookies: Record<string, string> = {};
   let closeAll: () => Promise<void>;
+  // Arranca la aplicación (resolutor de empresas, pools, rutas y servidor HTTP) sobre el MISMO MySQL; se puede repetir para «reiniciar el proceso»
+  let startApp: () => Promise<void>;
   let license: (tenant: string, cap: string, status: string) => Promise<void>;
   const host = (t: string) => `${t}.elephantsource.es`;
   const keepEnv: Record<string, string | undefined> = {};
@@ -144,32 +146,36 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
       await caps.apply(tenant, [{ capabilityId: cap, siteId: "", status: status as never, validUntil: null, source: "operator" }], { actor: "operator:test", reason: "prueba", now: Date.now() + ++n });
     };
 
-    const { createTenantRuntime } = await import("../_core/tenantRegistry/runtime");
-    const { resolveTenantMiddleware, bindTenantMiddleware } = await import("../_core/tenantRegistry/tenantMiddleware");
-    const { createLocalAuthRouter } = await import("../localAuth");
-    const { createExpressMiddleware } = await import("@trpc/server/adapters/express");
-    const { appRouter } = await import("../routers");
-    const { createLocalContext } = await import("../_core/context.local");
-    const { closeAllDatabases } = await import("../_core/dbRegistry");
-    const { createZadarmaWebhookRouter } = await import("./httpRoute");
-    const rt = createTenantRuntime(process.env, { pollMs: 3_600_000 })!;
-    const app = express();
-    app.use(resolveTenantMiddleware(rt.resolver, { log: () => undefined }));
-    app.use(bindTenantMiddleware());
-    app.use(createZadarmaWebhookRouter({ perIpMinute: 100_000 }));
-    app.use(express.json({ limit: "50mb" }));
-    app.use(createLocalAuthRouter());
-    app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext: createLocalContext }));
-    server = http.createServer(app);
-    await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
-    port = (server.address() as AddressInfo).port;
-    closeAll = async () => {
-      server.closeAllConnections();
-      await new Promise<void>((res) => server.close(() => res()));
-      await closeAllDatabases();
-      await rt.close();
-      configureSiteDirectory(null);
+    startApp = async () => {
+    configureSiteDirectory(siteDirectoryFrom(org));
+      const { createTenantRuntime } = await import("../_core/tenantRegistry/runtime");
+      const { resolveTenantMiddleware, bindTenantMiddleware } = await import("../_core/tenantRegistry/tenantMiddleware");
+      const { createLocalAuthRouter } = await import("../localAuth");
+      const { createExpressMiddleware } = await import("@trpc/server/adapters/express");
+      const { appRouter } = await import("../routers");
+      const { createLocalContext } = await import("../_core/context.local");
+      const { closeAllDatabases } = await import("../_core/dbRegistry");
+      const { createZadarmaWebhookRouter } = await import("./httpRoute");
+      const rt = createTenantRuntime(process.env, { pollMs: 3_600_000 })!;
+      const app = express();
+      app.use(resolveTenantMiddleware(rt.resolver, { log: () => undefined }));
+      app.use(bindTenantMiddleware());
+      app.use(createZadarmaWebhookRouter({ perIpMinute: 100_000 }));
+      app.use(express.json({ limit: "50mb" }));
+      app.use(createLocalAuthRouter());
+      app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext: createLocalContext }));
+      server = http.createServer(app);
+      await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
+      port = (server.address() as AddressInfo).port;
+      closeAll = async () => {
+        server.closeAllConnections();
+        await new Promise<void>((res) => server.close(() => res()));
+        await closeAllDatabases();
+        await rt.close();
+        configureSiteDirectory(null);
+      };
     };
+    await startApp();
     for (const T of [A, B, C, D, E]) expect((await call(T, "POST", "/api/auth/login", { email: `admin@${T}.example`, password: PASS })).status).toBe(200);
     expect((await call(A, "POST", "/api/auth/login", { email: `sinperm@${A}.example`, password: PASS }, {}, "sinperm")).status).toBe(200);
   }, 300_000);
@@ -339,6 +345,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     return `sim-secret-${a.provider_user_id}`;
   };
   const DID = "34910000011";
+  const usageSeconds = async (t: string, k: string) => Number((await dbs[t].query<mysql.RowDataPacket[]>("SELECT seconds FROM zadarma_call_usage WHERE call_key = ?", [k]))[0][0]?.seconds);
   const ev = (event: string, id: string, extra: Record<string, string> = {}) => ({ event, pbx_call_id: id, call_start: "2026-12-12 10:00:00", ...extra });
   const callRows = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SELECT * FROM zadarma_calls ORDER BY id"))[0];
 
@@ -473,7 +480,8 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect(q3.seconds).not.toBe(q3.conflict_seconds);
     expect((await logOf(A, "q3")).map((l) => l.outcome).sort()).toEqual(["conflict", "first"]);
     // La revisión lo cierra con quién decidió
-    await inA(() => usage.review("q3", "candidate", 5));
+    const [v3] = (await inA(() => usage.conflicts())).filter((c) => c.callKey === "q3");
+    await inA(() => usage.resolve({ callKey: "q3", choose: "candidate", reason: "Revisado con el extracto", expectedRevision: v3.revision, by: { id: 5, name: "Revisora" } }));
     expect((await usageRow(A, "q3"))).toMatchObject({ status: "ok", seconds: q3.conflict_seconds });
     expect((await logOf(A, "q3")).at(-1)).toMatchObject({ outcome: "resolved", source: "review" });
 
@@ -515,6 +523,245 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     await dbs[A].query("UPDATE zadarma_call_usage SET seconds = 75 WHERE call_key = 'old1'");
     expect((await inA(() => usage.reconcile())).integrity).toEqual([]);
   }, 60_000);
+
+  it("revisión de discrepancias por los routers reales: permisos, aislamiento por empresa, motivo, doble resolución simultánea y rastro", async () => {
+    const end = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000666", called_did: DID, duration: String(d), disposition: "answered" });
+    // Dos lecturas distintas de la misma llamada, sin versión del proveedor: conflicto abierto
+    await webhook(A, end("rev1", 60));
+    await webhook(A, end("rev1", 125));
+    await webhook(A, end("rev2", 30));
+    await webhook(A, end("rev2", 45));
+    const list = ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number; accepted: { seconds: number; source: string; noticeRef: string }; candidate: { seconds: number } }>;
+    const r1 = list.find((c) => c.callKey === "rev1")!;
+    expect(r1).toMatchObject({ accepted: { seconds: 60, source: "webhook" }, candidate: { seconds: 125 } });
+    expect(r1.accepted.noticeRef).toMatch(/^[0-9a-f]{10}$/);
+    // Permisos: la persona sin permisos de administración y la empresa sin el módulo no ven ni resuelven nada
+    expect([401, 403]).toContain(fail(await query(A, "zadarma.usageConflicts", undefined, "sinperm")).status);
+    expect([401, 403]).toContain(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "motivo suficiente", expectedRevision: r1.revision }, "sinperm")).status);
+    expect(fail(await query(B, "zadarma.usageConflicts")).status).toBe(403);
+    expect(fail(await mutate(B, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "motivo suficiente", expectedRevision: r1.revision })).status).toBe(403);
+    // Aislamiento: aunque B tuviera el módulo, el conflicto es de la base de A (se comprueba contra la base de B)
+    expect((await dbs[B].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_usage WHERE call_key IN ('rev1','rev2')"))[0][0].n).toBe(0);
+    // Motivo obligatorio: sin él, 400 y no cambia nada
+    expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "corto", expectedRevision: r1.revision })).status).toBe(400);
+    expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "", expectedRevision: r1.revision })).status).toBe(400);
+    expect((await usageSeconds(A, "rev1"))).toBe(60);
+    // Doble resolución simultánea: solo una gana; la otra recibe «ya resuelto» (409)
+    const both = await Promise.all([
+      mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "candidate", reason: "Confirmado con el extracto A", expectedRevision: r1.revision }),
+      mutate(A, "zadarma.usageResolve", { callKey: "rev1", choose: "accepted", reason: "Confirmado con el extracto B", expectedRevision: r1.revision }),
+    ]);
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(both.filter((r) => r.status === 409)).toHaveLength(1);
+    expect(((await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_usage_log WHERE call_key = 'rev1' AND source = 'review'"))[0][0]).n).toBe(1);
+    // Resolver con una vista antigua (el conflicto cambió): 409 «cambió»
+    const r2 = (ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number }>).find((c) => c.callKey === "rev2")!;
+    await webhook(A, end("rev2", 99));
+    const stale = await mutate(A, "zadarma.usageResolve", { callKey: "rev2", choose: "candidate", reason: "motivo suficiente", expectedRevision: r2.revision });
+    expect(fail(stale)).toMatchObject({ status: 409, message: expect.stringContaining("cambió") });
+    // Guardar y reabrir: la lista de pendientes ya no incluye rev1 y el rastro conserva quién, qué y por qué
+    const after = ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string }>;
+    expect(after.map((c) => c.callKey).filter((k) => k.startsWith("rev"))).toEqual(["rev2"]);
+    const reviews = (ok(await query(A, "zadarma.usageReviews")) as Array<{ callKey: string; actorName: string; reason: string; deltaSeconds: number }>).filter((r) => r.callKey.startsWith("rev"));
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]).toMatchObject({ callKey: "rev1", actorName: expect.any(String) });
+    expect(reviews[0].reason).toMatch(/^Confirmado con el extracto [AB]$/);
+    expect([0, 65]).toContain(reviews[0].deltaSeconds);
+    // El consumo informado tras resolver y tras «reiniciar» (almacén y servicio nuevos, sin estado en memoria) coincide con el registro persistido
+    const persisted = async () => { const [row] = (await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS c, COALESCE(SUM(seconds), 0) AS s FROM zadarma_call_usage"))[0]; return { calls: Number(row.c), seconds: Number(row.s) }; };
+    const shown = ok(await query(A, "zadarma.usageReport")) as { calls: number; seconds: number };
+    expect({ calls: shown.calls, seconds: shown.seconds }).toEqual(await persisted());
+    const { runWithTenant } = await import("../_core/tenant");
+    const { TenantDbZadarmaStore } = await import("./store");
+    const { CallUsageService } = await import("./callUsage");
+    const fresh = await runWithTenant(A, () => new CallUsageService({ store: new TenantDbZadarmaStore() }).report());
+    expect({ calls: fresh.totals.calls, seconds: fresh.totals.seconds }).toEqual(await persisted());
+    expect(fail(await query(B, "zadarma.usageReport")).status).toBe(403);
+    // B no ve las resoluciones de A
+    expect(fail(await query(B, "zadarma.usageReviews")).status).toBe(403);
+  }, 60_000);
+
+  it("minutos medidos = registro persistido tras resolver discrepancias al alza y a la baja (routers reales, MySQL)", async () => {
+    const { InMemoryMeterSink, setMeterSink } = await import("../_core/metering");
+    const { TELEPHONY_METRICS } = await import("./usageMeter");
+    const sink = new InMemoryMeterSink();
+    setMeterSink(sink);
+    try {
+      const reg = async () => ok(await query(A, "zadarma.usageReport", { period: "all" })) as { inbound: { seconds: number }; outbound: { seconds: number } };
+      const minutes = (m: string) => sink.events.filter((e) => e.tenantId === A && e.metric === m).reduce((a, e) => a + e.quantity, 0);
+      const base = { reg: await reg(), inn: minutes(TELEPHONY_METRICS.MINUTES_IN), out: minutes(TELEPHONY_METRICS.MINUTES_OUT) };
+      const endIn = (id: string, d: number) => ev("NOTIFY_END", id, { caller_id: "34699000444", called_did: DID, duration: String(d), disposition: "answered" });
+      // Entrante 60 vs 125 (se adopta la mayor: +65 s) y duplicado exacto
+      await webhook(A, endIn("mm1", 60));
+      await webhook(A, endIn("mm1", 60));
+      await webhook(A, endIn("mm1", 125));
+      // Entrante 100 vs 40 (se adopta la menor: −60 s)
+      await webhook(A, endIn("mm2", 100));
+      await webhook(A, endIn("mm2", 40));
+      const open = (ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number }>).filter((c) => c.callKey.startsWith("mm"));
+      expect(open.map((c) => c.callKey).sort()).toEqual(["mm1", "mm2"]);
+      const check = async () => {
+        const r = await reg();
+        expect(minutes(TELEPHONY_METRICS.MINUTES_IN) - base.inn).toBeCloseTo((r.inbound.seconds - base.reg.inbound.seconds) / 60, 6);
+        expect(minutes(TELEPHONY_METRICS.MINUTES_OUT) - base.out).toBeCloseTo((r.outbound.seconds - base.reg.outbound.seconds) / 60, 6);
+      };
+      await check(); // conflicto abierto: ni registro ni medición cambian por la cifra discrepante
+      for (const c of open) ok(await mutate(A, "zadarma.usageResolve", { callKey: c.callKey, choose: "candidate", reason: "Confirmado con el extracto de prueba", expectedRevision: c.revision }));
+      await check();
+      const r = await reg();
+      expect(r.inbound.seconds - base.reg.inbound.seconds).toBe(125 + 40);
+      // Repetir la resolución no mueve nada
+      expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "mm1", choose: "candidate", reason: "Repetida por error", expectedRevision: open[0].revision })).status).toBe(409);
+      await check();
+    } finally {
+      setMeterSink(null);
+    }
+  }, 60_000);
+
+  it("reinicio SOLO de la aplicación con el mismo MySQL: sin restaurar ni resembrar, se conservan resoluciones, totales, medición y aislamiento", async () => {
+    const { UsageAggregator, MysqlUsageStore } = await import("../_core/erm/usage");
+    const { setMeterSink } = await import("../_core/metering");
+    const ddl = fs.readFileSync(path.resolve(__dirname, "../../db/erm/0000_usage.sql"), "utf8").replace(/^--.*$/gm, "");
+    for (const st of ddl.split(/;\s*(?:\r?\n|$)/).map((x) => x.trim()).filter(Boolean)) await admin.query(st).catch(() => undefined);
+    await license(B, "voice-ai", "active"); // B tiene telefonía solo durante esta prueba
+    const hash = (t: string, k: string, x: string) => crypto.createHash("sha1").update(`${run}-${t}-${k}-${x}`).digest("hex");
+    const seedRows: Record<string, Array<[string, string, string, number, number | null]>> = {
+      [A]: [["rs-dup", "in", "2 HOUR", 60, 125], ["rs-mid", "in", "20 DAY", 90, null], ["rs-old", "out", "45 DAY", 50, null]],
+      [B]: [["rs-dup", "in", "2 HOUR", 300, 200], ["rs-mid", "in", "21 DAY", 110, null], ["rs-old", "out", "40 DAY", 70, null]],
+    };
+    for (const t of [A, B]) {
+      for (const [key, dir, ago, secs, cand] of seedRows[t]) {
+        const at = `UTC_TIMESTAMP(3) - INTERVAL ${ago}`;
+        await dbs[t].query(`INSERT INTO zadarma_call_usage (call_key, direction, occurred_at, seconds, status, conflict_seconds, revision) VALUES ('${key}','${dir}',${at},${secs},'${cand ? "conflict" : "ok"}',${cand ?? "NULL"},${cand ? 1 : 0})`);
+        await dbs[t].query(`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, delta_seconds, delta_calls, source, created_at) VALUES ('${key}','${hash(t, key, "a")}','first',${secs},${secs},1,'webhook',${at})`);
+        if (cand) await dbs[t].query(`INSERT INTO zadarma_call_usage_log (call_key, event_hash, outcome, seconds, delta_seconds, delta_calls, source, created_at) VALUES ('${key}','${hash(t, key, "b")}','conflict',${cand},0,0,'webhook',${at} + INTERVAL 1 MINUTE)`);
+      }
+    }
+    const periods = ["month", "last30", "all"] as const;
+    const figures = async (t: string) => Object.fromEntries(await Promise.all(periods.map(async (p) => [p, ok(await query(t, "zadarma.usageReport", { period: p }))]))) as Record<string, unknown>;
+    const metrics = async (t: string) => Object.fromEntries((await admin.query<mysql.RowDataPacket[]>("SELECT metric, SUM(quantity) AS q FROM usage_hourly WHERE tenant_id = ? AND metric IN ('telephony.minutes.in','telephony.minutes.out') GROUP BY metric", [t]))[0].map((r) => [String(r.metric), Number(r.q)]));
+    const reviewsOf = async (t: string) => (ok(await query(t, "zadarma.usageReviews")) as Array<{ callKey: string; deltaSeconds: number; reason: string; actorName: string }>).filter((x) => x.callKey.startsWith("rs-")).map((x) => ({ callKey: x.callKey, deltaSeconds: x.deltaSeconds, reason: x.reason, actorName: x.actorName }));
+    const agg = new UsageAggregator(new MysqlUsageStore(admin), { flushMs: 3_600_000 });
+    setMeterSink(agg);
+    try {
+      // Antes: resolver la MISMA llamada (rs-dup) en las dos empresas, A al alza (+65 s) y B a la baja (−100 s), a la vez
+      const rev = async (t: string) => ((ok(await query(t, "zadarma.usageConflicts")) as Array<{ callKey: string; revision: number }>).find((c) => c.callKey === "rs-dup")!).revision;
+      const [ra, rb] = [await rev(A), await rev(B)];
+      const res = await Promise.all([
+        mutate(A, "zadarma.usageResolve", { callKey: "rs-dup", choose: "candidate", reason: "Confirmado con el extracto de A", expectedRevision: ra }),
+        mutate(B, "zadarma.usageResolve", { callKey: "rs-dup", choose: "candidate", reason: "Confirmado con el extracto de B", expectedRevision: rb }),
+      ]);
+      expect(res.map((x) => x.status)).toEqual([200, 200]);
+      await agg.flush(); // «tras el volcado»
+    } finally {
+      setMeterSink(null);
+    }
+    const before = { A: await figures(A), B: await figures(B), rA: await reviewsOf(A), rB: await reviewsOf(B), mA: await metrics(A), mB: await metrics(B) };
+    expect(before.rA).toEqual([{ callKey: "rs-dup", deltaSeconds: 65, reason: "Confirmado con el extracto de A", actorName: expect.any(String) }]);
+    expect(before.rB).toEqual([{ callKey: "rs-dup", deltaSeconds: -100, reason: "Confirmado con el extracto de B", actorName: expect.any(String) }]);
+    expect(before.mA["telephony.minutes.in"]).toBeCloseTo(65 / 60, 6);
+    expect(before.mB["telephony.minutes.in"]).toBeCloseTo(-100 / 60, 6);
+    // REINICIO de la aplicación: se cierran servidor, resolutor y pools de empresa y se arrancan otros nuevos sobre el MISMO MySQL.
+    // No se restaura, no se resiembra y no se reinyecta ningún registro.
+    const oldPort = port;
+    await closeAll();
+    await startApp();
+    expect(port).not.toBe(oldPort); // servidor nuevo, no el anterior
+    for (const T of [A, B]) expect((await call(T, "POST", "/api/auth/login", { email: `admin@${T}.example`, password: PASS })).status).toBe(200);
+    const after = { A: await figures(A), B: await figures(B), rA: await reviewsOf(A), rB: await reviewsOf(B), mA: await metrics(A), mB: await metrics(B) };
+    expect(after).toEqual(before);
+    // Aislamiento con identificadores coincidentes: cada empresa conserva su cifra y no ve las resoluciones de la otra
+    expect(await usageSeconds(A, "rs-dup")).toBe(125);
+    expect(await usageSeconds(B, "rs-dup")).toBe(200);
+    expect(JSON.stringify(after.rA)).not.toContain("extracto de B");
+    expect(JSON.stringify(after.rB)).not.toContain("extracto de A");
+    expect((ok(await query(A, "zadarma.usageConflicts")) as Array<{ callKey: string }>).filter((c) => c.callKey.startsWith("rs-"))).toEqual([]);
+    // Los tres periodos siguen siendo distintos (mes, últimos 30 días y todo el registro) y la resolución repetida sigue rechazada
+    const allA = after.A.all as { calls: number }, l30 = after.A.last30 as { calls: number }, mo = after.A.month as { calls: number };
+    expect(allA.calls).toBeGreaterThan(l30.calls);
+    expect(l30.calls).toBeGreaterThanOrEqual(mo.calls);
+    expect(fail(await mutate(A, "zadarma.usageResolve", { callKey: "rs-dup", choose: "accepted", reason: "Repetida tras reiniciar", expectedRevision: 1 })).status).toBe(409);
+    await license(B, "voice-ai", "suspended");
+  }, 120_000);
+
+  it("permisos corporativos: revocar y volver a entrar con Phone y Voice reabre lo que toca y nada más; las capacidades de Mi Big Elephant no conceden ni quitan telefonía", async () => {
+    const { SignJWT } = await import("jose");
+    const secret = "secreto-corporativo-de-prueba-" + run + "-0123456789";
+    const prev = process.env.CORPORATE_ACCESS_SECRET;
+    process.env.CORPORATE_ACCESS_SECRET = secret;
+    // Cookie de capacidades de Mi Big Elephant, con las mismas notas que firma el acceso corporativo (tipo, audiencia, empresa y correo)
+    const capsCookie = async (tid: string, email: string, caps: string[]) =>
+      `es_corp_caps=${await new SignJWT({ typ: "es_corporate_caps", tid, email: email.toLowerCase(), caps }).setProtectedHeader({ alg: "HS256" }).setAudience("corporate-access").setIssuedAt().setExpirationTime("600s").sign(new TextEncoder().encode(secret))}`;
+    const withCaps = (t: string, cookie: string | null, who = t) => (cookie ? { cookie: `${cookies[who]}; ${cookie}` } : {});
+    const report = (t: string, cookie: string | null, who = t) => call(t, "GET", `/api/trpc/zadarma.usageReport`, undefined, withCaps(t, cookie, who), who);
+    const access = async (t: string, cookie: string | null) => {
+      const r = await call(t, "GET", `/api/trpc/zadarma.overview`, undefined, withCaps(t, cookie), t);
+      return (ok(r).access ?? {}) as Record<string, { allowed: boolean }>;
+    };
+    try {
+      const adminEmail = `admin@${B}.example`;
+      // Mismo empleado, cuatro «entradas»: sin cookie, con todas las capacidades, con una sola (solo lectura) y con la cookie de otra empresa o de otra persona
+      const full = await capsCookie(B, adminEmail, ["modules.view", "modules.manage", "credentials.manage", "usage.view", "cost.authorize"]);
+      const minimal = await capsCookie(B, adminEmail, ["modules.view"]);
+      const other = await capsCookie(A, adminEmail, ["modules.view"]);
+      const stranger = await capsCookie(B, "otra.persona@example.org", []);
+      const cookiesSet: Array<[string, string | null]> = [["sin cookie", null], ["todas", full], ["solo modules.view", minimal], ["de otra empresa", other], ["de otra persona", stranger]];
+      const allSame = async (want: { report: number; voice: boolean; pbx: boolean; sms: boolean }, label: string) => {
+        for (const [name, c] of cookiesSet) {
+          expect((await report(B, c)).status, `${label} · ${name} · usageReport`).toBe(want.report);
+          const a = await access(B, c);
+          expect({ voice: a.voice?.allowed, pbx: a.pbx?.allowed, sms: a.sms?.allowed }, `${label} · ${name} · acceso`).toEqual({ voice: want.voice, pbx: want.pbx, sms: want.sms });
+        }
+      };
+      const states = async (phone: string, voice: string) => { await license(B, "phone", phone); await license(B, "voice-ai", voice); };
+
+      // 0 · Sin Phone ni Voice (solo WhatsApp): la telefonía está cerrada, tenga la cookie que tenga
+      await states("suspended", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "sin licencias");
+      // 1 · Entra Phone: centralita y SMS abiertos, voz con IA no
+      await license(B, "phone", "active");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Phone");
+      expect(fail(await call(B, "POST", "/api/trpc/zadarma.saveVoiceTransfer", { json: { destination: null, message: null } }, withCaps(B, full), B)).status).toBe(403);
+      // 2 · Revocación de Phone: se cierra al instante (sin esperar a que caduque la cookie de capacidades) y la reentrada lo reabre
+      await license(B, "phone", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "Phone revocado");
+      await license(B, "phone", "active");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Phone reentrado");
+      // 3 · Voice incluye la telefonía: con Voice y Phone revocado sigue la centralita; al revocar Voice con Phone vigente se pierde solo la voz con IA
+      await states("suspended", "active");
+      await allSame({ report: 200, voice: true, pbx: true, sms: true }, "Voice sin Phone");
+      await license(B, "phone", "active");
+      await license(B, "voice-ai", "suspended");
+      await allSame({ report: 200, voice: false, pbx: true, sms: true }, "Voice revocado, Phone vigente");
+      // 4 · Ambas revocadas y reentrada solo de Voice: reabre todo lo que Voice incluye
+      await states("suspended", "suspended");
+      await allSame({ report: 403, voice: false, pbx: false, sms: false }, "ambas revocadas");
+      await license(B, "voice-ai", "active");
+      await allSame({ report: 200, voice: true, pbx: true, sms: true }, "reentrada solo de Voice");
+      expect(fail(await call(B, "POST", "/api/trpc/zadarma.saveVoiceTransfer", { json: { destination: null, message: null } }, withCaps(B, minimal), B)).status).not.toBe(403);
+
+      // 4b · Control de que la cookie SÍ se lee: con una sola capacidad, el catálogo (que sí se rige por ella) se cierra; sin cookie no
+      const del = (c: string | null) => call(B, "POST", "/api/trpc/products.hardDelete", { json: { id: 999999 } }, withCaps(B, c), B);
+      // La guarda del catálogo llega con la integración (catalogPermissions.ts): sobre una base anterior no hay nada que controlar
+      if (fs.existsSync(path.resolve(__dirname, "../internalTenants/catalogPermissions.ts"))) {
+        const sinCookie = await del(null), conMinima = await del(minimal);
+        expect(conMinima.status).toBe(403);
+        expect(JSON.stringify(conMinima.json)).toContain("CATALOG_CAPABILITY_REQUIRED");
+        expect(JSON.stringify(sinCookie.json)).not.toContain("CATALOG_CAPABILITY_REQUIRED");
+      }
+      // 5 · Las capacidades corporativas no elevan: una persona sin permisos de panel con TODAS las capacidades sigue sin entrar (empresa A, con Voice activo)
+      const fullA = await capsCookie(A, `sinperm@${A}.example`, ["modules.view", "modules.manage", "credentials.manage", "usage.view", "cost.authorize", "studio.admin", "catalog.admin"]);
+      expect([401, 403]).toContain((await report(A, fullA, "sinperm")).status);
+      expect((await report(A, null)).status).toBe(200);
+      // 6 · Y la licencia de otra empresa no se filtra: A (Voice activo) no cambia por lo que se haga en B
+      await states("suspended", "suspended");
+      expect((await report(A, null)).status).toBe(200);
+    } finally {
+      await license(B, "phone", "suspended");
+      await license(B, "voice-ai", "suspended");
+      if (prev === undefined) delete process.env.CORPORATE_ACCESS_SECRET; else process.env.CORPORATE_ACCESS_SECRET = prev;
+    }
+  }, 120_000);
 
   it("SMS: sin numeración compatible no hay remitente ni bandeja; con un móvil con recepción se envía (aceptado ≠ entregado) y entra el SMS", async () => {
     expect(fail(await query(B, "zadarma.smsSenders")).status).toBe(403); // B no tiene la licencia de voz/SMS

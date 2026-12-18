@@ -12,6 +12,7 @@ import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } 
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
+import { CallUsageService } from "./callUsage";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
@@ -88,6 +89,7 @@ const needModule = async (module: ZadarmaModule | undefined, write: boolean) => 
 
 const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
+const callUsage = () => new CallUsageService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
 const sipCreds = () => new SipCredentialsService(zadarmaDeps());
@@ -256,6 +258,21 @@ export const zadarmaRouter = router({
   revokePbxAuthorization: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().revokeAuthorization(ctx.user.id))),
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
+  // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
+  usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
+  // Consumo registrado del periodo (mes natural en UTC, últimos 30 días o todo), siempre desde el registro persistido de la empresa
+  usageReport: adminFor("pbx", "voice")
+    .input(z.object({ period: z.enum(["month", "last30", "all"]).default("month") }).optional())
+    .query(({ input }) => handle(() => {
+      const now = new Date();
+      const p = input?.period ?? "month";
+      const from = p === "month" ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString() : p === "last30" ? new Date(now.getTime() - 30 * 86_400_000).toISOString() : undefined;
+      return callUsage().figures({ from });
+    })),
+  usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
+  usageResolve: adminFor("pbx", "voice")
+    .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
+    .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
   recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
   placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
 

@@ -85,6 +85,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   Telefonía: "Telefonie",
   "Panel de telefonía": "Telefonie-Übersicht",
   "Asistente de telefonía": "Telefonie-Assistent",
+  "Consumo de llamadas": "Gesprächsverbrauch",
   "Mis números": "Meine Nummern",
   Centralita: "Telefonanlage",
   SMS: "SMS",
