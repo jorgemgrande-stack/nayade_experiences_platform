@@ -519,7 +519,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   useContentDocumentLang(i18n?.htmlLang);
   if (q.isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout loading>
         <Spinner />
       </PublicLayout>
     );
