@@ -1964,7 +1964,11 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-  const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
+  // La categoría se filtra en el servidor ANTES del límite de 50: si sus productos caen después del 50.º del catálogo, se ven igual
+  const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), ...(d.categorySlug ? { categorySlug: d.categorySlug } : {}) };
+  // Productos puestos delante a mano (de cualquier categoría), en el orden escrito
+  const firstList = useMemo(() => (d.categorySlug ? (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9-]{1,128}$/.test(x)).slice(0, 12) : []), [d.categorySlug, d.firstSlugs]);
+  const firstQ = trpc.public.getExperiences.useQuery({ limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), slugs: firstList }, { staleTime: 60_000, enabled: firstList.length > 0 });
   const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
   // Una categoría completa: si el catálogo no cabe en una página, se pide también la siguiente
   const rest = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 50 }, { staleTime: 60_000, enabled: d.limit === "all" && (products.data as unknown[] | undefined)?.length === 50 });
@@ -1978,11 +1982,14 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   const items = useMemo(() => {
     const list = [...((products.data ?? []) as ShopItem[]), ...((rest.data ?? []) as ShopItem[])];
     if (!d.categorySlug) return list.slice(0, limit);
-    const cat = (categories.data as Array<{ id: number; slug: string }> | undefined)?.find((c) => c.slug === d.categorySlug);
-    // Productos puestos delante a mano (de cualquier categoría), en el orden escrito y sin repetirlos
-    const first = (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter(Boolean).flatMap((slug) => list.filter((p) => p.slug === slug));
-    return cat ? [...first, ...list.filter((p) => p.categoryId === cat.id && !first.includes(p))].slice(0, limit) : [];
-  }, [products.data, rest.data, categories.data, d.categorySlug, d.firstSlugs, limit]);
+    // Los de la lista manual (el servidor los entrega en el orden escrito) y, por si la dirección escrita es la traducida, los de
+    // la lista que la tengan; sin repetirlos
+    const byId = new Map<number, ShopItem>();
+    for (const p of (firstQ.data ?? []) as ShopItem[]) byId.set(p.id, p);
+    for (const slug of firstList) for (const p of list) if (p.slug === slug) byId.set(p.id, p);
+    const first = Array.from(byId.values());
+    return [...first, ...list.filter((p) => !byId.has(p.id))].slice(0, limit);
+  }, [products.data, rest.data, firstQ.data, firstList, d.categorySlug, limit]);
   const showButton = !!d.buttonLabel || (!!ed && ed.selectedId === b.id);
   // Sin título escrito, las tarjetas de tienda llevan el nombre de su categoría en el idioma de la página
   const categoryName = d.categorySlug ? (categories.data as Array<{ slug: string; name: string }> | undefined)?.find((c) => c.slug === d.categorySlug)?.name : undefined;
