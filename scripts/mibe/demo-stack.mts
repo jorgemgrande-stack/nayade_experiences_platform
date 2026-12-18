@@ -70,6 +70,42 @@ for (let d = 0; d < 14; d++) {
 await s.regPool.query("INSERT INTO usage_hourly (tenant_id, metric, hour_start, quantity) VALUES ?", [seed]);
 json(await s.cp("PUT", `/internal-tenants/${tenantId}/budgets`, { headers: root.headers, body: { scope: "total", monthlyCents: 150, warnPct: 80 } }), 200);
 
+// ── QA de telefonía con DOS empresas ficticias (DEMO_QA_EMPRESAS=1) ───────────────────────────────────────────────────
+// Solo para el arnés de QA local: empresas «qauno» y «qados» con identificadores fijos (para repetir el arranque), telefonía
+// licenciada, acceso con una contraseña de PRUEBA y el agregador de medición real volcando cada segundo a usage_hourly.
+const QA_PASSWORD = "Qa-Telefonia-Prueba-2026!";
+const qaEmpresas: Array<{ tenantId: string; email: string; db: string }> = [];
+if (process.env.DEMO_QA_EMPRESAS === "1") {
+  const { default: bcrypt } = await import("bcryptjs");
+  const { default: mysql } = await import("mysql2/promise");
+  const { setMeterSink } = await import("../../server/_core/metering");
+  const { UsageAggregator, MysqlUsageStore } = await import("../../server/_core/erm/usage");
+  const { MysqlCapabilityStore } = await import("../../server/_core/capabilities/store");
+  const agg = new UsageAggregator(new MysqlUsageStore(s.regPool), { flushMs: 1000 });
+  agg.start();
+  setMeterSink(agg);
+  const caps = new MysqlCapabilityStore(s.regPool);
+  const root2 = new URL(URL_);
+  const admin = await mysql.createConnection({ uri: URL_, multipleStatements: false });
+  let tick = 0;
+  for (const [slug, name] of [["qauno", "Empresa QA Uno"], ["qados", "Empresa QA Dos"]] as const) {
+    const cid = json(await s.cp("POST", "/crm/companies", { token: s.adminToken, body: { name } }), 201).company.id;
+    const email = `admin@${slug}.example`;
+    const ct = json(await s.cp("POST", `/crm/companies/${cid}/contacts`, { token: s.adminToken, body: { name: "Administración QA", email } }), 201).contact.id;
+    json(await s.cp("POST", `/crm/companies/${cid}/onboard`, { token: s.adminToken, body: { tenantId: slug, adminContactId: ct } }), 201);
+    s.tenants.push(slug);
+    for (const cap of ["phone", "voice-ai"]) await caps.apply(slug, [{ capabilityId: cap, siteId: "", status: "active" as never, validUntil: null, source: "operator" }], { actor: "operator:qa", reason: "QA local aislada", now: Date.now() + ++tick });
+    const [dbs] = (await admin.query("SHOW DATABASES LIKE ?", [`es\\_${slug}%`])) as any;
+    const db = String(Object.values(dbs[0])[0]);
+    const c = await mysql.createConnection({ uri: URL_, database: db });
+    await c.query("UPDATE users SET passwordHash = ? WHERE email = ?", [await bcrypt.hash(QA_PASSWORD, 4), email]);
+    await c.end();
+    qaEmpresas.push({ tenantId: slug, email, db });
+  }
+  await admin.end();
+  void root2;
+}
+
 // ── Origen único para el navegador ─────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {
@@ -99,7 +135,7 @@ const server = http.createServer((req, res) => {
   serveFrom(CORE_DIST, req, res);
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
-console.log(JSON.stringify({ ready: true, crm: `http://${CRM_HOST}:${PORT}/`, panel: `http://${tenantId}.localhost:${PORT}/`, tenantId, companyId, operator: "root" }));
+console.log(JSON.stringify({ ready: true, crm: `http://${CRM_HOST}:${PORT}/`, panel: `http://${tenantId}.localhost:${PORT}/`, tenantId, companyId, operator: "root", regDb: `mibedemo_reg_${s.run}`, qa: qaEmpresas.map((q) => ({ ...q, panel: `http://${q.tenantId}.localhost:${PORT}/`, password: QA_PASSWORD })) }));
 
 const stop = async () => {
   server.close();

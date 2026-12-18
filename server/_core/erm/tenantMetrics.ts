@@ -78,6 +78,7 @@ export const TELEPHONY_METRIC_CATALOG: MetricDef[] = [
   telephony("telephony.minutes.out", "Minutos salientes", PAID_TO_ZADARMA),
   telephony("telephony.sms.in", "SMS recibidos", PAID_TO_ZADARMA),
   telephony("telephony.sms.out", "SMS enviados", PAID_TO_ZADARMA),
+  telephony("telephony.numbers.ordered", "Números pedidos", PAID_TO_ZADARMA),
 ];
 
 /** ¿Tiene la empresa licencia de Elephant Academy (`learning`)? `null` = no se pudo determinar. */

@@ -20,6 +20,7 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
   const world = o.world ?? makeWorld();
   const sim = new SimulatedZadarmaClient(undefined, world.directory);
   let creds: ProviderCredentials | null = null;
+  let sipCreds: import("./sipCredentials").SipCredentials | null = null;
   // Las pruebas de la mecánica de pedidos usan el catálogo simulado (+34), así que abren España SOLO aquí; la política real,
   // con España bloqueada, se prueba aparte (policy.test.ts).
   const flags = { open: o.realActionsOpen ?? false, policy: { mode: o.mode ?? "simulated", modalities: ["existing_account", "reseller_api", "partner_link"], orderingCountries: ["ES"], lockedCountries: {}, partnerPublicUrl: null, centralAvailable: true } as EffectivePolicy };
@@ -35,7 +36,8 @@ export function makeKit(o: { distributor?: boolean; mode?: "simulated" | "live";
     partnerLink: simulatedPartnerLinkIssuer,
     apiWith: () => sim,
     saveCredentials: async (c) => { creds = c; },
-    clearCredentials: async () => { creds = null; },
+    clearCredentials: async () => { creds = null; sipCreds = null; },
+    sip: { get: async () => sipCreds, save: async (c) => { sipCreds = c; }, clear: async () => { sipCreds = null; } },
     hasCredentials: async () => !!creds,
     mode: () => o.mode ?? "simulated",
     policy: async () => flags.policy,
