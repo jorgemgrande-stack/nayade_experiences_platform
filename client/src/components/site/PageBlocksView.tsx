@@ -2476,7 +2476,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom], PAD_X[s.padX]);
   const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
-  const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
+  const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", s.longText === "wrap" && "studio-wrap", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const ownWidth = block.type === "hero" && !!(block.data.imageUrl || block.data.videoUrl);
   const comp = compositionOf(ownWidth ? { ...s, contentWidth: "auto" } : s);
   const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;

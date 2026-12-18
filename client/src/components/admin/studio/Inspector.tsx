@@ -1181,6 +1181,19 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
         />
       </StyleGroup>
 
+      <StyleGroup title={tx("Textos largos")}>
+        <Segmented
+          label={tx("Palabras que no caben")}
+          value={style.longText ?? "off"}
+          options={[
+            { value: "off", label: tx("Como ahora") },
+            { value: "wrap", label: tx("Partir en botones y pestañas") },
+          ]}
+          onChange={(v) => setStyle({ longText: v as BlockStyle["longText"] })}
+        />
+        <p className="text-xs text-muted-foreground">{tx("Útil con textos largos en alemán o con mucho zoom: los botones, pestañas y desplegables parten la palabra en lugar de salirse de la pantalla. No recorta nada.")}</p>
+      </StyleGroup>
+
       {pro && <StyleGroup title={tx("Texto")}>
           <>
             <SelectField label={tx("Tipo de letra de los títulos")} value={style.headingFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ headingFont: v as BlockStyle["headingFont"] })} />

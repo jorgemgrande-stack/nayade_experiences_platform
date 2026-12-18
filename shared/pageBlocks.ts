@@ -518,6 +518,8 @@ export interface BlockStyle {
   bgMotion: (typeof BLOCK_BG_MOTIONS)[number];
   bgMotionAmount: number;
   bgMotionSeconds: number;
+  /** Opcional: los botones, pestañas y resúmenes de este bloque parten las palabras largas en vez de salirse (400 % de zoom, alemán). «off» = como siempre. */
+  longText: "off" | "wrap";
 }
 export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
@@ -526,7 +528,7 @@ export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   bgColor2: "", gradAngle: "180", textColor: "", accentColor: "", tone: "auto", padX: "0",
   minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
-  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
+  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20, longText: "off",
 };
 /** Campos de composición que solo cuentan con su opción activa (el resto se guarda como el de serie) */
 const STYLE_ONLY_WITH_IMAGE: ReadonlyArray<keyof BlockStyle> = ["bgImage", "overlay", "overlayDir", "overlayOpacity", "bgX", "bgY", "bgZoom", "bgMobile", "bgMotion", "bgMotionAmount", "bgMotionSeconds"];
