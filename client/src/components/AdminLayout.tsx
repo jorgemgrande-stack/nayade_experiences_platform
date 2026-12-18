@@ -737,8 +737,9 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
           {title && (() => {
-            // Móvil (390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
-            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-[6.5rem] flex-1 line-clamp-2 sm:line-clamp-1";
+            // Móvil (320–390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
+            // Mínimo 4,5 rem por debajo de sm: a 320 px los iconos de acción (idioma, avisos, usuario) no caben con 6,5 rem y la barra desbordaba 21 px.
+            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-[4.5rem] sm:min-w-[6.5rem] flex-1 line-clamp-2 sm:line-clamp-1";
             return titleAsHeading
               ? <h1 id="panel-page-title" title={title} className={cls}>{title}</h1>
               : <p id="panel-page-title" title={title} className={cls}>{title}</p>;
