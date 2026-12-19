@@ -5,7 +5,7 @@
  * persona prefiere menos movimiento.
  */
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Elementos a la vista por tamaño de pantalla (móvil, tableta, ordenador). */
@@ -25,6 +25,9 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [paused, setPaused] = useState(false);
+  // Botón de detener/reanudar el avance automático (WCAG 2.2.2): la decisión de la persona prevalece sobre el ratón y el foco
+  // null: automático (se detiene con el ratón/foco); true: detenido por la persona; false: reanudado por la persona (ignora ratón y foco)
+  const [stopped, setStopped] = useState<boolean | null>(null);
 
   const measure = useCallback(() => {
     const el = track.current;
@@ -58,12 +61,13 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   }, [activeIndex, items.length]);
 
   useEffect(() => {
-    if (!autoplay || paused || pages < 2 || prefersReducedMotion()) return;
+    if (!autoplay || stopped === true || (stopped === null && paused) || pages < 2 || prefersReducedMotion()) return;
     const t = setInterval(() => go(page + 1), intervalMs);
     return () => clearInterval(t);
-  }, [autoplay, paused, pages, page, intervalMs, go]);
+  }, [autoplay, stopped, paused, pages, page, intervalMs, go]);
 
   const many = pages > 1;
+  const moving = autoplay && stopped !== true && !prefersReducedMotion();
   return (
     <div
       className={cn("relative", className)}
@@ -88,6 +92,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
       <div
         ref={track}
         tabIndex={0}
+        aria-live={moving ? "off" : "polite"}
         onScroll={measure}
         className="-mx-2 flex snap-x snap-mandatory overflow-x-auto scroll-smooth pb-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
       >
@@ -121,7 +126,19 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
           >
             <ChevronRight className="h-5 w-5" />
           </button>
-          <div className="mt-4 flex justify-center gap-2" role="tablist" aria-label="Páginas del carrusel">
+          <div className="mt-4 flex items-center justify-center gap-2">
+          {autoplay && !prefersReducedMotion() && (
+            <button
+              type="button"
+              onClick={() => setStopped((v) => v !== true)}
+              aria-pressed={stopped === true}
+              aria-label={stopped === true ? "Reanudar el avance automático" : "Detener el avance automático"}
+              className="mr-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground hover:bg-muted"
+            >
+              {stopped === true ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+            </button>
+          )}
+          <div className="flex justify-center gap-2" role="tablist" aria-label="Páginas del carrusel">
             {Array.from({ length: pages }, (_, i) => (
               <button
                 key={i}
@@ -133,6 +150,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
                 className={cn("h-2 rounded-full transition-all", i === page ? "w-6 bg-primary" : "w-2 bg-foreground/25 hover:bg-foreground/40")}
               />
             ))}
+          </div>
           </div>
         </>
       )}
