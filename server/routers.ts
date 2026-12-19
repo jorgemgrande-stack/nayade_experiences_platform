@@ -503,7 +503,7 @@ export const appRouter = router({
         // el importe lo recalcula siempre el servidor al pagar. Sin reglas, lista vacía.
         const { datePendingProducts } = await import("./editionsDb");
         const datePending = (await datePendingProducts([exp.id])).has(exp.id);
-        return { ...exp, pricingRules: await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }), datePending, ...(i18n ? { i18n } : {}) };
+        return { ...exp, pricingRules: showsPrice(exp) ? await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }) : [], datePending, ...(i18n ? { i18n } : {}) };
       }),
 
     /**
@@ -516,6 +516,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (!prod || !showsPrice(prod)) return [];
+        if (input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = (await getVariantsByExperience(input.experienceId, { includeSupplements: true })).filter((v) => !!v.supplementGroup);
         if (!rows.length) return [];
         let shown = rows;
@@ -533,6 +537,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (prod && !showsPrice(prod)) return [];
+        if (prod && input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = await getVariantsByExperience(input.experienceId);
         if (!input.locale) return rows;
         const [{ localizeVariants }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
@@ -1610,6 +1618,26 @@ export const appRouter = router({
           await savePageDraft(input.slug, blocks);
           return { success: true, slug: input.slug, warnings: r.warnings };
         });
+      }),
+
+    /**
+     * «Probar formulario» (ST-18): recorre el envío contra el formulario BORRADOR sin efectos: no crea oportunidades,
+     * no avisa a nadie, no guarda archivos. Devuelve lo que ocurriría y lo que el CRM recibiría.
+     */
+    simulateForm: adminProcedure
+      .input(z.object({
+        /** El bloque tal como está en el editor (con lo que aún no se ha guardado); se valida igual que al guardar */
+        block: z.unknown(),
+        values: z.record(z.string().regex(/^f\d{1,2}$/), z.union([z.string().max(4000), z.array(z.string().max(200)).max(50), z.boolean()])).refine((v) => Object.keys(v).length <= 25),
+        consent: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const { hiddenEverywhere } = await import("../shared/pageBlocks");
+        const { simulateStudioSubmission } = await import("./_core/studioFormsSimulate");
+        const [block] = await pageBuilderCall(async () => normalizeBlocks([input.block]));
+        if (!block || block.type !== "form") throw new TRPCError({ code: "BAD_REQUEST", message: "Solo se pueden probar bloques de formulario." });
+        return simulateStudioSubmission({ slug: "simulacion", blockId: block.id, values: input.values, consent: input.consent }, block.data, hiddenEverywhere(block.style));
       }),
 
     savePageDraft: adminProcedure

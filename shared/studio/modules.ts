@@ -271,7 +271,7 @@ export const MODULES: readonly ModuleDef[] = [
       key: "slides", label: "Diapositivas", kind: "list", max: 10, itemLabel: "Diapositiva",
       newItem: { imageUrl: "", mobileImageUrl: "", imageAlt: "", eyebrow: "", title: "Nueva diapositiva", text: "Escribe aquí el texto de la diapositiva", buttonLabel: "Más información", buttonUrl: "/contacto", button2Label: "", button2Url: "", align: "left", valign: "center", focus: "center" },
       fields: [
-        { key: "imageUrl", label: "Imagen de fondo", kind: "image" },
+        { key: "imageUrl", label: "Imagen de fondo", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "mobileImageUrl", label: "Imagen para móvil (opcional)", kind: "image", advanced: true },
         { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", max: 80 },
@@ -570,7 +570,7 @@ export const MODULES: readonly ModuleDef[] = [
     {
       key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
-        { key: "imageUrl", label: "Imagen", kind: "image" },
+        { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "imageFocus", label: "Encuadre de la foto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "upper", label: "Parte alta" }, { value: "center", label: "Centro" }, { value: "lower", label: "Parte baja" }, { value: "bottom", label: "Abajo" }] },
         { key: "iconUrl", label: "Icono", kind: "image" },
@@ -589,7 +589,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", hint: "Para abrir un formulario de la página ya rellenado: #solicitud?experiencia=Nombre%20de%20la%20opción" },
         { key: "backTitle", label: "Reverso: título", kind: "text", max: 120, onlyWhen: { key: "variant", value: "flip" } },
         { key: "backText", label: "Reverso: texto", kind: "text", max: 500, multiline: true, onlyWhen: { key: "variant", value: "flip" } },
-        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", altKey: "backImageAlt", onlyWhen: { key: "variant", value: "flip" } },
         { key: "backImageAlt", label: "Reverso: descripción de la imagen", kind: "text", max: 300, onlyWhen: { key: "variant", value: "flip" } },
         { key: "backIconUrl", label: "Reverso: icono", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
         { key: "backButtonLabel", label: "Reverso: texto del botón (opcional)", kind: "text", max: 80, onlyWhen: { key: "variant", value: "flip" } },
@@ -611,6 +611,8 @@ export const MODULES: readonly ModuleDef[] = [
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
+        { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
+        { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "text", label: "Texto", kind: "text", max: 400, multiline: true },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },

@@ -129,6 +129,17 @@ export function ContentTranslationForm({
     const id = `tr-${locale}-${d.key}`;
     const err = tried ? errors[d.key] : undefined;
     const orig = principal[d.key] ?? "";
+    if (d.flag) {
+      return (
+        <div key={d.key} className="flex items-start gap-3 rounded-md border p-3">
+          <input id={id} type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={draft.fields[d.key] === "1"} onChange={(e) => setField(d.key, e.target.checked ? "1" : "")} />
+          <div>
+            <Label htmlFor={id}>{labelOf(d)}</Label>
+            <p className="mt-1 text-xs text-muted-foreground">{t("productsTranslations.form.hidePriceHelp", { language: localeAutonym(locale) })}</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div key={d.key} className="grid gap-2 rounded-md border p-3 md:grid-cols-2">
         <div>

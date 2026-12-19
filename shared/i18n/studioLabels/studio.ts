@@ -70,6 +70,9 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Historial de versiones": "Versionsverlauf",
   "Más opciones": "Weitere Optionen",
   "Ver la página publicada": "Veröffentlichte Seite ansehen",
+  "Este contenido procede del catálogo de productos: las tarjetas (foto, texto, precio) y las fechas se editan allí. Aquí solo cambias el título, la introducción y qué productos se muestran.": "Dieser Inhalt stammt aus dem Produktkatalog: Die Karten (Foto, Text, Preis) und die Termine werden dort bearbeitet. Hier änderst du nur den Titel, die Einleitung und welche Produkte angezeigt werden.",
+  "Editar productos": "Produkte bearbeiten",
+  "Gestionar convocatorias": "Termine verwalten",
   "Pasar al modo sencillo": "Zum einfachen Modus wechseln",
   "Pasar al modo profesional": "Zum Profi-Modus wechseln",
   "Ayuda: primeros pasos": "Hilfe: erste Schritte",
@@ -951,4 +954,5 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Giro continuo": "Dauerdrehung",
   "Oscilación": "Pendeln",
   "Desfile continuo de logotipos": "Laufband mit Logos",
+  "Teléfono": "Telefon",
 };

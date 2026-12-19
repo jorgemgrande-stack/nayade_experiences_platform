@@ -315,6 +315,9 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     minHeight: oneOf(v.minHeight, BLOCK_MIN_HEIGHTS, "auto"),
     minHeightPx: clampInt(v.minHeightPx, 120, 1600, 600),
     coverFill: v.coverFill === "on" ? "on" : "off",
+    btnText: oneOf(v.btnText, ["keep", "auto", "light", "dark"] as const, "keep"),
+    textStrength: oneOf(v.textStrength, ["keep", "100", "90", "80"] as const, "keep"),
+    btnLook: oneOf(v.btnLook, ["keep", "sober"] as const, "keep"),
     minHeightM: v.minHeightM === 0 || v.minHeightM === "0" ? 0 : clampInt(v.minHeightM, 240, 2000, 0),
     contentY: oneOf(v.contentY, BLOCK_CONTENT_YS, "center"),
     contentWidth: oneOf(v.contentWidth, BLOCK_CONTENT_WIDTHS, "auto"),
@@ -331,6 +334,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     bgMotion: oneOf(v.bgMotion, BLOCK_BG_MOTIONS, "off"),
     bgMotionAmount: clampInt(v.bgMotionAmount, 2, 25, 9),
     bgMotionSeconds: clampInt(v.bgMotionSeconds, 6, 60, 20),
+    longText: v.longText === "wrap" ? "wrap" : "off",
   };
   // Degradado, imagen y capa solo se guardan con su fondo
   if (style.background !== "gradient") style.gradient = DEFAULT_BLOCK_STYLE.gradient;

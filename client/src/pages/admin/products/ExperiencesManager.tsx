@@ -246,6 +246,11 @@ export default function ExperiencesManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Enlace a la vista de próximas convocatorias de toda la tienda (p. ej. desde Studio): ?vista=convocatorias
+  useEffect(() => {
+    if (new URL(window.location.href).searchParams.get("vista") === "convocatorias") setView("convocatorias");
+  }, []);
+
   // Enlace a las convocatorias de un producto (p. ej. desde la ficha de un lead del CRM): ?convocatorias=<id>
   useEffect(() => {
     if (!experiences) return;

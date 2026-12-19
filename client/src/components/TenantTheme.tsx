@@ -19,7 +19,7 @@ import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
 import { siteFontsCss, SITE_FONT_STYLE_ID } from "@shared/siteFonts";
-import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
+import { accentInk, footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
@@ -122,7 +122,11 @@ export function TenantThemeLoader() {
       const fg = contrast(theme.primaryColor);
       if (fg) root.style.setProperty("--primary-foreground", fg);
     }
-    if (!tokens && theme.accentColor) root.style.setProperty("--brand-accent", theme.accentColor);
+    if (!tokens && theme.accentColor) {
+      root.style.setProperty("--brand-accent", theme.accentColor);
+      // Texto legible (4,5:1) sobre el botón de cookies, que pinta este acento
+      if (/^#[0-9a-fA-F]{6}$/.test(theme.accentColor)) root.style.setProperty("--brand-accent-foreground", accentInk(theme.accentColor.toLowerCase()));
+    }
     if (theme.radius) root.style.setProperty("--radius", theme.radius);
     // Color del texto de la empresa (solo en claro: en la web pública, también con el sistema en oscuro, que se fuerza a claro)
     let textStyle = document.getElementById("tenant-text-color");
@@ -255,12 +259,12 @@ export function TenantFooter({ theme }: { theme: Theme }) {
 
   const linkEl = (l: FooterLink) =>
     /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-      <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
+      <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
         {l.label}
       </a>
     ) : (
       <Link key={l.id} href={l.url}>
-        <span className={`cursor-pointer ${st.hover}`}>{l.label}</span>
+        <span data-menu-item={l.id} className={`cursor-pointer ${st.hover}`}>{l.label}</span>
       </Link>
     );
 
@@ -281,18 +285,18 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         text={{ whatsapp: ui.footerWhatsapp, newTab: ui.footerNewTab, socialLabel: ui.footerSocialLabel, legalLabel: ui.footerLegalLabel }}
         renderLink={(l, className) =>
           /^(https?:|mailto:|tel:)/i.test(l.url ?? "") ? (
-            <a href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
+            <a data-menu-item={l.id} href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
           ) : (
-            <Link href={l.url as string} className={className}>{l.label}</Link>
+            <Link href={l.url as string} className={className} data-menu-item={l.id}>{l.label}</Link>
           )
         }
         legal={
           <>
             {footerLinks.map((l) =>
               /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-                <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
+                <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
               ) : (
-                <Link key={l.id} href={l.url} className={legal}>{l.label}</Link>
+                <Link key={l.id} href={l.url} className={legal} data-menu-item={l.id}>{l.label}</Link>
               ),
             )}
             {legalLinks.map((l) => <Link key={l.url} href={l.url} className={legal}>{l.label}</Link>)}

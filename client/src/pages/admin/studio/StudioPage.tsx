@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { moveTargets } from "@shared/studio/moveTargets";
 import { CorporateBackButton } from "@/components/CorporateBar";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -223,7 +224,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [inspTab, setInspTab] = useState<InspectorTab>("content");
   /** Zoom del lienzo: null = ajustar al espacio disponible */
   const [zoom, setZoom] = useState<number | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
+  // «Ver historial» del listado de páginas abre el editor con el historial ya a la vista (?historial=1)
+  const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const importDraft = trpc.cms.savePageDraft.useMutation();
@@ -258,6 +260,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const deleteSaved = trpc.cms.deleteSavedBlock.useMutation({ onSuccess: () => void utils.cms.savedBlocks.invalidate(), onError: (e) => toast.error(e.message) });
   const [templateKey, setTemplateKey] = useState<PageTemplateKey | null>(null);
   const [chromeOpen, setChromeOpen] = useState(false);
+  // Enlace del pie pulsado en el lienzo: la hoja de «Cabecera y pie» se abre sobre él
+  const [chromeFocusItem, setChromeFocusItem] = useState<number | null>(null);
   // Cabecera y pie: parte seleccionada en el lienzo y sus ajustes (de toda la web; se guardan aparte de la página)
   const [chromeSel, setChromeSel] = useState<string | null>(null);
   const themeSettings = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false, retry: false });
@@ -540,6 +544,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     toast.success(tx("«{type}» pegado.", { type: tx(blockLabel(copy.type)) }));
   };
 
+  // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
+  const typingPending = useRef(false);
   const setText = (id: string, key: string, value: string) => {
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
@@ -604,6 +610,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       case "text":
         if (!viewing) setText(m.id, m.key, m.value);
         break;
+      case "typing":
+        typingPending.current = m.pending;
+        break;
       case "whatsapp":
         openWhatsapp();
         break;
@@ -614,7 +623,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         }
         break;
       case "chromePart":
-        if (!viewing && chromeLoaded) {
+        if (!viewing && m.menuItem) {
+          setWaOpen(false);
+          setSelectedId(null);
+          setSelectedPart(null);
+          setChromeFocusItem(m.menuItem);
+          setChromeOpen(true);
+        } else if (!viewing && chromeLoaded) {
           setWaOpen(false);
           setSelectedId(null);
           setSelectedPart(null);
@@ -740,7 +755,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   saveRef.current = doc.save;
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!doc.dirty) return;
+      // También si se está escribiendo sobre la página un texto que aún no se ha confirmado
+      if (!doc.dirty && !typingPending.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -1331,6 +1347,31 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                         </button>
                       );
                     })}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={!!viewing}
+                          className="rounded p-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                          aria-label={tx("Mover a…")}
+                        >
+                          {tx("Mover a…")}
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                        {moveTargets(blocks, selected.id).map((t, i) => (
+                          <DropdownMenuItem
+                            key={i}
+                            onSelect={() => {
+                              moveTo(selected.id, t.place);
+                              setLiveMsg((m) => ({ text: tx("«{type}» movido: {where}.", { type: tx(blockLabel(selected.type)), where: tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v]))) }), n: m.n + 1 }));
+                            }}
+                          >
+                            {tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v])))}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </span>
                   <button
                     type="button"
@@ -1380,6 +1421,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 )}
                 {selected.type === "products" && content.multilingual && (
                   <p role="note" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("Precio, inventario y reserva pertenecen al producto y son los mismos en todos los idiomas.")}</p>
+                )}
+                {(selected.type === "products" || selected.type === "upcoming_dates") && (
+                  <div role="note" data-testid="origen-catalogo" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">
+                    <p>{tx("Este contenido procede del catálogo de productos: las tarjetas (foto, texto, precio) y las fechas se editan allí. Aquí solo cambias el título, la introducción y qué productos se muestran.")}</p>
+                    <p className="mt-2 flex flex-wrap gap-2">
+                      <a href="/admin/productos" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium underline-offset-2 hover:underline">{tx("Editar productos")}<ExternalLink className="h-3 w-3" aria-hidden /></a>
+                      <a href="/admin/productos?vista=convocatorias" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium underline-offset-2 hover:underline">{tx("Gestionar convocatorias")}<ExternalLink className="h-3 w-3" aria-hidden /></a>
+                    </p>
+                  </div>
                 )}
                 <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
                 <StudioDeviceContext.Provider value={device}>
@@ -1547,9 +1597,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmPublish && page && (
+            <section aria-label={tx("Dónde aparecerá")} className="space-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+              <p className="font-medium">{tx("Dónde aparecerá")}</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                <li>{tx("Dirección: {path}", { path: pagePath })}</li>
+                <li>{page.isHome ? tx("Es la portada de tu web.") : tx("Menú de la cabecera: {estado}", { estado: page.inHeader ? tx("sí") : tx("no") })}</li>
+                <li>{tx("Pie de página: {estado}", { estado: page.inFooter ? tx("sí") : tx("no") })}</li>
+                <li>{waPending ? tx("También cambia el botón de WhatsApp de todo el sitio.") : tx("No cambia el menú ni el resto de la web.")}</li>
+              </ul>
+            </section>
+          )}
           {confirmPublish && publishIssues.length > 0 && (
             <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
-              <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
+              <p className="text-sm font-medium">{publishIssues.some((i) => i.blocking) ? tx("Hay errores que impiden publicar. Corrígelos y vuelve a intentarlo.") : tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
               <ul className="max-h-56 space-y-1 overflow-y-auto">
                 {publishIssues.map((i, n) => (
                   <li key={n}>
@@ -1565,7 +1626,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending || publishWhatsapp.isPending}
+              disabled={publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {
@@ -1680,16 +1741,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </SheetContent>
       </Sheet>
 
-      <Sheet open={chromeOpen} onOpenChange={setChromeOpen}>
+      <Sheet open={chromeOpen} onOpenChange={(o) => { setChromeOpen(o); if (!o) setChromeFocusItem(null); }}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>{tx("Cabecera y pie de tu web")}</SheetTitle>
             <SheetDescription>{tx("El botón destacado, los menús y el pie que se ven en todas las páginas.")}</SheetDescription>
           </SheetHeader>
-          <p role="note" className="mx-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
+          <p role="note" className="mx-4 shrink-0 break-words rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
           <div className="px-4">
             <SiteChromeEditor
+              focusMenuItem={chromeFocusItem}
               targets={targets}
+              onOpenGlobalStyle={() => setGlobalOpen(true)}
               onChanged={() => {
                 setCanvasReady(false);
                 setCanvasKey((k) => k + 1);

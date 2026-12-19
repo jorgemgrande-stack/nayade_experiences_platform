@@ -1,6 +1,7 @@
 /** Administración central de telefonía: permisos, límites del entorno, lista de empresas y economía. Datos ficticios. */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
+import { SignJWT } from "jose";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { createControlPlaneApp } from "./api";
@@ -352,5 +353,57 @@ describe("entrega del enlace a una empresa (canal firmado)", () => {
     const cur = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
     await call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: cur.updatedAt, model: "official_reseller" }) });
     expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-a"))).status).toBe(409);
+  });
+});
+
+describe("entrega del enlace por el canal firmado: caducidad, reutilización, aislamiento y comprobación (QA G7)", () => {
+  const ask = async (token: string) => {
+    const r = await fetch(base.replace("/cp/v1", "") + PARTNER_LINK_PATH, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ token }) });
+    const text = await r.text();
+    return { status: r.status, body: text ? JSON.parse(text) : null };
+  };
+  const cfgOpen = async () => {
+    const cfg = (await store.getConfig())!;
+    await store.saveConfig({ ...cfg.config, mode: "live", modalities: ["existing_account", "partner_link"] }, cfg.updatedAt, { actor: "operator:test", action: "telephony.config.update" });
+  };
+  const putPartner = async (over: Record<string, unknown>) => {
+    const cur = (await call("GET", "/telephony/partner-program", { as: "root" })).body;
+    return call("PUT", "/telephony/partner-program", { as: "root", body: partner({ expectedUpdatedAt: cur.updatedAt, ...over }) });
+  };
+
+  it("un token caducado no vale (401) y uno manipulado tampoco", async () => {
+    await cfgOpen();
+    await putPartner({ model: "partner_program" });
+    const now = Math.floor(Date.now() / 1000);
+    const expired = await new SignJWT({ typ: "es_telephony_partner_link", tid: "empresa-a" }).setProtectedHeader({ alg: "HS256" }).setJti("caducado-0001").setIssuedAt(now - 300).setExpirationTime(now - 120).sign(new TextEncoder().encode(SECRET));
+    expect((await ask(expired)).status).toBe(401);
+    // Cambiar la empresa del token sin firmarlo de nuevo no sirve
+    const good = await signPartnerLinkRequest(SECRET, "empresa-a");
+    const [h, , sig] = good.split(".");
+    const forgedPayload = Buffer.from(JSON.stringify({ typ: "es_telephony_partner_link", tid: "empresa-b", jti: "falsificado-0001", exp: now + 60 })).toString("base64url");
+    expect((await ask(`${h}.${forgedPayload}.${sig}`)).status).toBe(401);
+  });
+
+  it("cada token se usa una sola vez y la entrega queda registrada para la empresa que lo pidió (no para otra)", async () => {
+    await cfgOpen();
+    const before = (await store.listAudit("telephony.partner.link_issued", 50)).length;
+    const tb = await signPartnerLinkRequest(SECRET, "empresa-b");
+    expect((await ask(tb)).status).toBe(200);
+    expect((await ask(tb)).status).toBe(409);
+    const trail = await store.listAudit("telephony.partner.link_issued", 50);
+    expect(trail.length).toBe(before + 1);
+    expect(trail[0]).toMatchObject({ tenantId: "empresa-b", actor: "core:telephony" });
+    expect(JSON.stringify(trail[0])).not.toContain("PRUEBA-0000");
+    // Un token de empresa-c entrega a empresa-c y solo a ella
+    expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-c"))).status).toBe(200);
+    expect((await store.listAudit("telephony.partner.link_issued", 50))[0]).toMatchObject({ tenantId: "empresa-c" });
+  });
+
+  it("sin la comprobación en el panel del proveedor el canal firmado no entrega; con ella, sí", async () => {
+    await cfgOpen();
+    expect((await putPartner({ referralVerifiedOn: null })).status).toBe(200);
+    expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-a"))).status).toBe(409);
+    expect((await putPartner({ referralVerifiedOn: "2026-12-17" })).status).toBe(200);
+    expect((await ask(await signPartnerLinkRequest(SECRET, "empresa-a"))).status).toBe(200);
   });
 });

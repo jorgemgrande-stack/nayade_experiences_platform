@@ -16,7 +16,7 @@ import { opsLog } from "../_core/ops/log";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { attachmentStatus } from "../controlPlane/ticketAttachments";
-import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
+import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService, resolutionState } from "../_core/support/tickets";
 import type { CapabilityGrant } from "../_core/capabilities/model";
 import { licenceSummary } from "../planSeats";
 
@@ -47,6 +47,13 @@ export interface CustomerTicketEntry {
   text: string | null;
   status: Ticket["status"] | null;
 }
+
+/** Confirmación y valoración que ve la empresa (sin identidades). */
+export interface CustomerResolutionView {
+  confirmedAt: number | null;
+  rating: { score: number; comment: string | null; at: number } | null;
+}
+export const resolutionView = (s: ReturnType<typeof resolutionState>): CustomerResolutionView => ({ confirmedAt: s.confirmedAt, rating: s.rating });
 
 const CUSTOMER_PREFIX = "customer:";
 export const customerActor = (tenantId: string, who: string) => `${CUSTOMER_PREFIX}${tenantId}/${who}`.slice(0, 100);
@@ -149,7 +156,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
   r.get("/tenants/:tenantId/tickets/:id", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { ticket, events } = await tickets.get(id.parse(req.params.id), { tenantId: t });
-    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
+    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(resolutionState(events)) });
   }));
 
   // La empresa abre el hilo: se marca como leído (idempotente; solo si había respuestas sin leer)
@@ -197,6 +204,26 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     await tickets.setStatus(n, "open", customerActor(t, b.requestedBy), b.reason, t);
     const { ticket, events } = await tickets.get(n, { tenantId: t });
     res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
+  }));
+
+  // Confirmar que la incidencia resuelta está resuelta (idempotente; no cambia el estado ni envía correo)
+  r.post("/tenants/:tenantId/tickets/:id/confirm", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const n = id.parse(req.params.id);
+    const b = z.object({ requestedBy: who }).strict().parse(req.body);
+    const out = await tickets.confirmResolution(n, customerActor(t, b.requestedBy), { tenantId: t });
+    const { ticket, events } = await tickets.get(n, { tenantId: t });
+    res.status(out.created ? 201 : 200).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(out.state) });
+  }));
+
+  // Valorar el servicio (1 a 5, comentario opcional): una sola valoración por ciclo de resolución
+  r.post("/tenants/:tenantId/tickets/:id/rate", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const n = id.parse(req.params.id);
+    const b = z.object({ score: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional(), requestedBy: who }).strict().parse(req.body);
+    const state = await tickets.rateResolution(n, b.score, b.comment ?? null, customerActor(t, b.requestedBy), { tenantId: t });
+    const { ticket, events } = await tickets.get(n, { tenantId: t });
+    res.status(201).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(state) });
   }));
 
   return r;

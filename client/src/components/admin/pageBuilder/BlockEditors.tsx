@@ -3,6 +3,7 @@
  * lleva» y el resumen de una línea de cada bloque. Solo nombres para cualquier persona: nada de HTML, direcciones
  * técnicas ni identificadores.
  */
+import { htmlSummary } from "@shared/studio/htmlSummary";
 import { useId, useState } from "react";
 import { Label } from "@/components/ui/label";
 // Campos que muestran los datos de la empresa ({{nombre}}…) como distintivos legibles
@@ -85,6 +86,18 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
 }
 
 /** Resumen de una línea del bloque (estructura de la página). */
+function htmlBlockSummary(html: string, t: (es: string, params?: Record<string, string | number>) => string): string {
+  const r = htmlSummary(html);
+  if (r.text) return r.text;
+  switch (r.kind) {
+    case "empty": return t("Sin código todavía");
+    case "style": return t("Código HTML: solo estilos");
+    case "script": return t("Código HTML: solo un script");
+    case "media": return t("Código HTML: contenido multimedia");
+    default: return t("Código HTML sin texto visible");
+  }
+}
+
 export function blockSummary(b: PageBlock, t: (es: string, params?: Record<string, string | number>) => string = (es, p) => es.replace(/\{(\w+)\}/g, (_, k) => String(p?.[k] ?? ""))): string {
   const strip = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
   switch (b.type) {
@@ -117,7 +130,7 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
     case "video":
       return b.data.title || (b.data.url ? t("Vídeo") : t("Sin vídeo todavía"));
     case "html":
-      return b.data.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || t("Sin código todavía");
+      return htmlBlockSummary(b.data.html, t);
     case "products":
       return b.data.title || t("Productos de tu tienda");
     case "blog_posts":

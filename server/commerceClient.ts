@@ -102,6 +102,9 @@ export interface CommerceClient {
   downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean; acceptUnscanned?: boolean }): Promise<{ status: number; contentType: string; disposition: string; scan?: string | null; variant?: string | null; neutralized?: number; body: Buffer }>;
   reopenTicket(tenantId: string, id: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
   readTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
+  /** Confirmar la resolución y valorar el servicio (solo la empresa de la sesión; el plano de control valida estado y duplicados). */
+  confirmTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
+  rateTicket(tenantId: string, id: number, input: { score: number; comment?: string; requestedBy: string }): Promise<unknown>;
   /** Catálogo de módulos y ampliaciones para el panel de la empresa (solo lectura). */
   catalog(tenantId: string): Promise<unknown>;
   /** Solicitud de información o «me interesa» sobre un producto → oportunidad en el CRM (idempotente por clave). */
@@ -247,6 +250,8 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     },
     reopenTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/reopen`, input),
     readTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/read`, input),
+    confirmTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/confirm`, input),
+    rateTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/rate`, input),
     catalog: async (tenantId) => {
       const r = (await call("GET", `${seg(tenantId)}/catalog`)) as { catalog: unknown; marketplace?: unknown; requests?: unknown };
       // Las cabeceras del escaparate y el aviso de solicitudes pueden venir junto al catálogo: se adjuntan a él
