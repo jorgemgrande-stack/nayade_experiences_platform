@@ -1,0 +1,32 @@
+/** ST-07 (ampliación): textos largos sin espacios no desbordan en estadísticas, características y formulario de contacto. */
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+const s = fs.readFileSync(path.join(__dirname, "../client/src/components/site/PageBlocksView.tsx"), "utf8");
+const WRAP = "[overflow-wrap:anywhere]";
+describe("módulos con textos largos", () => {
+  it("estadísticas: cifra y etiqueta parten palabras largas", () => {
+    expect(s).toContain(`<dd className="min-w-0 max-w-full ${WRAP} font-heading text-4xl`);
+    expect(s).toContain(`className="mt-2 min-w-0 max-w-full ${WRAP} text-sm text-muted-foreground" placeholder="Qué mide esta cifra"`);
+  });
+  it("características: título y texto parten palabras largas", () => {
+    expect(s).toContain(`as="h3" className="min-w-0 max-w-full ${WRAP} font-heading text-lg font-semibold text-foreground" placeholder="Título"`);
+    expect(s).toContain(`cn("mt-2 min-w-0 max-w-full ${WRAP} whitespace-pre-line`);
+  });
+  it("formulario de contacto: el botón puede partir el texto", () => {
+    expect(s).toContain(`className="h-auto max-w-full whitespace-normal py-2 ${WRAP}"`);
+  });
+  it("planes de precios y newsletter (hallado en QA en alemán a 150 % y 300 % de zoom)", () => {
+    expect(s).toContain(`className="min-w-0 max-w-full ${WRAP} font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan"`);
+    expect(s).toContain(`className="mt-1 ${WRAP} text-sm text-muted-foreground" placeholder="Descripción (opcional)"`);
+    expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />`);
+    expect(s).toContain(`"mx-auto mt-4 max-w-xl ${WRAP} text-base md:text-lg"`);
+  });
+  it("llamada a la acción: título y texto parten palabras largas (300 % de zoom)", () => {
+    expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />`);
+  });
+  it("red de seguridad: el contenedor de cada bloque rompe palabras que no caben", () => {
+    // Tolera el modificador opcional de #1411 («Textos largos») entre la red de seguridad y el margen superior.
+    expect(s).toMatch(/const outerCls = cn\("scroll-mt-24 \[overflow-wrap:break-word\]"(, s\.longText === "wrap" && "studio-wrap")?, MARGIN_TOP/);
+  });
+});

@@ -331,6 +331,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     bgMotion: oneOf(v.bgMotion, BLOCK_BG_MOTIONS, "off"),
     bgMotionAmount: clampInt(v.bgMotionAmount, 2, 25, 9),
     bgMotionSeconds: clampInt(v.bgMotionSeconds, 6, 60, 20),
+    longText: v.longText === "wrap" ? "wrap" : "off",
   };
   // Degradado, imagen y capa solo se guardan con su fondo
   if (style.background !== "gradient") style.gradient = DEFAULT_BLOCK_STYLE.gradient;

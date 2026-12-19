@@ -1302,7 +1302,7 @@ function ContactFormBlock({ b, first, preview, pageTitle }: { b: BlockOf<"contac
                 {error}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={submit.isPending}>
+            <Button type="submit" size="lg" disabled={submit.isPending} className="h-auto max-w-full whitespace-normal py-2 [overflow-wrap:anywhere]">
               {submit.isPending ? "Enviando…" : b.data.buttonLabel || "Enviar mensaje"}
             </Button>
           </form>
@@ -1374,10 +1374,10 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           return (
             <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
               {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
-              <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
-              <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
+              <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
+              <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
               <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
+                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-2xl font-bold text-foreground lg:text-3xl" placeholder="Precio" />
                 <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
               </p>
               {(note || (ed && ed.selectedId === b.id)) && (
@@ -1459,11 +1459,11 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
         {d.items.map((s, i) => (
           <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
             <dt className="sr-only">{s.label}</dt>
-            <dd className="font-heading text-4xl font-bold text-primary md:text-5xl">
+            <dd className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
               {/^[A-Za-zÀ-ÿ]/.test(s.suffix) ? ` ${s.suffix}` : s.suffix}
             </dd>
-            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
+            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
           </div>
         ))}
       </dl>
@@ -1665,8 +1665,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
               <div className="min-w-0">
-              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título" />
-              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
+              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
                   {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
@@ -1862,8 +1862,8 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   return (
     <section className="container py-12 md:py-16">
       <div className="mx-auto max-w-3xl text-center">
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
-        <Txt k="text" value={d.text} as="p" multiline className="mt-4 text-lg text-muted-foreground" placeholder="Texto" />
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
+        <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {showMain && (
@@ -2151,9 +2151,9 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
   return (
     <section className="container py-10 md:py-16">
       <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 text-center shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
-        <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
-        <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
+        <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
+        <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
         <div className="mx-auto mt-8 max-w-xl text-left">
           <NewsletterSignupForm blockId={b.id} data={d} preview={preview || !!ed} editing={!!ed} />
         </div>
@@ -2488,7 +2488,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom], PAD_X[s.padX]);
   const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
-  const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
+  const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", s.longText === "wrap" && "studio-wrap", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const ownWidth = block.type === "hero" && !!(block.data.imageUrl || block.data.videoUrl);
   const comp = compositionOf(ownWidth ? { ...s, contentWidth: "auto" } : s);
   const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;
