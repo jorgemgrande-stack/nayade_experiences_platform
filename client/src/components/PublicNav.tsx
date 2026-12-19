@@ -18,6 +18,9 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
 import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
 import { useHeaderFit } from "@/lib/useHeaderFit";
+import { SocialIcon } from "@/components/site/SocialIcon";
+import { SOCIAL_LABELS } from "@shared/footer";
+import { siteUiText } from "@shared/siteUiText";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -206,6 +209,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       <Phone className="h-4 w-4" aria-hidden />{phoneIcon ? null : headerPhone}
     </a>
   );
+  // Redes sociales (las del pie) también en la cabecera y en el menú móvil, si la web lo pide (Studio › Cabecera y pie)
+  const headerSocial = tenantTheme?.neutralSite && headerCta?.showSocial ? tenantTheme.footer?.social ?? [] : [];
+  const socialLinks = (className: string) => headerSocial.length > 0 && (
+    <ul aria-label={siteUiText(site18n.locale).footerSocialLabel} className={cn("flex items-center gap-1", className)} data-testid="cabecera-redes">
+      {headerSocial.map((s) => (
+        <li key={s.network}>
+          <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_LABELS[s.network]} (${siteUiText(site18n.locale).footerNewTab})`} className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-muted hover:text-primary transition-colors">
+            <SocialIcon network={s.network} className="h-[18px] w-[18px]" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
   const modeButton = (className: string) => showToggle && (
     <button onClick={toggleMode} title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className={cn("p-2 rounded-full hover:bg-muted transition-colors", className)}>
       {isDark ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 opacity-60" />}
@@ -360,6 +376,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               </nav>
               <div className={cn("flex items-center gap-1", txt)}>
                 {phoneLink("px-1")}
+                {socialLinks("")}
                 {look?.choice && modeButton("")}
                 <LanguageSwitcher inherit short={editorial} />
                 {showCart && <CartIcon />}
@@ -450,6 +467,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* CTAs desktop */}
           <div ref={endRef} className={cn("hidden items-center gap-2", !collapsed && "lg:flex")}>
             {phoneLink("px-2 text-foreground")}
+            {socialLinks("text-foreground")}
             <LanguageSwitcher />
             {showShopLink && (
               <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
@@ -596,6 +614,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             {/* Selector de idioma también en el menú desplegable (antes solo existía en la cabecera de escritorio) */}
             <LanguageSwitcher className="px-2 text-foreground" />
             {phoneLink("px-4 py-2 text-foreground")}
+            {socialLinks("px-2 text-foreground")}
             {look?.choice && modeButton("text-foreground")}
             {showShopLink && (
               <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
