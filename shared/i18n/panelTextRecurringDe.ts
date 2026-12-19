@@ -115,4 +115,5 @@ export const PANEL_TEXT_RECURRING_DE: Record<string, string> = {
   "fechas nuevas": "neue Termine",
   "Se saltan los días que ya tienen convocatoria": "Tage mit bestehendem Termin werden übersprungen",
   "Crear estas fechas": "Diese Termine erstellen",
+  "Ya está a esta hora: solo se corrigen sus textos de hora y los bonos vendidos": "Hat bereits diese Uhrzeit: nur die Uhrzeit-Texte und die verkauften Pakete werden korrigiert",
 };

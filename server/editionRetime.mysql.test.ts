@@ -265,4 +265,36 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     }
     expect(await count()).toBe(total);
   });
+
+  it("REPARACIÓN (caso real 21/12): ya está a las 08:00 pero el horario dice 07:30; su traducción y el bono vendido también → se corrigen sin tocar nada más", async () => {
+    const id = ids.d21;
+    await q("UPDATE product_editions SET schedule_note = '07:30–08:00 (30 min)' WHERE id = ?", [id]);
+    const f = JSON.stringify({ label: "MORNING IMPULSE · 21.12.2026 · 07:30", scheduleNote: "07:30–08:00 (30 min)", locationNote: "Zoom" });
+    await q("INSERT INTO content_translations (entity_type, entity_key, locale, fields, status, published_fields) VALUES ('edition', ?, 'es', ?, 'validated', ?)", [String(id), f, f]);
+    // el bono vendido vuelve a tener la copia antigua del 21/12 (07:30)
+    const [en] = await q("SELECT sessions_json FROM recurring_session_entitlements WHERE id = 1");
+    const old = (typeof en.sessions_json === "string" ? JSON.parse(en.sessions_json) : en.sessions_json).map((x: any) => (x.startsOn === "2026-12-21" ? { ...x, startTime: "07:30", startsAt: at("2026-12-21", "07:30"), endsAt: at("2026-12-21", "07:30") + 30 * 60_000 } : x));
+    await q("UPDATE recurring_session_entitlements SET sessions_json = ? WHERE id = 1", [JSON.stringify(old)]);
+    const before = await edition(id);
+    const others = JSON.stringify(await q("SELECT * FROM product_editions WHERE id <> ? ORDER BY id", [id]));
+    const p = await r.previewRetime(24, [id], "08:00", NOW);
+    expect(p.items[0]).toMatchObject({ repair: true, skip: null });
+    expect(p.impact.bonds).toEqual([{ entitlementId: 1, customerName: "Ana Sintética", sessions: 1 }]);
+    const res = await r.applyRetime(24, [id], "08:00", { actor: { id: 7, name: "Indira" } }, NOW);
+    expect(res.applied).toBe(1);
+    const after = await edition(id);
+    expect([after.starts_at, after.ends_at, after.status, after.capacity, after.reserved, after.mode, after.location_note, after.label]).toEqual([before.starts_at, before.ends_at, before.status, before.capacity, before.reserved, before.mode, before.location_note, before.label]);
+    expect(after.schedule_note).toBe("08:00–08:30 (30 min)");
+    const [t] = await q("SELECT fields, published_fields FROM content_translations WHERE entity_type = 'edition' AND entity_key = ?", [String(id)]);
+    for (const raw of [t.fields, t.published_fields]) {
+      const o = typeof raw === "string" ? JSON.parse(raw) : raw;
+      expect([o.label, o.scheduleNote, o.locationNote]).toEqual(["MORNING IMPULSE · 21.12.2026 · 08:00", "08:00–08:30 (30 min)", "Zoom"]);
+    }
+    const [en2] = await q("SELECT * FROM recurring_session_entitlements WHERE id = 1");
+    const s2 = typeof en2.sessions_json === "string" ? JSON.parse(en2.sessions_json) : en2.sessions_json;
+    expect(s2.find((x: any) => x.startsOn === "2026-12-21").startTime).toBe("08:00");
+    expect(s2.find((x: any) => x.startsOn === "2026-12-14").startTime).toBe("07:30"); // la pasada, intacta
+    expect(JSON.stringify(await q("SELECT * FROM product_editions WHERE id <> ? ORDER BY id", [id]))).toBe(others);
+    expect(sent).toHaveLength(0);
+  });
 });
