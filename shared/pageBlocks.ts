@@ -500,6 +500,10 @@ export interface BlockStyle {
   minHeightM: number;
   /** Portada y presentación: la foto llena la altura mínima del bloque. Apagado, se ven como siempre (lo ya publicado no cambia). */
   coverFill: "off" | "on";
+  /** Contraste (opcional, «keep» = como siempre): texto de los botones, intensidad del texto secundario y variante sobria de los botones */
+  btnText: "keep" | "auto" | "light" | "dark";
+  textStrength: "keep" | "100" | "90" | "80";
+  btnLook: "keep" | "sober";
   contentY: (typeof BLOCK_CONTENT_YS)[number];
   contentWidth: (typeof BLOCK_CONTENT_WIDTHS)[number];
   /** Capa sobre la foto: dirección y fuerza (0 = la de la capa elegida) */
@@ -526,7 +530,7 @@ export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
   bgColor2: "", gradAngle: "180", textColor: "", accentColor: "", tone: "auto", padX: "0",
-  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
+  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", btnText: "keep", textStrength: "keep", btnLook: "keep", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
   bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20, longText: "off",
 };

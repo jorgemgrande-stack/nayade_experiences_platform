@@ -1180,3 +1180,6 @@ header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-pri
 [data-site-root][data-page-loading] footer:focus-within {
   visibility: visible;
 }
+/* Elephant Studio · botones «sobrios» (opcional por bloque): contorno del color de acento y texto del color del contenido */
+.studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent) { background: transparent; color: var(--foreground); border: 2px solid var(--primary); box-shadow: none; }
+.studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent):hover { background: color-mix(in srgb, var(--primary) 14%, transparent); }

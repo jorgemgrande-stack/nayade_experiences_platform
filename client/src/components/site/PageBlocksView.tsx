@@ -15,6 +15,8 @@ import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
+import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
+import { primaryOf } from "@/lib/colorProbe";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -2464,6 +2466,22 @@ function DeviceCss({ block, css, children }: { block: PageBlock; css: string; ch
   );
 }
 
+/**
+ * Contraste opcional de la sección: texto de los botones calculado según su color («auto»), intensidad del texto secundario y
+ * botones sobrios. Sin ninguna de estas opciones no se añade nada (lo publicado se ve igual).
+ */
+function ContrastInner({ style, sober, auto, children }: { style?: CSSProperties; sober: boolean; auto: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fg, setFg] = useState<string | null>(null);
+  const key = JSON.stringify(style ?? {});
+  useEffect(() => {
+    if (!auto || !ref.current) { setFg(null); return; }
+    const c = primaryOf(ref.current);
+    setFg(c ? bestTextColor(c) : null);
+  }, [auto, key]);
+  return <div ref={ref} className={sober ? "studio-sober" : undefined} style={{ ...style, ...(auto && fg ? { "--primary-foreground": fg } : {}) } as CSSProperties}>{children}</div>;
+}
+
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const css = blockDeviceCss(block) + partCss(block);
   if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
@@ -2484,9 +2502,16 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
       ...(s.accentColor ? { "--primary": s.accentColor } : {}),
     } as CSSProperties;
   }
+  const sober = s.btnLook === "sober";
+  const autoText = s.btnText === "auto";
+  const contrastVars: Record<string, string> = {};
+  if (s.btnText === "light") contrastVars["--primary-foreground"] = LIGHT_TEXT;
+  if (s.btnText === "dark") contrastVars["--primary-foreground"] = DARK_TEXT;
+  if (s.textStrength !== "keep") contrastVars["--muted-foreground"] = `color-mix(in srgb, var(--foreground) ${s.textStrength}%, transparent)`;
+  if (Object.keys(contrastVars).length) bg.inner = { ...(bg.inner ?? {}), ...contrastVars } as CSSProperties;
   const less = s.mobileSpacing === "less";
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom], PAD_X[s.padX]);
-  const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
+  const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner || sober || autoText ? <ContrastInner style={bg.inner} sober={sober} auto={autoText}>{children}</ContrastInner> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
   const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", s.longText === "wrap" && "studio-wrap", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const ownWidth = block.type === "hero" && !!(block.data.imageUrl || block.data.videoUrl);

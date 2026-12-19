@@ -15,7 +15,7 @@ import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
 import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
-import { MIN_TEXT_CONTRAST, contrastRatio } from "@shared/studio/contrast";
+import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio, darkenToReach, mixOver } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -895,6 +895,98 @@ function OptionalColor({ label, value, fallback, onChange }: { label: string; va
 const COLLAPSED = new Set<string>();
 
 /** Sección plegable del inspector: el título es el botón que la abre y la cierra. */
+/**
+ * Contraste de botones y texto de la sección. Todo es opcional («Como ahora» no cambia nada). Los avisos informan; el único ajuste
+ * automático es el que la persona acepta con «Aplicar», después de ver cómo quedaría, y se deshace con Ctrl+Z.
+ */
+function ContrastControls({ style, setStyle }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void }) {
+  const tx = useStudioText();
+  const accent = /^#[0-9a-fA-F]{6}$/.test(style.accentColor) ? style.accentColor : "";
+  const current = style.btnText === "dark" ? DARK_TEXT : LIGHT_TEXT;
+  const ratio = accent && style.btnText !== "auto" ? contrastRatio(current, accent) : null;
+  const best = accent ? bestTextColor(accent) : null;
+  const bestRatio = accent && best ? contrastRatio(best, accent) : null;
+  const low = ratio !== null && ratio < MIN_TEXT_CONTRAST;
+  const darker = accent && style.btnText !== "dark" ? darkenToReach(accent, current) : null;
+  const textHex = style.textColor || (style.tone === "dark" ? "#f8fafc" : style.tone === "light" ? "#27251d" : "");
+  const bgHex = style.background === "color" ? style.bgColor : style.background === "dark" ? "#0f172a" : "";
+  const strengths = textHex && bgHex && style.textStrength !== "keep" ? contrastRatio(mixOver(textHex, bgHex, Number(style.textStrength)) ?? "", bgHex) : null;
+  return (
+    <StyleGroup title={tx("Contraste de botones y texto")}>
+      <Segmented
+        label={tx("Texto de los botones")}
+        value={style.btnText}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "auto", label: tx("Automático") },
+          { value: "light", label: tx("Claro") },
+          { value: "dark", label: tx("Oscuro") },
+        ]}
+        onChange={(v) => setStyle({ btnText: v as BlockStyle["btnText"] })}
+      />
+      <Segmented
+        label={tx("Intensidad del texto secundario")}
+        value={style.textStrength}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "100", label: "100 %" },
+          { value: "90", label: "90 %" },
+          { value: "80", label: "80 %" },
+        ]}
+        onChange={(v) => setStyle({ textStrength: v as BlockStyle["textStrength"] })}
+      />
+      <Segmented
+        label={tx("Aspecto de los botones")}
+        value={style.btnLook}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "sober", label: tx("Sobrio (contorno)") },
+        ]}
+        onChange={(v) => setStyle({ btnLook: v as BlockStyle["btnLook"] })}
+      />
+      {strengths !== null && (
+        <p className={cn("text-xs", strengths >= MIN_TEXT_CONTRAST ? "text-muted-foreground" : "font-medium text-destructive")}>
+          {tx("Texto secundario al {n} %: contraste {r} a 1.", { n: style.textStrength, r: strengths.toFixed(1) })}
+        </p>
+      )}
+      {accent ? (
+        <div className="space-y-2 rounded-md border border-border p-2" data-contrast-hint>
+          <p role={low ? "alert" : undefined} className={cn("text-xs", low ? "font-medium text-destructive" : "text-muted-foreground")}>
+            {ratio === null
+              ? tx("Con «Automático», el texto de los botones se calcula según su color.")
+              : low
+                ? tx("Contraste del texto del botón: {n} a 1 (bajo). Mínimo recomendado: 4,5 a 1.", { n: ratio.toFixed(1) })
+                : tx("Contraste del texto del botón: {n} a 1.", { n: ratio.toFixed(1) })}
+          </p>
+          {low && best && bestRatio !== null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("Vista previa:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: accent, color: best }}>{tx("Botón")}</span>
+                {bestRatio.toFixed(1)} {tx("a 1")}
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ btnText: best === DARK_TEXT ? "dark" : "light" })}>
+                {best === DARK_TEXT ? tx("Aplicar texto oscuro") : tx("Aplicar texto claro")}
+              </Button>
+            </div>
+          )}
+          {low && darker && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("O un acento algo más oscuro:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: darker, color: current }}>{tx("Botón")}</span>
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ accentColor: darker })}>{tx("Aplicar este acento")}</Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{tx("Con el color de marca, «Automático» calcula el texto de los botones para que se lea; no cambia la marca.")}</p>
+      )}
+    </StyleGroup>
+  );
+}
+
 function StyleGroup({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(!COLLAPSED.has(title));
   const bodyId = useId();
@@ -1193,6 +1285,7 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
         />
         <p className="text-xs text-muted-foreground">{tx("Útil con textos largos en alemán o con mucho zoom: los botones, pestañas y desplegables parten la palabra en lugar de salirse de la pantalla. No recorta nada.")}</p>
       </StyleGroup>
+      <ContrastControls style={style} setStyle={setStyle} />
 
       {pro && <StyleGroup title={tx("Texto")}>
           <>
