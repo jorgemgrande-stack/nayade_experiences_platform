@@ -503,7 +503,7 @@ export const appRouter = router({
         // el importe lo recalcula siempre el servidor al pagar. Sin reglas, lista vacía.
         const { datePendingProducts } = await import("./editionsDb");
         const datePending = (await datePendingProducts([exp.id])).has(exp.id);
-        return { ...exp, pricingRules: await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }), datePending, ...(i18n ? { i18n } : {}) };
+        return { ...exp, pricingRules: showsPrice(exp) ? await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }) : [], datePending, ...(i18n ? { i18n } : {}) };
       }),
 
     /**
@@ -516,6 +516,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (!prod || !showsPrice(prod)) return [];
+        if (input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = (await getVariantsByExperience(input.experienceId, { includeSupplements: true })).filter((v) => !!v.supplementGroup);
         if (!rows.length) return [];
         let shown = rows;
@@ -533,6 +537,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (prod && !showsPrice(prod)) return [];
+        if (prod && input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = await getVariantsByExperience(input.experienceId);
         if (!input.locale) return rows;
         const [{ localizeVariants }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
