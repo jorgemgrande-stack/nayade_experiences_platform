@@ -173,4 +173,8 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Teléfono: {v}": "Telefon: {v}",
   "Se avisaría al propietario.": "Der Inhaber würde benachrichtigt.",
   "No se avisaría al propietario.": "Der Inhaber würde nicht benachrichtigt.",
+  "Código HTML: solo estilos": "HTML-Code: nur Stile",
+  "Código HTML: solo un script": "HTML-Code: nur ein Skript",
+  "Código HTML: contenido multimedia": "HTML-Code: Mediainhalt",
+  "Código HTML sin texto visible": "HTML-Code ohne sichtbaren Text",
 };
