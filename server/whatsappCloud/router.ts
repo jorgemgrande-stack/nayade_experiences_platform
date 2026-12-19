@@ -19,6 +19,9 @@ import { ReceptionError } from "../receptionAi/service";
 import { receptionService } from "../receptionAi/runtime";
 import { ReceptionNotInstalled, TenantDbReceptionStore } from "../receptionAi/store";
 import { WhatsappError } from "./service";
+import { getCapabilityAccess } from "../_core/capabilities/access";
+import { CommerceError, commerceClientFromEnv } from "../commerceClient";
+import { readActivationRequest, requestActivation } from "./activationRequest";
 import { metaSignupDeps, whatsappService } from "./runtime";
 import { WhatsappNotInstalled } from "./store";
 
@@ -69,6 +72,18 @@ const requireSignup = () => {
   return p;
 };
 const id = z.number().int().positive();
+const TICKET_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 503: "PRECONDITION_FAILED" };
+/** Canal de soporte con el plano de control: la empresa y el correo salen de la sesión, nunca del navegador. */
+async function withSupportChannel<T>(fn: (c: NonNullable<ReturnType<typeof commerceClientFromEnv>>, tenantId: string) => Promise<T>): Promise<T> {
+  const client = commerceClientFromEnv();
+  if (!client) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La solicitud desde el panel no está disponible ahora mismo. Escríbenos por correo y te activamos el módulo." });
+  try {
+    return await fn(client, getTenantId());
+  } catch (e) {
+    if (e instanceof CommerceError) throw new TRPCError({ code: TICKET_CODE[e.status] ?? "INTERNAL_SERVER_ERROR", message: "No hemos podido registrar o consultar tu solicitud. Inténtalo de nuevo en unos minutos." });
+    throw e;
+  }
+}
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora no válida (HH:MM).");
 const L = WHATSAPP_LIMITS;
 const knowledgeInput = z.object({ kind: z.enum(KNOWLEDGE_KINDS), question: z.string().max(RECEPTION_LIMITS.questionMax + 50), answer: z.string().max(RECEPTION_LIMITS.answerMax + 100) });
@@ -80,6 +95,28 @@ export const whatsappCloudRouter = router({
   setup: admin.query(() => handle(() => svc().setup())),
   metaRequirements: admin.query(() => handle(() => svc().metaRequirements())),
   subscribe: admin.mutation(() => handle(() => svc().setup({ subscribe: true }))),
+  /** ¿Hay ya una solicitud de activación abierta en el soporte de la empresa? (sin datos de la cuenta ni claves). */
+  activationRequest: admin.query(() =>
+    handle(() =>
+      withSupportChannel(async (c, t) => {
+        // «Comprobar si ya está activado»: si el equipo ya la activó, la licencia nueva se ve sin esperar a que caduque la caché
+        getCapabilityAccess().invalidate(t);
+        return readActivationRequest(c, t);
+      }),
+    ),
+  ),
+  /** «Pedir la activación»: abre (una sola vez) la solicitud en el soporte, identificada y sin credenciales. */
+  requestActivation: admin.mutation(({ ctx }) =>
+    handle(async () => {
+      // Solo mientras el módulo espera su activación; el equipo la hace desde la ficha de la empresa (con registro)
+      const access = await getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write: false, setup: true });
+      if (!access.allowed || access.status !== "pending_setup") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El módulo no está pendiente de activación." });
+      const report = await svc().setup();
+      if (!report.ready) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Termina antes los pasos de conexión: la activación se pide con la conexión verificada." });
+      const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
+      if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
+      return withSupportChannel((c, t) => requestActivation(c, { tenantId: t, requestedBy: email, steps: report.steps }));
+    })),
   templates: staff.query(() => handle(() => svc().templates())),
 
   // ── «Conectar con Meta» (administración) ─────────────────────────────────────
