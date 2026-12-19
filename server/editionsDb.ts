@@ -217,10 +217,12 @@ export async function updateEdition(id: number, form: EditionForm, now = Date.no
   const cur = await getEdition(d, id);
   // Si cambia la hora y el nombre / horario son los que el sistema escribió para la hora anterior (los que la persona no ha tocado
   // en este formulario), se actualizan con la nueva: así no queda «07:30» escrito en una convocatoria que ya es a las 08:00
+  let retimeTr: { old: { start: string; end: string | null }; nw: { start: string; end: string | null } } | null = null;
   if (starts !== cur.startsAt && clean.timezone === cur.timezone) {
     const { retimeText, hmOf } = await import("../shared/editionRetime");
     const oldT = { start: hmOf(cur.startsAt, cur.timezone), end: cur.endsAt != null ? hmOf(cur.endsAt, cur.timezone) : null };
     const newT = { start: hmOf(starts, clean.timezone), end: ends != null ? hmOf(ends, clean.timezone) : null };
+    retimeTr = { old: oldT, nw: newT };
     if (clean.label === cur.label) clean.label = retimeText(clean.label, oldT, newT);
     if (clean.scheduleNote === cur.scheduleNote) clean.scheduleNote = retimeText(clean.scheduleNote, oldT, newT);
   }
@@ -242,7 +244,8 @@ export async function updateEdition(id: number, form: EditionForm, now = Date.no
   await syncEditionDatesIfAny(id, now);
   // Los bonos ya vendidos guardan una copia de sus fechas: se pone al día con la hora nueva (sin avisar a nadie)
   if (starts !== cur.startsAt) {
-    const { reconcileBonds } = await import("./editionRetimeDb");
+    const { reconcileBonds, retimeTranslations } = await import("./editionRetimeDb");
+    if (retimeTr) await retimeTranslations(d, id, retimeTr.old, retimeTr.nw).catch(() => undefined);
     await reconcileBonds(d, cur.experienceId, now).catch((e) => console.error(JSON.stringify({ ctx: "Editions", event: "reconcile_bonds_failed", id, error: e instanceof Error ? e.message.slice(0, 200) : "error" })));
   }
   return getEdition(d, id);

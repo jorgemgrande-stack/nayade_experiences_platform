@@ -49,7 +49,7 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     await admin.query("CREATE TABLE reservations (id INT PRIMARY KEY, merchant_order VARCHAR(64), status VARCHAR(16), product_id INT, variant_id INT NULL, customer_name VARCHAR(200), customer_email VARCHAR(254), people INT DEFAULT 1, changes_log JSON NULL)");
     await admin.query("CREATE TABLE leads (id INT PRIMARY KEY AUTO_INCREMENT, edition_id INT NULL)");
     await admin.query("CREATE TABLE system_settings (id INT AUTO_INCREMENT PRIMARY KEY, `key` VARCHAR(128) NOT NULL UNIQUE, value TEXT, value_type VARCHAR(16) NOT NULL DEFAULT 'string', category VARCHAR(64) NOT NULL DEFAULT 'general', label VARCHAR(256) NOT NULL, description TEXT, is_public TINYINT(1) NOT NULL DEFAULT 0, is_sensitive TINYINT(1) NOT NULL DEFAULT 0)");
-    for (const f of ["0070_product_editions.sql", "0077_edition_sessions.sql", "0097_sesiones_recurrentes.sql", "0100_product_editions_date_precision.sql"]) for (const st of splitStatements(fs.readFileSync(path.join(DIR, f), "utf8"))) await admin.query(st);
+    for (const f of ["0070_product_editions.sql", "0077_edition_sessions.sql", "0097_sesiones_recurrentes.sql", "0100_product_editions_date_precision.sql", "0068_multidioma_nativo.sql", "0101_content_translations_publicado.sql"]) for (const st of splitStatements(fs.readFileSync(path.join(DIR, f), "utf8"))) await admin.query(st);
     const u = new URL(URL_!);
     u.pathname = `/${DB}`;
     process.env.DATABASE_URL = u.toString();
@@ -68,6 +68,10 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     ids.otro = await addEdition(25, "2027-01-04", "07:30"); // otro producto
     // inscripción viva y solicitud sobre el 04/01
     await q("INSERT INTO leads (edition_id) VALUES (?)", [ids["2027-01-04"]]);
+    for (const key of [ids["2027-01-04"], ids["2027-01-11"]]) {
+      const f = JSON.stringify({ label: `MORNING IMPULSE · ${key === ids["2027-01-04"] ? "04.01.2027" : "11.01.2027"} · 07:30`, scheduleNote: "07:30–08:00 (30 min)", locationNote: "Zoom" });
+      await q("INSERT INTO content_translations (entity_type, entity_key, locale, fields, status, published_fields) VALUES ('edition', ?, 'es', ?, 'validated', ?)", [String(key), f, f]);
+    }
     await q("UPDATE product_editions SET label = 'MORNING IMPULSE · 25.01.2027 · 07:30 (nota a mano)' WHERE id = ?", [ids["2027-01-25"]]);
     await rec.saveOffer({ productId: 24, variantId: 12, title: "MORNING IMPULSE", weekday: 1, startTime: "07:30", timezone: TZ, durationMinutes: 30, sessionsCount: 4, leadMinutes: 60, active: true }, NOW);
     // Bono vendido ANTES de retocar el 21/12: su copia dice 07:30
@@ -122,6 +126,18 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     expect([e11.capacity, e11.reserved, e11.mode, e11.location_note]).toEqual([b11.capacity, b11.reserved, b11.mode, b11.location_note]);
     expect(JSON.stringify(await q("SELECT * FROM product_editions WHERE id NOT IN (?) ORDER BY id", [pick]))).toBe(beforeOthers); // 21/12, canceladas, otro producto…
     expect(sent).toHaveLength(0);
+  });
+
+  it("las traducciones (la copia publicada que ve la web en ES) siguen a la hora, sin tocar el resto del texto", async () => {
+    for (const key of [ids["2027-01-04"], ids["2027-01-11"]]) {
+      const [t] = await q("SELECT fields, published_fields FROM content_translations WHERE entity_type = 'edition' AND entity_key = ?", [String(key)]);
+      for (const raw of [t.fields, t.published_fields]) {
+        const o = typeof raw === "string" ? JSON.parse(raw) : raw;
+        expect(o.label).toMatch(/· 08:00$/);
+        expect(o.scheduleNote).toBe("08:00–08:30 (30 min)");
+        expect(o.locationNote).toBe("Zoom");
+      }
+    }
   });
 
   it("CASO 8 · el bono vendido sigue al calendario (21/12, 28/12 y 04/01), la sesión pasada no, y no se envía nada", async () => {

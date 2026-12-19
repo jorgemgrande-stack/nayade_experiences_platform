@@ -11,7 +11,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
 import { EditionError, isMissingEditionsSchema } from "./editionsDb";
-import { planRetime, reconcileSlots, RETIME_MAX_EDITIONS, hmOf, isHm, type DayEdition, type RetimeEdition, type RetimeItem, type SlotLike } from "../shared/editionRetime";
+import { planRetime, reconcileSlots, retimeText, RETIME_MAX_EDITIONS, hmOf, isHm, type DayEdition, type RetimeEdition, type RetimeItem, type SlotLike } from "../shared/editionRetime";
 import type { EditionStatus } from "../shared/editions";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -98,6 +98,45 @@ export async function reconcileBonds(exec: Exec, productId: number, now: number,
     }
   }
   return out;
+}
+
+// ─── Traducciones de la convocatoria ───────────────────────────────────────────────────────────
+
+/**
+ * El nombre y el horario de cada convocatoria también están traducidos (`content_translations`, tipo «edition»; la web sirve la copia
+ * PUBLICADA). Solo se sustituye la hora antigua por la nueva en las formas que escribe el sistema; el resto del texto no se toca.
+ */
+export async function retimeTranslations(exec: Exec, editionId: number, old: { start: string; end: string | null }, nw: { start: string; end: string | null }): Promise<number> {
+  let list: Row[];
+  try {
+    list = await rows(exec, sql`SELECT id, fields, published_fields FROM content_translations WHERE entity_type = 'edition' AND entity_key = ${String(editionId)}`);
+  } catch (e) {
+    if (missing(e) || /published_fields/i.test(String((e as { message?: string })?.message ?? ""))) return 0;
+    throw e;
+  }
+  let changed = 0;
+  const fix = (raw: unknown): { json: string; changed: boolean } | null => {
+    const o = parseJson(raw);
+    if (!o || typeof o !== "object") return null;
+    const obj = { ...(o as Record<string, unknown>) };
+    let ch = false;
+    for (const k of ["label", "scheduleNote"]) {
+      const v = obj[k];
+      if (typeof v === "string") {
+        const nv = retimeText(v, old, nw);
+        if (nv !== v) { obj[k] = nv; ch = true; }
+      }
+    }
+    return { json: JSON.stringify(obj), changed: ch };
+  };
+  for (const r of list) {
+    const f = fix(r.fields);
+    const pf = r.published_fields == null ? null : fix(r.published_fields);
+    if (!f?.changed && !pf?.changed) continue;
+    await run(exec, sql`UPDATE content_translations SET fields = ${f?.json ?? JSON.stringify(parseJson(r.fields))}, published_fields = ${pf ? pf.json : null} WHERE id = ${Number(r.id)}`);
+    changed++;
+  }
+  return changed;
 }
 
 // ─── Vista previa y aplicación ────────────────────────────────────────────────────────────────
@@ -218,6 +257,8 @@ export async function applyRetime(experienceId: number, ids: number[], newHm: st
         WHERE id = ${it.id} AND experience_id = ${experienceId} AND starts_at = ${it.oldStartsAt} AND status <> 'cancelled'`);
       if (n !== 1) throw new EditionError("CONFLICT", "Una convocatoria ha cambiado mientras confirmabas. No se ha modificado nada: vuelve a revisar y confirma de nuevo.");
       applied++;
+      const tz = it.timezone;
+      await retimeTranslations(tx, it.id, { start: it.oldHm, end: it.oldEndsAt != null ? hmOf(it.oldEndsAt, tz) : null }, { start: it.newHm, end: it.newEndsAt != null ? hmOf(it.newEndsAt, tz) : null });
     }
     const bondsUpdated = applied ? await reconcileBonds(tx, experienceId, now) : [];
     let defaultTimeUpdated = false;
