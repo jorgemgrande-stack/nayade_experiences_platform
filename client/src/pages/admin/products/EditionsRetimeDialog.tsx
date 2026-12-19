@@ -140,7 +140,7 @@ export function EditionsRetimeDialog({ experienceId, editions, markedIds, initia
                           <tr key={i.id} className="border-t border-border">
                             <td className="px-3 py-1.5">{day(i.oldStartsAt, i.timezone, tag)}</td>
                             <td className="px-3 py-1.5 text-muted-foreground">{hm(i.oldStartsAt, i.timezone, tag)}{i.oldEndsAt ? `–${hm(i.oldEndsAt, i.timezone, tag)}` : ""}</td>
-                            <td className="px-3 py-1.5 font-medium">{hm(i.newStartsAt!, i.timezone, tag)}{i.newEndsAt ? `–${hm(i.newEndsAt, i.timezone, tag)}` : ""}</td>
+                            <td className="px-3 py-1.5 font-medium">{hm(i.newStartsAt!, i.timezone, tag)}{i.newEndsAt ? `–${hm(i.newEndsAt, i.timezone, tag)}` : ""}{i.repair && <span className="ml-2 text-xs font-normal text-muted-foreground">{px("Ya está a esta hora: solo se corrigen sus textos de hora y los bonos vendidos")}</span>}</td>
                           </tr>
                         ))}
                       </tbody>

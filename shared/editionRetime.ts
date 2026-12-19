@@ -44,6 +44,8 @@ export interface RetimeItem {
   durationMin: number | null;
   newLabel: string;
   newScheduleNote: string;
+  /** Ya está a esa hora, pero sus textos de hora (nombre u horario) dicen otra: solo se corrigen los textos y los bonos vendidos */
+  repair: boolean;
   /** Si se omite, el motivo (no se modifica) */
   skip: RetimeSkip | null;
 }
@@ -61,6 +63,18 @@ export function retimeText(text: string, old: { start: string; end: string | nul
 }
 
 /**
+ * Reescribe CUALQUIER hora de las formas que escribe el sistema («HH:mm–HH:mm» en el horario y «· HH:mm» al final del nombre) con
+ * la hora real de la convocatoria. Sirve para reparar textos desfasados (p. ej. se movió la hora desde el formulario y el horario
+ * escrito siguió diciendo otra). Un texto a mano con otro formato no se toca.
+ */
+export function normalizeTimeText(text: string, actual: { start: string; end: string | null }): string {
+  let out = text;
+  // Solo el horario que es ENTERO «HH:mm–HH:mm (N min)»: un rango dentro de una frase escrita a mano no se toca
+  if (actual.end) out = out.replace(/^(\s*)([01]\d|2[0-3]):[0-5]\d([–-])([01]\d|2[0-3]):[0-5]\d(\s*(?:\(\s*\d+\s*min\s*\))?\s*)$/, `$1${actual.start}$3${actual.end}$5`);
+  return out.replace(/(·\s*)([01]\d|2[0-3]):[0-5]\d(\s*)$/, `$1${actual.start}$3`);
+}
+
+/**
  * Plan de cambio de hora de las convocatorias indicadas: mismo día local, nueva hora de inicio y DURACIÓN CONSERVADA.
  * No toca las que ya empezaron, las canceladas, las que tienen sesiones internas ni las que ya están a esa hora.
  */
@@ -70,7 +84,7 @@ export function planRetime(editions: readonly RetimeEdition[], newHm: string, no
     const durationMs = e.endsAt != null && e.endsAt > e.startsAt ? e.endsAt - e.startsAt : null;
     const base: RetimeItem = {
       id: e.id, label: e.label, timezone: e.timezone, oldStartsAt: e.startsAt, oldEndsAt: e.endsAt, newStartsAt: null, newEndsAt: null, oldHm, newHm,
-      durationMin: durationMs == null ? null : Math.round(durationMs / 60_000), newLabel: e.label, newScheduleNote: e.scheduleNote, skip: null,
+      durationMin: durationMs == null ? null : Math.round(durationMs / 60_000), newLabel: e.label, newScheduleNote: e.scheduleNote, repair: false, skip: null,
     };
     if (!isHm(newHm)) return { ...base, skip: "invalid" };
     if (e.status === "cancelled") return { ...base, skip: "cancelled" };
@@ -78,7 +92,13 @@ export function planRetime(editions: readonly RetimeEdition[], newHm: string, no
     if (e.sessionCount > 0) return { ...base, skip: "sessions" };
     const newStartsAt = localToUtcMs(`${dayOf(e.startsAt, e.timezone)}T${newHm}`, e.timezone);
     if (newStartsAt == null) return { ...base, skip: "invalid" };
-    if (newStartsAt === e.startsAt) return { ...base, skip: "same" };
+    if (newStartsAt === e.startsAt) {
+      const actual = { start: oldHm, end: e.endsAt != null ? hmOf(e.endsAt, e.timezone) : null };
+      const newLabel = normalizeTimeText(e.label, actual);
+      const newScheduleNote = normalizeTimeText(e.scheduleNote, actual);
+      if (newLabel === e.label && newScheduleNote === e.scheduleNote) return { ...base, skip: "same" };
+      return { ...base, newStartsAt: e.startsAt, newEndsAt: e.endsAt, newLabel, newScheduleNote, repair: true };
+    }
     // Una hora que ya habría pasado hoy no se acepta: el cambio no puede mandar una convocatoria al pasado
     if (newStartsAt <= now) return { ...base, skip: "past" };
     const newEndsAt = durationMs == null ? null : newStartsAt + durationMs;

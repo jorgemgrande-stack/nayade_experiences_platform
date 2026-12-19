@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localToUtcMs } from "../shared/editions";
-import { dayOf, hmOf, planRetime, reconcileSlots, retimeText, type RetimeEdition } from "../shared/editionRetime";
+import { dayOf, hmOf, normalizeTimeText, planRetime, reconcileSlots, retimeText, type RetimeEdition } from "../shared/editionRetime";
 
 const TZ = "Europe/Berlin";
 const at = (d: string, hm: string, tz = TZ) => localToUtcMs(`${d}T${hm}`, tz) as number;
@@ -64,7 +64,7 @@ describe("planRetime · cambiar la hora de varias convocatorias", () => {
   });
   it("no modifica el resto de datos de la convocatoria (el plan solo propone inicio, fin y textos de hora)", () => {
     const [p] = planRetime([{ ...mi("2027-01-04"), id: 9 }], "08:00", NOW);
-    expect(Object.keys(p).sort()).toEqual(["durationMin", "id", "label", "newEndsAt", "newHm", "newLabel", "newScheduleNote", "newStartsAt", "oldEndsAt", "oldHm", "oldStartsAt", "skip", "timezone"]);
+    expect(Object.keys(p).sort()).toEqual(["durationMin", "id", "label", "newEndsAt", "newHm", "newLabel", "newScheduleNote", "newStartsAt", "oldEndsAt", "oldHm", "oldStartsAt", "repair", "skip", "timezone"]);
   });
 });
 
@@ -92,5 +92,28 @@ describe("reconcileSlots · la copia de fechas de un bono vendido sigue al calen
   it("sin convocatoria abierta ese día, o ambigua (dos a horas distintas), se deja como está", () => {
     expect(reconcileSlots(bono, cal(["2026-12-21", "08:00", "cancelled"]), TZ, NOW).changed).toBe(0);
     expect(reconcileSlots(bono, cal(["2026-12-21", "08:00"], ["2026-12-21", "09:00"]), TZ, NOW).changed).toBe(0);
+  });
+});
+
+describe("reparación · convocatoria ya a la hora pedida pero con textos de hora desfasados (caso 21/12)", () => {
+  it("normalizeTimeText solo reescribe el horario entero y el sufijo del nombre", () => {
+    const a = { start: "08:00", end: "08:30" };
+    expect(normalizeTimeText("07:30–08:00 (30 min)", a)).toBe("08:00–08:30 (30 min)");
+    expect(normalizeTimeText("MORNING IMPULSE · 21.12.2026 · 07:30", a)).toBe("MORNING IMPULSE · 21.12.2026 · 08:00");
+    expect(normalizeTimeText("Pausa de 10:00-10:15 en medio", a)).toBe("Pausa de 10:00-10:15 en medio");
+    expect(normalizeTimeText("08:00–08:30 (30 min)", a)).toBe("08:00–08:30 (30 min)");
+  });
+  it("planRetime la marca como reparación (no «same») y no cambia fecha ni hora", () => {
+    const e = { ...mi("2026-12-21", "08:00"), id: 127, scheduleNote: "07:30–08:00 (30 min)" };
+    const [p] = planRetime([e], "08:00", NOW);
+    expect(p.skip).toBeNull();
+    expect(p.repair).toBe(true);
+    expect(p.newStartsAt).toBe(e.startsAt);
+    expect(p.newEndsAt).toBe(e.endsAt);
+    expect(p.newScheduleNote).toBe("08:00–08:30 (30 min)");
+    expect(p.newLabel).toBe(e.label);
+  });
+  it("si los textos ya son correctos sigue siendo «same»", () => {
+    expect(planRetime([{ ...mi("2026-12-21", "08:00"), id: 1 }], "08:00", NOW)[0].skip).toBe("same");
   });
 });

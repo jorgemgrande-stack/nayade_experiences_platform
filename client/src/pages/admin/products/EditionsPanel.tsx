@@ -23,6 +23,7 @@ import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePanelText } from "@/i18n/usePanelText";
 import { EditionsRetimeDialog, type RetimeScope } from "./EditionsRetimeDialog";
+import { EditionsWeeklyDialog } from "./EditionsWeeklyDialog";
 import { LOCALE_META, type Translate } from "@shared/i18n/core";
 import { TONE_BADGE } from "@/lib/panelTones";
 import {
@@ -179,6 +180,7 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
   const [confirmCancel, setConfirmCancel] = useState<EditionItem | null>(null);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const px = usePanelText();
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [marked, setMarked] = useState<number[]>([]);
   const [retime, setRetime] = useState<{ scope: RetimeScope; fromId: number | null } | null>(null);
   const refresh = () => {
@@ -206,6 +208,9 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setWeeklyOpen(true)} data-testid="abrir-anadir-fechas">
+              <CalendarDays className="mr-1.5 h-4 w-4" aria-hidden="true" /> {px("Añadir próximas fechas")}
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setRetime({ scope: marked.length ? "marked" : "all", fromId: null })} data-testid="abrir-cambiar-horario">
               <Clock className="mr-1.5 h-4 w-4" aria-hidden="true" /> {px("Cambiar horario")}{marked.length ? ` (${marked.length})` : ""}
             </Button>
@@ -283,6 +288,7 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
       {editing && experienceId && <EditionFormDialog experienceId={experienceId} state={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
       {enrollFor && <EnrollmentsDialog edition={enrollFor} onClose={() => setEnrollFor(null)} onChanged={refresh} />}
       {notifyOpen && <NotifyDialog onClose={() => setNotifyOpen(false)} />}
+      {weeklyOpen && experienceId && <EditionsWeeklyDialog experienceId={experienceId} onClose={() => setWeeklyOpen(false)} onDone={refresh} />}
       {retime && experienceId && <EditionsRetimeDialog experienceId={experienceId} editions={items} markedIds={marked} initialScope={retime.scope} fromId={retime.fromId} onClose={() => setRetime(null)} onDone={() => { setMarked([]); refresh(); }} />}
 
       <AlertDialog open={!!confirmCancel} onOpenChange={(o) => !o && setConfirmCancel(null)}>

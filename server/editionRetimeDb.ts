@@ -11,7 +11,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
 import { EditionError, isMissingEditionsSchema } from "./editionsDb";
-import { planRetime, reconcileSlots, retimeText, RETIME_MAX_EDITIONS, hmOf, isHm, type DayEdition, type RetimeEdition, type RetimeItem, type SlotLike } from "../shared/editionRetime";
+import { normalizeTimeText, planRetime, reconcileSlots, retimeText, RETIME_MAX_EDITIONS, hmOf, isHm, type DayEdition, type RetimeEdition, type RetimeItem, type SlotLike } from "../shared/editionRetime";
 import type { EditionStatus } from "../shared/editions";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -106,7 +106,10 @@ export async function reconcileBonds(exec: Exec, productId: number, now: number,
  * El nombre y el horario de cada convocatoria también están traducidos (`content_translations`, tipo «edition»; la web sirve la copia
  * PUBLICADA). Solo se sustituye la hora antigua por la nueva en las formas que escribe el sistema; el resto del texto no se toca.
  */
-export async function retimeTranslations(exec: Exec, editionId: number, old: { start: string; end: string | null }, nw: { start: string; end: string | null }): Promise<number> {
+export const retimeTranslations = (exec: Exec, editionId: number, old: { start: string; end: string | null }, nw: { start: string; end: string | null }) => mapTranslations(exec, editionId, (v) => retimeText(v, old, nw));
+
+/** Aplica `fix` al nombre y al horario de las traducciones de la convocatoria (copia de trabajo y copia publicada). */
+export async function mapTranslations(exec: Exec, editionId: number, fix: (text: string) => string): Promise<number> {
   let list: Row[];
   try {
     list = await rows(exec, sql`SELECT id, fields, published_fields FROM content_translations WHERE entity_type = 'edition' AND entity_key = ${String(editionId)}`);
@@ -115,7 +118,7 @@ export async function retimeTranslations(exec: Exec, editionId: number, old: { s
     throw e;
   }
   let changed = 0;
-  const fix = (raw: unknown): { json: string; changed: boolean } | null => {
+  const fixRow = (raw: unknown): { json: string; changed: boolean } | null => {
     const o = parseJson(raw);
     if (!o || typeof o !== "object") return null;
     const obj = { ...(o as Record<string, unknown>) };
@@ -123,15 +126,15 @@ export async function retimeTranslations(exec: Exec, editionId: number, old: { s
     for (const k of ["label", "scheduleNote"]) {
       const v = obj[k];
       if (typeof v === "string") {
-        const nv = retimeText(v, old, nw);
+        const nv = fix(v);
         if (nv !== v) { obj[k] = nv; ch = true; }
       }
     }
     return { json: JSON.stringify(obj), changed: ch };
   };
   for (const r of list) {
-    const f = fix(r.fields);
-    const pf = r.published_fields == null ? null : fix(r.published_fields);
+    const f = fixRow(r.fields);
+    const pf = r.published_fields == null ? null : fixRow(r.published_fields);
     if (!f?.changed && !pf?.changed) continue;
     await run(exec, sql`UPDATE content_translations SET fields = ${f?.json ?? JSON.stringify(parseJson(r.fields))}, published_fields = ${pf ? pf.json : null} WHERE id = ${Number(r.id)}`);
     changed++;
@@ -209,6 +212,10 @@ async function impactOf(exec: Exec, experienceId: number, items: RetimeItem[], n
       const n = (slots as SlotLike[]).filter((s) => s.startsAt > now && moved.has(s.startsAt)).length;
       if (n) bonds.push({ entitlementId: Number(en.id), customerName: String(en.customer_name ?? ""), sessions: n });
     }
+    // Bonos con la hora desfasada respecto de su convocatoria (la reparación los pone al día)
+    if (items.some((i) => i.repair)) {
+      for (const b of await reconcileBonds(exec, experienceId, now, false)) if (!bonds.some((x) => x.entitlementId === b.entitlementId)) bonds.push(b);
+    }
   } catch (e) {
     if (!missing(e)) throw e;
     bonds = [];
@@ -258,6 +265,11 @@ export async function applyRetime(experienceId: number, ids: number[], newHm: st
       if (n !== 1) throw new EditionError("CONFLICT", "Una convocatoria ha cambiado mientras confirmabas. No se ha modificado nada: vuelve a revisar y confirma de nuevo.");
       applied++;
       const tz = it.timezone;
+      if (it.repair) {
+        const actual = { start: it.newHm, end: it.newEndsAt != null ? hmOf(it.newEndsAt, tz) : null };
+        await mapTranslations(tx, it.id, (v) => normalizeTimeText(v, actual));
+        continue;
+      }
       await retimeTranslations(tx, it.id, { start: it.oldHm, end: it.oldEndsAt != null ? hmOf(it.oldEndsAt, tz) : null }, { start: it.newHm, end: it.newEndsAt != null ? hmOf(it.newEndsAt, tz) : null });
     }
     const bondsUpdated = applied ? await reconcileBonds(tx, experienceId, now) : [];
@@ -294,13 +306,15 @@ export interface RetimeLogEntry {
   bonds: number[];
 }
 
-async function writeLog(exec: Exec, entry: RetimeLogEntry) {
-  const cur = parseJson((await rows(exec, sql`SELECT value FROM system_settings WHERE \`key\` = ${RETIME_LOG_KEY}`))[0]?.value);
+/** Añade una entrada al principio de un registro JSON de `system_settings` (los últimos ${LOG_KEEP}). */
+export async function appendLog(exec: Exec, key: string, label: string, entry: unknown) {
+  const cur = parseJson((await rows(exec, sql`SELECT value FROM system_settings WHERE \`key\` = ${key}`))[0]?.value);
   const list = [entry, ...(Array.isArray(cur) ? cur : [])].slice(0, LOG_KEEP);
   const v = JSON.stringify(list);
   await run(exec, sql`INSERT INTO system_settings (\`key\`, value, value_type, category, label, is_public, is_sensitive)
-    VALUES (${RETIME_LOG_KEY}, ${v}, 'json', 'convocatorias', 'Convocatorias: registro de cambios de horario', 0, 0) ON DUPLICATE KEY UPDATE value = ${v}`);
+    VALUES (${key}, ${v}, 'json', 'convocatorias', ${label}, 0, 0) ON DUPLICATE KEY UPDATE value = ${v}`);
 }
+const writeLog = (exec: Exec, entry: RetimeLogEntry) => appendLog(exec, RETIME_LOG_KEY, "Convocatorias: registro de cambios de horario", entry);
 
 export async function listRetimeLog(experienceId: number, limit = 20): Promise<RetimeLogEntry[]> {
   const d = await db();

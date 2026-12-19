@@ -12,6 +12,8 @@ import { EditionError, addEnrollment, searchPeople, cancelEdition, createEdition
 import { SESSION_LIMITS, SESSION_STATUSES } from "../../shared/editionSessions";
 import { RETIME_MAX_EDITIONS } from "../../shared/editionRetime";
 import { applyRetime, listRetimeLog, previewRetime } from "../editionRetimeDb";
+import { createWeekly, previewWeekly } from "../editionWeeklyDb";
+import { WEEKLY_MAX } from "../../shared/editionWeekly";
 import { createSession, createWeeklySeries, deleteSession, listSessions, reorderSessions, setSessionStatus, updateSession } from "../editionSessionsDb";
 import { CONFIRM_REASON_LIMITS, ENROLLMENT_SERVICE_LIMITS, ENROLLMENT_SERVICE_STATUSES, INCLUDED_SERVICE_KINDS, INCLUDED_SERVICE_LIMITS, INCLUDED_SERVICE_STATUSES } from "../../shared/enrollmentCommerce";
 import { listEnrollmentServices, listIncludedServices, prepareEnrollmentQuote, saveIncludedService, setIncludedServiceStatus, updateEnrollmentService, type CreateLeadFn, type CreateQuoteFn } from "../enrollmentCommerceDb";
@@ -130,6 +132,16 @@ export const editionsRouter = router({
   retimeApply: adminProcedure
     .input(z.object({ experienceId: id, editionIds: z.array(id).min(1).max(RETIME_MAX_EDITIONS), newTime: z.string().regex(/^\d{2}:\d{2}$/), alsoDefault: z.boolean().optional() }))
     .mutation(({ input, ctx }) => guard(() => applyRetime(input.experienceId, input.editionIds, input.newTime, { alsoDefault: input.alsoDefault, actor: actorOf(ctx) }))),
+  /**
+   * Nuevas convocatorias semanales con el horario habitual del producto (el de su oferta de sesiones recurrentes). `weeklyPreview`
+   * no escribe nada; `weeklyCreate` las crea (todo o nada) como convocatorias normales. Sin avisos a nadie.
+   */
+  weeklyPreview: adminProcedure
+    .input(z.object({ experienceId: id, count: z.number().int().min(1).max(WEEKLY_MAX), fromDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }))
+    .query(({ input }) => guard(() => previewWeekly(input.experienceId, input.count, input.fromDay ?? null))),
+  weeklyCreate: adminProcedure
+    .input(z.object({ experienceId: id, count: z.number().int().min(1).max(WEEKLY_MAX), fromDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), status: z.enum(["open", "draft"]) }))
+    .mutation(({ input, ctx }) => guard(() => createWeekly(input.experienceId, input.count, input.fromDay ?? null, input.status, actorOf(ctx)))),
   retimeLog: adminProcedure.input(z.object({ experienceId: id })).query(({ input }) => guard(() => listRetimeLog(input.experienceId))),
 
   enrollments: adminProcedure.input(z.object({ editionId: id })).query(({ input }) => guard(() => listEnrollments(input.editionId))),
