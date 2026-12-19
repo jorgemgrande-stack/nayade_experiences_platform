@@ -325,6 +325,8 @@ export const STUDIO_DE_CATALOG: Record<string, string> = {
   "De qué producto": "Von welchem Produkt",
   "O de qué categoría": "Oder aus welcher Kategorie",
   "Cuántas fechas": "Wie viele Termine",
+  "Texto si no hay productos (opcional)": "Text, wenn es keine Produkte gibt (optional)",
+  "Si lo dejas vacío, el bloque no se muestra mientras no haya productos publicados. Si lo escribes, tus visitantes verán este mensaje.": "Wenn du es leer lässt, wird der Block nicht angezeigt, solange keine Produkte veröffentlicht sind. Wenn du etwas schreibst, sehen deine Besucher diese Nachricht.",
   "Texto si no hay fechas (opcional)": "Text, wenn es keine Termine gibt (optional)",
   "Si lo dejas vacío, el bloque no se muestra mientras no haya fechas próximas.": "Wenn du es leer lässt, wird der Block nicht angezeigt, solange es keine kommenden Termine gibt.",
   "Entradas del blog": "Blogbeiträge",

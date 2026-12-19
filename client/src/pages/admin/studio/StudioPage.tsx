@@ -73,7 +73,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
-import { useStudioDocument } from "@/components/admin/studio/useStudioDocument";
+import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useContentLocale } from "@/hooks/useContentLocale";
@@ -223,12 +223,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [inspTab, setInspTab] = useState<InspectorTab>("content");
   /** Zoom del lienzo: null = ajustar al espacio disponible */
   const [zoom, setZoom] = useState<number | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
+  // «Ver historial» del listado de páginas abre el editor con el historial ya a la vista (?historial=1)
+  const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const importDraft = trpc.cms.savePageDraft.useMutation();
+  const recoverPoint = trpc.cms.recoverPoint.useMutation();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Lo que hay ahora en el servidor, para que la persona vea qué ha cambiado la otra sesión antes de decidir
+  const serverNow = trpc.cms.pageEditor.useQuery({ slug: slug ?? "" }, { enabled: !!slug && doc.conflict, staleTime: 0, refetchOnWindowFocus: false });
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
   const [globalOpen, setGlobalOpen] = useState(false);
@@ -761,8 +765,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     try {
       if (pagePending) {
         if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
-        else await publish.mutateAsync({ slug, blocks });
-        doc.markSaved(false);
+        else doc.markSaved(false, (await publish.mutateAsync({ slug, blocks, baseToken: doc.token })).token);
       }
       if (waPending) {
         utils.whatsappButton.get.setData(undefined, await publishWhatsapp.mutateAsync());
@@ -777,6 +780,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       // El editor no se recarga (ya tiene lo publicado): solo se actualiza el origen de lo que muestra
       await Promise.all([utils.cms.sitePages.invalidate(), utils.cms.pagesOverview.invalidate(), utils.cms.pageVersions.invalidate(), lang ? utils.cms.translationStudio.invalidate({ slug, locale: lang }) : utils.cms.pageEditor.invalidate({ slug })]);
     } catch (e) {
+      if (isConflict(e)) {
+        setConfirmPublish(false);
+        return doc.reportConflict();
+      }
       toast.error((e as Error).message || tx("No se ha podido publicar la página"));
     }
   };
@@ -784,9 +791,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const doRestore = async (id: number) => {
     if (!slug) return;
     try {
-      const r = await restore.mutateAsync({ slug, id, ...localeInput });
+      const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.token }) });
       doc.change(r.blocks as PageBlock[]);
-      doc.markSaved(true);
+      doc.markSaved(true, (r as { token?: string }).token);
       setViewing(null);
       setVersionsOpen(false);
       setConfirmRestore(null);
@@ -794,6 +801,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       toast.success(tx("Versión recuperada como borrador. Publica para que se vea en tu web."));
       void utils.cms.sitePages.invalidate();
     } catch (e) {
+      if (isConflict(e)) {
+        setConfirmRestore(null);
+        return doc.reportConflict();
+      }
       toast.error((e as Error).message || tx("No se ha podido recuperar la versión"));
     }
   };
@@ -1487,6 +1498,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           }}
           onRestore={(id) => (perms.canPublish ? setConfirmRestore(id) : void toast.error(denied("publish")))}
           restoring={restore.isPending}
+          onRestorePoint={(id) => {
+            if (!slug || viewing || !doc.loaded) return;
+            // Primero se guarda lo que hay en pantalla y el servidor lo conserva como punto propio; solo entonces se sustituye
+            void (async () => {
+              if (!(await doc.save())) return toast.error(tx("Guarda el borrador antes de recuperar otro."));
+              const p = await recoverPoint.mutateAsync({ slug, id });
+              if (countBlocks(p.blocks as PageBlock[]) > PAGE_LIMITS.blocks) return toast.error(tx("Ese borrador tiene demasiados bloques para esta página."));
+              doc.change(p.blocks as PageBlock[]);
+              setVersionsOpen(false);
+              toast(tx("Borrador recuperado. Con Ctrl+Z vuelves a lo que tenías."));
+            })().catch((e: Error) => toast.error(e.message));
+          }}
         />
       )}
 
@@ -1525,6 +1548,17 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmPublish && page && (
+            <section aria-label={tx("Dónde aparecerá")} className="space-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+              <p className="font-medium">{tx("Dónde aparecerá")}</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                <li>{tx("Dirección: {path}", { path: pagePath })}</li>
+                <li>{page.isHome ? tx("Es la portada de tu web.") : tx("Menú de la cabecera: {estado}", { estado: page.inHeader ? tx("sí") : tx("no") })}</li>
+                <li>{tx("Pie de página: {estado}", { estado: page.inFooter ? tx("sí") : tx("no") })}</li>
+                <li>{waPending ? tx("También cambia el botón de WhatsApp de todo el sitio.") : tx("No cambia el menú ni el resto de la web.")}</li>
+              </ul>
+            </section>
+          )}
           {confirmPublish && publishIssues.length > 0 && (
             <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
               <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
@@ -1575,6 +1609,41 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={doc.conflict} onOpenChange={() => undefined}>
+        <AlertDialogContent role="alertdialog" data-testid="studio-conflicto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tx("Esta página ha cambiado en otro sitio")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tx("Otra pestaña, otro navegador u otra persona ha guardado esta página mientras tú la editabas. Para que no se pierda nada, no hemos guardado tus cambios y conservamos una copia de ellos en este navegador.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+            <p>{tx("Tu versión: {n} bloques", { n: blocks.length })}</p>
+            <p>
+              {serverNow.data
+                ? tx("Versión guardada por la otra sesión: {n} bloques{time}", { n: (serverNow.data.blocks as unknown[]).length, time: serverNow.data.draftSavedAt ? tx(" (a las {t})", { t: format.time(new Date(serverNow.data.draftSavedAt)) }) : "" })
+                : tx("Consultando la otra versión…")}
+            </p>
+          </div>
+          <AlertDialogFooter className="gap-2 sm:flex-col sm:items-stretch">
+            <Button type="button" variant="outline" onClick={() => void doc.loadTheirs().then(() => toast.success(tx("Ya ves la última versión. Tu trabajo está guardado como copia: puedes recuperarlo desde el aviso de arriba.")))}>
+              {tx("Cargar la última versión (guardar mi trabajo como copia)")}
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void doc.keepMine().then((ok) => ok && toast.success(tx("Se ha guardado tu versión sobre la otra.")))}>
+              {tx("Conservar mi versión (sustituye a la otra)")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {doc.backup && !doc.conflict && (
+        <div role="status" className="fixed bottom-4 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-info/40 bg-background px-4 py-2 text-sm shadow-lg" data-testid="studio-copia-local">
+          <span>{tx("Tienes una copia de tu trabajo anterior guardada en este navegador.")}</span>
+          <Button type="button" size="sm" variant="outline" onClick={doc.restoreBackup}>{tx("Recuperar mi copia")}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={doc.discardBackup}>{tx("Descartar copia")}</Button>
+        </div>
+      )}
 
       <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <AlertDialogContent>

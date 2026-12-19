@@ -10,7 +10,8 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
 import { TicketError, type TicketService } from "../_core/support/tickets";
-import { attachmentStatus, attachmentView, customerAttachmentView, decodeUpload, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
+import { attachmentStatus, attachmentView, customerAttachmentView, decodeUpload, requireAttachmentsEnabled, sendAttachment, uploadJson } from "../controlPlane/ticketAttachments";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { customerActor } from "./customerTickets";
 import { opsLog } from "../_core/ops/log";
 
@@ -36,12 +37,15 @@ const wrap =
     });
   };
 
-export function createCustomerAttachmentsRouter(tickets: TicketService, files: AttachmentService | null): Router {
+export function createCustomerAttachmentsRouter(tickets: TicketService, files: AttachmentService | null, o: { access?: AttachmentAccess | null } = {}): Router {
   const r = express.Router();
   if (!files) return r;
   r.use("/tenants/:tenantId/tickets/:id/attachments", requireCoreSupport, (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
-    next();
+    // Control por empresa (denegación por defecto): vale para subir, listar, descargar y pedir retirada
+    const t = tenant.safeParse(_req.params.tenantId);
+    if (!t.success) return void res.status(400).json({ error: "invalid_request", message: "Empresa no válida" });
+    requireAttachmentsEnabled(o.access, t.data).then(() => next(), (e) => (e instanceof AttachmentError ? res.status(attachmentStatus(e.code)).json({ error: e.code, message: e.message }) : res.status(500).json({ error: "internal_error", message: "Error interno" })));
   });
 
   r.post("/tenants/:tenantId/tickets/:id/attachments", uploadJson, wrap(async (req, res) => {
@@ -63,7 +67,9 @@ export function createCustomerAttachmentsRouter(tickets: TicketService, files: A
     const t = tenant.parse(req.params.tenantId);
     const { ticket } = await tickets.get(id.parse(req.params.id), { tenantId: t });
     const aid = id.parse(req.params.aid);
-    sendAttachment(res, await files.open(ticket.id, aid, { tenantId: t, publicOnly: true }), { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, tenant: t, via: "customer" }) });
+    const opened = await files.open(ticket.id, aid, { tenantId: t, publicOnly: true, acceptUnscanned: req.query.ack === "unscanned" });
+    if (opened.scanStatus === "unscanned") opsLog("warn", "Support", "attachment_unscanned_downloaded", { ticket: ticket.id, tenant: t, attachment: aid, via: "customer" });
+    sendAttachment(res, opened, { variant: req.query.variant, onOriginalCsv: () => opsLog("info", "Support", "attachment_original_csv_downloaded", { ticket: ticket.id, attachment: aid, tenant: t, via: "customer" }) });
   }));
 
   // La empresa pide retirar un documento suyo enviado por error: el acceso queda restringido a la espera; el equipo decide

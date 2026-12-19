@@ -139,6 +139,8 @@ import { MysqlDomainServiceStore, MysqlMailRenewalStore, MysqlMailAudit } from "
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
+import { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
 import { MysqlAdminAlertStore, adminAlertTablesReady } from "../adminAlerts/store";
@@ -1222,8 +1224,16 @@ async function main() {
   // CP_SUPPORT_ATTACHMENTS_SCAN=off lo desactiva de forma explícita (solo para pruebas): los archivos pasan como «skipped».
   const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
   const scanner = scanOff ? null : clamdFromEnv(process.env);
-  const attachmentsReady = attachmentsSwitch && attachmentsTable && (scanOff || !!scanner);
-  const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: scanOff ? "skipped" : "pending" }) : null;
+  // Control por empresa (denegación por defecto): sin el almacén de ajustes del CRM no se montan adjuntos para nadie
+  // Control del análisis antivirus: sin activación explícita de un superadmin NINGUNA empresa usa adjuntos (se suma a la lista por empresa)
+  const avRequeue: { fn: (() => Promise<number>) | null } = { fn: null };
+  const supportAttachmentAntivirus = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAntivirus({ settings: new MysqlSettingsStore(crmPool), scanner: clamdFromEnv(process.env), switchOn: attachmentsSwitch, tableReady: attachmentsTable, scanOff, onActivated: async () => (avRequeue.fn ? avRequeue.fn() : 0) }) : null;
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate() } : {}) }) : null;
+  // El escáner ya NO es requisito de arranque: la puerta global (antivirus activado o modo temporal «sin analizar» vigente) decide
+  // si hay adjuntos, y sin la puerta o con un fallo ninguna empresa los usa. Los archivos sin analizar nunca se marcan limpios.
+  const attachmentsReady = attachmentsSwitch && attachmentsTable && !!supportAttachmentAccess && !!supportAttachmentAntivirus;
+  const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: () => supportAttachmentAntivirus!.initialScan(), unscannedAllowed: () => supportAttachmentAntivirus!.unscannedAllowed() }) : null;
+  if (supportAttachments) avRequeue.fn = () => supportAttachments.requeueUnscanned();
   let supportScanWorker: ScanWorker | null = null;
   if (supportAttachments && scanner) {
     supportScanWorker = new ScanWorker(supportAttachments.scanStore(), scanner, { log: (event, data) => opsLog(event === "scan_failed" || event === "scan_tick_failed" ? "error" : event === "scan_blocked" ? "warn" : "info", "Support", event, data) });
@@ -1246,6 +1256,8 @@ async function main() {
     tickets,
     supportReplies,
     supportAttachments,
+    supportAttachmentAccess,
+    supportAttachmentAntivirus,
     supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
     supportDirectory,
     billing,

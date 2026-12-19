@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/components/admin/PanelStates";
 import { useI18n } from "@/i18n/I18nProvider";
+import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 
 export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }) {
   const { t } = useI18n();
@@ -39,9 +40,9 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
           autoComplete="off"
           onSubmit={(e) => { e.preventDefault(); save.mutate({ pbxId: pbxId.trim(), extension: extension.trim(), password }); }}
         >
-          <label className="text-sm">{t("telefoniaSip.pbxId")}<Input inputMode="numeric" value={pbxId} onChange={(e) => setPbx(e.target.value)} maxLength={10} autoComplete="off" /></label>
+          <label className="text-sm">{t("telefoniaSip.pbxId")}<Input inputMode="numeric" value={pbxId} onChange={(e) => setPbx(e.target.value)} maxLength={10} {...serviceFieldProps("sipPbxId")} /></label>
           <label className="text-sm">{t("telefoniaSip.extension")}<Input inputMode="numeric" value={extension} onChange={(e) => setExt(e.target.value)} maxLength={5} autoComplete="off" /></label>
-          <label className="text-sm">{t("telefoniaSip.password")}<Input type="password" value={password} onChange={(e) => setPass(e.target.value)} maxLength={64} autoComplete="new-password" /></label>
+          <label className="text-sm">{t("telefoniaSip.password")}<Input type="password" value={password} onChange={(e) => setPass(e.target.value)} maxLength={64} {...serviceSecretProps("sipPassword")} /></label>
           <p className="text-xs text-muted-foreground sm:col-span-3">{t("telefoniaSip.passwordHelp")}</p>
           <div className="flex gap-2 sm:col-span-3">
             <Button type="submit" size="sm" disabled={save.isPending || !pbxId || !extension || !password}>{configured ? t("telefoniaSip.replace") : t("telefoniaSip.save")}</Button>

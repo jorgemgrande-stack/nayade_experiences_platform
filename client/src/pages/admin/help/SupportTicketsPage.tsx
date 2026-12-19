@@ -5,9 +5,9 @@
  * Solo se ven las respuestas públicas del equipo (nunca notas internas ni quién atiende). Funciona también con la
  * cuenta en solo lectura o suspendida. Sin canal, se remite al correo de soporte.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
-import { ArrowLeft, LifeBuoy, MessageSquarePlus, Paperclip, RotateCcw, Send, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, LifeBuoy, MessageSquarePlus, Paperclip, RotateCcw, Search, Send, X } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorMessage";
 import { useI18n } from "@/i18n/I18nProvider";
+import { inputFromListRow, inputFromTimeline, presentTicket, type SupportStage } from "@shared/supportTicketPresentation";
 
 type Status = "open" | "in_progress" | "waiting_customer" | "resolved" | "closed";
 interface TicketView {
@@ -35,6 +36,10 @@ interface TicketView {
   resolvedAt: number | null;
   /** Respuesta pública del equipo que esta empresa aún no ha abierto. */
   unread?: boolean;
+  /** Última respuesta pública del equipo y autor del último mensaje público (un Core anterior no los envía). */
+  lastTeamReplyAt?: number | null;
+  lastPublicBy?: "customer" | "team" | null;
+  lastCustomerReplyAt?: number | null;
 }
 interface Entry {
   at: number;
@@ -80,9 +85,33 @@ function useSupportText() {
   return { t, statusLabel, categoryLabel, when };
 }
 
-function StatusBadge({ s }: { s: Status }) {
-  const { statusLabel } = useSupportText();
-  return <Badge variant="outline" className={cn("border-0", STATUS[s].tone)}>{statusLabel(s)}</Badge>;
+const STAGE_TONE: Record<SupportStage, string> = {
+  received: STATUS.open.tone,
+  open: STATUS.open.tone,
+  in_progress: STATUS.in_progress.tone,
+  awaiting_customer: STATUS.waiting_customer.tone,
+  awaiting_team: STATUS.in_progress.tone,
+  reopened: STATUS.waiting_customer.tone,
+  resolved: STATUS.resolved.tone,
+  closed: STATUS.closed.tone,
+};
+
+/** Estado real de la incidencia para la empresa. «Recibida» solo al inicio; el resto, según el estado y el historial. */
+function StageBadge({ stage }: { stage: SupportStage }) {
+  const { t } = useSupportText();
+  return <Badge variant="outline" className={cn("border-0", STAGE_TONE[stage])} data-testid="soporte-estado" data-stage={stage}>{t(`help.support.stage.${stage}`)}</Badge>;
+}
+
+/** Marca de quién tiene el turno, solo cuando consta (nunca se deduce solo por el último autor). */
+function TurnBadge({ turn }: { turn: "customer" | "team" | "none" }) {
+  const { t } = useSupportText();
+  if (turn === "none") return null;
+  return (
+    <span data-testid="soporte-turno" data-turn={turn} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", turn === "customer" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
+      {turn === "customer" ? <Clock className="w-3 h-3" aria-hidden="true" /> : <CheckCircle2 className="w-3 h-3" aria-hidden="true" />}
+      {turn === "customer" ? t("help.support.turnCustomer") : t("help.support.turnTeam")}
+    </span>
+  );
 }
 
 function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
@@ -165,7 +194,11 @@ function TicketDetail({ id }: { id: number }) {
     onError: (e) => (toast.error(/analiz|bloquead|scan|restringid/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
   const requestWithdrawal = trpc.support.requestFileWithdrawal.useMutation({ onSuccess: () => (toast.success(t("help.support.withdrawRequested")), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) });
-  const reply = trpc.support.reply.useMutation({ onSuccess: () => (setText(""), setPending([]), refresh(), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) }); // el texto escrito se conserva siempre
+  const reply = trpc.support.reply.useMutation({
+    onSuccess: () => (setSendFailed(false), setText(""), setPending([]), refresh(), void files.refetch(), toast.success(t("help.support.sentOk"))),
+    onError: (e) => (setSendFailed(true), toastError(e), void files.refetch()), // el texto escrito se conserva siempre
+    onSettled: () => { sendingRef.current = false; },
+  });
   const pick = async (list: FileList | null) => {
     for (const f of Array.from(list ?? []).slice(0, 5 - pending.length)) {
       const buf = new Uint8Array(await f.arrayBuffer());
@@ -179,6 +212,8 @@ function TicketDetail({ id }: { id: number }) {
       }
     }
   };
+  const sendingRef = useRef(false); // evita el doble envío aunque se pulse dos veces antes de que React deshabilite el botón
+  const [sendFailed, setSendFailed] = useState(false);
   const reopen = trpc.support.reopen.useMutation({ onSuccess: () => (setReason(""), refresh(), toast.success(t("help.support.reopened"))), onError: (e) => toastError(e) });
   const data = q.data as { ticket: TicketView; timeline: Entry[] } | undefined;
 
@@ -190,6 +225,8 @@ function TicketDetail({ id }: { id: number }) {
       void utils.support.get.invalidate({ id });
     },
   });
+  const view = useMemo(() => (data ? presentTicket(inputFromTimeline(data.ticket.status, data.timeline)) : null), [data]);
+  const lastTeamEntry = data ? data.timeline.filter((e) => e.author === "support" && e.kind === "comment").map((e) => e.at).sort((a, b) => b - a)[0] ?? null : null;
   const unread = !!data?.ticket.unread;
   useEffect(() => {
     if (!unread) return;
@@ -207,25 +244,52 @@ function TicketDetail({ id }: { id: number }) {
       {q.isError && <PanelError error={q.error} onRetry={() => q.refetch()} title={t("help.support.loadTicketError")} />}
       {data && (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-bold text-foreground flex-1 min-w-0">{data.ticket.title}</h1>
-            <StatusBadge s={data.ticket.status} />
-          </div>
-          <p className="text-xs text-muted-foreground">{t("help.support.meta", { id: data.ticket.id, category: categoryLabel(data.ticket.category), date: when(data.ticket.createdAt) })}</p>
+          <header className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-bold text-foreground flex-1 min-w-0 break-words">{data.ticket.title}</h1>
+              {view && <StageBadge stage={view.stage} />}
+            </div>
+            <p className="text-sm text-muted-foreground">{t("help.support.meta", { id: data.ticket.id, category: categoryLabel(data.ticket.category), date: when(data.ticket.createdAt) })}</p>
+          </header>
 
+          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <aside aria-label={t("help.support.summary")} className="order-first lg:order-none lg:col-start-2 lg:row-start-1 rounded-xl border border-border bg-card p-4 space-y-3 lg:sticky lg:top-4" data-testid="soporte-resumen">
+            <h2 className="text-sm font-semibold text-foreground">{t("help.support.summary")}</h2>
+            {view && (
+              <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{t("help.support.summaryNext")}</span><TurnBadge turn={view.turn} /></div>
+                <p className="text-sm text-foreground" data-testid="soporte-siguiente">{t(`help.support.next.${view.next}`)}</p>
+              </div>
+            )}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">{t("help.support.summaryStatus")}</dt><dd className="text-foreground">{view ? t(`help.support.stage.${view.stage}`) : statusLabel(data.ticket.status)}</dd>
+              <dt className="text-muted-foreground">{t("help.support.summaryLastReply")}</dt><dd className="text-foreground" data-testid="soporte-ultima-respuesta">{lastTeamEntry ? when(lastTeamEntry) : t("help.support.noTeamReply")}</dd>
+              <dt className="text-muted-foreground">{t("help.support.summaryCreated")}</dt><dd className="text-foreground">{when(data.ticket.createdAt)}</dd>
+              <dt className="text-muted-foreground">{t("help.support.summaryType")}</dt><dd className="text-foreground">{categoryLabel(data.ticket.category)}</dd>
+              <dt className="text-muted-foreground">{t("help.support.summaryNumber")}</dt><dd className="text-foreground">#{data.ticket.id}</dd>
+            </dl>
+          </aside>
+          <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           {fresh && (
             <p role="status" className="rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm text-foreground">
               {t("help.support.newReply")}: {t("help.support.newReplyHint")}
             </p>
           )}
-          <ol className="space-y-3" aria-label={t("help.support.history")}>
-            {data.timeline.map((e, i) => (
-              <li key={i} className={cn("rounded-xl p-4 text-sm", e.author === "customer" ? "bg-primary/5 border border-primary/15 sm:ml-10" : "bg-card border border-border sm:mr-10")}>
-                <p className="text-xs text-muted-foreground mb-1">
-                  {e.author === "customer" ? t("help.support.authorCustomer") : t("help.support.authorSupport")} · {when(e.at)}
+          <h2 className="text-sm font-semibold text-foreground">{t("help.support.conversation")}</h2>
+          <ol className="space-y-3" aria-label={t("help.support.history")} data-testid="soporte-conversacion">
+            {data.timeline.map((e, i) => e.kind === "status" && !e.text ? (
+              <li key={i} className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                <span>{t("help.support.statusLabel", { status: e.status && STATUS[e.status] ? statusLabel(e.status) : String(e.status ?? "") })} · {when(e.at)}</span>
+                <span className="h-px flex-1 bg-border" aria-hidden="true" />
+              </li>
+            ) : (
+              <li key={i} data-author={e.author} className={cn("rounded-xl p-4 text-sm border-l-4", e.author === "customer" ? "bg-primary/5 border border-primary/15 border-l-primary" : "bg-card border border-border border-l-info")}>
+                <p className="text-xs text-muted-foreground mb-1.5">
+                  <span className="font-medium text-foreground">{e.author === "customer" ? t("help.support.authorCustomer") : t("help.support.authorSupport")}</span> · {when(e.at)}
                 </p>
                 {e.kind === "status" && e.status && <p className="text-xs font-medium text-foreground mb-1">{t("help.support.statusLabel", { status: STATUS[e.status] ? statusLabel(e.status) : e.status })}</p>}
-                {e.text && <p className="whitespace-pre-wrap text-foreground">{e.text}</p>}
+                {e.text && <p className="whitespace-pre-wrap break-words text-foreground leading-relaxed">{e.text}</p>}
               </li>
             ))}
           </ol>
@@ -248,6 +312,11 @@ function TicketDetail({ id }: { id: number }) {
                       <span className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${a.scan === "scanning" ? "border-border text-muted-foreground" : "border-destructive/40 text-destructive"}`} data-testid={`archivo-${a.scan}`} role="status">
                         <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName} · {t(`help.support.scan_${a.scan}`)}
                       </span>
+                    ) : a.scan === "unscanned" ? (
+                    <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" data-testid="archivo-sin-analizar" onClick={() => { void requestCsvOriginal(t("help.support.unscannedWarn"), t("help.support.unscannedConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, acceptUnscanned: true })); }}>
+                      <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
+                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
+                    </button>
                     ) : (
                     <>
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
@@ -279,17 +348,20 @@ function TicketDetail({ id }: { id: number }) {
                 ev.preventDefault();
                 if (!text.trim()) return;
                 // Los archivos subidos caducan a las 24 h sin enviarse: se avisa y se quitan SIN perder el texto escrito
+                if (sendingRef.current || reply.isPending) return; // un envío en curso: no se duplica
                 const stale = pending.filter((p) => Date.now() - p.at > 23.5 * 3600_000);
                 if (stale.length) {
                   setPending((l) => l.filter((x) => !stale.includes(x)));
                   toast.error(t("help.support.attachExpired", { name: stale.map((s) => s.name).join(", ") }));
                   return;
                 }
+                sendingRef.current = true;
+                setSendFailed(false);
                 reply.mutate({ id, text: text.trim(), ...(pending.length ? { attachmentIds: pending.map((p) => p.id) } : {}) });
               }}
             >
               <Label htmlFor="soporte-respuesta">{t("help.support.reply")}</Label>
-              <Textarea id="soporte-respuesta" value={text} rows={3} maxLength={5000} onChange={(e) => setText(e.target.value)} />
+              <Textarea id="soporte-respuesta" value={text} rows={4} maxLength={5000} disabled={reply.isPending} onChange={(e) => (setText(e.target.value), setSendFailed(false))} />
               {/* Sin servicio de adjuntos (interruptor apagado) la consulta falla: no se ofrece adjuntar */}
               {files.isSuccess && (
                 <div className="space-y-1">
@@ -323,8 +395,12 @@ function TicketDetail({ id }: { id: number }) {
                   )}
                 </div>
               )}
-              <Button type="submit" disabled={!text.trim() || reply.isPending}>
-                <Send className="w-4 h-4 mr-1.5" aria-hidden="true" /> {reply.isPending ? t("help.support.sending") : t("help.support.sendReply")}
+              <div role="status" aria-live="polite" className="min-h-[1.25rem] text-sm">
+                {reply.isPending && <span className="text-muted-foreground">{t("help.support.sendWait")}</span>}
+                {sendFailed && !reply.isPending && <span className="text-destructive" data-testid="soporte-error-envio">{t("help.support.sendFailed")}</span>}
+              </div>
+              <Button type="submit" disabled={!text.trim() || reply.isPending} data-testid="soporte-enviar-respuesta">
+                <Send className="w-4 h-4 mr-1.5" aria-hidden="true" /> {reply.isPending ? t("help.support.sending") : sendFailed ? t("help.support.sendRetry") : t("help.support.sendReply")}
               </Button>
             </form>
           )}
@@ -345,6 +421,8 @@ function TicketDetail({ id }: { id: number }) {
             </form>
           )}
           {data.ticket.status === "closed" && <p className="text-sm text-muted-foreground">{t("help.support.closedText")}</p>}
+          </div>
+          </div>
         </>
       )}
     </div>
@@ -359,11 +437,24 @@ export default function SupportTicketsPage() {
   const list = trpc.support.list.useQuery(undefined, { enabled: available.data === true, retry: false });
   const [creating, setCreating] = useState(false);
   const selected = params?.id && /^\d+$/.test(params.id) ? Number(params.id) : null;
-  const tickets = ((list.data as { tickets?: TicketView[] } | undefined)?.tickets ?? []).slice().sort((a, b) => b.updatedAt - a.updatedAt);
+  const allTickets = ((list.data as { tickets?: TicketView[] } | undefined)?.tickets ?? []).slice().sort((a, b) => b.updatedAt - a.updatedAt);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "waiting" | "open" | "resolved" | "closed">("all");
+  const rows = useMemo(() => allTickets.map((tk) => ({ tk, view: presentTicket(inputFromListRow({ status: tk.status, lastTeamReplyAt: tk.lastTeamReplyAt ?? null, lastPublicBy: tk.lastPublicBy ?? undefined })) })), [allTickets]);
+  const counts = { all: rows.length, waiting: rows.filter((r) => r.view.turn === "customer").length, open: rows.filter((r) => r.tk.status !== "resolved" && r.tk.status !== "closed").length, resolved: rows.filter((r) => r.tk.status === "resolved").length, closed: rows.filter((r) => r.tk.status === "closed").length };
+  const q = query.trim().toLowerCase().replace(/^#/, "");
+  const visible = rows.filter(({ tk, view }) => {
+    if (filter === "waiting" && view.turn !== "customer") return false;
+    if (filter === "open" && (tk.status === "resolved" || tk.status === "closed")) return false;
+    if (filter === "resolved" && tk.status !== "resolved") return false;
+    if (filter === "closed" && tk.status !== "closed") return false;
+    return !q || tk.title.toLowerCase().includes(q) || String(tk.id) === q;
+  });
+  const tickets = visible;
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl space-y-6">
+      <div className="max-w-6xl space-y-6">
         {selected !== null && available.data ? (
           <TicketDetail id={selected} />
         ) : (
@@ -396,17 +487,48 @@ export default function SupportTicketsPage() {
             {list.isError && <PanelError error={list.error} onRetry={() => list.refetch()} title={tr("help.support.loadListError")} />}
             {list.isSuccess && tickets.length === 0 && !creating && <PanelEmpty icon={<LifeBuoy />} title={tr("help.support.empty")} />}
 
+            {rows.length > 0 && (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center" data-testid="soporte-barra">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("help.support.search")} aria-label={tr("help.support.search")} className="pl-9" data-testid="soporte-buscar" />
+                </div>
+                <div role="group" aria-label={tr("help.support.filters")} className="flex flex-wrap gap-2">
+                  {(["all", "waiting", "open", "resolved", "closed"] as const).map((f) => (
+                    <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} data-testid={`soporte-filtro-${f}`}
+                      className={cn("rounded-full border px-3 py-1 text-sm", filter === f ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/50")}>
+                      {tr(`help.support.filter${f === "all" ? "All" : f === "waiting" ? "Waiting" : f === "open" ? "Open" : f === "resolved" ? "Resolved" : "Closed"}`)} <span className="text-xs opacity-70">{counts[f]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {rows.length > 0 && tickets.length === 0 && (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center space-y-2" data-testid="soporte-sin-resultados">
+                <p className="text-sm text-muted-foreground">{tr("help.support.noResults")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => (setQuery(""), setFilter("all"))}>{tr("help.support.clearFilters")}</Button>
+              </div>
+            )}
+
             {tickets.length > 0 && (
-              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-                {tickets.map((tk) => (
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card" data-testid="soporte-lista">
+                {tickets.map(({ tk, view }) => (
                   <li key={tk.id}>
-                    <Link href={`/admin/soporte/${tk.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <span className="flex-1 min-w-0">
-                        <span className={cn("block text-foreground overflow-hidden text-ellipsis whitespace-nowrap", tk.unread ? "font-bold" : "font-medium")}>{tk.title}</span>
+                    <Link href={`/admin/soporte/${tk.id}`} className="flex flex-wrap items-start gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <span className="flex-1 min-w-0 space-y-0.5">
+                        <span className={cn("block text-foreground break-words", tk.unread ? "font-bold" : "font-medium")}>{tk.title}</span>
                         <span className="block text-xs text-muted-foreground">{tr("help.support.updated", { id: tk.id, category: categoryLabel(tk.category), date: when(tk.updatedAt) })}</span>
+                        <span className="block text-xs text-muted-foreground">{tk.lastTeamReplyAt ? tr("help.support.lastTeamReply", { date: when(tk.lastTeamReplyAt) }) : tr("help.support.noTeamReply")}</span>
+                        <span className="block text-sm text-foreground/80" data-testid="soporte-siguiente-fila">{tr(`help.support.next.${view.next}`)}</span>
                       </span>
-                      {tk.unread && <Badge variant="destructive" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
-                      <StatusBadge s={tk.status} />
+                      <span className="flex flex-col items-end gap-1.5">
+                        <span className="flex items-center gap-2">
+                          {tk.unread && <Badge variant="destructive" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
+                          <StageBadge stage={view.stage} />
+                        </span>
+                        <TurnBadge turn={view.turn} />
+                      </span>
                     </Link>
                   </li>
                 ))}

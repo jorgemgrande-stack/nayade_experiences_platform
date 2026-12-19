@@ -148,3 +148,36 @@ describe("soporte con la empresa en solo lectura o suspendida", () => {
     expect(isSessionPath("/api/trpc/support.open,crm.clients.create")).toBe(false);
   });
 });
+
+describe("soporte de la empresa: caso de cinco mensajes y datos para la presentación (sintéticos)", () => {
+  it("cinco mensajes públicos con el último del equipo y estado abierta: el servidor da estado, último autor y fecha; sin notas ni equipo", async () => {
+    const c = await open("acme", "Caso de cinco mensajes");
+    const id = c.json.ticket.id; // mensaje 1: la alta (empresa)
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Recibido, lo miramos" } }); // 2: equipo
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Nota privada: sospecho del proveedor", internal: true } });
+    await call("POST", `/commerce/tenants/acme/tickets/${id}/comments`, { body: { text: "Gracias, quedo atenta", requestedBy: "lucia@acme.example" } }); // 3: empresa
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Seguimos con ello" } }); // 4: equipo
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "¿Puedes enviarnos el identificador de la factura?" } }); // 5: equipo, pide datos
+    const d = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
+    expect(d.status).toBe(200);
+    const msgs = d.json.timeline.filter((e: any) => e.kind === "created" || e.kind === "comment");
+    expect(msgs.map((e: any) => e.author)).toEqual(["customer", "support", "customer", "support", "support"]);
+    expect(JSON.stringify(d.json)).not.toMatch(/Nota privada|proveedor|agente-ana/);
+    // El estado real no cambia solo porque el equipo escriba: sigue «open» (el panel no debe llamarlo «Recibida»)
+    expect(d.json.ticket.status).toBe("open"); // exactamente el caso de Several: el estado sigue «open» aunque el equipo ya respondió
+    expect(d.json.ticket.lastPublicBy).toBe("team");
+    expect(typeof d.json.ticket.lastTeamReplyAt).toBe("number");
+    expect(typeof d.json.ticket.lastCustomerReplyAt).toBe("number");
+    expect(d.json.ticket).not.toHaveProperty("assignee");
+    expect(d.json.ticket).not.toHaveProperty("priority");
+    // Aislamiento: otra empresa no ve nada de esta incidencia
+    expect((await call("GET", `/commerce/tenants/beta/tickets/${id}`)).status).toBe(404);
+    const beta = await call("GET", "/commerce/tenants/beta/tickets");
+    expect(JSON.stringify(beta.json)).not.toMatch(/Caso de cinco mensajes/);
+    // El listado resume lo mismo (sin nombres)
+    const list = await call("GET", "/commerce/tenants/acme/tickets");
+    const row = list.json.tickets.find((t: any) => t.id === id);
+    expect(row).toMatchObject({ lastPublicBy: "team" });
+    expect(row).not.toHaveProperty("assignee");
+  });
+});

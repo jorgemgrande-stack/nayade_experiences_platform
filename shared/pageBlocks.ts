@@ -137,6 +137,8 @@ export interface BlockDataMap {
     cardLabel: string; requestLabel: string;
     /** Direcciones de producto (separadas por comas) que se muestran al principio aunque sean de otra categoría */
     firstSlugs: string;
+    /** Mensaje opcional para el visitante cuando no hay productos publicados (vacío: el bloque no se muestra, como siempre) */
+    emptyText?: string;
   };
   /** Últimas entradas publicadas del blog de la empresa (las del CMS; la web se actualiza sola al publicar) */
   blog_posts: { title: string; intro: string; limit: "3" | "6" | "9"; showExcerpt: OnOff; buttonLabel: string; layout: "grid" | "carousel" };
@@ -705,7 +707,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     spacer: { size: "m", mobileSize: "same" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
     accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
-    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
+    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "", emptyText: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
       slides: [newSlide("Tu titular principal", "Explica en una frase qué ofreces y a quién"), newSlide("Segunda diapositiva", "Destaca un servicio, una promoción o una novedad")],
@@ -769,7 +771,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
     upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
     newsletter: {
-      eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
+      eyebrow: "Newsletter", title: "Recibe nuestras novedades", intro: "Suscríbete y te contaremos lo más interesante directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",

@@ -44,7 +44,7 @@ export class StudioCapabilityError extends Error {
 
 const EDIT = [
   // Lienzo, borradores y vista previa (importHtmlPreview solo analiza y valida: no guarda, no publica)
-  "pageEditor", "pagePreview", "importHtmlPreview", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
+  "pageEditor", "pagePreview", "importHtmlPreview", "pageExport", "pageImportPreview", "pageImportDraft", "pagePoints", "pagePoint", "recoverPoint", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
   "savedBlocks", "saveReusableBlock", "renameSavedBlock", "deleteSavedBlock",
   // Páginas (nacen en borrador, sin publicar)
   "sitePages", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
