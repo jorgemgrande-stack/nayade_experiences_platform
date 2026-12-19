@@ -5,6 +5,7 @@
  * bloque Studio «Próximas fechas», que además puede pintarse como fichas editoriales con la fotografía del producto.
  */
 import { useState } from "react";
+import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { CalendarDays, Clock, Layers, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -338,7 +339,7 @@ export function EditionsList({
     return (
       <div role="alert" data-testid="bloque-error" className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-8 text-center text-sm text-muted-foreground">
         <p>{t.blockLoadError}</p>
-        <Button type="button" variant="outline" size="sm" onClick={() => void q.refetch()}>{t.blockRetry}</Button>
+        <Button type="button" variant="outline" size="sm" onClick={(e) => retryKeepFocus(e.currentTarget, () => q.refetch())}>{t.blockRetry}</Button>
       </div>
     );
   }
