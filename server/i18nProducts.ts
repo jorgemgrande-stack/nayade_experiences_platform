@@ -12,6 +12,7 @@
 import { isMultilingual, normalizeLocale } from "../shared/i18n";
 import { getI18nConfig, resolveProductLocale, type ContentTranslationRow, type I18nRepo } from "./i18nService";
 import { excerptOf, PUBLIC_DESCRIPTION_EXCERPT_MAX } from "../shared/productCardExcerpt";
+import { hidesPriceIn, localizedOfferMode, offerModeOf } from "../shared/offerMode";
 
 
 /** Idioma de la ficha que se devuelve a la web (para el aviso, `lang` y el selector de idioma). */
@@ -48,7 +49,21 @@ export function overlayProduct<T extends object>(product: T, t: ContentTranslati
   for (const k of TEXT_FIELDS) if (t.fields[k]) out[k] = t.fields[k];
   if (t.fields.includes) out.includes = lines(t.fields.includes);
   if (t.fields.excludes) out.excludes = lines(t.fields.excludes);
+  // «No mostrar el precio en este idioma»: el servidor no envía ni el precio ni el modo «con precio» en ese idioma
+  if (hidesPriceIn(t.fields) && localizedOfferMode(offerModeOf(product), true) !== offerModeOf(product)) {
+    out.offerMode = "on_request";
+    if ("basePrice" in out) out.basePrice = "0";
+  }
   return out as T;
+}
+
+/** ¿Este producto no enseña precio en ese idioma? (solo «precio visible, solo por solicitud» con el interruptor activo y la traducción publicada). */
+export async function priceHiddenInLocale(repo: I18nRepo, product: { id: number; offerMode?: unknown }, rawLocale: string | null | undefined): Promise<boolean> {
+  if (offerModeOf(product) !== "priced_request") return false;
+  const locale = await publicExtraLocale(repo, rawLocale);
+  if (!locale) return false;
+  const tr = byKey(await repo.listContentTranslations("product", locale, true));
+  return hidesPriceIn(tr.get(String(product.id))?.fields);
 }
 
 export type LocalizedProduct<T> = { kind: "notFound" } | { kind: "ok"; product: T; i18n: ProductI18nInfo };
@@ -98,9 +113,11 @@ export async function localizeProducts<T extends { id: number; slug: string; tit
   return rows.map((p) => {
     const t = tr.get(String(p.id));
     if (!t) return p;
+    const hide = hidesPriceIn(t.fields) && offerModeOf(p as { offerMode?: unknown }) === "priced_request";
     // La descripción larga solo viaja traducida: sin traducción no se enseña (las tarjetas no mezclan idiomas)
     return {
       ...p,
+      ...(hide ? { offerMode: "on_request", basePrice: "0", fromPrice: null, hasOptions: false } : {}),
       ...(t.fields.title ? { title: t.fields.title } : {}),
       ...(t.fields.shortDescription ? { shortDescription: t.fields.shortDescription } : {}),
       ...("description" in p ? { description: t.fields.description || null } : {}),
@@ -170,6 +187,7 @@ export async function localizeEditions<T extends EditionLikeRow>(repo: I18nRepo,
       ...(p?.fields.title ? { productTitle: p.fields.title } : {}),
       ...(p?.slug ? { productSlug: p.slug } : {}),
       ...(categoryName ? { categoryName } : {}),
+      ...("offerMode" in e && hidesPriceIn(p?.fields) ? { offerMode: localizedOfferMode(offerModeOf(e as { offerMode?: unknown }), true) } : {}),
       // Textos del producto para la tarjeta: el botón y el resumen traducidos si los hay; la descripción larga solo
       // viaja traducida (sin traducción, null: la tarjeta no mezcla idiomas)
       ...("requestCtaLabel" in e && p?.fields.requestCtaLabel ? { requestCtaLabel: p.fields.requestCtaLabel } : {}),
