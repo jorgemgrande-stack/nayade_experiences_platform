@@ -72,6 +72,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Ver la página publicada": "Veröffentlichte Seite ansehen",
   "Este contenido procede del catálogo de productos: las tarjetas (foto, texto, precio) y las fechas se editan allí. Aquí solo cambias el título, la introducción y qué productos se muestran.": "Dieser Inhalt stammt aus dem Produktkatalog: Die Karten (Foto, Text, Preis) und die Termine werden dort bearbeitet. Hier änderst du nur den Titel, die Einleitung und welche Produkte angezeigt werden.",
   "Editar productos": "Produkte bearbeiten",
+  "Mostrar las redes sociales en la cabecera y en el menú móvil": "Soziale Netzwerke in der Kopfzeile und im Mobilmenü anzeigen",
   "Gestionar convocatorias": "Termine verwalten",
   "Pasar al modo sencillo": "Zum einfachen Modus wechseln",
   "Pasar al modo profesional": "Zum Profi-Modus wechseln",
