@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { moveTargets } from "@shared/studio/moveTargets";
 import { CorporateBackButton } from "@/components/CorporateBar";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1346,6 +1347,31 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                         </button>
                       );
                     })}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={!!viewing}
+                          className="rounded p-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                          aria-label={tx("Mover a…")}
+                        >
+                          {tx("Mover a…")}
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                        {moveTargets(blocks, selected.id).map((t, i) => (
+                          <DropdownMenuItem
+                            key={i}
+                            onSelect={() => {
+                              moveTo(selected.id, t.place);
+                              setLiveMsg((m) => ({ text: tx("«{type}» movido: {where}.", { type: tx(blockLabel(selected.type)), where: tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v]))) }), n: m.n + 1 }));
+                            }}
+                          >
+                            {tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v])))}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </span>
                   <button
                     type="button"
