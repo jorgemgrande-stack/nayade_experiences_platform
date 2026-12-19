@@ -300,6 +300,7 @@ export const STUDIO_DE_CATALOG: Record<string, string> = {
   Opinión: "Bewertung",
   Nombre: "Name",
   "Empresa o cargo (opcional)": "Unternehmen oder Position (optional)",
+  "Foto (opcional; sustituye al icono)": "Foto (optional; ersetzt das Symbol)",
   "Foto (opcional)": "Foto (optional)",
   Valoración: "Bewertung",
   Sin: "Keine",
