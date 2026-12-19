@@ -302,7 +302,7 @@ function RangeField({ label, value, min, max, step, unit, zeroLabel, onChange }:
   );
 }
 
-export function Segmented({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void }) {
+export function Segmented({ label, value, options, onChange, id }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void; id?: string }) {
   const tx = useStudioText();
   return (
     <div className="space-y-1.5">
@@ -311,6 +311,7 @@ export function Segmented({ label, value, options, onChange }: { label: string; 
         {options.map((o) => (
           <button
             key={o.value}
+            id={id && value === o.value ? id : undefined}
             type="button"
             role="radio"
             aria-checked={value === o.value}

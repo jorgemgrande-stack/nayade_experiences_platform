@@ -1711,6 +1711,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <SiteChromeEditor
               focusMenuItem={chromeFocusItem}
               targets={targets}
+              onOpenGlobalStyle={() => setGlobalOpen(true)}
               onChanged={() => {
                 setCanvasReady(false);
                 setCanvasKey((k) => k + 1);

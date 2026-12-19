@@ -951,4 +951,5 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Giro continuo": "Dauerdrehung",
   "Oscilación": "Pendeln",
   "Desfile continuo de logotipos": "Laufband mit Logos",
+  "Teléfono": "Telefon",
 };

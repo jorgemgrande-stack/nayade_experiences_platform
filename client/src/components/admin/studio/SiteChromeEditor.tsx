@@ -23,13 +23,15 @@ import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { parseFooterSocial } from "@shared/footer";
+import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
 const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
 
-export function SiteChromeEditor({ targets, onChanged, focusMenuItem }: { targets: LinkTarget[]; onChanged: () => void; focusMenuItem?: number | null }) {
+export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlobalStyle }: { targets: LinkTarget[]; onChanged: () => void; focusMenuItem?: number | null; onOpenGlobalStyle?: () => void }) {
   const tx = useStudioText();
   const theme = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false });
   const save = trpc.integrations.themeSave.useMutation();
@@ -158,6 +160,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem }: { target
           <Switch id="chrome-header-brand" checked={v.site_header_brand === "logo"} onCheckedChange={(x) => set({ site_header_brand: x ? "logo" : "logo_name" })} />
         </div>
         <Segmented
+          id="chrome-header-phone"
           label={tx("Teléfono en la cabecera")}
           value={v.site_header_phone}
           options={[
@@ -326,6 +329,8 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem }: { target
         <FooterTranslationsButton />
       </section>
 
+      <LinksOrigin v={v} onOpenGlobalStyle={onOpenGlobalStyle} />
+
       <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-background py-3">
         {undoTo && <Button type="button" variant="outline" onClick={onUndo} disabled={save.isPending}>{tx("Deshacer el último guardado")}</Button>}
         <Button onClick={onSave} disabled={save.isPending}>
@@ -336,6 +341,86 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem }: { target
 }
 
 /** Color opcional: vacío = el de la paleta o el de serie. */
+function LinksOrigin({ v, onOpenGlobalStyle }: { v: ChromeValues; onOpenGlobalStyle?: () => void }) {
+  const tx = useStudioText();
+  const header = trpc.cms.getMenuItems.useQuery({ zone: "header" });
+  const footer = trpc.cms.getMenuItems.useQuery({ zone: "footer" });
+  const pub = trpc.public.getTheme.useQuery(undefined, { staleTime: 0, retry: false });
+  const where: Record<LinkOriginSource, string> = {
+    menuHeader: tx("Menú de la cabecera (arriba)"),
+    menuFooter: tx("Enlaces del pie (arriba)"),
+    autoLegal: tx("Automático: textos legales (se enlazan siempre)"),
+    autoContact: tx("Automático: interruptor «Contacto» de la cabecera"),
+    cta: tx("Botón destacado de la cabecera (arriba)"),
+    phoneHeader: tx("Teléfono de la cabecera (arriba, «Teléfono en la cabecera»)"),
+    phoneFooter: tx("Teléfono del pie (arriba, «Mostrar el teléfono en el pie»)"),
+    poweredBy: tx("Fijo de la plataforma: lo gestiona Big Elephant según la licencia; no se quita desde aquí"),
+    social: tx("Redes sociales del pie (arriba)"),
+  };
+  const rows = linkOrigins({
+    header: (header.data ?? []) as MenuLike[],
+    footer: (footer.data ?? []) as MenuLike[],
+    ctaOn: v.site_header_cta === "custom",
+    ctaLabel: v.site_header_cta_label,
+    ctaUrl: v.site_header_cta_url,
+    contactAuto: v.site_header_contact !== "false",
+    phone: pub.data?.contact?.phone ?? null,
+    headerPhone: v.site_header_phone,
+    footerContact: v.site_footer_contact !== "false",
+    footerPhone: v.site_footer_phone !== "false",
+    poweredBy: pub.data?.poweredBy ?? null,
+    social: parseFooterSocial(v.site_footer_social),
+  });
+  // Abre el campo en la hoja superior y, al cerrarla, devuelve el foco al botón que la abrió (teclado)
+  const focusLater = (id: string, back: HTMLElement | null) => {
+    let n = 0;
+    const t = window.setInterval(() => {
+      const el = document.getElementById(id);
+      if (el || ++n > 20) {
+        window.clearInterval(t);
+        if (!el) return;
+        el.scrollIntoView({ block: "center" });
+        el.focus();
+        const w = window.setInterval(() => {
+          if (!document.getElementById(id)) { window.clearInterval(w); if (back?.isConnected) back.focus(); }
+        }, 200);
+      }
+    }, 150);
+  };
+  const goTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+    el.classList.add("ring-2", "ring-primary");
+    window.setTimeout(() => el.classList.remove("ring-2", "ring-primary"), 2500);
+  };
+  return (
+    <section className="space-y-3 border-t border-border pt-6" aria-labelledby="origen-enlaces">
+      <h3 id="origen-enlaces" className="text-sm font-semibold">{tx("Origen de los enlaces")}</h3>
+      <p className="text-xs text-muted-foreground">{tx("De dónde sale cada enlace que ve el visitante y dónde se cambia. Es solo una lista: no modifica nada.")}</p>
+      <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+        {rows.map((r, i) => (
+          <li key={i} className="space-y-0.5 p-2.5">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <span className="font-medium">{r.label}</span>
+              {r.external && <span className="rounded bg-warning/15 px-1.5 text-xs text-warning">{tx("Web externa")}</span>}
+              {r.fixed && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Restringido")}</span>}
+              {r.note && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{tx("Ya enlazado en el menú: no se repite")}</span>}
+            </div>
+            <div className="break-all text-xs text-muted-foreground">{r.url}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <span className="text-xs">{where[r.source]}</span>
+              {r.target && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => goTo(r.target)}>{r.source === "autoLegal" ? tx("Ir a enlazar el mío") : r.source === "phoneHeader" || r.source === "phoneFooter" ? tx("Ir al interruptor") : tx("Ir a editarlo")}</Button>}
+              {r.editField && onOpenGlobalStyle && <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={(e) => { onOpenGlobalStyle(); focusLater(r.editField!, e.currentTarget); }}>{tx("Cambiar el número (Estilo global)")}</Button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ChromeColor({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const tx = useStudioText();
   return (
@@ -410,6 +495,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
             </Button>
           )}
           <Input
+            id={`chrome-menu-${zone}-${m.id}-label`}
             aria-label={tx("Texto del enlace")}
             defaultValue={m.label}
             maxLength={60}
@@ -466,7 +552,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" id={`chrome-menu-${zone}`} tabIndex={-1}>
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">{title}</span>
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-label={tx("Guardando")} />}
@@ -475,6 +561,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
       {!q.isLoading && rows.length === 0 && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{tx("Todavía no hay enlaces.")}</p>}
       {rows.map((m, i) => renderRow(m, rows, i, 0))}
       <Button
+        id={`chrome-menu-${zone}-add`}
         type="button"
         variant="outline"
         size="sm"
