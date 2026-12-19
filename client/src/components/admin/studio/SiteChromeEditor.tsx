@@ -26,7 +26,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { parseFooterSocial } from "@shared/footer";
 import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
-const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
+const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
@@ -68,6 +68,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       site_header_phone: d.site_header_phone || "false",
       site_header_contact: d.site_header_contact || "true",
       site_header_overlay: d.site_header_overlay || "false",
+      site_header_social: d.site_header_social || "false",
       site_header_bg_color: d.site_header_bg_color ?? "",
       site_header_text_color: d.site_header_text_color ?? "",
       site_footer_bg_color: d.site_footer_bg_color ?? "",
@@ -193,6 +194,10 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="chrome-header-contact" className="font-normal">{tx("Añadir «Contacto» si el menú no lo tiene")}</Label>
           <Switch id="chrome-header-contact" checked={v.site_header_contact !== "false"} onCheckedChange={(x) => set({ site_header_contact: x ? "true" : "false" })} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="chrome-header-social" className="font-normal">{tx("Mostrar las redes sociales en la cabecera y en el menú móvil")}</Label>
+          <Switch id="chrome-header-social" checked={v.site_header_social === "true"} onCheckedChange={(x) => set({ site_header_social: x ? "true" : "false" })} />
         </div>
         <ChromeColor id="chrome-header-bg" label={tx("Fondo de la cabecera")} value={v.site_header_bg_color} onChange={(c) => set({ site_header_bg_color: c })} />
         <ChromeColor id="chrome-header-text" label={tx("Texto de la cabecera")} value={v.site_header_text_color} onChange={(c) => set({ site_header_text_color: c })} />
