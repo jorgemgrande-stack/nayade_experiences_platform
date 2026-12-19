@@ -5,6 +5,7 @@
  * bloque Studio «Próximas fechas», que además puede pintarse como fichas editoriales con la fotografía del producto.
  */
 import { useState } from "react";
+import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { CalendarDays, Clock, Layers, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -334,6 +335,14 @@ export function EditionsList({
   // Bonos de sesiones (MORNING IMPULSE): sus convocatorias semanales en UNA tarjeta
   const entries = groupRecurringUpcoming(items, offers);
   if (q.isLoading) return <div className="h-40 animate-pulse rounded-2xl bg-muted" aria-hidden="true" />;
+  if (q.isError && !q.data) {
+    return (
+      <div role="alert" data-testid="bloque-error" className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-8 text-center text-sm text-muted-foreground">
+        <p>{t.blockLoadError}</p>
+        <Button type="button" variant="outline" size="sm" onClick={(e) => retryKeepFocus(e.currentTarget, () => q.refetch())}>{t.blockRetry}</Button>
+      </div>
+    );
+  }
   if (!items.length) {
     if (emptyText) return <p className="rounded-2xl border border-dashed border-border bg-muted/40 px-6 py-8 text-center text-muted-foreground">{emptyText}</p>;
     return editing ? <p className="rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">Aquí aparecerán las próximas convocatorias de tus productos. Ahora mismo no hay ninguna abierta o con fecha futura.</p> : null;

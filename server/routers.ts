@@ -27,6 +27,7 @@ import { OFFER_MODES, MAX_REQUEST_CTA_LENGTH, offerModeOf, showsPrice, notForSal
 import { SERVICE_DATE_MODES, serviceDateForOrder } from "../shared/storefront";
 import { publicProcedure, protectedProcedure, staffProcedure, router, permissionProcedure } from "./_core/trpc";
 import { studioPermissionsFor } from "./internalTenants/studioPermissions";
+import { catalogPermissionsFor } from "./internalTenants/catalogPermissions";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -300,14 +301,27 @@ import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
+/** Quién guarda en Studio: el id de la persona (dueña de sus puntos de restauración); sin sesión de persona, ninguno. */
+const ownerOf = (user: { id?: number | string } | null | undefined): string | null => (user?.id != null ? String(user.id) : null);
+
 async function pageBuilderCall<T>(fn: () => Promise<T>): Promise<T> {
   const { PageBlocksError } = await import("./_core/pageBlocks");
   try {
     return await fn();
   } catch (e) {
     if (e instanceof PageBlocksError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+    // Otra sesión guardó antes: el editor conserva el trabajo local y deja decidir (código estable CONFLICT)
+    if (e instanceof Error && e.name === "PageConflictError") throw new TRPCError({ code: "CONFLICT", message: e.message });
     throw e;
   }
+}
+
+/** ST-28: el archivo debe llevar el sello de ESTA empresa y no estar alterado; si no, se rechaza (falla cerrado). */
+async function assertOwnPageSeal(file: string): Promise<void> {
+  const [{ verifyPageSeal, SEAL_REJECTED }, { sessionSecret }] = await Promise.all([import("./studioPageSeal"), import("./_core/sessionSecret")]);
+  let doc: unknown = null;
+  try { doc = JSON.parse(file); } catch { /* validateImport informará del formato; sin JSON no hay sello */ }
+  if (!verifyPageSeal(doc, getTenantIdOrDefault(), sessionSecret())) throw new TRPCError({ code: "BAD_REQUEST", message: SEAL_REJECTED });
 }
 
 /** Multidioma (E-1): ejecuta contra la base de datos de la empresa en curso; el error de validación es un BAD_REQUEST. */
@@ -1548,18 +1562,92 @@ export const appRouter = router({
         return previewHtmlImport(input.html, { baseUrl: input.baseUrl, mode: input.mode });
       }),
 
-    savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
+    /** Intercambio de páginas (ST-28 v1): exportar a un JSON versionado. Solo lee; sin credenciales ni datos de la empresa. */
+    pageExport: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const { getPageEditor } = await import("./pageBuilderDb");
+        const { buildExport } = await import("../shared/studio/pageExchange");
+        const page = await getPageEditor(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "No existe esa página." });
+        const { sealPage } = await import("./studioPageSeal");
+        const { sessionSecret } = await import("./_core/sessionSecret");
+        const secret = sessionSecret();
+        if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No se puede firmar el archivo: falta la clave del servidor." });
+        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+        // Sello opaco ligado a esta empresa: sin él (o con otro) la importación se rechaza
+        return { ...doc, seal: sealPage(doc, getTenantIdOrDefault(), secret) };
+      }),
+
+    /** Valida un archivo de página y avisa de lo que habrá que revisar; no guarda nada. */
+    pageImportPreview: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000) }))
       .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        await assertOwnPageSeal(input.file);
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        const blocks = await pageBuilderCall(async () => normalizeBlocks(r.blocks));
+        return { title: r.document.page.title, blockCount: blocks.length, warnings: r.warnings };
+      }),
+
+    /** Crea una página NUEVA en borrador (fuera del menú, sin publicar) con el contenido del archivo. */
+    pageImportDraft: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000), title: z.string().trim().min(1).max(200), slug: z.string().trim().max(64) }))
+      .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const { createSitePage, savePageDraft } = await import("./pageBuilderDb");
+        await assertOwnPageSeal(input.file);
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        return pageBuilderCall(async () => {
+          const blocks = normalizeBlocks(r.blocks);
+          await createSitePage({ title: input.title, slug: input.slug, template: "blank", addToMenu: false });
+          await savePageDraft(input.slug, blocks);
+          return { success: true, slug: input.slug, warnings: r.warnings };
+        });
+      }),
+
+    savePageDraft: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks));
+        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
+      }),
+
+    // ── Puntos de restauración: propios de cada persona y de cada página (ST-03)
+    pagePoints: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input, ctx }) => {
+        const { listRestorePoints } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        return owner ? pageBuilderCall(() => listRestorePoints(input.slug, owner)) : [];
+      }),
+    pagePoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .query(async ({ input, ctx }) => {
+        const { getRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => getRestorePoint(input.slug, owner, input.id));
+      }),
+    // Recuperar un punto: guarda SIEMPRE antes el borrador vigente como punto propio y devuelve el elegido (ST-03)
+    recoverPoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const { recoverRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => recoverRestorePoint(input.slug, owner, input.id));
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null));
+        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
@@ -1584,14 +1672,14 @@ export const appRouter = router({
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
-      .mutation(async ({ input }) => {
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
           return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
         }
         const { restorePageVersion } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => restorePageVersion(input.slug, input.id));
+        return pageBuilderCall(() => restorePageVersion(input.slug, input.id, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     studioTokens: adminProcedure.query(async () => {
@@ -2071,6 +2159,12 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         return reorderExperiences(input.items);
       }),
+
+    /** Qué puede hacer la persona en el catálogo, para ocultar o explicar botones. El servidor decide siempre. */
+    catalogPermissions: protectedProcedure.query(({ ctx }) => {
+      if (!ctx.corporate) return { restricted: false as const, edit: true, publish: true, admin: true };
+      return { restricted: true as const, ...catalogPermissionsFor(ctx.corporate.caps) };
+    }),
 
     getCategories: adminProcedure.query(async () => {
       return getAllCategories();

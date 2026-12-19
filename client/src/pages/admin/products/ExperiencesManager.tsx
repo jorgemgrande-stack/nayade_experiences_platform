@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { CatalogPermissionNotice, useCatalogPermissions } from "@/hooks/useCatalogPermissions";
 import { Link } from "wouter";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -507,6 +508,7 @@ export default function ExperiencesManager() {
     </>
   );
   /** Con un idioma adicional elegido, la ficha de traducción se abre directamente en ese idioma. */
+  const catalogPerms = useCatalogPermissions();
   const rowActions = (exp: (typeof sortedExperiences)[number]) => (
     <>
       {cl.locale && (
@@ -528,7 +530,7 @@ export default function ExperiencesManager() {
         <DropdownMenuItem onClick={() => openEdit(exp)}>
           <Pencil className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> {t("productsCatalog.list.edit")}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => toggleActiveMutation.mutate({ id: exp.id, isActive: !exp.isActive })}>
+        <DropdownMenuItem disabled={!catalogPerms.canPublish} onClick={() => toggleActiveMutation.mutate({ id: exp.id, isActive: !exp.isActive })}>
           {exp.isActive
             ? <><PowerOff className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> {voc.licensed ? t("productsCatalog.list.markSoldOut") : t("productsCatalog.list.deactivate")}</>
             : <><Power className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> {voc.licensed ? t("productsCatalog.list.putOnSale") : t("productsCatalog.list.activate")}</>}
@@ -545,7 +547,7 @@ export default function ExperiencesManager() {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-danger focus:text-danger" onClick={() => setDeleteTarget({ id: exp.id, title: exp.title })}>
+        <DropdownMenuItem disabled={!catalogPerms.canAdmin} className="text-danger focus:text-danger" onClick={() => setDeleteTarget({ id: exp.id, title: exp.title })}>
           <Trash2 className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> {t("productsCatalog.list.delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -554,6 +556,7 @@ export default function ExperiencesManager() {
 
   return (
     <AdminLayout>
+      <CatalogPermissionNotice className="mx-auto mb-4 max-w-7xl rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" />
       <div>
       <PanelPageHeader
         icon={<Package />}
@@ -770,7 +773,7 @@ export default function ExperiencesManager() {
               <div className="flex items-center gap-3">
                 <Switch
                   checked={form.isPublished}
-                  onCheckedChange={(v) => setForm({ ...form, isPublished: v })}
+                  disabled={!catalogPerms.canPublish} onCheckedChange={(v) => setForm({ ...form, isPublished: v })}
                   className={form.isPublished ? "data-[state=checked]:bg-success" : ""}
                 />
                 <Label className="flex items-center gap-1.5">
@@ -780,7 +783,7 @@ export default function ExperiencesManager() {
                 </Label>
               </div>
               <div className="flex items-center gap-3">
-                <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                <Switch checked={form.isActive} disabled={!catalogPerms.canPublish} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
                 <Label>{voc.licensed ? t("productsCatalog.list.onSale") : t("productsCatalog.list.active")}</Label>
               </div>
               </div>
