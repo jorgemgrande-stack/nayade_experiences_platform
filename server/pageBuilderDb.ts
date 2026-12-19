@@ -494,7 +494,7 @@ async function addVersion(slug: string, blocks: PageBlock[], meta: { author: str
 
 /** Versiones publicadas de una página, de la más reciente a la más antigua (sin su contenido). */
 export async function listPageVersions(slug: string) {
-  await requirePage(slug);
+  const page = await requirePage(slug);
   const rows = await versionRows(slug);
   return rows.map((r, i) => {
     const data = (r.data ?? {}) as { blocks?: unknown[]; publishedAt?: string; author?: string | null; note?: string };
@@ -505,7 +505,8 @@ export async function listPageVersions(slug: string) {
       author: data.author ?? null,
       note: data.note ?? "Publicada",
       blockCount: Array.isArray(data.blocks) ? data.blocks.length : 0,
-      isCurrent: i === 0,
+      // «En tu web» solo si la página está publicada: retirada, ninguna versión se está viendo
+      isCurrent: i === 0 && !!page.isPublished,
     };
   });
 }
@@ -539,7 +540,9 @@ export async function restorePageVersion(slug: string, id: number, guard?: Write
 
 /** Retira la página de la web (deja de verse y de salir en el menú); su contenido se conserva. */
 export async function setPagePublished(slug: string, isPublished: boolean) {
-  await requirePage(slug);
+  const page = await requirePage(slug);
+  // «Volver a publicar» una página que nunca se publicó dejaría una página vacía a la vista de todos
+  if (isPublished && !page.isPublished && !(page.content ?? "").trim() && !(await versionRows(slug)).length) throw new PageBlocksError("Esta página aún no se ha publicado nunca. Ábrela en Elephant Studio, revisa su contenido y pulsa «Publicar».");
   if (!isPublished && slug === (await getHomeSlug())) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de retirarla.");
   const d = await db();
   await d.update(staticPages).set({ isPublished, updatedAt: new Date() }).where(eq(staticPages.slug, slug));

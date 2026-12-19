@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { integrationReturnFrom } from "@shared/connectModuleState";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
-import { fieldFormatProblem, groupIntegrations, type PanelField, type PanelIntegration } from "@shared/integrationsPanel";
+import { fieldFormatProblem, focusIntegration, groupIntegrations, type PanelField, type PanelIntegration } from "@shared/integrationsPanel";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 
 const STATE_STYLE: Record<PanelIntegration["state"], { icon: typeof Circle; className: string }> = {
   off: { icon: Circle, className: "text-muted-foreground" },
@@ -289,7 +290,12 @@ export default function Integrations() {
   const { t, locale } = useI18n();
   const avail = trpc.integrations.available.useQuery();
   const list = trpc.integrations.list.useQuery(undefined, { enabled: avail.data?.available === true });
-  const groups = groupIntegrations((list.data ?? []) as PanelIntegration[]);
+  // Sin plan general (ni administración ni pasarela de pago) solo se llega aquí por un módulo Connect: solo su servicio
+  const sub = usePanelSubscription();
+  const moduleOnly = sub.mode === "tasks" && !sub.can("admin-panel") && !sub.can("shop-checkout");
+  const service = new URLSearchParams(useSearch()).get("servicio");
+  const all = (list.data ?? []) as PanelIntegration[];
+  const groups = groupIntegrations(moduleOnly ? focusIntegration(all, service) : all);
 
   return (
     <AdminLayout>

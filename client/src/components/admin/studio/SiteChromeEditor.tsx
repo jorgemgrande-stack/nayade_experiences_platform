@@ -5,7 +5,7 @@
  * mismos procedimientos que el CMS.
  */
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
 
-export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]; onChanged: () => void }) {
+export function SiteChromeEditor({ targets, onChanged, focusMenuItem }: { targets: LinkTarget[]; onChanged: () => void; focusMenuItem?: number | null }) {
   const tx = useStudioText();
   const theme = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false });
   const save = trpc.integrations.themeSave.useMutation();
@@ -245,7 +245,7 @@ export function SiteChromeEditor({ targets, onChanged }: { targets: LinkTarget[]
         </div>
         <p className="text-xs text-muted-foreground">{tx("Los datos de contacto y el logotipo se cambian en «Estilo global». Los textos legales se enlazan siempre.")}</p>
         <FooterSocialEditor value={v.site_footer_social} onChange={(json) => set({ site_footer_social: json })} />
-        <MenuEditor zone="footer" title={tx("Enlaces del pie")} targets={targets} onChanged={onChanged} />
+        <MenuEditor zone="footer" title={tx("Enlaces del pie")} targets={targets} onChanged={onChanged} focusItem={focusMenuItem ?? null} />
         <p className="text-xs text-muted-foreground">{tx("Para organizar el pie en columnas, crea en «Menús» del CMS (zona Pie) un elemento sin enlace como título de columna y cuelga de él sus enlaces: hasta 4 columnas. Los elementos con enlace de primer nivel forman la franja legal inferior.")}</p>
         <FooterTranslationsButton />
       </section>
@@ -274,8 +274,8 @@ function ChromeColor({ id, label, value, onChange }: { id: string; label: string
 
 type MenuRow = { id: number; label: string; url: string | null; parentId: number | null; sortOrder: number; isActive: boolean };
 
-/** Enlaces de primer nivel de un menú: renombrar, cambiar a dónde llevan, ocultar, ordenar, quitar y añadir. */
-function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "footer"; title: string; targets: LinkTarget[]; onChanged: () => void }) {
+/** Enlaces de un menú y los de dentro de cada uno (columnas del pie, submenús): renombrar, cambiar a dónde llevan, ocultar, ordenar, quitar y añadir. */
+function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zone: "header" | "footer"; title: string; targets: LinkTarget[]; onChanged: () => void; focusItem?: number | null }) {
   const tx = useStudioText();
   const utils = trpc.useUtils();
   const q = trpc.cms.getMenuItems.useQuery({ zone });
@@ -291,16 +291,101 @@ function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "foo
   const [confirmId, setConfirmId] = useState<number | null>(null);
 
   const all = (q.data ?? []) as MenuRow[];
-  const rows = all.filter((m) => !m.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
-  const childrenOf = (id: number) => all.filter((m) => m.parentId === id).length;
+  const byOrder = (a: MenuRow, b: MenuRow) => a.sortOrder - b.sortOrder;
+  const rows = all.filter((m) => !m.parentId).sort(byOrder);
+  const childrenOf = (id: number) => all.filter((m) => m.parentId === id).sort(byOrder);
   const busy = create.isPending || update.isPending || remove.isPending || reorder.isPending;
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [flash, setFlash] = useState<number | null>(null);
+  // Un enlace elegido en el lienzo: se despliega su columna y se lleva a la vista
+  useEffect(() => {
+    if (focusItem == null || !q.data) return;
+    const hit = all.find((m) => m.id === focusItem);
+    if (!hit) return;
+    if (hit.parentId) setOpen((s) => (s.has(hit.parentId as number) ? s : new Set(s).add(hit.parentId as number)));
+    setFlash(focusItem);
+    const t = setTimeout(() => document.querySelector(`[data-menu-row="${focusItem}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
+    const u = setTimeout(() => setFlash(null), 2500);
+    return () => { clearTimeout(t); clearTimeout(u); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusItem, q.data]);
+  const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Un enlace que sale de la web se abre en pestaña nueva; uno interno, en la misma.
+  const targetFor = (url: string) => (/^https?:\/\//i.test(url) ? "_blank" as const : "_self" as const);
 
-  const move = (i: number, dir: -1 | 1) => {
-    const next = [...rows];
+  const move = (list: MenuRow[], i: number, dir: -1 | 1) => {
+    const next = [...list];
     const j = i + dir;
     if (j < 0 || j >= next.length) return;
     [next[i], next[j]] = [next[j], next[i]];
     reorder.mutate({ items: next.map((m, k) => ({ id: m.id, sortOrder: (k + 1) * 10 })) });
+  };
+
+  const renderRow = (m: MenuRow, list: MenuRow[], i: number, depth: 0 | 1) => {
+    const kids = depth === 0 ? childrenOf(m.id) : [];
+    const expanded = open.has(m.id);
+    return (
+      <div key={m.id} data-menu-row={m.id} className={cn("min-w-0 space-y-2 rounded-lg border border-border p-3", depth === 1 && "bg-muted/30", !m.isActive && "opacity-60", flash === m.id && "ring-2 ring-primary")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {depth === 0 && (
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => toggle(m.id)} aria-expanded={expanded} aria-label={expanded ? tx("Ocultar sus enlaces") : tx("Ver sus enlaces")}>
+              {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </Button>
+          )}
+          <Input
+            aria-label={tx("Texto del enlace")}
+            defaultValue={m.label}
+            maxLength={60}
+            className="h-8 min-w-[8rem] flex-1"
+            onBlur={(e) => {
+              const label = e.target.value.trim();
+              if (label && label !== m.label) update.mutate({ id: m.id, label });
+              else if (!label) e.target.value = m.label;
+            }}
+          />
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0 || busy} onClick={() => move(list, i, -1)} aria-label={tx("Subir")}>
+            <ArrowUp className="h-4 w-4" />
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === list.length - 1 || busy} onClick={() => move(list, i, 1)} aria-label={tx("Bajar")}>
+            <ArrowDown className="h-4 w-4" />
+          </Button>
+          {confirmId === m.id ? (
+            <Button type="button" variant="destructive" size="sm" className="h-8" disabled={busy} onClick={() => (remove.mutate({ id: m.id }), setConfirmId(null))}>{tx("Quitar")}</Button>
+          ) : (
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setConfirmId(m.id)} aria-label={tx("Quitar este enlace")}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+        {confirmId === m.id && kids.length > 0 && (
+          <p className="text-xs text-destructive">{tx("Se quitarán también sus {n} enlaces.", { n: kids.length })}</p>
+        )}
+        <LinkPicker
+          value={m.url ?? ""}
+          onChange={(url) => url !== (m.url ?? "") && update.mutate({ id: m.id, url, target: targetFor(url) })}
+          targets={targets}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{depth === 0 && kids.length ? tx("{n} enlaces dentro", { n: kids.length }) : ""}</span>
+          <label className="flex items-center gap-2">{tx("Visible")}<Switch checked={m.isActive} onCheckedChange={(x) => update.mutate({ id: m.id, isActive: x })} aria-label={tx("Visible")} />
+          </label>
+        </div>
+        {depth === 0 && expanded && (
+          <div className="space-y-2 border-l-2 border-border pl-3">
+            {kids.length === 0 && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{tx("Todavía no tiene enlaces dentro.")}</p>}
+            {kids.map((c, k) => renderRow(c, kids, k, 1))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => create.mutate({ label: tx("Nuevo enlace"), url: "/", parentId: m.id, menuZone: zone, sortOrder: ((kids.at(-1)?.sortOrder ?? 0) || kids.length * 10) + 10, target: "_self", isActive: true })}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Añadir enlace aquí dentro")}</Button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -311,48 +396,13 @@ function MenuEditor({ zone, title, targets, onChanged }: { zone: "header" | "foo
       </div>
       {q.isLoading && <p className="text-xs text-muted-foreground">{tx("Cargando…")}</p>}
       {!q.isLoading && rows.length === 0 && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{tx("Todavía no hay enlaces.")}</p>}
-      {rows.map((m, i) => (
-        <div key={m.id} className={cn("space-y-2 rounded-lg border border-border p-3", !m.isActive && "opacity-60")}>
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label={tx("Texto del enlace")}
-              defaultValue={m.label}
-              maxLength={60}
-              className="h-8"
-              onBlur={(e) => {
-                const label = e.target.value.trim();
-                if (label && label !== m.label) update.mutate({ id: m.id, label });
-                else if (!label) e.target.value = m.label;
-              }}
-            />
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0 || busy} onClick={() => move(i, -1)} aria-label={tx("Subir")}>
-              <ArrowUp className="h-4 w-4" />
-            </Button>
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === rows.length - 1 || busy} onClick={() => move(i, 1)} aria-label={tx("Bajar")}>
-              <ArrowDown className="h-4 w-4" />
-            </Button>
-            {confirmId === m.id ? (
-              <Button type="button" variant="destructive" size="sm" className="h-8" disabled={busy} onClick={() => (remove.mutate({ id: m.id }), setConfirmId(null))}>{tx("Quitar")}</Button>
-            ) : (
-              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setConfirmId(m.id)} aria-label={tx("Quitar este enlace")}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-          <LinkPicker value={m.url ?? ""} onChange={(url) => url !== (m.url ?? "") && update.mutate({ id: m.id, url })} targets={targets} />
-          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>{childrenOf(m.id) ? tx("{id} enlaces en su submenú (se editan en «Menús» del CMS)", { id: childrenOf(m.id) }) : ""}</span>
-            <label className="flex items-center gap-2">{tx("Visible")}<Switch checked={m.isActive} onCheckedChange={(x) => update.mutate({ id: m.id, isActive: x })} aria-label={tx("Visible")} />
-            </label>
-          </div>
-        </div>
-      ))}
+      {rows.map((m, i) => renderRow(m, rows, i, 0))}
       <Button
         type="button"
         variant="outline"
         size="sm"
         disabled={busy}
-        onClick={() => create.mutate({ label: "Nuevo enlace", url: "/", menuZone: zone, sortOrder: ((rows.at(-1)?.sortOrder ?? 0) || rows.length * 10) + 10, target: "_self", isActive: true })}
+        onClick={() => create.mutate({ label: tx("Nuevo enlace"), url: "/", menuZone: zone, sortOrder: ((rows.at(-1)?.sortOrder ?? 0) || rows.length * 10) + 10, target: "_self", isActive: true })}
       >
         <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Añadir enlace")}</Button>
     </div>

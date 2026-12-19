@@ -773,7 +773,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
     upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
     newsletter: {
-      eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
+      eyebrow: "Newsletter", title: "Recibe nuestras novedades", intro: "Suscríbete y te contaremos lo más interesante directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",

@@ -51,7 +51,7 @@ export type FromCanvas =
   /** Se ha pulsado una parte (texto) de un bloque: titular, subtítulo, botón… */
   | { kind: "part"; id: string; key: string }
   /** Se ha pulsado una parte de la cabecera o del pie (logotipo, navegación, teléfono, botón, enlaces) */
-  | { kind: "chromePart"; key: string }
+  | { kind: "chromePart"; key: string; menuItem?: number }
   | { kind: "whatsapp" }
   /** Elegir una imagen de la biblioteca multimedia para el campo `key` del bloque (pulsando la imagen o su hueco) */
   | { kind: "pickImage"; id: string; key: string }
