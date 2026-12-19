@@ -41,6 +41,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "whatsappCloud.setup",
   "whatsappCloud.metaRequirements",
   "whatsappCloud.metaSignup",
+  "whatsappCloud.activationRequest",
   "whatsappCloud.settings",
   // Base de conocimiento: preparación (texto de la empresa en su base de datos); no envía ni consume IA
   "whatsappCloud.knowledge",
@@ -64,6 +65,7 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   // Elephant WhatsApp AI: asistente de conexión con Meta y ajustes de la IA
   "whatsappCloud.verify",
   "whatsappCloud.subscribe",
+  "whatsappCloud.requestActivation",
   "whatsappCloud.metaStart",
   "whatsappCloud.metaComplete",
   "whatsappCloud.metaContinue",
