@@ -4,7 +4,9 @@ Este archivo proporciona a Claude (en VS Code o cualquier entorno de desarrollo)
 
 > **Despliegues de Elephant Source (Core y CRM): procedimiento permanente en [docs/elephant-source/AUTONOMIA_DESPLIEGUES.md](docs/elephant-source/AUTONOMIA_DESPLIEGUES.md).**
 > - Se integra en `integration/elephant-source` y la cadena automática publica en live y en production.
-> - Nunca se despliega production a mano. Para un cambio que solo toca el CRM: `gh workflow run ci.yml --ref integration/elephant-source`.
+> - Nunca se despliega production a mano.
+> - Tras fusionar en el CRM (o en la web) **no se lanza nada**: su propio CI inicia la publicación. Solo se comprueba el resultado.
+> - `gh workflow run ci.yml --ref integration/elephant-source` queda para **recuperación**: cuando la publicación automática no arrancó o falló, y sin otra publicación en curso.
 > - El resultado se verifica en `https://admin.bigelephant.es/version.txt`.
 > - Lo extraordinario (cobros, autorización, seguridad, borrados, migraciones destructivas, interruptores) espera la aprobación del propietario.
 
