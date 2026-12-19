@@ -5,6 +5,7 @@ import {
   type RecurringSchedule,
 } from "../shared/recurringSessions";
 import { utcMsToLocal } from "../shared/editions";
+import { sameStartTime } from "../shared/recurringSessions";
 import { invoiceLinesFor } from "./shopOrdersDb";
 import { chargedInvoiceAmounts } from "./invoiceCalc";
 
@@ -367,5 +368,17 @@ describe("INCIDENCIA 19/12/2026 · cambiar la hora de UNA convocatoria no la ret
   it("dos convocatorias el mismo día (una cancelada y otra abierta): vale la abierta", () => {
     const cal = [...calendar({ "2026-12-21": "08:00" }), { startsAt: at("2027-01-04", "06:00"), endsAt: at("2027-01-04", "06:30"), open: false, seatsLeft: null as number | null }];
     expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, cal)?.map((s) => s.startsOn)).toEqual(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11"]);
+  });
+});
+
+describe("línea del carrito del bono: la hora de cada sesión", () => {
+  it("todas a la misma hora → una sola hora para la línea", () => {
+    expect(sameStartTime([{ startTime: "07:30" }, { startTime: "07:30" }, { startTime: "07:30" }])).toBe(true);
+  });
+  it("21/12 movida a las 08:00 y el resto a las 07:30 → no se puede mostrar la hora de la primera para todas", () => {
+    expect(sameStartTime([{ startTime: "08:00" }, { startTime: "07:30" }, { startTime: "07:30" }, { startTime: "07:30" }])).toBe(false);
+  });
+  it("sin sesiones no rompe", () => {
+    expect(sameStartTime([])).toBe(true);
   });
 });
