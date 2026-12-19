@@ -84,6 +84,9 @@ describe.skipIf(!URL_)("circuito comercial de punta a punta (MySQL real, Stripe 
   const caps = new MemoryCapabilityStore();
   const limits = new MemoryTenantLimitStore();
   const gw = new FakeStripeGateway();
+  // El simulador de Stripe sigue el mismo reloj virtual que el resto del circuito. Con el reloj real el prorrateo dependía del día en que
+  // se ejecutaba la prueba: pasado el fin del periodo simulado salía a 0, no había factura y la compra se quedaba en «processing».
+  Object.defineProperty(gw, "now", { get: () => Math.floor(clock / 1000), configurable: true });
   const provider = memoryProvider();
 
   type Res = { status: number; json: any; raw: string };
@@ -403,7 +406,7 @@ describe.skipIf(!URL_)("circuito comercial de punta a punta (MySQL real, Stripe 
     const lines = await invoiceLines.linesOf(inv);
     expect(lines).toEqual([expect.objectContaining({ productKey: "connect-people", proration: true, refundedCents: 0 })]);
     const ch = gw.chargeForInvoice(inv);
-    // El prorrateo del simulador usa el reloj real (gw.now sin fijar): su importe baja con el tiempo, así que el reembolso se acota a la línea
+    // El prorrateo es el de la línea de la factura (reloj virtual del simulador); el reembolso se acota a ella
     const total = lines[0].amountCents + (lines[0].taxCents ?? 0);
     const refund = Math.min(250, total);
     expect(refund).toBeGreaterThan(0);
