@@ -67,12 +67,14 @@ describe.skipIf(!URL_)("control antivirus de adjuntos (e2e MySQL) — servicio d
     const [rows] = (await k.s.crmPool.query("SELECT version FROM crm_settings_history WHERE setting_key = 'support.attachments.antivirus'")) as unknown as [any[]];
     expect(rows.length).toBe(1);
     const t = await k.ticket();
+    k.s.support!.av.hold = true; // veredicto retenido: la cuarentena no depende de la velocidad de la máquina
     const up = await k.upload(t);
     expect(up.status).toBe(201);
     const aid = up.json.attachment.id as number;
     ok(await k.core("POST", `/tenants/${k.tenantId}/tickets/${t}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [aid] }), 201);
     // recién subido: cuarentena (423) hasta que el análisis lo declare limpio
     expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}`)).status).toBe(423);
+    k.s.support!.av.hold = false;
     let clean = false;
     for (let i = 0; i < 40 && !clean; i++) {
       clean = (await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${aid}`)).status === 200;

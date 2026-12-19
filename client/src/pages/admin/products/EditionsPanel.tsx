@@ -8,7 +8,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { CalendarDays, Check, Copy, Layers, Lock, Mail, Pencil, Plus, RotateCcw, Trash2, UserPlus, Users, XCircle } from "lucide-react";
+import { CalendarDays, Check, Clock, Copy, Layers, Lock, Mail, Pencil, Plus, RotateCcw, Trash2, UserPlus, Users, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
+import { usePanelText } from "@/i18n/usePanelText";
+import { EditionsRetimeDialog, type RetimeScope } from "./EditionsRetimeDialog";
+import { EditionsWeeklyDialog } from "./EditionsWeeklyDialog";
 import { LOCALE_META, type Translate } from "@shared/i18n/core";
 import { TONE_BADGE } from "@/lib/panelTones";
 import {
@@ -176,6 +179,10 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
   const [enrollFor, setEnrollFor] = useState<EditionItem | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<EditionItem | null>(null);
   const [notifyOpen, setNotifyOpen] = useState(false);
+  const px = usePanelText();
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
+  const [marked, setMarked] = useState<number[]>([]);
+  const [retime, setRetime] = useState<{ scope: RetimeScope; fromId: number | null } | null>(null);
   const refresh = () => {
     utils.products.editions.list.invalidate();
     utils.products.editions.upcoming.invalidate();
@@ -201,6 +208,12 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setWeeklyOpen(true)} data-testid="abrir-anadir-fechas">
+              <CalendarDays className="mr-1.5 h-4 w-4" aria-hidden="true" /> {px("Añadir próximas fechas")}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setRetime({ scope: marked.length ? "marked" : "all", fromId: null })} data-testid="abrir-cambiar-horario">
+              <Clock className="mr-1.5 h-4 w-4" aria-hidden="true" /> {px("Cambiar horario")}{marked.length ? ` (${marked.length})` : ""}
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setNotifyOpen(true)}>
               <Mail className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("productsEditions.notices")}
             </Button>
@@ -222,7 +235,10 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
                 <li key={e.id} className="rounded-xl border border-border p-4" data-testid="convocatoria">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-medium text-foreground">{e.label}</p>
+                      <label className="flex items-center gap-2 font-medium text-foreground">
+                        <input type="checkbox" checked={marked.includes(e.id)} onChange={(ev) => setMarked((m) => (ev.target.checked ? [...m, e.id] : m.filter((x) => x !== e.id)))} aria-label={`${px("Marcar para cambiar la hora")}: ${e.label}`} />
+                        {e.label}
+                      </label>
                       <p className="text-sm text-muted-foreground">{formatEditionDates(e.startsAt, e.endsAt, e.timezone, !e.sessionCount, intlTag(locale))}{e.sessionCount ? ` · ${t("productsEditions.sessionsCount", { n: e.sessionCount })}` : ""}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -250,6 +266,11 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
                     <Button type="button" size="sm" variant="outline" disabled={duplicate.isPending} onClick={() => duplicate.mutate({ id: e.id })}>
                       <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> {t("productsEditions.action.duplicate")}
                     </Button>
+                    {e.status !== "cancelled" && e.startsAt > Date.now() && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => setRetime({ scope: "from", fromId: e.id })}>
+                        <Clock className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> {px("Cambiar hora de esta y las siguientes")}
+                      </Button>
+                    )}
                     {e.status !== "cancelled" && (
                       <Button type="button" size="sm" variant="outline" onClick={() => setConfirmCancel(e)}>
                         <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> {t("productsEditions.action.cancelEdition")}
@@ -267,6 +288,8 @@ export function EditionsPanel({ experienceId, title, open, onOpenChange }: { exp
       {editing && experienceId && <EditionFormDialog experienceId={experienceId} state={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
       {enrollFor && <EnrollmentsDialog edition={enrollFor} onClose={() => setEnrollFor(null)} onChanged={refresh} />}
       {notifyOpen && <NotifyDialog onClose={() => setNotifyOpen(false)} />}
+      {weeklyOpen && experienceId && <EditionsWeeklyDialog experienceId={experienceId} onClose={() => setWeeklyOpen(false)} onDone={refresh} />}
+      {retime && experienceId && <EditionsRetimeDialog experienceId={experienceId} editions={items} markedIds={marked} initialScope={retime.scope} fromId={retime.fromId} onClose={() => setRetime(null)} onDone={() => { setMarked([]); refresh(); }} />}
 
       <AlertDialog open={!!confirmCancel} onOpenChange={(o) => !o && setConfirmCancel(null)}>
         <AlertDialogContent>
