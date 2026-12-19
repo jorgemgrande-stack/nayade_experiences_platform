@@ -111,11 +111,16 @@ export async function messagingHealth(fetchImpl: GraphFetch, c: Pick<WhatsappCre
   const h = j?.health_status;
   const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 400) : null);
   const items: MetaRequirement[] = [];
+  const overall = String(h?.can_send_message ?? "").toLowerCase();
   for (const e of Array.isArray(h?.entities) ? h.entities : []) {
     const entity = HEALTH_ENTITIES[String(e?.entity_type)] ?? "other";
+    // «Impide enviar» solo si Meta dice que ESA parte (o, sin dato, el conjunto) está bloqueada. Un aviso de Meta sobre otra
+    // función (llamadas, SIP…) no impide enviar mensajes: se muestra como «Limita el envío» mientras Meta diga que se puede enviar.
+    const own = String(e?.can_send_message ?? "").toLowerCase();
+    const blocked = own ? own === "blocked" : overall !== "available" && overall !== "limited";
     for (const x of Array.isArray(e?.errors) ? e.errors : []) {
       const text = s(x?.error_description);
-      if (text) items.push({ entity, blocked: true, text, solution: s(x?.possible_solution) });
+      if (text) items.push({ entity, blocked, text, solution: s(x?.possible_solution) });
     }
     for (const info of Array.isArray(e?.additional_info) ? e.additional_info : []) {
       const text = s(info);

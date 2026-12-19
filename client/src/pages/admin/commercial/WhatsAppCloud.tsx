@@ -378,6 +378,9 @@ function whatsappSteps(licence: ModuleLicence, report: { steps: SetupStep[] } | 
 
 const META_APP = "En developers.facebook.com, abre tu app";
 
+/** Estado de la solicitud de activación en el soporte, en palabras de la empresa. */
+const ACTIVATION_STATUS: Record<string, string> = { open: "Recibida", in_progress: "En curso", waiting_customer: "Esperando tu respuesta" };
+
 /** Conexión con Meta, un paso cada vez, con el estado real de cada comprobación. */
 function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpenInbox: () => void }) {
   const pending = licence === "pending_setup";
@@ -390,6 +393,13 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
       void utils.whatsappCloud.status.invalidate();
     },
   });
+  // «Pedir la activación»: solicitud identificada en el soporte de la empresa (una sola; sin claves ni datos de la cuenta)
+  const activation = trpc.whatsappCloud.activationRequest.useQuery(undefined, { enabled: pending, retry: false, refetchOnWindowFocus: false });
+  const requestActivation = trpc.whatsappCloud.requestActivation.useMutation({ onSuccess: () => void utils.whatsappCloud.activationRequest.invalidate() });
+  const checkActivated = async () => {
+    await activation.refetch();
+    await utils.subscription.overview.invalidate();
+  };
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const r = q.data!;
@@ -456,11 +466,30 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
           icon: <Rocket />,
           intro: !pending
             ? "El módulo está activado."
-            : r.ready
-              ? "La conexión está verificada. El equipo de Elephant activa el módulo al iniciar la puesta en marcha."
-              : "El equipo de Elephant activa el módulo cuando la conexión está verificada. Termina antes los pasos anteriores.",
-          body: pending ? <p className="text-sm text-muted-foreground">Hasta entonces no se envía ni se recibe nada.</p> : null,
-          primary: pending && r.ready ? { label: "Pedir la activación", href: "/admin/soporte" } : null,
+            : activation.data?.state === "requested"
+              ? "Tu solicitud está enviada. El equipo de Elephant la revisa y activa el módulo; no tienes que hacer nada más."
+              : r.ready
+                ? "La conexión está verificada. Pide la activación y el equipo de Elephant activa el módulo."
+                : "El equipo de Elephant activa el módulo cuando la conexión está verificada. Termina antes los pasos anteriores.",
+          error: pending ? (requestActivation.error?.message ?? null) : null,
+          body: pending ? (
+            <div className="space-y-1 text-sm text-muted-foreground">
+              {activation.data?.state === "requested" && (
+                <p className="font-medium text-foreground">
+                  Solicitud nº {activation.data.ticketId} · {ACTIVATION_STATUS[activation.data.status] ?? "En curso"}
+                  {activation.data.createdAt ? ` · enviada el ${new Date(activation.data.createdAt).toLocaleDateString("es-ES")}` : ""}
+                </p>
+              )}
+              <p>Hasta que esté activado no se envía ni se recibe nada: los pasos del primer mensaje y la primera respuesta se abren al activarse.</p>
+            </div>
+          ) : null,
+          primary:
+            pending && r.ready && activation.data?.state !== "requested"
+              ? { label: "Pedir la activación", onClick: () => requestActivation.mutate(), busy: requestActivation.isPending || activation.isLoading, icon: <Rocket className="mr-2 h-4 w-4 shrink-0" /> }
+              : pending && activation.data?.state === "requested"
+                ? { label: "Comprobar si ya está activado", onClick: () => void checkActivated(), busy: activation.isFetching, icon: <RefreshCw className="mr-2 h-4 w-4 shrink-0" /> }
+                : null,
+          secondary: pending && activation.data?.state === "requested" ? { label: "Ver mi solicitud", href: "/admin/soporte" } : null,
         };
       case "mensaje":
         return {
