@@ -518,6 +518,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     tenants,
     ...(supportKit ? { support: supportKit } : {}),
     async close() {
+      av.hold = false; // si una prueba falló con el veredicto retenido, no dejar el análisis colgado
       scanWorker?.stop();
       agent.destroy();
       appServer.closeAllConnections();
