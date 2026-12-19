@@ -104,7 +104,7 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     expect(p.items.map((i) => i.skip)).toEqual(["past", null, null, null, "cancelled"]);
     expect(p.willChange).toBe(3);
     expect(p.impact.requests).toBe(1);
-    expect(p.impact.bonds).toEqual([{ entitlementId: 1, customerName: "Ana Sintética", sessions: 2 }]); // 28/12 y 04/01 del bono
+    expect(p.impact.bonds).toEqual([{ entitlementId: 1, customerName: "Ana Sintética", sessions: 2, needsUpdate: true }]); // 28/12 y 04/01 del bono
     expect(JSON.stringify(await q("SELECT * FROM product_editions ORDER BY id"))).toBe(before);
   });
 
@@ -277,9 +277,16 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     await q("UPDATE recurring_session_entitlements SET sessions_json = ? WHERE id = 1", [JSON.stringify(old)]);
     const before = await edition(id);
     const others = JSON.stringify(await q("SELECT * FROM product_editions WHERE id <> ? ORDER BY id", [id]));
+    // Segundo bono (otra clienta, vendido DESPUÉS del cambio): ya tiene el 21/12 a las 08:00 → relacionado, pero al día
+    const ok = JSON.stringify(old.map((x: any) => (x.startsOn === "2026-12-21" ? { ...x, startTime: "08:00", startsAt: at("2026-12-21", "08:00"), endsAt: at("2026-12-21", "08:00") + 30 * 60_000 } : x)));
+    await q("INSERT INTO recurring_session_entitlements (offer_id, reservation_id, merchant_order, customer_name, customer_email, locale, seats, timezone, duration_minutes, sessions_json, first_session_at, last_session_at, status, notice_status, zoom_status, granted_at, updated_at) VALUES (1,2,'ORD-2','Berta Sintética','berta@sintetico.invalid','de',1,?,30,?,?,?,'active','sent','sent',1,1)", [TZ, ok, at("2026-12-14", "07:30"), at("2027-01-04", "07:30")]);
+    const [ent2Before] = await q("SELECT * FROM recurring_session_entitlements WHERE id = 2");
     const p = await r.previewRetime(24, [id], "08:00", NOW);
     expect(p.items[0]).toMatchObject({ repair: true, skip: null });
-    expect(p.impact.bonds).toEqual([{ entitlementId: 1, customerName: "Ana Sintética", sessions: 1 }]);
+    expect(p.impact.bonds).toEqual([
+      { entitlementId: 1, customerName: "Ana Sintética", sessions: 1, needsUpdate: true },
+      { entitlementId: 2, customerName: "Berta Sintética", sessions: 1, needsUpdate: false },
+    ]);
     const res = await r.applyRetime(24, [id], "08:00", { actor: { id: 7, name: "Indira" } }, NOW);
     expect(res.applied).toBe(1);
     const after = await edition(id);
@@ -295,6 +302,8 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     expect(s2.find((x: any) => x.startsOn === "2026-12-21").startTime).toBe("08:00");
     expect(s2.find((x: any) => x.startsOn === "2026-12-14").startTime).toBe("07:30"); // la pasada, intacta
     expect(JSON.stringify(await q("SELECT * FROM product_editions WHERE id <> ? ORDER BY id", [id]))).toBe(others);
+    // el bono ya al día queda íntegramente intacto
+    expect(JSON.stringify((await q("SELECT * FROM recurring_session_entitlements WHERE id = 2"))[0])).toBe(JSON.stringify(ent2Before));
     expect(sent).toHaveLength(0);
   });
 });

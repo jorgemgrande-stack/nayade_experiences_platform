@@ -159,9 +159,19 @@ export function EditionsRetimeDialog({ experienceId, editions, markedIds, initia
                     <ul className="mt-1 list-disc space-y-0.5 pl-5">
                       <li>{p.impact.enrollments} {px("Inscripciones activas en estas convocatorias")}</li>
                       <li>{p.impact.requests} {px("Solicitudes de la web que las citan")}</li>
-                      <li>{p.impact.bonds.length} {px("Bonos vendidos con sesiones en estas fechas")}{p.impact.bonds.length ? `: ${p.impact.bonds.map((b) => b.customerName || `#${b.entitlementId}`).join(", ")}` : ""}</li>
+                      {(() => {
+                        const names = (l: typeof p.impact.bonds) => l.map((b) => b.customerName || `#${b.entitlementId}`).join(", ");
+                        const upd = p.impact.bonds.filter((b) => b.needsUpdate);
+                        const ok = p.impact.bonds.filter((b) => !b.needsUpdate);
+                        return (
+                          <>
+                            <li data-testid="bonos-actualizar">{upd.length} {px("Bonos vendidos que se ponen al día")}{upd.length ? `: ${names(upd)}` : ""}</li>
+                            {ok.length > 0 && <li data-testid="bonos-al-dia">{ok.length} {px("Bonos relacionados que ya están al día y no se tocan")}: {names(ok)}</li>}
+                          </>
+                        );
+                      })()}
                     </ul>
-                    {(p.impact.bonds.length > 0 || p.impact.enrollments > 0) && <p className="mt-2 text-muted-foreground">{px("Su horario se pondrá al día automáticamente. Nadie recibe un aviso: si quieres, avísales tú.")}</p>}
+                    {(p.impact.bonds.some((b) => b.needsUpdate) || p.impact.enrollments > 0) && <p className="mt-2 text-muted-foreground">{px("Su horario se pondrá al día automáticamente. Nadie recibe un aviso: si quieres, avísales tú.")}</p>}
                   </div>
                 )}
               </section>

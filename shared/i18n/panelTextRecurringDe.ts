@@ -86,6 +86,8 @@ export const PANEL_TEXT_RECURRING_DE: Record<string, string> = {
   "Inscripciones activas en estas convocatorias": "aktive Anmeldungen für diese Termine",
   "Solicitudes de la web que las citan": "Anfragen von der Website zu diesen Terminen",
   "Bonos vendidos con sesiones en estas fechas": "verkaufte Pakete mit Sessions an diesen Terminen",
+  "Bonos vendidos que se ponen al día": "verkaufte Pakete, die aktualisiert werden",
+  "Bonos relacionados que ya están al día y no se tocan": "zugehörige Pakete, die bereits aktuell sind und nicht verändert werden",
   "Su horario se pondrá al día automáticamente. Nadie recibe un aviso: si quieres, avísales tú.": "Ihre Zeiten werden automatisch aktualisiert. Niemand wird benachrichtigt – informiere die Personen bei Bedarf selbst.",
   "Últimos cambios de horario": "Letzte Zeitänderungen",
   "convocatorias": "Termine",
