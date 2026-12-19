@@ -192,7 +192,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
         </button>
       )}
       {n > 1 && dots && (
-        <div className="absolute inset-x-0 bottom-5 z-10 flex justify-center gap-2" role="tablist" aria-label="Diapositivas">
+        <div className="absolute inset-x-0 bottom-5 z-10 flex justify-center gap-4" role="tablist" aria-label="Diapositivas">
           {slides.map((_, i) => (
             <button
               key={i}
@@ -201,7 +201,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
               aria-selected={i === index}
               aria-label={`Ir a la diapositiva ${i + 1}`}
               onClick={() => go(i)}
-              className={cn("h-2.5 rounded-full transition-all", i === index ? "w-8 bg-white" : "w-2.5 bg-white/50 hover:bg-white/80")}
+              className={cn("relative h-2.5 rounded-full transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white", i === index ? "w-8 bg-white" : "w-2.5 bg-white/50 hover:bg-white/80")}
             />
           ))}
         </div>
