@@ -1708,10 +1708,14 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
         {d.items.map((it, i) => {
           const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
           return (
-            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : "rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm"}>
+            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
+              {it.imageUrl ? (
+                <img src={it.imageUrl} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+              ) : (
               <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
+              )}
               <div className="min-w-0">
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />

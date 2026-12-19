@@ -393,6 +393,9 @@ export interface FeatureItem {
   icon: string;
   title: string;
   text: string;
+  /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
+  imageUrl?: string;
+  imageAlt?: string;
 }
 export interface TestimonialItem {
   quote: string;

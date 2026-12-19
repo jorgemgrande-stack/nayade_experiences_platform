@@ -611,6 +611,8 @@ export const MODULES: readonly ModuleDef[] = [
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
+        { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
+        { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "text", label: "Texto", kind: "text", max: 400, multiline: true },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
