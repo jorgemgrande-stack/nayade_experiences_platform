@@ -17,7 +17,7 @@ import { testProvider } from "../_core/credentials/testers";
 import { POSTMARK_PROVIDER_ID } from "../mail/tenantPostmark";
 import { setPostmarkVerification } from "../mail/tenantPostmarkHealth";
 import { integrationHealth, recordCheck } from "../_core/credentials/health";
-import { fieldProblems, panelIntegrations, type VisibilityInput } from "../_core/credentials/presentation";
+import { fieldProblems, integrationWritable, panelIntegrations, type VisibilityInput } from "../_core/credentials/presentation";
 import { getTenantMode } from "../_core/tenant";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { buildSubscriptionOverview } from "../subscriptionOverview";
@@ -72,6 +72,29 @@ async function integrationVisibility(): Promise<VisibilityInput> {
   }
 }
 
+/**
+ * Control de servidor de save / test / clear (antes de abrir la bóveda): la integración debe servir a una licencia ACTIVA o
+ * pendiente de configurar de la empresa en curso. Ni la lista de la pantalla, ni `?servicio=`, ni tener datos ya guardados
+ * dan derecho a gestionar; tampoco para quitar (clear): sin licencia habilitante para escribir, las tres acciones se deniegan.
+ * Si no se pueden leer las licencias, se deniega (aquí no se abre por defecto).
+ */
+async function assertManageable(providerId: string): Promise<void> {
+  const p = getProvider(providerId);
+  if (!p) throw new TRPCError({ code: "BAD_REQUEST", message: "Proveedor desconocido" });
+  let w: VisibilityInput;
+  try {
+    const access = getCapabilityAccess();
+    const o = buildSubscriptionOverview({ mode: getTenantMode(), enforcing: access.enforcing(), grants: await access.list(), now: access.currentTime() });
+    if (o.licensing !== "capabilities") return; // sin licencias por capacidad: como siempre
+    const active = new Set([...o.visible.filter((c) => !o.readOnly.includes(c)), ...o.setupPending]);
+    w = { licensed: true, can: (id) => active.has(id) };
+  } catch {
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo verificar la licencia. Inténtalo de nuevo en unos minutos." });
+  }
+  if (integrationWritable(p, w)) return;
+  throw new TRPCError({ code: "FORBIDDEN", message: "Tu licencia actual no incluye esta integración." });
+}
+
 export const integrationsRouter = router({
   /** Identidad corporativa pública (marca, logotipo, colores, tipografía). */
   themeGet: adminProcedure.query(async () => {
@@ -119,8 +142,8 @@ export const integrationsRouter = router({
     .input(z.object({ provider: providerSchema, values: z.record(z.string().max(64), z.string().max(8000)) })) // cada campo tiene su límite (fieldProblems)
     .mutation(async ({ ctx, input }) => {
       requireMulti();
-      const provider = getProvider(input.provider);
-      if (!provider) throw new TRPCError({ code: "BAD_REQUEST", message: "Proveedor desconocido" });
+      await assertManageable(input.provider);
+      const provider = getProvider(input.provider)!;
       // Avisos en español con el nombre que ve el usuario (la bóveda vuelve a validar al guardar)
       const problems = fieldProblems(provider, input.values);
       // Los campos que gestiona una pantalla propia (tokens generados, marcas de comprobación) no se escriben desde aquí
@@ -139,6 +162,7 @@ export const integrationsRouter = router({
   /** WhatsApp se desconecta antes en Meta; si Meta no lo confirma, no se borra nada. `force` borra solo en Elephant. */
   clear: adminProcedure.input(z.object({ provider: providerSchema, force: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
     requireMulti();
+    await assertManageable(input.provider);
     // Las claves de Zadarma las gestiona Telefonía: borrarlas aquí dejaría la cuenta «activa» sin claves.
     if (input.provider === "zadarma") throw new TRPCError({ code: "BAD_REQUEST", message: "Las claves de Zadarma se gestionan desde Telefonía › «Desconectar la cuenta»." });
     if (input.provider === "zadarma_sip") throw new TRPCError({ code: "BAD_REQUEST", message: "Las credenciales SIP se gestionan desde Telefonía › Voz con IA › «Quitar credenciales SIP»." });
@@ -151,7 +175,7 @@ export const integrationsRouter = router({
 
   test: adminProcedure.input(z.object({ provider: providerSchema })).mutation(async ({ ctx, input }) => {
     requireMulti();
-    if (!getProvider(input.provider)) throw new TRPCError({ code: "BAD_REQUEST", message: "Proveedor desconocido" });
+    await assertManageable(input.provider);
     const values = await getVault().resolve(input.provider);
     const r = await testProvider(input.provider, values);
     // El resultado queda registrado (sin secretos) y se ve también en la ficha de la empresa del plano de control

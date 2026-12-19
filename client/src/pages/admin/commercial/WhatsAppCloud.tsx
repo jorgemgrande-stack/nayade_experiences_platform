@@ -405,26 +405,26 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
         return {
           ...s,
           icon: <FileText />,
-          intro: "Ten a mano tu cuenta y tu número de WhatsApp Business.",
+          intro: "Ten a mano tu cuenta y tu número de WhatsApp Business. Las filas de abajo son ayudas para encontrar cada dato (no se escribe en ellas): los campos están en el formulario de WhatsApp.",
           data: [
             { icon: <Building2 />, label: "ID de la cuenta", where: META_APP + " › WhatsApp › Configuración de la API: «Identificador de la cuenta de WhatsApp Business»." },
             { icon: <Phone />, label: "ID del número", where: META_APP + " › WhatsApp › Configuración de la API: «Identificador del número de teléfono»." },
             { icon: <KeyRound />, label: "Clave de acceso", where: "En la configuración de tu negocio en Meta, genera la clave de un usuario del sistema con los permisos whatsapp_business_management y whatsapp_business_messaging." },
           ],
-          check: s.state === "done" ? account.detail : "Guarda los tres datos en Integraciones y vuelve: el paso queda verificado.",
-          primary: { label: s.state === "done" ? "Cambiar en Integraciones" : "Abrir Integraciones", href: integrations(s.id) },
+          check: s.state === "done" ? account.detail : "Rellena y guarda los tres datos en el formulario de WhatsApp y vuelve: el paso queda verificado.",
+          primary: { label: s.state === "done" ? "Cambiar en el formulario de WhatsApp" : "Abrir el formulario de WhatsApp", href: integrations(s.id) },
         };
       case "claves":
         return {
           ...s,
           icon: <KeyRound />,
-          intro: "Dos claves para que Elephant reciba tus mensajes con seguridad.",
+          intro: "Dos claves para que Elephant reciba tus mensajes con seguridad. Las filas de abajo son ayudas (no se escribe en ellas): los campos están en el formulario de WhatsApp.",
           data: [
             { icon: <KeyRound />, label: "Clave secreta de la app", where: META_APP + " › Configuración › Básica." },
             { icon: <ShieldCheck />, label: "Clave de verificación", where: "La eliges tú: una frase o código de al menos 24 caracteres." },
           ],
-          check: s.state === "done" ? keys.detail : "Guárdalas en Integraciones y vuelve: el paso queda verificado.",
-          primary: { label: s.state === "done" ? "Cambiar en Integraciones" : "Abrir Integraciones", href: integrations(s.id) },
+          check: s.state === "done" ? keys.detail : "Rellénalas y guárdalas en el formulario de WhatsApp y vuelve: el paso queda verificado.",
+          primary: { label: s.state === "done" ? "Cambiar en el formulario de WhatsApp" : "Abrir el formulario de WhatsApp", href: integrations(s.id) },
         };
       case "webhook":
         return {
