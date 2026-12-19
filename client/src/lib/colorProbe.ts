@@ -15,9 +15,9 @@ export function cssColorToHex(css: string): string | null {
 }
 
 /** Color de fondo real que tiene `var(--primary)` dentro de ese elemento (el de la marca o el acento del bloque). */
-export function primaryOf(el: HTMLElement): string | null {
+export function primaryOf(el: HTMLElement, cssVar = "--primary"): string | null {
   const probe = document.createElement("span");
-  probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;background:var(--primary)";
+  probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;background:var(${cssVar})`;
   el.appendChild(probe);
   const c = getComputedStyle(probe).backgroundColor;
   probe.remove();
