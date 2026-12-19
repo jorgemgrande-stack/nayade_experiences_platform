@@ -98,6 +98,11 @@ export interface TicketStore {
   /** Marcas de tiempo de la conversación pública por ticket (una consulta para toda la página). */
   activity(ticketIds: number[]): Promise<Map<number, TicketActivityRaw>>;
   events(ticketId: number): Promise<TicketEvent[]>;
+  /**
+   * Añade un marcador de cierre (confirmación o valoración) SOLO si no hay ya uno con ese prefijo en el ciclo de resolución vigente
+   * (tras el último paso a «resuelta» o «cerrada»). Devuelve `null` si ya existía: la comprobación y la inserción son una sola operación.
+   */
+  addMarkerOnce(e: Omit<TicketEvent, "id">, prefix: string): Promise<number | null>;
 }
 
 export class TicketError extends Error {
@@ -155,6 +160,36 @@ export function deriveActivity(status: TicketStatus, raw: TicketActivityRaw | un
 export const READ_RECEIPT = "read";
 export const isReadReceipt = (e: Pick<TicketEvent, "kind" | "internal" | "comment" | "toValue">): boolean => e.kind === "comment" && e.internal && !e.comment && e.toValue === READ_RECEIPT;
 
+/**
+ * Confirmación de la resolución y valoración del servicio por la empresa. Se guardan como eventos INTERNOS del hilo (como el recibo
+ * de lectura): persistentes, sin columnas nuevas, invisibles en el historial público y fuera de toda métrica de respuesta.
+ * Pertenecen al ciclo de resolución vigente: si la incidencia se reabre y vuelve a resolverse, empieza un ciclo nuevo.
+ */
+export const CONFIRM_MARK = "confirmed";
+export const RATING_MARK = "rating:";
+export interface ResolutionState {
+  confirmedAt: number | null;
+  confirmedBy: string | null;
+  rating: { score: number; comment: string | null; at: number } | null;
+}
+/** Estado de confirmación y valoración del ciclo vigente, a partir del historial completo. */
+export function resolutionState(events: TicketEvent[]): ResolutionState {
+  // El ciclo empieza al ENTRAR en resuelta/cerrada desde otro estado (resuelta → cerrada no lo reinicia); una reapertura posterior lo termina
+  let start = -1;
+  for (const e of events) if (e.kind === "status" && (e.toValue === "resolved" || e.toValue === "closed") && e.fromValue !== "resolved" && e.fromValue !== "closed") start = Math.max(start, e.id);
+  const out: ResolutionState = { confirmedAt: null, confirmedBy: null, rating: null };
+  if (events.some((e) => e.id > start && e.kind === "status" && e.toValue !== "resolved" && e.toValue !== "closed")) return out;
+  for (const e of events) {
+    if (e.id <= start || e.kind !== "comment" || !e.internal || !e.toValue) continue;
+    if (e.toValue === CONFIRM_MARK && out.confirmedAt === null) Object.assign(out, { confirmedAt: e.at, confirmedBy: e.actor });
+    else if (e.toValue.startsWith(RATING_MARK) && out.rating === null) {
+      const score = Number(e.toValue.slice(RATING_MARK.length));
+      if (Number.isInteger(score) && score >= 1 && score <= 5) out.rating = { score, comment: e.comment?.includes(": ") ? e.comment.slice(e.comment.indexOf(": ") + 2) : null, at: e.at };
+    }
+  }
+  return out;
+}
+
 /** Cálculo común a los dos almacenes: un evento público del equipo, de la empresa o un recibo. */
 function foldActivity(into: TicketActivityRaw, e: Pick<TicketEvent, "kind" | "internal" | "comment" | "toValue" | "actor" | "at">): void {
   const mine = customerIdentity(e.actor) !== null;
@@ -207,6 +242,12 @@ export class MemoryTicketStore implements TicketStore {
     const id = ++this.evSeq;
     this.evs.push({ ...e, id });
     return id;
+  }
+  async addMarkerOnce(e: Omit<TicketEvent, "id">, prefix: string) {
+    const mine = this.evs.filter((x) => x.ticketId === e.ticketId);
+    const start = Math.max(0, ...mine.filter((x) => x.kind === "status" && (x.toValue === "resolved" || x.toValue === "closed") && x.fromValue !== "resolved" && x.fromValue !== "closed").map((x) => x.id));
+    if (mine.some((x) => x.id > start && x.kind === "comment" && x.internal && (x.toValue ?? "").startsWith(prefix))) return null;
+    return this.addEvent(e);
   }
   async activity(ids: number[]) {
     const out = new Map<number, TicketActivityRaw>();
@@ -302,6 +343,18 @@ export class MysqlTicketStore implements TicketStore {
       [e.ticketId, e.at, e.actor, e.kind, e.fromValue, e.toValue, e.comment, e.internal ? 1 : 0],
     );
     return Number(res.insertId);
+  }
+  async addMarkerOnce(e: Omit<TicketEvent, "id">, prefix: string) {
+    // Una sola sentencia: inserta solo si no hay marcador del mismo tipo tras el último paso a resuelta/cerrada (sin duplicados ni con envíos simultáneos)
+    const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const [res] = await this.pool.query<mysql.ResultSetHeader>(
+      `INSERT INTO support_ticket_events (ticket_id, at, actor, kind, from_value, to_value, comment, internal)
+       SELECT ?,?,?,?,?,?,?,? FROM DUAL WHERE NOT EXISTS (
+         SELECT 1 FROM support_ticket_events WHERE ticket_id = ? AND kind = 'comment' AND internal = 1 AND to_value LIKE ?
+           AND id > COALESCE((SELECT MAX(id) FROM support_ticket_events WHERE ticket_id = ? AND kind = 'status' AND to_value IN ('resolved','closed') AND from_value NOT IN ('resolved','closed')), 0))`,
+      [e.ticketId, e.at, e.actor, e.kind, e.fromValue, e.toValue, e.comment, e.internal ? 1 : 0, e.ticketId, like, e.ticketId],
+    );
+    return res.affectedRows ? Number(res.insertId) : null;
   }
   async activity(ids: number[]) {
     const out = new Map<number, TicketActivityRaw>();
@@ -529,6 +582,28 @@ export class TicketService {
     if (!before.unread) return before;
     await this.store.addEvent({ ticketId: id, at: Math.max(this.now(), before.lastTeamAt ?? 0), actor: actor.slice(0, 100), kind: "comment", fromValue: null, toValue: READ_RECEIPT, comment: null, internal: true });
     return deriveActivity(tk.status, (await this.store.activity([id])).get(id));
+  }
+
+  /**
+   * La empresa confirma que la incidencia resuelta está resuelta. No cambia el estado (reabrir sigue siendo posible y deja la
+   * confirmación en el ciclo anterior). Idempotente: confirmar dos veces no añade nada. Sin avisos por correo.
+   */
+  async confirmResolution(id: number, actor: string, opts: { tenantId?: string } = {}): Promise<{ state: ResolutionState; created: boolean }> {
+    const tk = await this.must(id, opts.tenantId);
+    if (tk.status !== "resolved") throw new TicketError("invalid_transition", tk.status === "closed" ? "La incidencia ya está cerrada" : "Solo se puede confirmar una incidencia resuelta");
+    const made = await this.store.addMarkerOnce({ ticketId: id, at: this.now(), actor: actor.slice(0, 100), kind: "comment", fromValue: null, toValue: CONFIRM_MARK, comment: "Resolución confirmada por la empresa", internal: true }, CONFIRM_MARK);
+    return { state: resolutionState(await this.store.events(id)), created: made !== null };
+  }
+
+  /** Valoración del servicio (1 a 5, con comentario opcional) de una incidencia resuelta o cerrada. Una sola por ciclo de resolución. */
+  async rateResolution(id: number, score: number, comment: string | null, actor: string, opts: { tenantId?: string } = {}): Promise<ResolutionState> {
+    const tk = await this.must(id, opts.tenantId);
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw new TicketError("invalid_input", "La valoración va de 1 a 5");
+    if (tk.status !== "resolved" && tk.status !== "closed") throw new TicketError("invalid_transition", "Solo se puede valorar una incidencia resuelta o cerrada");
+    const text = comment?.trim().slice(0, 1000) || null;
+    const made = await this.store.addMarkerOnce({ ticketId: id, at: this.now(), actor: actor.slice(0, 100), kind: "comment", fromValue: null, toValue: `${RATING_MARK}${score}`, comment: `Valoración ${score}/5${text ? `: ${text}` : ""}`, internal: true }, RATING_MARK);
+    if (made === null) throw new TicketError("invalid_transition", "Esta incidencia ya tiene valoración");
+    return resolutionState(await this.store.events(id));
   }
 
   /**

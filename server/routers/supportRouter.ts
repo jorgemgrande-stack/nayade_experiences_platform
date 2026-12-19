@@ -74,4 +74,12 @@ export const supportRouter = router({
   reopen: protectedProcedure
     .input(ticketId.extend({ reason: z.string().trim().min(3).max(2000) }).strict())
     .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.reopenTicket(t, input.id, { reason: input.reason, requestedBy: email }))),
+  /** La empresa confirma que la incidencia resuelta está resuelta (idempotente; no cambia el estado). */
+  confirmResolution: protectedProcedure
+    .input(ticketId.strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.confirmTicket(t, input.id, { requestedBy: email }))),
+  /** Valoración del servicio (1 a 5) de una incidencia resuelta o cerrada: una por ciclo de resolución. */
+  rate: protectedProcedure
+    .input(ticketId.extend({ score: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }).strict())
+    .mutation(({ ctx, input }) => withSupport(ctx.user, (c, t, email) => c.rateTicket(t, input.id, { score: input.score, ...(input.comment ? { comment: input.comment } : {}), requestedBy: email }))),
 });
