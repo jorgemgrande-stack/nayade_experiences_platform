@@ -10,6 +10,8 @@ import { EDITION_DATE_PRECISIONS, EDITION_MODES, EDITION_STATUSES, ENROLLMENT_ST
 import { notifyEnrollmentChange, getNotifySettings, saveNotifySettings } from "../editionsNotify";
 import { EditionError, addEnrollment, searchPeople, cancelEdition, createEdition, deleteEmptyEdition, duplicateEdition, isMissingEditionsSchema, listEditions, listEnrollments, listUpcomingEditions, recountReserved, setEnrollmentStatus, updateEdition } from "../editionsDb";
 import { SESSION_LIMITS, SESSION_STATUSES } from "../../shared/editionSessions";
+import { RETIME_MAX_EDITIONS } from "../../shared/editionRetime";
+import { applyRetime, listRetimeLog, previewRetime } from "../editionRetimeDb";
 import { createSession, createWeeklySeries, deleteSession, listSessions, reorderSessions, setSessionStatus, updateSession } from "../editionSessionsDb";
 import { CONFIRM_REASON_LIMITS, ENROLLMENT_SERVICE_LIMITS, ENROLLMENT_SERVICE_STATUSES, INCLUDED_SERVICE_KINDS, INCLUDED_SERVICE_LIMITS, INCLUDED_SERVICE_STATUSES } from "../../shared/enrollmentCommerce";
 import { listEnrollmentServices, listIncludedServices, prepareEnrollmentQuote, saveIncludedService, setIncludedServiceStatus, updateEnrollmentService, type CreateLeadFn, type CreateQuoteFn } from "../enrollmentCommerceDb";
@@ -117,6 +119,18 @@ export const editionsRouter = router({
 
   /** Borrado definitivo, solo de convocatorias sin inscripciones ni solicitudes. */
   delete: adminProcedure.input(z.object({ id })).mutation(({ input }) => guard(() => deleteEmptyEdition(input.id))),
+
+  /**
+   * Cambio de horario de varias convocatorias (solo la HORA; misma fecha, duración conservada). `retimePreview` no escribe nada:
+   * enseña qué cambia y a quién afecta. `retimeApply` lo aplica todo o nada. Ninguno de los dos envía comunicaciones.
+   */
+  retimePreview: adminProcedure
+    .input(z.object({ experienceId: id, editionIds: z.array(id).min(1).max(RETIME_MAX_EDITIONS), newTime: z.string().regex(/^\d{2}:\d{2}$/) }))
+    .query(({ input }) => guard(() => previewRetime(input.experienceId, input.editionIds, input.newTime))),
+  retimeApply: adminProcedure
+    .input(z.object({ experienceId: id, editionIds: z.array(id).min(1).max(RETIME_MAX_EDITIONS), newTime: z.string().regex(/^\d{2}:\d{2}$/), alsoDefault: z.boolean().optional() }))
+    .mutation(({ input, ctx }) => guard(() => applyRetime(input.experienceId, input.editionIds, input.newTime, { alsoDefault: input.alsoDefault, actor: actorOf(ctx) }))),
+  retimeLog: adminProcedure.input(z.object({ experienceId: id })).query(({ input }) => guard(() => listRetimeLog(input.experienceId))),
 
   enrollments: adminProcedure.input(z.object({ editionId: id })).query(({ input }) => guard(() => listEnrollments(input.editionId))),
 
