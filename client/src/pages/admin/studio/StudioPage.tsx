@@ -1422,6 +1422,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 {selected.type === "products" && content.multilingual && (
                   <p role="note" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">{tx("Precio, inventario y reserva pertenecen al producto y son los mismos en todos los idiomas.")}</p>
                 )}
+                {(selected.type === "products" || selected.type === "upcoming_dates") && (
+                  <div role="note" data-testid="origen-catalogo" className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">
+                    <p>{tx("Este contenido procede del catálogo de productos: las tarjetas (foto, texto, precio) y las fechas se editan allí. Aquí solo cambias el título, la introducción y qué productos se muestran.")}</p>
+                    <p className="mt-2 flex flex-wrap gap-2">
+                      <a href="/admin/productos" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium underline-offset-2 hover:underline">{tx("Editar productos")}<ExternalLink className="h-3 w-3" aria-hidden /></a>
+                      <a href="/admin/productos?vista=convocatorias" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium underline-offset-2 hover:underline">{tx("Gestionar convocatorias")}<ExternalLink className="h-3 w-3" aria-hidden /></a>
+                    </p>
+                  </div>
+                )}
                 <ItemFocusContext.Provider value={{ focus: itemFocus, setFocus: setItemFocus }}>
                 <StudioDeviceContext.Provider value={device}>
                 <SelectionPath
