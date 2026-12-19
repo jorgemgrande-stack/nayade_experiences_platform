@@ -294,13 +294,15 @@ export interface RetimeLogEntry {
   bonds: number[];
 }
 
-async function writeLog(exec: Exec, entry: RetimeLogEntry) {
-  const cur = parseJson((await rows(exec, sql`SELECT value FROM system_settings WHERE \`key\` = ${RETIME_LOG_KEY}`))[0]?.value);
+/** Añade una entrada al principio de un registro JSON de `system_settings` (los últimos ${LOG_KEEP}). */
+export async function appendLog(exec: Exec, key: string, label: string, entry: unknown) {
+  const cur = parseJson((await rows(exec, sql`SELECT value FROM system_settings WHERE \`key\` = ${key}`))[0]?.value);
   const list = [entry, ...(Array.isArray(cur) ? cur : [])].slice(0, LOG_KEEP);
   const v = JSON.stringify(list);
   await run(exec, sql`INSERT INTO system_settings (\`key\`, value, value_type, category, label, is_public, is_sensitive)
-    VALUES (${RETIME_LOG_KEY}, ${v}, 'json', 'convocatorias', 'Convocatorias: registro de cambios de horario', 0, 0) ON DUPLICATE KEY UPDATE value = ${v}`);
+    VALUES (${key}, ${v}, 'json', 'convocatorias', ${label}, 0, 0) ON DUPLICATE KEY UPDATE value = ${v}`);
 }
+const writeLog = (exec: Exec, entry: RetimeLogEntry) => appendLog(exec, RETIME_LOG_KEY, "Convocatorias: registro de cambios de horario", entry);
 
 export async function listRetimeLog(experienceId: number, limit = 20): Promise<RetimeLogEntry[]> {
   const d = await db();

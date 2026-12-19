@@ -229,4 +229,40 @@ describe.skipIf(!URL_)("cambio de horario de convocatorias (MySQL real)", () => 
     expect(n.schedule_note).toBe("09:30–10:00 (30 min)");
     expect(new Date(Number(n.starts_at)).toLocaleTimeString("sv-SE", { timeZone: TZ }).slice(0, 5)).toBe("09:30");
   });
+
+  it("nuevas convocatorias con el horario HABITUAL (oferta): vista previa sin escribir, creación todo o nada y copia de la última", async () => {
+    const w = await import("./editionWeeklyDb");
+    const count = async () => Number((await q("SELECT COUNT(*) AS n FROM product_editions WHERE experience_id = 24"))[0].n);
+    const antes = await count();
+    await expect(w.previewWeekly(25, 2, null, NOW)).rejects.toMatchObject({ code: "BAD_REQUEST" }); // sin horario habitual
+    const p = await w.previewWeekly(24, 3, null, NOW);
+    expect(p.defaults).toMatchObject({ weekday: 1, startTime: "08:00", durationMinutes: 30, timezone: TZ }); // la hora de partida ya cambiada
+    expect(p.items.map((i) => i.day)).toEqual(["2027-04-05", "2027-04-12", "2027-04-19"]); // los lunes siguientes a la última convocatoria (29/03)
+    expect(await count()).toBe(antes);
+    const res = await w.createWeekly(24, 3, null, "open", { id: 7, name: "Indira" }, NOW);
+    expect(res.createdIds).toHaveLength(3);
+    const nuevas = await q("SELECT * FROM product_editions WHERE id IN (?) ORDER BY starts_at", [res.createdIds]);
+    for (const e of nuevas) {
+      expect(new Date(Number(e.starts_at)).toLocaleTimeString("sv-SE", { timeZone: TZ }).slice(0, 5)).toBe("08:00");
+      expect(Number(e.ends_at) - Number(e.starts_at)).toBe(30 * 60_000);
+      expect([e.status, e.mode, e.location_note, e.experience_id]).toEqual(["open", "online", "Zoom", 24]);
+      expect(e.label).toMatch(/^MORNING IMPULSE · \d\d\.\d\d\.\d{4} · 08:00$/);
+    }
+    // son lunes, consecutivos y posteriores a todas las existentes; el otro producto no cambia
+    expect(await count()).toBe(antes + 3);
+    expect(Number((await q("SELECT COUNT(*) AS n FROM product_editions WHERE experience_id = 25"))[0].n)).toBe(1);
+    // repetir no duplica: continúa donde quedó
+    const otra = await w.createWeekly(24, 1, null, "draft", {}, NOW);
+    expect(otra.items[0].day > res.items[2].day).toBe(true);
+    // todo o nada: si falla la segunda inserción, no queda ninguna de las dos
+    const total = await count();
+    const pv = await w.previewWeekly(24, 5, otra.items[0].day, NOW);
+    await q(`CREATE TRIGGER fallo_semanal BEFORE INSERT ON product_editions FOR EACH ROW BEGIN IF NEW.label = '${pv.items[1].label}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo simulado'; END IF; END`);
+    try {
+      await expect(w.createWeekly(24, 5, otra.items[0].day, "open", {}, NOW)).rejects.toThrow();
+    } finally {
+      await q("DROP TRIGGER fallo_semanal");
+    }
+    expect(await count()).toBe(total);
+  });
 });
