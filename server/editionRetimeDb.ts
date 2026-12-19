@@ -39,6 +39,11 @@ const LOG_KEEP = 60;
 
 // ─── Bonos vendidos ───────────────────────────────────────────────────────────────────────────
 
+/** Bono relacionado con las fechas elegidas: `needsUpdate` = hay que corregir sesiones; si no, ya está al día y no se toca. */
+export interface RelatedBond extends BondChange {
+  needsUpdate: boolean;
+}
+
 export interface BondChange {
   entitlementId: number;
   customerName: string;
@@ -149,8 +154,8 @@ export interface RetimeImpact {
   enrollments: number;
   /** Solicitudes de la web que citan esas convocatorias */
   requests: number;
-  /** Bonos vendidos con sesiones en esos días */
-  bonds: BondChange[];
+  /** Bonos vendidos con sesiones en esos días: los que se corrigen y los que ya están al día (no se tocan) */
+  bonds: RelatedBond[];
 }
 
 export interface RetimePreview {
@@ -202,19 +207,21 @@ async function impactOf(exec: Exec, experienceId: number, items: RetimeItem[], n
   }
   // Bonos con sesión en alguno de los días que cambian (se calcula como si el cambio ya estuviera hecho)
   const moved = new Map(items.filter((i) => !i.skip && i.newStartsAt != null).map((i) => [i.oldStartsAt, i]));
-  let bonds: BondChange[] = [];
+  let bonds: RelatedBond[] = [];
   try {
+    // Bonos con una sesión desfasada respecto de su convocatoria: la reparación (o el cambio) los pone al día
+    const stale = new Map((await reconcileBonds(exec, experienceId, now, false)).map((b) => [b.entitlementId, b.sessions]));
     const ents = await rows(exec, sql`SELECT en.id, en.customer_name, en.sessions_json FROM recurring_session_entitlements en JOIN recurring_session_offers o ON o.id = en.offer_id
       WHERE o.product_id = ${experienceId} AND en.status = 'active' AND en.last_session_at >= ${now}`);
     for (const en of ents) {
       const slots = parseJson(en.sessions_json);
       if (!Array.isArray(slots)) continue;
-      const n = (slots as SlotLike[]).filter((s) => s.startsAt > now && moved.has(s.startsAt)).length;
-      if (n) bonds.push({ entitlementId: Number(en.id), customerName: String(en.customer_name ?? ""), sessions: n });
-    }
-    // Bonos con la hora desfasada respecto de su convocatoria (la reparación los pone al día)
-    if (items.some((i) => i.repair)) {
-      for (const b of await reconcileBonds(exec, experienceId, now, false)) if (!bonds.some((x) => x.entitlementId === b.entitlementId)) bonds.push(b);
+      const related = (slots as SlotLike[]).filter((s) => s.startsAt > now && moved.has(s.startsAt));
+      // Cambia de verdad si su sesión está en el día que se mueve (no es una reparación) o si ya estaba desfasada
+      const moving = related.filter((s) => { const it = moved.get(s.startsAt)!; return !it.repair && it.newStartsAt !== it.oldStartsAt; }).length;
+      const outOfDate = stale.get(Number(en.id)) ?? 0;
+      if (!related.length && !outOfDate) continue;
+      bonds.push({ entitlementId: Number(en.id), customerName: String(en.customer_name ?? ""), sessions: moving || outOfDate || related.length, needsUpdate: moving > 0 || outOfDate > 0 });
     }
   } catch (e) {
     if (!missing(e)) throw e;
