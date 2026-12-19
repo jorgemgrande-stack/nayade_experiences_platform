@@ -47,6 +47,15 @@ const hdr = (req: RequestLike, n: string) => {
   return Array.isArray(v) ? v[0] : v;
 };
 
+/** Nombre de la empresa en curso para los textos de fábrica; vacío si no lo tiene. */
+async function companyBrand(): Promise<string> {
+  try {
+    return (await import("../tenantBrand")).brandName();
+  } catch {
+    return "";
+  }
+}
+
 export async function subscribeFromWeb(input: SubscribeInput, req: RequestLike): Promise<{ ok: true; message: string }> {
   const M = NEWSLETTER_MESSAGES[newsletterLang(input.locale)];
   if (!sameSiteRequest({ origin: hdr(req, "origin"), referer: hdr(req, "referer"), hosts: [hdr(req, "x-forwarded-host"), hdr(req, "host")] })) {
@@ -61,7 +70,8 @@ export async function subscribeFromWeb(input: SubscribeInput, req: RequestLike):
   const msg = (k: NewsletterMsgKey) => newsletterMessage(input.locale, k, cleanText((found.localized as Record<string, unknown> | null)?.[k], 300) || cleanText((found.data as Record<string, unknown>)[k], 300));
   const okMessage = msg("successMessage");
   if ((input.website ?? "").trim() !== "" || (input.elapsedMs != null && input.elapsedMs < 1500)) return { ok: true, message: okMessage };
-  const consentText = newsletterMessage(input.locale, "consentText", cleanText((found.localized as Record<string, unknown> | null)?.consentText, 600) || cleanText((found.data as Record<string, unknown>).consentText, 600));
+  // Sin texto en el bloque, el de fábrica lleva el nombre de ESTA empresa (nunca el de otra)
+  const consentText = newsletterMessage(input.locale, "consentText", cleanText((found.localized as Record<string, unknown> | null)?.consentText, 600) || cleanText((found.data as Record<string, unknown>).consentText, 600), await companyBrand());
   const path = /^\/[^\s<>"']{0,199}$/.test(input.page ?? "") ? input.page! : `/${found.slug}`;
   try {
     // El idioma lo decide el servidor (shared/newsletterLocalePolicy): ruta → traducción servida → pista → principal. Nunca país ni IP.
