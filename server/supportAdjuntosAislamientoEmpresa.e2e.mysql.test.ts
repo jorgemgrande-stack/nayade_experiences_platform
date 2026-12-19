@@ -75,11 +75,13 @@ describe.skipIf(!URL_)("adjuntos por empresa (e2e MySQL)", () => {
   it("la empresa dada de alta usa adjuntos de punta a punta; la otra sigue denegada y no alcanza nada ajeno (panel y CRM)", async () => {
     const ta = await ticketOf(A);
     const tb = await ticketOf(B);
+    s.support!.av.hold = true; // el veredicto no llega hasta soltarlo: la cuarentena no depende de la velocidad de la máquina
     const up = await upload(A, ta);
     expect(up.status).toBe(201);
     const aid = up.json.attachment.id as number;
     ok(await core("POST", `/tenants/${A}/tickets/${ta}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [aid] }), 201);
     expect((await core("GET", `/tenants/${A}/tickets/${ta}/attachments/${aid}`)).status).toBe(423); // cuarentena hasta el análisis
+    s.support!.av.hold = false;
     await waitClean(A, ta, aid);
     expect((await core("GET", `/tenants/${A}/tickets/${ta}/attachments/${aid}`)).status).toBe(200);
     expect((await crm("GET", `/tickets/${ta}/attachments/${aid}`)).status).toBe(200);
