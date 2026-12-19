@@ -60,7 +60,7 @@ function make(tenant: TenantLocales = QUANTUM, tenantId = "quantum") {
   const store = new MemoryNewsletterStore();
   const crm = new FakeCrm();
   const mail = new FakeMail();
-  const svc = new NewsletterService({ store, crm, mail, tenantId, now: () => now, secrets: () => ["s".repeat(40)], baseUrl: () => "https://q.invalid", identity: () => ({ brand: "Quantum", legalLine: "Quantum S.L." }), locales: async () => tenant });
+  const svc = new NewsletterService({ store, crm, mail, tenantId, now: () => now, secrets: () => ["s".repeat(40)], baseUrl: () => "https://q.invalid", identity: () => ({ brand: "Quantum", ownBrand: "Quantum Soulrise", legalLine: "Quantum S.L." }), locales: async () => tenant });
   const importer = new NewsletterImporter(store, async () => tenant, () => now);
   return { svc, store, crm, mail, importer };
 }

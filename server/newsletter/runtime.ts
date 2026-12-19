@@ -90,7 +90,7 @@ export async function identity(): Promise<MailIdentity> {
   } catch {
     brand = "";
   }
-  const base: MailIdentity = { brand: brand || "Newsletter", legalLine: tenantLegalIdentity().line };
+  const base: MailIdentity = { brand: brand || "Newsletter", ownBrand: brand, legalLine: tenantLegalIdentity().line };
   try {
     return { ...base, kit: await tenantVisualKit() };
   } catch (e) {
