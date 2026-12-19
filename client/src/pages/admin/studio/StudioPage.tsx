@@ -223,7 +223,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [inspTab, setInspTab] = useState<InspectorTab>("content");
   /** Zoom del lienzo: null = ajustar al espacio disponible */
   const [zoom, setZoom] = useState<number | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
+  // «Ver historial» del listado de páginas abre el editor con el historial ya a la vista (?historial=1)
+  const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const importDraft = trpc.cms.savePageDraft.useMutation();
@@ -1555,6 +1556,17 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {waPending ? ` ${tx("También se publica el botón de WhatsApp, en todo el sitio.")}` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmPublish && page && (
+            <section aria-label={tx("Dónde aparecerá")} className="space-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+              <p className="font-medium">{tx("Dónde aparecerá")}</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                <li>{tx("Dirección: {path}", { path: pagePath })}</li>
+                <li>{page.isHome ? tx("Es la portada de tu web.") : tx("Menú de la cabecera: {estado}", { estado: page.inHeader ? tx("sí") : tx("no") })}</li>
+                <li>{tx("Pie de página: {estado}", { estado: page.inFooter ? tx("sí") : tx("no") })}</li>
+                <li>{waPending ? tx("También cambia el botón de WhatsApp de todo el sitio.") : tx("No cambia el menú ni el resto de la web.")}</li>
+              </ul>
+            </section>
+          )}
           {confirmPublish && publishIssues.length > 0 && (
             <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
               <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
