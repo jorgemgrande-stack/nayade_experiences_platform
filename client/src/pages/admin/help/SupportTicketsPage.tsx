@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
-import { ArrowLeft, CheckCircle2, Clock, LifeBuoy, MessageSquarePlus, Paperclip, RotateCcw, Search, Send, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, LifeBuoy, MessageSquarePlus, Paperclip, RotateCcw, Search, Send, Star, X } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -165,6 +165,62 @@ function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
   );
 }
 
+interface Resolution { confirmedAt: number | null; rating: { score: number; comment: string | null; at: number } | null }
+
+/** Confirmar la resolución y valorar el servicio. Solo con un Core que devuelve el estado real (sin él no se ofrece nada). */
+function ResolutionPanel({ id, status, resolution, onChanged }: { id: number; status: Status; resolution: Resolution; onChanged: () => void }) {
+  const { t, when } = useSupportText();
+  const [score, setScore] = useState(0);
+  const [comment, setComment] = useState("");
+  const confirm = trpc.support.confirmResolution.useMutation({ onSuccess: () => (toast.success(t("help.support.confirmedOk")), onChanged()), onError: (e) => (toastError(e), onChanged()) });
+  const rate = trpc.support.rate.useMutation({ onSuccess: () => (toast.success(t("help.support.rateThanks")), onChanged()), onError: (e) => (toastError(e), onChanged()) });
+  if (status !== "resolved" && status !== "closed") return null;
+  const stars = (n: number) => (
+    <span className="inline-flex" aria-hidden="true">{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn("w-4 h-4", i <= n ? "fill-warning text-warning" : "text-muted-foreground")} />)}</span>
+  );
+  return (
+    <section aria-label={t("help.support.closureTitle")} className="rounded-xl border border-border bg-card p-4 space-y-4" data-testid="soporte-cierre">
+      <h2 className="text-sm font-semibold text-foreground">{t("help.support.closureTitle")}</h2>
+      {(status === "resolved" || status === "closed") && resolution.confirmedAt ? (
+        <p className="flex items-center gap-2 text-sm text-foreground" data-testid="soporte-confirmada"><CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />{t("help.support.confirmedAt", { date: when(resolution.confirmedAt) })}</p>
+      ) : status === "resolved" ? (
+        <div className="space-y-2">
+          <p className="text-sm text-foreground">{t("help.support.confirmAsk")}</p>
+          <Button type="button" disabled={confirm.isPending} onClick={async () => { if (confirm.isPending) return; if (await confirmAction({ description: t("help.support.confirmWarn"), confirmLabel: t("help.support.confirmButton") })) confirm.mutate({ id }); }} data-testid="soporte-confirmar">
+            <CheckCircle2 className="w-4 h-4 mr-1.5" aria-hidden="true" /> {confirm.isPending ? t("help.support.sending") : t("help.support.confirmButton")}
+          </Button>
+        </div>
+      ) : null}
+      {resolution.rating ? (
+        <div className="space-y-1" data-testid="soporte-valoracion-hecha">
+          <p className="flex items-center gap-2 text-sm text-foreground">{stars(resolution.rating.score)}<span>{t("help.support.ratedAs", { n: resolution.rating.score })}</span></p>
+          {resolution.rating.comment && <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">{resolution.rating.comment}</p>}
+        </div>
+      ) : (
+        <form
+          className="space-y-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (score < 1 || rate.isPending) return;
+            rate.mutate({ id, score, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+          }}
+        >
+          <p id={`valorar-${id}`} className="text-sm text-foreground">{t("help.support.rateTitle")}</p>
+          <div role="radiogroup" aria-labelledby={`valorar-${id}`} className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={t("help.support.rateStar", { n })} data-testid={`soporte-estrella-${n}`} onClick={() => setScore(n)} className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Star className={cn("w-6 h-6", n <= score ? "fill-warning text-warning" : "text-muted-foreground")} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <Textarea aria-label={t("help.support.rateComment")} placeholder={t("help.support.rateComment")} value={comment} rows={2} maxLength={1000} onChange={(e) => setComment(e.target.value)} />
+          <Button type="submit" variant="outline" disabled={score < 1 || rate.isPending} data-testid="soporte-valorar">{rate.isPending ? t("help.support.sending") : t("help.support.rateSend")}</Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function TicketDetail({ id }: { id: number }) {
   const { t, statusLabel, categoryLabel, when } = useSupportText();
   const utils = trpc.useUtils();
@@ -215,7 +271,7 @@ function TicketDetail({ id }: { id: number }) {
   const sendingRef = useRef(false); // evita el doble envío aunque se pulse dos veces antes de que React deshabilite el botón
   const [sendFailed, setSendFailed] = useState(false);
   const reopen = trpc.support.reopen.useMutation({ onSuccess: () => (setReason(""), refresh(), toast.success(t("help.support.reopened"))), onError: (e) => toastError(e) });
-  const data = q.data as { ticket: TicketView; timeline: Entry[] } | undefined;
+  const data = q.data as { ticket: TicketView; timeline: Entry[]; resolution?: Resolution } | undefined;
 
   // Abrir la incidencia marca sus respuestas como leídas (idempotente); mientras se ve, se avisa de que hay respuesta nueva
   const [fresh, setFresh] = useState(false);
@@ -266,6 +322,12 @@ function TicketDetail({ id }: { id: number }) {
               <dt className="text-muted-foreground">{t("help.support.summaryLastReply")}</dt><dd className="text-foreground" data-testid="soporte-ultima-respuesta">{lastTeamEntry ? when(lastTeamEntry) : t("help.support.noTeamReply")}</dd>
               <dt className="text-muted-foreground">{t("help.support.summaryCreated")}</dt><dd className="text-foreground">{when(data.ticket.createdAt)}</dd>
               <dt className="text-muted-foreground">{t("help.support.summaryType")}</dt><dd className="text-foreground">{categoryLabel(data.ticket.category)}</dd>
+              {data.resolution && (data.ticket.status === "resolved" || data.ticket.status === "closed") && (
+                <>
+                  <dt className="text-muted-foreground">{t("help.support.summaryResolution")}</dt><dd className="text-foreground" data-testid="soporte-resumen-confirmacion">{data.resolution.confirmedAt ? t("help.support.confirmedShort") : t("help.support.unconfirmed")}</dd>
+                  <dt className="text-muted-foreground">{t("help.support.summaryRating")}</dt><dd className="text-foreground" data-testid="soporte-resumen-valoracion">{data.resolution.rating ? t("help.support.ratedAs", { n: data.resolution.rating.score }) : t("help.support.unrated")}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">{t("help.support.summaryNumber")}</dt><dd className="text-foreground">#{data.ticket.id}</dd>
             </dl>
           </aside>
@@ -405,6 +467,7 @@ function TicketDetail({ id }: { id: number }) {
             </form>
           )}
 
+          {data.resolution && <ResolutionPanel id={id} status={data.ticket.status} resolution={data.resolution} onChanged={refresh} />}
           {data.ticket.status === "resolved" && (
             <form
               className="rounded-xl border border-dashed border-border p-4 space-y-2"
