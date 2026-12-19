@@ -15,6 +15,7 @@ import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
+import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -89,6 +90,8 @@ export interface StudioEdit {
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
   onText: (id: string, key: string, value: string) => void;
+  /** Aviso de que se está escribiendo un texto sin confirmar (true) o de que ya se confirmó (false) */
+  onTyping?: (pending: boolean) => void;
   /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
   itemFocus?: { blockId: string; index: number } | null;
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
@@ -144,11 +147,37 @@ const rawField = (ed: StudioEdit, block: PageBlock, k: string, fallback: string)
   return readBlockText(ed.raw.get(block.id)?.data, k) ?? fallback;
 };
 
+/** Confirma lo escrito tras una pausa aunque el campo siga activo (ver liveCommit.ts) */
+function useLiveCommit(ed: StudioEdit, commit: () => void) {
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const edRef = useRef(ed);
+  edRef.current = ed;
+  const live = useRef<LiveCommit | null>(null);
+  if (!live.current) live.current = createLiveCommit(() => commitRef.current(), (p) => edRef.current.onTyping?.(p));
+  useEffect(() => () => live.current?.cancel(), []);
+  return live.current;
+}
+
 function EditableText({ ed, block, k, value, as: Tag, className, style, multiline, placeholder }: { ed: StudioEdit; block: PageBlock; k: string; value: string; as: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ref = useRef<HTMLElement | null>(null);
   const cancelled = useRef(false);
   const editable = ed.selectedId === block.id && !ed.readOnly;
   const raw = rawField(ed, block, k, value);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  // Lo que había al empezar a editar: con Esc se vuelve a ello aunque ya se hubiera confirmado una parte
+  const startRaw = useRef(raw);
+  const typedOf = (el: HTMLElement) => {
+    const typed = (el.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
+  };
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = typedOf(el);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
@@ -174,20 +203,23 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
       spellCheck={editable}
       data-placeholder={placeholder || "Escribe aquí"}
       onFocus={(e) => {
+        startRaw.current = raw;
         if (raw !== value) e.currentTarget.textContent = raw;
       }}
       onDoubleClick={() => {
         if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
       }}
+      onInput={() => live.schedule()}
       onBlur={(e) => {
+        live.cancel();
         if (cancelled.current) {
           cancelled.current = false;
-          e.currentTarget.textContent = value;
+          if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+          e.currentTarget.textContent = startRaw.current === rawRef.current ? value : startRaw.current;
           return;
         }
-        const typed = (e.currentTarget.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
-        const next = multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
-        if (next !== raw) ed.onText(block.id, k, next);
+        const next = typedOf(e.currentTarget);
+        if (next !== rawRef.current) ed.onText(block.id, k, next);
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
@@ -266,10 +298,13 @@ function Rich({ html, className, k = "html" }: { html: string; className?: strin
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   const cls = cn(RICH_TEXT_CLASS, "[&>*:first-child]:mt-0", className);
+  // Mismo objeto mientras el HTML no cambie: React vuelve a escribir el contenido en cada render si recibe uno nuevo,
+  // y eso deshace lo que el motor de efectos había preparado (ids, atributos) en esos párrafos
+  const inner = useMemo(() => ({ __html: html }), [html]);
   if (!ed || !block) {
     if (!html) return null;
     // HTML saneado en servidor con lista blanca
-    return <div className={cls} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <div className={cls} dangerouslySetInnerHTML={inner} />;
   }
   return <EditableRich ed={ed} block={block} k={k} html={html} className={cls} />;
 }
@@ -284,6 +319,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const [, refresh] = useState(0);
   const editable = ed.selectedId === block.id && !ed.readOnly;
   const raw = rawField(ed, block, k, html);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  const startRaw = useRef(raw);
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (el && el.innerHTML !== rawRef.current) ed.onText(block.id, k, el.innerHTML);
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     // El HTML del documento llega saneado del servidor; lo que se escribe aquí se sanea al guardar el borrador
@@ -307,15 +349,17 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   };
   /** Terminar de editar: se guarda (o, con Esc, se descarta) y se oculta la barra */
   const finish = (el: HTMLDivElement) => {
+    live.cancel();
     setFocused(false);
     setLinkDraft(null);
     if (cancelled.current) {
       cancelled.current = false;
-      el.innerHTML = html;
+      if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+      el.innerHTML = startRaw.current === rawRef.current ? html : startRaw.current;
       return;
     }
     const next = el.innerHTML;
-    if (next !== raw) ed.onText(block.id, k, next);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
     else el.innerHTML = html;
   };
   const applyLink = () => {
@@ -401,8 +445,10 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onDoubleClick={() => {
           if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
         }}
+        onInput={() => live.schedule()}
         onFocus={(e) => {
           setFocused(true);
+          startRaw.current = raw;
           if (raw !== html && e.currentTarget.innerHTML === html) e.currentTarget.innerHTML = raw;
         }}
         onBlur={(e) => {
@@ -1903,6 +1949,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
     const sheet = m ? sanitizeCss(m[1], `[data-html-scope="${b.id.replace(/[^\w-]/g, "")}"]`).css : "";
     return { html: m ? clean.slice(m[0].length) : clean, css: sheet };
   }, [b.data.html, b.id]);
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
   if (!html && !ed) return null;
   return (
     <section className="container py-6 md:py-8" data-html-block="">
@@ -1912,7 +1959,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
           data-html-scope={b.id.replace(/[^\w-]/g, "")}
           className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
           // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
-          dangerouslySetInnerHTML={{ __html: html }}
+          dangerouslySetInnerHTML={innerHtml}
         />
       ) : (
         <EmptyMedia>Pega tu código HTML en el panel de la derecha</EmptyMedia>

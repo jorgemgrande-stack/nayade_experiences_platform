@@ -11,6 +11,7 @@
  * Lo que se edita se guarda solo como BORRADOR; la web cambia únicamente al pulsar «Publicar», y cada publicación
  * queda en el historial para poder recuperarla.
  */
+import { moveTargets } from "@shared/studio/moveTargets";
 import { CorporateBackButton } from "@/components/CorporateBar";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -543,6 +544,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     toast.success(tx("«{type}» pegado.", { type: tx(blockLabel(copy.type)) }));
   };
 
+  // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
+  const typingPending = useRef(false);
   const setText = (id: string, key: string, value: string) => {
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
@@ -606,6 +609,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         break;
       case "text":
         if (!viewing) setText(m.id, m.key, m.value);
+        break;
+      case "typing":
+        typingPending.current = m.pending;
         break;
       case "whatsapp":
         openWhatsapp();
@@ -749,7 +755,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   saveRef.current = doc.save;
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!doc.dirty) return;
+      // También si se está escribiendo sobre la página un texto que aún no se ha confirmado
+      if (!doc.dirty && !typingPending.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -1340,6 +1347,31 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                         </button>
                       );
                     })}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={!!viewing}
+                          className="rounded p-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                          aria-label={tx("Mover a…")}
+                        >
+                          {tx("Mover a…")}
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                        {moveTargets(blocks, selected.id).map((t, i) => (
+                          <DropdownMenuItem
+                            key={i}
+                            onSelect={() => {
+                              moveTo(selected.id, t.place);
+                              setLiveMsg((m) => ({ text: tx("«{type}» movido: {where}.", { type: tx(blockLabel(selected.type)), where: tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v]))) }), n: m.n + 1 }));
+                            }}
+                          >
+                            {tx(t.label, t.params && Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, k === "type" ? tx(String(v)) : v])))}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </span>
                   <button
                     type="button"
@@ -1569,7 +1601,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           )}
           {confirmPublish && publishIssues.length > 0 && (
             <section className="space-y-1.5" aria-label={tx("Cosas que conviene revisar")}>
-              <p className="text-sm font-medium">{tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
+              <p className="text-sm font-medium">{publishIssues.some((i) => i.blocking) ? tx("Hay errores que impiden publicar. Corrígelos y vuelve a intentarlo.") : tx("Conviene revisar ({n}). Puedes publicar igualmente.", { n: publishIssues.length })}</p>
               <ul className="max-h-56 space-y-1 overflow-y-auto">
                 {publishIssues.map((i, n) => (
                   <li key={n}>
@@ -1585,7 +1617,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending || publishWhatsapp.isPending}
+              disabled={publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {
