@@ -5,7 +5,7 @@
  */
 import { videoEmbedUrl } from "../videoEmbed";
 import { safeMapEmbed } from "../mapEmbed";
-import { blockLabel, type PageBlock } from "../pageBlocks";
+import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
@@ -17,6 +17,13 @@ export interface PublishIssue {
   /** Frase en español con {parámetros}, para traducirla en el editor */
   message: string;
   params?: Record<string, string | number>;
+  /** Un error que impide publicar (el resto solo avisa). */
+  blocking?: boolean;
+}
+
+/** Vigencia incoherente: «Desde» posterior a «Hasta». El bloque no se vería nunca. Pura y compartida con el servidor. */
+export function scheduleOrderError(style: { showFrom?: string; showUntil?: string } | undefined): boolean {
+  return !!style?.showFrom && !!style?.showUntil && style.showFrom > style.showUntil;
 }
 
 /** Arranques de los textos de ejemplo con los que nacen los bloques y las plantillas. */
@@ -32,11 +39,30 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unkn
 export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
+  // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
+  const anchorOwners = new Map<string, string[]>();
+  walk(blocks, ({ block }) => {
+    const a = block.style?.anchor;
+    if (a) anchorOwners.set(a, [...(anchorOwners.get(a) ?? []), block.id]);
+  });
+  anchorOwners.forEach((ids, anchor) => {
+    if (ids.length < 2) return;
+    for (const id of ids.slice(1)) {
+      const found = findBlock(blocks, id)?.block;
+      if (found) issues.push({ blockId: id, block: blockLabel(found.type), message: "La ancla «{anchor}» ya la usa otro bloque de la página: los enlaces irían siempre al primero. Cámbiala.", params: { anchor }, blocking: true });
+    }
+  });
   walk(blocks, ({ block }) => {
     const add = (message: string, params?: PublishIssue["params"]) => {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
     };
     const d = block.data as unknown as Record<string, unknown>;
+    // ST-21: oculto en móvil, tableta y ordenador a la vez
+    if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
+    if (scheduleOrderError(block.style)) {
+      const msg = "La vigencia empieza ({from}) después de acabar ({until}): el bloque no se vería nunca. Corrige las fechas.";
+      issues.push({ blockId: block.id, block: blockLabel(block.type), message: msg, params: { from: block.style!.showFrom!, until: block.style!.showUntil! }, blocking: true });
+    }
 
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));

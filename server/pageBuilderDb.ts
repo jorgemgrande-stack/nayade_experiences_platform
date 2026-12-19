@@ -17,6 +17,7 @@ import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/schema";
 import { getDb, savePageBlocks } from "./db";
 import { findBlock } from "../shared/studio/tree";
+import { prePublishIssues } from "../shared/studio/prePublish";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
@@ -368,6 +369,8 @@ async function publishPageUnlocked(slug: string, raw?: unknown, author?: string 
     if (!draft) throw new PageBlocksError("No hay cambios pendientes de publicar.");
     blocks = draft.blocks;
   }
+  const blocking = prePublishIssues(blocks).find((i) => i.blocking);
+  if (blocking) throw new PageBlocksError(`${blocking.block}: ${blocking.message.replace(/\{(\w+)\}/g, (_, k) => String(blocking.params?.[k] ?? ""))} Corrígelo antes de publicar.`);
   const d = await db();
   if (!(await versionRows(slug)).length && page.isPublished) {
     const before = (await getPublishedBlocks(slug)) ?? ((page.content ?? "").trim() ? htmlToBlocks(plainTextToHtml(page.content ?? "")) : null);

@@ -1312,9 +1312,12 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={`${anchorId}-show-until`} className="text-xs font-normal">{tx("Hasta (incluido)")}</Label>
-                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
+                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} aria-invalid={style.showFrom && style.showUntil && style.showFrom > style.showUntil ? true : undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
                 </div>
               </div>
+              {!!style.showFrom && !!style.showUntil && style.showFrom > style.showUntil && (
+                <p role="alert" className="text-xs font-medium text-destructive">{tx("«Desde» es posterior a «Hasta»: el bloque no se vería nunca y no se podrá publicar. Cambia una de las dos fechas.")}</p>
+              )}
             </div>
           </StyleGroup>
           <StyleGroup title={tx("Enlace")}>
