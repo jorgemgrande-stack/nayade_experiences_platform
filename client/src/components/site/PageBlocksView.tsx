@@ -298,10 +298,13 @@ function Rich({ html, className, k = "html" }: { html: string; className?: strin
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   const cls = cn(RICH_TEXT_CLASS, "[&>*:first-child]:mt-0", className);
+  // Mismo objeto mientras el HTML no cambie: React vuelve a escribir el contenido en cada render si recibe uno nuevo,
+  // y eso deshace lo que el motor de efectos había preparado (ids, atributos) en esos párrafos
+  const inner = useMemo(() => ({ __html: html }), [html]);
   if (!ed || !block) {
     if (!html) return null;
     // HTML saneado en servidor con lista blanca
-    return <div className={cls} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <div className={cls} dangerouslySetInnerHTML={inner} />;
   }
   return <EditableRich ed={ed} block={block} k={k} html={html} className={cls} />;
 }
@@ -1946,6 +1949,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
     const sheet = m ? sanitizeCss(m[1], `[data-html-scope="${b.id.replace(/[^\w-]/g, "")}"]`).css : "";
     return { html: m ? clean.slice(m[0].length) : clean, css: sheet };
   }, [b.data.html, b.id]);
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
   if (!html && !ed) return null;
   return (
     <section className="container py-6 md:py-8" data-html-block="">
@@ -1955,7 +1959,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
           data-html-scope={b.id.replace(/[^\w-]/g, "")}
           className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
           // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
-          dangerouslySetInnerHTML={{ __html: html }}
+          dangerouslySetInnerHTML={innerHtml}
         />
       ) : (
         <EmptyMedia>Pega tu código HTML en el panel de la derecha</EmptyMedia>
