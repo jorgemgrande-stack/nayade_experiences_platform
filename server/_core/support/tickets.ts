@@ -585,13 +585,23 @@ export class TicketService {
   }
 
   /**
-   * La empresa confirma que la incidencia resuelta está resuelta. No cambia el estado (reabrir sigue siendo posible y deja la
-   * confirmación en el ciclo anterior). Idempotente: confirmar dos veces no añade nada. Sin avisos por correo.
+   * La empresa confirma que la incidencia resuelta está resuelta: queda el registro de la confirmación y la incidencia pasa a
+   * «cerrada» (una cerrada no se reabre: si surge algo más, se abre otra). Idempotente: confirmar otra vez no añade nada ni
+   * repite el cierre. Una incidencia cerrada por el equipo sin confirmación de la empresa no puede confirmarse. Sin avisos por correo.
    */
   async confirmResolution(id: number, actor: string, opts: { tenantId?: string } = {}): Promise<{ state: ResolutionState; created: boolean }> {
     const tk = await this.must(id, opts.tenantId);
-    if (tk.status !== "resolved") throw new TicketError("invalid_transition", tk.status === "closed" ? "La incidencia ya está cerrada" : "Solo se puede confirmar una incidencia resuelta");
+    if (tk.status !== "resolved" && tk.status !== "closed") throw new TicketError("invalid_transition", "Solo se puede confirmar una incidencia resuelta");
+    const before = resolutionState(await this.store.events(id));
+    if (tk.status === "closed" && before.confirmedAt === null) throw new TicketError("invalid_transition", "La incidencia ya está cerrada");
     const made = await this.store.addMarkerOnce({ ticketId: id, at: this.now(), actor: actor.slice(0, 100), kind: "comment", fromValue: null, toValue: CONFIRM_MARK, comment: "Resolución confirmada por la empresa", internal: true }, CONFIRM_MARK);
+    if (tk.status === "resolved") {
+      try {
+        await this.setStatus(id, "closed", actor, "Cerrada al confirmar la empresa que está resuelta", opts.tenantId);
+      } catch (e) {
+        if (!(e instanceof TicketError && e.code === "invalid_transition")) throw e; // otra confirmación simultánea ya la cerró
+      }
+    }
     return { state: resolutionState(await this.store.events(id)), created: made !== null };
   }
 

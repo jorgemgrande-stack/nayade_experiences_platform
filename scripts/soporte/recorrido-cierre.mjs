@@ -30,6 +30,10 @@ ok("valorar exige elegir estrellas", await p.locator('[data-testid="soporte-valo
 ok("resumen: sin confirmar y sin valorar", /Sin confirmar/.test(await p.locator('[data-testid="soporte-resumen-confirmacion"]').innerText()) && /Sin valorar/.test(await p.locator('[data-testid="soporte-resumen-valoracion"]').innerText()));
 await shot(p, "01-resuelta-sin-confirmar");
 await p.click('[data-testid="soporte-confirmar"]');
+await p.waitForTimeout(600);
+ok("advierte que cierra definitivamente", /se cerrará y ya no podrá reabrirse/.test(await p.locator("body").innerText()));
+await shot(p, "00-aviso-de-cierre");
+await p.getByRole("button", { name: "Sí, está resuelto" }).click();
 await p.waitForSelector('[data-testid="soporte-confirmada"]', { timeout: 15000 });
 ok("confirmación visible con fecha", /Has confirmado la resolución/.test(await p.locator('[data-testid="soporte-confirmada"]').innerText()));
 await p.click('[data-testid="soporte-estrella-4"]');
@@ -45,12 +49,10 @@ await p.waitForSelector('[data-testid="soporte-cierre"]', { timeout: 30000 });
 ok("persistencia tras recargar (confirmación y valoración)", (await p.locator('[data-testid="soporte-confirmada"]').count()) === 1 && /4 de 5/.test(await p.locator('[data-testid="soporte-valoracion-hecha"]').innerText()));
 ok("resumen: confirmada y valorada", /Confirmada/.test(await p.locator('[data-testid="soporte-resumen-confirmacion"]').innerText()) && /4 de 5/.test(await p.locator('[data-testid="soporte-resumen-valoracion"]').innerText()));
 ok("la marca interna no sale en la conversación", !/Valoración 4\/5|Resolución confirmada por la empresa/.test(await p.locator('[data-testid="soporte-conversacion"]').innerText()));
-// reapertura: el ciclo termina y el panel desaparece
-await p.fill('textarea[aria-label="Motivo para reabrir"]', "Vuelve a fallar tras el arreglo");
-await p.getByRole("button", { name: "Reabrir" }).click();
-await p.waitForTimeout(3000);
-ok("reapertura: ya no se ofrece confirmar ni valorar", (await p.locator('[data-testid="soporte-cierre"]').count()) === 0);
-await shot(p, "03-reabierta");
+// confirmada = cerrada: ya no se reabre ni se vuelve a confirmar
+ok("cerrada tras confirmar: sin botón de confirmar ni formulario de reabrir", (await p.locator('[data-testid="soporte-confirmar"]').count()) === 0 && (await p.locator('textarea[aria-label="Motivo para reabrir"]').count()) === 0);
+ok("el detalle muestra el estado cerrada", /Cerrada/.test(await p.locator("body").innerText()));
+await shot(p, "03-cerrada");
 // aislamiento
 const B = await panel(TB, EB);
 await B.p.goto(`${origin(TB)}/admin/soporte/${seed.resolved}`);

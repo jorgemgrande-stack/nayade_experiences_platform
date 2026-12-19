@@ -192,18 +192,19 @@ describe("soporte de la empresa: confirmar la resolución y valorar el servicio"
   const confirm = (tenant: string, id: number) => call("POST", `/commerce/tenants/${tenant}/tickets/${id}/confirm`, { body: { requestedBy: "lucia@acme.example" } });
   const rate = (tenant: string, id: number, body: unknown) => call("POST", `/commerce/tenants/${tenant}/tickets/${id}/rate`, { body: { requestedBy: "lucia@acme.example", ...(body as object) } });
 
-  it("solo se confirma una incidencia resuelta; es idempotente, aislada y no cambia el estado ni avisa por correo", async () => {
+  it("solo se confirma una incidencia resuelta; es idempotente, aislada, cierra la incidencia y no avisa por correo", async () => {
     const abierta = (await open("acme", "Aún abierta")).json.ticket.id;
     expect((await confirm("acme", abierta)).status).toBe(409);
     const id = await resolvedTicket();
     const avisos = told.length;
     const a = await confirm("acme", id);
     expect(a.status).toBe(201);
-    expect(a.json.ticket.status).toBe("resolved");
+    expect(a.json.ticket.status).toBe("closed"); // confirmar cierra la incidencia
     expect(a.json.resolution).toMatchObject({ confirmedAt: expect.any(Number), rating: null });
     const b = await confirm("acme", id);
     expect(b.status).toBe(200); // repetir no duplica
     expect(b.json.resolution.confirmedAt).toBe(a.json.resolution.confirmedAt);
+    expect((await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Quiero reabrirla", requestedBy: "lucia@acme.example" } })).status).toBe(409); // cerrada: no se reabre
     expect(told.length).toBe(avisos); // ningún aviso nuevo
     expect((await confirm("beta", id)).status).toBe(404); // otra empresa: inexistente
     const d = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
@@ -234,13 +235,13 @@ describe("soporte de la empresa: confirmar la resolución y valorar el servicio"
     expect(JSON.stringify(d.json)).not.toMatch(/agente-ana|Valoración \d\/5/); // ni identidades ni el texto interno
     // cerrada por el equipo: la valoración ya existente se conserva y no se duplica
     await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "closed" } });
+    expect((await confirm("acme", id)).status).toBe(409); // cerrada por el equipo sin confirmación de la empresa
     expect((await rate("acme", id, { score: 2 })).status).toBe(409);
     expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.resolution.rating).not.toBeNull();
   });
 
   it("reapertura coherente: la confirmación y la valoración son del ciclo; al reabrir se vacían y al resolver de nuevo se puede valorar otra vez", async () => {
     const id = await resolvedTicket();
-    await confirm("acme", id);
     expect((await rate("acme", id, { score: 2, comment: "Sigue fallando" })).status).toBe(201);
     const re = await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Vuelve a fallar", requestedBy: "lucia@acme.example" } });
     expect(re.status).toBe(200);
@@ -251,6 +252,7 @@ describe("soporte de la empresa: confirmar la resolución y valorar el servicio"
     await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "resolved", comment: "Corregido de verdad" } });
     expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.resolution).toEqual({ confirmedAt: null, rating: null });
     expect((await confirm("acme", id)).status).toBe(201);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.ticket.status).toBe("closed");
     expect((await rate("acme", id, { score: 5, comment: "Ahora sí" })).status).toBe(201);
     // el estado de actividad pública no se ve alterado por los marcadores internos
     expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.ticket.lastPublicBy).toBe("customer");

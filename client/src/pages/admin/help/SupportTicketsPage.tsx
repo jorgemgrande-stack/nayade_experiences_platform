@@ -181,16 +181,16 @@ function ResolutionPanel({ id, status, resolution, onChanged }: { id: number; st
   return (
     <section aria-label={t("help.support.closureTitle")} className="rounded-xl border border-border bg-card p-4 space-y-4" data-testid="soporte-cierre">
       <h2 className="text-sm font-semibold text-foreground">{t("help.support.closureTitle")}</h2>
-      {status === "resolved" && (resolution.confirmedAt ? (
+      {(status === "resolved" || status === "closed") && resolution.confirmedAt ? (
         <p className="flex items-center gap-2 text-sm text-foreground" data-testid="soporte-confirmada"><CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />{t("help.support.confirmedAt", { date: when(resolution.confirmedAt) })}</p>
-      ) : (
+      ) : status === "resolved" ? (
         <div className="space-y-2">
           <p className="text-sm text-foreground">{t("help.support.confirmAsk")}</p>
-          <Button type="button" disabled={confirm.isPending} onClick={() => { if (!confirm.isPending) confirm.mutate({ id }); }} data-testid="soporte-confirmar">
+          <Button type="button" disabled={confirm.isPending} onClick={async () => { if (confirm.isPending) return; if (await confirmAction({ description: t("help.support.confirmWarn"), confirmLabel: t("help.support.confirmButton") })) confirm.mutate({ id }); }} data-testid="soporte-confirmar">
             <CheckCircle2 className="w-4 h-4 mr-1.5" aria-hidden="true" /> {confirm.isPending ? t("help.support.sending") : t("help.support.confirmButton")}
           </Button>
         </div>
-      ))}
+      ) : null}
       {resolution.rating ? (
         <div className="space-y-1" data-testid="soporte-valoracion-hecha">
           <p className="flex items-center gap-2 text-sm text-foreground">{stars(resolution.rating.score)}<span>{t("help.support.ratedAs", { n: resolution.rating.score })}</span></p>

@@ -107,10 +107,15 @@ d("confirmación y valoración (MySQL): una por ciclo aunque lleguen a la vez", 
     expect(confirms.filter(Boolean).length).toBe(1);
     const [rows] = (await pool.query("SELECT to_value FROM support_ticket_events WHERE ticket_id = ? AND internal = 1 AND (to_value LIKE 'rating:%' OR to_value = 'confirmed')", [t.id])) as unknown as [any[]];
     expect(rows.length).toBe(2);
-    await svc.setStatus(t.id, "open", who, "Vuelve a fallar", "acme");
-    await svc.setStatus(t.id, "resolved", "crm:agent", "otra vez");
-    await svc.rateResolution(t.id, 5, "Ahora sí", who, { tenantId: "acme" });
-    const [again] = (await pool.query("SELECT COUNT(*) AS n FROM support_ticket_events WHERE ticket_id = ? AND to_value LIKE 'rating:%'", [t.id])) as unknown as [any[]];
+    expect((await svc.must(t.id, "acme")).status).toBe("closed"); // confirmar cierra
+    await expect(svc.setStatus(t.id, "open", who, "Intento de reabrir", "acme")).rejects.toThrow(); // cerrada no se reabre
+    const u = await svc.create({ tenantId: "acme", title: "Ciclo 2", description: "Descripción larga" }, who);
+    await svc.setStatus(u.id, "resolved", "crm:agent", "ok");
+    await svc.rateResolution(u.id, 2, null, who, { tenantId: "acme" });
+    await svc.setStatus(u.id, "open", who, "Vuelve a fallar", "acme");
+    await svc.setStatus(u.id, "resolved", "crm:agent", "otra vez");
+    await svc.rateResolution(u.id, 5, "Ahora sí", who, { tenantId: "acme" });
+    const [again] = (await pool.query("SELECT COUNT(*) AS n FROM support_ticket_events WHERE ticket_id = ? AND to_value LIKE 'rating:%'", [u.id])) as unknown as [any[]];
     expect(Number(again[0].n)).toBe(2); // una por ciclo
   }, 60_000);
 });
