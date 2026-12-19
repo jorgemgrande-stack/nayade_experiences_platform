@@ -34,6 +34,10 @@ export interface CustomerTicketView {
   unread: boolean;
   /** Fecha de la última respuesta pública del equipo (sin nombre del agente). */
   lastTeamReplyAt: number | null;
+  /** Autor del último mensaje público (sin nombres). Con el estado, permite decir a quién le toca sin deducirlo solo del autor. */
+  lastPublicBy: "customer" | "team" | null;
+  /** Fecha del último mensaje público de la empresa. */
+  lastCustomerReplyAt: number | null;
 }
 export interface CustomerTicketEntry {
   at: number;
@@ -47,8 +51,8 @@ export interface CustomerTicketEntry {
 const CUSTOMER_PREFIX = "customer:";
 export const customerActor = (tenantId: string, who: string) => `${CUSTOMER_PREFIX}${tenantId}/${who}`.slice(0, 100);
 
-export function ticketView(t: Ticket, a?: Pick<TicketActivity, "unread" | "lastTeamAt">): CustomerTicketView {
-  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt, unread: a?.unread ?? false, lastTeamReplyAt: a?.lastTeamAt ?? null };
+export function ticketView(t: Ticket, a?: Pick<TicketActivity, "unread" | "lastTeamAt" | "lastPublicBy" | "lastCustomerAt">): CustomerTicketView {
+  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt, unread: a?.unread ?? false, lastTeamReplyAt: a?.lastTeamAt ?? null, lastPublicBy: a?.lastPublicBy ?? null, lastCustomerReplyAt: a?.lastCustomerAt ?? null };
 }
 
 /** Historial visible para la empresa: alta, respuestas públicas y cambios de estado. Nunca notas internas. */
