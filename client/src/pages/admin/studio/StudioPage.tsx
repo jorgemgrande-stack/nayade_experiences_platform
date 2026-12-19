@@ -543,6 +543,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     toast.success(tx("«{type}» pegado.", { type: tx(blockLabel(copy.type)) }));
   };
 
+  // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
+  const typingPending = useRef(false);
   const setText = (id: string, key: string, value: string) => {
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
@@ -606,6 +608,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         break;
       case "text":
         if (!viewing) setText(m.id, m.key, m.value);
+        break;
+      case "typing":
+        typingPending.current = m.pending;
         break;
       case "whatsapp":
         openWhatsapp();
@@ -749,7 +754,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   saveRef.current = doc.save;
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!doc.dirty) return;
+      // También si se está escribiendo sobre la página un texto que aún no se ha confirmado
+      if (!doc.dirty && !typingPending.current) return;
       e.preventDefault();
       e.returnValue = "";
     };

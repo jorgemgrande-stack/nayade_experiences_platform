@@ -46,6 +46,8 @@ export type FromCanvas =
   | { kind: "ready" }
   | { kind: "select"; id: string | null }
   | { kind: "text"; id: string; key: string; value: string }
+  /** Se está escribiendo un texto sobre la página y aún no se ha confirmado (true) o ya se confirmó (false) */
+  | { kind: "typing"; pending: boolean }
   /** Se ha navegado sobre la página hasta ese elemento del bloque */
   | { kind: "item"; id: string; index: number }
   /** Se ha pulsado una parte (texto) de un bloque: titular, subtítulo, botón… */
