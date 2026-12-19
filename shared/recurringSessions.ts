@@ -335,6 +335,9 @@ const T: Record<RecurringLang, {
 
 const LOCALE_TAG: Record<RecurringLang, string> = { de: "de-DE", es: "es-ES", en: "en-GB", fr: "fr-FR" };
 
+/** ¿Todas las sesiones del bono empiezan a la misma hora local? (Si no, cada una debe mostrar la suya.) */
+export const sameStartTime = (slots: ReadonlyArray<{ startTime: string }>): boolean => slots.every((s) => s.startTime === slots[0]?.startTime);
+
 /** «lunes, 7 de diciembre de 2026, 07:30 (Europe/Madrid)» en el idioma pedido. */
 export function formatSlot(slot: SessionSlot, timezone: string, lang: RecurringLang): string {
   const day = new Intl.DateTimeFormat(LOCALE_TAG[lang], { timeZone: timezone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(slot.startsAt));
