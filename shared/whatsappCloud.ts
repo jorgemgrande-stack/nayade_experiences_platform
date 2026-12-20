@@ -270,7 +270,7 @@ export const HANDOFF_REASON_LABELS = {
   ai: "La IA no sabe responder a la consulta del cliente.",
   limit: "La conversación ha llegado al máximo de respuestas automáticas.",
   quota: "Se ha alcanzado el tope diario de respuestas automáticas.",
-  error: "La IA no ha podido responder.",
+  error: "Fallo del servicio de IA: no ha podido responder (revisa el registro de la IA).",
 } as const;
 export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
 

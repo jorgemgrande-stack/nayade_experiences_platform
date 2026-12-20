@@ -272,8 +272,10 @@ function ConversationView({ id, aiMode, onBack, readOnly = false }: { id: number
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
           La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «{returnLabel}». {returnNote}
-          {handoffReason && (
+          {handoffReason ? (
             <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
+          ) : (
+            <span className="mt-1 block text-muted-foreground" data-handoff-reason="unknown">Motivo: no consta (la pasó una persona a mano o ocurrió antes de que se registraran los motivos).</span>
           )}
         </p>
       )}
@@ -816,7 +818,7 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   if (!status.data || !list.data || !mode) return <PanelLoading />;
   return (
     <HeroCard>
-      <div className="grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 p-3 min-[480px]:grid-cols-2 sm:p-4 lg:grid-cols-4">
         <MetricCard compact tone={connected ? "success" : "warning"} icon={<Wifi />} label="Conexión con Meta" value={unverified ? "Sin verificar" : connected ? "Completa" : "Incompleta"}
           detail={!connected ? (unverified ? "Número pendiente de verificación" : "Revisa la pestaña Conexión") : undefined} onClick={!connected ? onGoToConnection : undefined} />
         <MetricCard compact tone={unread ? "brand" : "neutral"} icon={<MessageSquare />} label="Mensajes sin leer" value={unread} detail={`${rows.length} conversaciones`} />
