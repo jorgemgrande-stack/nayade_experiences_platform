@@ -10,6 +10,38 @@ import crypto from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { startEssentialApp, data, errCode, isLicenseDenied, type Co, type EssentialApp } from "./essentialApp.testkit";
 
+// Fallo inyectado SIN privilegios de BD: la transacción es la real; solo la N-ésima sentencia de la transacción lanza.
+const fault = vi.hoisted(() => ({ at: 0 }));
+vi.mock("./_core/dbRegistry", async (orig) => {
+  const real = await orig<typeof import("./_core/dbRegistry")>();
+  return {
+    ...real,
+    getTenantDatabase: async (...args: Parameters<typeof real.getTenantDatabase>) => {
+      const db = await real.getTenantDatabase(...args);
+      if (!db) return db;
+      return new Proxy(db as object, {
+        get(t, p) {
+          const v = Reflect.get(t, p, t);
+          if (p !== "transaction" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+          return (fn: (tx: any) => Promise<unknown>, ...rest: unknown[]) =>
+            (v as any).call(t, (tx: any) => {
+              let n = 0;
+              return fn(
+                new Proxy(tx, {
+                  get(tt, pp) {
+                    const x = Reflect.get(tt, pp, tt);
+                    if (pp !== "execute" || typeof x !== "function") return typeof x === "function" ? x.bind(tt) : x;
+                    return (...a: unknown[]) => (fault.at && ++n === fault.at ? Promise.reject(new Error("fallo inyectado de prueba")) : (x as any).apply(tt, a));
+                  },
+                }),
+              );
+            }, ...rest);
+        },
+      });
+    },
+  };
+});
+
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const CAP = "whatsapp-ai";
 const PATH = "/api/whatsapp/webhook";
@@ -289,15 +321,14 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     const id = await seedRows();
     expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
     const auditsBefore = (await ess.sql("a", "SELECT COUNT(*) AS n FROM integration_events WHERE kind = 'privacy' AND outcome = 'error'"))[0].n;
-    for (const table of ["whatsapp_messages", "whatsapp_conversations"]) {
-      await ess.sql("a", `DROP TRIGGER IF EXISTS trg_qa_fallo_borrado`);
-      await ess.sql("a", `CREATE TRIGGER trg_qa_fallo_borrado BEFORE DELETE ON ${table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo forzado de prueba'`);
+    for (const at of [2, 3]) {
+      fault.at = at; // la 2.ª sentencia (mensajes) o la 3.ª (conversación) de la transacción real lanza
       try {
         expect((await m("eraseConversation", { id, confirm: true })).status).not.toBe(200);
         // nada se ha perdido: ni la conversación, ni los mensajes, ni el registro de IA (incluido el DELETE ya ejecutado antes del fallo)
         expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
       } finally {
-        await ess.sql("a", "DROP TRIGGER IF EXISTS trg_qa_fallo_borrado");
+        fault.at = 0;
       }
     }
     const errs = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy' AND outcome = 'error' ORDER BY id DESC");
