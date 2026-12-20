@@ -326,7 +326,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
     : null;
   scanWorker?.start(800);
   const supportReplies = supportKit ? new CannedReplyStore({ settings: new MemorySettingsStore() }) : null;
-  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate() } : {}) }) : undefined;
+  const supportAttachmentAccess = supportKit && supportAttachments && o.attachmentAccess ? new (await import("./_core/support/attachmentAccess")).AttachmentAccess({ settings: new (await import("./crm/leadNotices")).MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate(), scanningActive: () => supportAttachmentAntivirus.active(), scanningReady: async () => (await supportAttachmentAntivirus.status()).canActivate } : {}) }) : undefined;
   const cpApp = createControlPlaneApp({
     ...(supportKit ? { supportAttachments, ...(supportAttachmentAccess ? { supportAttachmentAccess } : {}), ...(supportAttachmentAntivirus ? { supportAttachmentAntivirus } : {}), supportReplies, supportScanStatus: scanWorker ? () => scanWorker.status() : null, supportDirectory: new (await import("./_core/support/directory")).SupportDirectory({ settings: new (await import("./crm/leadNotices")).MemorySettingsStore(), agents: async () => [{ id: "sara", name: "Sara Admin" }, { id: "root", name: "Raíz" }] }) } : {}),
     ...(supportKit ? { tickets: supportKit.tickets, mail: { platform: supportKit.mailer, ledger: supportKit.mailStore } } : {}),

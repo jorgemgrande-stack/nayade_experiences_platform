@@ -294,3 +294,106 @@ describe("alcance «todas las empresas» (decisión separada de la puerta global
     expect(await access.allowed("acme")).toBe(false);
   });
 });
+
+describe("alcance «General con revisión» (permanente, con antivirus obligatorio)", () => {
+  const DAY = 24 * 3600_000;
+  const R = "Alcance general permanente decidido por Dirección (20/12)";
+  const build = (o: { active?: boolean; ready?: boolean; gate?: boolean } = {}) => {
+    const settings = new MemSettings();
+    let t = NOW;
+    const flags = { active: o.active ?? true, ready: o.ready ?? true, gate: o.gate ?? true };
+    const access = new AttachmentAccess({ settings: settings as never, now: () => t, gate: async () => flags.gate, scanningActive: async () => flags.active, scanningReady: async () => flags.ready });
+    return { settings, access, flags, tick: (ms: number) => (t += ms) };
+  };
+
+  it("se establece con motivo y exige el antivirus activado y sano AHORA; sin eso no se concede", async () => {
+    await expect(build().access.setScope("enable_standing", { reason: "corto" }, 0, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(build({ active: false }).access.setScope("enable_standing", { reason: R }, 0, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(build({ ready: false }).access.setScope("enable_standing", { reason: R }, 0, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+    const { access } = build();
+    const s = await access.setScope("enable_standing", { reason: R }, 0, "operator:a");
+    expect(s).toMatchObject({ mode: "standing", standing: true, allActive: true, expiresAt: null, reviewDueAt: NOW + 90 * DAY, reviewOverdue: false });
+    expect(await access.allowed("acme")).toBe(true);
+    expect(await access.allowed("otra")).toBe(true);
+  });
+
+  it("NO caduca: pasados 200 días el servicio sigue y solo consta la revisión vencida", async () => {
+    const { access, tick } = build();
+    await access.setScope("enable_standing", { reason: R }, 0, "operator:a");
+    tick(89 * DAY);
+    expect((await access.scope()).reviewOverdue).toBe(false);
+    tick(2 * DAY);
+    let s = await access.scope();
+    expect(s.reviewOverdue).toBe(true);
+    expect(s.allActive).toBe(true);
+    expect(await access.allowed("acme")).toBe(true);
+    tick(200 * DAY);
+    expect(await access.allowed("acme")).toBe(true);
+    s = await access.scope();
+    expect(s.standing).toBe(true);
+  });
+
+  it("confirmar la revisión mueve el vencimiento 90 días; solo existe en modo general", async () => {
+    const { access, tick } = build();
+    await expect(access.setScope("confirm_review", { reason: R }, 0, "operator:a")).rejects.toMatchObject({ code: "invalid_input" });
+    await access.setScope("enable_standing", { reason: R }, 0, "operator:a");
+    tick(95 * DAY);
+    const s = await access.setScope("confirm_review", { reason: "Revisado: ClamAV sano, sin hallazgos" }, 1, "operator:b");
+    expect(s.reviewOverdue).toBe(false);
+    expect(s.reviewDueAt).toBe(NOW + 95 * DAY + 90 * DAY);
+    expect(s.reviewedBy).toBe("operator:b");
+    expect(s.allActive).toBe(true);
+  });
+
+  it("ClamAV obligatorio: con el análisis desactivado o el modo «sin analizar» no aplica; al reactivar vuelve sin tocar el ajuste", async () => {
+    const { access, flags } = build();
+    await access.setScope("enable_standing", { reason: R }, 0, "operator:a");
+    flags.active = false; // análisis desactivado (solo el modo temporal sin analizar podría mantener la puerta abierta)
+    expect((await access.scope()).allActive).toBe(false);
+    expect(await access.allowed("acme")).toBe(false);
+    flags.active = true;
+    expect(await access.allowed("acme")).toBe(true);
+    flags.gate = false;
+    expect(await access.allowed("acme")).toBe(false);
+  });
+
+  it("sin la dependencia del antivirus o si falla al consultarla, no aplica (falla cerrado)", async () => {
+    const settings = new MemSettings();
+    const noDep = new AttachmentAccess({ settings: settings as never, now: () => NOW, gate: async () => true });
+    settings.rows.set("support.attachments.scope", { value: { mode: "standing", by: "x", at: NOW, reason: R, expiresAt: null, reviewDueAt: NOW + 1000, denied: [] }, version: 1 });
+    expect(await noDep.allowed("acme")).toBe(false);
+    const throwing = new AttachmentAccess({ settings: settings as never, now: () => NOW, gate: async () => true, scanningActive: async () => { throw new Error("db"); } });
+    expect(await throwing.allowed("acme")).toBe(false);
+  });
+
+  it("denegaciones individuales, aislamiento y revocación inmediata siguen mandando", async () => {
+    const { access } = build();
+    await access.setScope("enable_standing", { reason: R }, 0, "operator:a");
+    await access.setScope("deny", { tenantId: "excluida", reason: R }, 1, "operator:a");
+    expect(await access.allowed("excluida")).toBe(false);
+    expect(await access.allowed("acme")).toBe(true);
+    const keep = await access.scope();
+    expect(keep.standing).toBe(true);
+    expect(keep.reviewDueAt).toBe(NOW + 90 * DAY); // denegar no reinicia ni cancela la revisión
+    await access.set({ tenantId: "listada", enabled: true, reason: R }, 0, "operator:a");
+    const off = await access.setScope("disable_all", { reason: R }, 2, "operator:a");
+    expect(off).toMatchObject({ mode: "listed", standing: false, allActive: false, reviewDueAt: null });
+    expect(await access.allowed("acme")).toBe(false);
+    expect(await access.allowed("listada")).toBe(true);
+    expect(await access.allowed("excluida")).toBe(false);
+  });
+
+  it("el alcance temporal de 30 días sigue funcionando igual y sin revisión", async () => {
+    const { access, tick } = build();
+    const s = await access.setScope("enable_all", { reason: R }, 0, "operator:a");
+    expect(s).toMatchObject({ mode: "all", standing: false, reviewDueAt: null, expiresAt: NOW + 30 * DAY });
+    tick(31 * DAY);
+    expect(await access.allowed("acme")).toBe(false);
+  });
+
+  it("un ajuste general guardado sin campos de revisión (formato antiguo) no rompe la lectura", async () => {
+    const { settings, access } = build();
+    settings.rows.set("support.attachments.scope", { value: { mode: "all", by: "x", at: NOW, reason: R, expiresAt: NOW + 1000, denied: [] }, version: 3 });
+    expect(await access.allowed("acme")).toBe(true);
+  });
+});

@@ -132,6 +132,32 @@ describe("cuarentena y cola de análisis", () => {
     expect((await a.open(1, f.id)).fileName).toBe("a.png");
     await expect(a.rescan(1, f.id)).rejects.toMatchObject({ code: "invalid_input" }); // ya no está fallido
   });
+  it("caída prolongada del servicio: pasados los reintentos el archivo NO pasa a «failed»; sigue pendiente en cuarentena y se analiza al volver", async () => {
+    const { a, mkWorker, tick } = boot();
+    const f = await a.upload(T, { name: "a.png", data: PNG }, "u");
+    await a.reserve(1, [f.id], "u");
+    await a.link([f.id], 5, false, "u");
+    let up = false;
+    const scanner: FileScanner = { scan: async () => (up ? { verdict: "clean" } : { verdict: "error", reason: "ECONNREFUSED" }), health: async () => (up ? { up: true, version: "x", signaturesAt: null } : { up: false, version: null, signaturesAt: null, reason: "ECONNREFUSED" }) };
+    const w = mkWorker(a, scanner, { maxAttempts: 3 });
+    expect(await w.tick()).toBe(1);
+    tick(SCAN_BACKOFF_MS[0] + 1);
+    expect(await w.tick()).toBe(1);
+    tick(SCAN_BACKOFF_MS[1] + 1);
+    expect(await w.tick()).toBe(1); // tercer intento con el servicio caído: antes agotaba y marcaba «failed»
+    for (let i = 0; i < 6; i++) {
+      tick(6 * 60_000);
+      await w.tick();
+    }
+    expect(w.metrics.failed).toBe(0);
+    await expect(a.open(1, f.id)).rejects.toMatchObject({ code: "scanning" }); // sigue en cuarentena, jamás descargable
+    expect((await a.list(1))[0].scanStatus).toBe("pending");
+    up = true; // el servicio vuelve: el archivo se analiza solo, sin intervención
+    tick(6 * 60_000);
+    expect(await w.tick()).toBe(1);
+    expect((await a.open(1, f.id)).fileName).toBe("a.png");
+    expect(w.metrics.failed).toBe(0);
+  });
   it("varias réplicas y concurrencia: cada archivo lo analiza UNA sola réplica", async () => {
     const { a, b, mkWorker } = boot();
     for (let i = 0; i < 6; i++) await a.upload(T, { name: `f${i}.png`, data: PNG }, "u");

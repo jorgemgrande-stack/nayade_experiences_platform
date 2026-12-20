@@ -19,7 +19,9 @@ export interface ScanStore {
   summary(now: number): Promise<{ pending: number; oldestPendingAt: number | null; blocked: number; failed: number }>;
 }
 
-export const SCAN_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000];
+/** Reintento mientras el servicio antivirus está caído: corto, para analizar en cuanto vuelva. */
+export const OUTAGE_RETRY_MS = 5 * 60_000;
+export const SCAN_BACKOFF_MS =[60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000, 60 * 60_000];
 
 export interface ScanMetrics { scanned: number; clean: number; blocked: number; failed: number; retried: number; lastVerdictAt: number | null; lastLatencyMs: number | null }
 
@@ -77,8 +79,24 @@ export class ScanWorker {
     }
   }
 
+  private async serviceUp(): Promise<boolean> {
+    try {
+      return (await this.scanner.health()).up === true;
+    } catch {
+      return false;
+    }
+  }
+
   private async fail(job: ScanJob, reason: string): Promise<void> {
     const max = this.o.maxAttempts ?? SCAN_BACKOFF_MS.length;
+    // Antivirus caído: el archivo NO se da por fallido (no es culpa del archivo); sigue pendiente, en cuarentena, y se reintenta
+    // con cadencia corta hasta que el servicio vuelva. Solo se agotan los reintentos con el servicio sano.
+    if (job.attempts >= max && !(await this.serviceUp())) {
+      this.metrics.retried++;
+      await this.store.retryLater(job.id, this.now() + OUTAGE_RETRY_MS, `servicio_no_disponible:${reason}`.slice(0, 200), this.now());
+      this.log("scan_retry_outage", { id: job.id, reason, inMs: OUTAGE_RETRY_MS });
+      return;
+    }
     if (job.attempts >= max) {
       this.metrics.failed++;
       await this.store.finish(job.id, "failed", `agotados_reintentos:${reason}`.slice(0, 200), this.now());
