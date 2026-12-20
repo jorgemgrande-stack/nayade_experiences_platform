@@ -10,6 +10,7 @@ import { securityHeaders } from "./securityHeaders";
 import { requestMeter } from "./requestMeter";
 import { rebindRequestContext, requestIdMiddleware } from "./ops/requestContext";
 import { installTenantBinding, installTenantResolution } from "./tenantRegistry/install";
+import { installPlanPriceRoute } from "../dataSources/installPlanPriceRoute";
 import { scheduleTenantInterval } from "./tenantRegistry/scheduler";
 import { startScheduledJobsMulti } from "./tenantRegistry/jobPolicy";
 import { isMultiTenant } from "./tenant";
@@ -171,6 +172,8 @@ async function startServer() {
   app.use(requestMeter);
   // Registro de tenants: inactivo con TENANT_MODE=single (por defecto); shadow solo observa.
   installTenantResolution(app);
+  // Precio público del catálogo de planes (ruta F): inactiva salvo PLAN_PRICE_ROUTE=on; usa la empresa ya resuelta, sin tocar protecciones
+  installPlanPriceRoute(app);
   // Rutas públicas de Elephant Net (/mesa, /check-in, /firma, /baja): solo formularios de 8 KB, antes del lector general
   app.use(netPublicBodyParser);
   // Webhook de Postmark de cada empresa: JSON de 256 KB como mucho, antes del lector general
