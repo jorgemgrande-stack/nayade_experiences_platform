@@ -92,3 +92,12 @@ describe("privacidad de WhatsApp IA", () => {
     expect(await s.expiredConversationIds(new Date(NOW).toISOString(), 1)).toHaveLength(1);
   });
 });
+
+describe("confirmación de eliminación de datos del contacto", () => {
+  it("la mutación solo corre tras confirmAction afirmativo", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("client/src/pages/admin/commercial/WhatsAppCloud.tsx", "utf8");
+    expect(src).not.toMatch(/window\.confirm/);
+    expect(src).toMatch(/if \(await confirmAction\(\{ description: "¿Eliminar de forma definitiva[^}]*destructive: true \}\)\) erase\.mutate\(\{ id, confirm: true \}\)/);
+  });
+});
