@@ -196,6 +196,9 @@ export interface BlockDataMap {
   /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
   site_reviews: {
     eyebrow: string; title: string; intro: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    /** Presentación (rejilla o carrusel), enlaces a «todos los testimonios» y a «dejar una reseña», y textos de lectura (todos opcionales) */
+    layout?: "grid" | "carousel"; viewAllLabel?: string; viewAllUrl?: string; writeLabel?: string; writeUrl?: string;
+    moreLabel?: string; readMoreLabel?: string; readLessLabel?: string;
     showForm: "on" | "off"; formTitle: string; nameLabel: string; emailLabel: string; ratingLabel: string; bodyLabel: string;
     consentText: string; privacyLabel: string; buttonLabel: string; successMessage: string; noConsentMessage: string; errorMessage: string;
   };

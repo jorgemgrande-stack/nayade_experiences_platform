@@ -66,8 +66,8 @@ export const reviewsRouter = router({
 
   /** Opiniones aprobadas del sitio en un idioma (módulo «Opiniones de clientes» del Studio). Sin correo ni datos internos. */
   getSiteReviews: publicProcedure
-    .input(z.object({ locale: siteLocaleSchema, limit: z.number().int().min(1).max(50).default(12) }))
-    .query(async ({ input }) => getSiteReviews(input.locale, input.limit)),
+    .input(z.object({ locale: siteLocaleSchema, limit: z.number().int().min(1).max(50).default(12), offset: z.number().int().min(0).max(5000).default(0) }))
+    .query(async ({ input }) => getSiteReviews(input.locale, input.limit, input.offset)),
 
   /**
    * Envía una opinión del sitio (queda en pending hasta que se apruebe). Exige el consentimiento de publicación.
