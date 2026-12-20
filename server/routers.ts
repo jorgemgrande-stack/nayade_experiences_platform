@@ -1606,14 +1606,22 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const { validateImport } = await import("../shared/studio/pageExchange");
         const { normalizeBlocks } = await import("./_core/pageBlocks");
-        const { createSitePage, savePageDraft } = await import("./pageBuilderDb");
+        const { createSitePage, savePageDraft, deleteSitePage } = await import("./pageBuilderDb");
+        const { PageBlocksError } = await import("./_core/pageBlocks");
         await assertOwnPageSeal(input.file);
         const r = validateImport(input.file);
         if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
         return pageBuilderCall(async () => {
           const blocks = normalizeBlocks(r.blocks);
           await createSitePage({ title: input.title, slug: input.slug, template: "blank", addToMenu: false });
-          await savePageDraft(input.slug, blocks);
+          try {
+            await savePageDraft(input.slug, blocks);
+          } catch (e) {
+            // Nunca queda una página a medias: se retira la recién creada y se explica qué hacer (la causa real va al registro)
+            console.error("[studio] importación de página: no se pudo guardar el contenido:", e instanceof Error ? e.message : e);
+            await deleteSitePage(input.slug).catch(() => undefined);
+            throw new PageBlocksError("No se ha podido guardar el contenido importado. No se ha creado ninguna página; puedes volver a intentarlo.");
+          }
           return { success: true, slug: input.slug, warnings: r.warnings };
         });
       }),
