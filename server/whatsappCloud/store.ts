@@ -37,6 +37,8 @@ export interface WaConversation {
   customerName: string | null;
   status: "open" | "closed";
   needsHuman: boolean;
+  /** Solo en el listado: pasó a una persona y nadie del equipo ha respondido desde el último mensaje del cliente. */
+  awaitingHuman?: boolean;
   unreadCount: number;
   lastPreview: string | null;
   lastInboundAt: string | null;
@@ -175,6 +177,7 @@ function toConversation(r: Row): WaConversation {
     customerName: str(r.customer_name),
     status: r.status === "closed" ? "closed" : "open",
     needsHuman: bool(r.needs_human),
+    ...(r.awaiting_human === undefined ? {} : { awaitingHuman: bool(r.awaiting_human) }),
     unreadCount: Number(r.unread_count ?? 0),
     lastPreview: str(r.last_preview),
     lastInboundAt: iso(r.last_inbound_at),
@@ -247,7 +250,8 @@ export class MemoryWhatsappStore implements WhatsappStore {
     let rows = [...this.convs].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || b.id - a.id);
     if (f.needsHuman) rows = rows.filter((c) => c.needsHuman);
     if (f.search) rows = rows.filter((c) => `${c.customerName ?? ""} ${c.waId}`.toLowerCase().includes(f.search!.toLowerCase()));
-    return { rows: rows.slice(f.offset, f.offset + f.limit), total: rows.length };
+    const awaiting = (c: WaConversation) => c.needsHuman && !this.msgs.some((m) => m.conversationId === c.id && m.direction === "out" && (m.origin === "agent" || m.origin === "ai_suggested") && (!c.lastInboundAt || m.createdAt >= c.lastInboundAt));
+    return { rows: rows.slice(f.offset, f.offset + f.limit).map((c) => ({ ...c, awaitingHuman: awaiting(c) })), total: rows.length };
   }
   async addInbound(conversationId: number, m: InboundInput) {
     if (this.msgs.some((x) => x.wamid === m.wamid)) return null;
@@ -396,7 +400,8 @@ export class TenantDbWhatsappStore implements WhatsappStore {
         where.push(sql`(customer_name LIKE ${s} OR wa_id LIKE ${s} OR last_preview LIKE ${s})`);
       }
       const w = sql.join(where, sql` AND `);
-      const rows = rowsOf(await db.execute(sql`SELECT * FROM whatsapp_conversations WHERE ${w} ORDER BY last_message_at DESC, id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
+      const awaiting = sql`(c.needs_human = 1 AND NOT EXISTS (SELECT 1 FROM whatsapp_messages m WHERE m.conversation_id = c.id AND m.direction = 'out' AND m.origin IN ('agent', 'ai_suggested') AND m.created_at >= COALESCE(c.last_inbound_at, '1970-01-02')))`;
+      const rows = rowsOf(await db.execute(sql`SELECT c.*, ${awaiting} AS awaiting_human FROM whatsapp_conversations c WHERE ${w} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
       const total = Number(rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE ${w}`))[0]?.n ?? 0);
       return { rows, total };
     });

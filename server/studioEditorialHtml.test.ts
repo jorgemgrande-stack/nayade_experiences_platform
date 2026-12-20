@@ -28,6 +28,24 @@ describe("Normalización editorial del texto enriquecido (ST-26)", () => {
     const w = '<p class="MsoNormal"><span><o:p></o:p>Texto <strong>Word</strong><o:p>&nbsp;</o:p></span></p><p class="MsoNormal"><o:p>&nbsp;</o:p></p>';
     expect(n(w)).toBe("<p>Texto <strong>Word</strong></p>");
   });
+  it("ordena listas: sin párrafo alrededor, sin elementos vacíos, viñetas partidas unidas", () => {
+    expect(n("<p><ul><li>a</li><li>b</li></ul></p>")).toBe("<ul><li>a</li><li>b</li></ul>");
+    expect(n("<ul><li></li><li>a</li><li><br></li></ul>")).toBe("<ul><li>a</li></ul>");
+    expect(n("<ul></ul><p>x</p>")).toBe("<p>x</p>");
+    expect(n("<ul><li>a</li></ul><ul><li>b</li></ul>")).toBe("<ul><li>a</li><li>b</li></ul>");
+    // la numerada partida NO se une (puede ser un reinicio a propósito) y las anidadas se respetan
+    expect(n("<ol><li>a</li></ol><ol><li>b</li></ol>")).toBe("<ol><li>a</li></ol><ol><li>b</li></ol>");
+    expect(n("<ul><li>a<ul><li>b</li></ul></li></ul>")).toBe("<ul><li>a<ul><li>b</li></ul></li></ul>");
+    expect(n("<p><ul><li>a<ul><li>b</li></ul></li></ul></p>")).toBe("<ul><li>a<ul><li>b</li></ul></li></ul>");
+  });
+  it("quita <font> y conserva el texto; tras guardar y reabrir queda igual", () => {
+    const out = n("<p>Hola <font color=\"red\">mundo</font></p>");
+    expect(out).toBe("<p>Hola mundo</p>");
+    expect(sanitizeRichHtml(out)).toBe(out);
+    const l = n("<p><ul><li>a</li><li></li></ul></p><ul><li>b</li></ul>");
+    expect(sanitizeRichHtml(l)).toBe(l);
+    expect(n(l)).toBe(l);
+  });
   it("es idempotente y no toca lo ya limpio", () => {
     const h = "<p>Texto <strong>negrita</strong><br>y salto</p><p>Otro</p>";
     expect(n(n(h))).toBe(n(h));
