@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toastError } from "@/components/admin/PanelStates";
+import { PanelError, toastError } from "@/components/admin/PanelStates";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useI18n } from "@/i18n/I18nProvider";
 import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
@@ -25,7 +25,8 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
   const done = () => { setPass(""); setPbx(""); setExt(""); setEditing(false); void utils.zadarma.sipStatus.invalidate(); void utils.zadarma.voicePlan.invalidate(); };
   const save = trpc.zadarma.saveSipCredentials.useMutation({ onSuccess: () => { toast.success(t("telefoniaSip.saved")); done(); }, onError: (e) => { setPass(""); toastError(e); } });
   const clear = trpc.zadarma.clearSipCredentials.useMutation({ onSuccess: () => { toast.success(t("telefoniaSip.removed")); done(); }, onError: (e) => toastError(e) });
-  if (st.isLoading || st.isError || !st.data) return null;
+  if (st.isError) return <PanelError error={st.error} onRetry={() => st.refetch()} />;
+  if (st.isLoading || !st.data) return null;
   const configured = st.data.configured;
   const form = !configured || editing;
   return (

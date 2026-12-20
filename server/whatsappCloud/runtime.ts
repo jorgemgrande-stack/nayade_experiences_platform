@@ -9,6 +9,8 @@ import { getVault } from "../_core/credentials/runtime";
 import { invokeLLM, type JsonSchema } from "../_core/llm";
 import { notifyOwner } from "../_core/notification";
 import { opsLog } from "../_core/ops/log";
+import { getTenantDatabase } from "../_core/dbRegistry";
+import { sql } from "drizzle-orm";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { isMultiTenant } from "../_core/tenant";
 import { companyName } from "../tenantBrand";
@@ -19,6 +21,7 @@ import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 import { aiCreditStatus } from "../ai/credits";
 import { disconnectWhatsapp, type DisconnectDeps } from "./disconnect";
+import type { PrivacyDeps } from "./privacy";
 import { collectWhatsappHealthInput, evaluateWhatsappHealth, type WhatsappHealthView } from "./health";
 import type { LifecycleDeps } from "./licenceLifecycle";
 import type { GraphFetch } from "./graph";
@@ -161,4 +164,29 @@ export async function whatsappHealthSnapshot(): Promise<WhatsappHealthView | nul
     },
   });
   return input ? evaluateWhatsappHealth(input) : null;
+}
+
+/** Dependencias de privacidad de la empresa en curso (eliminación, exportación y retención). La auditoría no lleva datos personales. */
+export function privacyDeps(): PrivacyDeps & { store: TenantDbWhatsappStore } {
+  return {
+    store,
+    now: () => Date.now(),
+    credentials: whatsappCredentials,
+    audit: async (e) => {
+      const db = await getTenantDatabase().catch(() => null);
+      if (!db) return;
+      await db
+        .execute(sql`INSERT INTO integration_events (provider, kind, outcome, message, actor) VALUES (${WHATSAPP_PROVIDER}, 'privacy', ${e.outcome}, ${e.message.slice(0, 300)}, ${e.actor.slice(0, 100)})`)
+        .catch(() => undefined);
+      opsLog("info", "WhatsappPrivacy", "audit", { outcome: e.outcome });
+    },
+  };
+}
+
+/** Datos de un contacto para atender una solicitud de acceso (derecho de acceso/portabilidad). */
+export async function exportConversationData(id: number) {
+  const c = await store.conversation(id);
+  if (!c) return null;
+  const [messages, aiLog] = await Promise.all([store.messages(id, 5000), store.aiLog({ conversationId: id, limit: 5000 })]);
+  return { exportedAt: new Date().toISOString(), conversation: c, messages, aiLog };
 }

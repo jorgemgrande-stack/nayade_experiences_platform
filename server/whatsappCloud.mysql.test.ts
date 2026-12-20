@@ -253,4 +253,22 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     // El webhook tampoco guarda en solo lectura
     expect((await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA3" }), CREDS.a.appSecret)).json).toEqual({ ok: true, ignored: "not_licensed" });
   });
+  it("privacidad: eliminar un contacto borra solo sus datos en su empresa, queda auditado sin datos personales y solo lo hace administración", async () => {
+    await ess.setCapability("a", CAP, "active");
+    const before = await ess.sql("a", "SELECT id FROM whatsapp_conversations ORDER BY id");
+    expect(before.length).toBeGreaterThan(0);
+    const id = before[0].id;
+    // Ventas (no administración) no puede eliminar
+    expect((await m("eraseConversation", { id, confirm: true }, agA)).status).not.toBe(200);
+    // Otra empresa no puede tocar una conversación ajena
+    expect(errCode(await m("eraseConversation", { id, confirm: true }, adB, "b"))).toBe("NOT_FOUND");
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE id = ${id}`)).toEqual([{ n: 1 }]);
+    const r = await ok(m("eraseConversation", { id, confirm: true }));
+    expect(r.deleted).toBe(true);
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE id = ${id}`)).toEqual([{ n: 0 }]);
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_messages WHERE conversation_id = ${id}`)).toEqual([{ n: 0 }]);
+    const ev = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy'");
+    expect(ev).toHaveLength(1);
+    expect(JSON.stringify(ev)).not.toMatch(/34611222333|Ana QA/);
+  });
 });

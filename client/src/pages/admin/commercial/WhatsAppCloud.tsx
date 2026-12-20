@@ -6,7 +6,7 @@
  * persona) y su registro. La autorización real (licencia `whatsapp-ai` y rol) la aplica el servidor.
  */
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi, Building2, FileText, KeyRound, Phone, Rocket, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi, Building2, FileText, KeyRound, Phone, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useSearch } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
@@ -21,6 +21,7 @@ import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge } from "@/components/admin/PanelUi";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { ModuleSetupHeader, type ModuleAction } from "@/components/admin/connect/ModuleSetupHeader";
 import { ModuleSetupFlow, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
 import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
@@ -80,6 +81,27 @@ function Section({ icon, title, help, children, id }: { icon?: React.ReactNode; 
       </div>
       {children}
     </section>
+  );
+}
+
+/** Retención de conversaciones (política por empresa). El borrado automático lo activa Elephant Source cuando está aprobado. */
+function PrivacySection() {
+  const q = trpc.whatsappCloud.retentionPolicy.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const [days, setDays] = useState(0);
+  useEffect(() => {
+    if (q.data) setDays(q.data.days);
+  }, [q.data]);
+  const save = trpc.whatsappCloud.saveRetentionPolicy.useMutation({ onSuccess: (r) => (setDays(r.days), toast.success("Política de retención guardada")), onError: (e) => toastError(e) });
+  return (
+    <Section title="Privacidad y retención" help="Plazo máximo de conservación de las conversaciones. 0 = sin límite (por defecto). El borrado automático solo se aplica cuando Elephant Source lo activa en la plataforma; mientras tanto puedes eliminar los datos de un contacto desde su conversación.">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Input type="number" className="sm:w-40" min={0} max={q.data?.max ?? 3650} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Días de conservación de las conversaciones" />
+        <span className="text-sm text-muted-foreground">días (de {q.data?.min ?? 30} a {q.data?.max ?? 3650}, o 0)</span>
+        <Button type="button" disabled={save.isPending} onClick={() => save.mutate({ days })}>
+          Guardar
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -165,7 +187,7 @@ function TemplateSender({ conversationId, onSent }: { conversationId: number; on
   );
 }
 
-function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void }) {
+function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void; readOnly?: boolean; onOpenSettings?: () => void }) {
   const fmt = useFmt();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.conversation.useQuery({ id }, { retry: false, refetchInterval: 15_000 });
@@ -193,6 +215,14 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
       setFromSuggestion(true);
       if (r.handoff) toast.info("La IA propone pasar la conversación a una persona del equipo");
       refresh();
+    },
+    onError: (e) => toastError(e),
+  });
+  const erase = trpc.whatsappCloud.eraseConversation.useMutation({
+    onSuccess: () => {
+      toast.success("Datos del contacto eliminados");
+      void utils.whatsappCloud.conversations.invalidate();
+      onBack?.();
     },
     onError: (e) => toastError(e),
   });
@@ -234,13 +264,21 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
             <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? returnLabel : "Pasar a una persona"}
           </Button>
+          <Button variant="outline" size="sm" disabled={erase.isPending} onClick={async () => { if (await confirmAction({ description: "¿Eliminar de forma definitiva la conversación, los mensajes y el registro de IA de este contacto? No se puede deshacer.", destructive: true })) erase.mutate({ id, confirm: true }); }}>
+            <Trash2 className="mr-1 h-4 w-4" />Eliminar datos del contacto
+          </Button>
         </div>
       </div>
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
           La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «{returnLabel}». {returnNote}
-          {handoffReason && (
+          {aiState === "off" && onOpenSettings && (
+            <Button type="button" variant="link" size="sm" className="h-auto p-0 pl-1 align-baseline" onClick={onOpenSettings}>Cambiar el modo de la IA</Button>
+          )}
+          {handoffReason ? (
             <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
+          ) : (
+            <span className="mt-1 block text-muted-foreground" data-handoff-reason="unknown">Motivo: no consta (la pasó una persona a mano o ocurrió antes de que se registraran los motivos).</span>
           )}
         </p>
       )}
@@ -259,7 +297,11 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
           </div>
         ))}
       </div>
-      {d.windowOpen ? (
+      {readOnly ? (
+        <section className={sectionClass}>
+          <p className="text-sm text-muted-foreground">La suscripción no está activa: puedes consultar la conversación, pero no responder. Reactívala para volver a escribir.</p>
+        </section>
+      ) : d.windowOpen ? (
         <div className="space-y-2">
           <Textarea rows={3} value={text} maxLength={WHATSAPP_LIMITS.textMax} onChange={(e) => setText(e.target.value)} placeholder="Escribe tu respuesta…" />
           {fromSuggestion && <p className="text-xs text-muted-foreground">Sugerencia de la IA: revísala antes de enviarla. Se registrará como sugerencia revisada por ti.</p>}
@@ -293,7 +335,7 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
   );
 }
 
-function Inbox() {
+function Inbox({ readOnly = false, onOpenSettings }: { readOnly?: boolean; onOpenSettings?: () => void }) {
   const fmt = useFmt();
   const [search, setSearch] = useState("");
   const [onlyHuman, setOnlyHuman] = useState(false);
@@ -347,7 +389,7 @@ function Inbox() {
           )}
         </div>
         <div className={`min-w-0 ${openId ? "" : "hidden lg:block"}`}>
-          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
+          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} readOnly={readOnly} onOpenSettings={onOpenSettings} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
         </div>
       </div>
     </div>
@@ -641,6 +683,7 @@ function AiTab({ pending }: { pending: boolean }) {
       )}
       <AiCreditsCard />
       <HandoffEmailsSection />
+      <PrivacySection />
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate({ ...form, handoffKeywords: form.handoffKeywords || null, extraRules: form.extraRules || null }))}>
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">
@@ -778,7 +821,7 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   if (!status.data || !list.data || !mode) return <PanelLoading />;
   return (
     <HeroCard>
-      <div className="grid grid-cols-2 gap-3 p-3 sm:p-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 p-3 min-[480px]:grid-cols-2 sm:p-4 lg:grid-cols-4">
         <MetricCard compact tone={connected ? "success" : "warning"} icon={<Wifi />} label="Conexión con Meta" value={unverified ? "Sin verificar" : connected ? "Completa" : "Incompleta"}
           detail={!connected ? (unverified ? "Número pendiente de verificación" : "Revisa la pestaña Conexión") : undefined} onClick={!connected ? onGoToConnection : undefined} />
         <MetricCard compact tone={unread ? "brand" : "neutral"} icon={<MessageSquare />} label="Mensajes sin leer" value={unread} detail={`${rows.length} conversaciones`} />
@@ -835,7 +878,7 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
       ) : !isAdmin ? (
         <>
           <Summary />
-          <Inbox />
+          <Inbox readOnly={phase === "read_only"} />
         </>
       ) : pending ? (
         // Pendiente: el recorrido es la pantalla. La IA y su conocimiento se pueden preparar mientras tanto.
@@ -864,7 +907,7 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
               <TabsTrigger value="conocimiento">Conocimiento</TabsTrigger>
               <TabsTrigger value="conexion">Conexión con Meta</TabsTrigger>
             </TabsList>
-            <TabsContent value="bandeja" className="pt-4"><Inbox /></TabsContent>
+            <TabsContent value="bandeja" className="pt-4"><Inbox readOnly={phase === "read_only"} onOpenSettings={() => setTab("ia")} /></TabsContent>
             <TabsContent value="ia" className="pt-4"><AiTab pending={false} /></TabsContent>
             <TabsContent value="conocimiento" className="pt-4"><KnowledgeTab /></TabsContent>
             <TabsContent value="conexion" className="pt-4">{connection}</TabsContent>

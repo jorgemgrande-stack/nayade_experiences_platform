@@ -473,7 +473,7 @@ export class WhatsappService {
         // Sin créditos: el mensaje queda en la bandeja para el equipo y la conversación NO se pausa, así la IA vuelve
         // sola al renovarse o ampliarse la bolsa. El aviso al administrador lo da Elephant IA una sola vez
         await releaseAll();
-        await log("skipped_quota");
+        await log("skipped_credits");
         return "skipped_quota";
       }
       if (await this.takenOver(conversationId, messageId)) {

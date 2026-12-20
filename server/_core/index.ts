@@ -1873,7 +1873,9 @@ const SCHEDULED_JOBS: Array<{ name: string; flag: string; start: () => void; lab
   { name: "brevo-marketing-sync", flag: "brevo_marketing_sync_enabled", start: startBrevoMarketingJob, label: "Brevo Marketing Sync", def: false },
   // WhatsApp IA según la licencia: suspende (sin borrar credenciales) al revocarse y recupera al reactivarse. Purga desactivada por defecto
   { name: "whatsapp-licence", flag: "whatsapp_licence_lifecycle_enabled", start: () => void import("../whatsappCloud/licenceJob").then((m) => m.startWhatsappLicenceJob(), (e) => console.error("[Jobs] 'WhatsApp licencia' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "WhatsApp Licence Lifecycle", def: true },
-  // Desactivado por defecto: además, cada empresa decide con su interruptor de inventario de Veturis
+  // Retención de conversaciones de WhatsApp IA: DESACTIVADA por defecto hasta que Dirección apruebe la política
+  { name: "whatsapp-retention", flag: "whatsapp_retention_enabled", start: () => void import("../whatsappCloud/retentionJob").then((m) => m.startWhatsappRetentionJob(), (e) => console.error("[Jobs] 'WhatsApp retención' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "WhatsApp Conversation Retention", def: false },
+    // Desactivado por defecto: además, cada empresa decide con su interruptor de inventario de Veturis
   { name: "veturis-inventory", flag: "veturis_inventory_enabled", start: startVeturisInventoryJob, label: "Veturis Inventory", def: false },
   { name: "learning-sweep", flag: "learning_sweep_job_enabled", start: () => void import("../learningSweepJob").then((m) => m.startLearningSweepJob(), (e) => console.error("[Jobs] 'Learning Sweep' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "Learning Sweep", def: true },
   { name: "hotel-guest-retention", flag: "hotel_guest_retention_job_enabled", start: startHotelGuestRetentionJob, label: "Hotel Guest Retention", def: false },
