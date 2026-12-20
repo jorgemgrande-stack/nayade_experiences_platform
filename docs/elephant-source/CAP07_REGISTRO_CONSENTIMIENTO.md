@@ -29,3 +29,9 @@ Formulario a medida y su validación contra lo publicado (E-7/#1425), constancia
 
 ## Pendiente de decisión
 Duración de conservación (Dirección); ubicación final del opt-in analítico (única fuente = banner CAP-13); aviso de baja al interesado por correo (puerto implementado y probado en memoria, **no cableado** en producción); aplicar 0105 (renumerar si cambia el orden de fusión); enlace de navegación a la página de política.
+
+## Qué hace `retentionMonths = null` (comprobado en código y pruebas, 20/12)
+- No se calcula ninguna fecha límite (`server/consent/core.ts`, función de fecha de conservación devuelve `null`) y **no existe ningún proceso de purga**: la prueba de consentimiento se conserva sin caducar mientras no se decida un plazo.
+- Retirar un consentimiento no borra nada: marca fecha, canal y autor; el historial es inmutable.
+- Todos los destinos (boletín, analítica) están cerrados de serie; solo se abren por política de la empresa.
+- **Decisión provisional de Dirección (20/12):** mantener `null` hasta la validación de privacidad. Esto NO autoriza la conservación indefinida de datos personales ni activar tratamientos que dependan del plazo: antes de abrir esos destinos o de usar el registro con datos reales hay que fijar el plazo.
