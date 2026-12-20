@@ -217,6 +217,8 @@ d("ejecutor de migraciones contra MySQL real", () => {
     await t.pool.query("CREATE TABLE experience_variants (id INT PRIMARY KEY)");
     // 0073 añade columnas de solicitud a `leads`: basta con que exista
     await t.pool.query("CREATE TABLE leads (id INT PRIMARY KEY)");
+    // 0104 añade columnas a `reviews`; su .down borra por `entityId`: basta con que exista esa columna
+    await t.pool.query("CREATE TABLE reviews (id INT PRIMARY KEY, `entityId` INT NOT NULL DEFAULT 0)");
     const args = (cmd: string) => [cmd, "--dir", "db/migrations", "--apply", "--confirm-database", t.db];
     const up = await cli(t.url, args("up"));
     expect(up.status, up.stderr).toBe(0);
