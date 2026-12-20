@@ -294,7 +294,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
           <span className="text-sm font-medium">{tx("Estilo")}</span>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={tx("Estilo del pie")}>
             {[
-              { value: "dark", label: tx("Oscuro"), swatch: "bg-slate-900" },
+              { value: "dark", label: tx("Oscuro"), swatch: "bg-[linear-gradient(#0f172a,#0f172a)]" },
               { value: "light", label: tx("Claro"), swatch: "bg-slate-100" },
               { value: "brand", label: tx("Color de marca"), swatch: "bg-primary" },
             ].map((o) => (

@@ -931,7 +931,7 @@ const BACKGROUNDS: ReadonlyArray<{ value: BlockStyle["background"]; label: strin
   { value: "none", label: "Sin fondo", swatch: "bg-background" },
   { value: "soft", label: "Suave", swatch: "bg-muted" },
   { value: "brand", label: "Color de marca", swatch: "bg-primary" },
-  { value: "dark", label: "Oscuro", swatch: "bg-slate-900" },
+  { value: "dark", label: "Oscuro", swatch: "bg-[linear-gradient(#0f172a,#0f172a)]" },
   { value: "gradient", label: "Degradado", swatch: "bg-gradient-to-br from-primary to-slate-900" },
   { value: "image", label: "Imagen", swatch: "bg-[linear-gradient(135deg,#94a3b8,#475569)]" },
   { value: "color", label: "Color propio", swatch: "bg-[linear-gradient(135deg,#f3f0e3,#e9e1d2)]" },
