@@ -378,7 +378,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     const badgeEl = badge && (
       <span
         className={cn(
-          "inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full text-white text-[10px] font-bold px-1",
+          "inline-flex items-center justify-center min-w-[20px] h-[20px] rounded-full text-white text-xs font-bold px-1",
           badge.tone === "red" ? "bg-red-600" : "bg-amber-600",
         )}
       >
@@ -391,7 +391,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     // Con todo el panel en consulta no se repite en cada apartado (lo explica el aviso único); con el plan en
     // vigor y una función suelta en solo lectura, sí se marca esa función
     const readOnlyTag = item.readOnly && showLabels && !panelReadOnly && (
-      <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-sidebar-accent text-sidebar-foreground/80">{t("shell.menu.readOnly")}</span>
+      <span className="text-xs font-medium rounded px-1.5 py-0.5 bg-sidebar-accent text-sidebar-foreground/80">{t("shell.menu.readOnly")}</span>
     );
 
     if (item.children) {
@@ -444,7 +444,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                       )}
                     >
                       <span className="flex-1">{child.label}</span>
-                      {child.readOnly && !panelReadOnly && <span className="text-[10px] text-sidebar-foreground/70">{t("shell.menu.readOnly")}</span>}
+                      {child.readOnly && !panelReadOnly && <span className="text-xs text-sidebar-foreground/70">{t("shell.menu.readOnly")}</span>}
                     </Link>
                   </li>
                 );
@@ -476,7 +476,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             {showLabels ? (
               <span className="min-w-0 flex-1">
                 <span className="block">{item.label}</span>
-                <span className="mt-0.5 flex items-center gap-1 text-[11px] font-normal opacity-80">
+                <span className="mt-0.5 flex items-center gap-1 text-xs font-normal opacity-80">
                   <Settings2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                   {t("panelStates.module.menuPending")}
                 </span>
@@ -635,7 +635,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               data-extension={section.extension?.moduleId}
             >
               {section.label && showLabels && (
-                <p className="flex items-center gap-2 px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+                <p className="flex items-center gap-2 px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                   <span className="flex-1">{section.label}</span>
                   {isNewExtension(section.extension, discovered, nowMs) && <NewPill />}
                 </p>
@@ -650,7 +650,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           {isTaskNav && userRole === "admin" && !subscription.isCorporate && (
             <div className="mt-2 pt-3 border-t border-sidebar-border">
               {showLabels && (
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("shell.menu.upgrade")}</p>
+                <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("shell.menu.upgrade")}</p>
               )}
               {upgradeUrl ? (
                 <a
@@ -686,7 +686,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             </div>
             {showLabels && (
               <div className="flex-1 min-w-0">
-                <Link href="/admin/mi-cuenta" className="block text-xs font-semibold text-sidebar-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring rounded overflow-hidden text-ellipsis whitespace-nowrap" title={t("shell.user.myAccount")}>{user?.name ?? t("shell.user.fallbackName")}</Link>
+                <Link href="/admin/mi-cuenta" className="-my-1 block py-1 text-xs font-semibold text-sidebar-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring rounded overflow-hidden text-ellipsis whitespace-nowrap" title={t("shell.user.myAccount")}>{user?.name ?? t("shell.user.fallbackName")}</Link>
                 <p className={cn("text-xs font-medium capitalize", roleMeta.color)}>{roleName}</p>
               </div>
             )}
@@ -711,8 +711,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             <img src="/brand/elephant-mark.png" alt="" aria-hidden="true" width={20} height={16} className="h-4 w-5 shrink-0 object-contain opacity-90" draggable={false} />
             {showLabels && (
               <p className="min-w-0 leading-tight">
-                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium text-sidebar-foreground/70">{t("shell.brand.poweredBy")}</span>
-                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-sidebar-foreground/50">{t("shell.brand.byBigElephant")}</span>
+                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-medium text-sidebar-foreground/70">{t("shell.brand.poweredBy")}</span>
+                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-sidebar-foreground/50">{t("shell.brand.byBigElephant")}</span>
               </p>
             )}
           </div>
@@ -793,7 +793,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                 >
                   <Bell className="w-4 h-4" aria-hidden="true" />
                   {totalAlerts > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[16px] h-[16px] rounded-full bg-danger text-background text-[9px] font-bold flex items-center justify-center px-0.5 leading-none">
+                    <span className="absolute top-1 right-1 min-w-[18px] h-[18px] rounded-full bg-danger text-background text-xs font-bold flex items-center justify-center px-0.5 leading-none">
                       {totalAlerts > 99 ? "99+" : totalAlerts}
                     </span>
                   )}
@@ -825,7 +825,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                         </span>
                       </div>
                       <button
-                        className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                         onClick={() => dismissAllSection.mutate({ kind: section.kind as FeedKind })}
                         disabled={dismissAllSection.isPending}
                         title={t("shell.notifications.markSection")}
@@ -874,7 +874,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                       ))}
                       {section.total > section.items.length && (
                         <button
-                          className="w-full text-[11px] text-muted-foreground hover:text-foreground text-center py-1"
+                          className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1"
                           onClick={() => { navigate(section.ctaAllPath); setNotifOpen(false); }}
                         >
                           {t("shell.notifications.seeRemaining", { count: section.total - section.items.length })}
@@ -1004,7 +1004,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 function NewPill() {
   const { t } = useI18n();
   return (
-    <span className="shrink-0 rounded-full bg-sidebar-primary/15 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-sidebar-primary">
+    <span className="shrink-0 rounded-full bg-sidebar-primary/15 px-1.5 py-0.5 text-xs font-semibold normal-case tracking-normal text-sidebar-primary">
       {t("shell.menu.new")}
     </span>
   );

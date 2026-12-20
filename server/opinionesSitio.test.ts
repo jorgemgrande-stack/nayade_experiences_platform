@@ -19,7 +19,7 @@ vi.mock("./db/reviewsDb", async (importOriginal) => {
       calls.created.push(d);
       return { id: 1 };
     },
-    getSiteReviews: async (locale: string, limit: number) => ({ reviews: [], total: 0, locale, limit }),
+    getSiteReviews: async (locale: string, limit: number, offset: number) => ({ reviews: [], total: 0, locale, limit, offset }),
     importHistoricReviews: async (items: any[]) => {
       calls.imported.push(items);
       return { inserted: items.length, skipped: 0 };
@@ -144,5 +144,11 @@ describe("bloque «Opiniones de clientes» del Studio", () => {
     for (const k of ["successMessage", "noConsentMessage", "errorMessage", "buttonLabel", "nameLabel", "bodyLabel"]) expect(b.data[k]).toBeTruthy();
     expect(JSON.stringify(b.data)).not.toMatch(/\d{2,}\s*(\+|%|años)/);
     expect(b.data.items).toBeUndefined();
+  });
+  it("getSiteReviews admite desplazamiento para «Mostrar más» (0 por defecto)", async () => {
+    const a: any = await visitor().getSiteReviews({ locale: "es", limit: 6 });
+    expect(a.offset).toBe(0);
+    const b: any = await visitor().getSiteReviews({ locale: "de", limit: 6, offset: 12 });
+    expect(b.offset).toBe(12);
   });
 });
