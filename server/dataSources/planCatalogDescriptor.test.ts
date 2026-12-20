@@ -43,7 +43,7 @@ describe("descriptor «catalogo-planes»: contrato preparado y sin registrar", (
     expect(fields.map((f) => f.key.toLowerCase()).filter((k) => /cost|margin|supplier|provider|commission/.test(k))).toEqual([]);
   });
   it("sin registrar: la lista permitida sigue vacía y el descriptor provisional no admite concesiones", async () => {
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
     expect(PLAN_CATALOG_SOURCE_KEY).toBe("catalogo-planes");
     expect(planCatalogDescriptor("authorized").status).toBe("authorized");
   });

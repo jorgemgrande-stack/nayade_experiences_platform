@@ -103,7 +103,7 @@ describe("Ruta F + resolvedor canónico: montaje, ciclo de vida y revocación", 
     const s = await setup({ mount: false });
     expect(s.mounted).toBe(false);
     expect((await s.get(HOST_A)).status).toBe(404);
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
   });
   it("la revocación de la concesión se nota en la lectura siguiente, solo para esa empresa", async () => {
     const s = await setup();

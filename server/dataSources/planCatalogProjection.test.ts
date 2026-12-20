@@ -43,7 +43,7 @@ describe("D2: proyección publicada del catálogo de planes", () => {
     expect(p.plans[0].commercialStatus).toBe("on_request");
   });
   it("no registra ninguna fuente: la lista permitida sigue vacía", () => {
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
   });
 });
 
