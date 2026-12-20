@@ -136,7 +136,7 @@ export function BlockInspector({
           )}
         </div>
       )}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
         {tabs.map((t) => (
           <button
             key={t}
