@@ -65,6 +65,8 @@ export interface SubmitDeps {
   createLead: (lead: { name: string; email: string; phone?: string; company?: string; message: string }) => Promise<number>;
   addLeadNote: (leadId: number, text: string) => Promise<void>;
   recordSubmission: (r: SubmissionRecord) => Promise<void>;
+  /** CAP-07: registro versionado de cada casilla de consentimiento mostrada. Opcional y tolerante: un fallo no rompe el envío. */
+  recordConsents?: (c: ConsentCapture) => Promise<void>;
   /** Aviso al propietario: nunca lanza ni retrasa la respuesta */
   notifyOwner: (n: OwnerNotice) => Promise<void>;
   /** Guarda los adjuntos en el almacén privado de la empresa; devuelve sus ids. Si falla uno, no deja ninguno. */
@@ -74,6 +76,16 @@ export interface SubmitDeps {
   /** Serializa los envíos del mismo correo y formulario (dos a la vez no crean dos oportunidades) */
   lock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   ipSecret: string;
+}
+
+/** Casillas de consentimiento mostradas en el formulario PUBLICADO (el servidor decide cuáles; el navegador solo dice si marcó). */
+export interface ConsentCapture {
+  email: string;
+  leadId: number;
+  locale: string;
+  source: string;
+  ipHash: string | null;
+  boxes: Array<{ purpose: "privacy" | "marketing_email"; text: string; given: boolean }>;
 }
 
 export interface OwnerNotice {
@@ -222,6 +234,19 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     at: now,
   });
 
+  const consents = async (leadId: number) => {
+    if (!deps.recordConsents) return;
+    const boxes: ConsentCapture["boxes"] = [];
+    if (result.consent) boxes.push({ purpose: "privacy", text: result.consent.text, given: true });
+    if (result.marketing) boxes.push({ purpose: "marketing_email", text: result.marketing.text, given: result.marketing.given });
+    if (!boxes.length) return;
+    try {
+      await deps.recordConsents({ email: lead.email, leadId, locale: /^\/([a-z]{2})(?:\/|$)/.exec(page)?.[1] ?? "main", source: `form:${found.slug}:${input.blockId}`.slice(0, 160), ipHash: ipFingerprint(ip, deps.tenantId, deps.ipSecret), boxes });
+    } catch (e) {
+      console.warn("[studioForms] no se pudo guardar el registro de consentimientos:", (e as Error).message);
+    }
+  };
+
   const notify = (leadId: number, duplicate: boolean) => {
     if (form.notifyOwner === "on") void deps.notifyOwner({ leadId, duplicate, formTitle: title, page, name: lead.name, email: lead.email, phone: lead.phone, message }).catch(() => {});
   };
@@ -245,6 +270,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
       await deps.addLeadNote(prev.leadId, `Nuevo envío del mismo formulario (${new Date(now).toISOString()}):\n${message}`);
       await deps.attachFiles?.(stored, prev.leadId);
       await deps.recordSubmission(record(prev.leadId, true));
+      await consents(prev.leadId);
       notify(prev.leadId, true);
       return prev.leadId;
     }
@@ -257,6 +283,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     }
     await deps.attachFiles?.(stored, leadId);
     await deps.recordSubmission(record(leadId, false));
+    await consents(leadId);
     notify(leadId, false);
     return leadId;
   });
