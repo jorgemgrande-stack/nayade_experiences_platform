@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/components/admin/PanelStates";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function PbxAuthorizationCard() {
@@ -32,7 +33,7 @@ export function PbxAuthorizationCard() {
       <p className="text-sm text-muted-foreground">{t("telefoniaAuth.help")}</p>
       {st.data.requiredForRealApply && <p className="text-xs text-muted-foreground">{t("telefoniaAuth.realNeeded")}</p>}
       {cur ? (
-        <Button size="sm" variant="outline" onClick={() => { if (window.confirm(t("telefoniaAuth.revokeConfirm"))) revoke.mutate(); }} disabled={revoke.isPending}>{t("telefoniaAuth.revoke")}</Button>
+        <Button size="sm" variant="outline" onClick={async () => { if (await confirmAction({ description: t("telefoniaAuth.revokeConfirm"), destructive: true })) revoke.mutate(); }} disabled={revoke.isPending}>{t("telefoniaAuth.revoke")}</Button>
       ) : (
         <form className="space-y-2" autoComplete="off" onSubmit={(e) => { e.preventDefault(); grant.mutate({ holderName: holder.trim(), confirmed: true }); }}>
           <label className="block text-sm">{t("telefoniaAuth.holder")}<Input value={holder} onChange={(e) => setHolder(e.target.value)} maxLength={120} autoComplete="off" /></label>

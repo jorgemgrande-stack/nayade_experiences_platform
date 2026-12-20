@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/components/admin/PanelStates";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useI18n } from "@/i18n/I18nProvider";
 import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 
@@ -52,7 +53,7 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>{t("telefoniaSip.replace")}</Button>
-          <Button size="sm" variant="outline" onClick={() => { if (window.confirm(t("telefoniaSip.removeConfirm"))) clear.mutate(); }} disabled={clear.isPending}>{t("telefoniaSip.remove")}</Button>
+          <Button size="sm" variant="outline" onClick={async () => { if (await confirmAction({ description: t("telefoniaSip.removeConfirm"), destructive: true })) clear.mutate(); }} disabled={clear.isPending}>{t("telefoniaSip.remove")}</Button>
         </div>
       )}
       {outsideSteps && outsideSteps.length > 0 && (
