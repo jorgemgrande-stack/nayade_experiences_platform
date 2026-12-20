@@ -53,7 +53,7 @@ export async function backToCrm(to?: CrmTarget): Promise<boolean> {
 }
 
 
-const linkCls = "inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-white/85 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+const linkCls = "inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-foreground/85 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export interface CorporateBarViewProps {
   ctx: CorporateCtx;
@@ -70,8 +70,8 @@ export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm 
   const { t } = useI18n();
   const links = ctx.links ?? [];
   return (
-    <div role="navigation" aria-label={t("corporateBar.navLabel")} data-corporate-bar className="relative flex items-center gap-2 bg-slate-900 px-3 py-1.5 text-sm text-white sm:px-4">
-      <span data-corporate-brand className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-semibold">
+    <div role="navigation" aria-label={t("corporateBar.navLabel")} data-corporate-bar className="relative flex items-center gap-2 border-b border-border bg-card px-3 py-1.5 text-sm text-card-foreground sm:px-4">
+      <span data-corporate-brand className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-foreground/10 px-2.5 py-1 font-semibold">
         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
         {t("corporateBar.brand")}
       </span>
@@ -87,14 +87,14 @@ export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm 
             ))}
           </ul>
         )}
-        {modules.length > 0 && links.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-white/25" />}
+        {modules.length > 0 && links.length > 0 && <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-foreground/25" />}
         {modules.length > 0 && (
           <ul data-corporate-modules className="flex shrink-0 items-center gap-1" aria-label={t("corporateBar.modulesLabel")}>
             {modules.map((m) => {
               const current = location === m.href || location.startsWith(m.href + "/") || location.startsWith(m.href + "?");
               return (
                 <li key={m.id}>
-                  <Link href={m.href} data-module={m.id} aria-current={current ? "page" : undefined} className={`${linkCls} ${current ? "bg-white/20 font-medium text-white" : ""}`}>
+                  <Link href={m.href} data-module={m.id} aria-current={current ? "page" : undefined} className={`${linkCls} ${current ? "bg-foreground/15 font-medium text-foreground" : ""}`}>
                     {m.label}
                   </Link>
                 </li>
@@ -103,9 +103,9 @@ export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm 
           </ul>
         )}
       </div>
-      <span className="hidden min-w-0 max-w-[14rem] truncate text-white/70 xl:inline" title={ctx.name}>{ctx.name}</span>
+      <span className="hidden min-w-0 max-w-[14rem] truncate text-muted-foreground xl:inline" title={ctx.name}>{ctx.name}</span>
       {error && <span role="alert" className="text-xs text-amber-300">{t("corporateBar.error")}</span>}
-      <button type="button" onClick={onBack} title={t("corporateBar.backTitle")} className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 font-medium hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+      <button type="button" onClick={onBack} title={t("corporateBar.backTitle")} className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-foreground/10 px-3 py-1 font-medium hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         {t("corporateBar.back")}
       </button>
@@ -130,7 +130,7 @@ export function CorporateBackButton({ className }: { className?: string }) {
   const ctx = useCorporateContext();
   if (!ctx) return null;
   return (
-    <button type="button" data-corporate-back onClick={() => void backToCrm()} title={t("corporateBar.backTitle")} className={className ?? "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}>
+    <button type="button" data-corporate-back onClick={() => void backToCrm()} title={t("corporateBar.backTitle")} className={className ?? "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-card-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}>
       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="hidden sm:inline">{t("corporateBar.back")}</span>
     </button>
