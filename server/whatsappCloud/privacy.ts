@@ -44,7 +44,14 @@ export interface PrivacyDeps {
 
 /** Elimina todos los datos de una conversación (derecho de supresión). */
 export async function eraseConversation(d: PrivacyDeps, id: number, actor: string): Promise<ErasureResult> {
-  const r = await d.store.deleteConversation(id);
+  let r: ErasureResult;
+  try {
+    r = await d.store.deleteConversation(id);
+  } catch (e) {
+    // El borrado es atómico: si falló, no se ha eliminado nada. Se audita el fallo (sin datos personales) y se propaga.
+    await d.audit({ outcome: "error", message: `Conversación ${id}: la eliminación ha fallado y se ha revertido; no se ha borrado nada`, actor }).catch(() => undefined);
+    throw e;
+  }
   await d.audit({
     outcome: r.deleted ? "ok" : "error",
     message: r.deleted ? `Conversación ${id} eliminada (${r.messages} mensajes, ${r.aiLog} registros de IA)` : `Conversación ${id} no encontrada: nada que eliminar`,

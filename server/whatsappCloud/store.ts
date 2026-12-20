@@ -524,12 +524,15 @@ export class TenantDbWhatsappStore implements WhatsappStore {
     });
   }
   deleteConversation(id: number) {
-    return this.exec(async (db) => {
-      const aiLog = affected(await db.execute(sql`DELETE FROM whatsapp_ai_log WHERE conversation_id = ${id}`));
-      const messages = affected(await db.execute(sql`DELETE FROM whatsapp_messages WHERE conversation_id = ${id}`));
-      const deleted = affected(await db.execute(sql`DELETE FROM whatsapp_conversations WHERE id = ${id}`)) > 0;
-      return { deleted, messages, aiLog };
-    });
+    // Una sola transacción: si cualquiera de los tres DELETE falla, se revierte todo (nunca un borrado parcial).
+    return this.exec((db) =>
+      db.transaction(async (tx) => {
+        const aiLog = affected(await tx.execute(sql`DELETE FROM whatsapp_ai_log WHERE conversation_id = ${id}`));
+        const messages = affected(await tx.execute(sql`DELETE FROM whatsapp_messages WHERE conversation_id = ${id}`));
+        const deleted = affected(await tx.execute(sql`DELETE FROM whatsapp_conversations WHERE id = ${id}`)) > 0;
+        return { deleted, messages, aiLog };
+      }),
+    );
   }
   expiredConversationIds(beforeIso: string, limit: number) {
     return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT id FROM whatsapp_conversations WHERE last_message_at < ${toDbTime(beforeIso)} ORDER BY last_message_at ASC LIMIT ${limit}`)).map((r) => Number(r.id)));

@@ -271,4 +271,41 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect(ev).toHaveLength(1);
     expect(JSON.stringify(ev)).not.toMatch(/34611222333|Ana QA/);
   });
+
+  it("privacidad: el borrado es atómico — un fallo en el 2.º o el 3.er DELETE revierte todo y se audita como error; el caso feliz borra las tres tablas con sus conteos", async () => {
+    await ess.setCapability("a", CAP, "active");
+    const WA = "34600000099";
+    const seedRows = async () => {
+      await ess.sql("a", "INSERT INTO whatsapp_conversations (phone_number_id, wa_id, customer_name, status) VALUES ('9990000000001', ?, 'Prueba atomica', 'open')", [WA]);
+      const [{ id }] = await ess.sql("a", "SELECT id FROM whatsapp_conversations WHERE wa_id = ?", [WA]);
+      await ess.sql("a", "INSERT INTO whatsapp_messages (conversation_id, direction, body, origin, status) VALUES (?, 'in', 'uno', 'customer', 'received'), (?, 'out', 'dos', 'human', 'sent')", [id, id]);
+      await ess.sql("a", "INSERT INTO whatsapp_ai_log (conversation_id, mode, outcome) VALUES (?, 'auto', 'handoff')", [id]);
+      return Number(id);
+    };
+    const counts = async (id: number) => {
+      const n = async (t: string, col: string) => Number((await ess.sql("a", `SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ${id}`))[0].n);
+      return { conv: await n("whatsapp_conversations", "id"), msgs: await n("whatsapp_messages", "conversation_id"), log: await n("whatsapp_ai_log", "conversation_id") };
+    };
+    const id = await seedRows();
+    expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+    const auditsBefore = (await ess.sql("a", "SELECT COUNT(*) AS n FROM integration_events WHERE kind = 'privacy' AND outcome = 'error'"))[0].n;
+    for (const table of ["whatsapp_messages", "whatsapp_conversations"]) {
+      await ess.sql("a", `DROP TRIGGER IF EXISTS trg_qa_fallo_borrado`);
+      await ess.sql("a", `CREATE TRIGGER trg_qa_fallo_borrado BEFORE DELETE ON ${table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo forzado de prueba'`);
+      try {
+        expect((await m("eraseConversation", { id, confirm: true })).status).not.toBe(200);
+        // nada se ha perdido: ni la conversación, ni los mensajes, ni el registro de IA (incluido el DELETE ya ejecutado antes del fallo)
+        expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+      } finally {
+        await ess.sql("a", "DROP TRIGGER IF EXISTS trg_qa_fallo_borrado");
+      }
+    }
+    const errs = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy' AND outcome = 'error' ORDER BY id DESC");
+    expect(errs.length).toBe(Number(auditsBefore) + 2);
+    expect(JSON.stringify(errs)).not.toMatch(new RegExp(`${WA}|Prueba atomica`));
+    // caso feliz
+    const r = await ok(m("eraseConversation", { id, confirm: true }));
+    expect(r).toMatchObject({ deleted: true, messages: 2, aiLog: 1 });
+    expect(await counts(id)).toEqual({ conv: 0, msgs: 0, log: 0 });
+  });
 });
