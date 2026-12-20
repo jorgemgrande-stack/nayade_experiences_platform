@@ -6,6 +6,9 @@
  */
 import { useId, useRef, useState } from "react";
 import { Star } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Carousel } from "@/components/site/Carousel";
+import { SmartLink } from "@/components/site/SmartLink";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
@@ -39,14 +42,64 @@ function dateLabel(d: string | null, locale: L): string {
   return Number.isNaN(t.getTime()) ? "" : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(t);
 }
 
+type Review = { id: number; authorName: string; title: string | null; body: string; rating: number; date: string | null; reply: string | null };
+
+const TEXTS: Record<L, { more: string; readMore: string; readLess: string }> = {
+  de: { more: "Mehr anzeigen", readMore: "Weiterlesen", readLess: "Weniger anzeigen" },
+  es: { more: "Mostrar más", readMore: "Leer más", readLess: "Leer menos" },
+  en: { more: "Show more", readMore: "Read more", readLess: "Show less" },
+};
+/** Un testimonio largo se recorta y se despliega entero con «Leer más» (sin cambiar ni resumir su texto). */
+const LONG_BODY = 380;
+
+function ReviewCard({ r, locale, data }: { r: Review; locale: L; data: Data }) {
+  const [open, setOpen] = useState(false);
+  const long = r.body.length > LONG_BODY;
+  return (
+    <figure className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+      <Stars value={r.rating} label={`${r.rating}/5`} />
+      {r.title && <p className="mt-2 font-heading text-base font-semibold [overflow-wrap:anywhere]">{r.title}</p>}
+      <blockquote className={cn("mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]", long && !open && "line-clamp-[9]")}>{r.body}</blockquote>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-2 self-start text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {open ? data.readLessLabel || TEXTS[locale].readLess : data.readMoreLabel || TEXTS[locale].readMore}
+        </button>
+      )}
+      <figcaption className="mt-auto pt-4 text-sm font-semibold text-foreground">
+        {r.authorName}
+        {dateLabel(r.date, locale) && <span className="block text-xs font-normal text-muted-foreground">{dateLabel(r.date, locale)}</span>}
+      </figcaption>
+      {r.reply && <p className="mt-3 rounded-xl bg-muted/60 px-4 py-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.reply}</p>}
+    </figure>
+  );
+}
+
 export function SiteReviewsView({ data, preview, editing }: { data: Data; preview?: boolean; editing?: boolean }) {
   const { locale: siteLocale } = useSiteLocale();
   const locale = reviewLocale(siteLocale);
   const limit = Number(data.limit) || 6;
+  const carousel = data.layout === "carousel";
+  const utils = trpc.useUtils();
   const q = trpc.reviews.getSiteReviews.useQuery({ locale, limit }, { staleTime: 60_000, retry: false });
-  const items = q.data?.reviews ?? [];
+  const [more, setMore] = useState<Review[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const first = (q.data?.reviews ?? []) as Review[];
+  const items = [...first, ...more.filter((m) => !first.some((f) => f.id === m.id))];
+  const total = q.data?.total ?? 0;
   const showForm = data.showForm !== "off";
+  const writeLink = data.writeLabel && data.writeUrl ? { label: data.writeLabel, href: data.writeUrl } : null;
+  const viewAll = data.viewAllLabel && data.viewAllUrl ? { label: data.viewAllLabel, href: data.viewAllUrl } : null;
   if (!q.isLoading && !items.length && !showForm && !editing) return null;
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const r = await utils.reviews.getSiteReviews.fetch({ locale, limit: Math.min(limit, 50), offset: items.length });
+      setMore((prev) => [...prev, ...(r.reviews as Review[])]);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  const cards = items.map((r) => <ReviewCard key={r.id} r={r} locale={locale} data={data} />);
   return (
     <div>
       {q.isLoading ? (
@@ -56,24 +109,42 @@ export function SiteReviewsView({ data, preview, editing }: { data: Data; previe
           ))}
         </div>
       ) : items.length ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {items.map((r) => (
-            <figure key={r.id} className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
-              <Stars value={r.rating} label={`${r.rating}/5`} />
-              {r.title && <p className="mt-2 font-heading text-base font-semibold [overflow-wrap:anywhere]">{r.title}</p>}
-              <blockquote className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{r.body}</blockquote>
-              <figcaption className="mt-auto pt-4 text-sm font-semibold text-foreground">
-                {r.authorName}
-                {dateLabel(r.date, locale) && <span className="block text-xs font-normal text-muted-foreground">{dateLabel(r.date, locale)}</span>}
-              </figcaption>
-              {r.reply && <p className="mt-3 rounded-xl bg-muted/60 px-4 py-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.reply}</p>}
-            </figure>
-          ))}
-        </div>
+        carousel ? (
+          <Carousel perView={{ mobile: 1, tablet: 2, desktop: 3 }} label={data.title || "Opiniones"}>
+            {cards}
+          </Carousel>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{cards}</div>
+        )
       ) : data.emptyText ? (
         <p className="rounded-2xl border border-dashed border-border px-6 py-8 text-center text-sm text-muted-foreground">{data.emptyText}</p>
       ) : null}
-      {showForm && <SiteReviewForm data={data} locale={locale} preview={preview} editing={editing} />}
+      {!carousel && items.length > 0 && items.length < total && (
+        <div className="mt-8 text-center">
+          <Button type="button" variant="outline" size="lg" onClick={loadMore} disabled={loadingMore || preview || !!editing}>
+            {data.moreLabel || TEXTS[locale].more}
+          </Button>
+        </div>
+      )}
+      {(viewAll || writeLink) && (
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          {viewAll && (
+            <Button asChild variant="outline" size="lg">
+              <SmartLink href={viewAll.href} preview={preview}>{viewAll.label}</SmartLink>
+            </Button>
+          )}
+          {writeLink && (
+            <Button asChild size="lg">
+              <SmartLink href={writeLink.href} preview={preview}>{writeLink.label}</SmartLink>
+            </Button>
+          )}
+        </div>
+      )}
+      {showForm && (
+        <div id="formulario-opinion" className="scroll-mt-24">
+          <SiteReviewForm data={data} locale={locale} preview={preview} editing={editing} />
+        </div>
+      )}
     </div>
   );
 }
