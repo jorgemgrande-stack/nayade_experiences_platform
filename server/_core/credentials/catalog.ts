@@ -164,6 +164,7 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "licenceSuspendedAt", label: "Suspendido por la licencia", secret: false, pattern: /^\d{10,14}$/, panel: { label: "Suspendido por la licencia", hidden: true } },
       { key: "purgeDays", label: "Días hasta eliminar las credenciales tras la suspensión", secret: false, pattern: /^\d{1,3}$/, panel: { label: "Días hasta eliminar las credenciales", hidden: true } },
       { key: "autoPerConversation", label: "Respuestas automáticas por conversación", secret: false, pattern: /^\d{1,2}$/, panel: { label: "Respuestas automáticas por conversación", hidden: true } },
+      { key: "retentionDays", label: "Días de retención de conversaciones", secret: false, pattern: /^\d{1,4}$/, panel: { label: "Días de retención de conversaciones", hidden: true } },
       { key: "handoffEmails", label: "Correos que reciben los avisos de derivación", secret: false, pattern: /^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+(,[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+){0,4}$/, panel: { label: "Correos de aviso de derivación", hidden: true } },
     ],
   },

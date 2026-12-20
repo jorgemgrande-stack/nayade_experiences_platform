@@ -6,7 +6,7 @@
  * persona) y su registro. La autorización real (licencia `whatsapp-ai` y rol) la aplica el servidor.
  */
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi, Building2, FileText, KeyRound, Phone, Rocket, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi, Building2, FileText, KeyRound, Phone, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useSearch } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
@@ -80,6 +80,27 @@ function Section({ icon, title, help, children, id }: { icon?: React.ReactNode; 
       </div>
       {children}
     </section>
+  );
+}
+
+/** Retención de conversaciones (política por empresa). El borrado automático lo activa Elephant Source cuando está aprobado. */
+function PrivacySection() {
+  const q = trpc.whatsappCloud.retentionPolicy.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const [days, setDays] = useState(0);
+  useEffect(() => {
+    if (q.data) setDays(q.data.days);
+  }, [q.data]);
+  const save = trpc.whatsappCloud.saveRetentionPolicy.useMutation({ onSuccess: (r) => (setDays(r.days), toast.success("Política de retención guardada")), onError: (e) => toastError(e) });
+  return (
+    <Section title="Privacidad y retención" help="Plazo máximo de conservación de las conversaciones. 0 = sin límite (por defecto). El borrado automático solo se aplica cuando Elephant Source lo activa en la plataforma; mientras tanto puedes eliminar los datos de un contacto desde su conversación.">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Input type="number" className="sm:w-40" min={0} max={q.data?.max ?? 3650} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Días de conservación de las conversaciones" />
+        <span className="text-sm text-muted-foreground">días (de {q.data?.min ?? 30} a {q.data?.max ?? 3650}, o 0)</span>
+        <Button type="button" disabled={save.isPending} onClick={() => save.mutate({ days })}>
+          Guardar
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -196,6 +217,14 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
     },
     onError: (e) => toastError(e),
   });
+  const erase = trpc.whatsappCloud.eraseConversation.useMutation({
+    onSuccess: () => {
+      toast.success("Datos del contacto eliminados");
+      void utils.whatsappCloud.conversations.invalidate();
+      onBack?.();
+    },
+    onError: (e) => toastError(e),
+  });
   const human = trpc.whatsappCloud.setNeedsHuman.useMutation({ onSuccess: refresh, onError: (e) => toastError(e) });
   // Estado efectivo de la IA: modo general y horario. El botón solo promete «reactivar la IA» si de verdad va a poder responder.
   const aiSettings = trpc.whatsappCloud.settings.useQuery(undefined, { retry: false, staleTime: 30_000 }).data;
@@ -233,6 +262,9 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
           {d.windowOpen ? <StatusBadge tone="success" icon={<Clock />}>Ventana abierta hasta {fmt(d.windowEndsAt)}</StatusBadge> : <StatusBadge tone="neutral" icon={<Clock />}>Fuera de la ventana de 24 h</StatusBadge>}
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
             <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? returnLabel : "Pasar a una persona"}
+          </Button>
+          <Button variant="outline" size="sm" disabled={erase.isPending} onClick={() => window.confirm("¿Eliminar de forma definitiva la conversación, los mensajes y el registro de IA de este contacto? No se puede deshacer.") && erase.mutate({ id, confirm: true })}>
+            <Trash2 className="mr-1 h-4 w-4" />Eliminar datos del contacto
           </Button>
         </div>
       </div>
@@ -641,6 +673,7 @@ function AiTab({ pending }: { pending: boolean }) {
       )}
       <AiCreditsCard />
       <HandoffEmailsSection />
+      <PrivacySection />
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate({ ...form, handoffKeywords: form.handoffKeywords || null, extraRules: form.extraRules || null }))}>
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">

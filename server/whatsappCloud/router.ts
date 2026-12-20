@@ -23,7 +23,8 @@ import { WhatsappError } from "./service";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { CommerceError, commerceClientFromEnv } from "../commerceClient";
 import { readActivationRequest, requestActivation } from "./activationRequest";
-import { metaSignupDeps, whatsappCredentials, whatsappService } from "./runtime";
+import { exportConversationData, metaSignupDeps, privacyDeps, whatsappCredentials, whatsappService } from "./runtime";
+import { RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, eraseConversation, parseRetentionDays } from "./privacy";
 import { WhatsappNotInstalled } from "./store";
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
@@ -178,6 +179,30 @@ export const whatsappCloudRouter = router({
     await getVault().save(WHATSAPP_PROVIDER, { handoffEmails: emails.join(","), ...(input.autoPerConversation !== undefined ? { autoPerConversation: String(input.autoPerConversation) } : {}) }, `user:${ctx.user.id}`);
     return { emails, autoPerConversation: input.autoPerConversation ?? parseAutoPerConversation((await whatsappCredentials()).autoPerConversation) };
   }),
+
+  // ── Privacidad (RGPD): retención configurable, exportación y eliminación de los datos de un contacto
+  retentionPolicy: admin.query(() => handle(async () => ({ days: parseRetentionDays((await whatsappCredentials()).retentionDays), min: RETENTION_MIN_DAYS, max: RETENTION_MAX_DAYS }))),
+  saveRetentionPolicy: admin.input(z.object({ days: z.number().int() })).mutation(({ ctx, input }) =>
+    handle(async () => {
+      if (input.days !== 0 && (input.days < RETENTION_MIN_DAYS || input.days > RETENTION_MAX_DAYS)) throw new TRPCError({ code: "BAD_REQUEST", message: `El plazo va de ${RETENTION_MIN_DAYS} a ${RETENTION_MAX_DAYS} días (0 = sin límite).` });
+      await getVault().save(WHATSAPP_PROVIDER, { retentionDays: String(input.days) }, `user:${ctx.user.id}`);
+      return { days: input.days };
+    }),
+  ),
+  exportConversation: admin.input(z.object({ id })).query(({ input }) =>
+    handle(async () => {
+      const data = await exportConversationData(input.id);
+      if (!data) throw new TRPCError({ code: "NOT_FOUND", message: "Esa conversación no existe." });
+      return data;
+    }),
+  ),
+  eraseConversation: admin.input(z.object({ id, confirm: z.literal(true) })).mutation(({ ctx, input }) =>
+    handle(async () => {
+      const r = await eraseConversation(privacyDeps(), input.id, `user:${ctx.user.id}`);
+      if (!r.deleted) throw new TRPCError({ code: "NOT_FOUND", message: "Esa conversación no existe." });
+      return r;
+    }),
+  ),
 
   // ── Bandeja (administración y ventas) ────────────────────────────────────────
   conversations: staff

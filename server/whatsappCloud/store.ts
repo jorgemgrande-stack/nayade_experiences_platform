@@ -144,6 +144,10 @@ export interface WhatsappStore {
   releaseAutoReply(conversationId: number): Promise<void>;
   addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }): Promise<void>;
   aiLog(f: { conversationId?: number; limit: number }): Promise<WaAiLogEntry[]>;
+  /** Privacidad: elimina la conversación, sus mensajes y su registro de IA. */
+  deleteConversation(id: number): Promise<{ deleted: boolean; messages: number; aiLog: number }>;
+  /** Privacidad: conversaciones cuyo último mensaje es anterior a la fecha (las más antiguas primero). */
+  expiredConversationIds(beforeIso: string, limit: number): Promise<number[]>;
 }
 
 // ── Conversión de filas ──────────────────────────────────────────────────────────
@@ -336,6 +340,22 @@ export class MemoryWhatsappStore implements WhatsappStore {
   async aiLog(f: { conversationId?: number; limit: number }) {
     return this.logs.filter((l) => f.conversationId == null || l.conversationId === f.conversationId).slice(-f.limit).reverse();
   }
+  async deleteConversation(id: number) {
+    const had = this.convs.some((c) => c.id === id);
+    const m = this.msgs.filter((x) => x.conversationId === id).length;
+    const l = this.logs.filter((x) => x.conversationId === id).length;
+    this.convs = this.convs.filter((c) => c.id !== id);
+    this.msgs = this.msgs.filter((x) => x.conversationId !== id);
+    this.logs = this.logs.filter((x) => x.conversationId !== id);
+    return { deleted: had, messages: m, aiLog: l };
+  }
+  async expiredConversationIds(beforeIso: string, limit: number) {
+    return this.convs
+      .filter((c) => c.lastMessageAt < beforeIso)
+      .sort((a, b) => a.lastMessageAt.localeCompare(b.lastMessageAt))
+      .slice(0, limit)
+      .map((c) => c.id);
+  }
 }
 
 // ── BD de la empresa ─────────────────────────────────────────────────────────────
@@ -502,6 +522,17 @@ export class TenantDbWhatsappStore implements WhatsappStore {
     return this.exec(async (db) => {
       await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${e.reply ? e.reply.slice(0, 4096) : null}, ${e.actor})`);
     });
+  }
+  deleteConversation(id: number) {
+    return this.exec(async (db) => {
+      const aiLog = affected(await db.execute(sql`DELETE FROM whatsapp_ai_log WHERE conversation_id = ${id}`));
+      const messages = affected(await db.execute(sql`DELETE FROM whatsapp_messages WHERE conversation_id = ${id}`));
+      const deleted = affected(await db.execute(sql`DELETE FROM whatsapp_conversations WHERE id = ${id}`)) > 0;
+      return { deleted, messages, aiLog };
+    });
+  }
+  expiredConversationIds(beforeIso: string, limit: number) {
+    return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT id FROM whatsapp_conversations WHERE last_message_at < ${toDbTime(beforeIso)} ORDER BY last_message_at ASC LIMIT ${limit}`)).map((r) => Number(r.id)));
   }
   aiLog(f: { conversationId?: number; limit: number }) {
     return this.exec(async (db) =>
