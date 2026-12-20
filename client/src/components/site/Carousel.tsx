@@ -5,7 +5,7 @@
  * persona prefiere menos movimiento.
  */
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Elementos a la vista por tamaño de pantalla (móvil, tableta, ordenador). */
@@ -25,6 +25,12 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [paused, setPaused] = useState(false);
+  // Fuera de la pantalla no avanza (nadie lo ve ni puede detenerlo)
+  const [inView, setInView] = useState(true);
+  const root = useRef<HTMLDivElement>(null);
+  // Botón de detener/reanudar el avance automático (WCAG 2.2.2): la decisión de la persona prevalece sobre el ratón y el foco
+  // null: automático (se detiene con el ratón/foco); true: detenido por la persona; false: reanudado por la persona (ignora ratón y foco)
+  const [stopped, setStopped] = useState<boolean | null>(null);
 
   const measure = useCallback(() => {
     const el = track.current;
@@ -58,14 +64,24 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
   }, [activeIndex, items.length]);
 
   useEffect(() => {
-    if (!autoplay || paused || pages < 2 || prefersReducedMotion()) return;
+    if (!autoplay || !inView || stopped === true || (stopped === null && paused) || pages < 2 || prefersReducedMotion()) return;
     const t = setInterval(() => go(page + 1), intervalMs);
     return () => clearInterval(t);
-  }, [autoplay, paused, pages, page, intervalMs, go]);
+  }, [autoplay, inView, stopped, paused, pages, page, intervalMs, go]);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const many = pages > 1;
+  const moving = autoplay && stopped !== true && !prefersReducedMotion();
   return (
     <div
+      ref={root}
       className={cn("relative", className)}
       role="region"
       aria-roledescription="carrusel"
@@ -88,6 +104,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
       <div
         ref={track}
         tabIndex={0}
+        aria-live={moving ? "off" : "polite"}
         onScroll={measure}
         className="-mx-2 flex snap-x snap-mandatory overflow-x-auto scroll-smooth pb-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
       >
@@ -109,7 +126,7 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
             type="button"
             onClick={() => go(page - 1)}
             aria-label="Anterior"
-            className="absolute left-0 top-1/2 z-10 hidden h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:flex"
+            className="absolute left-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:left-0 sm:h-10 sm:w-10 sm:-translate-x-1/2"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -117,11 +134,23 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
             type="button"
             onClick={() => go(page + 1)}
             aria-label="Siguiente"
-            className="absolute right-0 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 translate-x-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:flex"
+            className="absolute right-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-md transition hover:bg-background sm:right-0 sm:h-10 sm:w-10 sm:translate-x-1/2"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
-          <div className="mt-4 flex justify-center gap-2" role="tablist" aria-label="Páginas del carrusel">
+          <div className="mt-4 flex items-center justify-center gap-2">
+          {autoplay && !prefersReducedMotion() && (
+            <button
+              type="button"
+              onClick={() => setStopped((v) => v !== true)}
+              aria-pressed={stopped === true}
+              aria-label={stopped === true ? "Reanudar el avance automático" : "Detener el avance automático"}
+              className="mr-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground hover:bg-muted"
+            >
+              {stopped === true ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+            </button>
+          )}
+          <div className="flex justify-center gap-4" role="tablist" aria-label="Páginas del carrusel">
             {Array.from({ length: pages }, (_, i) => (
               <button
                 key={i}
@@ -130,9 +159,10 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
                 aria-selected={i === page}
                 aria-label={`Ir a la página ${i + 1}`}
                 onClick={() => go(i)}
-                className={cn("h-2 rounded-full transition-all", i === page ? "w-6 bg-primary" : "w-2 bg-foreground/25 hover:bg-foreground/40")}
+                className={cn("h-2 rounded-full transition-all relative before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary", i === page ? "w-6 bg-primary" : "w-2 bg-foreground/25 hover:bg-foreground/40")}
               />
             ))}
+          </div>
           </div>
         </>
       )}

@@ -174,11 +174,11 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect((await ok(q("settings"))).aiMode).toBe("off");
     await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA-persona", text: "Quiero hablar con una persona" }), CREDS.a.appSecret);
     let log: any[] = [];
-    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff"); i++) {
+    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff_asked"); i++) {
       await new Promise((r) => setTimeout(r, 100));
       log = await ok(q("aiLog", { limit: 10 }));
     }
-    expect(log.find((l) => l.outcome === "handoff")).toMatchObject({ reply: null });
+    expect(log.find((l) => l.outcome === "handoff_asked")).toMatchObject({ reply: null });
     expect(await paused()).toEqual([{ needs_human: 1 }]);
     expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);
   });
@@ -227,12 +227,16 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect(errCode(await m("suggest", { id: c.id }, agA))).toBe("BAD_GATEWAY");
     // Mensaje nuevo de otro cliente: respuesta automática tras responder a Meta (sin IA: no responde y pasa a una persona)
     await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA2", from: "34622000000", text: "¿Abrís el domingo?" }), CREDS.a.appSecret);
+    // El registro es de ESTA conversación: la prueba anterior ya dejó un registro automático (derivación) de otra, y
+    // esperar «cualquier registro automático» daba por bueno ese si el de esta aún no se había escrito (fallo intermitente en CI).
+    const [conv] = await ess.sql("a", "SELECT id FROM whatsapp_conversations WHERE wa_id = '34622000000'");
+    const mine = (l: any) => l.mode === "auto" && l.conversationId === conv.id;
     let log: any[] = [];
-    for (let i = 0; i < 50 && !log.some((l) => l.mode === "auto"); i++) {
+    for (let i = 0; i < 50 && !log.some(mine); i++) {
       await new Promise((r) => setTimeout(r, 100));
       log = await ok(q("aiLog", { limit: 10 }));
     }
-    expect(log.find((l) => l.mode === "auto")).toMatchObject({ outcome: "error" });
+    expect(log.find(mine)).toMatchObject({ outcome: "error" });
     expect(await ess.sql("a", "SELECT usados FROM reception_ai_cupos WHERE tipo = 'whatsapp_auto'")).toEqual([{ usados: 0 }]);
     expect(await ess.sql("a", "SELECT needs_human FROM whatsapp_conversations WHERE wa_id = '34622000000'")).toEqual([{ needs_human: 1 }]);
     expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);

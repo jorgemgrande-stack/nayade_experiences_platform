@@ -31,6 +31,8 @@ import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOME_LABELS,
+  HANDOFF_REASON_LABELS,
+  pendingHandoffReason,
   MESSAGE_ORIGIN_LABELS,
   MESSAGE_STATUS_LABELS,
   WHATSAPP_PROVIDER,
@@ -167,6 +169,7 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const c = d.conversation;
+  const handoffReason = c.needsHuman ? pendingHandoffReason(d.aiLog, c.lastInboundAt) : null;
   return (
     <div className="space-y-4">
       {onBack && (
@@ -192,6 +195,9 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
           La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «Reactivar la IA».
+          {handoffReason && (
+            <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
+          )}
         </p>
       )}
       <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3">
@@ -286,7 +292,7 @@ function Inbox() {
                       <span className="line-clamp-1 block break-words text-xs text-muted-foreground">{c.lastPreview ?? ""}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <span>{fmt(c.lastMessageAt)}</span>
-                        {c.needsHuman && (c.unreadCount > 0 ? <StatusBadge tone="danger">Espera a una persona</StatusBadge> : <StatusBadge tone="warning">IA en pausa</StatusBadge>)}
+                        {c.needsHuman && (c.awaitingHuman ? <StatusBadge tone="danger">Espera a una persona</StatusBadge> : <StatusBadge tone="warning">IA en pausa</StatusBadge>)}
                         {!c.windowOpen && <StatusBadge tone="neutral">Solo plantillas</StatusBadge>}
                       </span>
                     </span>
@@ -378,6 +384,9 @@ function whatsappSteps(licence: ModuleLicence, report: { steps: SetupStep[] } | 
 
 const META_APP = "En developers.facebook.com, abre tu app";
 
+/** Estado de la solicitud de activación en el soporte, en palabras de la empresa. */
+const ACTIVATION_STATUS: Record<string, string> = { open: "Recibida", in_progress: "En curso", waiting_customer: "Esperando tu respuesta" };
+
 /** Conexión con Meta, un paso cada vez, con el estado real de cada comprobación. */
 function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpenInbox: () => void }) {
   const pending = licence === "pending_setup";
@@ -390,6 +399,13 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
       void utils.whatsappCloud.status.invalidate();
     },
   });
+  // «Pedir la activación»: solicitud identificada en el soporte de la empresa (una sola; sin claves ni datos de la cuenta)
+  const activation = trpc.whatsappCloud.activationRequest.useQuery(undefined, { enabled: pending, retry: false, refetchOnWindowFocus: false });
+  const requestActivation = trpc.whatsappCloud.requestActivation.useMutation({ onSuccess: () => void utils.whatsappCloud.activationRequest.invalidate() });
+  const checkActivated = async () => {
+    await activation.refetch();
+    await utils.subscription.overview.invalidate();
+  };
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const r = q.data!;
@@ -405,26 +421,26 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
         return {
           ...s,
           icon: <FileText />,
-          intro: "Ten a mano tu cuenta y tu número de WhatsApp Business.",
+          intro: "Ten a mano tu cuenta y tu número de WhatsApp Business. Las filas de abajo son ayudas para encontrar cada dato (no se escribe en ellas): los campos están en el formulario de WhatsApp.",
           data: [
             { icon: <Building2 />, label: "ID de la cuenta", where: META_APP + " › WhatsApp › Configuración de la API: «Identificador de la cuenta de WhatsApp Business»." },
             { icon: <Phone />, label: "ID del número", where: META_APP + " › WhatsApp › Configuración de la API: «Identificador del número de teléfono»." },
             { icon: <KeyRound />, label: "Clave de acceso", where: "En la configuración de tu negocio en Meta, genera la clave de un usuario del sistema con los permisos whatsapp_business_management y whatsapp_business_messaging." },
           ],
-          check: s.state === "done" ? account.detail : "Guarda los tres datos en Integraciones y vuelve: el paso queda verificado.",
-          primary: { label: s.state === "done" ? "Cambiar en Integraciones" : "Abrir Integraciones", href: integrations(s.id) },
+          check: s.state === "done" ? account.detail : "Rellena y guarda los tres datos en el formulario de WhatsApp y vuelve: el paso queda verificado.",
+          primary: { label: s.state === "done" ? "Cambiar en el formulario de WhatsApp" : "Abrir el formulario de WhatsApp", href: integrations(s.id) },
         };
       case "claves":
         return {
           ...s,
           icon: <KeyRound />,
-          intro: "Dos claves para que Elephant reciba tus mensajes con seguridad.",
+          intro: "Dos claves para que Elephant reciba tus mensajes con seguridad. Las filas de abajo son ayudas (no se escribe en ellas): los campos están en el formulario de WhatsApp.",
           data: [
             { icon: <KeyRound />, label: "Clave secreta de la app", where: META_APP + " › Configuración › Básica." },
             { icon: <ShieldCheck />, label: "Clave de verificación", where: "La eliges tú: una frase o código de al menos 24 caracteres." },
           ],
-          check: s.state === "done" ? keys.detail : "Guárdalas en Integraciones y vuelve: el paso queda verificado.",
-          primary: { label: s.state === "done" ? "Cambiar en Integraciones" : "Abrir Integraciones", href: integrations(s.id) },
+          check: s.state === "done" ? keys.detail : "Rellénalas y guárdalas en el formulario de WhatsApp y vuelve: el paso queda verificado.",
+          primary: { label: s.state === "done" ? "Cambiar en el formulario de WhatsApp" : "Abrir el formulario de WhatsApp", href: integrations(s.id) },
         };
       case "webhook":
         return {
@@ -456,11 +472,30 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
           icon: <Rocket />,
           intro: !pending
             ? "El módulo está activado."
-            : r.ready
-              ? "La conexión está verificada. El equipo de Elephant activa el módulo al iniciar la puesta en marcha."
-              : "El equipo de Elephant activa el módulo cuando la conexión está verificada. Termina antes los pasos anteriores.",
-          body: pending ? <p className="text-sm text-muted-foreground">Hasta entonces no se envía ni se recibe nada.</p> : null,
-          primary: pending && r.ready ? { label: "Pedir la activación", href: "/admin/soporte" } : null,
+            : activation.data?.state === "requested"
+              ? "Tu solicitud está enviada. El equipo de Elephant la revisa y activa el módulo; no tienes que hacer nada más."
+              : r.ready
+                ? "La conexión está verificada. Pide la activación y el equipo de Elephant activa el módulo."
+                : "El equipo de Elephant activa el módulo cuando la conexión está verificada. Termina antes los pasos anteriores.",
+          error: pending ? (requestActivation.error?.message ?? null) : null,
+          body: pending ? (
+            <div className="space-y-1 text-sm text-muted-foreground">
+              {activation.data?.state === "requested" && (
+                <p className="font-medium text-foreground">
+                  Solicitud nº {activation.data.ticketId} · {ACTIVATION_STATUS[activation.data.status] ?? "En curso"}
+                  {activation.data.createdAt ? ` · enviada el ${new Date(activation.data.createdAt).toLocaleDateString("es-ES")}` : ""}
+                </p>
+              )}
+              <p>Hasta que esté activado no se envía ni se recibe nada: los pasos del primer mensaje y la primera respuesta se abren al activarse.</p>
+            </div>
+          ) : null,
+          primary:
+            pending && r.ready && activation.data?.state !== "requested"
+              ? { label: "Pedir la activación", onClick: () => requestActivation.mutate(), busy: requestActivation.isPending || activation.isLoading, icon: <Rocket className="mr-2 h-4 w-4 shrink-0" /> }
+              : pending && activation.data?.state === "requested"
+                ? { label: "Comprobar si ya está activado", onClick: () => void checkActivated(), busy: activation.isFetching, icon: <RefreshCw className="mr-2 h-4 w-4 shrink-0" /> }
+                : null,
+          secondary: pending && activation.data?.state === "requested" ? { label: "Ver mi solicitud", href: "/admin/soporte" } : null,
         };
       case "mensaje":
         return {
@@ -691,7 +726,7 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   const list = trpc.whatsappCloud.conversations.useQuery({ limit: 100 }, { retry: false, refetchInterval: 20_000 });
   const rows = list.data?.rows ?? [];
   const unread = rows.reduce((n, c) => n + c.unreadCount, 0);
-  const waiting = rows.filter((c) => c.needsHuman && c.unreadCount > 0).length;
+  const waiting = rows.filter((c) => c.awaitingHuman).length;
   const unverified = !!status.data?.numberPendingVerification;
   const connected = !!status.data?.ready && !!status.data?.webhookReady && !unverified;
   const mode = settings.data?.aiMode;

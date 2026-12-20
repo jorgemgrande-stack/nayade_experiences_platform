@@ -79,12 +79,15 @@ export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = { received: 
 export type AiLogMode = "suggest" | "auto";
 /** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · discarded: borrador sin enviar porque
  * una persona tomó el control mientras la IA lo escribía · skipped_*: no respondió · error. */
-export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "discarded", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
+export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
 export type AiLogOutcome = (typeof AI_LOG_OUTCOMES)[number];
 export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   suggested: "Sugerencia al equipo",
   sent: "Respondida sola",
   handoff: "Pasada a una persona",
+  handoff_asked: "Pasada a una persona: el cliente lo ha pedido",
+  handoff_ai: "Pasada a una persona: la IA no sabe responder a la consulta",
+  handoff_limit: "Pasada a una persona: máximo de respuestas automáticas",
   discarded: "Borrador descartado: la tomó una persona",
   skipped_hours: "Fuera de su horario",
   skipped_quota: "Tope diario alcanzado",
@@ -249,6 +252,24 @@ export const HANDOFF_REASON_LABELS = {
   error: "La IA no ha podido responder.",
 } as const;
 export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
+
+/** Resultado que se anota en el registro de la IA cuando la conversación pasa a una persona, según el motivo. */
+export const HANDOFF_OUTCOME_BY_REASON = { requested: "handoff_asked", ai: "handoff_ai", limit: "handoff_limit" } as const satisfies Partial<Record<HandoffReason, AiLogOutcome>>;
+
+/** Motivo vigente del traspaso a partir del registro de la IA de la conversación (el más reciente primero); null si no consta (p. ej. lo pasó una persona a mano). */
+export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; createdAt?: string }>, sinceIso?: string | null): HandoffReason | null {
+  for (const l of log) {
+    // Solo cuenta lo ocurrido desde el último mensaje del cliente (un traspaso antiguo no explica el actual)
+    if (sinceIso && l.createdAt && l.createdAt < sinceIso) break;
+    if (l.outcome === "handoff_asked") return "requested";
+    if (l.outcome === "handoff_ai") return "ai";
+    if (l.outcome === "handoff_limit") return "limit";
+    if (l.outcome === "skipped_quota") return "quota";
+    if (l.outcome === "error") return "error";
+    if (l.outcome === "sent" || l.outcome === "suggested") return null;
+  }
+  return null;
+}
 
 // ─── Asistente de conexión ───────────────────────────────────────────────────
 

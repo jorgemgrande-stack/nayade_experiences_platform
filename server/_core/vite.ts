@@ -81,6 +81,9 @@ export function tenantSiteHtml(html: string, siteName: string): string {
 // Cache the built index.html so we only read it from disk once per process.
 let _htmlCache: string | null = null;
 
+/** El canonical llega escapado para HTML; para los datos estructurados hace falta la URL tal cual. */
+const unescapeCanonical = (c: string) => c.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
 function injectSeoMeta(
   html: string,
   seo: { meta: RouteMeta; canonical: string },
@@ -251,12 +254,14 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       }
       // Catálogo: título en el idioma de la URL (el del menú que lleva a él)
       if (i18n?.kind === "catalog") seo.meta = { ...seo.meta, ...pageMetaOverride({ title: i18n.title, metaTitle: null, metaDescription: null }, brandName, false, { keepDescription: true }) };
+      let blogJsonLd: string | null = null;
       // Blog: título, descripción e imagen de la entrada publicada (nunca de un borrador)
       if (pathname === "/blog" || pathname.startsWith("/blog/")) {
         try {
           const { blogMetaForRequest } = await import("../blogSeo");
-          const b = await blogMetaForRequest(pathname, brandName);
+          const b = await blogMetaForRequest(pathname, brandName, { url: unescapeCanonical(seo.canonical) });
           if (b) seo.meta = { ...b, image: b.image ?? m.image };
+          if (b?.jsonLd) blogJsonLd = b.jsonLd;
         } catch {
           /* SEO genérico de la empresa */
         }
@@ -265,13 +270,16 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       if ((i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed) {
         try {
           const { blogMetaForRequest } = await import("../blogSeo");
-          const b = await blogMetaForRequest(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, brandName, { locale: i18n.locale, meta: i18n.kind === "blogPost" ? i18n.meta : null });
+          const b = await blogMetaForRequest(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, brandName, { locale: i18n.locale, meta: i18n.kind === "blogPost" ? i18n.meta : null, url: unescapeCanonical(seo.canonical) });
           if (b) seo.meta = { ...b, image: b.image ?? m.image };
+          blogJsonLd = b?.jsonLd ?? null;
         } catch {
           /* SEO genérico de la empresa */
         }
       }
       let html = injectSeoMeta(_htmlCache, seo);
+      // Datos estructurados Article de una entrada publicada (solo entradas; el listado y lo demás, sin cambios)
+      if (blogJsonLd) html = html.replace(/<\/head>/, () => `<script type="application/ld+json">${blogJsonLd}</script></head>`);
       if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog" || i18n?.kind === "blog" || i18n?.kind === "blogPost") html = applyLocaleSeo(html, i18n.seo);
       // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
       else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);

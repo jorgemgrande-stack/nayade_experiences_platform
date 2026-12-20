@@ -125,6 +125,13 @@ const DE: Record<string, string> = {
   "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.": "Wird unter Telefonie › «Mein Konto verbinden» eingerichtet: So wird geprüft, dass das Konto nicht mit einem anderen Unternehmen verknüpft ist.",
   "Solo letras, números, guiones.": "Nur Buchstaben, Zahlen und Bindestriche.",
   "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.": "Zusammen mit dem Schlüssel in Zadarma. Signiert die Anfragen und prüft die Benachrichtigungen.",
+  // Telefonía (extensión SIP)
+  "Telefonía (extensión SIP)": "Telefonie (SIP-Nebenstelle)",
+  "Extensión SIP para el agente de voz.": "SIP-Nebenstelle für den Sprachagenten.",
+  "Extensión": "Nebenstelle",
+  "Contraseña SIP": "SIP-Passwort",
+  "Se conecta desde Telefonía.": "Wird über Telefonie eingerichtet.",
+  "Entre 8 y 64 caracteres visibles, sin espacios.": "8 bis 64 sichtbare Zeichen, ohne Leerzeichen.",
   // WhatsApp Business
   "WhatsApp Business": "WhatsApp Business",
   "Atiende el WhatsApp de tu empresa desde el panel, con plantillas y respuestas con IA.": "Beantworte das WhatsApp deines Unternehmens direkt im Panel, mit Vorlagen und KI-Antworten.",

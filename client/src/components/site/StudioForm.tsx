@@ -101,7 +101,7 @@ const toBase64 = (file: File) =>
     r.readAsDataURL(file);
   });
 
-export function StudioFormFields({ blockId, form, preview, pageTitle, editing }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean }) {
+export function StudioFormFields({ blockId, form, preview, pageTitle, editing, simulate }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean; /** «Probar formulario» (ST-18): en lugar de enviar, pide al servidor una simulación sin efectos */ simulate?: (values: Record<string, string | string[] | boolean>, consent: boolean) => Promise<{ ok: boolean; errors?: Record<string, string> }> }) {
   const id = useId();
   // Textos fijos en el idioma de la página y la política de privacidad real de la empresa en ese idioma
   const ui = siteUiText(useSiteLocale().locale);
@@ -179,6 +179,11 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       document.getElementById(`${id}-${Object.keys(found).find((k) => found[k])}`)?.focus();
+      return;
+    }
+    if (simulate) {
+      const r = await simulate(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent);
+      if (!r.ok) setErrors(r.errors ?? {});
       return;
     }
     if (preview) {

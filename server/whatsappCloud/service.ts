@@ -23,6 +23,7 @@ import {
   WHATSAPP_WEBHOOK_PATH,
   asksForHuman,
   handoffNotice,
+  HANDOFF_OUTCOME_BY_REASON,
   renderTemplate,
   whatsappSettingsProblem,
   windowEndsAt,
@@ -347,7 +348,7 @@ export class WhatsappService {
     const handoff = decision.decision === "handoff";
     const text = decision.decision === "handoff" ? handoffNotice(await this.customerTexts(id)) : decision.reply;
     if (handoff) await this.d.store.setNeedsHuman(id, true);
-    await this.d.store.addAiLog({ conversationId: id, messageId: null, mode: "suggest", outcome: handoff ? "handoff" : "suggested", reply: text, actor });
+    await this.d.store.addAiLog({ conversationId: id, messageId: null, mode: "suggest", outcome: handoff ? "handoff_ai" : "suggested", reply: text, actor });
     return { reply: text, handoff };
   }
 
@@ -425,7 +426,7 @@ export class WhatsappService {
         if (!(await this.d.store.setNeedsHuman(conversationId, true))) return "needs_human";
         const canWrite = inHours && cr && cr.phoneNumberId === c.phoneNumberId && windowOpen(c.lastInboundAt, this.now());
         const notice = canWrite ? handoffNotice(await this.customerTexts(conversationId)) : null;
-        await log("handoff", notice);
+        await log(reason === "requested" || reason === "ai" || reason === "limit" ? HANDOFF_OUTCOME_BY_REASON[reason] : "handoff", notice);
         if (notice) await this.deliver(c, { kind: "text", body: notice, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, notice), cr!).catch(() => undefined);
         await this.notify(conversationId, reason);
         return "handoff";

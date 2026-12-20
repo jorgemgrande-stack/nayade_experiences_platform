@@ -812,7 +812,7 @@ describe("derivación de la IA: decisión estructurada, traspaso ejecutado por e
     expect((await k.store.conversation(m.conversationId))!.needsHuman).toBe(true);
     expect(posts(k)).toEqual([PARKING_NOTICE]);
     expect(k.notices).toEqual([{ conversationId: m.conversationId, reason: "ai" }]);
-    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff"]);
+    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff_ai"]);
     // Regla de créditos vigente: una llamada a la IA (se mide aparte); el cupo diario no se consume en un traspaso
     expect(k.llmCalls).toHaveLength(1);
     expect(k.used.get("2026-11-10")).toBe(0);
@@ -896,8 +896,66 @@ describe("derivación de la IA: decisión estructurada, traspaso ejecutado por e
     expect(k.llmCalls).toHaveLength(1);
     expect(posts(k)).toEqual([PARKING_NOTICE]);
     expect(k.notices).toHaveLength(1);
-    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff"]);
+    expect(k.store.logs.map((l) => l.outcome)).toEqual(["handoff_ai"]);
     expect(k.used.get("2026-11-10")).toBe(0);
     expect(await waiting(k)).toBe(1);
+  });
+});
+
+describe("traspaso a una persona: contador pendiente y motivo", () => {
+  it("«Esperan a una persona» cuenta la derivación pendiente aunque el equipo ya haya leído la conversación, y deja de contarla al responder", async () => {
+    const k = setup({ knowledge: "# Negocio\nNombre: Empresa QA", llm: async () => HANDOFF_OUT });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Qué planes tenéis?" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("handoff");
+    const pending = async () => (await k.svc.conversations({ limit: 50, offset: 0 })).rows.filter((c) => c.awaitingHuman).length;
+    expect(await pending()).toBe(1);
+    // Abrirla en el panel la marca como leída, pero la derivación sigue pendiente
+    await k.svc.markRead(m.conversationId);
+    expect((await k.svc.conversations({ limit: 50, offset: 0 })).rows[0].unreadCount).toBe(0);
+    expect(await pending()).toBe(1);
+    // Cuando responde una persona deja de estar pendiente (sigue con la IA en pausa)
+    await k.svc.reply(m.conversationId, "Te lo cuento ahora mismo", 1);
+    expect(await pending()).toBe(0);
+    expect((await k.store.conversation(m.conversationId))!.needsHuman).toBe(true);
+  });
+
+  it("el motivo del traspaso queda en el registro: lo pide el cliente, no sabe la IA o se alcanza el máximo", async () => {
+    const { pendingHandoffReason, HANDOFF_REASON_LABELS } = await import("../shared/whatsappCloud");
+    const asked = setup();
+    await asked.svc.saveSettings(AUTO_ALL, 1);
+    const a = await lastIn(asked.svc, { text: "Quiero hablar con una persona" });
+    await asked.svc.autoReply(a.conversationId, a.messageId);
+    expect(asked.store.logs.map((l) => l.outcome)).toEqual(["handoff_asked"]);
+    const ia = setup({ llm: async () => HANDOFF_OUT });
+    await ia.svc.saveSettings(AUTO_ALL, 1);
+    const b = await lastIn(ia.svc, { text: "¿Qué planes tenéis?" });
+    await ia.svc.autoReply(b.conversationId, b.messageId);
+    const detail = await ia.svc.conversation(b.conversationId);
+    expect(pendingHandoffReason(detail.aiLog, detail.conversation.lastInboundAt)).toBe("ai");
+    expect(HANDOFF_REASON_LABELS.ai).toMatch(/no sabe responder/);
+    // Un traspaso anterior al último mensaje del cliente no explica el actual
+    expect(pendingHandoffReason([{ outcome: "handoff_ai", createdAt: "2026-11-10T09:00:00.000Z" }], "2026-11-10T10:00:00.000Z")).toBeNull();
+    // Una respuesta enviada después cierra el motivo anterior
+    expect(pendingHandoffReason([{ outcome: "sent" }, { outcome: "handoff_ai" }])).toBeNull();
+  });
+
+  it("la entrada «Contratación» llega siempre al prompt (no hay recuperación parcial) y la IA solo deriva si el dato falta", async () => {
+    const { buildKnowledgeBlock } = await import("../shared/receptionAi");
+    const block = buildKnowledgeBlock({
+      companyName: "Big Elephant",
+      settings: { humanHours: [] } as any,
+      items: [{ id: 1, kind: "info", question: "Contratación", answer: "Los módulos disponibles dependen del plan y las licencias de cada empresa. No inventes precios.", archived: false } as any],
+      catalog: [],
+    });
+    expect(block).toContain("# Más información");
+    expect(block).toContain("- Contratación: Los módulos disponibles dependen del plan y las licencias de cada empresa.");
+    const k = setup({ knowledge: block, llm: async () => HANDOFF_OUT });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "¿Qué planes tenéis?" });
+    await k.svc.autoReply(m.conversationId, m.messageId);
+    const system = String(k.llmCalls[0][0].content);
+    expect(system).toContain("- Contratación: Los módulos disponibles dependen del plan");
+    expect(system).toContain("el conocimiento no contiene el dato que necesita");
   });
 });

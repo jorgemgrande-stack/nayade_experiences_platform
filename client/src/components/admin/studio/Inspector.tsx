@@ -6,6 +6,8 @@
  */
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { changeImage } from "@shared/studio/imageMeta";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
@@ -13,7 +15,7 @@ import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
 import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
-import { MIN_TEXT_CONTRAST, contrastRatio } from "@shared/studio/contrast";
+import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio, darkenToReach, mixOver } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -31,6 +33,7 @@ import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, t
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -69,6 +72,7 @@ export function BlockInspector({
   inside?: { id: string; col: number; modal?: boolean } | null;
 }) {
   const tx = useStudioText();
+  const [testing, setTesting] = useState(false);
   const def = moduleDef(block.type);
   const data = block.data as unknown as Record<string, unknown>;
   const set: SetField = (key, value, coalesce = true) =>
@@ -83,6 +87,19 @@ export function BlockInspector({
       }
       return out;
     }, coalesce ? `${block.id}:${key}` : undefined);
+  /** Cambiar o quitar la imagen principal retira lo que era de la anterior (descripción, pie, encuadre, foto de móvil) en un solo paso */
+  const setFor = (f: FieldDef): SetField =>
+    f.kind !== "image"
+      ? set
+      : (key, value, coalesce) => {
+          if (key !== f.key || typeof value !== "string") return set(key, value, coalesce);
+          const r = changeImage(data, key, value, f.altKey);
+          update((b) => ({ ...b, data: changeImage(b.data as unknown as Record<string, unknown>, key, value, f.altKey).data }) as PageBlock);
+          if (r.removed.length) {
+            const names = r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ");
+            toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names }));
+          }
+        };
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
       const cur = { ...DEFAULT_BLOCK_STYLE, ...b.style };
@@ -155,9 +172,15 @@ export function BlockInspector({
       ) : current === "content" ? (
         <div className="space-y-4">
           <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
+          {block.type === "form" && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setTesting(true)}>{tx("Probar formulario")}</Button>
+              <FormTestDialog block={block} open={testing} onClose={() => setTesting(false)} />
+            </>
+          )}
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
-              <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} />
               {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
@@ -287,7 +310,7 @@ function RangeField({ label, value, min, max, step, unit, zeroLabel, onChange }:
   );
 }
 
-export function Segmented({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void }) {
+export function Segmented({ label, value, options, onChange, id }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void; id?: string }) {
   const tx = useStudioText();
   return (
     <div className="space-y-1.5">
@@ -296,6 +319,7 @@ export function Segmented({ label, value, options, onChange }: { label: string; 
         {options.map((o) => (
           <button
             key={o.value}
+            id={id && value === o.value ? id : undefined}
             type="button"
             role="radio"
             aria-checked={value === o.value}
@@ -580,6 +604,17 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
   const update = (key: string, patch: Partial<CarouselMedia>) => write((cur) => patchByKey(cur, key, () => patch), !("url" in patch) && !("kind" in patch));
+  // ST-06: cambiar la foto (o la portada de un vídeo) retira la descripción de la anterior
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    write((cur) => patchByKey(cur, key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<CarouselMedia>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= value.length) return;
@@ -620,7 +655,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
               </>
             )}
-            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
           </div>
         );
@@ -646,6 +681,17 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
   const tx = useStudioText();
   // Por identidad del elemento, no por posición: una subida tardía no cae en la imagen que ahora ocupa su sitio
   const update = (key: string, patch: Partial<Img>) => set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, () => patch), !("url" in patch));
+  // ST-06: cambiar la imagen de un elemento de la lista retira lo que era de la anterior (descripción, pie…), como en la imagen principal
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<Img>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const { setFocus } = useContext(ItemFocusContext);
   return (
     <div className="space-y-3">
@@ -660,7 +706,7 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
             <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((it) => itemKey(it) !== key), false)}>
               <Trash2 className="mr-1 h-3.5 w-3.5" />{" "}{tx("Quitar")}</Button>
           </div>
-          <ImageUploader value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+          <ImageUploader value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
           <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
         </div>
         );
@@ -742,7 +788,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => applies(sub, blockData) && (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => applies(sub, blockData) && (!sub.onlyKind || item.kind === sub.onlyKind) && (!sub.onlyKinds || sub.onlyKinds.includes(String(item.kind ?? "text"))) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}
@@ -762,9 +808,20 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                     targets={targets}
                     blockId={`${blockId}-${key}`}
                     ctx={{ items: value, index: i }}
-                    set={(k, v, coalesce = true) =>
-                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
-                    }
+                    set={(k, v, coalesce = true) => {
+                      // ST-06: cambiar la foto de una tarjeta o diapositiva retira la descripción y lo demás que era de la anterior
+                      if (sub.kind === "image" && k === sub.key && typeof v === "string") {
+                        const r = changeImage(item as unknown as Record<string, unknown>, k, v, sub.altKey);
+                        write((cur) => patchByKey(cur, key, (it) => {
+                          const out = changeImage(it as unknown as Record<string, unknown>, k, v, sub.altKey).data as Record<string, unknown>;
+                          for (const kk of Object.keys(it)) if (!(kk in out)) out[kk] = undefined;
+                          return out as Partial<typeof it>;
+                        }), false);
+                        if (r.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+                        return;
+                      }
+                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce);
+                    }}
                   />
                   )
                 ))}
@@ -847,6 +904,98 @@ function OptionalColor({ label, value, fallback, onChange }: { label: string; va
 const COLLAPSED = new Set<string>();
 
 /** Sección plegable del inspector: el título es el botón que la abre y la cierra. */
+/**
+ * Contraste de botones y texto de la sección. Todo es opcional («Como ahora» no cambia nada). Los avisos informan; el único ajuste
+ * automático es el que la persona acepta con «Aplicar», después de ver cómo quedaría, y se deshace con Ctrl+Z.
+ */
+function ContrastControls({ style, setStyle }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void }) {
+  const tx = useStudioText();
+  const accent = /^#[0-9a-fA-F]{6}$/.test(style.accentColor) ? style.accentColor : "";
+  const current = style.btnText === "dark" ? DARK_TEXT : LIGHT_TEXT;
+  const ratio = accent && style.btnText !== "auto" ? contrastRatio(current, accent) : null;
+  const best = accent ? bestTextColor(accent) : null;
+  const bestRatio = accent && best ? contrastRatio(best, accent) : null;
+  const low = ratio !== null && ratio < MIN_TEXT_CONTRAST;
+  const darker = accent && style.btnText !== "dark" ? darkenToReach(accent, current) : null;
+  const textHex = style.textColor || (style.tone === "dark" ? "#f8fafc" : style.tone === "light" ? "#27251d" : "");
+  const bgHex = style.background === "color" ? style.bgColor : style.background === "dark" ? "#0f172a" : "";
+  const strengths = textHex && bgHex && style.textStrength !== "keep" ? contrastRatio(mixOver(textHex, bgHex, Number(style.textStrength)) ?? "", bgHex) : null;
+  return (
+    <StyleGroup title={tx("Contraste de botones y texto")}>
+      <Segmented
+        label={tx("Texto de los botones")}
+        value={style.btnText}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "auto", label: tx("Automático") },
+          { value: "light", label: tx("Claro") },
+          { value: "dark", label: tx("Oscuro") },
+        ]}
+        onChange={(v) => setStyle({ btnText: v as BlockStyle["btnText"] })}
+      />
+      <Segmented
+        label={tx("Intensidad del texto secundario")}
+        value={style.textStrength}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "100", label: "100 %" },
+          { value: "90", label: "90 %" },
+          { value: "80", label: "80 %" },
+        ]}
+        onChange={(v) => setStyle({ textStrength: v as BlockStyle["textStrength"] })}
+      />
+      <Segmented
+        label={tx("Aspecto de los botones")}
+        value={style.btnLook}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "sober", label: tx("Sobrio (contorno)") },
+        ]}
+        onChange={(v) => setStyle({ btnLook: v as BlockStyle["btnLook"] })}
+      />
+      {strengths !== null && (
+        <p className={cn("text-xs", strengths >= MIN_TEXT_CONTRAST ? "text-muted-foreground" : "font-medium text-destructive")}>
+          {tx("Texto secundario al {n} %: contraste {r} a 1.", { n: style.textStrength, r: strengths.toFixed(1) })}
+        </p>
+      )}
+      {accent ? (
+        <div className="space-y-2 rounded-md border border-border p-2" data-contrast-hint>
+          <p role={low ? "alert" : undefined} className={cn("text-xs", low ? "font-medium text-destructive" : "text-muted-foreground")}>
+            {ratio === null
+              ? tx("Con «Automático», el texto de los botones se calcula según su color.")
+              : low
+                ? tx("Contraste del texto del botón: {n} a 1 (bajo). Mínimo recomendado: 4,5 a 1.", { n: ratio.toFixed(1) })
+                : tx("Contraste del texto del botón: {n} a 1.", { n: ratio.toFixed(1) })}
+          </p>
+          {low && best && bestRatio !== null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("Vista previa:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: accent, color: best }}>{tx("Botón")}</span>
+                {bestRatio.toFixed(1)} {tx("a 1")}
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ btnText: best === DARK_TEXT ? "dark" : "light" })}>
+                {best === DARK_TEXT ? tx("Aplicar texto oscuro") : tx("Aplicar texto claro")}
+              </Button>
+            </div>
+          )}
+          {low && darker && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("O un acento algo más oscuro:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: darker, color: current }}>{tx("Botón")}</span>
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ accentColor: darker })}>{tx("Aplicar este acento")}</Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{tx("Con el color de marca, «Automático» calcula el texto de los botones para que se lea; no cambia la marca.")}</p>
+      )}
+    </StyleGroup>
+  );
+}
+
 function StyleGroup({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(!COLLAPSED.has(title));
   const bodyId = useId();
@@ -1133,6 +1282,20 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
         />
       </StyleGroup>
 
+      <StyleGroup title={tx("Textos largos")}>
+        <Segmented
+          label={tx("Palabras que no caben")}
+          value={style.longText ?? "off"}
+          options={[
+            { value: "off", label: tx("Como ahora") },
+            { value: "wrap", label: tx("Partir en botones y pestañas") },
+          ]}
+          onChange={(v) => setStyle({ longText: v as BlockStyle["longText"] })}
+        />
+        <p className="text-xs text-muted-foreground">{tx("Útil con textos largos en alemán o con mucho zoom: los botones, pestañas y desplegables parten la palabra en lugar de salirse de la pantalla. No recorta nada.")}</p>
+      </StyleGroup>
+      <ContrastControls style={style} setStyle={setStyle} />
+
       {pro && <StyleGroup title={tx("Texto")}>
           <>
             <SelectField label={tx("Tipo de letra de los títulos")} value={style.headingFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ headingFont: v as BlockStyle["headingFont"] })} />
@@ -1251,9 +1414,12 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={`${anchorId}-show-until`} className="text-xs font-normal">{tx("Hasta (incluido)")}</Label>
-                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
+                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} aria-invalid={style.showFrom && style.showUntil && style.showFrom > style.showUntil ? true : undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
                 </div>
               </div>
+              {!!style.showFrom && !!style.showUntil && style.showFrom > style.showUntil && (
+                <p role="alert" className="text-xs font-medium text-destructive">{tx("«Desde» es posterior a «Hasta»: el bloque no se vería nunca y no se podrá publicar. Cambia una de las dos fechas.")}</p>
+              )}
             </div>
           </StyleGroup>
           <StyleGroup title={tx("Enlace")}>

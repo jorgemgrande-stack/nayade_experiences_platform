@@ -148,3 +148,113 @@ describe("soporte con la empresa en solo lectura o suspendida", () => {
     expect(isSessionPath("/api/trpc/support.open,crm.clients.create")).toBe(false);
   });
 });
+
+describe("soporte de la empresa: caso de cinco mensajes y datos para la presentación (sintéticos)", () => {
+  it("cinco mensajes públicos con el último del equipo y estado abierta: el servidor da estado, último autor y fecha; sin notas ni equipo", async () => {
+    const c = await open("acme", "Caso de cinco mensajes");
+    const id = c.json.ticket.id; // mensaje 1: la alta (empresa)
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Recibido, lo miramos" } }); // 2: equipo
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Nota privada: sospecho del proveedor", internal: true } });
+    await call("POST", `/commerce/tenants/acme/tickets/${id}/comments`, { body: { text: "Gracias, quedo atenta", requestedBy: "lucia@acme.example" } }); // 3: empresa
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "Seguimos con ello" } }); // 4: equipo
+    await call("POST", `/tickets/${id}/comments`, { token: TEAM, body: { text: "¿Puedes enviarnos el identificador de la factura?" } }); // 5: equipo, pide datos
+    const d = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
+    expect(d.status).toBe(200);
+    const msgs = d.json.timeline.filter((e: any) => e.kind === "created" || e.kind === "comment");
+    expect(msgs.map((e: any) => e.author)).toEqual(["customer", "support", "customer", "support", "support"]);
+    expect(JSON.stringify(d.json)).not.toMatch(/Nota privada|proveedor|agente-ana/);
+    // El estado real no cambia solo porque el equipo escriba: sigue «open» (el panel no debe llamarlo «Recibida»)
+    expect(d.json.ticket.status).toBe("open"); // exactamente el caso de Several: el estado sigue «open» aunque el equipo ya respondió
+    expect(d.json.ticket.lastPublicBy).toBe("team");
+    expect(typeof d.json.ticket.lastTeamReplyAt).toBe("number");
+    expect(typeof d.json.ticket.lastCustomerReplyAt).toBe("number");
+    expect(d.json.ticket).not.toHaveProperty("assignee");
+    expect(d.json.ticket).not.toHaveProperty("priority");
+    // Aislamiento: otra empresa no ve nada de esta incidencia
+    expect((await call("GET", `/commerce/tenants/beta/tickets/${id}`)).status).toBe(404);
+    const beta = await call("GET", "/commerce/tenants/beta/tickets");
+    expect(JSON.stringify(beta.json)).not.toMatch(/Caso de cinco mensajes/);
+    // El listado resume lo mismo (sin nombres)
+    const list = await call("GET", "/commerce/tenants/acme/tickets");
+    const row = list.json.tickets.find((t: any) => t.id === id);
+    expect(row).toMatchObject({ lastPublicBy: "team" });
+    expect(row).not.toHaveProperty("assignee");
+  });
+});
+
+describe("soporte de la empresa: confirmar la resolución y valorar el servicio", () => {
+  const resolvedTicket = async (tenant = "acme") => {
+    const c = await open(tenant, "Para confirmar y valorar");
+    const id = c.json.ticket.id;
+    await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "resolved", comment: "Listo" } });
+    return id as number;
+  };
+  const confirm = (tenant: string, id: number) => call("POST", `/commerce/tenants/${tenant}/tickets/${id}/confirm`, { body: { requestedBy: "lucia@acme.example" } });
+  const rate = (tenant: string, id: number, body: unknown) => call("POST", `/commerce/tenants/${tenant}/tickets/${id}/rate`, { body: { requestedBy: "lucia@acme.example", ...(body as object) } });
+
+  it("solo se confirma una incidencia resuelta; es idempotente, aislada, cierra la incidencia y no avisa por correo", async () => {
+    const abierta = (await open("acme", "Aún abierta")).json.ticket.id;
+    expect((await confirm("acme", abierta)).status).toBe(409);
+    const id = await resolvedTicket();
+    const avisos = told.length;
+    const a = await confirm("acme", id);
+    expect(a.status).toBe(201);
+    expect(a.json.ticket.status).toBe("closed"); // confirmar cierra la incidencia
+    expect(a.json.resolution).toMatchObject({ confirmedAt: expect.any(Number), rating: null });
+    const b = await confirm("acme", id);
+    expect(b.status).toBe(200); // repetir no duplica
+    expect(b.json.resolution.confirmedAt).toBe(a.json.resolution.confirmedAt);
+    expect((await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Quiero reabrirla", requestedBy: "lucia@acme.example" } })).status).toBe(409); // cerrada: no se reabre
+    expect(told.length).toBe(avisos); // ningún aviso nuevo
+    expect((await confirm("beta", id)).status).toBe(404); // otra empresa: inexistente
+    const d = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
+    expect(d.json.resolution.confirmedAt).toBe(a.json.resolution.confirmedAt);
+    expect(JSON.stringify(d.json.timeline)).not.toMatch(/confirmada por la empresa/i); // el marcador no sale en el historial público
+    expect(d.json.resolution).not.toHaveProperty("confirmedBy"); // sin identidades
+    // el equipo sí lo ve, como evento interno
+    const eq = await call("GET", `/tickets/${id}`, { token: TEAM });
+    expect(eq.json.events.some((e: any) => e.internal && /Resolución confirmada/.test(e.comment ?? ""))).toBe(true);
+  });
+
+  it("valoración: 1 a 5, solo resuelta o cerrada, una por ciclo, comentario opcional, aislada y sin envíos simultáneos duplicados", async () => {
+    const id = await resolvedTicket();
+    expect((await rate("acme", id, { score: 0 })).status).toBe(400);
+    expect((await rate("acme", id, { score: 6 })).status).toBe(400);
+    expect((await rate("acme", id, { score: 4.5 })).status).toBe(400);
+    expect((await rate("beta", id, { score: 5 })).status).toBe(404);
+    const abierta = (await open("acme", "Sin resolver")).json.ticket.id;
+    expect((await rate("acme", abierta, { score: 5 })).status).toBe(409);
+    // dos valoraciones a la vez: solo una se guarda
+    const [x, y] = await Promise.all([rate("acme", id, { score: 5, comment: "Muy bien atendidos" }), rate("acme", id, { score: 1 })]);
+    expect([x.status, y.status].sort()).toEqual([201, 409]);
+    const ganadora = x.status === 201 ? x : y;
+    expect(ganadora.json.resolution.rating).toMatchObject({ score: expect.any(Number) });
+    expect((await rate("acme", id, { score: 3 })).status).toBe(409);
+    const d = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
+    expect(d.json.resolution.rating.score).toBe(ganadora.json.resolution.rating.score);
+    expect(JSON.stringify(d.json)).not.toMatch(/agente-ana|Valoración \d\/5/); // ni identidades ni el texto interno
+    // cerrada por el equipo: la valoración ya existente se conserva y no se duplica
+    await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "closed" } });
+    expect((await confirm("acme", id)).status).toBe(409); // cerrada por el equipo sin confirmación de la empresa
+    expect((await rate("acme", id, { score: 2 })).status).toBe(409);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.resolution.rating).not.toBeNull();
+  });
+
+  it("reapertura coherente: la confirmación y la valoración son del ciclo; al reabrir se vacían y al resolver de nuevo se puede valorar otra vez", async () => {
+    const id = await resolvedTicket();
+    expect((await rate("acme", id, { score: 2, comment: "Sigue fallando" })).status).toBe(201);
+    const re = await call("POST", `/commerce/tenants/acme/tickets/${id}/reopen`, { body: { reason: "Vuelve a fallar", requestedBy: "lucia@acme.example" } });
+    expect(re.status).toBe(200);
+    const abierta = await call("GET", `/commerce/tenants/acme/tickets/${id}`);
+    expect(abierta.json.resolution).toEqual({ confirmedAt: null, rating: null });
+    expect((await confirm("acme", id)).status).toBe(409);
+    expect((await rate("acme", id, { score: 5 })).status).toBe(409);
+    await call("POST", `/tickets/${id}/status`, { token: TEAM, body: { status: "resolved", comment: "Corregido de verdad" } });
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.resolution).toEqual({ confirmedAt: null, rating: null });
+    expect((await confirm("acme", id)).status).toBe(201);
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.ticket.status).toBe("closed");
+    expect((await rate("acme", id, { score: 5, comment: "Ahora sí" })).status).toBe(201);
+    // el estado de actividad pública no se ve alterado por los marcadores internos
+    expect((await call("GET", `/commerce/tenants/acme/tickets/${id}`)).json.ticket.lastPublicBy).toBe("customer");
+  });
+});

@@ -5,7 +5,7 @@
  */
 import { videoEmbedUrl } from "../videoEmbed";
 import { safeMapEmbed } from "../mapEmbed";
-import { blockLabel, type PageBlock } from "../pageBlocks";
+import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
@@ -17,6 +17,13 @@ export interface PublishIssue {
   /** Frase en español con {parámetros}, para traducirla en el editor */
   message: string;
   params?: Record<string, string | number>;
+  /** Un error que impide publicar (el resto solo avisa). */
+  blocking?: boolean;
+}
+
+/** Vigencia incoherente: «Desde» posterior a «Hasta». El bloque no se vería nunca. Pura y compartida con el servidor. */
+export function scheduleOrderError(style: { showFrom?: string; showUntil?: string } | undefined): boolean {
+  return !!style?.showFrom && !!style?.showUntil && style.showFrom > style.showUntil;
 }
 
 /** Arranques de los textos de ejemplo con los que nacen los bloques y las plantillas. */
@@ -32,11 +39,53 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unkn
 export function prePublishIssues(blocks: PageBlock[]): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
+  // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
+  const anchorOwners = new Map<string, string[]>();
+  walk(blocks, ({ block }) => {
+    const a = block.style?.anchor;
+    if (a) anchorOwners.set(a, [...(anchorOwners.get(a) ?? []), block.id]);
+  });
+  anchorOwners.forEach((ids, anchor) => {
+    if (ids.length < 2) return;
+    for (const id of ids.slice(1)) {
+      const found = findBlock(blocks, id)?.block;
+      if (found) issues.push({ blockId: id, block: blockLabel(found.type), message: "La ancla «{anchor}» ya la usa otro bloque de la página: los enlaces irían siempre al primero. Cámbiala.", params: { anchor }, blocking: true });
+    }
+  });
   walk(blocks, ({ block }) => {
     const add = (message: string, params?: PublishIssue["params"]) => {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
     };
     const d = block.data as unknown as Record<string, unknown>;
+    // ST-21: oculto en móvil, tableta y ordenador a la vez
+    if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
+    if (scheduleOrderError(block.style)) {
+      const msg = "La vigencia empieza ({from}) después de acabar ({until}): el bloque no se vería nunca. Corrige las fechas.";
+      issues.push({ blockId: block.id, block: blockLabel(block.type), message: msg, params: { from: block.style!.showFrom!, until: block.style!.showUntil! }, blocking: true });
+    }
+
+    // ST-15 / ST-17: un formulario que no puede recoger lo que el CRM necesita, o que nadie podría enviar
+    if (block.type === "form") {
+      const fields = list(d.fields);
+      const blocker = (message: string, params?: PublishIssue["params"]) => {
+        if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}), blocking: true });
+      };
+      const real = fields.filter((f) => f.kind !== "hidden");
+      if (!real.length) blocker("El formulario no tiene ningún campo que rellenar: nadie podría enviarlo.");
+      const roles = (r: string) => fields.filter((f) => f.role === r).length;
+      if (real.length && !roles("email")) add("El formulario no tiene ningún campo con el uso «Correo»: las solicitudes llegarían al CRM sin forma de responder.");
+      if (real.length && !roles("name") && !(roles("first_name") || roles("last_name"))) add("El formulario no tiene ningún campo con el uso «Nombre»: las solicitudes llegarían al CRM como «Contacto web».");
+      for (const r of ["email", "name", "phone"] as const) if (roles(r) > 1) add("Hay {n} campos con el uso «{role}»: el CRM solo usará el primero.", { n: roles(r), role: r === "email" ? "Correo" : r === "name" ? "Nombre" : "Teléfono" });
+      fields.forEach((f, i) => {
+        const label = str(f.label) || `#${i + 1}`;
+        if (["select", "radio", "multi"].includes(String(f.kind)) && !str(f.options).split(/\r?\n/).some((o) => o.trim())) {
+          if (f.required === "on") blocker("El campo obligatorio «{label}» no tiene opciones: nadie podría enviar el formulario.", { label });
+          else add("El campo «{label}» no tiene opciones que elegir.", { label });
+        }
+        const ref = str(f.showIf);
+        if (ref && !fields.some((g, gi) => gi < i && str(g.label) === ref && ["select", "radio", "multi", "checkbox"].includes(String(g.kind)))) add("El campo «{label}» solo se muestra si «{ref}», pero esa pregunta no existe antes de él: se mostrará siempre.", { label, ref });
+      });
+    }
 
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
