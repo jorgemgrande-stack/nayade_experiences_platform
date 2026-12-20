@@ -18,6 +18,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { requestCsvOriginal } from "./csvOriginal";
+import { AuthorAvatar, dayKey, formatBytes, linkify } from "./supportThread";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -58,6 +59,8 @@ const STATUS: Record<Status, { key: string; tone: string }> = {
 };
 const CATEGORY_VALUES = ["general", "technical", "billing", "account", "data"] as const;
 const WHEN_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" };
+const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+const HOUR_FORMAT: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
 
 /** Etiquetas traducidas de estados y tipos, y fecha local. */
 function useSupportText() {
@@ -82,7 +85,9 @@ function useSupportText() {
     }
   };
   const when = (ms: number) => f.dateTime(ms, WHEN_FORMAT);
-  return { t, statusLabel, categoryLabel, when };
+  const day = (ms: number) => f.dateTime(ms, DAY_FORMAT);
+  const hour = (ms: number) => f.dateTime(ms, HOUR_FORMAT);
+  return { t, statusLabel, categoryLabel, when, day, hour };
 }
 
 const STAGE_TONE: Record<SupportStage, string> = {
@@ -222,7 +227,7 @@ function ResolutionPanel({ id, status, resolution, onChanged }: { id: number; st
 }
 
 function TicketDetail({ id }: { id: number }) {
-  const { t, statusLabel, categoryLabel, when } = useSupportText();
+  const { t, statusLabel, categoryLabel, when, day, hour } = useSupportText();
   const utils = trpc.useUtils();
   // El hilo se actualiza solo: una respuesta del equipo aparece sin recargar (al volver a la pestaña y cada 15 s)
   const q = trpc.support.get.useQuery({ id }, { retry: false, refetchInterval: 15_000, refetchOnWindowFocus: true });
@@ -339,21 +344,40 @@ function TicketDetail({ id }: { id: number }) {
           )}
           <h2 className="text-sm font-semibold text-foreground">{t("help.support.conversation")}</h2>
           <ol className="space-y-3" aria-label={t("help.support.history")} data-testid="soporte-conversacion">
-            {data.timeline.map((e, i) => e.kind === "status" && !e.text ? (
-              <li key={i} className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-border" aria-hidden="true" />
-                <span>{t("help.support.statusLabel", { status: e.status && STATUS[e.status] ? statusLabel(e.status) : String(e.status ?? "") })} · {when(e.at)}</span>
-                <span className="h-px flex-1 bg-border" aria-hidden="true" />
-              </li>
-            ) : (
-              <li key={i} data-author={e.author} className={cn("rounded-xl p-4 text-sm border-l-4", e.author === "customer" ? "bg-primary/5 border border-primary/15 border-l-primary" : "bg-card border border-border border-l-info")}>
-                <p className="text-xs text-muted-foreground mb-1.5">
-                  <span className="font-medium text-foreground">{e.author === "customer" ? t("help.support.authorCustomer") : t("help.support.authorSupport")}</span> · {when(e.at)}
-                </p>
-                {e.kind === "status" && e.status && <p className="text-xs font-medium text-foreground mb-1">{t("help.support.statusLabel", { status: STATUS[e.status] ? statusLabel(e.status) : e.status })}</p>}
-                {e.text && <p className="whitespace-pre-wrap break-words text-foreground leading-relaxed">{e.text}</p>}
-              </li>
-            ))}
+            {data.timeline.map((e, i) => {
+              const newDay = i === 0 || dayKey(e.at) !== dayKey(data.timeline[i - 1].at);
+              const sep = newDay ? (
+                <li key={`d${i}`} className="flex items-center gap-2 pt-2 text-xs font-medium capitalize text-muted-foreground" data-testid="soporte-dia">
+                  <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                  <span>{day(e.at)}</span>
+                  <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                </li>
+              ) : null;
+              if (e.kind === "status" && !e.text) {
+                return (
+                  <li key={i} className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+                    {sep ? <span className="sr-only">{day(e.at)}</span> : null}
+                    <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                    <span>{t("help.support.statusLabel", { status: e.status && STATUS[e.status] ? statusLabel(e.status) : String(e.status ?? "") })} · {hour(e.at)}</span>
+                    <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                  </li>
+                );
+              }
+              const mine = e.author === "customer";
+              const who = mine ? t("help.support.authorCustomer") : t("help.support.authorSupport");
+              return (
+                <li key={i} data-author={e.author} className={cn("flex gap-2.5", mine && "flex-row-reverse")}>
+                  <AuthorAvatar author={e.author} label={who} />
+                  <div className={cn("min-w-0 max-w-[88%] rounded-xl p-3.5 text-sm border", mine ? "bg-primary/5 border-primary/20" : "bg-card border-border")}>
+                    <p className="text-xs text-muted-foreground mb-1.5">
+                      <span className="font-medium text-foreground">{who}</span> · {hour(e.at)}
+                    </p>
+                    {e.kind === "status" && e.status && <p className="text-xs font-medium text-foreground mb-1">{t("help.support.statusLabel", { status: STATUS[e.status] ? statusLabel(e.status) : e.status })}</p>}
+                    {e.text && <p className="whitespace-pre-wrap break-words text-foreground leading-relaxed">{linkify(e.text)}</p>}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
 
           {((files.data as { attachments?: Array<{ id: number; fileName: string; sizeBytes: number; withdrawn?: boolean; withdrawnAt?: number | null; scan?: string; canRequestWithdrawal?: boolean; request?: { state: "pending" | "accepted" | "rejected"; note?: string | null } | null }> } | undefined)?.attachments ?? []).length > 0 && (
@@ -377,12 +401,13 @@ function TicketDetail({ id }: { id: number }) {
                     ) : a.scan === "unscanned" ? (
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" data-testid="archivo-sin-analizar" onClick={() => { void requestCsvOriginal(t("help.support.unscannedWarn"), t("help.support.unscannedConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, acceptUnscanned: true })); }}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
-                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
+                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
                     </button>
                     ) : (
                     <>
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" onClick={() => download.mutate({ id, fileId: a.id })}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
+                      {a.sizeBytes > 0 && <span className="text-muted-foreground">· {formatBytes(a.sizeBytes)}</span>}
                     </button>
                     {/\.csv$/i.test(a.fileName) && (
                       <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="csv-original" onClick={() => { void requestCsvOriginal(t("help.support.csvOriginalWarn"), t("help.support.csvOriginalConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, original: true })); }}>
@@ -587,7 +612,7 @@ export default function SupportTicketsPage() {
                       </span>
                       <span className="flex flex-col items-end gap-1.5">
                         <span className="flex items-center gap-2">
-                          {tk.unread && <Badge variant="destructive" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
+                          {tk.unread && <Badge className="border-0 bg-info/15 text-info" data-testid="respuesta-nueva">{tr("help.support.newReply")}</Badge>}
                           <StageBadge stage={view.stage} />
                         </span>
                         <TurnBadge turn={view.turn} />
