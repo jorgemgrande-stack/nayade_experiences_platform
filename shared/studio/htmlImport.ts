@@ -63,7 +63,7 @@ export function decodeEntities(s: string): string {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
 
-interface Parsed { root: El; scripts: number; styles: string[]; head: { title: string; base: string }; comments: number }
+interface Parsed { root: El; scripts: number; styles: string[]; head: { title: string; pageTitle: string; base: string }; comments: number }
 
 function parseAttrs(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -73,11 +73,25 @@ function parseAttrs(raw: string): Record<string, string> {
   return out;
 }
 
+/**
+ * Título propuesto para la página: el campo explícito <meta name="page-title">, luego el <title> si es un título de verdad
+ * (un nombre de fichero o de ruta como «prueba-gratuita» no lo es), luego el primer <h1> y por último el primer titular.
+ */
+function pageTitleOf(parsed: Parsed, firstHeading?: string): string {
+  const { pageTitle, title } = parsed.head;
+  if (pageTitle) return pageTitle;
+  const slugLike = /^[a-z0-9][a-z0-9._/-]*$/.test(title);
+  if (title && !slugLike) return title;
+  const h1 = find(parsed.root, (e) => e.tag === "h1")[0];
+  const h1Text = h1 ? textOf(h1).replace(/\s+/g, " ").trim() : "";
+  return h1Text || firstHeading || title || "";
+}
+
 /** Lee el HTML como texto. Nada se ejecuta ni se descarga. */
 export function parseHtml(src: string): Parsed {
   const root: El = { t: "el", tag: "#root", attrs: {}, kids: [] };
   const stack: El[] = [root];
-  const head = { title: "", base: "" };
+  const head = { title: "", pageTitle: "", base: "" };
   const styles: string[] = [];
   let scripts = 0;
   let comments = 0;
@@ -118,6 +132,7 @@ export function parseHtml(src: string): Parsed {
       continue;
     }
     if (tag === "base" && attrs.href) head.base = attrs.href;
+    if (tag === "meta" && attrs.name?.toLowerCase() === "page-title" && attrs.content) head.pageTitle = attrs.content.replace(/\s+/g, " ").trim();
     // Cierres implícitos habituales: un <p> no contiene bloques; <li>, <tr>, <td> cierran al anterior
     if (BLOCKY.has(tag) && top().tag === "p") stack.pop();
     if (tag === "li") { const i = stack.map((e) => e.tag).lastIndexOf("li"); const u = Math.max(stack.map((e) => e.tag).lastIndexOf("ul"), stack.map((e) => e.tag).lastIndexOf("ol")); if (i > u && i > 0) stack.length = i; }
@@ -504,7 +519,7 @@ export function importHtml(source: string, opts: ImportOptions = {}): ImportResu
   if (!trimmed.length) items.push({ level: "review", at: null, source: "documento", message: "No se encontró contenido que convertir" });
   // Reasigna identificadores nuevos y únicos (las anclas ya son únicas dentro de la importación)
   const firstTitle = trimmed.find((b) => b.type === "heading") as { data: { title: string } } | undefined;
-  return { blocks: trimmed.map(refreshIds), items: orderItems(items), title: parsed.head.title || firstTitle?.data.title || "", fullDocument, main: { source: mainSource, discarded } };
+  return { blocks: trimmed.map(refreshIds), items: orderItems(items), title: pageTitleOf(parsed, firstTitle?.data.title), fullDocument, main: { source: mainSource, discarded } };
 }
 
 function refreshIds(b: PageBlock): PageBlock {
