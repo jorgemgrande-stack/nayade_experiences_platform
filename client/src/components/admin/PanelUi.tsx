@@ -180,7 +180,7 @@ export function PanelCellMain({ icon, title, subtitle, lang, onOpen, muted, mono
       {icon && <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>}
       <div className="min-w-0">
         {onOpen && !muted ? (
-          <button type="button" lang={lang} title={title} onClick={onOpen} className={cn(label, "rounded-sm text-left text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>{title}</button>
+          <button type="button" lang={lang} title={title} onClick={onOpen} className={cn(label, "-my-0.5 rounded-sm py-0.5 text-left text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>{title}</button>
         ) : (
           <span lang={lang} title={title} className={cn(label, muted ? "text-muted-foreground" : "text-foreground")}>{title}</span>
         )}
