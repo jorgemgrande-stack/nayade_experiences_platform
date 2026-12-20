@@ -40,6 +40,7 @@ export const JOB_MULTI_POLICIES: Readonly<Record<string, JobMultiPolicy>> = {
   "connect-automations": { mode: "per-tenant", reason: "Reglas de automatización de la propia empresa sobre sus datos, con su correo (solo con la capacidad automations-advanced y reglas encendidas)" },
   "care-net-reminders": { mode: "per-tenant", reason: "Recordatorios de cita del propio centro a sus clientes (solo con la capacidad care-net y los recordatorios activados en sus ajustes)" },
   "ads-manager-sync": { mode: "per-tenant", reason: "Cuentas de Meta Ads y Google Ads propias de la empresa (bóveda meta y google_ads), solo lectura; sin la capacidad ads-manager, sin credenciales o con la importación automática apagada, no hace nada" },
+  "whatsapp-licence": { mode: "per-tenant", reason: "Licencia whatsapp-ai de cada empresa; solo actúa sobre su propia conexión con Meta y sin licencia leída no cambia nada" },
   "brevo-marketing-sync": { mode: "per-tenant", reason: "Cuenta de Brevo propia de la empresa (bóveda brevo_marketing); sin clave, lista o sincronización automática, no hace nada" },
 };
 

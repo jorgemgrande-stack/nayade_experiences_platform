@@ -140,7 +140,7 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
       // Propietario y destinatarios de la empresa: el fallo de uno no impide los demás
       const owner = await notifyOwner({ title, content });
       const extra = parseHandoffEmails((await whatsappCredentials().catch(() => ({}) as Record<string, string>)).handoffEmails ?? "") ?? [];
-      const sent = await Promise.all(extra.map((to) => sendEmail({ to, subject: title, html: `<p>${content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`, text: content }).catch(() => false)));
+      const sent = await Promise.all(extra.map((to) => sendEmail({ to, subject: title, html: `<p>${content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`, text: content, category: "operational" }).catch(() => false)));
       return owner || sent.some(Boolean);
     },
   });
