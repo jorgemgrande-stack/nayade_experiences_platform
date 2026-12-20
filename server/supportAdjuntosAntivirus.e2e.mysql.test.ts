@@ -377,3 +377,95 @@ describe.skipIf(!URL_)("alcance «todas las empresas» (e2e MySQL) — dos empre
     expect(st.allActive).toBe(false);
   }, 60_000);
 });
+
+describe.skipIf(!URL_)("alcance «General con revisión» (e2e MySQL) — permanente, con ClamAV obligatorio", () => {
+  let k: Awaited<ReturnType<typeof setup>>;
+  let B = "";
+  const V = async (p: string) => (ok(await k.crm("GET", p)) as { version: number }).version;
+  const putScope = async (action: "enable_standing" | "confirm_review" | "disable_all" | "deny" | "undeny", tenantId?: string, token = k.s.operatorTokens.superadmin) =>
+    k.crm("PUT", "/support/attachments/scope", { action, tenantId, reason: "General con revisión decidido por Dirección", expectedVersion: await V("/support/attachments/scope"), confirm: true }, token);
+  const up = (tenant: string, t: number) => k.core("POST", `/tenants/${tenant}/tickets/${t}/attachments`, { requestedBy: U, filename: "ficticio.png", contentBase64: PNG });
+  const tk = async (tenant: string) => ok(await k.core("POST", `/tenants/${tenant}/tickets`, { title: "Consulta ficticia", description: "Texto ficticio suficiente", requestedBy: U }), 201).ticket.id as number;
+  beforeAll(async () => {
+    k = await setup("avstand", "up");
+    B = await secondTenant(k, "av-stand-b");
+  }, 300_000);
+  afterAll(async () => {
+    await k?.s.close();
+  }, 120_000);
+
+  it("sin el análisis activado no se concede el alcance general", async () => {
+    expect((await putScope("enable_standing")).status).toBe(400);
+    expect((await k.crm("GET", "/support/attachments/scope")).json).toMatchObject({ standing: false, allActive: false });
+  });
+
+  it("con ClamAV activo: todas las empresas usan adjuntos sin altas, sin caducidad, con revisión a 90 días y la auditoría queda", async () => {
+    ok(await k.putAv("activate"));
+    const st = ok(await putScope("enable_standing"));
+    expect(st).toMatchObject({ mode: "standing", standing: true, allActive: true, expiresAt: null, reviewOverdue: false });
+    expect(st.reviewDueAt - Date.now()).toBeGreaterThan(89 * 24 * 3600_000);
+    k.s.support!.av.hold = true;
+    const ta = await tk(k.tenantId);
+    const tb = await tk(B);
+    const ua = await up(k.tenantId, ta);
+    const ub = await up(B, tb);
+    expect(ua.status).toBe(201);
+    expect(ub.status).toBe(201);
+    const a = ua.json.attachment.id as number;
+    const b = ub.json.attachment.id as number;
+    ok(await k.core("POST", `/tenants/${k.tenantId}/tickets/${ta}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [a] }), 201);
+    // cuarentena intacta: sin veredicto no se descarga; aislamiento entre empresas intacto
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ta}/attachments/${a}`)).status).toBe(423);
+    expect((await k.core("GET", `/tenants/${B}/tickets/${ta}/attachments/${a}`)).status).toBe(404);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${ta}/attachments/${b}`)).status).toBe(404);
+    const [h] = (await k.s.crmPool.query("SELECT 1 FROM crm_settings_history WHERE setting_key = 'support.attachments.scope'")) as unknown as [any[]];
+    expect(h.length).toBe(1);
+  }, 120_000);
+
+  it("la revisión vencida NO corta el servicio; confirmarla mueve el vencimiento; solo el superadmin", async () => {
+    await k.s.crmPool.query("UPDATE crm_settings SET value_json = JSON_SET(value_json, '$.reviewDueAt', ?) WHERE setting_key = 'support.attachments.scope'", [Date.now() - 24 * 3600_000]);
+    const st = ok(await k.crm("GET", "/support/attachments/scope"));
+    expect(st).toMatchObject({ standing: true, reviewOverdue: true, allActive: true });
+    expect((await up(B, await tk(B))).status).toBe(201); // sigue funcionando
+    for (const tok of [k.s.operatorTokens.admin, k.s.operatorTokens.support, k.s.adminToken]) expect((await putScope("confirm_review", undefined, tok)).status).toBe(403);
+    const rev = ok(await putScope("confirm_review"));
+    expect(rev.reviewOverdue).toBe(false);
+    expect(rev.reviewDueAt - Date.now()).toBeGreaterThan(89 * 24 * 3600_000);
+  }, 60_000);
+
+  it("denegación individual y revocación inmediata siguen mandando", async () => {
+    ok(await putScope("deny", B));
+    expect((await up(B, await tk(B))).status).toBe(403);
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(201);
+    ok(await putScope("undeny", B));
+    expect((await up(B, await tk(B))).status).toBe(201);
+    ok(await putScope("disable_all"));
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(403);
+    expect(ok(await k.crm("GET", "/support/attachments/scope"))).toMatchObject({ mode: "listed", standing: false, allActive: false, reviewDueAt: null });
+  }, 60_000);
+
+  it("ClamAV obligatorio: desactivar el análisis detiene el alcance general sin borrar el ajuste; al reactivar vuelve", async () => {
+    ok(await putScope("enable_standing"));
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(201);
+    ok(await k.putAv("deactivate"));
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(403);
+    expect(ok(await k.crm("GET", "/support/attachments/scope"))).toMatchObject({ standing: true, allActive: false });
+    ok(await k.putAv("activate"));
+    expect((await up(k.tenantId, await tk(k.tenantId))).status).toBe(201);
+  }, 60_000);
+
+  it("ante la caída del servicio antivirus los archivos siguen en cuarentena y el alcance general no entrega nada sin analizar", async () => {
+    k.s.support!.av.hold = false;
+    k.s.support!.av.down = true;
+    const t = await tk(k.tenantId);
+    const r = await up(k.tenantId, t);
+    expect(r.status).toBe(201);
+    const id = r.json.attachment.id as number;
+    ok(await k.core("POST", `/tenants/${k.tenantId}/tickets/${t}/comments`, { text: "Con archivo", requestedBy: U, attachmentIds: [id] }), 201);
+    await new Promise((res) => setTimeout(res, 2500));
+    const g = await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${id}`);
+    expect([423, 409]).toContain(g.status);
+    expect((await k.core("GET", `/tenants/${k.tenantId}/tickets/${t}/attachments/${id}?ack=unscanned`)).status).not.toBe(200);
+    k.s.support!.av.down = false;
+  }, 60_000);
+});

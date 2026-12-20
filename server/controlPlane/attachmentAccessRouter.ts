@@ -40,11 +40,11 @@ export function createAttachmentAccessRouter(access: AttachmentAccess, tenantExi
       res.json(await access.scope());
     } catch {
       // ajuste corrupto: se informa como cerrado (el servidor ya deniega a todas las empresas)
-      res.json({ mode: "listed", allActive: false, expiresAt: null, by: null, at: null, reason: null, denied: [], version: -1, corrupt: true });
+      res.json({ mode: "listed", allActive: false, expiresAt: null, by: null, at: null, reason: null, denied: [], version: -1, standing: false, reviewDueAt: null, reviewOverdue: false, reviewedBy: null, corrupt: true });
     }
   }));
   r.put("/support/attachments/scope", requireScope("tickets:restricted"), wrap(async (req, res) => {
-    const b = z.object({ action: z.enum(["enable_all", "disable_all", "deny", "undeny"]), tenantId: z.string().optional(), reason: z.string().max(500), expectedVersion: z.number().int().min(0), confirm: z.literal(true) }).strict().parse(req.body);
+    const b = z.object({ action: z.enum(["enable_all", "enable_standing", "confirm_review", "disable_all", "deny", "undeny"]), tenantId: z.string().optional(), reason: z.string().max(500), expectedVersion: z.number().int().min(0), confirm: z.literal(true) }).strict().parse(req.body);
     const by = `${getAuth(req)!.actor.type}:${getAuth(req)!.actor.id}`;
     const out = await access.setScope(b.action, { tenantId: b.tenantId, reason: b.reason }, b.expectedVersion, by);
     opsLog("warn", "Support", `attachment_scope_${b.action}`, { tenant: b.tenantId ?? null, by, version: out.version });
