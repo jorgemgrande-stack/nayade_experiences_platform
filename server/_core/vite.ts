@@ -196,7 +196,22 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       const i18n = multi ? await resolveLocalizedRequest(pathname, req.headers.host, req.originalUrl) : null;
       if (i18n?.kind === "redirect") return res.redirect(i18n.status, i18n.to);
       // Ficha con prefijo de idioma: las mismas reglas que su /tienda/<slug> (sección contratada, tienda de pyme…); si no, 404
-      const route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : (i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed ? await resolvePublicRoute(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, deps) : await resolvePublicRoute(pathname, deps);
+      let route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : (i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed ? await resolvePublicRoute(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, deps) : await resolvePublicRoute(pathname, deps);
+      // Ficha sin prefijo cuyo producto ya no existe con esa dirección (p. ej. tras localizar su slug): /tienda/:slug es una ruta
+      // de la aplicación y daba 200 siempre, así que una redirección de la empresa nunca llegaba a aplicarse. Se trata como 404 solo
+      // si el producto no existe o no está publicado, para que entre la redirección (o el 404 real).
+      if (route.status === 200 && i18n?.kind === "passthrough" && (req.method === "GET" || req.method === "HEAD")) {
+        const m = /^\/tienda\/([^/]+)\/?$/.exec(pathname);
+        if (m) {
+          try {
+            const { getExperienceBySlug } = await import("../db");
+            const e = await getExperienceBySlug(decodeURIComponent(m[1]));
+            if (!e || !e.isPublished) route = { status: 404 };
+          } catch {
+            /* ante cualquier fallo, la web sigue como siempre */
+          }
+        }
+      }
       // Redirecciones permanentes de la empresa (panel → Redirecciones): SOLO cuando la ruta no existe (404), así nunca tapan una
       // página, un producto ni las pantallas de acceso o de pago. Solo GET/HEAD. Nunca rompen la web: ante cualquier fallo, sigue el 404.
       if (route.status === 404 && (req.method === "GET" || req.method === "HEAD")) {
