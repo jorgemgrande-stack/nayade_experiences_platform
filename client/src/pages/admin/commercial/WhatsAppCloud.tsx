@@ -187,7 +187,7 @@ function TemplateSender({ conversationId, onSent }: { conversationId: number; on
   );
 }
 
-function ConversationView({ id, aiMode, onBack, readOnly = false }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void; readOnly?: boolean }) {
+function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void; readOnly?: boolean; onOpenSettings?: () => void }) {
   const fmt = useFmt();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.conversation.useQuery({ id }, { retry: false, refetchInterval: 15_000 });
@@ -272,6 +272,9 @@ function ConversationView({ id, aiMode, onBack, readOnly = false }: { id: number
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
           La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «{returnLabel}». {returnNote}
+          {aiState === "off" && onOpenSettings && (
+            <Button type="button" variant="link" size="sm" className="h-auto p-0 pl-1 align-baseline" onClick={onOpenSettings}>Cambiar el modo de la IA</Button>
+          )}
           {handoffReason ? (
             <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
           ) : (
@@ -332,7 +335,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false }: { id: number
   );
 }
 
-function Inbox({ readOnly = false }: { readOnly?: boolean }) {
+function Inbox({ readOnly = false, onOpenSettings }: { readOnly?: boolean; onOpenSettings?: () => void }) {
   const fmt = useFmt();
   const [search, setSearch] = useState("");
   const [onlyHuman, setOnlyHuman] = useState(false);
@@ -386,7 +389,7 @@ function Inbox({ readOnly = false }: { readOnly?: boolean }) {
           )}
         </div>
         <div className={`min-w-0 ${openId ? "" : "hidden lg:block"}`}>
-          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} readOnly={readOnly} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
+          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} readOnly={readOnly} onOpenSettings={onOpenSettings} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
         </div>
       </div>
     </div>
@@ -904,7 +907,7 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
               <TabsTrigger value="conocimiento">Conocimiento</TabsTrigger>
               <TabsTrigger value="conexion">Conexión con Meta</TabsTrigger>
             </TabsList>
-            <TabsContent value="bandeja" className="pt-4"><Inbox readOnly={phase === "read_only"} /></TabsContent>
+            <TabsContent value="bandeja" className="pt-4"><Inbox readOnly={phase === "read_only"} onOpenSettings={() => setTab("ia")} /></TabsContent>
             <TabsContent value="ia" className="pt-4"><AiTab pending={false} /></TabsContent>
             <TabsContent value="conocimiento" className="pt-4"><KnowledgeTab /></TabsContent>
             <TabsContent value="conexion" className="pt-4">{connection}</TabsContent>

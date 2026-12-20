@@ -79,7 +79,7 @@ export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = { received: 
 export type AiLogMode = "suggest" | "auto";
 /** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · discarded: borrador sin enviar porque
  * una persona tomó el control mientras la IA lo escribía · skipped_*: no respondió · error. */
-export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
+export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_credits", "skipped_window", "error"] as const;
 export type AiLogOutcome = (typeof AI_LOG_OUTCOMES)[number];
 export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   suggested: "Sugerencia al equipo",
@@ -87,10 +87,11 @@ export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   handoff: "Pasada a una persona",
   handoff_asked: "Pasada a una persona: el cliente lo ha pedido",
   handoff_ai: "Pasada a una persona: la IA no sabe responder a la consulta",
-  handoff_limit: "Pasada a una persona: máximo de respuestas automáticas",
+  handoff_limit: "Pasada a una persona: máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»)",
   discarded: "Borrador descartado: la tomó una persona",
-  skipped_hours: "Fuera de su horario",
-  skipped_quota: "Tope diario alcanzado",
+  skipped_hours: "Fuera del horario de la IA: no respondió; atiende una persona (el horario se ajusta en «Modo de la IA»)",
+  skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
+  skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
   skipped_window: "Fuera de la ventana de 24 h",
   error: "La IA no respondió",
 };
@@ -268,8 +269,8 @@ export function parseHandoffEmails(input: string | readonly string[] | null | un
 export const HANDOFF_REASON_LABELS = {
   requested: "El cliente ha pedido hablar con una persona.",
   ai: "La IA no sabe responder a la consulta del cliente.",
-  limit: "La conversación ha llegado al máximo de respuestas automáticas.",
-  quota: "Se ha alcanzado el tope diario de respuestas automáticas.",
+  limit: "La conversación ha llegado al máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»).",
+  quota: "Se ha alcanzado el tope diario de respuestas automáticas (se ajusta en «Modo de la IA»).",
   error: "Fallo del servicio de IA: no ha podido responder (revisa el registro de la IA).",
 } as const;
 export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
