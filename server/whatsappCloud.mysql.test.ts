@@ -174,11 +174,11 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect((await ok(q("settings"))).aiMode).toBe("off");
     await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA-persona", text: "Quiero hablar con una persona" }), CREDS.a.appSecret);
     let log: any[] = [];
-    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff"); i++) {
+    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff_asked"); i++) {
       await new Promise((r) => setTimeout(r, 100));
       log = await ok(q("aiLog", { limit: 10 }));
     }
-    expect(log.find((l) => l.outcome === "handoff")).toMatchObject({ reply: null });
+    expect(log.find((l) => l.outcome === "handoff_asked")).toMatchObject({ reply: null });
     expect(await paused()).toEqual([{ needs_human: 1 }]);
     expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);
   });
