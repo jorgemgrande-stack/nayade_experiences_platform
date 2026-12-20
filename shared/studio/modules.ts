@@ -36,6 +36,8 @@ type FieldDefBase =
   /** Fecha y hora sin zona (la zona va en otro campo) */
   | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
+  /** Origen del precio de un plan: escrito a mano o enlazado al catálogo publicado (`priceRefPlan`, `priceRefTariff`, `priceRefV`) */
+  | { key: string; label: string; kind: "priceRef"; sparse?: boolean; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
@@ -360,6 +362,10 @@ export const MODULES: readonly ModuleDef[] = [
       newItem: { name: "Nuevo plan", price: "0 €", period: "al mes", description: "", features: "Una ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off" },
       fields: [
         { key: "name", label: "Nombre del plan", kind: "text", max: 80 },
+        { key: "priceRefPlan", label: "Origen del precio", kind: "priceRef", sparse: true },
+        // Parte de la misma referencia (la edita «Origen del precio»; el inspector no las muestra aparte)
+        { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
+        { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
         { key: "price", label: "Precio", kind: "text", max: 40, hint: "Tal como quieres que se vea: «49 €», «Desde 20 €», «Consúltanos»…" },
         { key: "period", label: "Periodo (opcional)", kind: "text", max: 40 },
         { key: "description", label: "Descripción breve (opcional)", kind: "text", max: 200 },
@@ -411,7 +417,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link" },
     { key: "tone", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "dark", label: "Oscuro" }, { value: "soft", label: "Suave" }] },
     { key: "dismissible", label: "El visitante puede cerrarlo", kind: "select", options: ON_OFF },
-  ], { note: "Para que se muestre solo entre dos fechas, usa «Comportamiento › Mostrar desde / hasta»." }),
+  ], { note: "Para que se muestre solo entre dos fechas, usa «Avanzado › Vigencia programada» (modo profesional)." }),
   mod("countdown", "marketing", "countdown", "cuenta atras contador plazo oferta lanzamiento evento fecha limite reloj", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "endsAt", label: "Fecha y hora en que termina", kind: "datetime" },
@@ -519,7 +525,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "width", label: "Ancho", kind: "select", options: [{ value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthTablet", label: "Ancho en tableta", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthMobile", label: "Ancho en móvil", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
-        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true, onlyKinds: ["hidden"] },
+        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, onlyKinds: ["hidden"] },
         { key: "showIf", label: "Mostrar solo si la pregunta…", kind: "fieldRef", advanced: true },
         { key: "showValue", label: "…tiene la respuesta", kind: "fieldValue", refKey: "showIf", advanced: true },
       ],
@@ -695,6 +701,14 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "limit", label: "Cuántas opiniones", kind: "select", options: [{ value: "3", label: "3" }, { value: "6", label: "6" }, { value: "9", label: "9" }, { value: "12", label: "12" }] },
+    { key: "layout", label: "Presentación", kind: "select", optional: true, options: LAYOUT_GRID_CAROUSEL },
+    { key: "viewAllLabel", label: "Texto del enlace «ver todos» (opcional)", kind: "text", optional: true, max: 80 },
+    { key: "viewAllUrl", label: "Dirección de «ver todos» (opcional)", kind: "text", optional: true, max: 300 },
+    { key: "writeLabel", label: "Texto del enlace «dejar una reseña» (opcional)", kind: "text", optional: true, max: 80 },
+    { key: "writeUrl", label: "Dirección de «dejar una reseña» (opcional)", kind: "text", optional: true, max: 300 },
+    { key: "moreLabel", label: "Texto de «Mostrar más»", kind: "text", optional: true, max: 60, advanced: true },
+    { key: "readMoreLabel", label: "Texto de «Leer más»", kind: "text", optional: true, max: 60, advanced: true },
+    { key: "readLessLabel", label: "Texto de «Leer menos»", kind: "text", optional: true, max: 60, advanced: true },
     { key: "emptyText", label: "Texto si todavía no hay opiniones (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío y el formulario está apagado, el módulo no se muestra mientras no haya opiniones." },
     { key: "showForm", label: "Mostrar el formulario para dejar una opinión", kind: "select", options: ON_OFF },
     { key: "formTitle", label: "Título del formulario", kind: "text", max: 120 },

@@ -233,6 +233,9 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
         })
         .filter((i): i is CarouselMedia => !!i);
     }
+    case "priceRef":
+      // No se descarta lo ilegible: una referencia rota sigue siendo «enlazada e indisponible», nunca «sin referencia»
+      return typeof v === "string" ? v.trim().slice(0, 64) : "";
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);

@@ -75,7 +75,7 @@ export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm 
         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
         {t("corporateBar.brand")}
       </span>
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)]">
         {links.length > 0 && (
           <ul data-corporate-crm className="flex shrink-0 items-center gap-1" aria-label={t("corporateBar.crmLinks")}>
             {links.map((l) => (

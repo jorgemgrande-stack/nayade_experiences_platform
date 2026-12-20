@@ -237,13 +237,18 @@ export async function createReview(data: {
 // ─── OPINIONES DEL SITIO (QS-06 / QS-05) ──────────────────────────────────────
 
 /** Opiniones aprobadas del sitio en un idioma (las más recientes primero). Solo campos públicos. */
-export async function getSiteReviews(locale: SiteReviewLocale, limit = 12): Promise<{ reviews: SiteReviewPublic[]; total: number }> {
+export async function getSiteReviews(locale: SiteReviewLocale, limit = 12, offset = 0): Promise<{ reviews: SiteReviewPublic[]; total: number }> {
   const db = await getDb();
-  const where = and(isSiteReview(), eq(reviews.status, "approved"), eq(reviews.locale, locale));
-  const [rows, countRows] = await Promise.all([
-    db.select().from(reviews).where(where).orderBy(desc(reviews.stayDate), desc(reviews.createdAt)).limit(limit),
-    db.select({ total: count() }).from(reviews).where(where),
-  ]);
+  const approved = and(isSiteReview(), eq(reviews.status, "approved"));
+  let where = and(approved, eq(reviews.locale, locale));
+  let countRows = await db.select({ total: count() }).from(reviews).where(where);
+  // Sin opiniones en el idioma de la página (p. ej. las históricas están en alemán y la web también está en español), se muestran
+  // las aprobadas en su idioma original: nunca se traducen ni se ocultan
+  if (!Number(countRows[0]?.total ?? 0)) {
+    where = approved;
+    countRows = await db.select({ total: count() }).from(reviews).where(where);
+  }
+  const rows = await db.select().from(reviews).where(where).orderBy(desc(reviews.stayDate), desc(reviews.createdAt), desc(reviews.id)).limit(limit).offset(offset);
   return {
     reviews: rows.map((r: Review) => ({
       id: r.id,
