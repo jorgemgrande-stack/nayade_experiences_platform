@@ -157,6 +157,7 @@ import { opsLog } from "../_core/ops/log";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { SupportDirectory } from "../_core/support/directory";
 import { AntivirusWatcher, type AvStatus } from "../adminAlerts/antivirus";
+import { AttachmentScopeReviewWatcher, type ScopeReviewView } from "../adminAlerts/scopeReview";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -341,6 +342,8 @@ async function main() {
   }
   // Estado del antivirus para las alertas (se rellena cuando arranca el análisis de adjuntos, más abajo)
   const avStatusRef: { current?: () => Promise<AvStatus | null> } = {};
+  // Alcance «General con revisión» de los adjuntos: se rellena al montar el control por empresa (más abajo)
+  const scopeReviewRef: { current?: () => Promise<ScopeReviewView | null> } = {};
   const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
@@ -1071,6 +1074,7 @@ async function main() {
     const watch = (v: string | undefined) => v === "1" || (v !== "0" && isProduction);
     // Una sola instancia: guarda en memoria la caída en curso, las muestras de errores y el último recuento de bloqueos
     const antivirusWatcher = new AntivirusWatcher({ status: async () => (avStatusRef.current ? avStatusRef.current() : null), store: alertStore, raise });
+    const scopeReviewWatcher = new AttachmentScopeReviewWatcher({ scope: async () => (scopeReviewRef.current ? scopeReviewRef.current() : null), store: alertStore, raise });
     const uptime = watch(process.env.CP_UPTIME_WATCH)
       ? new UptimeMonitor({
           store: alertStore,
@@ -1125,6 +1129,8 @@ async function main() {
             : []),
           // Antivirus: no disponible, firmas, cola, errores, saturación, hallazgos y recuperación (una alerta por causa)
           { name: "antivirus", run: () => antivirusWatcher.tick() },
+          // Revisión cada 90 días del alcance general de adjuntos: solo avisa, nunca corta el servicio
+          { name: "attachmentScopeReview", run: () => scopeReviewWatcher.tick() },
           ...(uptime ? [{ name: "uptime", run: async () => (await uptime.tick()).down }] : []),
           ...(deploys ? [{ name: "deploys", run: () => deploys.tick() }] : []),
           // Traza de las altas de pago: al detectar el primer cobro, a los 20 minutos y a las 48 horas (factura)
@@ -1233,9 +1239,10 @@ async function main() {
   // Control del análisis antivirus: sin activación explícita de un superadmin NINGUNA empresa usa adjuntos (se suma a la lista por empresa)
   const avRequeue: { fn: (() => Promise<number>) | null } = { fn: null };
   const supportAttachmentAntivirus = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAntivirus({ settings: new MysqlSettingsStore(crmPool), scanner: clamdFromEnv(process.env), switchOn: attachmentsSwitch, tableReady: attachmentsTable, scanOff, onActivated: async () => (avRequeue.fn ? avRequeue.fn() : 0) }) : null;
-  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate() } : {}) }) : null;
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate(), scanningActive: () => supportAttachmentAntivirus.active(), scanningReady: async () => (await supportAttachmentAntivirus.status()).canActivate } : {}) }) : null;
   // El escáner ya NO es requisito de arranque: la puerta global (antivirus activado o modo temporal «sin analizar» vigente) decide
   // si hay adjuntos, y sin la puerta o con un fallo ninguna empresa los usa. Los archivos sin analizar nunca se marcan limpios.
+  if (supportAttachmentAccess) scopeReviewRef.current = async () => { const s = await supportAttachmentAccess.scope(); return { standing: s.standing, reviewDueAt: s.reviewDueAt, reviewOverdue: s.reviewOverdue }; };
   const attachmentsReady = attachmentsSwitch && attachmentsTable && !!supportAttachmentAccess && !!supportAttachmentAntivirus;
   const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: () => supportAttachmentAntivirus!.initialScan(), unscannedAllowed: () => supportAttachmentAntivirus!.unscannedAllowed() }) : null;
   if (supportAttachments) avRequeue.fn = () => supportAttachments.requeueUnscanned();

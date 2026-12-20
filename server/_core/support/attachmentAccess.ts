@@ -34,11 +34,35 @@ export const ATTACHMENT_SCOPE_KEY = "support.attachments.scope";
 export const MAX_SCOPE_MS = 30 * 24 * 3600_000;
 export const MAX_DENIED_TENANTS = 50;
 const deniedSchema = z.object({ tenantId, by: z.string().min(1).max(120), at: z.number().int(), reason: z.string().min(1).max(500) }).strict();
-const scopeSchema = z.object({ mode: z.enum(["listed", "all"]), by: z.string().min(1).max(120), at: z.number().int(), reason: z.string().min(1).max(500), expiresAt: z.number().int().nullable(), denied: z.array(deniedSchema).max(MAX_DENIED_TENANTS) }).strict();
+/**
+ * `standing` = «General con revisión» (decisión de Dirección, 20/12/2026): todas las empresas SIN caducidad que corte el servicio.
+ *  - Solo vale mientras el análisis antivirus esté ACTIVADO (se comprueba en cada petición): nunca con el modo «sin analizar»
+ *    y nunca sin ClamAV. Si se desactiva el antivirus, el alcance deja de aplicarse (falla cerrado) sin perder el ajuste.
+ *  - Se revisa cada 90 días (`reviewDueAt`): el vencimiento solo avisa, NUNCA corta ni degrada el servicio.
+ *  - Las denegaciones expresas, el aislamiento entre empresas y la revocación inmediata (`disable_all`) siguen igual.
+ */
+export const REVIEW_EVERY_MS = 90 * 24 * 3600_000;
+const scopeSchema = z.object({ mode: z.enum(["listed", "all", "standing"]), by: z.string().min(1).max(120), at: z.number().int(), reason: z.string().min(1).max(500), expiresAt: z.number().int().nullable(), reviewDueAt: z.number().int().nullable().optional(), reviewedBy: z.string().min(1).max(120).nullable().optional(), denied: z.array(deniedSchema).max(MAX_DENIED_TENANTS) }).strict();
 export type ScopeSetting = z.infer<typeof scopeSchema>;
 export type DeniedTenantEntry = z.infer<typeof deniedSchema>;
-export type ScopeAction = "enable_all" | "disable_all" | "deny" | "undeny";
-export interface ScopeState { mode: "listed" | "all"; /** `all` vigente (no caducado) */ allActive: boolean; expiresAt: number | null; by: string | null; at: number | null; reason: string | null; denied: DeniedTenantEntry[]; version: number }
+export type ScopeAction = "enable_all" | "enable_standing" | "confirm_review" | "disable_all" | "deny" | "undeny";
+export interface ScopeState {
+  mode: "listed" | "all" | "standing";
+  /** Alcance «todas» aplicable AHORA: temporal no caducado, o general con revisión (este además exige antivirus activado) */
+  allActive: boolean;
+  expiresAt: number | null;
+  by: string | null;
+  at: number | null;
+  reason: string | null;
+  denied: DeniedTenantEntry[];
+  version: number;
+  /** General con revisión configurado (aplique o no en este instante) */
+  standing: boolean;
+  /** Próxima revisión (solo general); vencida = aviso, nunca corte */
+  reviewDueAt: number | null;
+  reviewOverdue: boolean;
+  reviewedBy: string | null;
+}
 
 export class AttachmentAccessError extends Error {
   constructor(public readonly code: "invalid_input" | "limit", message: string) {
@@ -48,7 +72,17 @@ export class AttachmentAccessError extends Error {
 
 export class AttachmentAccess {
   /** `gate`: condición global adicional (p. ej. análisis antivirus activado); si falla o lanza, la respuesta es «no». */
-  constructor(private d: { settings: SettingsStore; now?: () => number; gate?: () => Promise<boolean> }) {}
+  constructor(
+    private d: {
+      settings: SettingsStore;
+      now?: () => number;
+      gate?: () => Promise<boolean>;
+      /** Análisis antivirus ACTIVADO (lectura barata, en cada petición). Sin esto el alcance general nunca aplica. */
+      scanningActive?: () => Promise<boolean>;
+      /** Requisitos del antivirus cumplidos AHORA contra el servicio real (solo se pide al establecer el alcance general). */
+      scanningReady?: () => Promise<boolean>;
+    },
+  ) {}
 
   async state(): Promise<{ tenants: AttachmentTenantEntry[]; version: number }> {
     const row = await this.d.settings.get(ATTACHMENT_TENANTS_KEY);
@@ -61,9 +95,26 @@ export class AttachmentAccess {
   /** Alcance vigente. Lanza si el ajuste existe pero está corrupto (quien llama falla cerrado). */
   async scope(): Promise<ScopeState> {
     const row = await this.d.settings.get(ATTACHMENT_SCOPE_KEY);
-    if (!row) return { mode: "listed", allActive: false, expiresAt: null, by: null, at: null, reason: null, denied: [], version: 0 };
+    if (!row) return { mode: "listed", allActive: false, expiresAt: null, by: null, at: null, reason: null, denied: [], version: 0, standing: false, reviewDueAt: null, reviewOverdue: false, reviewedBy: null };
     const p = scopeSchema.parse(row.value);
-    return { mode: p.mode, allActive: p.mode === "all" && p.expiresAt !== null && p.expiresAt > this.now(), expiresAt: p.expiresAt, by: p.by, at: p.at, reason: p.reason, denied: p.denied, version: row.version };
+    return this.view(p, row.version, await this.standingApplies(p));
+  }
+
+  /** El alcance general solo aplica con el análisis antivirus activado; sin la dependencia o con un fallo, no aplica (falla cerrado). */
+  private async standingApplies(p: ScopeSetting): Promise<boolean> {
+    if (p.mode !== "standing") return false;
+    try {
+      return (await this.d.scanningActive?.()) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private view(p: ScopeSetting, version: number, standingApplies: boolean): ScopeState {
+    const now = this.now();
+    const temporal = p.mode === "all" && p.expiresAt !== null && p.expiresAt > now;
+    const due = p.mode === "standing" ? (p.reviewDueAt ?? null) : null;
+    return { mode: p.mode, allActive: temporal || standingApplies, expiresAt: p.expiresAt, by: p.by, at: p.at, reason: p.reason, denied: p.denied, version, standing: p.mode === "standing", reviewDueAt: due, reviewOverdue: due !== null && due <= now, reviewedBy: p.reviewedBy ?? null };
   }
 
   /** ¿Puede esta empresa usar adjuntos? Puerta global → denegaciones expresas → «todas» vigente → alta individual. Cualquier fallo es «no». */
@@ -87,13 +138,30 @@ export class AttachmentAccess {
     const now = this.now();
     let mode = cur.mode;
     let expiresAt = cur.expiresAt;
+    let reviewDueAt: number | null = cur.reviewDueAt;
+    let reviewedBy: string | null = cur.reviewedBy;
     let denied = cur.denied;
     if (action === "enable_all") {
       mode = "all";
       expiresAt = now + MAX_SCOPE_MS;
+      reviewDueAt = null;
+      reviewedBy = null;
+    } else if (action === "enable_standing") {
+      // Exige el análisis REAL: antivirus activado y todos sus requisitos cumplidos ahora (servicio responde, firmas al día)
+      if (!(await this.d.scanningActive?.()) || !(await this.d.scanningReady?.())) throw new AttachmentAccessError("invalid_input", "El alcance general exige el análisis antivirus activado y el servicio ClamAV respondiendo con firmas al día");
+      mode = "standing";
+      expiresAt = null;
+      reviewDueAt = now + REVIEW_EVERY_MS;
+      reviewedBy = by;
+    } else if (action === "confirm_review") {
+      if (cur.mode !== "standing") throw new AttachmentAccessError("invalid_input", "Solo se revisa el alcance general");
+      reviewDueAt = now + REVIEW_EVERY_MS;
+      reviewedBy = by;
     } else if (action === "disable_all") {
       mode = "listed";
       expiresAt = null;
+      reviewDueAt = null;
+      reviewedBy = null;
     } else {
       const t = tenantId.safeParse(raw.tenantId);
       if (!t.success) throw new AttachmentAccessError("invalid_input", "Empresa no válida");
@@ -103,10 +171,10 @@ export class AttachmentAccess {
         denied = [...denied, { tenantId: t.data, by, at: now, reason }];
       }
     }
-    const value: ScopeSetting = { mode, by, at: now, reason, expiresAt, denied };
+    const value: ScopeSetting = { mode, by, at: now, reason, expiresAt, reviewDueAt, reviewedBy, denied };
     const note = `${action}${raw.tenantId ? ` ${raw.tenantId}` : ""}: ${reason}`.slice(0, 480);
     const row = await this.d.settings.save(ATTACHMENT_SCOPE_KEY, value, expectedVersion, by, note, now);
-    return { mode, allActive: mode === "all" && expiresAt !== null && expiresAt > now, expiresAt, by, at: now, reason, denied, version: row.version };
+    return this.view(value, row.version, await this.standingApplies(value));
   }
 
   /** Alta o baja de una empresa (versión esperada para no pisar a otra persona). La baja es inmediata. */
