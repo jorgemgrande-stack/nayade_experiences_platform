@@ -377,7 +377,7 @@ function TicketDetail({ id }: { id: number }) {
                     ) : a.scan === "unscanned" ? (
                     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent" data-testid="archivo-sin-analizar" onClick={() => { void requestCsvOriginal(t("help.support.unscannedWarn"), t("help.support.unscannedConfirm"), confirmAction, () => download.mutate({ id, fileId: a.id, acceptUnscanned: true })); }}>
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.fileName}
-                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
+                      <span className="ml-1 rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">{t("help.support.scan_unscanned")}</span>
                     </button>
                     ) : (
                     <>
