@@ -21,6 +21,7 @@ import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge } from "@/components/admin/PanelUi";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { ModuleSetupHeader, type ModuleAction } from "@/components/admin/connect/ModuleSetupHeader";
 import { ModuleSetupFlow, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
 import { useModuleLicence } from "@/components/admin/connect/useModuleLicence";
@@ -263,7 +264,7 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
             <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? returnLabel : "Pasar a una persona"}
           </Button>
-          <Button variant="outline" size="sm" disabled={erase.isPending} onClick={() => window.confirm("¿Eliminar de forma definitiva la conversación, los mensajes y el registro de IA de este contacto? No se puede deshacer.") && erase.mutate({ id, confirm: true })}>
+          <Button variant="outline" size="sm" disabled={erase.isPending} onClick={async () => { if (await confirmAction({ description: "¿Eliminar de forma definitiva la conversación, los mensajes y el registro de IA de este contacto? No se puede deshacer.", destructive: true })) erase.mutate({ id, confirm: true }); }}>
             <Trash2 className="mr-1 h-4 w-4" />Eliminar datos del contacto
           </Button>
         </div>
