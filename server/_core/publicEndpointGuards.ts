@@ -23,6 +23,7 @@ export const FORM_PROCEDURES: ReadonlySet<string> = new Set([
   "spa.createSpaBooking",
   "restaurants.createBooking",
   "reviews.submitReview",
+  "reviews.submitSiteReview",
   "ticketing.createSubmission",
   "cancellations.createRequest",
   "crm.quotes.rejectByToken",

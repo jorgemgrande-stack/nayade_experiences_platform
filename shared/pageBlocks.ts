@@ -32,6 +32,8 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
+  "site_reviews",
   // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
@@ -188,6 +190,12 @@ export interface BlockDataMap {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
     consentText: string; privacyLabel: string; successMessage: string; invalidEmailMessage: string; noConsentMessage: string; errorMessage: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
+  site_reviews: {
+    eyebrow: string; title: string; intro: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    showForm: "on" | "off"; formTitle: string; nameLabel: string; emailLabel: string; ratingLabel: string; bodyLabel: string;
+    consentText: string; privacyLabel: string; buttonLabel: string; successMessage: string; noConsentMessage: string; errorMessage: string;
   };
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
@@ -649,6 +657,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
+  { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
@@ -785,6 +794,13 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
+    },
+    site_reviews: {
+      eyebrow: "", title: "Lo que dicen nuestros clientes", intro: "", limit: "6", emptyText: "",
+      showForm: "on", formTitle: "Deja tu opinión", nameLabel: "Tu nombre", emailLabel: "Tu correo (opcional, no se publica)", ratingLabel: "Valoración (opcional)",
+      bodyLabel: "Tu opinión", consentText: "Acepto que mi opinión se publique en la web con mi nombre, una vez revisada, y la política de privacidad.", privacyLabel: "Política de privacidad",
+      buttonLabel: "Enviar mi opinión", successMessage: "¡Gracias! Hemos recibido tu opinión; se publicará cuando la hayamos revisado.",
+      noConsentMessage: "Para enviar tu opinión tienes que aceptar que se publique.", errorMessage: "No hemos podido enviar tu opinión. Revisa los datos e inténtalo de nuevo.",
     },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
     section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },

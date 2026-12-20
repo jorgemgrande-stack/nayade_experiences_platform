@@ -42,6 +42,7 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
+import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
@@ -2215,6 +2216,24 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
   );
 }
 
+/** Opiniones de clientes del sitio: las aprobadas en el idioma de la página + formulario opcional (nada se publica sin aprobar). */
+function SiteReviewsBlock({ b, first, preview }: { b: BlockOf<"site_reviews">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  return (
+    <section className="container py-10 md:py-16">
+      {(d.title || d.intro || d.eyebrow || ed) && (
+        <div className="mx-auto mb-8 max-w-2xl text-center">
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className="mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em] text-primary" placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+          <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
+        </div>
+      )}
+      <SiteReviewsView data={d} preview={preview} editing={!!ed} />
+    </section>
+  );
+}
+
 const postDate = (ms: number | null | undefined) => (ms ? new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric" }).format(new Date(ms)) : "");
 
 /** Últimas entradas publicadas del blog (las mismas que /blog). Sin blog en el plan, la consulta se rechaza y no se pinta nada. */
@@ -2980,6 +2999,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <UpcomingDatesBlock b={b} first={first} preview={preview} />;
     case "newsletter":
       return <NewsletterBlock b={b} first={first} preview={preview} />;
+    case "site_reviews":
+      return <SiteReviewsBlock b={b} first={first} preview={preview} />;
     case "slideshow":
       return <SlideshowBlock b={b} first={first} preview={preview} />;
     case "carousel":
