@@ -471,8 +471,8 @@ export const appRouter = router({
         }
         const rows = await getPublicExperiences(input);
         if (!input.withFromPrice && !input.locale) return rows;
-        const { catalogRows } = await import("./publicCatalog");
-        const out = (await catalogRows(rows, { withFromPrice: !!input.withFromPrice, locale: input.locale })) as typeof rows;
+        const { publicProductListing } = await import("./publicCatalog");
+        const out = (await publicProductListing(input, rows)) as typeof rows;
         // Productos con convocatorias pero ninguna visible: la tarjeta avisa «Fecha pendiente de confirmación»
         const { datePendingProducts } = await import("./editionsDb");
         const pending = await datePendingProducts(out.map((p) => p.id));
@@ -629,7 +629,8 @@ export const appRouter = router({
         if (i18n?.kind === "translated") {
           const { renderBlockTokens: renderTranslated } = await import("./_core/pageBlocks");
           const { filterScheduledBlocks } = await import("../shared/pageBlocks");
-          return {
+          const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
+          return await attachPageBlockStates({
             slug: row.slug,
             title: renderSiteTokens(i18n.page.title, tokens),
             html: "",
@@ -637,9 +638,10 @@ export const appRouter = router({
             metaDescription: i18n.page.metaDescription ? renderSiteTokens(i18n.page.metaDescription, tokens) : null,
             blocks: filterScheduledBlocks(renderTranslated(i18n.page.blocks ?? [], tokens) as any[], Date.now()),
             i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: false },
-          };
+          }, input.locale);
         }
-        return {
+        const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
+        return await attachPageBlockStates({
           ...(i18n?.kind === "fallback" ? { i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: true } } : {}),
           slug: row.slug,
           title: renderSiteTokens(row.title, tokens),
@@ -647,7 +649,7 @@ export const appRouter = router({
           metaTitle: row.metaTitle ? renderSiteTokens(row.metaTitle, tokens) : null,
           metaDescription: row.metaDescription ? renderSiteTokens(row.metaDescription, tokens) : null,
           blocks: blocks ? (await import("../shared/pageBlocks")).filterScheduledBlocks(renderBlockTokens(blocks, tokens) as any[], Date.now()) : null,
-        };
+        }, i18n?.kind === "principal" ? undefined : input.locale);
       }),
 
     /** E-7: clave pública de Turnstile de ESTA empresa (null si no la ha configurado: el formulario funciona sin ella). */
