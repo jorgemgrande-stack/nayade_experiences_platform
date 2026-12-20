@@ -71,8 +71,10 @@ describe.skipIf(!URL_)("telefonía central (MySQL real)", () => {
     expect(raw[0]!.key_id).toBe("k1");
     expect((await loadPartner(store, ring)).doc).toMatchObject({ referralUrl: LINK, commissionBps: 700 });
     // La traza guarda nombres de campos, nunca valores
-    const trail = JSON.stringify(await store.listAudit("telephony.partner", 5));
-    expect(trail).toContain("telephony.partner.update");
+    const entries = await store.listAudit("telephony.partner", 5);
+    expect(JSON.stringify(entries)).toContain("telephony.partner.update");
+    // Sin id ni marca de tiempo: un número de 13 cifras puede contener «700» según la hora y no es un valor guardado
+    const trail = JSON.stringify(entries.map(({ id: _id, at: _at, ...rest }) => rest));
     expect(trail).not.toMatch(/PRUEBA|ficticio|700/);
     // Escrituras simultáneas sobre la misma versión: solo una gana
     const outcomes = await Promise.allSettled([1, 2, 3].map((n) => savePartner(store, ring, input({ commissionBps: 700 + n, expectedUpdatedAt: first.updatedAt }), "operator:test")));
