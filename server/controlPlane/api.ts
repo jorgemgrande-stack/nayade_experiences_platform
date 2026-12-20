@@ -36,6 +36,7 @@ import type { TenantRegistryReader } from "../_core/tenantRegistry/store";
 import { verifyDomainOwnership, type VerificationResult } from "../_core/tenantRegistry/domainVerification";
 import type { CommerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits } from "./jobCircuits";
+import { collectWhatsappSupervision } from "./whatsappSupervision";
 import { manualDomainProvider, type DomainProvider } from "./domainProvider";
 import { CustomDomainService, type Allowance } from "./customDomains";
 import { createPanelDomainsRouter } from "../commerce/panelDomains";
@@ -2427,6 +2428,19 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       const a = getAuth(req)!.actor;
       const view = await collectJobCircuits({ client: d.tenantAccess?.client ?? null, listTenants: () => d.reader.listTenants(), operator: `${a.type}:${a.id}`, only, onlyOpen: req.query.all !== "1" });
       res.json(view.available ? view : { available: false, circuits: [], hung: {}, unreachable: [] });
+    }),
+  );
+
+  // Supervisión de WhatsApp IA por empresa (solo lectura, sin secretos): licencia, conexión con Meta, webhook, mensajería,
+  // proveedor de IA y créditos. Viaja con el estado técnico de la empresa (acción `modules` del canal interno).
+  router.get(
+    "/whatsapp/health",
+    requireScope("ops:read"),
+    wrap(async (req, res) => {
+      const only = typeof req.query.tenant === "string" ? idSchema.parse(req.query.tenant) : null;
+      const a = getAuth(req)!.actor;
+      const view = await collectWhatsappSupervision({ client: d.tenantAccess?.client ?? null, listTenants: () => d.reader.listTenants(), operator: `${a.type}:${a.id}`, only });
+      res.json(view);
     }),
   );
 

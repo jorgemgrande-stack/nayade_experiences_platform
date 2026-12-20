@@ -17,7 +17,9 @@ import { sendEmail } from "../mailer";
 import { HANDOFF_REASON_LABELS, parseHandoffEmails, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
+import { aiCreditStatus } from "../ai/credits";
 import { disconnectWhatsapp, type DisconnectDeps } from "./disconnect";
+import { collectWhatsappHealthInput, evaluateWhatsappHealth, type WhatsappHealthView } from "./health";
 import type { LifecycleDeps } from "./licenceLifecycle";
 import type { GraphFetch } from "./graph";
 import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
@@ -144,4 +146,19 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
       return owner || sent.some(Boolean);
     },
   });
+}
+
+/** Salud de WhatsApp IA de la empresa en curso para la supervisión central (solo lectura, sin secretos). null si no se puede leer. */
+export async function whatsappHealthSnapshot(): Promise<WhatsappHealthView | null> {
+  if (!isMultiTenant()) return null;
+  const input = await collectWhatsappHealthInput({
+    now: Date.now(),
+    vault: whatsappCredentials,
+    licence: () => getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write: false }),
+    credits: async () => {
+      const s = await aiCreditStatus();
+      return s ? { used: s.used, limit: s.limit, source: s.source } : null;
+    },
+  });
+  return input ? evaluateWhatsappHealth(input) : null;
 }

@@ -131,6 +131,7 @@ import { operatorAuthFromEnv } from "./operatorSetup";
 import { DEFAULT_CORE_INTERNAL_URL, coreAccessClient } from "./tenantAccess";
 import { commerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
+import { collectWhatsappSupervision, whatsappSupervisionAlerts } from "./whatsappSupervision";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
@@ -1138,6 +1139,10 @@ async function main() {
           // Tareas en segundo plano en cortocircuito para una empresa (Core, por el canal interno): un aviso por apertura
           ...(jobCircuitsClient
             ? [{ name: "jobCircuits", run: async () => { const v = await collectJobCircuits({ client: jobCircuitsClient, listTenants: () => store.listTenants(), operator: "system:admin-alerts" }); const list = jobCircuitAlerts(v.circuits, Date.now()); for (const a of list) await raise(a.id, a.facts); return list.length; } }]
+            : []),
+          // WhatsApp IA por empresa: fallos persistentes (envío por Meta, proveedor de IA, licencia sin aplicar); un aviso por empresa, causa y día
+          ...(jobCircuitsClient
+            ? [{ name: "whatsappSupervision", run: async () => { const v = await collectWhatsappSupervision({ client: jobCircuitsClient, listTenants: () => store.listTenants(), operator: "system:admin-alerts" }); const list = whatsappSupervisionAlerts(v.companies, Date.now()); for (const a of list) await raise(a.id, a.facts); return list.length; } }]
             : []),
         ],
         consumption,
