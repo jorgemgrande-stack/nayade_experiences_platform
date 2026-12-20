@@ -139,6 +139,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("Próximas fechas");
     case "newsletter":
       return b.data.title || t("Newsletter");
+    case "site_reviews":
+      return b.data.title || t("Opiniones de clientes");
     case "slideshow":
       return `${t("{n} diapositivas", { n: b.data.slides.length })}${b.data.slides[0]?.title ? ` · ${b.data.slides[0].title}` : ""}`;
     case "carousel":

@@ -54,7 +54,7 @@ describe("registro de módulos", () => {
 
   it("el buscador encuentra por nombre y palabras clave, sin tildes", () => {
     expect(searchModules(MODULES, "galeria").map((m) => m.type)).toContain("gallery");
-    expect(searchModules(MODULES, "OPINIONES").map((m) => m.type)).toEqual(["testimonials"]);
+    expect(searchModules(MODULES, "OPINIONES").map((m) => m.type)).toEqual(["testimonials", "site_reviews"]);
     expect(searchModules(MODULES, "  ").length).toBe(MODULES.length);
   });
 
