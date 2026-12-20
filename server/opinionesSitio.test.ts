@@ -31,6 +31,8 @@ import { reviewsRouter } from "./routers/reviews";
 import { historicReviewKey } from "./db/reviewsDb";
 import { FORM_PROCEDURES } from "./_core/publicEndpointGuards";
 import { createBlock } from "../shared/pageBlocks";
+import { readFileSync } from "node:fs";
+import { destructiveMigration } from "../scripts/deploy/esRailwayLib";
 
 const visitor = () => reviewsRouter.createCaller({ user: null, req: { headers: {} }, res: {} } as any);
 const admin = () => reviewsRouter.createCaller({ user: { id: 1, role: "admin" }, req: { headers: {} }, res: {} } as any);
@@ -107,6 +109,23 @@ describe("importación de opiniones históricas", () => {
     expect(historicReviewKey("kathrin", "2012-10-08", "Texto")).toBe(a);
     expect(historicReviewKey("kathrin", "2012-10-09", "Texto")).not.toBe(a);
     expect(historicReviewKey("kathrin", null, "Texto")).not.toBe(a);
+  });
+});
+
+describe("migración 0104 (publicable sin aprobación del propietario)", () => {
+  const up = readFileSync("db/migrations/0104_reviews_opiniones_sitio.sql", "utf8");
+  it("es 100 % aditiva según el clasificador de publicación (sin MODIFY COLUMN)", () => {
+    expect(destructiveMigration(up)).toBeNull();
+    expect(up.replace(/--[^\n]*/g, "")).not.toMatch(/MODIFY|CHANGE|DROP|DELETE|UPDATE/i);
+    expect(up.match(/ALTER TABLE reviews ADD COLUMN/g)).toHaveLength(3);
+  });
+  it("no amplía el enumerado de la tabla: la opinión del sitio es experience + entityId 0 + source", () => {
+    const schema = readFileSync("drizzle/schema.ts", "utf8");
+    expect(schema).toMatch(/mysqlEnum\("entityType", \["hotel", "spa", "experience", "pack", "restaurant"\]\)/);
+    const db = readFileSync("server/db/reviewsDb.ts", "utf8");
+    expect(db).toMatch(/entityType: "experience",\s+entityId: 0,/);
+    // las consultas de reseñas de producto excluyen siempre las del sitio
+    expect((db.match(/isProductReview\(\)/g) ?? []).length).toBeGreaterThanOrEqual(5);
   });
 });
 

@@ -1,7 +1,7 @@
 import mysql from "mysql2/promise";
 import { createHash } from "node:crypto";
 import { reviews, reservations, bookings, type Review } from "../../drizzle/schema";
-import { eq, and, desc, count, avg, or, gt } from "drizzle-orm";
+import { eq, and, desc, count, avg, or, gt, isNull, isNotNull } from "drizzle-orm";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 
 // Pool persistente top-level (1 sola conexión reutilizable). Antes,
@@ -19,7 +19,22 @@ async function getDb() {
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 
-export type EntityType = "hotel" | "spa" | "experience" | "pack" | "restaurant" | "site";
+/** Tipos de reseña de producto/hotel/spa (los que admite el enumerado de la tabla). */
+export type ProductEntityType = "hotel" | "spa" | "experience" | "pack" | "restaurant";
+/** Con «site» (valor LÓGICO): opinión general del sitio. En la tabla es entityType 'experience' + entityId 0 + source no nulo. */
+export type EntityType = ProductEntityType | "site";
+
+/** Condición de las opiniones del sitio. Ningún producto real tiene id 0: las reseñas de producto nunca las ven. */
+const isSiteReview = () => and(eq(reviews.entityType, "experience"), eq(reviews.entityId, 0), isNotNull(reviews.source));
+/** Las reseñas de producto no llevan source: así se excluyen siempre las del sitio. */
+const isProductReview = () => isNull(reviews.source);
+
+/** Una reseña tal como la ve el panel: el tipo «site» se calcula a partir de la fila. */
+export type AdminReview = Omit<Review, "entityType"> & { entityType: EntityType };
+const withLogicalType = (r: Review): AdminReview => ({
+  ...r,
+  entityType: r.entityId === 0 && r.source != null ? "site" : r.entityType,
+});
 
 /** Lo único que la web pública ve de una opinión del sitio: nunca el correo ni el estado interno. */
 export interface SiteReviewPublic {
@@ -48,7 +63,7 @@ export interface ReviewStats {
 
 /** Obtiene reseñas aprobadas para una entidad (hotel room type o spa treatment) */
 export async function getPublicReviews(
-  entityType: EntityType,
+  entityType: ProductEntityType,
   entityId: number,
   limit = 20,
   offset = 0
@@ -62,7 +77,8 @@ export async function getPublicReviews(
         and(
           eq(reviews.entityType, entityType),
           eq(reviews.entityId, entityId),
-          eq(reviews.status, "approved")
+          eq(reviews.status, "approved"),
+          isProductReview()
         )
       )
       .orderBy(desc(reviews.createdAt))
@@ -75,7 +91,8 @@ export async function getPublicReviews(
         and(
           eq(reviews.entityType, entityType),
           eq(reviews.entityId, entityId),
-          eq(reviews.status, "approved")
+          eq(reviews.status, "approved"),
+          isProductReview()
         )
       ),
   ]);
@@ -85,7 +102,7 @@ export async function getPublicReviews(
 
 /** Calcula estadísticas de valoración para una entidad */
 export async function getReviewStats(
-  entityType: EntityType,
+  entityType: ProductEntityType,
   entityId: number
 ): Promise<ReviewStats> {
   const db = await getDb();
@@ -96,7 +113,8 @@ export async function getReviewStats(
       and(
         eq(reviews.entityType, entityType),
         eq(reviews.entityId, entityId),
-        eq(reviews.status, "approved")
+        eq(reviews.status, "approved"),
+        isProductReview()
       )
     )
     .groupBy(reviews.rating);
@@ -131,13 +149,13 @@ export async function getReviewStats(
 
 /** Devuelve un mapa entityId → { avgRating, reviewCount } para todos los items de un tipo */
 export async function getRatingsByEntityType(
-  entityType: EntityType
+  entityType: ProductEntityType
 ): Promise<Map<number, { avgRating: number; reviewCount: number }>> {
   const db = await getDb();
   const rows = await db
     .select({ entityId: reviews.entityId, cnt: count(), rating: reviews.rating })
     .from(reviews)
-    .where(and(eq(reviews.entityType, entityType), eq(reviews.status, "approved")))
+    .where(and(eq(reviews.entityType, entityType), eq(reviews.status, "approved"), isProductReview()))
     .groupBy(reviews.entityId, reviews.rating);
 
   const map = new Map<number, { sum: number; count: number }>();
@@ -180,7 +198,7 @@ async function hasVerifiedBooking(db: Awaited<ReturnType<typeof getDb>>, email: 
 
 /** Crea una nueva reseña (estado pending hasta que el admin la apruebe) */
 export async function createReview(data: {
-  entityType: EntityType;
+  entityType: ProductEntityType;
   entityId: number;
   authorName: string;
   authorEmail?: string;
@@ -221,7 +239,7 @@ export async function createReview(data: {
 /** Opiniones aprobadas del sitio en un idioma (las más recientes primero). Solo campos públicos. */
 export async function getSiteReviews(locale: SiteReviewLocale, limit = 12): Promise<{ reviews: SiteReviewPublic[]; total: number }> {
   const db = await getDb();
-  const where = and(eq(reviews.entityType, "site"), eq(reviews.status, "approved"), eq(reviews.locale, locale));
+  const where = and(isSiteReview(), eq(reviews.status, "approved"), eq(reviews.locale, locale));
   const [rows, countRows] = await Promise.all([
     db.select().from(reviews).where(where).orderBy(desc(reviews.stayDate), desc(reviews.createdAt)).limit(limit),
     db.select({ total: count() }).from(reviews).where(where),
@@ -251,7 +269,7 @@ export async function createSiteReview(data: {
 }): Promise<{ id: number }> {
   const db = await getDb();
   const [result] = await db.insert(reviews).values({
-    entityType: "site",
+    entityType: "experience",
     entityId: 0,
     authorName: data.authorName,
     authorEmail: data.authorEmail ?? null,
@@ -293,7 +311,7 @@ export async function importHistoricReviews(items: HistoricReviewInput[]): Promi
   const existing = await db
     .select({ authorName: reviews.authorName, stayDate: reviews.stayDate, body: reviews.body })
     .from(reviews)
-    .where(and(eq(reviews.entityType, "site"), eq(reviews.source, "historic")));
+    .where(and(isSiteReview(), eq(reviews.source, "historic")));
   const seen = new Set<string>(existing.map((r: { authorName: string; stayDate: string | null; body: string }) => historicReviewKey(r.authorName, r.stayDate, r.body)));
   let inserted = 0;
   let skipped = 0;
@@ -305,7 +323,7 @@ export async function importHistoricReviews(items: HistoricReviewInput[]): Promi
     }
     seen.add(key);
     await db.insert(reviews).values({
-      entityType: "site",
+      entityType: "experience",
       entityId: 0,
       authorName: it.authorName.trim(),
       authorEmail: null,
@@ -332,11 +350,11 @@ export async function adminGetReviews(params: {
   status?: "pending" | "approved" | "rejected";
   limit?: number;
   offset?: number;
-}): Promise<{ reviews: Review[]; total: number }> {
+}): Promise<{ reviews: AdminReview[]; total: number }> {
   const db = await getDb();
   const conditions = [];
-  if (params.entityType)
-    conditions.push(eq(reviews.entityType, params.entityType));
+  if (params.entityType === "site") conditions.push(isSiteReview());
+  else if (params.entityType) conditions.push(eq(reviews.entityType, params.entityType), isProductReview());
   if (params.status) conditions.push(eq(reviews.status, params.status));
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -352,7 +370,7 @@ export async function adminGetReviews(params: {
     db.select({ total: count() }).from(reviews).where(whereClause),
   ]);
 
-  return { reviews: rows, total: Number(countRows[0]?.total ?? 0) };
+  return { reviews: rows.map(withLogicalType), total: Number(countRows[0]?.total ?? 0) };
 }
 
 /** Aprueba una reseña */
