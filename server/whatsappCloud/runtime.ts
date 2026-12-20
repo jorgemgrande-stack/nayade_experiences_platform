@@ -8,14 +8,17 @@ import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
 import { invokeLLM, type JsonSchema } from "../_core/llm";
 import { notifyOwner } from "../_core/notification";
+import { opsLog } from "../_core/ops/log";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { isMultiTenant } from "../_core/tenant";
 import { companyName } from "../tenantBrand";
 import { buildKnowledgeBlock } from "../../shared/receptionAi";
-import { HANDOFF_REASON_LABELS, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
+import { sendEmail } from "../mailer";
+import { HANDOFF_REASON_LABELS, parseHandoffEmails, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
 import { TenantDbReceptionStore } from "../receptionAi/store";
-import type { DisconnectDeps } from "./disconnect";
+import { disconnectWhatsapp, type DisconnectDeps } from "./disconnect";
+import type { LifecycleDeps } from "./licenceLifecycle";
 import type { GraphFetch } from "./graph";
 import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
 import { AI_DECISION_SCHEMA } from "./aiDecision";
@@ -91,6 +94,33 @@ export function disconnectDeps(o: { fetch?: GraphFetch } = {}): DisconnectDeps {
   };
 }
 
+/** Ciclo de vida según la licencia en la empresa en curso (lo usa el job `whatsapp-licence`). */
+export function lifecycleDeps(o: { fetch?: GraphFetch; now?: () => number } = {}): LifecycleDeps {
+  const vault = () => getVault();
+  return {
+    now: o.now ?? Date.now,
+    licence: () => getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write: false }),
+    credentials: () => vault().resolve(WHATSAPP_PROVIDER),
+    mark: async (values) => {
+      await vault().save(WHATSAPP_PROVIDER, values, "system:whatsapp-licence");
+    },
+    // Misma desconexión que «Quitar datos», pero sin borrar la conexión: así se puede recuperar al reactivarse la licencia
+    unsubscribe: async () => {
+      const r = await disconnectWhatsapp({ ...disconnectDeps(o), clear: async () => undefined });
+      return { ok: r.ok };
+    },
+    resubscribe: async () => {
+      await whatsappService(o).setup({ subscribe: true });
+    },
+    pauseAi: async () => {
+      const { updatedAt: _, ...s } = await store.settings();
+      if (s.aiMode !== "off") await store.saveSettings({ ...s, aiMode: "off" }, 0);
+    },
+    purge: () => getVault().clear(WHATSAPP_PROVIDER),
+    log: (event, data) => opsLog("info", "WhatsappLicence", event, data),
+  };
+}
+
 export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService {
   return new WhatsappService({
     store,
@@ -104,10 +134,14 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
     companyName,
     quota: { reserve: (day, limit) => reception.reserveDaily("whatsapp_auto", day, limit), release: (day) => reception.releaseDaily("whatsapp_auto", day) },
     webhookUrl,
-    notifyTeam: ({ reason }) =>
-      notifyOwner({
-        title: "WhatsApp: una conversación espera a una persona",
-        content: `${HANDOFF_REASON_LABELS[reason]}\nLa IA queda en pausa en esa conversación hasta que alguien la reactive.\nÁbrela en la bandeja: ${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_INBOX_PATH}`,
-      }),
+    notifyTeam: async ({ reason }) => {
+      const title = "WhatsApp: una conversación espera a una persona";
+      const content = `${HANDOFF_REASON_LABELS[reason]}\nLa IA queda en pausa en esa conversación hasta que alguien la reactive.\nÁbrela en la bandeja: ${publicBaseUrl().replace(/\/+$/, "")}${WHATSAPP_INBOX_PATH}`;
+      // Propietario y destinatarios de la empresa: el fallo de uno no impide los demás
+      const owner = await notifyOwner({ title, content });
+      const extra = parseHandoffEmails((await whatsappCredentials().catch(() => ({}) as Record<string, string>)).handoffEmails ?? "") ?? [];
+      const sent = await Promise.all(extra.map((to) => sendEmail({ to, subject: title, html: `<p>${content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`, text: content, category: "operational" }).catch(() => false)));
+      return owner || sent.some(Boolean);
+    },
   });
 }

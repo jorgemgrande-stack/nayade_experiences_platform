@@ -28,7 +28,7 @@ import { integrationsHref, modulePhase, type ModuleLicence, type ModuleStep, typ
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
 import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
-import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
+import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, isHumanHoursNow, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOME_LABELS,
   HANDOFF_REASON_LABELS,
@@ -80,6 +80,38 @@ function Section({ icon, title, help, children, id }: { icon?: React.ReactNode; 
       </div>
       {children}
     </section>
+  );
+}
+
+/** Correos adicionales que reciben el aviso cuando una conversación pasa a una persona (además del propietario). */
+function HandoffEmailsSection() {
+  const q = trpc.whatsappCloud.handoffEmails.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const [text, setText] = useState("");
+  const [perConv, setPerConv] = useState<number>(WHATSAPP_LIMITS.autoPerConversation);
+  useEffect(() => {
+    if (q.data) {
+      setText(q.data.emails.join(", "));
+      setPerConv(q.data.autoPerConversation);
+    }
+  }, [q.data]);
+  const save = trpc.whatsappCloud.saveHandoffEmails.useMutation({
+    onSuccess: (r) => {
+      setText(r.emails.join(", "));
+      setPerConv(r.autoPerConversation);
+      toast.success("Guardado");
+    },
+    onError: (e) => toastError(e),
+  });
+  return (
+    <Section title="Avisos y límite por conversación" help="Además del propietario, estas personas reciben un correo cuando una conversación pasa a atención humana (máximo 5, separados por comas). El límite de respuestas automáticas por conversación protege tu consumo de IA: al alcanzarlo, la conversación pasa a una persona.">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="ventas@tuempresa.es, soporte@tuempresa.es" aria-label="Correos que reciben los avisos de derivación" />
+        <Input type="number" className="sm:w-32" min={WHATSAPP_LIMITS.autoPerConversationMin} max={WHATSAPP_LIMITS.autoPerConversationMax} value={perConv} onChange={(e) => setPerConv(Number(e.target.value))} aria-label="Respuestas automáticas por conversación" />
+        <Button type="button" disabled={save.isPending} onClick={() => save.mutate({ emails: text.split(/[,;\s]+/).filter(Boolean), autoPerConversation: perConv })}>
+          Guardar
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -165,6 +197,18 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
     onError: (e) => toastError(e),
   });
   const human = trpc.whatsappCloud.setNeedsHuman.useMutation({ onSuccess: refresh, onError: (e) => toastError(e) });
+  // Estado efectivo de la IA: modo general y horario. El botón solo promete «reactivar la IA» si de verdad va a poder responder.
+  const aiSettings = trpc.whatsappCloud.settings.useQuery(undefined, { retry: false, staleTime: 30_000 }).data;
+  const aiState: "off" | "suggest" | "auto_out_of_hours" | "auto" = !aiSettings || aiSettings.aiMode === "off" ? "off" : aiSettings.aiMode !== "auto" ? "suggest" : isHumanHoursNow(aiSettings.autoHours, new Date(), aiSettings.timezone) ? "auto" : "auto_out_of_hours";
+  const returnLabel = aiState === "auto" ? "Reactivar la IA" : "Devolver a la bandeja";
+  const returnNote =
+    aiState === "off"
+      ? "La IA está apagada: la conversación vuelve a la bandeja, pero nadie responderá automáticamente."
+      : aiState === "suggest"
+        ? "La IA solo sugiere respuestas (no responde sola): la conversación vuelve a la bandeja."
+        : aiState === "auto_out_of_hours"
+          ? "La IA está en modo automático, pero ahora está fuera de su horario: responderá cuando vuelva a estar dentro de él."
+          : "La IA volverá a responder sola a los próximos mensajes del cliente.";
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
@@ -188,13 +232,13 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
         <div className="flex flex-wrap items-center gap-2">
           {d.windowOpen ? <StatusBadge tone="success" icon={<Clock />}>Ventana abierta hasta {fmt(d.windowEndsAt)}</StatusBadge> : <StatusBadge tone="neutral" icon={<Clock />}>Fuera de la ventana de 24 h</StatusBadge>}
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
-            <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? "Reactivar la IA" : "Pasar a una persona"}
+            <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? returnLabel : "Pasar a una persona"}
           </Button>
         </div>
       </div>
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
-          La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «Reactivar la IA».
+          La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «{returnLabel}». {returnNote}
           {handoffReason && (
             <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
           )}
@@ -596,6 +640,7 @@ function AiTab({ pending }: { pending: boolean }) {
         </p>
       )}
       <AiCreditsCard />
+      <HandoffEmailsSection />
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate({ ...form, handoffKeywords: form.handoffKeywords || null, extraRules: form.extraRules || null }))}>
         <Section icon={<Sparkles />} title="Modo de la IA" help="Elige cuánto interviene la IA. Está apagada por defecto.">
           <Field label="IA en WhatsApp" hint="Responde con la base de conocimiento de tu empresa (pestaña «Conocimiento», compartida con la Recepcionista IA) y tu catálogo publicado. Cada respuesta cuenta en el consumo de IA de tu empresa.">
@@ -609,7 +654,7 @@ function AiTab({ pending }: { pending: boolean }) {
               <Field label="Horario en el que la IA responde sola" hint="Por ejemplo, fuera del horario de tu equipo. Fuera de estos tramos los mensajes esperan a una persona.">
                 <HoursEditor value={form.autoHours} onChange={(v) => set("autoHours", v)} />
               </Field>
-              <Field label="Máximo de respuestas automáticas al día" hint={`Entre ${WHATSAPP_LIMITS.autoDailyMin} y ${WHATSAPP_LIMITS.autoDailyMax}. Al llegar al máximo, las conversaciones pasan a una persona. Como mucho ${WHATSAPP_LIMITS.autoPerConversation} respuestas automáticas por conversación.`}>
+              <Field label="Máximo de respuestas automáticas al día" hint={`Entre ${WHATSAPP_LIMITS.autoDailyMin} y ${WHATSAPP_LIMITS.autoDailyMax}. Al llegar al máximo, las conversaciones pasan a una persona. El máximo por conversación se ajusta en «Avisos y límite por conversación» (por defecto ${WHATSAPP_LIMITS.autoPerConversation}).`}>
                 <Input type="number" min={WHATSAPP_LIMITS.autoDailyMin} max={WHATSAPP_LIMITS.autoDailyMax} value={form.autoDailyLimit} onChange={(e) => set("autoDailyLimit", Number(e.target.value))} />
               </Field>
             </>

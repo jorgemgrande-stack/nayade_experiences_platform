@@ -388,7 +388,7 @@ const lastIn = async (svc: InstanceType<typeof WhatsappService>, o: Parameters<t
 
 describe("revisión: devolver la conversación a la IA", () => {
   it("setNeedsHuman(false) reinicia el contador de respuestas automáticas y la IA vuelve a responder", async () => {
-    const { svc, store } = setup();
+    const { svc, store } = setup({ creds: { ...CREDS, autoPerConversation: "5" } });
     await svc.saveSettings(AUTO_ALL, 1);
     for (let i = 0; i < 5; i++) {
       const m = await lastIn(svc, { wamid: `wamid.R${i}`, text: `pregunta ${i}` });
@@ -523,8 +523,8 @@ describe("revisión: solo se escribe desde el número de la conversación", () =
 });
 
 describe("revisión: reserva atómica por conversación", () => {
-  it("con 4 respuestas ya enviadas, dos mensajes a la vez de la misma conversación: una respuesta y un traspaso", async () => {
-    const { svc, store } = setup();
+  it("con 4 respuestas ya enviadas (máximo configurado en 5), dos mensajes a la vez de la misma conversación: una respuesta y un traspaso", async () => {
+    const { svc, store } = setup({ creds: { ...CREDS, autoPerConversation: "5" } });
     await svc.saveSettings(AUTO_ALL, 1);
     const a = await lastIn(svc, { wamid: "wamid.C1", text: "uno" });
     store.convs[0].aiAutoReplies = 4;
@@ -796,10 +796,10 @@ describe("derivación de la IA: decisión estructurada, traspaso ejecutado por e
     await lastIn(k.svc, { text: "¿Tenéis aparcamiento?" });
     await k.svc.suggest(1, 5);
     const prompt: string = k.llmCalls[0][0].content;
-    expect(prompt).toContain("PRIORIDAD");
+    expect(prompt).toContain("solo si el cliente pide hablar con una persona");
     expect(prompt).toContain("¿Tenéis aparcamiento?");
     expect(prompt).toContain('{"decision": "handoff", "reply": ""}');
-    expect(prompt).toContain("solo si te piden algo ajeno al negocio");
+    expect(prompt).toContain("Una consulta comercial ordinaria");
   });
 
   it("aparcamiento sin datos: la IA decide derivar y el servidor ejecuta el traspaso con un único aviso al cliente", async () => {
@@ -956,6 +956,56 @@ describe("traspaso a una persona: contador pendiente y motivo", () => {
     await k.svc.autoReply(m.conversationId, m.messageId);
     const system = String(k.llmCalls[0][0].content);
     expect(system).toContain("- Contratación: Los módulos disponibles dependen del plan");
-    expect(system).toContain("el conocimiento no contiene el dato que necesita");
+    expect(system).toContain("no contiene en absoluto");
+  });
+});
+
+describe("asistente comercial: conocimiento íntegro, consulta de ejemplo y límite configurable", () => {
+  const items = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, kind: (["faq", "service", "info"] as const)[i % 3], question: `Entrada ${i + 1}`, answer: `Respuesta completa número ${i + 1}. ${"x".repeat(1500)}FIN${i + 1}`, archived: false }));
+  const plans = [
+    { id: 1, title: "Plan Business", priceFrom: 79, currency: "EUR" },
+    { id: 2, title: "WhatsApp IA", priceFrom: 29, currency: "EUR" },
+  ];
+
+  it("las 23 entradas de conocimiento llegan íntegras al prompt", async () => {
+    const { buildKnowledgeBlock } = await import("../shared/receptionAi");
+    const block = buildKnowledgeBlock({ companyName: "Big Elephant", settings: { humanHours: [] } as any, items: items as any, catalog: [] });
+    for (const i of items) {
+      expect(block).toContain(`- ${i.question}:`);
+      expect(block).toContain(`FIN${i.id}`);
+    }
+  });
+
+  it("consulta de 5 empleados (CRM, facturación, web y WhatsApp IA): el prompt trae los precios y la orden de calcular sin derivar", async () => {
+    const { buildKnowledgeBlock } = await import("../shared/receptionAi");
+    const block = buildKnowledgeBlock({
+      companyName: "Big Elephant",
+      settings: { humanHours: [], includeCatalog: true } as any,
+      items: [{ id: 1, kind: "info", question: "Planes", answer: "Business: 79 €/mes sin IVA, hasta 5 usuarios, CRM, facturación y web. WhatsApp IA: 29 €/mes sin IVA.", archived: false } as any],
+      catalog: plans.map((c) => ({ ...c, summary: null, duration: null, minPersons: null, maxPersons: null })) as any,
+    });
+    const k = setup({ knowledge: block, llm: async () => JSON.stringify({ decision: "respond", reply: "Te recomiendo Business (79 €/mes) más WhatsApp IA (29 €/mes): 108 €/mes sin IVA." }) });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const m = await lastIn(k.svc, { text: "Somos 5 empleados y necesitamos CRM, facturación, web y WhatsApp IA" });
+    expect(await k.svc.autoReply(m.conversationId, m.messageId)).toBe("sent");
+    const system = String(k.llmCalls[0][0].content);
+    expect(system).toContain("79 €/mes sin IVA");
+    expect(system).toContain("29 €/mes sin IVA");
+    expect(system).toContain("calcula importes sumando SOLO los precios del conocimiento");
+    expect(system).toContain("no la derives");
+    expect((await k.store.conversation(1))?.needsHuman).toBe(false);
+  });
+
+  it("el máximo por conversación es configurable (por defecto 10) y al alcanzarlo se deriva", async () => {
+    const { parseAutoPerConversation } = await import("../shared/whatsappCloud");
+    expect(parseAutoPerConversation(undefined)).toBe(10);
+    expect(parseAutoPerConversation("0")).toBe(10);
+    expect(parseAutoPerConversation("99")).toBe(10);
+    expect(parseAutoPerConversation("12")).toBe(12);
+    const k = setup({ creds: { ...CREDS, autoPerConversation: "2" } });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const a = await lastIn(k.svc, { wamid: "wamid.L1", text: "hola" });
+    k.store.convs[0].aiAutoReplies = 2;
+    expect(await k.svc.autoReply(a.conversationId, a.messageId)).toBe("handoff");
   });
 });

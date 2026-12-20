@@ -13,7 +13,8 @@ import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { completeSignup, continueSignup, metaPlatform, signupEnabledFor, readState, signState, signupProgress } from "./metaSignup";
 import { resolveAiProvider } from "../ai/provider";
-import { META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
+import { HANDOFF_EMAILS_MAX, META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS, WHATSAPP_PROVIDER, parseAutoPerConversation, parseHandoffEmails } from "../../shared/whatsappCloud";
+import { getVault } from "../_core/credentials/runtime";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS } from "../../shared/receptionAi";
 import { ReceptionError } from "../receptionAi/service";
 import { receptionService } from "../receptionAi/runtime";
@@ -22,7 +23,7 @@ import { WhatsappError } from "./service";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { CommerceError, commerceClientFromEnv } from "../commerceClient";
 import { readActivationRequest, requestActivation } from "./activationRequest";
-import { metaSignupDeps, whatsappService } from "./runtime";
+import { metaSignupDeps, whatsappCredentials, whatsappService } from "./runtime";
 import { WhatsappNotInstalled } from "./store";
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
@@ -163,6 +164,20 @@ export const whatsappCloudRouter = router({
       }
       return handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id));
     }),
+
+  // ── Avisos de derivación a una persona: correos de la empresa (además del propietario) ──────────
+  handoffEmails: admin.query(() => handle(async () => {
+      const v = await whatsappCredentials();
+      return { emails: parseHandoffEmails(v.handoffEmails ?? "") ?? [], autoPerConversation: parseAutoPerConversation(v.autoPerConversation) };
+    })),
+  saveHandoffEmails: admin.input(z.object({ emails: z.array(z.string().max(120)).max(10), autoPerConversation: z.number().int().optional() })).mutation(async ({ ctx, input }) => {
+    if (input.autoPerConversation !== undefined && (input.autoPerConversation < WHATSAPP_LIMITS.autoPerConversationMin || input.autoPerConversation > WHATSAPP_LIMITS.autoPerConversationMax))
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Las respuestas automáticas por conversación van de ${WHATSAPP_LIMITS.autoPerConversationMin} a ${WHATSAPP_LIMITS.autoPerConversationMax}.` });
+    const emails = parseHandoffEmails(input.emails);
+    if (!emails) throw new TRPCError({ code: "BAD_REQUEST", message: `Escribe como mucho ${HANDOFF_EMAILS_MAX} correos válidos.` });
+    await getVault().save(WHATSAPP_PROVIDER, { handoffEmails: emails.join(","), ...(input.autoPerConversation !== undefined ? { autoPerConversation: String(input.autoPerConversation) } : {}) }, `user:${ctx.user.id}`);
+    return { emails, autoPerConversation: input.autoPerConversation ?? parseAutoPerConversation((await whatsappCredentials()).autoPerConversation) };
+  }),
 
   // ── Bandeja (administración y ventas) ────────────────────────────────────────
   conversations: staff
