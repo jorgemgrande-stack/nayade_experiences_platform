@@ -60,7 +60,7 @@ export function ReconfirmTerms({ previous, current, changes, busy, onConfirm, on
       )}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="rounded-md border px-3 py-2" onClick={onCancel} disabled={busy}>Cancelar</button>
-        <button type="button" className="rounded-md bg-slate-900 px-3 py-2 text-white disabled:opacity-50" onClick={onConfirm} disabled={busy} data-testid="reconfirm-accept">Confirmar las nuevas condiciones</button>
+        <button type="button" className="rounded-md bg-primary px-3 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50" onClick={onConfirm} disabled={busy} data-testid="reconfirm-accept">Confirmar las nuevas condiciones</button>
       </div>
     </section>
   );
