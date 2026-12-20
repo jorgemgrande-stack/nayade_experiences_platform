@@ -19,6 +19,8 @@ import { COUNTDOWN_ZONES } from "./countdown";
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
   onlyKind?: string;
+  /** Igual que `onlyKind`, para varios tipos: solo se muestra en los elementos cuyo `kind` es uno de estos */
+  onlyKinds?: readonly string[];
   /** Solo se muestra cuando otra opción del bloque tiene este valor (no cambia lo que se guarda) */
   onlyWhen?: { key: string; value: string };
 };
@@ -505,7 +507,7 @@ export const MODULES: readonly ModuleDef[] = [
         },
         { key: "label", label: "Pregunta o etiqueta", kind: "text", max: 200 },
         { key: "required", label: "Obligatorio", kind: "select", options: ON_OFF },
-        { key: "options", label: "Opciones (una por línea)", kind: "text", max: 1500, multiline: true, hint: "Para desplegables, botones de opción y varias opciones." },
+        { key: "options", label: "Opciones (una por línea)", kind: "text", max: 1500, multiline: true, hint: "Para desplegables, botones de opción y varias opciones.", onlyKinds: ["select", "radio", "multi"] },
         { key: "help", label: "Texto de ayuda bajo el campo (opcional)", kind: "text", max: 200, onlyKind: "file" },
         { key: "accept", label: "Formatos permitidos", kind: "checks", options: FORM_FILE_FORMATS.map((f) => ({ value: f.value, label: f.label })), onlyKind: "file" },
         { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
@@ -517,7 +519,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "width", label: "Ancho", kind: "select", options: [{ value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthTablet", label: "Ancho en tableta", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthMobile", label: "Ancho en móvil", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
-        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true },
+        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true, onlyKinds: ["hidden"] },
         { key: "showIf", label: "Mostrar solo si la pregunta…", kind: "fieldRef", advanced: true },
         { key: "showValue", label: "…tiene la respuesta", kind: "fieldValue", refKey: "showIf", advanced: true },
       ],
