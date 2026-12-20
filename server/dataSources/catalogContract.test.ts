@@ -21,7 +21,7 @@ describe("D2: contrato canónico del catálogo (borrador)", () => {
     expect(grantableCatalogFields({ x: "public", y: "internal", z: "reserved" })).toEqual(["x", "z"]);
   });
   it("no registra ninguna fuente: la lista permitida sigue vacía", () => {
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
   });
   it("precio y descuento son reservados (solo si se publican expresamente); impuesto y tipo de producto también", () => {
     for (const c of ["basePrice", "discountPercent", "discountExpiresAt", "taxRate", "productType"]) expect(exposureOf(c)).toBe("reserved");

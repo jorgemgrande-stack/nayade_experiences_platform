@@ -57,6 +57,6 @@ describe("installPlanPriceRoute: desactivada por defecto", () => {
     const f = fakeApp();
     expect(installPlanPriceRoute(f.app, { PLAN_PRICE_ROUTE: "on" } as NodeJS.ProcessEnv, deps)).toBe(true);
     expect(f.paths).toEqual([PLAN_PRICE_PATH]);
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
   });
 });

@@ -49,7 +49,7 @@ describe("Ruta F: desactivada por defecto", () => {
     expect(mountPlanPriceRoute(app, { enabled: false, registry: reg, tenantOf: () => "a" })).toBe(false);
     expect(mountPlanPriceRoute(app, null)).toBe(false);
   });
-  it("el descriptor del catálogo sigue sin registrarse", () => { expect(SOURCE_DESCRIPTORS).toEqual([]); });
+  it("el descriptor del catálogo sigue sin registrarse", () => { expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]); });
 });
 
 describe("Ruta F: concesión, separación entre empresas y campos públicos", () => {

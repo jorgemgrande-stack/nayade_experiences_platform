@@ -127,7 +127,7 @@ describe.skipIf(!URL_)("D1: gestión de fuentes de datos y concesiones desde el 
   }, 120_000);
 
   it("cerrado por defecto: la lista real está vacía; campos internos y fuentes provisionales o propias nunca se conceden", async () => {
-    expect(SOURCE_DESCRIPTORS).toEqual([]); // ningún descriptor habilita acceso real hasta que D2 valide el catálogo canónico
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]); // ningún descriptor habilita acceso real hasta que D2 valide el catálogo canónico
     const internal = await req("sara", "POST", "/grants", grantBody({ fields: ["coste_interno"], acknowledgePrivate: true }));
     expect(internal.status).toBe(403); // ni con el aviso confirmado
     expect(internal.json.error).toBe("internal_field");

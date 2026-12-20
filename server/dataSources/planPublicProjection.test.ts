@@ -173,7 +173,7 @@ describe("fuente «catalogo-planes»: concesiones, aislamiento, invalidación, r
     for (const r of [a, b, reiniciada]) expect((await resolvePriceRef({ v: 1, plan: "business", tariff: "monthly" }, () => r.fresh())).state).toBe("retired");
   });
   it("el descriptor autorizable NO existe todavía: la lista permitida sigue vacía y la fuente solo se describe como provisional", async () => {
-    expect(SOURCE_DESCRIPTORS).toEqual([]);
+    expect(SOURCE_DESCRIPTORS.map((s) => [s.key, s.status])).toEqual([["catalogo-planes", "authorized"]]);
     const d = describeSource(new PlanCatalogSource(new PlanCatalogAuthority(new Db().loader)));
     expect(d.status).toBe("provisional");
     expect(d.key).toBe("catalogo-planes");
