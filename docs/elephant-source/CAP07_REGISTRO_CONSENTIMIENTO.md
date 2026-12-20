@@ -21,11 +21,11 @@ Ajustes → Consentimientos (administración, ambos menús del panel; etiqueta a
 ## Reutiliza
 Formulario a medida y su validación contra lo publicado (E-7/#1425), constancia `studio_form_submissions`, firma de enlaces y secretos de la newsletter (`unsubscribeSecrets`), páginas con marca (`brandedPage`), procedimientos `staff`/`admin` de `crm.leads`, `system_settings` para la política. El motor de consentimientos del CRM central (`crm_contact_consents`) vive en el plano de control, por contacto comercial; esta PR no lo toca: aquí el sujeto es una solicitud de la web de la empresa.
 
-## Migración 0103 provisional (borrador, no aplicada)
-`db/migrations/0103_consent_registry.sql` + `.down.sql`. Aditiva (3 tablas). Número provisional: el último real integrado es 0102 y no hay otro 0103 en integración (#1394 declara el suyo provisional y sigue en borrador; acuerdo con Telefonía: no se reserva). Se renumera al fusionar según la base definitiva; si #1394 llega antes, esta toma el siguiente consecutivo libre.
+## Migración 0105 (borrador, no aplicada)
+`db/migrations/0105_consent_registry.sql` + `.down.sql`. Aditiva (3 tablas). Número autorizado por Dirección el 20/12: en integración ya está la 0103 (Zadarma) y la 0104 la usa #1499 (opiniones del sitio, Indira). No está aplicada en ningún entorno (la rama no está integrada; las migraciones se aplican solo desde integración por el procedimiento protegido). Si cambia el orden de fusión, se renumera al fusionar al siguiente consecutivo libre.
 
 ## Pruebas
 `server/consentRegistry.test.ts` (22), `consentPublicRoutes.test.ts` (3), `consentRegistry.mysql.test.ts` (5, MySQL real efímero con `REGISTRY_TEST_DATABASE_URL`: migración up/down/up, versionado concurrente, aislamiento, retirada), más las suites de formularios existentes.
 
 ## Pendiente de decisión
-Duración de conservación (Dirección); ubicación final del opt-in analítico (única fuente = banner CAP-13); aviso de baja al interesado por correo (puerto implementado y probado en memoria, **no cableado** en producción); aplicar 0103 (renumerar si cambia el orden de fusión); enlace de navegación a la página de política.
+Duración de conservación (Dirección); ubicación final del opt-in analítico (única fuente = banner CAP-13); aviso de baja al interesado por correo (puerto implementado y probado en memoria, **no cableado** en producción); aplicar 0105 (renumerar si cambia el orden de fusión); enlace de navegación a la página de política.
