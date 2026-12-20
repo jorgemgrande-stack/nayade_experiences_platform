@@ -36,6 +36,8 @@ type FieldDefBase =
   /** Fecha y hora sin zona (la zona va en otro campo) */
   | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
+  /** Origen del precio de un plan: escrito a mano o enlazado al catálogo publicado (`priceRefPlan`, `priceRefTariff`, `priceRefV`) */
+  | { key: string; label: string; kind: "priceRef"; sparse?: boolean; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
@@ -360,6 +362,10 @@ export const MODULES: readonly ModuleDef[] = [
       newItem: { name: "Nuevo plan", price: "0 €", period: "al mes", description: "", features: "Una ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off" },
       fields: [
         { key: "name", label: "Nombre del plan", kind: "text", max: 80 },
+        { key: "priceRefPlan", label: "Origen del precio", kind: "priceRef", sparse: true },
+        // Parte de la misma referencia (la edita «Origen del precio»; el inspector no las muestra aparte)
+        { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
+        { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
         { key: "price", label: "Precio", kind: "text", max: 40, hint: "Tal como quieres que se vea: «49 €», «Desde 20 €», «Consúltanos»…" },
         { key: "period", label: "Periodo (opcional)", kind: "text", max: 40 },
         { key: "description", label: "Descripción breve (opcional)", kind: "text", max: 200 },
