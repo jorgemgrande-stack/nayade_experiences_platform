@@ -1323,7 +1323,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <>
                   <ModuleIcon className="h-4 w-4 shrink-0" style={{ color: ACCENT }} />
                   <nav className="flex min-w-0 flex-1 items-center gap-1 text-sm" aria-label={tx("Dónde estás")}>
-                    <button type="button" className="min-w-0 max-w-[45%] truncate text-muted-foreground hover:text-foreground hover:underline" title={pageTitle} onClick={() => setSelectedId(null)}>
+                    <button type="button" className="min-w-0 max-w-[45%] overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground hover:text-foreground hover:underline" title={pageTitle} onClick={() => setSelectedId(null)}>
                       {pageTitle}
                     </button>
                     <span className="text-muted-foreground">›</span>
