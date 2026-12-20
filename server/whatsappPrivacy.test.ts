@@ -101,3 +101,12 @@ describe("confirmación de eliminación de datos del contacto", () => {
     expect(src).toMatch(/if \(await confirmAction\(\{ description: "¿Eliminar de forma definitiva[^}]*destructive: true \}\)\) erase\.mutate\(\{ id, confirm: true \}\)/);
   });
 });
+
+describe("licencia no activa en la bandeja", () => {
+  it("el compositor se sustituye por un aviso cuando la fase es de solo lectura", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("client/src/pages/admin/commercial/WhatsAppCloud.tsx", "utf8");
+    expect(src).toContain('readOnly={phase === "read_only"}');
+    expect(src).toMatch(/\{readOnly \? \(/);
+  });
+});

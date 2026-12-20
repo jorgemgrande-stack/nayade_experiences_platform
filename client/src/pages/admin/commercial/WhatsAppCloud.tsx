@@ -187,7 +187,7 @@ function TemplateSender({ conversationId, onSent }: { conversationId: number; on
   );
 }
 
-function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void }) {
+function ConversationView({ id, aiMode, onBack, readOnly = false }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void; readOnly?: boolean }) {
   const fmt = useFmt();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.conversation.useQuery({ id }, { retry: false, refetchInterval: 15_000 });
@@ -292,7 +292,11 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
           </div>
         ))}
       </div>
-      {d.windowOpen ? (
+      {readOnly ? (
+        <section className={sectionClass}>
+          <p className="text-sm text-muted-foreground">La suscripción no está activa: puedes consultar la conversación, pero no responder. Reactívala para volver a escribir.</p>
+        </section>
+      ) : d.windowOpen ? (
         <div className="space-y-2">
           <Textarea rows={3} value={text} maxLength={WHATSAPP_LIMITS.textMax} onChange={(e) => setText(e.target.value)} placeholder="Escribe tu respuesta…" />
           {fromSuggestion && <p className="text-xs text-muted-foreground">Sugerencia de la IA: revísala antes de enviarla. Se registrará como sugerencia revisada por ti.</p>}
@@ -326,7 +330,7 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
   );
 }
 
-function Inbox() {
+function Inbox({ readOnly = false }: { readOnly?: boolean }) {
   const fmt = useFmt();
   const [search, setSearch] = useState("");
   const [onlyHuman, setOnlyHuman] = useState(false);
@@ -380,7 +384,7 @@ function Inbox() {
           )}
         </div>
         <div className={`min-w-0 ${openId ? "" : "hidden lg:block"}`}>
-          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
+          {openId ? <ConversationView id={openId} aiMode={settings.data?.aiMode ?? "off"} onBack={() => setOpenId(null)} readOnly={readOnly} /> : <PanelEmpty icon={<MessageSquare className="h-5 w-5" />} title="Elige una conversación" description="Verás sus mensajes, si puedes escribir libremente (24 h) o solo con plantillas, y lo que ha hecho la IA." />}
         </div>
       </div>
     </div>
@@ -869,7 +873,7 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
       ) : !isAdmin ? (
         <>
           <Summary />
-          <Inbox />
+          <Inbox readOnly={phase === "read_only"} />
         </>
       ) : pending ? (
         // Pendiente: el recorrido es la pantalla. La IA y su conocimiento se pueden preparar mientras tanto.
@@ -898,7 +902,7 @@ function WhatsAppModule({ licence }: { licence: ModuleLicence }) {
               <TabsTrigger value="conocimiento">Conocimiento</TabsTrigger>
               <TabsTrigger value="conexion">Conexión con Meta</TabsTrigger>
             </TabsList>
-            <TabsContent value="bandeja" className="pt-4"><Inbox /></TabsContent>
+            <TabsContent value="bandeja" className="pt-4"><Inbox readOnly={phase === "read_only"} /></TabsContent>
             <TabsContent value="ia" className="pt-4"><AiTab pending={false} /></TabsContent>
             <TabsContent value="conocimiento" className="pt-4"><KnowledgeTab /></TabsContent>
             <TabsContent value="conexion" className="pt-4">{connection}</TabsContent>
