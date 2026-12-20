@@ -10,6 +10,38 @@ import crypto from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { startEssentialApp, data, errCode, isLicenseDenied, type Co, type EssentialApp } from "./essentialApp.testkit";
 
+// Fallo inyectado SIN privilegios de BD: la transacción es la real; solo la N-ésima sentencia de la transacción lanza.
+const fault = vi.hoisted(() => ({ at: 0 }));
+vi.mock("./_core/dbRegistry", async (orig) => {
+  const real = await orig<typeof import("./_core/dbRegistry")>();
+  return {
+    ...real,
+    getTenantDatabase: async (...args: Parameters<typeof real.getTenantDatabase>) => {
+      const db = await real.getTenantDatabase(...args);
+      if (!db) return db;
+      return new Proxy(db as object, {
+        get(t, p) {
+          const v = Reflect.get(t, p, t);
+          if (p !== "transaction" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+          return (fn: (tx: any) => Promise<unknown>, ...rest: unknown[]) =>
+            (v as any).call(t, (tx: any) => {
+              let n = 0;
+              return fn(
+                new Proxy(tx, {
+                  get(tt, pp) {
+                    const x = Reflect.get(tt, pp, tt);
+                    if (pp !== "execute" || typeof x !== "function") return typeof x === "function" ? x.bind(tt) : x;
+                    return (...a: unknown[]) => (fault.at && ++n === fault.at ? Promise.reject(new Error("fallo inyectado de prueba")) : (x as any).apply(tt, a));
+                  },
+                }),
+              );
+            }, ...rest);
+        },
+      });
+    },
+  };
+});
+
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const CAP = "whatsapp-ai";
 const PATH = "/api/whatsapp/webhook";
@@ -270,5 +302,41 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     const ev = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy'");
     expect(ev).toHaveLength(1);
     expect(JSON.stringify(ev)).not.toMatch(/34611222333|Ana QA/);
+  });
+
+  it("privacidad: el borrado es atómico — un fallo en el 2.º o el 3.er DELETE revierte todo y se audita como error; el caso feliz borra las tres tablas con sus conteos", async () => {
+    await ess.setCapability("a", CAP, "active");
+    const WA = "34600000099";
+    const seedRows = async () => {
+      await ess.sql("a", "INSERT INTO whatsapp_conversations (phone_number_id, wa_id, customer_name, status) VALUES ('9990000000001', ?, 'Prueba atomica', 'open')", [WA]);
+      const [{ id }] = await ess.sql("a", "SELECT id FROM whatsapp_conversations WHERE wa_id = ?", [WA]);
+      await ess.sql("a", "INSERT INTO whatsapp_messages (conversation_id, direction, body, origin, status) VALUES (?, 'in', 'uno', 'customer', 'received'), (?, 'out', 'dos', 'human', 'sent')", [id, id]);
+      await ess.sql("a", "INSERT INTO whatsapp_ai_log (conversation_id, mode, outcome) VALUES (?, 'auto', 'handoff')", [id]);
+      return Number(id);
+    };
+    const counts = async (id: number) => {
+      const n = async (t: string, col: string) => Number((await ess.sql("a", `SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ${id}`))[0].n);
+      return { conv: await n("whatsapp_conversations", "id"), msgs: await n("whatsapp_messages", "conversation_id"), log: await n("whatsapp_ai_log", "conversation_id") };
+    };
+    const id = await seedRows();
+    expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+    const auditsBefore = (await ess.sql("a", "SELECT COUNT(*) AS n FROM integration_events WHERE kind = 'privacy' AND outcome = 'error'"))[0].n;
+    for (const at of [2, 3]) {
+      fault.at = at; // la 2.ª sentencia (mensajes) o la 3.ª (conversación) de la transacción real lanza
+      try {
+        expect((await m("eraseConversation", { id, confirm: true })).status).not.toBe(200);
+        // nada se ha perdido: ni la conversación, ni los mensajes, ni el registro de IA (incluido el DELETE ya ejecutado antes del fallo)
+        expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+      } finally {
+        fault.at = 0;
+      }
+    }
+    const errs = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy' AND outcome = 'error' ORDER BY id DESC");
+    expect(errs.length).toBe(Number(auditsBefore) + 2);
+    expect(JSON.stringify(errs)).not.toMatch(new RegExp(`${WA}|Prueba atomica`));
+    // caso feliz
+    const r = await ok(m("eraseConversation", { id, confirm: true }));
+    expect(r).toMatchObject({ deleted: true, messages: 2, aiLog: 1 });
+    expect(await counts(id)).toEqual({ conv: 0, msgs: 0, log: 0 });
   });
 });

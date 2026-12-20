@@ -59,6 +59,20 @@ describe("privacidad de WhatsApp IA", () => {
     expect(s.convs).toHaveLength(1);
   });
 
+  it("si el borrado falla, se audita como error sin datos personales y el fallo se propaga", async () => {
+    const s = new MemoryWhatsappStore(() => NOW);
+    const a = await seed(s, "34600111222", 1);
+    s.deleteConversation = async () => {
+      throw new Error("fallo de la base de datos");
+    };
+    const { d, events } = deps(s);
+    await expect(eraseConversation(d, a, "user:5")).rejects.toThrow("fallo de la base de datos");
+    expect(events).toHaveLength(1);
+    expect(events[0].outcome).toBe("error");
+    expect(JSON.stringify(events)).not.toMatch(/34600111222|Cliente|hola/);
+    expect(s.convs).toHaveLength(1);
+  });
+
   it("retención: sin plazo configurado no borra nada (valor por defecto)", async () => {
     const s = new MemoryWhatsappStore(() => NOW);
     await seed(s, "1", 4000);
