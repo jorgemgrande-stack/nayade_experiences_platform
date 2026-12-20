@@ -1140,10 +1140,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
           disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
-          title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : tx("Publicar los cambios en tu web")}
-          aria-label={tx("Publicar")}
+          title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : isPublished ? tx("Publicar de nuevo los cambios en tu web") : tx("Publicar los cambios en tu web")}
+          aria-label={isPublished ? tx("Volver a publicar") : tx("Publicar")}
         >
-          <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{tx("Publicar")}</span></Button>
+          <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{isPublished ? tx("Volver a publicar") : tx("Publicar")}</span></Button>
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", rightOpen && "bg-muted")} onClick={() => setRightOpen((v) => !v)} aria-label={rightOpen ? tx("Ocultar inspector") : tx("Mostrar inspector")} title={tx("Inspector")}>
           <PanelRight className="h-4 w-4" />
         </Button>
@@ -1318,12 +1318,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         )}
         {rightOpen && !waOpen && (
           <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")}>
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+            <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
               {selected && ModuleIcon ? (
                 <>
                   <ModuleIcon className="h-4 w-4 shrink-0" style={{ color: ACCENT }} />
-                  <nav className="flex min-w-0 items-center gap-1 text-sm" aria-label={tx("Dónde estás")}>
-                    <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground hover:underline" onClick={() => setSelectedId(null)}>
+                  <nav className="flex min-w-0 flex-1 items-center gap-1 text-sm" aria-label={tx("Dónde estás")}>
+                    <button type="button" className="min-w-0 max-w-[45%] overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground hover:text-foreground hover:underline" title={pageTitle} onClick={() => setSelectedId(null)}>
                       {pageTitle}
                     </button>
                     <span className="text-muted-foreground">›</span>
@@ -1781,8 +1781,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
           const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
           // Primero se guarda en el servidor: si falla, ni el borrador ni el editor cambian y se puede reintentar sin duplicar
-          await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged });
+          // Con el token vigente del editor y adoptando el nuevo: si no, el siguiente autoguardado se tomaría por un cambio ajeno
+          const saved = (await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.token })) as { token?: string };
           doc.change(merged);
+          doc.markSaved(true, saved.token);
           setImportOpen(false);
           setSelectedId(added[0]?.id ?? null);
           toast.success(tx("Sección importada. Revisa lo señalado y edítala con el inspector."));

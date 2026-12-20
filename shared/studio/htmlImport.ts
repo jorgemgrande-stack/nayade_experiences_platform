@@ -345,7 +345,7 @@ function formBlock(f: El, ctx: Ctx, src: string): PageBlock {
     fields.push(field);
   }
   if (!fields.length) note(ctx, "replace", src, "Formulario sin campos reconocibles: configura el bloque Formulario a mano");
-  note(ctx, "replace", src, `Formulario (${fields.length} campos) convertido al bloque Formulario, pero NO está operativo: su destino de envío («${short(f.attrs.action ?? "sin action", 40)}») no se importa. Queda OCULTO en todos los dispositivos y no admite envíos hasta que configures el bloque (campos, mensaje, consentimiento), lo muestres en la pestaña Comportamiento y verifiques un envío de prueba`);
+  note(ctx, "replace", src, `Formulario (${fields.length} campos) convertido al bloque Formulario, pero NO está operativo: su destino de envío («${short(f.attrs.action ?? "sin action", 40)}») no se importa. Queda OCULTO en todos los dispositivos y no admite envíos hasta que configures el bloque (campos, mensaje, consentimiento), lo actives con el interruptor «Mostrar este bloque en la web» de la pestaña Comportamiento y verifiques un envío de prueba`);
   const form = createBlock("form", { fields: fields.slice(0, 30), ...(submit ? { submitLabel: submit.slice(0, 60) } : {}) });
   return { ...form, style: { ...DEFAULT_BLOCK_STYLE, hideOn: [...DEVICES] } };
 }

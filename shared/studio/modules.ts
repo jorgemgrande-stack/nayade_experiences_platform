@@ -411,7 +411,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link" },
     { key: "tone", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "dark", label: "Oscuro" }, { value: "soft", label: "Suave" }] },
     { key: "dismissible", label: "El visitante puede cerrarlo", kind: "select", options: ON_OFF },
-  ], { note: "Para que se muestre solo entre dos fechas, usa «Comportamiento › Mostrar desde / hasta»." }),
+  ], { note: "Para que se muestre solo entre dos fechas, usa «Avanzado › Vigencia programada» (modo profesional)." }),
   mod("countdown", "marketing", "countdown", "cuenta atras contador plazo oferta lanzamiento evento fecha limite reloj", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "endsAt", label: "Fecha y hora en que termina", kind: "datetime" },
@@ -519,7 +519,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "width", label: "Ancho", kind: "select", options: [{ value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthTablet", label: "Ancho en tableta", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthMobile", label: "Ancho en móvil", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
-        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true, onlyKinds: ["hidden"] },
+        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, onlyKinds: ["hidden"] },
         { key: "showIf", label: "Mostrar solo si la pregunta…", kind: "fieldRef", advanced: true },
         { key: "showValue", label: "…tiene la respuesta", kind: "fieldValue", refKey: "showIf", advanced: true },
       ],

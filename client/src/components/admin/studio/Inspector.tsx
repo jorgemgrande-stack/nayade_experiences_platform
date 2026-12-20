@@ -136,7 +136,7 @@ export function BlockInspector({
           )}
         </div>
       )}
-      <div className="flex gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
         {tabs.map((t) => (
           <button
             key={t}
@@ -145,8 +145,8 @@ export function BlockInspector({
             aria-selected={current === t}
             onClick={() => onTab(t)}
             className={cn(
-              "min-h-9 min-w-0 flex-auto rounded-md py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              tabs.length > 3 ? "px-1 text-xs" : "px-1.5 text-xs",
+              "min-h-9 min-w-0 rounded-md py-2 text-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "px-1.5 text-xs",
               current === t ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -1365,6 +1365,20 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
 
       {part === "design" && !pro && (
         <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("En el modo profesional tienes además tipos de letra, borde, esquinas y sombra, espacios y una pestaña «Avanzado» con ajustes para el móvil y ancla.")}</p>
+      )}
+
+      {part === "behavior" && !pro && (
+        <StyleGroup title={tx("Visibilidad")}>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor={`${anchorId}-visible`} className="font-normal">{tx("Mostrar este bloque en la web")}</Label>
+            <Switch
+              id={`${anchorId}-visible`}
+              checked={style.hideOn.length < DEVICE_OPTIONS.length}
+              onCheckedChange={(v) => setStyle({ hideOn: v ? [] : DEVICE_OPTIONS.map((d) => d.value) })}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">{style.hideOn.length >= DEVICE_OPTIONS.length ? tx("Ahora está oculto: nadie lo verá hasta que lo actives. Los formularios importados empiezan así, para que los configures antes.") : tx("Si lo desactivas, el bloque se queda en tu página pero deja de verse en la web.")}</p>
+        </StyleGroup>
       )}
 
       {part === "behavior" && (
