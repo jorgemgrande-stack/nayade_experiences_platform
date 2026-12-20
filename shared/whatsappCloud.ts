@@ -102,8 +102,10 @@ export const WHATSAPP_LIMITS = {
   autoDailyMin: 1,
   autoDailyMax: 2000,
   autoDailyDefault: 50,
-  /** Respuestas automáticas por conversación (después pasa a una persona). */
-  autoPerConversation: 5,
+  /** Respuestas automáticas por conversación (después pasa a una persona): por defecto, mínimo y máximo configurables. */
+  autoPerConversation: 10,
+  autoPerConversationMin: 1,
+  autoPerConversationMax: 30,
   /** Mensajes anteriores que se envían a la IA. */
   historyMax: 12,
   keywordsMax: 400,
@@ -241,6 +243,25 @@ export function detectLanguage(texts: readonly string[]): CustomerLanguage | nul
 export function handoffNotice(customerTexts: readonly string[]): string {
   const lang = detectLanguage(customerTexts);
   return lang ? HANDOFF_NOTICES[lang] : `${HANDOFF_NOTICES.es}\n\n${HANDOFF_NOTICES.en}`;
+}
+
+/** Máximo de respuestas automáticas por conversación (valor guardado por la empresa o el de por defecto, siempre dentro de los límites). */
+export function parseAutoPerConversation(input: unknown): number {
+  const n = Number(String(input ?? "").trim());
+  if (!Number.isInteger(n) || n < WHATSAPP_LIMITS.autoPerConversationMin || n > WHATSAPP_LIMITS.autoPerConversationMax) return WHATSAPP_LIMITS.autoPerConversation;
+  return n;
+}
+
+/** Correos que reciben el aviso de derivación (además del propietario): como mucho 5, sin repetir. Devuelve null si alguno no es válido. */
+export const HANDOFF_EMAILS_MAX = 5;
+export function parseHandoffEmails(input: string | readonly string[] | null | undefined): string[] | null {
+  const raw = Array.isArray(input) ? input : String(input ?? "").split(/[,;\s]+/);
+  const out: string[] = [];
+  for (const e of raw.map((x) => String(x).trim().toLowerCase()).filter(Boolean)) {
+    if (!/^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(e) || e.length > 120) return null;
+    if (!out.includes(e)) out.push(e);
+  }
+  return out.length > HANDOFF_EMAILS_MAX ? null : out;
 }
 
 /** Por qué una conversación pasó sola a una persona (texto del aviso al equipo). */
