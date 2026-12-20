@@ -10,6 +10,7 @@
  * (jamás concedible, ni con aviso: costes, proveedores, márgenes…).
  */
 import type { DataSource, SourceCollection, SourceField } from "./model";
+import { planCatalogDescriptor } from "./planCatalogDescriptor";
 
 export type DescriptorField = SourceField & { /** Nunca se concede, ni siquiera con aviso confirmado. */ internal?: boolean };
 export interface DescriptorCollection extends Omit<SourceCollection, "fields"> {
@@ -29,5 +30,5 @@ export interface SourceDescriptor {
 /** Resumen de un descriptor a partir de una fuente real del Core (para el test de coincidencia en D2). */
 export const describeSource = (s: DataSource, ownerTenantId: string | null = null): SourceDescriptor => ({ key: s.key, label: s.label, access: s.access, status: "provisional", ownerTenantId, collections: s.collections });
 
-/** Fuentes autorizadas para conceder. Vacía hasta D2 (catálogo canónico validado). */
-export const SOURCE_DESCRIPTORS: readonly SourceDescriptor[] = [];
+/** Fuentes autorizadas para conceder. Decisión A de D2: solo «catalogo-planes». */
+export const SOURCE_DESCRIPTORS: readonly SourceDescriptor[] = [planCatalogDescriptor("authorized")];
