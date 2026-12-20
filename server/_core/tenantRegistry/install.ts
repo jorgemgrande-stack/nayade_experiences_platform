@@ -120,7 +120,8 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
               if (act === "modules") {
                 const lease = await leaseTenantDatabase().catch(() => null);
                 try {
-                  return { ok: true as const, action: act, modules: await modulesTechnicalReport(id, lease?.pool ?? null), jobs: jobHealth(id) };
+                  const whatsapp = await import("../../whatsappCloud/runtime").then((m) => m.whatsappHealthSnapshot()).catch(() => null);
+                  return { ok: true as const, action: act, modules: await modulesTechnicalReport(id, lease?.pool ?? null), jobs: jobHealth(id), whatsapp };
                 } finally {
                   lease?.release();
                 }
