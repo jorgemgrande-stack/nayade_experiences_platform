@@ -335,3 +335,8 @@ docker compose up -d db minio   # Levantar MySQL + MinIO con Docker
 ## Convenciones de Nomenclatura
 
 Los archivos de componentes React usan **PascalCase** (`HotelRoom.tsx`). Los archivos de servidor usan **camelCase** (`hotelDb.ts`). Las tablas de base de datos usan **snake_case** (`room_rate_seasons`). Los procedimientos tRPC usan **camelCase** (`getPublicReviews`). Las rutas URL usan **kebab-case** (`/recuperar-contrasena`).
+
+## Validación remota en GitHub Actions (2026-12-21, Dirección)
+
+El ordenador local está saturado. Las validaciones pesadas (tsc completo, build, suites masivas de Vitest, integración con MySQL, Playwright/Chromium, pruebas responsive) se ejecutan en GitHub Actions (`ci.yml`; los cambios solo de `.md`/`docs/` no lo lanzan). En local solo: código, git, tests ligeros de los ficheros tocados y diagnósticos puntuales.
+Flujo: publica la rama → abre la PR → consulta con `gh pr checks <n>`, `gh run view <id> --log-failed` → corrige y vuelve a publicar. No repitas en local lo que GitHub ya pasó sobre el mismo código. Presupuesto de Actions: 80 USD/mes conjunto con SKICENTER; datos siempre sintéticos, sin secretos de producción, sin reintentos en bucle. Este repositorio es PÚBLICO: no incluir código ni datos privados de otros proyectos.
