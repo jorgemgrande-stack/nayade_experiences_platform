@@ -37,7 +37,7 @@ export function LeadConsentsBlock({ leadId }: { leadId: number }) {
                 <li key={r.id} className="rounded-lg bg-foreground/[0.05] px-3 py-2 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-foreground">{label[r.purpose as Purpose]}</span>
-                    <span className={active ? "font-medium text-emerald-700" : "text-muted-foreground"}>
+                    <span className={active ? "font-medium text-success" : "text-muted-foreground"}>
                       {r.withdrawnAt !== null ? t(r.given ? "crmLeads.consentRetirada" : "crmLeads.consentOposicionExpresa") : r.given ? t("crmLeads.consentDada") : t("crmLeads.consentNoDada")}
                     </span>
                   </div>
