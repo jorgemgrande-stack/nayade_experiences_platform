@@ -31,6 +31,8 @@ import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, KNOWLEDGE_KIND_LABELS, RECEPTION_LIMITS, WEEKDAY_LABELS, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOME_LABELS,
+  HANDOFF_REASON_LABELS,
+  pendingHandoffReason,
   MESSAGE_ORIGIN_LABELS,
   MESSAGE_STATUS_LABELS,
   WHATSAPP_PROVIDER,
@@ -167,6 +169,7 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const c = d.conversation;
+  const handoffReason = c.needsHuman ? pendingHandoffReason(d.aiLog, c.lastInboundAt) : null;
   return (
     <div className="space-y-4">
       {onBack && (
@@ -192,6 +195,9 @@ function ConversationView({ id, aiMode, onBack }: { id: number; aiMode: Whatsapp
       {c.needsHuman && (
         <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-foreground">
           La atiende una persona: la IA está en pausa en esta conversación hasta que pulses «Reactivar la IA».
+          {handoffReason && (
+            <span className="mt-1 block font-medium" data-handoff-reason={handoffReason}>Motivo: {HANDOFF_REASON_LABELS[handoffReason]}</span>
+          )}
         </p>
       )}
       <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3">
@@ -286,7 +292,7 @@ function Inbox() {
                       <span className="line-clamp-1 block break-words text-xs text-muted-foreground">{c.lastPreview ?? ""}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <span>{fmt(c.lastMessageAt)}</span>
-                        {c.needsHuman && (c.unreadCount > 0 ? <StatusBadge tone="danger">Espera a una persona</StatusBadge> : <StatusBadge tone="warning">IA en pausa</StatusBadge>)}
+                        {c.needsHuman && (c.awaitingHuman ? <StatusBadge tone="danger">Espera a una persona</StatusBadge> : <StatusBadge tone="warning">IA en pausa</StatusBadge>)}
                         {!c.windowOpen && <StatusBadge tone="neutral">Solo plantillas</StatusBadge>}
                       </span>
                     </span>
@@ -720,7 +726,7 @@ function Summary({ onGoToConnection }: { onGoToConnection?: () => void }) {
   const list = trpc.whatsappCloud.conversations.useQuery({ limit: 100 }, { retry: false, refetchInterval: 20_000 });
   const rows = list.data?.rows ?? [];
   const unread = rows.reduce((n, c) => n + c.unreadCount, 0);
-  const waiting = rows.filter((c) => c.needsHuman && c.unreadCount > 0).length;
+  const waiting = rows.filter((c) => c.awaitingHuman).length;
   const unverified = !!status.data?.numberPendingVerification;
   const connected = !!status.data?.ready && !!status.data?.webhookReady && !unverified;
   const mode = settings.data?.aiMode;
