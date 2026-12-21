@@ -17,6 +17,14 @@ test.skip(!BASE || !EMAIL || !PASS, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWO
 test.use({ baseURL: BASE || undefined, trace: "off", video: "off", screenshot: "only-on-failure" });
 test.setTimeout(120_000);
 
+// El informe JSON/capturas del flujo remoto no se recoge como artefacto: se vuelca todo al log del job.
+test.afterEach(async ({ page }, info) => {
+  for (const a of info.annotations) console.log(`[ANOTACION] ${info.title.slice(0, 40)} | ${a.type}: ${a.description}`);
+  if (info.status !== info.expectedStatus) {
+    const labels = await page.locator("button[aria-label], a[aria-label]").evaluateAll((els) => els.slice(0, 40).map((e) => e.getAttribute("aria-label"))).catch(() => []);
+    console.log(`[FALLO] ${info.title.slice(0, 40)} | URL ${page.url()} | botones: ${JSON.stringify(labels)} | texto: ${(await bodyText(page).catch(() => "")).slice(0, 500)}`);
+  }
+});
 const note = (type: string, description: string) => test.info().annotations.push({ type, description });
 
 /** Sesión por API (cookie), sin pasar por el formulario: rápido y sin depender de su maquetación. */
@@ -199,8 +207,7 @@ test.describe("Confirmaciones · diálogos (laboratorio)", () => {
     await page.getByText("Cliente exclusivo A").first().click();
     await expect(page).toHaveURL(/\/admin\/crm\/clientes\/\d+/, { timeout: 20_000 });
     await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-    const tab = page.getByRole("tab", { name: /Notas/ }).or(page.getByRole("button", { name: /^Notas/ })).first();
-    if (await tab.count()) await tab.click();
+    await page.getByRole("group", { name: "Historial" }).getByRole("button", { name: /^Notas/ }).click();
     if (await page.getByText("Las notas todavía no están disponibles").count()) {
       note("limitación", "Notas no disponibles en la cuenta de laboratorio"); test.skip(true, "notas no disponibles");
     }

@@ -13,6 +13,9 @@ test.skip(!BASE || !EMAIL || !PASS, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWO
 test.use({ baseURL: BASE || undefined, trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(150_000);
 
+test.afterEach(async ({}, info) => {
+  for (const a of info.annotations) console.log(`[ANOTACION] ${info.title.slice(0, 30)} | ${a.type}: ${a.description}`);
+});
 const note = (type: string, description: string) => test.info().annotations.push({ type, description });
 
 async function login(page: Page) {
