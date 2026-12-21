@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
-import { formPrefill, hashQuery } from "@shared/studio/formPrefill";
+import { formPrefill, hashQuery, searchQuery } from "@shared/studio/formPrefill";
 import { siteUiText } from "@shared/siteUiText";
 import { fileAcceptAttr, fileFormatNames, fileMaxBytes, formatOfName, FORM_FILES_TOTAL_BYTES } from "@shared/formFiles";
 import { Button } from "@/components/ui/button";
@@ -128,6 +128,8 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
       const p = formPrefill(form.fields, query);
       if (Object.keys(p).length) setValues((s) => ({ ...s, ...p }));
     };
+    // Elección en la dirección («/contratacion?plan=essential&periodo=anual», p. ej. del cotizador): misma regla; el ancla manda
+    apply(searchQuery(window.location.search));
     apply(hashQuery(window.location.hash));
     const onEvent = (e: Event) => apply(String((e as CustomEvent).detail ?? ""));
     const onHash = () => apply(hashQuery(window.location.hash));
