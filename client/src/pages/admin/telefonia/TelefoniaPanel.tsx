@@ -12,12 +12,14 @@ import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../../../server/routers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
+import { PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { NUMBERS_PATH, PBX_PATH, TELEPHONY_SETUP_PATH, TELEPHONY_USAGE_PATH } from "@shared/zadarma";
 import { UPGRADE_PATH } from "@shared/adminNav";
 import { NumberStatusBadge, SimulatedBanner, money, when } from "./telefoniaUi";
+import { forbiddenCause } from "./forbidden";
+import { ForbiddenState } from "./ForbiddenState";
 
 type Panel = inferRouterOutputs<AppRouter>["zadarma"]["panel"];
 
@@ -140,10 +142,13 @@ const DIAG_TONE: Record<string, string> = {
 };
 
 /** Acceso a la revisión de discrepancias del consumo de llamadas (solo se muestra si el módulo está en vigor para quien lo ve). */
-function UsageReviewLink() {
+export function UsageReviewLink() {
   const { t } = useI18n();
   const q = trpc.zadarma.usageConflicts.useQuery(undefined, { retry: false });
-  if (q.isLoading || q.isError || !q.data) return null;
+  if (q.isLoading) return null;
+  // Sin permiso o sin el módulo: la tarjeta no aplica. Cualquier otro fallo se dice, no se oculta.
+  if (q.isError && forbiddenCause(q.error)) return null;
+  if (q.isError || !q.data) return <p role="alert" className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">{t("telefoniaA.panel.reviewLoadFailed")}</p>;
   const n = q.data.length;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">
@@ -157,20 +162,23 @@ function UsageReviewLink() {
 }
 
 /** Qué funciona y qué falta, servicio a servicio: conexión, configuración y funcionamiento verificado por separado. */
-function Diagnosis() {
+export function Diagnosis() {
+  const { t } = useI18n();
   const q = trpc.zadarma.diagnosis.useQuery(undefined, { retry: false });
-  if (q.isLoading || q.isError || !q.data) return null;
+  if (q.isLoading) return null;
+  if (q.isError && forbiddenCause(q.error)) return null;
+  if (q.isError || !q.data) return <p role="alert" className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">{t("telefoniaA.panel.diagLoadFailed")}</p>;
   const { items, voice, phone } = q.data;
   return (
-    <Block title="Diagnóstico de comunicaciones" help="Cada servicio se comprueba por separado: tener la licencia o la cuenta conectada no basta para que un servicio funcione.">
+    <Block title={t("telefoniaA.panel.diag.title")} help={t("telefoniaA.panel.diag.help")}>
       {phone ? (
         <div className="rounded-lg border border-border p-3" data-testid="diag-phone">
-          <p className="text-sm font-semibold text-foreground">Elephant Phone (telefonía, sin IA): <span data-testid="diag-phone-estado">{phone.label}</span></p>
+          <p className="text-sm font-semibold text-foreground">{t("telefoniaA.panel.diag.phone")} <span data-testid="diag-phone-estado">{phone.label}</span></p>
           <p className="text-sm text-muted-foreground">{phone.summary}</p>
         </div>
       ) : null}
       <div className="rounded-lg border border-border p-3" data-testid="diag-voice">
-        <p className="text-sm font-semibold text-foreground">Elephant Voice: <span data-testid="diag-voice-estado">{voice.label}</span></p>
+        <p className="text-sm font-semibold text-foreground">{t("telefoniaA.panel.diag.voice")} <span data-testid="diag-voice-estado">{voice.label}</span></p>
         <p className="text-sm text-muted-foreground">{voice.summary}</p>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -202,11 +210,7 @@ export default function TelefoniaPanel() {
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-4">
         <PanelPageHeader className="mb-0" icon={<PhoneCall />} title={t("telefoniaA.panel.title")} description={t("telefoniaA.panel.description")} />
-        {q.isLoading ? <PanelLoading /> : (q.error as { data?: { code?: string } } | null)?.data?.code === "FORBIDDEN" ? (
-          <PanelEmpty icon={<PhoneCall className="h-5 w-5" />} title="Telefonía no está disponible para tu empresa" description="Tu plan no incluye Telefonía o tu usuario no tiene permiso para verla. Puedes ampliar tu plan o pedir acceso a un administrador.">
-            <Button asChild variant="outline" size="sm"><Link href={UPGRADE_PATH}>Ver planes y ampliaciones</Link></Button>
-          </PanelEmpty>
-        ) : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
+        {q.isLoading ? <PanelLoading /> : forbiddenCause(q.error) ? <ForbiddenState cause={forbiddenCause(q.error)!} /> : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={d.mode} />
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">

@@ -128,7 +128,7 @@ function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Arr
 
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void persist(false)} disabled={save.isPending}>{t("telefoniaC.pbx.save")}</Button>
-        <Button onClick={() => void persist(true)} disabled={save.isPending || apply.isPending || !cfg.mainNumber}>{(save.isPending || apply.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaC.pbx.saveAndApply")}</Button>
+        <Button onClick={() => void persist(true)} disabled={save.isPending || apply.isPending || !cfg.mainNumber}>{(save.isPending || apply.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{mode === "simulated" ? t("telefoniaC.pbx.saveAndApplySim") : t("telefoniaC.pbx.saveAndApply")}</Button>
       </div>
       {mode === "simulated" && <p className="text-sm text-muted-foreground">{t("telefoniaC.pbx.simNote")}</p>}
       <Section title={t("telefoniaC.pbx.coverTitle")}>
@@ -189,19 +189,12 @@ function CallsTab() {
   );
 }
 
-function WebPhoneTab({ simulated }: { simulated: boolean }) {
+/** El teléfono web aún no está integrado (no hay widget ni audio): se dice tal cual, sin botones que no hacen nada. */
+function WebPhoneTab() {
   const { t } = useI18n();
-  const pbx = trpc.zadarma.pbx.useQuery(undefined, { retry: false });
-  const [ext, setExt] = useState("");
-  const key = trpc.zadarma.webPhoneKey.useMutation({ onError: (e) => toastError(e) });
   return (
-    <Section title={t("telefoniaC.pbx.webTitle")} help={t("telefoniaC.pbx.webHelp")}>
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label={t("telefoniaC.pbx.extension")}><select className={selectClass} value={ext} onChange={(e) => setExt(e.target.value)}><option value="">{t("telefoniaC.pbx.choose")}</option>{pbx.data?.config.extensions.map((e) => <option key={e.number} value={e.number}>{e.number} {e.name}</option>)}</select></Field>
-        <Button disabled={!ext || key.isPending} onClick={() => key.mutate({ extension: ext })}>{t("telefoniaC.pbx.requestKey")}</Button>
-      </div>
-      {key.data && <p className="text-sm text-muted-foreground">{t("telefoniaC.pbx.keyObtained", { hours: key.data.validForHours, simulated: simulated || key.data.simulated ? t("telefoniaC.pbx.keySimulated") : "" })}</p>}
-      <p className="text-sm text-muted-foreground">{t("telefoniaC.pbx.webPending")}</p>
+    <Section title={t("telefoniaC.pbx.webTitle")}>
+      <p role="status" className="rounded-md bg-muted p-3 text-sm text-foreground" data-testid="webphone-no-disponible">{t("telefoniaC.pbx.webUnavailable")}</p>
     </Section>
   );
 }
@@ -218,10 +211,10 @@ export default function Centralita() {
         {o.isLoading ? <PanelLoading /> : o.isError || !o.data ? <PanelError error={o.error} onRetry={() => o.refetch()} /> : !o.data.access.pbx.allowed ? <PanelEmpty title={t("telefoniaC.pbx.unavailableTitle")} description={o.data.access.pbx.reason ?? t("telefoniaC.pbx.unavailableDefault")} /> : (
           <>
             <SimulatedBanner mode={o.data.mode} />
-            <div role="tablist" className="flex gap-1 border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
+            <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
             {tab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
             {tab === "calls" && <CallsTab />}
-            {tab === "web" && <WebPhoneTab simulated={o.data.mode === "simulated"} />}
+            {tab === "web" && <WebPhoneTab />}
           </>
         )}
       </div>

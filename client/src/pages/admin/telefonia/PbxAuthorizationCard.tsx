@@ -22,7 +22,8 @@ export function PbxAuthorizationCard() {
   const done = () => { setHolder(""); setOk(false); void utils.zadarma.pbxAuthorization.invalidate(); };
   const grant = trpc.zadarma.authorizePbx.useMutation({ onSuccess: () => { toast.success(t("telefoniaAuth.granted")); done(); }, onError: (e) => toastError(e) });
   const revoke = trpc.zadarma.revokePbxAuthorization.useMutation({ onSuccess: () => { toast.success(t("telefoniaAuth.revoked")); done(); }, onError: (e) => toastError(e) });
-  if (st.isLoading || st.isError || !st.data) return null;
+  if (st.isLoading) return null;
+  if (st.isError || !st.data) return <p role="alert" className="rounded-lg border border-border p-3 text-sm text-muted-foreground" data-testid="pbx-authorization-error">{t("telefoniaAuth.loadFailed")}</p>;
   const cur = st.data.current;
   return (
     <div className="space-y-3 rounded-lg border border-border p-3" data-testid="pbx-authorization">
