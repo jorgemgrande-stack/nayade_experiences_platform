@@ -567,8 +567,8 @@ export function QuoteDetailModal({
         {/* Payment link input */}
         {showPaymentInput && (
           <CrmFormSection title={t("crmQuotes.linkDePagoOpcional")}>
-            <Label className="sr-only">{t("crmQuotes.linkDePagoOpcional")}</Label>
-            <Input
+            <Label htmlFor="quote-detail-1" className="sr-only">{t("crmQuotes.linkDePagoOpcional")}</Label>
+            <Input id="quote-detail-1"
               value={paymentLink}
               onChange={(e) => setPaymentLink(e.target.value)}
               placeholder="https://..."
@@ -1097,8 +1097,8 @@ export function QuoteDetailModal({
             </div>
             {instPayMethod === "tarjeta_fisica" && (
               <div className="space-y-1.5">
-                <Label className="text-foreground/70 text-xs">{t("crmQuotes.nOperacionTpv")}</Label>
-                <Input value={instTpvOp} onChange={(e) => setInstTpvOp(e.target.value)} placeholder={t("crmQuotes.ej12345")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground text-sm" />
+                <Label htmlFor="quote-detail-2" className="text-foreground/70 text-xs">{t("crmQuotes.nOperacionTpv")}</Label>
+                <Input id="quote-detail-2" value={instTpvOp} onChange={(e) => setInstTpvOp(e.target.value)} placeholder={t("crmQuotes.ej12345")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground text-sm" />
               </div>
             )}
             {instPayMethod === "transferencia" && (
@@ -1145,8 +1145,8 @@ export function QuoteDetailModal({
             )}
             {instPayMethod === "efectivo" && (
               <div className="space-y-1.5">
-                <Label className="text-foreground/70 text-xs">{t("crmQuotes.notas")}</Label>
-                <Textarea value={instPayNote} onChange={(e) => setInstPayNote(e.target.value)} placeholder={t("crmQuotes.ejCobradoEnRecepcion")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm resize-none" rows={2} />
+                <Label htmlFor="quote-detail-3" className="text-foreground/70 text-xs">{t("crmQuotes.notas")}</Label>
+                <Textarea id="quote-detail-3" value={instPayNote} onChange={(e) => setInstPayNote(e.target.value)} placeholder={t("crmQuotes.ejCobradoEnRecepcion")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm resize-none" rows={2} />
               </div>
             )}
           </div>
@@ -1208,8 +1208,8 @@ export function QuoteDetailModal({
             {paymentMethodSelected === "tarjeta" && (
               <div className="space-y-2">
                 <div className="space-y-1.5">
-                  <Label className="text-foreground/70 text-xs">{t("crmQuotes.nOperacionTpv2")}{" "}{!selectedTpvOpIdForConfirm ? "*" : "(auto)"}</Label>
-                  <Input value={viewTpvOp} onChange={(e) => setViewTpvOp(e.target.value)} placeholder={t("crmQuotes.ej000123456789")} disabled={!!selectedTpvOpIdForConfirm} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm disabled:opacity-50" />
+                  <Label htmlFor="quote-detail-4" className="text-foreground/70 text-xs">{t("crmQuotes.nOperacionTpv2")}{" "}{!selectedTpvOpIdForConfirm ? "*" : "(auto)"}</Label>
+                  <Input id="quote-detail-4" value={viewTpvOp} onChange={(e) => setViewTpvOp(e.target.value)} placeholder={t("crmQuotes.ej000123456789")} disabled={!!selectedTpvOpIdForConfirm} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm disabled:opacity-50" />
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <div className="text-xs text-muted-foreground font-medium flex items-center gap-1.5">
@@ -1365,8 +1365,8 @@ export function QuoteDetailModal({
             )}
             {paymentMethodSelected === "efectivo" && (
               <div className="space-y-1.5">
-                <Label className="text-foreground/70 text-xs">{t("crmQuotes.justificacion")}</Label>
-                <Textarea value={viewPayNote} onChange={(e) => setViewPayNote(e.target.value)} placeholder={t("crmQuotes.ejCobradoEnRecepcion2")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm resize-none" rows={2} />
+                <Label htmlFor="quote-detail-5" className="text-foreground/70 text-xs">{t("crmQuotes.justificacion")}</Label>
+                <Textarea id="quote-detail-5" value={viewPayNote} onChange={(e) => setViewPayNote(e.target.value)} placeholder={t("crmQuotes.ejCobradoEnRecepcion2")} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 text-sm resize-none" rows={2} />
               </div>
             )}
           </div>
@@ -1416,8 +1416,8 @@ export function QuoteDetailModal({
           <div className="space-y-4 py-2">
             <p className="text-foreground/65 text-sm">{t("crmQuotes.seCrearaUnRegistro")}</p>
             <div className="space-y-1.5">
-              <Label className="text-foreground/70 text-xs">{t("crmQuotes.fechaLimiteDePago")}</Label>
-              <Input
+              <Label htmlFor="quote-detail-6" className="text-foreground/70 text-xs">{t("crmQuotes.fechaLimiteDePago")}</Label>
+              <Input id="quote-detail-6"
                 type="date"
                 value={pendingDueDate}
                 onChange={(e) => setPendingDueDate(e.target.value)}
@@ -1426,8 +1426,8 @@ export function QuoteDetailModal({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-foreground/70 text-xs">{t("crmQuotes.motivoNotaInternaOpcional")}</Label>
-              <Textarea
+              <Label htmlFor="quote-detail-7" className="text-foreground/70 text-xs">{t("crmQuotes.motivoNotaInternaOpcional")}</Label>
+              <Textarea id="quote-detail-7"
                 value={pendingReason}
                 onChange={(e) => setPendingReason(e.target.value)}
                 placeholder={t("crmQuotes.ejClienteConfirmaPago")}

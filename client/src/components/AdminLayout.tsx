@@ -39,6 +39,7 @@ import { ROLE_LABELS } from "@shared/roleLabels";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { useI18n } from "@/i18n/I18nProvider";
 import { ConfirmHost } from "@/components/admin/ConfirmHost";
+import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import LanguageSelect from "@/i18n/LanguageSelect";
 import { localizeNav } from "@shared/i18n/navLabels";
 
@@ -287,7 +288,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   // cancellations, pending_payments, tpv_alerts, upcoming_reservations),
   // excluyendo los items que este usuario ya ha silenciado.
   const utils = trpc.useUtils();
-  const { data: feed } = trpc.notifications.feed.useQuery(undefined, {
+  const { data: feed, isLoading: feedLoading, isError: feedIsError, error: feedError, refetch: refetchFeed } = trpc.notifications.feed.useQuery(undefined, {
     enabled: chrome.notifications,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -848,7 +849,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                                 {item.title}
                               </span>
                               {item.amount != null && (
-                                <span className="text-xs font-semibold text-emerald-400 shrink-0">
+                                <span className="text-xs font-semibold text-success shrink-0">
                                   {format.currency(item.amount)}
                                 </span>
                               )}
@@ -860,15 +861,16 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                             )}
                           </button>
                           <button
-                            className="px-2 text-muted-foreground hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="px-3 min-w-9 text-muted-foreground hover:text-danger focus-visible:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md transition-colors"
                             onClick={(e) => {
                               e.stopPropagation();
                               dismissItem.mutate({ kind: item.kind as FeedKind, entityId: item.entityId });
                             }}
                             disabled={dismissItem.isPending}
                             title={t("shell.notifications.markSeen")}
+                            aria-label={t("shell.notifications.markSeen")}
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       ))}
@@ -884,8 +886,16 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                   </div>
                 ))}
 
+                {/* Carga y error: nunca se muestra «al día» sin datos */}
+                {!feed && feedLoading && <PanelLoading label={t("shell.notifications.loading")} className="py-8" />}
+                {!feed && feedIsError && (
+                  <div className="p-3">
+                    <PanelError title={t("shell.notifications.loadError")} error={feedError} onRetry={() => { void refetchFeed(); }} />
+                  </div>
+                )}
+
                 {/* Estado vacío */}
-                {totalAlerts === 0 && (feed?.sections.every(s => s.total === 0) ?? true) && (
+                {!!feed && totalAlerts === 0 && feed.sections.every(s => s.total === 0) && (
                   <div className="px-4 py-8 text-center">
                     <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">{t("shell.notifications.empty")}</p>

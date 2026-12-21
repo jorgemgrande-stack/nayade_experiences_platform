@@ -43,6 +43,8 @@ export default {
     markAll: "Marcar todo",
     markSection: "Marcar toda la sección como vista",
     markSeen: "Marcar como visto (no afecta al estado real)",
+    loading: "Cargando notificaciones…",
+    loadError: "No se han podido cargar las notificaciones",
     seeRemaining: "Ver los {count} restantes →",
     seeAllCrm: "Ver todos en el CRM",
     kind: {

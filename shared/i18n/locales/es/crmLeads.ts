@@ -77,6 +77,7 @@ export default {
   ganada: "Ganada",
   perdida: "Perdida",
   eliminar: "Eliminar",
+  quitarLinea: "Quitar línea",
   recibido: "Recibido",
   cliente: "Cliente",
   origen: "Origen",

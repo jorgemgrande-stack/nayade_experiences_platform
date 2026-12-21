@@ -357,8 +357,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
               {format.dateTime(req.createdAt, { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
             </p>
           </div>
-          <button onClick={onClose} className="ml-auto p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors">
-            <X className="w-5 h-5" />
+          <button onClick={onClose} aria-label={t("crmCancellations.cerrar")} className="ml-auto p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors">
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -841,8 +841,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                         <Input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} type="number" min="0" step="0.01" placeholder="0.00" className="bg-card border-border text-foreground" />
                         {isPartial && <p className="text-warning text-xs mt-1">{t("crmCancellations.compensacionParcialDelImporte")}</p>}
                         <div className="mt-2">
-                          <Label className="text-muted-foreground text-xs">{t("crmCancellations.notaDeDevolucionOpcional")}</Label>
-                          <Input value={refundNote} onChange={(e) => setRefundNote(e.target.value)} placeholder={t("crmCancellations.ejTransferenciaEn5")} className="bg-card border-border text-foreground mt-1" />
+                          <Label htmlFor="canc-detail-1" className="text-muted-foreground text-xs">{t("crmCancellations.notaDeDevolucionOpcional")}</Label>
+                          <Input id="canc-detail-1" value={refundNote} onChange={(e) => setRefundNote(e.target.value)} placeholder={t("crmCancellations.ejTransferenciaEn5")} className="bg-card border-border text-foreground mt-1" />
                         </div>
                       </>
                     ) : (
@@ -859,16 +859,16 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                         <Input value={voucherValue} onChange={(e) => setVoucherValue(e.target.value)} type="number" min="0" step="0.01" placeholder="0.00" className="bg-card border-border text-foreground" />
                         {isPartial && <p className="text-warning text-xs mt-1">{t("crmCancellations.bonoParcialDelImporte")}</p>}
                         <div className="mt-2">
-                          <Label className="text-muted-foreground text-xs">{t("crmCancellations.delBono", { voucherItem: voc.voucherItem })}</Label>
-                          <Input value={voucherActivity} onChange={(e) => setVoucherActivity(e.target.value)} placeholder={voc.voucherItemExample} className="bg-card border-border text-foreground mt-1" />
+                          <Label htmlFor="canc-detail-2" className="text-muted-foreground text-xs">{t("crmCancellations.delBono", { voucherItem: voc.voucherItem })}</Label>
+                          <Input id="canc-detail-2" value={voucherActivity} onChange={(e) => setVoucherActivity(e.target.value)} placeholder={voc.voucherItemExample} className="bg-card border-border text-foreground mt-1" />
                         </div>
                         <div className="mt-2">
-                          <Label className="text-muted-foreground text-xs">{t("crmCancellations.caducidadOpcional")}</Label>
-                          <Input value={voucherExpires} onChange={(e) => setVoucherExpires(e.target.value)} type="date" className="bg-card border-border text-foreground mt-1" />
+                          <Label htmlFor="canc-detail-3" className="text-muted-foreground text-xs">{t("crmCancellations.caducidadOpcional")}</Label>
+                          <Input id="canc-detail-3" value={voucherExpires} onChange={(e) => setVoucherExpires(e.target.value)} type="date" className="bg-card border-border text-foreground mt-1" />
                         </div>
                         <div className="mt-2">
-                          <Label className="text-muted-foreground text-xs">{t("crmCancellations.condicionesOpcional")}</Label>
-                          <Textarea value={voucherConditions} onChange={(e) => setVoucherConditions(e.target.value)} rows={2} placeholder={t("crmCancellations.condicionesDeUso")} className="bg-card border-border text-foreground placeholder:text-muted-foreground resize-none mt-1" />
+                          <Label htmlFor="canc-detail-4" className="text-muted-foreground text-xs">{t("crmCancellations.condicionesOpcional")}</Label>
+                          <Textarea id="canc-detail-4" value={voucherConditions} onChange={(e) => setVoucherConditions(e.target.value)} rows={2} placeholder={t("crmCancellations.condicionesDeUso")} className="bg-card border-border text-foreground placeholder:text-muted-foreground resize-none mt-1" />
                         </div>
                       </>
                     )}
@@ -1060,8 +1060,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
               <ActionPanelWrapper title={t("crmCancellations.registrarDevolucionRealizada")} color="green">
                 <p className="text-xs text-muted-foreground">{t("crmCancellations.confirmaQueLaTransferencia")}</p>
                 <div>
-                  <Label className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.fechaDeLaTransferencia")}</Label>
-                  <Input
+                  <Label htmlFor="canc-detail-5" className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.fechaDeLaTransferencia")}</Label>
+                  <Input id="canc-detail-5"
                     type="date"
                     value={refundExecDate}
                     onChange={(e) => setRefundExecDate(e.target.value)}
@@ -1069,8 +1069,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   />
                 </div>
                 <div>
-                  <Label className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.urlDelComprobanteOpcional")}</Label>
-                  <Input
+                  <Label htmlFor="canc-detail-6" className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.urlDelComprobanteOpcional")}</Label>
+                  <Input id="canc-detail-6"
                     value={refundExecProofUrl}
                     onChange={(e) => setRefundExecProofUrl(e.target.value)}
                     placeholder="https://… o ruta al archivo"
@@ -1078,8 +1078,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   />
                 </div>
                 <div>
-                  <Label className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.notaInternaOpcional")}</Label>
-                  <Input
+                  <Label htmlFor="canc-detail-7" className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.notaInternaOpcional")}</Label>
+                  <Input id="canc-detail-7"
                     value={refundExecNote}
                     onChange={(e) => setRefundExecNote(e.target.value)}
                     placeholder={t("crmCancellations.ejTransferenciaBancoSantander")}
@@ -1198,8 +1198,8 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
                   )}
                 </div>
                 <div>
-                  <Label className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.destinatario")}</Label>
-                  <Input
+                  <Label htmlFor="canc-detail-8" className="text-muted-foreground text-xs mb-1 block">{t("crmCancellations.destinatario")}</Label>
+                  <Input id="canc-detail-8"
                     value={resendTo}
                     onChange={(e) => setResendTo(e.target.value)}
                     placeholder="email@ejemplo.com"
