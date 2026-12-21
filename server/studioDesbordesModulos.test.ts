@@ -43,3 +43,19 @@ describe("módulos con textos largos", () => {
     expect(s).toMatch(/const outerCls = cn\("scroll-mt-24 \[overflow-wrap:break-word\]"(, s\.longText === "wrap" && "studio-wrap")?, MARGIN_TOP/);
   });
 });
+
+describe("ST-07: botones con etiqueta editable", () => {
+  it("la constante BW parte etiquetas largas y conserva el alto base", () => {
+    const m = s.match(/const BW = \{[\s\S]*?\n\};/);
+    expect(m).not.toBeNull();
+    for (const k of ["sm", "md", "lg"]) expect(m![0]).toMatch(new RegExp(`${k}: "h-auto min-h-\\d+ max-w-full whitespace-normal py-[\\d.]+ text-center \\[overflow-wrap:anywhere\\]"`));
+  });
+  it("todo <Button asChild> de los bloques usa BW (hero, slideshow, cards, cta, pricing y button2, botón, grupo, etc.)", () => {
+    const lines = s.split("\n").filter((l) => /<Button (key=\{i\} )?asChild/.test(l));
+    expect(lines.length).toBeGreaterThanOrEqual(20);
+    for (const l of lines) expect(l, l).toContain("BW.");
+  });
+  it("el botón de envío del formulario conserva su regla", () => {
+    expect(s).toContain(`className="h-auto max-w-full whitespace-normal py-2 ${WRAP}"`);
+  });
+});
