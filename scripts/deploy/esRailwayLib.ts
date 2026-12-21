@@ -169,6 +169,25 @@ export function testTenantDomains(env: string, only: string): Array<{ service: s
 }
 
 /** Quita del registro cualquier cosa con forma de DSN, clave o token antes de mostrarlo. */
+/**
+ * Railway guarda las líneas de registro que son JSON con «message» vacío y los campos en «attributes» ([{key,value}] con el
+ * valor serializado en JSON). Reconstruye la línea JSON original para que no se pierda (p. ej. {orden, ok:false, motivo}).
+ */
+export function logLineText(l: { message?: string | null; attributes?: Array<{ key: string; value: string }> | null }): string {
+  if (l.message && l.message.trim()) return l.message;
+  const attrs = (l.attributes ?? []).filter((a) => a && typeof a.key === "string");
+  if (!attrs.length) return l.message ?? "";
+  const o: Record<string, unknown> = {};
+  for (const a of attrs) {
+    try {
+      o[a.key] = JSON.parse(a.value);
+    } catch {
+      o[a.key] = a.value;
+    }
+  }
+  return JSON.stringify(o);
+}
+
 export const scrub = (s: string) =>
   s
     .replace(/mysql:\/\/[^\s"']+/g, "mysql://***")
