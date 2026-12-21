@@ -55,6 +55,11 @@ on:
         description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
         default: ""
+      exigir_datos:
+        description: "Una pantalla sin datos de laboratorio suficientes (estado vacío no declarado) cuenta como validación no válida (por defecto solo se informa en «Cobertura real»)"
+        type: boolean
+        required: false
+        default: false
       capturas:
         description: "Guardar captura de TODAS las rutas y anchos (retención 7 días), además de las de error"
         type: boolean
@@ -170,6 +175,7 @@ jobs:
           ROUTES: ${{ inputs.rutas }}
           ROUTES_FILE: ${{ inputs.rutas_fichero }}
           BLOCK_A11Y: ${{ inputs.bloqueo_a11y }}
+          EXIGIR_DATOS: ${{ inputs.exigir_datos }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
           WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json

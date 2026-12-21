@@ -60,6 +60,23 @@ for (const co of ["a", "b"] as const) {
   const [c] = await ess.sql(co, "SELECT id FROM categories LIMIT 1");
   const [l] = await ess.sql(co, "SELECT id FROM locations LIMIT 1");
   ok(await ess.m(co, "products.create", { slug: `producto-${co}`, title: `Producto exclusivo ${up}`, categoryId: c.id, locationId: l.id, basePrice: "24.20", taxRate: "21", productType: "own" }, ck), "products.create");
+  // Volumen y casos límite sintéticos (textos largos, importes altos, varias filas, estados distintos). Sin datos reales.
+  // Mejor esfuerzo: un fallo de un alta extra se avisa y se cuenta, pero no tumba la pila (los datos base de arriba sí son obligatorios).
+  const extra = { ok: 0, fallos: [] as string[] };
+  const tryM = async (proc: string, input: unknown) => { const r = await ess.m(co, proc, input, ck); if (r.status === 200) extra.ok++; else extra.fallos.push(`${proc}: ${r.status} ${r.text.slice(0, 120)}`); return r; };
+  const largo = "Distribuciones Internacionales de Material Deportivo y Servicios Auxiliares de Alta Montaña del Valle Septentrional";
+  for (let i = 1; i <= 14; i++) {
+    await tryM("crm.clients.create", { name: i % 4 === 0 ? `${largo} ${up}${i}` : `Laboratorio cliente ${up}${String(i).padStart(2, "0")} Ñandú-Müller`, email: `lab-${co}${i}@lab.invalid`, company: i % 3 === 0 ? `${largo} S.L.U. ${up}` : `Empresa de laboratorio ${up}${i} SL`, nif: `B0000${co === "a" ? 1 : 2}${String(100 + i)}`, city: i % 2 ? "Ciudad Ejemplo" : "Villa del Valle Muy Largo de Nombre Inventado" });
+  }
+  for (let i = 1; i <= 12; i++) {
+    await tryM("crm.leads.create", { name: i % 5 === 0 ? `Solicitud laboratorio ${up}${i}: ${largo}` : `Solicitud laboratorio ${up}${String(i).padStart(2, "0")}`, email: `lead-lab-${co}${i}@lab.invalid` });
+  }
+  const precios = ["0.00", "9.90", "149.00", "1250.50", "24999.99", "99999.99"];
+  for (let i = 0; i < precios.length; i++) {
+    await tryM("products.create", { slug: `producto-lab-${co}-${i + 1}`, title: i === 5 ? `${largo} — paquete integral de temporada completa ${up}` : `Producto de laboratorio ${up}${i + 1}`, categoryId: c.id, locationId: l.id, basePrice: precios[i], taxRate: i % 2 ? "10" : "21", productType: "own" });
+  }
+  console.log(`Datos sintéticos extra (${co}): ${extra.ok} altas correctas, ${extra.fallos.length} fallidas`);
+  for (const f of extra.fallos.slice(0, 5)) console.log(`::warning title=Dato sintético extra no creado::${f}`);
   seeded[co] = { client, lead };
 }
 // Página del sitio en borrador (la publica el recorrido de Studio, desde la interfaz)
