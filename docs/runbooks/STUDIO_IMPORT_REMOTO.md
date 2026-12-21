@@ -65,3 +65,13 @@ Para depurar un documento sin salir del canal privado: validar en local con `pnp
 ## Canal alternativo sin token: bandeja privada
 
 En vez de leer el repositorio privado (`STUDIO_IMPORT_GH_TOKEN`), los documentos pueden depositarse en el bucket privado de copias, en `<prefijo de copias>/studio-import/big-elephant/bandeja/` (la ruta exacta la imprime `studio-import-estado` mientras no hay paquete), con `fuente=bandeja`. `preparar` los lee, comprueba la huella, guarda la copia cifrada y borra los originales en claro de la bandeja. Quien deposita lo hace desde su sesión autenticada del panel de Railway (sin credenciales en ningún equipo).
+
+## Segunda carpeta de la fuente privada (`--set=adicionales`)
+
+Las acciones `studio-import-adicionales-{preparar,validar,ensayo,lotes,verificar,estado,revertir}` aplican el mismo procedimiento a una SEGUNDA carpeta del repositorio privado (`studio-import-privado-adicionales/`, solo `*.json` planos), sin tocar el piloto ni los lotes de la primera:
+
+- Prefijo privado, paquete, huella de documentos, huella de plan (incluye el conjunto), estado, ensayos e informes PROPIOS (`studio-import/big-elephant/adicionales/…`); nada se comparte con la primera carpeta.
+- Sin piloto: no hay documento Essential ni `piloto`/`piloto-completo`. El orden es `preparar` (fuente = commit, `expected_plan_hash` = huella de documentos), `validar`, `ensayo` (imprime `huellaEnsayo`), `lotes` (`expected_plan_hash` = `huellaEnsayo`), `verificar`, `estado`.
+- `lotes` exige el ensayo correcto de esa huella, aplica los lotes en orden (hasta 8 fichas cada uno; simulación, aplicación y verificación por ficha), para ante el primer error y repetirla reanuda sin duplicar.
+- `revertir` con `lote=todo` o el número de lote, y `expected_plan_hash`; solo retira borradores creados por esa carpeta y sin editar.
+- Mismas garantías: empresa y operador fijos, solo borradores nuevos (sin publicar ni sobrescribir), aprobación protegida en production, salida con recuentos y huellas únicamente.
