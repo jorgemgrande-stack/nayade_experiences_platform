@@ -214,6 +214,27 @@ if (PERFIL === "suspendida") {
   await sonda("suspendida", ckS, "crm.clients.create", { name: "[LAB] sonda", email: "sonda-susp@lab.invalid" }, "m");
   await sonda("suspendida", ckS, "tpv.createRegister", { name: "[LAB] sonda" }, "m");
 }
+// ── Rutas dinámicas con instancias sembradas (las lee el plan con «@dinamicas» en el fichero de rutas) ──────────────
+const dinamicas: string[] = [];
+if (PERFIL !== "vacia") {
+  const idDe = async (q: string) => { try { const r = await ess.sql("a", q); return r[0]?.id ?? r[0]?.n; } catch { return undefined; } };
+  const add = (ruta: string, v: unknown) => { if (v !== undefined && v !== null && v !== "") dinamicas.push(ruta.replace(":x", String(v))); };
+  add("/admin/crm/clientes/:x", await idDe("SELECT id FROM clients ORDER BY id LIMIT 1"));
+  add("/admin/personal/empleados/:x", await idDe("SELECT id FROM monitors ORDER BY id LIMIT 1"));
+  add("/admin/personal/remesas/:x", await idDe("SELECT id FROM hr_payroll_batches ORDER BY id LIMIT 1"));
+  add("/admin/restaurant-net/sala/comanda/:x", await idDe("SELECT id FROM hospo_orders ORDER BY id LIMIT 1"));
+  add("/admin/tienda/pedidos/:x", await idDe("SELECT merchant_order AS id FROM reservations WHERE channel = 'ONLINE_DIRECTO' ORDER BY id LIMIT 1"));
+  add("/admin/cms/paginas/vista-previa/:x", seeded.a?.page);
+  add("/admin/cms/idiomas/lab-pagina/:x", "en");
+  const com = await idDe("SELECT id FROM communities ORDER BY id LIMIT 1");
+  add("/admin/comunidades/:x", com);
+  add("/admin/comunidades/apartado/:x", "miembros");
+  if (com !== undefined) add("/admin/comunidades/" + com + "/:x", "miembros");
+  add("/admin/fidelizacion/:x", "monederos");
+  const ct = await idDe("SELECT id FROM esign_contracts ORDER BY id LIMIT 1") ?? await idDe("SELECT id FROM contracts ORDER BY id LIMIT 1");
+  add("/admin/contratos/:x", ct);
+  add("/admin/net/:x", "life");
+}
 // ── Origen único para el navegador ─────────────────────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".map": "application/json" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {
@@ -249,6 +270,7 @@ const info = {
   ready: true,
   perfil: PERFIL,
   port: PORT,
+  dinamicas,
   ...(supportLab ? { supportLab } : {}),
   companies: (["a", "b"] as const).map((co) => ({ co, tenantId: ess.ids[co], origin: `http://${ess.ids[co]}.localhost:${PORT}`, adminEmail: co === "a" ? adminEmailA : adminEmail(co), ...seeded[co] })),
 };

@@ -1,0 +1,2 @@
+# Rutas con identificador que la pila de laboratorio siembra (stack.json -> dinamicas)
+@dinamicas

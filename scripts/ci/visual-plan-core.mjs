@@ -50,7 +50,9 @@ export default async function plan({ stack, env }) {
   ];
   // `rutas` (coma o salto de línea): sustituye el conjunto de rutas /admin de la empresa A (p. ej. el inventario real de Soporte/UX)
   // `rutas_fichero`: ruta (relativa a la raíz del repositorio validado) de un fichero con una ruta por línea; # = comentario
-  const fromFile = env.ROUTES_FILE ? parseRutasFichero(fs.readFileSync(env.ROUTES_FILE, "utf8")) : [];
+  const rawFile = env.ROUTES_FILE ? fs.readFileSync(env.ROUTES_FILE, "utf8") : "";
+  // «@dinamicas» en el fichero: añade las rutas con identificador que la pila sembró (stack.json → dinamicas)
+  const fromFile = [...parseRutasFichero(rawFile), ...(/^\s*@dinamicas\s*$/m.test(rawFile) ? (stack.dinamicas ?? []) : [])];
   const custom = unirRutas(fromFile, parseRutasLista(env.ROUTES ?? ""));
   // Excepciones documentadas (motivo + propietario): estado vacío legítimo por depender de un servicio externo
   let excepciones = {}, evidencia = {};

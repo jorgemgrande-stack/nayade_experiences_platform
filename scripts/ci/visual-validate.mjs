@@ -171,6 +171,8 @@ function measureInPage() {
     labMarker: /\[LAB\]/.test(((document.querySelector("main") || document.body).innerText || "")),
     sample: ((document.querySelector("main") || document.body).innerText || "").replace(/\s+/g, " ").trim().slice(0, 260),
     texto: (((document.querySelector("main") || document.body).innerText || "").slice(0, 8000) + "\n" + [...document.querySelectorAll("main input, main select, main textarea")].map((e) => e.value).filter(Boolean).join(" | ")),
+    // Pantalla de «No incluido en tu plan» (restricción de LICENCIA): el producto la muestra en lugar de la sección
+    noContratada: /No incluido en tu plan/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 1500)),
     formFields: [...document.querySelectorAll("main input:not([type=hidden]), main select, main textarea")].filter((e) => e.getClientRects().length).length,
     dataRows: document.querySelectorAll("main tbody tr, main [role=row], main [data-row], main [data-testid*=row], main ul > li, main [data-testid*=card]").length,
     emptyText: /\b(no hay|sin (datos|resultados|registros|clientes|elementos)|a[uú]n no|todav[ií]a no|no se (han )?encontr|vac[ií]o|no results)\b/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 4000)),
@@ -259,6 +261,7 @@ async function sweep(target) {
       else if (net403) scr = "error-permisos";
       else if (m.loginForm && !rt.allowLogin) scr = "login";
       else if (defects.some((d) => d.startsWith("redirección"))) scr = "redireccion";
+      else if (m.noContratada) scr = "no-contratada";
       else if (rt.allowEmpty) scr = "vacio-legitimo";
       else if (m.contentChars < 60 || m.controls < 2 || (m.headings < 1 && !m.labMarker) || (m.emptyText && m.dataRows < 2 && m.formFields < 6 && !m.labMarker)) scr = "sin-datos";
       else scr = "funcional";
@@ -369,7 +372,7 @@ for (const t of plan.targets ?? []) {
   }
 }
 // ---- Cobertura real por estado de pantalla (ruta x ancho x tema) ----
-const ESTADOS = ["funcional", "vacio-legitimo", "sin-datos", "login", "redireccion", "error-carga", "error-permisos", "no-medida"];
+const ESTADOS = ["funcional", "vacio-legitimo", "no-contratada", "sin-datos", "login", "redireccion", "error-carga", "error-permisos", "no-medida"];
 const byRoute = new Map();
 for (const r of rows) { const k = r.target + "|" + r.route; (byRoute.get(k) ?? byRoute.set(k, []).get(k)).push(r); }
 const cover = [...byRoute.entries()].map(([k, rs]) => {
@@ -382,12 +385,12 @@ const acreditadas = cnt("funcional") + cnt("vacio-legitimo");
 fs.writeFileSync(path.join(OUT, "cobertura.json"), JSON.stringify({ rutas: cover.length, acreditadas, exigirDatos: REQUIRE_DATA, porEstado: Object.fromEntries([...ESTADOS, "parcial"].map((e) => [e, cnt(e)])), cover }, null, 1));
 md.push("", "### Cobertura real por pantalla (que responda no la acredita)", "", `Rutas medidas: **${cover.length}** · acreditadas (funcional o vacío legítimo declarado): **${acreditadas}** · ${[...ESTADOS, "parcial"].filter((e) => cnt(e)).map((e) => e + ": " + cnt(e)).join(" · ")} · con regresión: ${cover.filter((c) => c.regresion).length}${REQUIRE_DATA ? " · modo EXIGIR DATOS" : ""}`);
 // Estado por ruta (verificada / parcial / defectuosa / pendiente) a partir de los estados de cobertura
-const estadoRuta = (c) => c.state === "funcional" || c.state === "vacio-legitimo" ? (c.regresion ? "defectuosa" : "verificada") : c.state === "parcial" ? "parcial" : ["error-carga", "error-permisos", "redireccion"].includes(c.state) ? "defectuosa" : "pendiente";
+const estadoRuta = (c) => c.state === "funcional" || c.state === "vacio-legitimo" ? (c.regresion ? "defectuosa" : "verificada") : c.state === "parcial" ? "parcial" : ["error-carga", "error-permisos", "redireccion"].includes(c.state) ? "defectuosa" : c.state === "no-contratada" ? "fuera-de-alcance" : "pendiente";
 const porEstadoRuta = {};
 for (const c of cover) (porEstadoRuta[estadoRuta(c)] ??= []).push(c);
 fs.writeFileSync(path.join(OUT, "estado-rutas.json"), JSON.stringify(cover.map((c) => ({ target: c.target, route: c.route, estado: estadoRuta(c), detalle: c.state, estados: c.estados })), null, 1));
-md.push("", "### Estado por ruta", "", "verificada = funcional o vacío legítimo sin regresión · parcial = estados mixtos · defectuosa = error de carga/permisos, redirección o regresión · pendiente = sin datos, login o no medida", "", `verificadas: **${(porEstadoRuta.verificada ?? []).length}** · parciales: **${(porEstadoRuta.parcial ?? []).length}** · defectuosas: **${(porEstadoRuta.defectuosa ?? []).length}** · pendientes: **${(porEstadoRuta.pendiente ?? []).length}**`);
-for (const e of ["defectuosa", "parcial", "pendiente"]) for (const c of (porEstadoRuta[e] ?? []).slice(0, 80)) md.push(`- ${e} \`${c.target}\` \`${c.route}\` (${c.state}${c.state === "parcial" ? ": " + c.estados.join(", ") : ""})`);
+md.push("", "### Estado por ruta", "", "verificada = funcional o vacío legítimo sin regresión · parcial = estados mixtos · defectuosa = error de carga/permisos, redirección o regresión · pendiente = sin datos, login o no medida", "", `verificadas: **${(porEstadoRuta.verificada ?? []).length}** · parciales: **${(porEstadoRuta.parcial ?? []).length}** · defectuosas: **${(porEstadoRuta.defectuosa ?? []).length}** · pendientes: **${(porEstadoRuta.pendiente ?? []).length}** · fuera de alcance justificado (no contratada en el plan): **${(porEstadoRuta["fuera-de-alcance"] ?? []).length}**`);
+for (const e of ["defectuosa", "parcial", "pendiente", "fuera-de-alcance"]) for (const c of (porEstadoRuta[e] ?? []).slice(0, 80)) md.push(`- ${e} \`${c.target}\` \`${c.route}\` (${c.state}${c.state === "parcial" ? ": " + c.estados.join(", ") : ""})`);
 const exc = [...new Map(rows.filter((r) => r.excepcion).map((r) => [r.route, r.excepcion])).entries()];
 if (exc.length) md.push("", "### Excepciones documentadas (vacío legítimo por servicio externo)", "", ...exc.map(([r, e]) => `- \`${r}\`: ${e}`));
 for (const c of cover.filter((c) => !["funcional", "vacio-legitimo"].includes(c.state)).slice(0, 25)) md.push(`- NO ACREDITADA \`${c.target}\` \`${c.route}\`: ${c.state}${c.state === "parcial" ? " (" + c.estados.join(", ") + ")" : ""}`);
