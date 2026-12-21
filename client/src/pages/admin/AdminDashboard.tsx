@@ -67,6 +67,7 @@ function Panel({ title, icon: Icon, iconColor, children, action, badge }: {
   return (
     <div className="rounded-xl border border-border/50 overflow-hidden bg-card/40">
       <div className="flex items-center justify-between px-4 py-3.5 border-b border-border/30">
+        <span style={{ color: "#d0d0d0", background: "#ffffff" }}>Defecto deliberado: contraste 1.5 a 1</span><button type="button" aria-label="defecto" style={{ width: 20, height: 20 }}>x</button>
         <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
           <Icon className={cn("w-3.5 h-3.5", iconColor)} />
           {title}
