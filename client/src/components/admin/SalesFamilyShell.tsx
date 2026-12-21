@@ -262,7 +262,7 @@ export function SummaryStrip({ items, label, trailing, className }: { items: Sum
                 <span className="overflow-hidden text-ellipsis whitespace-nowrap">{it.label}</span>
               </span>
               <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-                <span className={cn("text-lg font-semibold leading-tight tabular-nums", it.primary ? "text-brand-strong dark:[color:color-mix(in_oklab,var(--primary)_72%,white)]" : "text-foreground")}>{it.value}</span>
+                <span className={cn("text-lg font-semibold leading-tight tabular-nums", it.primary ? "[color:color-mix(in_oklab,var(--primary)_68%,black)] dark:[color:color-mix(in_oklab,var(--primary)_72%,white)]" : "text-foreground")}>{it.value}</span>
                 {it.detail && <span className="overflow-hidden text-ellipsis text-xs text-muted-foreground">{it.detail}</span>}
               </span>
             </>
