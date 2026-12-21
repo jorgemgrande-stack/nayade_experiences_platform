@@ -5,7 +5,7 @@
  *          OUT_DIR (ci-out), STRICT=true (sale con error si hay defectos).
  * Por URL y ancho mide (mismos criterios que Admin 2.0): desborde horizontal, texto <12px, contenido recortado,
  * errores de consola/página, respuestas 4xx/5xx, imágenes rotas; y SEO básico: title, meta description, h1 único, lang, canonical.
- * Solo permite https en *.bigelephant.es (y los dominios de ALLOW); cualquier otra petición del navegador se aborta.
+ * Solo permite https en *.bigelephant.es (y los dominios de ALLOW); ALLOW_LECTURA añade dominios de SOLO LECTURA (GET de imagen, estilos, fuentes); CAPTURAS=true guarda una captura de cada URL y ancho. Solo permite https en *.bigelephant.es (y los dominios de ALLOW); cualquier otra petición del navegador se aborta.
  */
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
@@ -16,6 +16,11 @@ const WIDTHS = (process.env.WIDTHS ?? "360,390,768,1366,1440,1920").split(/[\s,]
 const URLS = (process.env.URLS ?? "").split(/[\s,]+/).filter(Boolean);
 const EXTRA = (process.env.ALLOW ?? "").split(/[\s,]+/).filter(Boolean).map((d) => d.toLowerCase());
 const STRICT = process.env.STRICT === "true";
+// Dominios de SOLO LECTURA (GET de imágenes, estilos, fuentes y vídeo); nunca escritura ni formularios
+const READ = (process.env.ALLOW_LECTURA ?? "").split(/[\s,]+/).filter(Boolean).map((d) => d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
+const readHost = (h) => READ.some((d) => h.toLowerCase() === d || h.toLowerCase().endsWith("." + d));
+const ALL_SHOTS = process.env.CAPTURAS === "true";
+let allShots = 0;
 const MAX_SHOTS = 25;
 fs.mkdirSync(path.join(OUT, "screens"), { recursive: true });
 
@@ -34,6 +39,16 @@ if (targets.length > 60) { console.error("Máximo 60 URLs por ejecución."); pro
 
 function measureInPage() {
   const de = document.documentElement;
+  const hiddenDeep = (el) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0 || n.hidden || n.getAttribute("aria-hidden") === "true" || (n.tagName === "DETAILS" && !n.open && n !== el)) return true;
+      if (n.id && document.querySelector(`[aria-expanded="false"][aria-controls="${CSS.escape(n.id)}"]`)) return true;
+      if (n.matches?.('[data-state="closed"]')) return true;
+    }
+    const r = el.getBoundingClientRect();
+    return r.right <= 0 || r.left >= window.innerWidth;
+  };
   const small = []; let nSmall = 0;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -47,14 +62,16 @@ function measureInPage() {
   for (const e of document.querySelectorAll("body *")) {
     const c = getComputedStyle(e); const r = e.getBoundingClientRect();
     if (!r.width || !r.height || c.visibility === "hidden" || c.display === "none") continue;
-    const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis" || (c.webkitLineClamp && c.webkitLineClamp !== "none");
+    // line-clamp es un recorte intencionado (no cuenta) y los menús/desplegables cerrados no se ven (tampoco)
+    if (c.webkitLineClamp && c.webkitLineClamp !== "none") continue;
+    const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis";
     const txt = (e.textContent || "").trim();
-    if (!clips || !txt || e.closest(".sr-only")) continue;
+    if (!clips || !txt || e.closest(".sr-only") || hiddenDeep(e)) continue;
     const dv = e.scrollHeight - e.clientHeight, dh = e.scrollWidth - e.clientWidth;
     if (dv > 1 || dh > 1) inner.push({ el: (e.tagName + "." + String(e.className).split(" ").slice(0, 3).join(".")).slice(0, 70), dv, dh, text: txt.slice(0, 70) });
   }
   const broken = [];
-  for (const i of document.images) { const r = i.getBoundingClientRect(); if (i.complete && i.naturalWidth === 0 && i.currentSrc && r.width > 0) broken.push(i.currentSrc.slice(0, 120)); }
+  for (const i of document.images) { const r = i.getBoundingClientRect(); if (i.complete && i.naturalWidth === 0 && i.currentSrc && r.width > 0 && !hiddenDeep(i)) broken.push(i.currentSrc.slice(0, 120)); }
   const meta = (n) => document.querySelector(`meta[name="${n}"]`)?.getAttribute("content")?.trim() ?? "";
   return {
     overflowX: de.scrollWidth - de.clientWidth, nSmall, small, inner: inner.length, innerSample: inner.slice(0, 5), broken,
@@ -72,7 +89,7 @@ const run = async ([url, w]) => {
   const blockedImgs = [];
   await ctx.route("**/*", (route) => {
     const u = route.request().url();
-    let ok = false; try { const x = new URL(u); ok = ["data:", "blob:", "about:"].includes(x.protocol) || (x.protocol === "https:" && allowedHost(x.hostname)); } catch { ok = true; }
+    let ok = false; try { const x = new URL(u); ok = ["data:", "blob:", "about:"].includes(x.protocol) || (x.protocol === "https:" && (allowedHost(x.hostname) || (readHost(x.hostname) && route.request().method() === "GET" && ["image", "stylesheet", "font", "media"].includes(route.request().resourceType())))); } catch { ok = true; }
     if (ok) return route.continue();
     blocked++; if (route.request().resourceType() === "image") blockedImgs.push(u.slice(0, 100));
     return route.abort("blockedbyclient");
@@ -98,6 +115,9 @@ const run = async ([url, w]) => {
   if (m.overflowX > 1) defects.push(`desborde horizontal ${m.overflowX}px`);
   if (m.nSmall > 0) defects.push(`${m.nSmall} textos <12px`);
   if (m.inner > 0) defects.push(`${m.inner} elementos con contenido recortado`);
+  // Las imágenes cuyo dominio bloquea la política de la auditoría no cuentan como rotas (se indican aparte)
+  const policyBlocked = (m.broken ?? []).filter((u) => { try { const h = new URL(u).hostname; return !allowedHost(h) && !readHost(h); } catch { return false; } });
+  m.broken = (m.broken ?? []).filter((u) => !policyBlocked.includes(u));
   if (m.broken?.length) defects.push(`${m.broken.length} imágenes rotas`);
   if ([...new Set(errs)].length) defects.push(`${[...new Set(errs)].length} errores de consola/página`);
   if (net.some((x) => /^[45]/.test(x))) defects.push(`${net.filter((x) => /^[45]/.test(x)).length} respuestas 4xx/5xx`);
@@ -108,12 +128,17 @@ const run = async ([url, w]) => {
   if (m.seo.h1?.length !== 1) seo.push(`${m.seo.h1?.length ?? 0} h1 (debe haber uno)`);
   if (!m.seo.lang) seo.push("sin lang en <html>");
   let shot = null;
+  if (ALL_SHOTS && allShots < 500) {
+    const f = `screens/all/${new URL(url).hostname.split(".")[0]}${new URL(url).pathname.replace(/[^a-z0-9]+/gi, "_").slice(0, 50)}-${w}.jpg`;
+    fs.mkdirSync(path.join(OUT, "screens", "all"), { recursive: true });
+    await page.screenshot({ path: path.join(OUT, f), type: "jpeg", quality: 60 }).then(() => { allShots++; }).catch(() => {});
+  }
   if (defects.length && shots < MAX_SHOTS) {
     shot = `screens/${new URL(url).pathname.replace(/[^a-z0-9]+/gi, "_").slice(0, 50)}-${w}.png`;
     await page.screenshot({ path: path.join(OUT, shot) }).catch(() => { shot = null; });
     if (shot) shots++;
   }
-  results.push({ url, w, status, verdict: defects.length ? "FAIL" : "OK", defects, seoIssues: seo, seo: m.seo, small: m.small, innerSample: m.innerSample, broken: m.broken, errs: [...new Set(errs)].slice(0, 4), net: [...new Set(net)].slice(0, 4), externalImagesBlocked: blockedImgs.length, shot });
+  results.push({ url, w, status, verdict: defects.length ? "FAIL" : "OK", defects, seoIssues: seo, seo: m.seo, small: m.small, innerSample: m.innerSample, broken: m.broken, errs: [...new Set(errs)].slice(0, 4), net: [...new Set(net)].slice(0, 4), externalImagesBlocked: blockedImgs.length, imagesBlockedByPolicy: policyBlocked.length, shot });
   console.log(`${defects.length ? "FAIL" : "ok  "} ${w} ${url}${defects.length ? " — " + defects.join("; ") : ""}${seo.length ? " [SEO: " + seo.join("; ") + "]" : ""}`);
   await ctx.close();
 };

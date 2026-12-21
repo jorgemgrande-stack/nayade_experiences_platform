@@ -16,6 +16,15 @@ on:
         description: "Dominios adicionales permitidos (coma). Por defecto solo *.bigelephant.es"
         required: false
         default: ""
+      allow_lectura:
+        description: "Dominios de SOLO LECTURA (GET de imágenes, estilos, fuentes y vídeo; nunca escritura ni formularios), p. ej. el dominio propio del tenant"
+        required: false
+        default: ""
+      capturas:
+        description: "Guardar captura de TODAS las URLs y anchos (retención 7 días), además de las de error"
+        type: boolean
+        required: false
+        default: false
       anchos:
         description: "Anchos en px, separados por coma"
         required: false
@@ -50,6 +59,8 @@ jobs:
         env:
           URLS: ${{ inputs.urls }}
           ALLOW: ${{ inputs.allow }}
+          ALLOW_LECTURA: ${{ inputs.allow_lectura }}
+          CAPTURAS: ${{ inputs.capturas }}
           WIDTHS: ${{ inputs.anchos }}
           STRICT: ${{ inputs.estricto }}
           OUT_DIR: ${{ github.workspace }}/ci-out

@@ -32,6 +32,8 @@ const WIDTHS = (process.env.WIDTHS ?? "390,768,1366,1440,1920").split(/[\s,]+/).
 const GROUPS = (process.env.GROUPS ?? "").split(/[\s,]+/).filter(Boolean);
 const STRICT = process.env.STRICT === "true";
 const MAX_SHOTS = 30;
+const ALL_SHOTS = process.env.CAPTURAS === "true";
+let allShots = 0;
 fs.mkdirSync(path.join(OUT, "screens"), { recursive: true });
 
 let BASELINE = null;
@@ -50,6 +52,16 @@ const isLocalFor = (hosts) => (u) => { try { const x = new URL(u); return hosts.
 /** Se ejecuta en la página: devuelve las mediciones. */
 function measureInPage() {
   const de = document.documentElement;
+  const hiddenDeep = (el) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0 || n.hidden || n.getAttribute("aria-hidden") === "true" || (n.tagName === "DETAILS" && !n.open && n !== el)) return true;
+      if (n.id && document.querySelector(`[aria-expanded="false"][aria-controls="${CSS.escape(n.id)}"]`)) return true;
+      if (n.matches?.('[data-state="closed"]')) return true;
+    }
+    const r = el.getBoundingClientRect();
+    return r.right <= 0 || r.left >= window.innerWidth;
+  };
   const small = []; let nSmall = 0;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -64,9 +76,10 @@ function measureInPage() {
   for (const e of document.querySelectorAll("body *")) {
     const c = getComputedStyle(e); const r = e.getBoundingClientRect();
     if (!r.width || !r.height || c.visibility === "hidden" || c.display === "none") continue;
-    const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis" || (c.webkitLineClamp && c.webkitLineClamp !== "none");
+    if (c.webkitLineClamp && c.webkitLineClamp !== "none") continue; // recorte intencionado
+    const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis";
     const txt = (e.textContent || "").trim();
-    if (!clips || !txt || e.closest(".sr-only")) continue; // texto solo para lectores de pantalla: no es visible
+    if (!clips || !txt || e.closest(".sr-only") || hiddenDeep(e)) continue; // texto solo para lectores de pantalla: no es visible
     if (e.closest("aside,[data-sidebar]") || /sidebar-/.test(String(e.className))) { shell++; continue; } // menú lateral global: se cuenta aparte
     const dv = e.scrollHeight - e.clientHeight, dh = e.scrollWidth - e.clientWidth;
     if (dv > 1 || dh > 1) inner.push({ el: (e.tagName + "." + String(e.className).split(" ").slice(0, 3).join(".")).slice(0, 70), dv, dh, text: txt.slice(0, 70) });
@@ -150,6 +163,10 @@ async function sweep(target) {
       if (!m.blankPage && !m.fatal && ((!rt.allowEmpty && m.contentChars < 60) || m.controls < 2 || m.headings < 1)) defects.push(`pantalla sin contenido real (${m.contentChars} caracteres, ${m.controls} controles, ${m.headings} cabeceras)`);
       const warns = [m.shellClipped ? `menú lateral global con ${m.shellClipped} texto(s) recortado(s) (no cuenta)` : null, uniqNet.filter((x) => !/^5/.test(x)).length ? `respuestas 4xx: ${uniqNet.filter((x) => !/^5/.test(x)).join("; ")}` : null].filter(Boolean);
       let shot = null;
+      if (ALL_SHOTS && allShots < 800) {
+        fs.mkdirSync(path.join(OUT, "screens", "all"), { recursive: true });
+        await page.screenshot({ path: path.join(OUT, `screens/all/${target.name}-${theme}-${w}-${route.replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.jpg`), type: "jpeg", quality: 55 }).then(() => { allShots++; }).catch(() => {});
+      }
       if (defects.length && shots < MAX_SHOTS) {
         shot = `screens/${target.name}-${theme}-${w}-${route.replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.png`;
         await page.screenshot({ path: path.join(OUT, shot), fullPage: false }).catch(() => { shot = null; });

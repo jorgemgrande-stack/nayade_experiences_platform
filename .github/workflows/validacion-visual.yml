@@ -46,6 +46,11 @@ on:
         description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
         default: ""
+      capturas:
+        description: "Guardar captura de TODAS las rutas y anchos (retención 7 días), además de las de error"
+        type: boolean
+        required: false
+        default: false
       anchos:
         description: "Anchos en px, separados por coma"
         required: false
@@ -148,6 +153,7 @@ jobs:
         env:
           WIDTHS: ${{ inputs.anchos || '360,390,768,1366,1440,1920' }}
           GROUPS: ${{ inputs.grupos }}
+          CAPTURAS: ${{ inputs.capturas }}
           ROUTES: ${{ inputs.rutas }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
