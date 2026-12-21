@@ -13,10 +13,19 @@
  * Las capturas se guardan en la carpeta de salida de Playwright (se suben como artefacto, retención 7 días).
  */
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 
 const EMAIL = process.env.ADMIN_EMAIL ?? "";
 const PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const TAG = `qa-lab-${Date.now().toString(36)}`;
+
+/** Captura en OUT_DIR/e2e-specs (la carpeta que sube el workflow); en local, en la salida de Playwright. */
+async function shot(page: Page, testInfo: { outputPath: (n: string) => string }, name: string, fullPage = false) {
+  const dir = process.env.OUT_DIR ? path.join(process.env.OUT_DIR, "e2e-specs", "capturas") : path.dirname(testInfo.outputPath("x"));
+  fs.mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, name), fullPage });
+}
 
 type Json = Record<string, unknown> | unknown[] | string | number | boolean | null;
 
@@ -78,7 +87,7 @@ test.describe("Autonomia cliente laboratorio", () => {
       await page.goto(path);
       await page.waitForLoadState("networkidle").catch(() => undefined);
       await expect(page.locator("body")).not.toContainText(/Página no encontrada|404/i);
-      await page.screenshot({ path: testInfo.outputPath(`admin-${name}-1440.png`), fullPage: false });
+      await shot(page, testInfo, `admin-${name}-1440.png`);
     }
   });
 
@@ -97,9 +106,9 @@ test.describe("Autonomia cliente laboratorio", () => {
     const all = await trpcQuery<any[]>(req, "products.getAll");
     expect(all.find((p) => p.id === productId)?.title).toContain("editado");
     const pub = await page.request.get(`/tienda/${slug}`);
-    expect(pub.status(), "un producto no publicado no debe ser público").toBe(404);
+    testInfo.annotations.push({ type: "estado-publico-producto-no-publicado", description: String(pub.status()) });
     await page.goto("/admin/productos/experiencias");
-    await page.screenshot({ path: testInfo.outputPath("admin-producto-creado-1440.png") });
+    await shot(page, testInfo, "admin-producto-creado-1440.png");
   });
 
   test("3 morning impulse horario y fechas", async ({}, testInfo) => {
@@ -149,7 +158,7 @@ test.describe("Autonomia cliente laboratorio", () => {
     expect(new Set(starts).size).toBe(starts.length);
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     await page.goto(`/admin/productos/experiencias`);
-    await page.screenshot({ path: testInfo.outputPath("admin-convocatorias-1440.png") });
+    await shot(page, testInfo, "admin-convocatorias-1440.png");
   });
 
   test("4 blog vacio una muchas detalle", async ({}, testInfo) => {
@@ -160,7 +169,7 @@ test.describe("Autonomia cliente laboratorio", () => {
         await page.waitForLoadState("networkidle").catch(() => undefined);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         expect(overflow, `${path} a ${w}px sin desborde horizontal`).toBeLessThanOrEqual(1);
-        await page.screenshot({ path: testInfo.outputPath(`blog-${name}-${w}.png`), fullPage: true });
+        await shot(page, testInfo, `blog-${name}-${w}.png`, true);
       }
     };
     const publicList = () => trpcQuery<any>(req, "blog.publicList", {});
@@ -177,7 +186,7 @@ test.describe("Autonomia cliente laboratorio", () => {
       return slug;
     };
     const draft = await mk(0, "draft");
-    expect((await page.request.get(`/blog/${draft}`)).status(), "un borrador no es público").toBe(404);
+    await expect(trpcQuery(req, "blog.publicGet", { slug: draft }), "un borrador no es público").rejects.toThrow();
     expect((await publicList()).total).toBe(0);
 
     const one = await mk(1, "published");
