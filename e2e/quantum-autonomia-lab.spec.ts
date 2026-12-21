@@ -52,7 +52,7 @@ const madridHm = (ms: number) => new Date(ms).toLocaleTimeString("sv-SE", { time
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("Autonomía del cliente · laboratorio", () => {
+test.describe("Autonomia cliente laboratorio", () => {
   test.skip(!EMAIL || !PASSWORD, "Faltan ADMIN_EMAIL/ADMIN_PASSWORD del laboratorio");
   let page: Page;
   let req: APIRequestContext;
@@ -73,7 +73,7 @@ test.describe("Autonomía del cliente · laboratorio", () => {
     if (productId) await trpcMutate(req, "products.delete", { id: productId }).catch(() => undefined);
   });
 
-  test("1 · panel: Inicio, Productos y CRM abren (capturas del administrador)", async ({}, testInfo) => {
+  test("1 panel abre y capturas admin", async ({}, testInfo) => {
     for (const [name, path] of [["inicio", "/admin"], ["productos", "/admin/productos/experiencias"], ["crm", "/admin/crm"]] as const) {
       await page.goto(path);
       await page.waitForLoadState("networkidle").catch(() => undefined);
@@ -82,7 +82,7 @@ test.describe("Autonomía del cliente · laboratorio", () => {
     }
   });
 
-  test("2 · producto: crear (no publicado), editar y comprobar que no es público", async ({}, testInfo) => {
+  test("2 producto crear editar no publico", async ({}, testInfo) => {
     const cats = await trpcQuery<any[]>(req, "products.getCategories");
     const locs = await trpcQuery<any[]>(req, "products.getLocations");
     test.skip(!cats.length || !locs.length, "La empresa de laboratorio no tiene categorías o ubicaciones");
@@ -93,7 +93,7 @@ test.describe("Autonomía del cliente · laboratorio", () => {
     });
     productId = Number(created?.id ?? created);
     expect(productId).toBeGreaterThan(0);
-    await trpcMutate(req, "products.update", { id: productId, data: { title: `QA laboratorio editado ${TAG}` } });
+    await trpcMutate(req, "products.update", { id: productId, title: `QA laboratorio editado ${TAG}` });
     const all = await trpcQuery<any[]>(req, "products.getAll");
     expect(all.find((p) => p.id === productId)?.title).toContain("editado");
     const pub = await page.request.get(`/tienda/${slug}`);
@@ -102,7 +102,7 @@ test.describe("Autonomía del cliente · laboratorio", () => {
     await page.screenshot({ path: testInfo.outputPath("admin-producto-creado-1440.png") });
   });
 
-  test("3 · Morning Impulse: convocatoria 08:00-08:30, cambio de hora y próximas fechas", async ({}, testInfo) => {
+  test("3 morning impulse horario y fechas", async ({}, testInfo) => {
     test.skip(!productId, "Depende del producto del paso 2");
     const monday = nextMonday();
     const created = await trpcMutate<any>(req, "products.editions.create", {
@@ -152,7 +152,7 @@ test.describe("Autonomía del cliente · laboratorio", () => {
     await page.screenshot({ path: testInfo.outputPath("admin-convocatorias-1440.png") });
   });
 
-  test("4 · blog: vacío, una entrada, muchas, detalle y borrador no visible (390 y 1440)", async ({}, testInfo) => {
+  test("4 blog vacio una muchas detalle", async ({}, testInfo) => {
     const shots = async (name: string, path: string) => {
       for (const [w, h] of [[390, 844], [1440, 900]] as const) {
         await page.setViewportSize({ width: w, height: h });
