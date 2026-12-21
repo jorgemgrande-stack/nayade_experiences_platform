@@ -94,7 +94,11 @@ for (const [name, profile] of [["Pixel 7 (emulado)", pixel], ["iPhone 13 (emulad
         await page.waitForTimeout(6500);
         expect(await selected(), "detenido: no debe avanzar solo").toBe(before);
         // Con toques: siguiente hasta la última página, y de vuelta
-        for (let i = 0; i < total - 1; i++) await region.getByRole("button", { name: "Siguiente" }).tap();
+        // (un toque cada vez: el siguiente se calcula desde la página ya mostrada)
+        for (let i = 0; i < total - 1; i++) {
+          await region.getByRole("button", { name: "Siguiente" }).tap();
+          await expect(region.locator('[role="tab"][aria-selected="true"]')).toHaveAttribute("aria-label", `Ir a la página ${i + 2}`, { timeout: 10_000 });
+        }
         await expect(region.locator('[role="tab"][aria-selected="true"]')).toHaveAttribute("aria-label", `Ir a la página ${total}`, { timeout: 10_000 });
         await region.getByRole("button", { name: "Anterior" }).tap();
         await expect(region.locator('[role="tab"][aria-selected="true"]')).toHaveAttribute("aria-label", `Ir a la página ${total - 1}`, { timeout: 10_000 });
@@ -119,8 +123,14 @@ for (const [name, profile] of [["Pixel 7 (emulado)", pixel], ["iPhone 13 (emulad
       await page.goto("/admin/studio/" + slug, { waitUntil: "domcontentloaded" });
       // En móvil los paneles están plegados: se abren con el icono de panel de la barra superior
       const estructura = page.getByRole("tab", { name: "Estructura" });
+      await page.waitForTimeout(8000);
       if (!(await estructura.isVisible().catch(() => false))) await page.touchscreen.tap(67, 20);
-      await estructura.tap({ timeout: 60_000 });
+      await page.waitForTimeout(1500);
+      if (!(await estructura.isVisible().catch(() => false))) {
+        const top = await page.evaluate(() => [...document.querySelectorAll("button,[role=tab]")].map((e) => { const r = e.getBoundingClientRect(); return { n: (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 30), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), v: r.width > 0 }; }).filter((e) => e.v && e.y < 120));
+        throw new Error("No aparece la pestaña Estructura en móvil; controles de la barra superior: " + JSON.stringify(top) + " viewport " + JSON.stringify(page.viewportSize()));
+      }
+      await estructura.tap();
       const items = page.locator("ol[aria-label='Bloques de la página'] > li");
       await expect(items).toHaveCount(3, { timeout: 60_000 });
       await items.nth(0).locator("button").first().tap();
