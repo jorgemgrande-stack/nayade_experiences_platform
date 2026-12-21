@@ -5,9 +5,9 @@
  * Invariantes: nunca pantalla en blanco permanente, nunca bucle de recargas (≤2 cargas del documento), mensaje accionable.
  */
 import { test, type Page } from "@playwright/test";
-import { Recorrido, pila, ctx, montada, exige } from "./helpers";
+import { Recorrido, pila, ctx, montada, montadaEspera, exige } from "./helpers";
 
-test.setTimeout(150_000);
+test.setTimeout(120_000);
 const AVISO = /^(Recargar|Neu laden)$/;
 const ACCION = /recargar|reintentar|neu laden/i;
 const RUTA_LAZY = "/solicitar-anulacion";
@@ -24,17 +24,27 @@ async function abrir(c: any, url: string, opts: { entrada?: (route: any, n: numb
 /** Qué ve el usuario pasado el tiempo: app montada, aviso/botón accionable o blanco. */
 async function estado(p: Page, esperaMs: number) {
   const fin = Date.now() + esperaMs;
+  if (await p.getByRole("button", { name: AVISO }).isVisible().catch(() => false)) return "aviso-guardian";
   while (Date.now() < fin) {
     if (await montada(p)) { const btn = await p.getByRole("button", { name: ACCION }).count(); const txt = (await p.locator("body").innerText().catch(() => "")); if (btn && /No se pudo|Algo no ha ido bien|Die Anwendung/.test(txt)) return "mensaje+accion"; if (!btn || !/No se pudo|Algo no ha ido bien/.test(txt)) return "app"; }
+    if (await p.getByRole("button", { name: AVISO }).isVisible().catch(() => false)) return "aviso-guardian";
     await p.waitForTimeout(500);
   }
   return (await p.locator("body").innerText().catch(() => "")).trim().length ? "contenido-sin-montar" : "BLANCO";
 }
 
-test("simulación de fallos de red y recursos antiguos", async ({ browser }) => {
-  const s = pila(); test.skip(s.perfil !== "a", "solo perfil A");
-  const A = s.companies[0]; const r = new Recorrido("resiliencia-red");
-  const nuevo = () => ctx(browser);
+let browserRef: any;
+const s = pila(); const A = s.companies[0];
+const nuevo = () => ctx(browserRef);
+/** Cada paso es un test independiente (timeout propio): un paso lento no arrastra a los demás. */
+function caso(id: string, esperado: string, fn: () => Promise<string | void>) {
+  test(id, async ({ browser }) => {
+    test.skip(s.perfil !== "a", "solo perfil A"); browserRef = browser;
+    const rr = new Recorrido("resiliencia-red"); await rr.paso(id, esperado, fn); rr.cerrar();
+  });
+}
+const r = { paso: caso, nota: (id: string, e: string, real: string, v: "observado" | "no-medible" = "observado") => new Recorrido("resiliencia-red").nota(id, e, real, v), cerrar() {} };
+{
 
   await r.paso("F1 entrada 404 (índice antiguo)", "aviso con «Recargar» o UNA recarga; ≤2 cargas del documento; nunca blanco", async () => {
     const c = await nuevo(); const m = await abrir(c, `${A.origin}/`, { entrada: (rt) => rt.fulfill({ status: 404, contentType: "text/html", body: "no" }) });
@@ -85,7 +95,7 @@ test("simulación de fallos de red y recursos antiguos", async ({ browser }) => 
   };
   await r.paso("F8 chunk perezoso 404 transitorio (despliegue en curso)", "preloadError → UNA recarga automática y la página abre bien", async () => {
     const c = await nuevo(); const k = await romperChunks(c, "una-vez"); const p = await c.newPage(); let docs = 0; p.on("request", (q) => { if (q.resourceType() === "document") docs++; });
-    await p.goto(`${A.origin}/`, { waitUntil: "load" }); exige(await montada(p), "no monta"); k.activar(); await navegarLazy(p);
+    await p.goto(`${A.origin}/`, { waitUntil: "load" }); exige(await montadaEspera(p), "no monta"); k.activar(); await navegarLazy(p);
     await p.waitForTimeout(6000); const e = await estado(p, 20_000); exige(e !== "BLANCO", "blanco tras fallo de chunk"); exige(docs <= 2, `bucle ${docs}`);
     const url = p.url().replace(A.origin, ""); await c.close(); return `${e} · docs=${docs} · chunks rotos=${k.fallos()} · url=${url}`;
   });
@@ -97,7 +107,7 @@ test("simulación de fallos de red y recursos antiguos", async ({ browser }) => 
   });
   await r.paso("F10 offline al abrir una página perezosa", "sin conexión no se recarga (evita la página del navegador); mensaje con «Reintentar»; al volver la red se recupera", async () => {
     const c = await nuevo(); const p = await c.newPage(); let docs = 0; p.on("request", (q) => { if (q.resourceType() === "document") docs++; });
-    await p.goto(`${A.origin}/`, { waitUntil: "load" }); exige(await montada(p), "no monta");
+    await p.goto(`${A.origin}/`, { waitUntil: "load" }); exige(await montadaEspera(p), "no monta");
     await c.setOffline(true); await navegarLazy(p); await p.waitForTimeout(5000);
     exige(docs === 1, `recargó sin conexión (docs=${docs})`); const durante = await estado(p, 8000); exige(durante !== "BLANCO", "blanco sin conexión");
     await c.setOffline(false); const btn = p.getByRole("button", { name: ACCION }).first();
@@ -119,7 +129,6 @@ test("simulación de fallos de red y recursos antiguos", async ({ browser }) => 
     const p = await c.newPage(); let docs = 0; p.on("request", (q) => { if (q.resourceType() === "document") docs++; });
     await p.goto(`${A.origin}/`, { waitUntil: "commit" }); const e = await estado(p, 40_000); exige(e === "app", `estado ${e}`); await c.close(); return `${e} · docs=${docs}`;
   });
-  r.nota("F14 cabeceras de caché del HTML (no-cache) y de /assets", "Cache-Control: no-cache en index.html", "no medible aquí: la pila de laboratorio sirve el cliente con su propio servidor estático (no el serveStatic de producción); lo cubre server/indexSinCache.test.ts (vitest de la PR #1582)", "no-medible");
-  r.nota("F15 caché del navegador entre despliegues / service worker", "bundle viejo servido desde caché disco/SW", "no medible en un único despliegue de laboratorio (no hay dos versiones reales); se emula solo con rutas 404 (F8/F9). No hay service worker declarado en el cliente", "no-medible");
-  r.cerrar();
-});
+  if (s.perfil === "a") r.nota("F14 cabeceras de caché del HTML (no-cache) y de /assets", "Cache-Control: no-cache en index.html", "no medible aquí: la pila de laboratorio sirve el cliente con su propio servidor estático (no el serveStatic de producción); lo cubre server/indexSinCache.test.ts (vitest de la PR #1582)", "no-medible");
+  if (s.perfil === "a") r.nota("F15 caché del navegador entre despliegues / service worker", "bundle viejo servido desde caché disco/SW", "no medible en un único despliegue de laboratorio (no hay dos versiones reales); se emula solo con rutas 404 (F8/F9). No hay service worker declarado en el cliente", "no-medible");
+}
