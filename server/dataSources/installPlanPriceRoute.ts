@@ -27,6 +27,8 @@ export interface PlanPriceRouteDeps {
 let provider: (() => PlanPriceRouteDeps) | null = null;
 /** Registra quién aporta las conexiones de solo lectura. Nadie lo llama todavía en el servidor real. */
 export function registerPlanPriceConnections(p: (() => PlanPriceRouteDeps) | null): void { provider = p; }
+/** El proveedor registrado (lo comparte la ruta del cotizador: mismas conexiones de solo lectura). */
+export const planPriceConnectionsProvider = (): (() => PlanPriceRouteDeps) | null => provider;
 
 const log = (event: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ ctx: "PlanPriceRoute", event, ...extra }));
 
