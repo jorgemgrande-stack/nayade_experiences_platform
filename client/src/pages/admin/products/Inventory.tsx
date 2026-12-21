@@ -478,7 +478,7 @@ export default function Inventory() {
       <div className="space-y-5">
         {overview.isLoading ? <PanelLoading label={t("productsInventory.loading")} /> : overview.isError || !data ? <PanelError error={overview.error} onRetry={() => overview.refetch()} title={t("productsInventory.loadError")} /> : (
           <Tabs defaultValue="existencias">
-            <TabsList>
+            <TabsList className="max-sm:h-auto max-sm:[&>button]:min-h-8">
               <TabsTrigger value="existencias">{t("productsInventory.tabStock")}</TabsTrigger>
               <TabsTrigger value="historial">{t("productsInventory.tabHistory")}</TabsTrigger>
             </TabsList>

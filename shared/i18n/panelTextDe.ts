@@ -318,4 +318,10 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   Procesando: "Wird verarbeitet",
   Activo: "Aktiv",
   Suspendido: "Gesperrt",
+  // ── Fichas de WhatsApp AI, Voice y SMS: solo lo que hoy se puede cumplir ───────────────────────────────────────────────
+  "Usa un número de WhatsApp Business o un móvil que ya tengas. Meta lo verifica por SMS o llamada; la conexión con Meta es un paso aparte.": "Verwende eine WhatsApp-Business-Nummer oder eine Handynummer, die du bereits hast. Meta verifiziert sie per SMS oder Anruf; die Verbindung mit Meta ist ein separater Schritt.",
+  "Enviar un SMS desde el número de tu empresa (en piloto: hoy solo se comprueba que el proveedor lo ha aceptado, no que se haya entregado)": "SMS von der Nummer deines Unternehmens senden (Pilotphase: derzeit wird nur geprüft, ob der Anbieter die SMS angenommen hat, nicht ob sie zugestellt wurde)",
+  "Envía SMS desde un número móvil de tu empresa. En piloto.": "Sende SMS von einer Mobilnummer deines Unternehmens. In der Pilotphase.",
+  "Envío de SMS cuando el proveedor y el número lo permiten; solo se comprueba que el proveedor lo acepta, sin confirmación de entrega.": "SMS-Versand, wenn Anbieter und Nummer es zulassen; geprüft wird nur, ob der Anbieter die SMS annimmt, ohne Zustellbestätigung.",
+  "Centralita con asistente de voz con IA (cuenta propia de Vapi): atiende llamadas y resuelve dudas. Se configura aparte y se puede dejar para después. La telefonía convencional integrada está en piloto y todavía no opera con el proveedor real.": "Telefonzentrale mit KI-Sprachassistent (eigenes Vapi-Konto): nimmt Anrufe an und beantwortet Fragen. Wird separat eingerichtet und kann auf später verschoben werden. Die integrierte klassische Telefonie befindet sich in der Pilotphase und arbeitet noch nicht mit dem echten Anbieter.",
 };

@@ -42,8 +42,8 @@ describe("Estados de los bloques dinámicos (ST-10/ST-11)", () => {
     expect(editions).toContain("q.refetch()");
     expect(editions).toContain('role="alert"');
   });
-  it("no se toca el motor de catálogo: ninguna consulta nueva", () => {
-    expect((blocks.match(/trpc\.public\.getExperiences\.useQuery/g) ?? []).length).toBe(2);
+  it("no se toca el motor de catálogo: solo las consultas conocidas (primeras, página 1 y resto de más de 50, #1440)", () => {
+    expect((blocks.match(/trpc\.public\.getExperiences\.useQuery/g) ?? []).length).toBe(3);
   });
 });
 

@@ -53,7 +53,7 @@ function SectionCard({ icon: Icon, title, items, editHref }: SectionCardProps) {
           {editHref && (
             <a
               href={editHref}
-              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors"
+              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 max-sm:min-h-8 transition-colors"
             >
               {t("settingsStatus.card.edit")} <ExternalLink className="w-3 h-3" />
             </a>
@@ -186,7 +186,7 @@ export default function ConfigStatus() {
               <Settings2 className="w-4 h-4 text-muted-foreground" />
               <h3 className="text-sm font-semibold text-foreground">{t("settingsStatus.modules.title")}</h3>
             </div>
-            <a href={SETUP_WIZARD_PATH} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors">
+            <a href={SETUP_WIZARD_PATH} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 max-sm:min-h-8 transition-colors">
               {t("settingsStatus.card.edit")} <ExternalLink className="w-3 h-3" />
             </a>
           </div>

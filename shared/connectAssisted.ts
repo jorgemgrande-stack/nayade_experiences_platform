@@ -37,7 +37,7 @@ const WHATSAPP: NetArea[] = [
     A("Estado de entrega de cada mensaje"),
     A("Respuesta libre dentro de la ventana de 24 h"),
     A("Plantillas aprobadas fuera de la ventana"),
-    S("Sugerencias de respuesta y respuesta automática con IA"),
+    S("Sugerencias de respuesta con IA que revisa tu equipo; la respuesta automática en tu horario se activa tras el alta asistida, empresa por empresa"),
     S("Verificación del negocio, el número y las plantillas en Meta (la hace Meta con la cuenta del cliente)"),
     S("Ver fotos y documentos recibidos en el panel"),
   ),
@@ -50,8 +50,7 @@ const VOICE: NetArea[] = [
     A("Registro de llamadas con transcripción"),
     A("Lead y presupuesto borrador desde cada llamada"),
     A("Estadísticas y revisión de llamadas"),
-    S("Telefonía y centralita propias con Netelip (pendiente del conector y de la autorización del proveedor)"),
-    S("Grabaciones de la centralita Netelip"),
+    S("Telefonía y centralita convencionales integradas (en piloto: pendiente de la autorización del proveedor)"),
   ),
 ];
 const RECEPTION: NetArea[] = [

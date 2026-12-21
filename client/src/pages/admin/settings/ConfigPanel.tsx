@@ -317,6 +317,7 @@ function FlagRow({ flagKey, name, description, enabled, riskLevel, onRequestChan
         <p className="text-xs font-mono text-muted-foreground/50 mt-0.5">{flagKey}</p>
       </div>
       <Switch
+        className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding"
         checked={enabled}
         disabled={isPending}
         onCheckedChange={(checked) => onRequestChange(flagKey, name, checked)}

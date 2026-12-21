@@ -222,10 +222,10 @@ export default function CategoriesManager() {
                 </div>
                 <div className="flex items-center gap-1">
                   <div className="flex flex-col">
-                    <button onClick={() => moveCat(idx, "up")} disabled={idx === 0 || reorderMut.isPending} className="p-0.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsCategories.moveUp")}>
+                    <button onClick={() => moveCat(idx, "up")} disabled={idx === 0 || reorderMut.isPending} className="p-0.5 max-sm:inline-flex max-sm:min-h-8 max-sm:min-w-8 max-sm:items-center max-sm:justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsCategories.moveUp")}>
                       <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
                     </button>
-                    <button onClick={() => moveCat(idx, "down")} disabled={idx === sortedCategories.length - 1 || reorderMut.isPending} className="p-0.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsCategories.moveDown")}>
+                    <button onClick={() => moveCat(idx, "down")} disabled={idx === sortedCategories.length - 1 || reorderMut.isPending} className="p-0.5 max-sm:inline-flex max-sm:min-h-8 max-sm:min-w-8 max-sm:items-center max-sm:justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsCategories.moveDown")}>
                       <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                     </button>
                   </div>
