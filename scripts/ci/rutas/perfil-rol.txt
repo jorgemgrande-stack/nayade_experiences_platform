@@ -1,0 +1,9 @@
+# Perfil rol-acotado (usuario «agente»): rutas de gestión que el rol no debería poder usar y rutas operativas que sí.
+/admin/usuarios
+/admin/configuracion/integraciones
+/admin/personal/empleados
+/admin/contabilidad/gastos
+/admin/suscripcion
+/admin/crm/clientes
+/admin/productos
+/admin/tpv

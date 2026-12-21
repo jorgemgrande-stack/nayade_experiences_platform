@@ -1,0 +1,9 @@
+# Rutas mínimas por perfil (nueva/vacía, suspendida, marca, volumen, Soporte, todos los módulos).
+/admin
+/admin/crm/clientes
+/admin/crm/leads
+/admin/productos
+/admin/configuracion
+/admin/suscripcion
+/admin/soporte
+/admin/mi-cuenta
