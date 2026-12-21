@@ -360,6 +360,28 @@ describe("dos ejecuciones: piloto completo (A) y lotes (B), y bandeja privada", 
   });
 });
 
+describe("huella de documentos frente al cálculo de shell", () => {
+  /** Reproduce «sha256sum *.json | LC_ALL=C sort -k2 | sha256sum»: sort -k2 compara desde el campo 2 (blancos incluidos) hasta el final, byte a byte. */
+  const shellHash = (files: Array<{ name: string; data: Buffer }>) => {
+    const lines = files.map((f) => `${crypto.createHash("sha256").update(f.data).digest("hex")}  ${f.name}`);
+    const key = (l: string) => Buffer.from(l.slice(64));
+    lines.sort((a, b) => Buffer.compare(key(a), key(b)));
+    return crypto.createHash("sha256").update(lines.map((l) => l + "\n").join("")).digest("hex");
+  };
+  const sha = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
+  it("coincide con el cálculo de shell, incluidos nombres con -, ., mayúsculas y dígitos", () => {
+    const names = ["a.json", "a-b.json", "a_b.json", "A1.json", "a10.json", "a2.json", "Zeta.json", "z-1.json", "b.json", "0.json", "a.b.json"];
+    const files = names.map((n, i) => ({ name: n, data: Buffer.from(`{"n":${i}}\n`) }));
+    expect(docsHashOf(files.map((f) => ({ name: f.name, sha256: sha(f.data) })))).toBe(shellHash(files));
+  });
+  it("no depende del orden de entrada ni de la carpeta, pero sí de los bytes (CRLF cambia la huella)", () => {
+    const f = [{ name: "x.json", data: Buffer.from("{}\n") }, { name: "y.json", data: Buffer.from("[]\n") }];
+    const h = (xs: typeof f) => docsHashOf(xs.map((x) => ({ name: x.name, sha256: sha(x.data) })));
+    expect(h([...f].reverse())).toBe(h(f));
+    expect(h([{ ...f[0], data: Buffer.from("{}\r\n") }, f[1]])).not.toBe(h(f));
+  });
+});
+
 describe("segunda carpeta (--set=adicionales): sin piloto, huella, estado y reversión independientes", () => {
   const NAMES2 = Array.from({ length: 23 }, (_, i) => `ficha-adic-${String(i + 1).padStart(2, "0")}.json`);
   const slug2 = (n: string) => `secreto-adic-${n.replace(/^ficha-adic-|\.json$/g, "")}`;
