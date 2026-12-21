@@ -99,7 +99,20 @@ function measureInPage() {
     }
   }
   // Contraste: color del texto frente al fondo calculado (se salta si hay imagen/degradado). Informativo.
-  const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  // Cualquier formato CSS de color (rgb, oklch, color(srgb…), color-mix…: Tailwind 4 los devuelve así) se convierte con un lienzo.
+  // Antes solo se leía rgb(): un fondo oscuro en oklch/color-mix se ignoraba y se medía contra blanco (falso 1,00 en /admin/tpv).
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  const cache = new Map();
+  const parse = (s) => {
+    if (!s || s === "transparent") return s === "transparent" ? { r: 0, g: 0, b: 0, a: 0 } : null;
+    if (cache.has(s)) return cache.get(s);
+    let out = null;
+    const m = s.match(/^rgba?\(([^)]+)\)$/);
+    if (m) { const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); out = { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+    else { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#010203"; cx.fillStyle = s; if (!(cx.fillStyle === "#010203" && !/#010203/i.test(s))) { cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; out = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }; } }
+    cache.set(s, out); return out;
+  };
   const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
   // Fondo REAL bajo el texto: se recorre la pila de elementos pintados en el punto del texto (de arriba abajo, desde el propio
   // elemento), de modo que capas fijas (fixed inset-0), superposiciones hermanas y contenedores con fondo propio cuentan.
