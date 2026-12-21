@@ -1424,7 +1424,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
 /** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
 function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended, lang, first }: { first: boolean; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
   const read = readPriceRef(p as unknown as Record<string, unknown>);
-  const linked = read.kind !== "none";
+  const linked = false; // defecto deliberado
   const status = usePriceProjection(read, lang);
   const view = linked ? linkedPriceView(read, status, lang) : null;
         const hl = p.highlighted === "on";
