@@ -27,8 +27,9 @@ Los tres servicios están conectados a `jorgemgrande-stack/nayade_experiences_pl
    En live, lo nuevo se mide contra lo que servía antes del commit (`active-sha --before`). Como Railway ya ha publicado el
    código, las migraciones nuevas de live se aplican después del código. Es aceptable en live; en production, no.
 
-Tras fusionar solo en el CRM o en la web: `gh workflow run ci.yml --ref integration/elephant-source`. El job `publicar`
-del CI llama a `publicacion.yml`.
+Tras fusionar solo en el CRM o en la web no se lanza nada: su CI inicia `publicacion.yml` para ese servicio. Solo para
+recuperar una publicación que no arrancó o falló: `gh workflow run ci.yml --ref integration/elephant-source` (ver
+[AUTONOMIA_DESPLIEGUES.md](AUTONOMIA_DESPLIEGUES.md#recuperación-lanzar-la-publicación-a-mano)).
 
 **Trampa (05/11/2026):** si el CRM y el Core se fusionan casi a la vez, el CI del CRM lanza «solo crm» sobre la cabeza de
 la rama mientras el CI del Core aún corre. Esa publicación falla («El CI … no está en verde») y queda como comprobación
