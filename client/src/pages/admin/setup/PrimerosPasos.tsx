@@ -169,7 +169,7 @@ export default function PrimerosPasos() {
                   {d.licence.daysLeft !== null && !readOnly && <> · {t("setup.trial", { days: d.licence.daysLeft })}</>}
                 </p>
               )}
-              <Link href="/admin" className="rounded-full border border-border px-3 py-1 text-xs text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <Link href="/admin" className="rounded-full border border-border px-3 py-1 text-xs max-sm:inline-flex max-sm:min-h-8 max-sm:items-center text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 {t("setup.later")}
               </Link>
             </>}

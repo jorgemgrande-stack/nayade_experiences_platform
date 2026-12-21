@@ -5,8 +5,9 @@
  *    catálogo (no tienen precio ni compra): enlazan a su vista simulada si la empresa tiene Elephant Voice y la
  *    telefonía activada; si no, llevan a la ficha de Elephant Phone, de la que son funciones. Solo se muestran mientras
  *    el catálogo no trae esa ficha (no duplican el producto).
- *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número («Conseguir un número nuevo» o «Usar mi
- *    número») y, para quien ya tiene el módulo, el estado por separado: «Número asignado» y conexión con Meta.
+ *  - `NumberOptions`: en las fichas de WhatsApp AI y Voice, cómo conseguir el número. WhatsApp AI solo ofrece «Usar mi
+ *    número» (Elephant no compra ni reserva números +34 para WhatsApp); Voice y Phone mantienen además «Conseguir un número
+ *    nuevo», en piloto. Para quien ya tiene el módulo, la conexión con Meta.
  *
  * El estado y los botones salen de las licencias reales de la empresa (`usePanelSubscription`) y del estado de la
  * telefonía (`zadarma.status`); nunca se concede nada desde aquí.
@@ -120,9 +121,7 @@ export function NumberOptions({ productKey }: { productKey: string }) {
   const copy = numberOptionsCopy(productKey);
   const isWhatsapp = copy.isWhatsapp;
   const has = isWhatsapp ? s.hasWhatsapp : s.hasVoice;
-  const step = trpc.zadarma.whatsappStep.useQuery(undefined, { enabled: isWhatsapp && has && s.telephonyOn, retry: false });
   const meta = trpc.whatsappCloud.status.useQuery(undefined, { enabled: isWhatsapp && has, retry: false });
-  const assigned = step.data?.selected?.e164 ?? null;
   const metaConnected = meta.data?.stage === "connected";
   const managePath = isWhatsapp ? WHATSAPP_PATH : NUMBERS_PATH;
   return (
@@ -130,11 +129,13 @@ export function NumberOptions({ productKey }: { productKey: string }) {
       <h2 id="cx-numero" className="flex items-center gap-2 text-lg font-semibold text-foreground">
         <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(copy.title)}
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={isWhatsapp ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
+        {!isWhatsapp && (
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Conseguir un número nuevo")}</p>
           <p className="text-muted-foreground">{px("Lo contratas tú directamente con tu proveedor de telefonía y queda a tu nombre; Elephant lo detecta y lo configura. La numeración española (+34) tiene requisitos y restricciones del proveedor: confírmalos con él antes de contratar. Hoy está en piloto, en simulación.")}</p>
         </div>
+        )}
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Usar mi número")}</p>
           <p className="text-muted-foreground">{px(copy.own)}</p>
@@ -143,14 +144,7 @@ export function NumberOptions({ productKey }: { productKey: string }) {
       {has && (
         <>
           {isWhatsapp && (
-            <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              <div className="rounded-xl border border-border p-3">
-                <dt className="text-muted-foreground">{px("Número asignado")}</dt>
-                <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-foreground">
-                  {assigned ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
-                  {assigned ?? px("Todavía ninguno")}
-                </dd>
-              </div>
+            <dl className="grid gap-2 text-sm">
               <div className="rounded-xl border border-border p-3">
                 <dt className="text-muted-foreground">{px("WhatsApp conectado")}</dt>
                 <dd className="mt-0.5 flex items-center gap-1.5 font-medium text-foreground">
