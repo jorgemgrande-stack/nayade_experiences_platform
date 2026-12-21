@@ -307,14 +307,16 @@ export async function recoverRestorePoint(slug: string, owner: string, id: numbe
 /** Exclusión mutua por página: quien guarda o publica espera a quien ya está comprobando la versión. */
 async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
   const d = await db();
-  // Cerrojo con nombre (no bloquea filas: el trabajo de dentro escribe en otras conexiones sin esperar a esta)
+  // Cerrojo con nombre (no bloquea filas: el trabajo de dentro escribe en otras conexiones sin esperar a esta).
+  // El nombre se resume con MD5: MySQL admite 64 caracteres como máximo y «base:studio-page:slug» los superaba con
+  // direcciones largas (guardar y publicar fallaban con «Error interno»).
   return d.transaction(async (tx) => {
-    const got = (await tx.execute(sql`SELECT GET_LOCK(CONCAT(DATABASE(), ":studio-page:", ${slug}), 20) AS ok`)) as unknown as Array<Array<Record<string, unknown>>>;
+    const got = (await tx.execute(sql`SELECT GET_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ${slug})), 20) AS ok`)) as unknown as Array<Array<Record<string, unknown>>>;
     if (Number(Object.values(got[0]?.[0] ?? {})[0]) !== 1) throw new PageBlocksError("Otra sesión está guardando esta página en este momento. Inténtalo de nuevo en unos segundos.");
     try {
       return await fn();
     } finally {
-      await tx.execute(sql`SELECT RELEASE_LOCK(CONCAT(DATABASE(), ":studio-page:", ${slug}))`);
+      await tx.execute(sql`SELECT RELEASE_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ${slug})))`);
     }
   });
 }
