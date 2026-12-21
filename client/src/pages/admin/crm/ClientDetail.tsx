@@ -430,7 +430,7 @@ export default function ClientDetail({ id }: { id: number }) {
                     type="button"
                     onClick={() => setFilter(f.id)}
                     aria-pressed={filter === f.id}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium ${filter === f.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium max-sm:min-h-8 ${filter === f.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
                   >
                     {f.id === "order" ? voc.orders : t(`crmClientDetail.filter.${f.id}`)} ({filterCounts[f.id] ?? 0})
                   </button>

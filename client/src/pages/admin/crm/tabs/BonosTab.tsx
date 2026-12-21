@@ -102,7 +102,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <button
               key={f.key}
               onClick={() => setStatusFilter(f.key)}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              className={`px-3 py-1 rounded-md text-xs font-medium max-sm:min-h-8 transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
               {f.label}
             </button>

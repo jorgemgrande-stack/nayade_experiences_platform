@@ -161,7 +161,7 @@ export default function ImageUploader({ value, onChange, label, className = "" }
           <Button
             size="sm"
             variant="outline"
-            className="text-xs h-7 mt-1"
+            className="text-xs h-7 max-sm:h-8 mt-1"
             onClick={(e) => {
               e.stopPropagation();
               setLibraryOpen(true);

@@ -427,7 +427,7 @@ export default function Automatizaciones() {
             {!q.data!.mail.ready && <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">Los pasos de correo no saldrán todavía: {q.data!.mail.message ?? "el correo de tu empresa no está disponible."}</p>}
             <p className="text-xs text-muted-foreground">Hoy: {q.data!.today.used} de {q.data!.today.cap} acciones como máximo de toda la empresa.</p>
             <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="flex-wrap">
+              <TabsList className="flex-wrap max-sm:h-auto max-sm:[&>button]:min-h-8">
                 <TabsTrigger value="reglas">Reglas</TabsTrigger>
                 <TabsTrigger value="plantillas">Plantillas</TabsTrigger>
                 <TabsTrigger value="historial">Historial</TabsTrigger>
