@@ -1,0 +1,161 @@
+# Validación visual y funcional con Playwright FUERA del ordenador local (encargo de Dirección, 21/12/2026).
+#
+# NO corre en cada push ni en cada PR. Solo:
+#   1) a mano:  gh workflow run validacion-visual.yml --ref <rama> [-f pr=<n>] [-f grupos=studio,multiempresa] [-f anchos=390,1440]
+#   2) al poner la etiqueta `validar-visual` en una PR.
+#
+# Qué hace (un solo job, sin matriz): levanta MySQL temporal, aprovisiona DOS empresas de laboratorio desde la baseline
+# (A con todas las capacidades, B solo Essential) con datos sintéticos, compila el cliente del Core y mide con Chromium:
+#   - Core, CRM del panel, Studio (editor visual abre, edita y PUBLICA desde la interfaz), Productos, Connect, comunicaciones
+#     y Administración a 390/768/1366/1440/1920 px en claro y oscuro (desborde, texto <12 px, recortes, consola/red,
+#     pantalla vacía/login/redirección), contra la línea base de defectos heredados scripts/ci/visual-baseline.json;
+#   - Multiempresa: la empresa A no ve datos de B (ni B de A), incluida la reutilización de sesión entre empresas.
+# Veredicto: falla ante REGRESIONES (más defectos que la línea base), validaciones no válidas o cualquier recorrido fallido.
+#
+# Seguridad: sin secretos del repositorio ni credenciales reales. Contraseñas de laboratorio efímeras generadas en el job
+# (enmascaradas), correo en proveedor falso, integraciones sin configurar y TODO el tráfico externo abortado por Playwright.
+# No usa Railway, ni producción, ni el entorno `elephant-source-*`, y NO se dispara con push a integration/elephant-source
+# (Railway espera las ejecuciones de Actions del commit: este flujo no debe sumarse a esa espera).
+#
+# Coste: un job de ubuntu-24.04 (2 vCPU), tope duro 25 min. Capturas y vídeo solo ante error; retención 7 días.
+name: Validación visual (bajo demanda)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Número de PR a validar (se prueba el resultado de fusionarla)"
+        required: false
+        default: ""
+      ref:
+        description: "Rama o SHA a validar si no se indica PR (por defecto, la del workflow)"
+        required: false
+        default: ""
+      grupos:
+        description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa). Vacío = todos"
+        required: false
+        default: ""
+      anchos:
+        description: "Anchos en px, separados por coma"
+        required: false
+        default: "390,768,1366,1440,1920"
+      estricto:
+        description: "Marcar el job como fallido si hay regresiones"
+        type: boolean
+        required: false
+        default: true
+  pull_request:
+    types: [labeled]
+  # TEMPORAL (prueba del propio flujo en su rama; se retira antes de fusionar)
+  push:
+    branches: [chore/ci-playwright-remoto, chore/ci-playwright-remoto-rojo]
+
+concurrency:
+  group: validacion-visual-${{ inputs.pr || github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'validar-visual'
+    # ubuntu-24.04 fijo: Playwright 1.58 no soporta Chromium en ubuntu-latest (26.04). Mismo precio de runner estándar.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: public.ecr.aws/docker/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only
+          MYSQL_DATABASE: registry_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      NODE_OPTIONS: --max-old-space-size=6144
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+      REGISTRY_TEST_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/registry_test
+      STACK_INFO_FILE: ${{ github.workspace }}/ci-out/stack.json
+      OUT_DIR: ${{ github.workspace }}/ci-out
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Herramientas de validación (de este flujo)
+        uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: |
+            scripts/ci
+      - name: Código a validar
+        uses: actions/checkout@v4
+        with:
+          path: app
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || inputs.ref || github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Superponer herramientas (versión de este flujo)
+        run: |
+          mkdir -p scripts/ci
+          cp ../tools/scripts/ci/visual-* scripts/ci/
+          git log -1 --format='Validando %h %s' || true
+      - name: Navegador
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Credenciales de laboratorio efímeras
+        run: |
+          A="$(openssl rand -hex 16)"; B="$(openssl rand -hex 16)"
+          echo "::add-mask::$A"; echo "::add-mask::$B"
+          echo "LAB_PASSWORD_A=$A" >> "$GITHUB_ENV"
+          echo "LAB_PASSWORD_B=$B" >> "$GITHUB_ENV"
+      - name: Compilar el cliente del Core
+        run: pnpm exec vite build
+      - name: Pila aislada (MySQL temporal, empresas A y B, datos sintéticos)
+        run: |
+          mkdir -p "$OUT_DIR"
+          nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
+          for i in $(seq 1 240); do
+            if [ -s "$STACK_INFO_FILE" ]; then echo "Pila lista tras ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "::error::La pila no estuvo lista en 240 s"; tail -n 60 "$OUT_DIR/stack.log"; exit 1
+      - name: Medición con Playwright
+        env:
+          WIDTHS: ${{ inputs.anchos || '390,768,1366,1440,1920' }}
+          GROUPS: ${{ inputs.grupos }}
+          STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
+          BASELINE_FILE: scripts/ci/visual-baseline.json
+          WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json
+        run: node scripts/ci/visual-validate.mjs --plan scripts/ci/visual-plan-core.mjs
+      - name: Resumen
+        if: always()
+        run: |
+          if [ -f "$OUT_DIR/summary.md" ]; then cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"; else echo "Sin resumen: la medición no llegó a ejecutarse." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Resultados (retención 7 días)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validacion-visual-${{ inputs.pr || github.event.pull_request.number || github.run_id }}
+          path: |
+            ci-out/summary.md
+            ci-out/measurements.json
+            ci-out/visual-baseline.generated.json
+            ci-out/screens/
+            ci-out/video/
+            ci-out/stack.log
+          retention-days: 7
+          if-no-files-found: ignore

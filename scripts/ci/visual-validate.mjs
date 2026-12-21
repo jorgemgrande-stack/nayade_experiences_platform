@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+/**
+ * Validación visual y funcional con Playwright (solo CI / laboratorio, datos sintéticos, solo localhost).
+ * Motor común de Core y CRM; cada repositorio aporta su PLAN (--plan <fichero>), que exporta por defecto
+ *   async ({ stack, env }) => ({ targets: [...], journeys: [...] })
+ *
+ * target:  { name, origin, themeKey?, themeDark?, themeLight?, login(browser) -> storageState|undefined,
+ *            routes: [{ path, group, expect?: RegExp }], widths? }
+ * journey: { name, group, run(h) }   (lanza una excepción si falla; h.ctx(...) crea contextos con vídeo solo ante error)
+ *
+ * Mide, por ruta, ancho y tema (claro/oscuro), con los mismos criterios que Admin 2.0 (SKICENTER): desborde horizontal de
+ * página, texto < 12 px, contenido recortado, errores de consola/página, 4xx/5xx de la API, página en blanco, formulario de
+ * login, redirección a otra pantalla y pantalla sin contenido real. Todo tráfico que no sea del propio servidor se aborta.
+ *
+ * Entorno: STACK_INFO_FILE, OUT_DIR (ci-out), WIDTHS (390,768,1366,1440,1920), GROUPS (filtra por grupo, coma),
+ *          STRICT=true (sale con error si hay regresiones), BASELINE_FILE (defectos heredados),
+ *          WRITE_BASELINE=<fichero> (escribe la línea base de la ejecución).
+ * Veredicto: con línea base, falla por REGRESIONES (más defectos de un tipo que la base), por validaciones no válidas
+ * (login, redirección, vacío, blanco) y por cualquier recorrido funcional que falle. Sin línea base, cualquier defecto cuenta.
+ */
+import { chromium } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const argv = process.argv.slice(2);
+const planPath = argv[argv.indexOf("--plan") + 1];
+if (!planPath || argv.indexOf("--plan") < 0) { console.error("Uso: visual-validate.mjs --plan <fichero>"); process.exit(2); }
+
+const OUT = path.resolve(process.env.OUT_DIR ?? "ci-out");
+const WIDTHS = (process.env.WIDTHS ?? "390,768,1366,1440,1920").split(/[\s,]+/).filter(Boolean).map(Number);
+const GROUPS = (process.env.GROUPS ?? "").split(/[\s,]+/).filter(Boolean);
+const STRICT = process.env.STRICT === "true";
+const MAX_SHOTS = 30;
+fs.mkdirSync(path.join(OUT, "screens"), { recursive: true });
+
+let BASELINE = null;
+if (process.env.BASELINE_FILE && fs.existsSync(process.env.BASELINE_FILE)) {
+  const b = JSON.parse(fs.readFileSync(process.env.BASELINE_FILE, "utf8"));
+  BASELINE = b.counts ?? {};
+}
+
+const stack = process.env.STACK_INFO_FILE && fs.existsSync(process.env.STACK_INFO_FILE) ? JSON.parse(fs.readFileSync(process.env.STACK_INFO_FILE, "utf8")) : null;
+const planMod = await import(pathToFileURL(path.resolve(planPath)).href);
+const plan = await planMod.default({ stack, env: process.env });
+const inGroup = (g) => !GROUPS.length || GROUPS.includes(g);
+
+const isLocalFor = (hosts) => (u) => { try { const x = new URL(u); return hosts.has(x.host) || x.hostname.endsWith(".localhost") || x.hostname === "localhost" || x.hostname === "127.0.0.1" || ["data:", "blob:", "about:"].includes(x.protocol); } catch { return true; } };
+
+/** Se ejecuta en la página: devuelve las mediciones. */
+function measureInPage() {
+  const de = document.documentElement;
+  const small = []; let nSmall = 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const n = walker.currentNode; const t = n.textContent.trim(); if (!t) continue;
+    const el = n.parentElement; if (!el || ["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName)) continue;
+    const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+    if (cs.visibility === "hidden" || cs.display === "none" || r.width === 0 || r.height === 0) continue;
+    if (el.closest(".sr-only")) continue;
+    if (parseFloat(cs.fontSize) < 12) { nSmall++; if (small.length < 6) small.push(`${el.tagName}:${t.slice(0, 40)}@${cs.fontSize}`); }
+  }
+  const inner = []; let shell = 0;
+  for (const e of document.querySelectorAll("body *")) {
+    const c = getComputedStyle(e); const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || c.visibility === "hidden" || c.display === "none") continue;
+    const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis" || (c.webkitLineClamp && c.webkitLineClamp !== "none");
+    const txt = (e.textContent || "").trim();
+    if (!clips || !txt || e.closest(".sr-only")) continue; // texto solo para lectores de pantalla: no es visible
+    if (e.closest("aside,[data-sidebar]") || /sidebar-/.test(String(e.className))) { shell++; continue; } // menú lateral global: se cuenta aparte
+    const dv = e.scrollHeight - e.clientHeight, dh = e.scrollWidth - e.clientWidth;
+    if (dv > 1 || dh > 1) inner.push({ el: (e.tagName + "." + String(e.className).split(" ").slice(0, 3).join(".")).slice(0, 70), dv, dh, text: txt.slice(0, 70) });
+  }
+  return {
+    title: document.title, url: location.pathname, hash: location.hash,
+    overflowX: de.scrollWidth - de.clientWidth, bodyOverflowX: document.body.scrollWidth - de.clientWidth,
+    nSmall, small, shellClipped: shell, inner: inner.length, innerSample: inner.slice(0, 8),
+    blankPage: (document.body.innerText || "").trim().length < 20,
+    // Señales de que NO se está validando la pantalla pedida: login, contenido vacío, sin controles ni cabecera.
+    loginForm: !!document.querySelector("input[type=password]"),
+    contentChars: ((document.querySelector("main") || document.body).innerText || "").trim().length,
+    controls: document.querySelectorAll("button,a[href],input,select,textarea,[role=tab],table").length,
+    headings: document.querySelectorAll("h1,h2,h3,[role=heading]").length,
+  };
+}
+
+const browser = await chromium.launch();
+const results = [];
+const journeyResults = [];
+let shots = 0, blocked = 0;
+
+async function sweep(target) {
+  const routes = target.routes.filter((r) => inGroup(r.group ?? target.name));
+  if (!routes.length) return;
+  const BASE = target.origin.replace(/\/$/, "");
+  const isLocal = isLocalFor(new Set([new URL(BASE).host]));
+  const widths = target.widths ?? WIDTHS;
+  let state;
+  try { state = target.login ? await target.login(browser) : undefined; } catch (e) { results.push({ target: target.name, fatal: `login de ${target.name}: ${String(e).slice(0, 200)}` }); return; }
+  const themes = target.themes ?? ["light", "dark"];
+  const combos = themes.flatMap((theme) => widths.map((w) => [theme, w]));
+  const CONC = Number(process.env.CONCURRENCY ?? 2);
+  const runCombo = async ([theme, w]) => {
+    const ctx = await browser.newContext({ storageState: state, viewport: { width: w, height: 900 }, serviceWorkers: "block" });
+    await ctx.route("**/*", (route) => { if (isLocal(route.request().url())) return route.continue(); blocked++; return route.abort("blockedbyclient"); });
+    await ctx.addInitScript(([key, dark, light, t]) => {
+      try { if (key) localStorage.setItem(key, t === "dark" ? dark : light); } catch {}
+      if (key && t === "dark") document.documentElement?.classList.add("dark");
+    }, [target.themeKey ?? "", target.themeDark ?? "dark", target.themeLight ?? "light", theme]);
+    const page = await ctx.newPage();
+    const errs = [], net = [];
+    page.on("console", (m) => { if (m.type() === "error" && isLocal(m.location()?.url || BASE)) errs.push(m.text().slice(0, 200)); });
+    page.on("pageerror", (e) => errs.push("PAGEERR " + String(e).slice(0, 200)));
+    page.on("response", async (rs) => { if (rs.status() >= 400 && isLocal(rs.url())) { let b = ""; try { b = (await rs.text()).replace(/\s+/g, " ").slice(0, 160); } catch {} net.push(rs.status() + " " + rs.url().replace(BASE, "").slice(0, 100) + (b ? " => " + b : "")); } });
+    for (const rt of routes) {
+      const route = rt.path;
+      errs.length = 0; net.length = 0;
+      let navErr = null;
+      try { await page.goto(BASE + route, { waitUntil: "load", timeout: 45000 }); await page.waitForLoadState("networkidle", { timeout: 3500 }).catch(() => {}); } catch (e) { navErr = "NAV " + String(e).slice(0, 120); }
+      if (target.themeKey) await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme).catch(() => {});
+      await page.waitForTimeout(500);
+      let m;
+      try { m = await page.evaluate(measureInPage); } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
+      const uniqErrs = [...new Set([...(navErr ? [navErr] : []), ...errs])].slice(0, 5);
+      const uniqNet = [...new Set(net)].slice(0, 5);
+      const defects = [];
+      if (m.fatal) defects.push("medición fallida");
+      if (m.overflowX > 1) defects.push(`desborde horizontal de página ${m.overflowX}px`);
+      if (m.nSmall > 0) defects.push(`${m.nSmall} textos <12px`);
+      if (m.inner > 0) defects.push(`${m.inner} elementos con contenido recortado`);
+      if (uniqErrs.length) defects.push(`${uniqErrs.length} errores de consola/página`);
+      if (uniqNet.some((x) => /^5/.test(x))) defects.push("errores 5xx de red");
+      if (uniqNet.some((x) => /^4\d\d \/(api|trpc|cp)\//.test(x))) defects.push("la pantalla recibe 4xx de la API (datos sin cargar)");
+      if (m.blankPage) defects.push("página en blanco");
+      if (!m.fatal && !navErr) {
+        const loc = rt.expect ?? null;
+        if (loc) { if (!loc.test((m.url ?? "") + (m.hash ?? ""))) defects.push(`redirección: se pidió ${route} y se cargó ${m.url}${m.hash}`); }
+        else {
+          const wantPath = route.split("?")[0].split("#")[0].replace(/\/$/, "");
+          if (m.url && !(m.url === wantPath || m.url.startsWith(wantPath + "/") || wantPath === "")) defects.push(`redirección: se pidió ${wantPath} y se cargó ${m.url} (no se valida la pantalla pedida)`);
+        }
+      }
+      if (m.loginForm && !rt.allowLogin) defects.push("formulario de login: sesión no válida, no se valida la pantalla");
+      if (!m.blankPage && !m.fatal && (m.contentChars < 60 || m.controls < 2 || m.headings < 1)) defects.push(`pantalla sin contenido real (${m.contentChars} caracteres, ${m.controls} controles, ${m.headings} cabeceras)`);
+      const warns = [m.shellClipped ? `menú lateral global con ${m.shellClipped} texto(s) recortado(s) (no cuenta)` : null, uniqNet.filter((x) => !/^5/.test(x)).length ? `respuestas 4xx: ${uniqNet.filter((x) => !/^5/.test(x)).join("; ")}` : null].filter(Boolean);
+      let shot = null;
+      if (defects.length && shots < MAX_SHOTS) {
+        shot = `screens/${target.name}-${theme}-${w}-${route.replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.png`;
+        await page.screenshot({ path: path.join(OUT, shot), fullPage: false }).catch(() => { shot = null; });
+        if (shot) shots++;
+      }
+      const counts = {
+        overflowX: m.overflowX > 1 ? 1 : 0, small: m.nSmall || 0, clipped: m.inner || 0,
+        console: uniqErrs.length ? 1 : 0, net5xx: uniqNet.some((x) => /^5/.test(x)) ? 1 : 0, net4xx: uniqNet.some((x) => /^4\d\d \/(api|trpc|cp)\//.test(x)) ? 1 : 0,
+        invalid: defects.filter((d) => /^(redirección|formulario de login|pantalla sin contenido|página en blanco|medición fallida)/.test(d)).length,
+      };
+      const key = `${target.name}|${route}|${theme}|${w}`;
+      const base = BASELINE?.[key];
+      const regress = Object.entries(counts).filter(([k, v]) => k !== "invalid" ? v > (base?.[k] ?? 0) : v > 0).map(([k, v]) => `${k}: ${v} (base ${base?.[k] ?? 0})`);
+      results.push({ target: target.name, key, route, theme, w, verdict: defects.length ? "FAIL" : "OK", defects, warns, ...m, errs: uniqErrs, net: uniqNet, shot, counts, regress: BASELINE ? regress : null });
+      console.log(`${defects.length ? "FAIL" : "ok  "} ${target.name} ${theme} ${w} ${route}${defects.length ? " — " + defects.join("; ") : ""}`);
+    }
+    await ctx.close();
+  };
+  const queue = [...combos];
+  await Promise.all(Array.from({ length: Math.min(CONC, combos.length) }, async () => { while (queue.length) await runCombo(queue.shift()); }));
+}
+
+/** Ayudas para los recorridos funcionales. */
+const tracked = [];
+const helpers = {
+  browser, stack, plan, out: OUT,
+  /** Contexto con vídeo (se borra si el recorrido pasa) que bloquea todo tráfico externo. */
+  async ctx(target, { width = 1440, height = 900, state } = {}) {
+    const dir = path.join(OUT, "video", String(tracked.length));
+    const BASE = new URL(target.origin).host;
+    const c = await browser.newContext({ storageState: state, viewport: { width, height }, serviceWorkers: "block", recordVideo: { dir, size: { width: Math.min(width, 1280), height: Math.min(height, 720) } } });
+    const isLocal = isLocalFor(new Set([BASE]));
+    await c.route("**/*", (route) => { if (isLocal(route.request().url())) return route.continue(); blocked++; return route.abort("blockedbyclient"); });
+    if (target.themeKey) await c.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch {} }, [target.themeKey, "light"]);
+    tracked.push({ c, dir, pages: [] });
+    return c;
+  },
+  async page(ctx) { const p = await ctx.newPage(); const t = tracked.find((x) => x.c === ctx); t?.pages.push(p); return p; },
+  assert(cond, msg) { if (!cond) throw new Error(msg); },
+};
+
+async function runJourney(j) {
+  const t0 = Date.now();
+  tracked.length = 0;
+  let error = null, shot = null;
+  try { await j.run(helpers); } catch (e) { error = String(e?.message ?? e).slice(0, 400); }
+  if (error) {
+    const t = tracked.at(-1);
+    const p = t?.pages.at(-1);
+    if (p && !p.isClosed()) { shot = `screens/journey-${j.name.replace(/[^a-z0-9]+/gi, "_").slice(0, 50)}.png`; await p.screenshot({ path: path.join(OUT, shot) }).catch(() => { shot = null; }); }
+  }
+  for (const t of tracked) await t.c.close().catch(() => {});
+  if (!error) for (const t of tracked) fs.rmSync(t.dir, { recursive: true, force: true }); // vídeo solo ante error
+  journeyResults.push({ name: j.name, group: j.group, ok: !error, error, shot, ms: Date.now() - t0 });
+  console.log(`${error ? "FAIL" : "ok  "} recorrido «${j.name}» (${Math.round((Date.now() - t0) / 1000)} s)${error ? " — " + error : ""}`);
+}
+
+try {
+  for (const j of plan.journeys ?? []) if (inGroup(j.group)) await runJourney(j);
+  for (const t of plan.targets ?? []) await sweep(t);
+} catch (e) {
+  results.push({ fatal: String(e) });
+  console.error("FATAL", String(e));
+} finally {
+  await browser.close();
+}
+
+const rows = results.filter((r) => r.route);
+const fatals = results.filter((r) => r.fatal);
+fs.writeFileSync(path.join(OUT, "measurements.json"), JSON.stringify({ widths: WIDTHS, externalRequestsBlocked: blocked, journeys: journeyResults, results }, null, 1));
+if (process.env.WRITE_BASELINE) {
+  const counts = {};
+  for (const r of rows) counts[r.key] = r.counts;
+  fs.writeFileSync(path.resolve(process.env.WRITE_BASELINE), JSON.stringify({ note: "Defectos heredados medidos con el código base (se tolera lo ya existente; solo falla lo nuevo)", generated: new Date().toISOString().slice(0, 10), counts }, null, 1) + "\n");
+}
+
+// ---- Resumen markdown ----
+const bad = rows.filter((r) => r.verdict === "FAIL");
+const invalid = rows.filter((r) => r.counts?.invalid > 0);
+const regressed = rows.filter((r) => r.regress?.length);
+const failedJ = journeyResults.filter((j) => !j.ok);
+const gate = (BASELINE ? regressed.length + invalid.length : bad.length) + failedJ.length + fatals.length;
+const md = [];
+md.push(`## ${plan.title ?? "Validación visual"} (datos sintéticos, sin tráfico externo)`, "");
+md.push(`**Veredicto: ${gate ? `FALLA (${gate})` : "VERDE"}** · combinaciones medidas: ${rows.length} · con defectos: ${bad.length} · recorridos: ${journeyResults.length - failedJ.length}/${journeyResults.length} · peticiones externas bloqueadas: ${blocked}`);
+for (const f of fatals) md.push("", "Error de ejecución: `" + String(f.fatal).replace(/`/g, "'") + "`");
+if (journeyResults.length) {
+  md.push("", "### Recorridos funcionales", "", "| Recorrido | Grupo | Resultado | s |", "|---|---|---|---|");
+  for (const j of journeyResults) md.push(`| ${j.name} | ${j.group} | ${j.ok ? "OK" : "**FALLO**: " + String(j.error).replace(/[\r\n|]/g, " ").slice(0, 200)} | ${Math.round(j.ms / 1000)} |`);
+}
+for (const t of plan.targets ?? []) {
+  const tw = t.widths ?? WIDTHS;
+  const routes = t.routes.filter((r) => inGroup(r.group ?? t.name));
+  if (!routes.length) continue;
+  md.push("", `### Barrido responsive: ${t.name}`, "", "| Ruta | Tema | " + tw.join(" | ") + " |", "|---|---|" + tw.map(() => "---").join("|") + "|");
+  for (const rt of routes) for (const theme of t.themes ?? ["light", "dark"]) {
+    const cells = tw.map((w) => { const r = rows.find((x) => x.target === t.name && x.route === rt.path && x.theme === theme && x.w === w); return r ? (r.verdict === "OK" ? "OK" : r.regress?.length || r.counts.invalid ? `**REGRESIÓN** (${r.defects.length})` : `heredado (${r.defects.length})`) : "-"; });
+    md.push(`| \`${rt.path}\` | ${theme === "light" ? "claro" : "oscuro"} | ${cells.join(" | ")} |`);
+  }
+}
+md.push("", "### Control de aceptación", BASELINE ? `Línea base cargada (${Object.keys(BASELINE).length} combinaciones). Regresiones: **${regressed.length}** · validaciones no válidas: **${invalid.length}** · defectos heredados tolerados: ${bad.length - regressed.length - invalid.length > 0 ? bad.length - regressed.length : 0} · recorridos fallidos: **${failedJ.length}**` : `Sin línea base: cualquier defecto cuenta. Recorridos fallidos: **${failedJ.length}**`);
+for (const r of regressed.slice(0, 40)) {
+  md.push(`- REGRESIÓN \`${r.target}\` \`${r.route}\` ${r.theme} ${r.w}px: ${r.regress.join(", ")} — ${r.defects.join("; ")}`);
+  for (const s of (r.small ?? []).slice(0, 2)) md.push(`  - texto pequeño: ${s}`);
+  for (const s of (r.errs ?? []).slice(0, 2)) md.push(`  - error: ${s.replace(/[\r\n|]/g, " ")}`);
+  for (const s of (r.innerSample ?? []).slice(0, 2)) md.push(`  - recortado ${s.el}: "${s.text}"`);
+}
+if (regressed.length > 40) md.push(`- ... y ${regressed.length - 40} más en measurements.json`);
+const warned = rows.filter((r) => r.warns?.length);
+if (warned.length) { md.push("", "### Avisos (no cuentan como defecto)"); for (const r of warned.slice(0, 10)) md.push(`- ${r.target} \`${r.route}\` ${r.theme} ${r.w}px: ${r.warns.join("; ")}`); }
+fs.writeFileSync(path.join(OUT, "summary.md"), md.join("\n") + "\n");
+console.log(`\nResumen: ${bad.length} combinaciones con defectos de ${rows.length}; regresiones ${regressed.length}; no válidas ${invalid.length}; recorridos fallidos ${failedJ.length}.`);
+process.exit(STRICT && gate ? 1 : 0);
