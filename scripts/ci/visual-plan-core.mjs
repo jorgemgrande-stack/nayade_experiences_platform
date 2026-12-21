@@ -3,6 +3,7 @@
  * Lo ejecuta scripts/ci/visual-validate.mjs contra la pila de scripts/ci/visual-stack.mts (empresas A y B de laboratorio).
  * Contraseñas efímeras: LAB_PASSWORD_A / LAB_PASSWORD_B (generadas por el job; nunca se imprimen).
  */
+import fs from "node:fs";
 const THEME_KEY = "nayade-admin-theme";
 
 const trpcGet = (page, proc, input) =>
@@ -47,7 +48,9 @@ export default async function plan({ stack, env }) {
     ...r("administracion", "/admin/usuarios", "/admin/configuracion", "/admin/suscripcion", "/admin/numeracion", "/admin/contabilidad", "/admin/soporte", "/admin/ayuda"),
   ];
   // `rutas` (coma o salto de línea): sustituye el conjunto de rutas /admin de la empresa A (p. ej. el inventario real de Soporte/UX)
-  const custom = (env.ROUTES ?? "").split(/[\s,]+/).filter((x) => x.startsWith("/"));
+  // `rutas_fichero`: ruta (relativa a la raíz del repositorio validado) de un fichero con una ruta por línea; # = comentario
+  const fromFile = env.ROUTES_FILE ? fs.readFileSync(env.ROUTES_FILE, "utf8").split(/\r?\n/).map((l) => l.replace(/#.*/, "").trim()).filter((x) => x.startsWith("/")) : [];
+  const custom = [...fromFile, ...(env.ROUTES ?? "").split(/[\s,]+/).filter((x) => x.startsWith("/"))];
   if (custom.length) tA.routes = custom.map((path) => ({ group: "rutas", path, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }));
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
@@ -182,6 +185,60 @@ export default async function plan({ stack, env }) {
           h.assert(!/algo sali[óo] mal|something went wrong|unexpected error/i.test(t), `${route}: la pantalla muestra un error de aplicación`);
         }
         h.assert(!bad.length, `errores en comunicaciones: ${bad.slice(0, 4).join(" | ")}`);
+      },
+    },
+    {
+      name: "Precio enlazado: el plan enlazado nunca pinta el precio manual y cada estado se ve bien",
+      group: "precio",
+      async run(h) {
+        const st = await tA.login(h.browser);
+        const ctx = await h.ctx(tA, { state: st });
+        const api = ctx.request;
+        const post = async (proc, json) => { const r = await api.post(`${A.origin}/api/trpc/${proc}`, { data: { json } }); if (!r.ok()) throw new Error(`${proc}: HTTP ${r.status()} ${(await r.text()).slice(0, 200)}`); };
+        const MANUAL_VIEJO = "99 € obsoleto";
+        const plan = (name, ref, price) => ({ name, price, period: "al mes", description: "", features: "Ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off", ...(ref ? { priceRefPlan: ref, priceRefTariff: "monthly", priceRefV: "1" } : {}) });
+        const blocks = [{ id: "pr1", type: "pricing", data: { title: "Tarifas de laboratorio", intro: "", plans: [
+          plan("Plan Pro", "plan-pro", MANUAL_VIEJO), plan("Plan Equipo", "plan-equipo", MANUAL_VIEJO), plan("Plan Academia", "plan-academia", MANUAL_VIEJO), plan("Plan Roto", "plan-roto", MANUAL_VIEJO),
+          plan("Plan Manual", null, "15 € manual"),
+        ] } }];
+        await post("cms.createSitePage", { title: "Precios de laboratorio", slug: "lab-precios", template: "blank", addToMenu: false });
+        await post("cms.publishPage", { slug: "lab-precios", blocks });
+        const page = await h.page(await h.ctx(tA));
+        const errs = [];
+        page.on("pageerror", (e) => errs.push(String(e).slice(0, 160)));
+        await page.goto(`${A.origin}/lab-precios`, { waitUntil: "load" });
+        await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+        await page.evaluate(() => window.scrollTo(0, 400));
+        const dx = await page.evaluate(async (slug) => {
+          const out = {};
+          for (const proc of ["public.getPublicPage", "public.getTenantPage"]) {
+            const r = await fetch(`/api/trpc/${proc}?input=${encodeURIComponent(JSON.stringify({ json: { slug } }))}`, { credentials: "include" });
+            const t = await r.text(); out[proc] = `${r.status} ${t.length}b ${t.slice(0, 220)}`;
+          }
+          out.pricingNodes = document.querySelectorAll('[data-testid="precio-catalogo"]').length; out.articles = document.querySelectorAll("article").length;
+          return out;
+        }, "lab-precios");
+        try { await page.locator('[data-testid="precio-catalogo"]').first().waitFor({ state: "attached", timeout: 15000 }); }
+        catch { if ((await page.locator("body").innerText()).includes(MANUAL_VIEJO)) throw new Error("un plan enlazado pinta el precio manual en lugar del catálogo (regla de oro rota)"); throw new Error("la tabla de precios no se pinta en /lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
+        await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+        const card = (n) => page.locator("article", { hasText: n }).first();
+        const estado = async (n) => card(n).locator('[data-testid="precio-catalogo"]').getAttribute("data-estado");
+        const esperado = { "Plan Pro": "available", "Plan Equipo": "on_request", "Plan Academia": "coming_soon", "Plan Roto": "unavailable" };
+        for (const [n, e] of Object.entries(esperado)) h.assert((await estado(n)) === e, `${n}: estado «${await estado(n)}» y se esperaba «${e}» (¿se compiló con VITE_PRICE_SIM=1?)`);
+        const body = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+        h.assert(!body.includes(MANUAL_VIEJO) && !body.includes("99 €"), "un plan enlazado pinta el precio manual (regla de oro rota)");
+        h.assert(/29\s?€/.test(await card("Plan Pro").innerText()), "el plan enlazado disponible no muestra el precio del catálogo (29 €)");
+        for (const n of ["Plan Equipo", "Plan Academia", "Plan Roto"]) h.assert(!/\d\s?€/.test(await card(n).innerText()), `${n}: un plan sin precio disponible muestra un importe`);
+        h.assert(/15 € manual/.test(await card("Plan Manual").innerText()), "el plan sin enlace no muestra su precio manual");
+        h.assert(!errs.length, `errores de JavaScript en la página de precios: ${errs.join(" | ")}`);
+        // La empresa B (sin esa página ni concesión) no ve nada de A
+        const stB = await tB.login(h.browser);
+        const pb = await h.page(await h.ctx(tB, { state: stB }));
+        await pb.goto(`${B.origin}/lab-precios`, { waitUntil: "load" });
+        await pb.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+        const tb = await pb.locator("body").innerText();
+        h.assert(!tb.includes("Plan Pro") && !tb.includes("29 €") && !tb.includes("Tarifas de laboratorio"), "B ve la tabla de precios de A (fuga entre empresas)");
+        h.assert((await pb.locator('[data-testid="precio-catalogo"]').count()) === 0, "B muestra un precio de catálogo que no tiene");
       },
     },
   ];

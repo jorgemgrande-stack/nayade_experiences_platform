@@ -35,13 +35,22 @@ on:
         required: false
         default: ""
       grupos:
-        description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa). Vacío = todos; «ninguno» = omite el barrido"
+        description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa,precio). Vacío = todos; «ninguno» = omite el barrido"
         required: false
         default: ""
       rutas:
         description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto. Una ruta inexistente aparece como redirección/404"
         required: false
         default: ""
+      rutas_fichero:
+        description: "Fichero con una ruta /admin por línea (# comentario), p. ej. scripts/ci/rutas/prioridad1.txt o scripts/ci/rutas/inventario-admin.txt (inventario de Soporte/UX). Se suma a «rutas»"
+        required: false
+        default: ""
+      bloqueo_a11y:
+        description: "Hacer bloqueantes los avisos táctil (<32 px en móvil) y contraste (<4.5). Por defecto son informativos; para bloquear, regenera antes la línea base"
+        type: boolean
+        required: false
+        default: false
       spec:
         description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
@@ -126,6 +135,7 @@ jobs:
         run: |
           mkdir -p scripts/ci
           cp ../tools/scripts/ci/visual-* ../tools/scripts/ci/crm-stack.mts ../tools/scripts/ci/playwright.remoto.config.ts scripts/ci/
+          cp -r ../tools/scripts/ci/rutas scripts/ci/
           git log -1 --format='Validando %h %s' || true
           test -f server/essentialApp.testkit.ts || { echo "::error::El código validado no contiene server/essentialApp.testkit.ts (¿ref equivocada?)"; exit 1; }
       - name: Navegador
@@ -137,6 +147,9 @@ jobs:
           echo "LAB_PASSWORD_A=$A" >> "$GITHUB_ENV"
           echo "LAB_PASSWORD_B=$B" >> "$GITHUB_ENV"
       - name: Compilar el cliente del Core
+        # VITE_PRICE_SIM=1 activa la fuente de precios SIMULADA de QA (no existe en compilaciones normales) solo cuando se valida «precio»
+        env:
+          VITE_PRICE_SIM: ${{ (inputs.grupos == '' || contains(inputs.grupos, 'precio') || github.event_name == 'pull_request') && '1' || '' }}
         run: pnpm exec vite build
       - name: Pila aislada (MySQL temporal, empresas A y B, datos sintéticos)
         run: |
@@ -155,6 +168,8 @@ jobs:
           GROUPS: ${{ inputs.grupos }}
           CAPTURAS: ${{ inputs.capturas }}
           ROUTES: ${{ inputs.rutas }}
+          ROUTES_FILE: ${{ inputs.rutas_fichero }}
+          BLOCK_A11Y: ${{ inputs.bloqueo_a11y }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
           WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json

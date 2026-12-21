@@ -1,0 +1,18 @@
+# Prioridad 1 de la auditoría UX: pantallas de uso diario. Todas existen en App.tsx.
+/admin
+/admin/crm/clientes
+/admin/crm/leads
+/admin/crm/presupuestos
+/admin/crm/propuestas
+/admin/crm/reservas
+/admin/crm/tareas
+/admin/tienda/pedidos
+/admin/productos
+/admin/productos/categorias
+/admin/suscripcion
+/admin/atencion-comercial
+/admin/soporte
+/admin/configuracion
+/admin/usuarios
+/admin/mi-cuenta
+/admin/ayuda
