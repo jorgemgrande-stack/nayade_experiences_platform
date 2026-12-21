@@ -31,6 +31,8 @@ const OUT = path.resolve(process.env.OUT_DIR ?? "ci-out");
 const WIDTHS = (process.env.WIDTHS ?? "390,768,1366,1440,1920").split(/[\s,]+/).filter(Boolean).map(Number);
 const GROUPS = (process.env.GROUPS ?? "").split(/[\s,]+/).filter(Boolean);
 const STRICT = process.env.STRICT === "true";
+/** Táctil y contraste son informativos salvo que se pida bloquear (contra una línea base regenerada). */
+const BLOCK_A11Y = process.env.BLOCK_A11Y === "true";
 const MAX_SHOTS = 30;
 const ALL_SHOTS = process.env.CAPTURAS === "true";
 let allShots = 0;
@@ -84,7 +86,48 @@ function measureInPage() {
     const dv = e.scrollHeight - e.clientHeight, dh = e.scrollWidth - e.clientWidth;
     if (dv > 1 || dh > 1) inner.push({ el: (e.tagName + "." + String(e.className).split(" ").slice(0, 3).join(".")).slice(0, 70), dv, dh, text: txt.slice(0, 70) });
   }
+  // Táctil (solo móvil): controles interactivos con lado menor <32 px. Informativo.
+  const tap = []; let nTap = 0;
+  if (window.innerWidth <= 480) {
+    for (const e of document.querySelectorAll("button,a[href],select,textarea,input:not([type=hidden]),[role=button],[role=tab],[role=menuitem]")) {
+      const c = getComputedStyle(e); if (c.display === "inline" || c.visibility === "hidden" || c.display === "none") continue;
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest(".sr-only") || hiddenDeep(e)) continue;
+      if (Math.min(r.width, r.height) < 32) { nTap++; if (tap.length < 6) tap.push(`${e.tagName}:${(e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 30)}@${Math.round(r.width)}x${Math.round(r.height)}`); }
+    }
+  }
+  // Contraste: color del texto frente al fondo calculado (se salta si hay imagen/degradado). Informativo.
+  const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
+      const c = parse(cs.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
+    }
+    let base = { r: 255, g: 255, b: 255 };
+    for (const c of layers.reverse()) base = { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a) };
+    return base;
+  };
+  const low = []; let nContrast = 0; const seen = new Set(); let checked = 0;
+  const w2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w2.nextNode() && checked < 600) {
+    const n = w2.currentNode; const t = n.textContent.trim(); if (!t) continue;
+    const el = n.parentElement; if (!el || seen.has(el) || ["SCRIPT", "STYLE", "NOSCRIPT", "OPTION"].includes(el.tagName)) continue;
+    seen.add(el);
+    const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+    if (cs.visibility === "hidden" || cs.display === "none" || !r.width || !r.height || el.closest(".sr-only") || hiddenDeep(el) || el.closest("[disabled],[aria-disabled=true]")) continue;
+    const fg = parse(cs.color), bg = bgOf(el); if (!fg || !bg) continue;
+    checked++;
+    let op = 1; for (let q = el; q; q = q.parentElement) op *= parseFloat(getComputedStyle(q).opacity);
+    const a = fg.a * op;
+    const eff = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
+    const L1 = lum(eff), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.66 && parseInt(cs.fontWeight, 10) >= 700);
+    if (ratio < (large ? 3 : 4.5)) { nContrast++; if (low.length < 6) low.push(`${el.tagName}:${t.slice(0, 30)}@${ratio.toFixed(2)}`); }
+  }
   return {
+    nTap, tap, nContrast, low,
     title: document.title, url: location.pathname, hash: location.hash,
     overflowX: de.scrollWidth - de.clientWidth, bodyOverflowX: document.body.scrollWidth - de.clientWidth,
     nSmall, small, shellClipped: shell, inner: inner.length, innerSample: inner.slice(0, 8),
@@ -173,13 +216,13 @@ async function sweep(target) {
         if (shot) shots++;
       }
       const counts = {
-        overflowX: m.overflowX > 1 ? 1 : 0, small: m.nSmall || 0, clipped: m.inner || 0,
+        overflowX: m.overflowX > 1 ? 1 : 0, small: m.nSmall || 0, clipped: m.inner || 0, tap: m.nTap || 0, contrast: m.nContrast || 0,
         console: uniqErrs.length ? 1 : 0, net5xx: uniqNet.some((x) => /^5/.test(x)) ? 1 : 0, net4xx: uniqNet.some((x) => /^4\d\d \/(api|trpc|cp)\//.test(x)) ? 1 : 0,
         invalid: defects.filter((d) => /^(redirección|formulario de login|pantalla sin contenido|página en blanco|medición fallida)/.test(d)).length,
       };
       const key = `${target.name}|${route}|${theme}|${w}`;
       const base = BASELINE?.[key];
-      const regress = Object.entries(counts).filter(([k, v]) => k !== "invalid" ? v > (base?.[k] ?? 0) : v > 0).map(([k, v]) => `${k}: ${v} (base ${base?.[k] ?? 0})`);
+      const regress = Object.entries(counts).filter(([k]) => BLOCK_A11Y || (k !== "tap" && k !== "contrast")).filter(([k, v]) => k !== "invalid" ? v > (base?.[k] ?? 0) : v > 0).map(([k, v]) => `${k}: ${v} (base ${base?.[k] ?? 0})`);
       results.push({ target: target.name, key, route, theme, w, verdict: defects.length ? "FAIL" : "OK", defects, warns, ...m, errs: uniqErrs, net: uniqNet, shot, counts, regress: BASELINE ? regress : null });
       console.log(`${defects.length ? "FAIL" : "ok  "} ${target.name} ${theme} ${w} ${route}${defects.length ? " — " + defects.join("; ") : ""}`);
     }
@@ -275,6 +318,11 @@ for (const r of regressed.slice(0, 40)) {
   for (const s of (r.innerSample ?? []).slice(0, 2)) md.push(`  - recortado ${s.el}: "${s.text}"`);
 }
 if (regressed.length > 40) md.push(`- ... y ${regressed.length - 40} más en measurements.json`);
+const a11y = rows.filter((r) => r.counts?.tap || r.counts?.contrast);
+if (a11y.length) {
+  md.push("", `### Accesibilidad (${BLOCK_A11Y ? "bloqueante" : "informativo"}): objetivos táctiles <32 px en móvil y contraste <4.5`, "", `Combinaciones afectadas: ${a11y.length} · táctiles: ${a11y.reduce((n, r) => n + r.counts.tap, 0)} · contraste: ${a11y.reduce((n, r) => n + r.counts.contrast, 0)}`);
+  for (const r of a11y.slice(0, 12)) md.push(`- ${r.target} \`${r.route}\` ${r.theme} ${r.w}px: ${[(r.tap ?? []).slice(0, 2).map((x) => "táctil " + x).join("; "), (r.low ?? []).slice(0, 2).map((x) => "contraste " + x).join("; ")].filter(Boolean).join(" | ").replace(/[\r\n|]/g, " ")}`);
+}
 const warned = rows.filter((r) => r.warns?.length);
 if (warned.length) { md.push("", "### Avisos (no cuentan como defecto)"); for (const r of warned.slice(0, 10)) md.push(`- ${r.target} \`${r.route}\` ${r.theme} ${r.w}px: ${r.warns.join("; ")}`); }
 fs.writeFileSync(path.join(OUT, "summary.md"), md.join("\n") + "\n");
