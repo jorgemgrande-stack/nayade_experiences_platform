@@ -33,6 +33,8 @@ const GROUPS = (process.env.GROUPS ?? "").split(/[\s,]+/).filter(Boolean);
 const STRICT = process.env.STRICT === "true";
 /** Táctil y contraste son informativos salvo que se pida bloquear (contra una línea base regenerada). */
 const BLOCK_A11Y = process.env.BLOCK_A11Y === "true";
+/** EXIGIR_DATOS=true: una pantalla «sin datos suficientes» (estado vacío no declarado) cuenta como validación no válida. Por defecto solo se informa. */
+const REQUIRE_DATA = process.env.EXIGIR_DATOS === "true";
 const MAX_SHOTS = 30;
 const ALL_SHOTS = process.env.CAPTURAS === "true";
 let allShots = 0;
@@ -137,6 +139,9 @@ function measureInPage() {
     contentChars: ((document.querySelector("main") || document.body).innerText || "").trim().length,
     controls: document.querySelectorAll("button,a[href],input,select,textarea,[role=tab],table").length,
     headings: document.querySelectorAll("h1,h2,h3,[role=heading]").length,
+    // Datos visibles: filas de tabla/lista/tarjeta y texto de estado vacío («no hay…», «sin …»)
+    dataRows: document.querySelectorAll("main tbody tr, main [role=row], main [data-row], main [data-testid*=row], main ul > li, main [data-testid*=card]").length,
+    emptyText: /\b(no hay|sin (datos|resultados|registros|clientes|elementos)|a[uú]n no|todav[ií]a no|no se (han )?encontr|vac[ií]o|no results)\b/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 4000)),
   };
 }
 
@@ -205,6 +210,18 @@ async function sweep(target) {
       if (m.loginForm && !rt.allowLogin) defects.push("formulario de login: sesión no válida, no se valida la pantalla");
       if (!m.blankPage && !m.fatal && ((!rt.allowEmpty && m.contentChars < 60) || m.controls < 2 || m.headings < 1)) defects.push(`pantalla sin contenido real (${m.contentChars} caracteres, ${m.controls} controles, ${m.headings} cabeceras)`);
       const warns = [m.shellClipped ? `menú lateral global con ${m.shellClipped} texto(s) recortado(s) (no cuenta)` : null, uniqNet.filter((x) => !/^5/.test(x)).length ? `respuestas 4xx: ${uniqNet.filter((x) => !/^5/.test(x)).join("; ")}` : null].filter(Boolean);
+      // Estado de la pantalla (criterio estricto: que la ruta responda NO la acredita)
+      const net403 = uniqNet.some((x) => /^40[13] /.test(x));
+      let scr;
+      if (m.fatal) scr = "no-medida";
+      else if (navErr || uniqNet.some((x) => /^5/.test(x)) || m.blankPage) scr = "error-carga";
+      else if (net403) scr = "error-permisos";
+      else if (m.loginForm && !rt.allowLogin) scr = "login";
+      else if (defects.some((d) => d.startsWith("redirección"))) scr = "redireccion";
+      else if (rt.allowEmpty) scr = "vacio-legitimo";
+      else if (m.contentChars < 60 || m.controls < 2 || m.headings < 1 || (m.emptyText && m.dataRows < 2)) scr = "sin-datos";
+      else scr = "funcional";
+      if (scr === "sin-datos" && REQUIRE_DATA && !defects.some((d) => d.startsWith("pantalla sin contenido"))) defects.push("pantalla sin contenido real: sin datos de laboratorio suficientes (no acreditada)");
       let shot = null;
       if (ALL_SHOTS && allShots < 800) {
         fs.mkdirSync(path.join(OUT, "screens", "all"), { recursive: true });
@@ -223,7 +240,7 @@ async function sweep(target) {
       const key = `${target.name}|${route}|${theme}|${w}`;
       const base = BASELINE?.[key];
       const regress = Object.entries(counts).filter(([k]) => BLOCK_A11Y || (k !== "tap" && k !== "contrast")).filter(([k, v]) => k !== "invalid" ? v > (base?.[k] ?? 0) : v > 0).map(([k, v]) => `${k}: ${v} (base ${base?.[k] ?? 0})`);
-      results.push({ target: target.name, key, route, theme, w, verdict: defects.length ? "FAIL" : "OK", defects, warns, ...m, errs: uniqErrs, net: uniqNet, shot, counts, regress: BASELINE ? regress : null });
+      results.push({ target: target.name, key, route, theme, w, state: scr, verdict: defects.length ? "FAIL" : "OK", defects, warns, ...m, errs: uniqErrs, net: uniqNet, shot, counts, regress: BASELINE ? regress : null });
       console.log(`${defects.length ? "FAIL" : "ok  "} ${target.name} ${theme} ${w} ${route}${defects.length ? " — " + defects.join("; ") : ""}`);
     }
     await ctx.close();
@@ -310,6 +327,20 @@ for (const t of plan.targets ?? []) {
     md.push(`| \`${rt.path}\` | ${theme === "light" ? "claro" : "oscuro"} | ${cells.join(" | ")} |`);
   }
 }
+// ---- Cobertura real por estado de pantalla (ruta x ancho x tema) ----
+const ESTADOS = ["funcional", "vacio-legitimo", "sin-datos", "login", "redireccion", "error-carga", "error-permisos", "no-medida"];
+const byRoute = new Map();
+for (const r of rows) { const k = r.target + "|" + r.route; (byRoute.get(k) ?? byRoute.set(k, []).get(k)).push(r); }
+const cover = [...byRoute.entries()].map(([k, rs]) => {
+  const st = new Set(rs.map((x) => x.state));
+  const state = st.size === 1 ? [...st][0] : (st.has("funcional") || st.has("vacio-legitimo") ? "parcial" : [...st][0]);
+  return { target: rs[0].target, route: rs[0].route, state, estados: [...st], regresion: rs.some((x) => x.regress?.length), combos: rs.length };
+});
+const cnt = (st) => cover.filter((c) => c.state === st).length;
+const acreditadas = cnt("funcional") + cnt("vacio-legitimo");
+fs.writeFileSync(path.join(OUT, "cobertura.json"), JSON.stringify({ rutas: cover.length, acreditadas, exigirDatos: REQUIRE_DATA, porEstado: Object.fromEntries([...ESTADOS, "parcial"].map((e) => [e, cnt(e)])), cover }, null, 1));
+md.push("", "### Cobertura real por pantalla (que responda no la acredita)", "", `Rutas medidas: **${cover.length}** · acreditadas (funcional o vacío legítimo declarado): **${acreditadas}** · ${[...ESTADOS, "parcial"].filter((e) => cnt(e)).map((e) => e + ": " + cnt(e)).join(" · ")} · con regresión: ${cover.filter((c) => c.regresion).length}${REQUIRE_DATA ? " · modo EXIGIR DATOS" : ""}`);
+for (const c of cover.filter((c) => !["funcional", "vacio-legitimo"].includes(c.state)).slice(0, 25)) md.push(`- NO ACREDITADA \`${c.target}\` \`${c.route}\`: ${c.state}${c.state === "parcial" ? " (" + c.estados.join(", ") + ")" : ""}`);
 md.push("", "### Control de aceptación", BASELINE ? `Línea base cargada (${Object.keys(BASELINE).length} combinaciones). Regresiones: **${regressed.length}** · validaciones no válidas: **${invalid.length}** · defectos heredados tolerados: ${bad.length - regressed.length - invalid.length > 0 ? bad.length - regressed.length : 0} · recorridos fallidos: **${failedJ.length}**` : `Sin línea base: cualquier defecto cuenta. Recorridos fallidos: **${failedJ.length}**`);
 for (const r of regressed.slice(0, 40)) {
   md.push(`- REGRESIÓN \`${r.target}\` \`${r.route}\` ${r.theme} ${r.w}px: ${r.regress.join(", ")} — ${r.defects.join("; ")}`);

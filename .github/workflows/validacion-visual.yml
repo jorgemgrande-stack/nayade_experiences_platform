@@ -55,6 +55,16 @@ on:
         description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
         default: ""
+      exigir_datos:
+        description: "Una pantalla sin datos de laboratorio suficientes (estado vacío no declarado) cuenta como validación no válida (por defecto solo se informa en «Cobertura real»)"
+        type: boolean
+        required: false
+        default: false
+      datos_volumen:
+        description: "Siembra volumen sintético (14 clientes, 12 solicitudes, 6 productos con textos largos e importes hasta 99999.99). Destapa defectos que 1-2 filas ocultan; la línea base no los incluye, así que pueden salir como regresión"
+        type: boolean
+        required: false
+        default: false
       capturas:
         description: "Guardar captura de TODAS las rutas y anchos (retención 7 días), además de las de error"
         type: boolean
@@ -152,6 +162,8 @@ jobs:
           VITE_PRICE_SIM: ${{ (inputs.grupos == '' || contains(inputs.grupos, 'precio') || github.event_name == 'pull_request') && '1' || '' }}
         run: pnpm exec vite build
       - name: Pila aislada (MySQL temporal, empresas A y B, datos sintéticos)
+        env:
+          LAB_VOLUMEN: ${{ inputs.datos_volumen }}
         run: |
           mkdir -p "$OUT_DIR"
           nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
@@ -170,6 +182,7 @@ jobs:
           ROUTES: ${{ inputs.rutas }}
           ROUTES_FILE: ${{ inputs.rutas_fichero }}
           BLOCK_A11Y: ${{ inputs.bloqueo_a11y }}
+          EXIGIR_DATOS: ${{ inputs.exigir_datos }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
           WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json
