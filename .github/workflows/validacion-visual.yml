@@ -39,7 +39,7 @@ on:
         required: false
         default: ""
       rutas:
-        description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto. Una ruta inexistente aparece como redirección/404"
+        description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto y se miden SIEMPRE, sea cual sea «grupos» (con grupos=rutas, solo ellas). Una ruta inexistente aparece como redirección/404"
         required: false
         default: ""
       rutas_fichero:
