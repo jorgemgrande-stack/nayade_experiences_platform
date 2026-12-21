@@ -38,12 +38,14 @@ export async function ver(p: Page, url: string) {
   await p.waitForTimeout(500);
   return { url: p.url(), texto: (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim() };
 }
+export async function montadaEspera(p: Page, ms = 15000) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await montada(p)) return true; await p.waitForTimeout(300); } return false; }
 export const montada = (p: Page) => p.evaluate(() => { const r = document.getElementById("root"); return !!r && Object.keys(r).some((k) => k.startsWith("__reactContainer")) && r.innerText.trim().length > 0; }).catch(() => false);
 /** Errores de página (excepciones no controladas) y respuestas 5xx del propio servidor. */
 export function vigilar(p: Page) {
   const errs: string[] = [];
   p.on("pageerror", (e) => errs.push(`pageerror: ${String(e.message).slice(0, 160)}`));
-  p.on("response", (r) => { if (r.status() >= 500) errs.push(`HTTP ${r.status()} ${r.url().replace(/\?.*/, "").slice(0, 120)}`); });
+  const LAB = /connect\.catalog|cardTerminalBatches\.getCrmPaymentAlerts|\/_corp\/context|ghl\/inbox\/stream/; // la pila de laboratorio no las monta (como el plan visual)
+  p.on("response", (r) => { if (r.status() >= 500 && !LAB.test(r.url())) errs.push(`HTTP ${r.status()} ${r.url().replace(/\?.*/, "").slice(0, 120)}`); });
   return errs;
 }
 

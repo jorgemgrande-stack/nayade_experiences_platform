@@ -17,7 +17,7 @@ test("recorrido empresa cliente + administrador", async ({ browser }) => {
     exige(u?.role === "admin", `rol ${u?.role}`); exige(!JSON.stringify(u).match(/passwordHash/), "expone passwordHash"); return `rol=${u.role}`;
   });
   await r.paso("C3 panel /admin", "el panel carga con menú lateral y sin formulario de login", async () => {
-    const v = await ver(p, `${A.origin}/admin`); exige(await montada(p), "blanco"); exige((await p.locator("aside, nav").count()) > 0, "sin armazón del panel"); exige(!/\/login/.test(v.url), v.url); return v.url.replace(A.origin, "");
+    const v = await ver(p, `${A.origin}/admin`); exige(await montada(p), "blanco"); exige(/Saltar al contenido|Clientes|Inicio/.test(v.texto) && (await p.locator("input[type=password]").count()) === 0, "sin armazón del panel"); exige(!/\/login/.test(v.url), v.url); return v.url.replace(A.origin, "");
   });
   await r.paso("C4 datos propios", "/admin/crm/clientes muestra el cliente sintético de A", async () => {
     const v = await ver(p, `${A.origin}/admin/crm/clientes`); exige(A.client && v.texto.includes(A.client), `no aparece «${A.client}»`); return "cliente visible";

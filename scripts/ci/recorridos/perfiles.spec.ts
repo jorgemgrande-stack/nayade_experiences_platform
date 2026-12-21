@@ -47,7 +47,7 @@ test("recorrido por perfil de empresa", async ({ browser }) => {
     for (const ruta of ["/admin/usuarios", "/admin/configuracion", "/admin/suscripcion", "/admin/numeracion"]) {
       await r.paso(`P3 ${ruta} (restringida)`, "no gestiona usuarios/ajustes/suscripción: redirección o «sin permiso», sin datos de gestión", async () => {
         const v = await ver(p, `${A.origin}${ruta}`); exige(await montada(p), "blanco"); const dentro = v.url.includes(ruta) && !/permiso|no tienes acceso|acceso restringido|no autorizado/i.test(v.texto);
-        return `${dentro ? "ATENCIÓN: muestra la pantalla" : "bloqueada/redirigida"} · ${v.url.replace(A.origin, "")}`;
+        return `${dentro ? "ATENCIÓN: muestra la pantalla" : "bloqueada/redirigida"} · ${v.url.replace(A.origin, "")} · «${v.texto.slice(0, 160)}»`;
       });
     }
     await r.paso("P4 API de administrador con rol acotado", "una escritura de ajustes de sistema se rechaza (403)", async () => {
