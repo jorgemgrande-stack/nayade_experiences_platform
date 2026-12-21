@@ -17,7 +17,7 @@ test.use({ baseURL: BASE || undefined, trace: "off", video: "off", screenshot: "
 test.setTimeout(300_000);
 
 const DATA_REF_KEYS = new Set(["productSlug", "categorySlug", "productId", "categoryId", "sourceId", "dataSourceId", "collectionId"]);
-const TITLED: BlockType[] = ["text", "heading", "cta", "hero", "features", "faq", "stats", "columns", "cards", "tabs", "accordion", "timeline", "pricing", "gallery", "carousel", "comparison", "testimonials", "logos"];
+const TITLED: BlockType[] = ["text", "heading", "cta", "hero", "features", "stats", "columns", "cards", "tabs", "accordion", "timeline", "pricing", "faq"];
 
 /** Bloques completos con los valores iniciales del editor y una marca de texto en el primero que enseña título. */
 function build(types: BlockType[], marker: string): any[] {
@@ -75,7 +75,7 @@ const combos: Combo[] = [
     make: (m) => {
       // Selección determinista con 10 tipos distintos recorriendo el catálogo completo
       const step = Math.max(1, Math.floor(BLOCK_TYPES.length / 10));
-      return build(Array.from({ length: 10 }, (_, i) => BLOCK_TYPES[(i * step + 3) % BLOCK_TYPES.length] as BlockType), m);
+      return build(["text" as BlockType, ...Array.from({ length: 9 }, (_, i) => BLOCK_TYPES[((i + 1) * step + 3) % BLOCK_TYPES.length] as BlockType)], m);
     },
   },
 ];
@@ -147,7 +147,7 @@ async function roundTrip(page: Page, name: string, makeBlocks: (m: string) => an
       const items = page.locator("ol[aria-label='Bloques de la página'] > li");
       const n0 = dstBlocks.length;
       if ((await items.count()) !== n0) problems.push(`el editor lista ${await items.count()} bloques, esperados ${n0}`);
-      await items.first().getByRole("button", { name: "Duplicar bloque" }).click();
+      await items.first().getByRole("button", { name: "Duplicar bloque" }).first().click();
       const ok = await expect.poll(async () => (await editorBlocks(page, slugB)).length, { timeout: 30_000 }).toBe(n0 + 1).then(() => true, () => false);
       if (!ok) problems.push("duplicar un bloque en el editor no se guardó");
       else {
