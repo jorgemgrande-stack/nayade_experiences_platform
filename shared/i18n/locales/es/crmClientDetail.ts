@@ -54,6 +54,7 @@ export default {
   notesNone: "Todavía no hay notas.",
   team: "Equipo",
   deleteNote: "Eliminar nota",
+  confirmDeleteNote: "¿Eliminar esta nota? Esta acción no se puede deshacer.",
   history: "Historial",
   filterHistory: "Filtrar el historial",
   filter: { all: "Todo", quote: "Presupuestos", order: "Ventas", invoice: "Facturas", payment: "Pagos", email: "Correos", note: "Notas" },

@@ -31,6 +31,7 @@ export default {
   anadirNotaInterna: "Interne Notiz hinzufügen...",
   cambiarEstado: "Status ändern",
   marcarPerdido: "Als verloren markieren",
+  confirmMarcarPerdido: "Diesen Lead als verloren markieren?",
   crearPresupuesto: "Angebot erstellen",
   nombreYEmailSon: "Name und E-Mail sind Pflichtfelder",
   nombre: "Name",

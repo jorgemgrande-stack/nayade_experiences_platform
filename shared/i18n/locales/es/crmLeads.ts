@@ -29,6 +29,7 @@ export default {
   anadirNotaInterna: "Añadir nota interna...",
   cambiarEstado: "Cambiar estado",
   marcarPerdido: "Marcar perdido",
+  confirmMarcarPerdido: "¿Marcar este lead como perdido?",
   crearPresupuesto: "Crear Presupuesto",
   nombreYEmailSon: "Nombre y email son obligatorios",
   nombre: "Nombre",
