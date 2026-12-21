@@ -39,7 +39,7 @@ on:
         required: false
         default: ""
       rutas:
-        description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto. Una ruta inexistente aparece como redirección/404"
+        description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto y se miden SIEMPRE, sea cual sea «grupos» (con grupos=rutas, solo ellas). Una ruta inexistente aparece como redirección/404"
         required: false
         default: ""
       rutas_fichero:
@@ -62,6 +62,11 @@ on:
         default: false
       datos_volumen:
         description: "Siembra volumen sintético (14 clientes, 12 solicitudes, 6 productos con textos largos e importes hasta 99999.99). Destapa defectos que 1-2 filas ocultan; la línea base no los incluye, así que pueden salir como regresión"
+        type: boolean
+        required: false
+        default: false
+      spec_capturas:
+        description: "Conservar captura de pantalla y vídeo de los specs e2e también cuando pasan (retención 7 días)"
         type: boolean
         required: false
         default: false
@@ -191,6 +196,7 @@ jobs:
         if: always() && inputs.spec != ''
         env:
           SPECS: ${{ inputs.spec }}
+          PW_EVIDENCIAS: ${{ inputs.spec_capturas }}
         run: |
           export BASE_URL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].origin")"
           export ADMIN_EMAIL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].adminEmail")"
@@ -208,6 +214,7 @@ jobs:
           name: validacion-visual-${{ inputs.pr || github.event.pull_request.number || github.run_id }}
           path: |
             ci-out/summary.md
+            ci-out/cobertura.json
             ci-out/measurements.json
             ci-out/visual-baseline.generated.json
             ci-out/screens/

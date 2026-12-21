@@ -4,6 +4,7 @@
  * Contraseñas efímeras: LAB_PASSWORD_A / LAB_PASSWORD_B (generadas por el job; nunca se imprimen).
  */
 import fs from "node:fs";
+import { parseRutasFichero, parseRutasLista, unirRutas } from "./visual-rutas.mjs";
 const THEME_KEY = "nayade-admin-theme";
 
 const trpcGet = (page, proc, input) =>
@@ -49,13 +50,62 @@ export default async function plan({ stack, env }) {
   ];
   // `rutas` (coma o salto de línea): sustituye el conjunto de rutas /admin de la empresa A (p. ej. el inventario real de Soporte/UX)
   // `rutas_fichero`: ruta (relativa a la raíz del repositorio validado) de un fichero con una ruta por línea; # = comentario
-  const fromFile = env.ROUTES_FILE ? fs.readFileSync(env.ROUTES_FILE, "utf8").split(/\r?\n/).map((l) => l.replace(/#.*/, "").trim()).filter((x) => x.startsWith("/")) : [];
-  const custom = [...fromFile, ...(env.ROUTES ?? "").split(/[\s,]+/).filter((x) => x.startsWith("/"))];
+  const fromFile = env.ROUTES_FILE ? parseRutasFichero(fs.readFileSync(env.ROUTES_FILE, "utf8")) : [];
+  const custom = unirRutas(fromFile, parseRutasLista(env.ROUTES ?? ""));
   if (custom.length) tA.routes = custom.map((path) => ({ group: "rutas", path, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }));
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
 
   const journeys = [
+    {
+      name: "Teclado: foco visible y sin trampa en diálogos (WCAG 2.4.7 / 2.1.2)",
+      group: "core",
+      async run(h) {
+        const ctx = await h.ctx(tA);
+        const page = await h.page(ctx);
+        await page.goto(`${A.origin}/admin/crm/clientes`, { waitUntil: "load" });
+        await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+        // 1) Foco visible: tras cada Tab, el elemento enfocado debe mostrar contorno o sombra de foco
+        const sinFoco = [];
+        let enfocados = 0;
+        for (let i = 0; i < 20; i++) {
+          await page.keyboard.press("Tab");
+          const f = await page.evaluate(() => {
+            const el = document.activeElement; if (!el || el === document.body) return null;
+            const cs = getComputedStyle(el);
+            const outline = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0;
+            const shadow = cs.boxShadow && cs.boxShadow !== "none";
+            const ring = el.className && /ring|focus/.test(String(el.className));
+            return { visible: outline || shadow || ring, desc: el.tagName + (el.getAttribute("aria-label") ? "[" + el.getAttribute("aria-label").slice(0, 30) + "]" : "") };
+          });
+          if (f) { enfocados++; if (!f.visible) sinFoco.push(f.desc); }
+        }
+        h.assert(enfocados >= 5, `el teclado solo alcanza ${enfocados} controles en 20 Tab (¿pantalla sin contenido o foco atrapado?)`);
+        h.assert(sinFoco.length <= Math.floor(enfocados / 2), `foco no visible en ${sinFoco.length}/${enfocados} controles: ${[...new Set(sinFoco)].slice(0, 5).join(", ")}`);
+        // 2) Trampa de foco en diálogos: se abre el primero que ofrezca la pantalla, el foco no sale con Tab y Escape lo cierra
+        let abre = null;
+        for (const ruta of ["/admin/crm/clientes", "/admin/crm/leads", "/admin/crm/tareas", "/admin/productos/experiencias", "/admin/usuarios"]) {
+          await page.goto(`${A.origin}${ruta}`, { waitUntil: "load" });
+          await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+          const c = page.locator("main button, main a[role=button]").filter({ hasText: /nuevo|nueva|añadir|crear|alta|invitar|\+/i }).first();
+          if (await c.count()) { abre = c; break; }
+        }
+        if (!abre) { const nombres = await page.locator("button").allInnerTexts(); console.log("Teclado: sin botón de alta (botones: " + nombres.map((x) => x.trim()).filter(Boolean).slice(0, 12).join(" | ") + "); trampa de foco NO medida"); return; }
+        await abre.click();
+        const dlg = page.locator("[role=dialog], [role=alertdialog]").first();
+        const abierto = await dlg.waitFor({ state: "visible", timeout: 4000 }).then(() => true).catch(() => false);
+        if (!abierto) { console.log("Teclado: el alta no abre un diálogo; trampa de foco NO medida"); return; }
+        let fuera = 0;
+        for (let i = 0; i < 30; i++) {
+          await page.keyboard.press(i % 2 ? "Tab" : "Shift+Tab");
+          if (!(await page.evaluate(() => !!document.activeElement?.closest("[role=dialog],[role=alertdialog]")))) fuera++;
+        }
+        h.assert(fuera === 0, `el foco salió del diálogo ${fuera} veces en 30 pulsaciones (sin trampa de foco)`);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(500);
+        h.assert(!(await dlg.isVisible().catch(() => false)), "Escape no cierra el diálogo");
+      },
+    },
     {
       name: "Acceso: formulario de login con contraseña efímera",
       group: "core",

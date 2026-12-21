@@ -49,7 +49,8 @@ if (process.env.BASELINE_FILE && fs.existsSync(process.env.BASELINE_FILE)) {
 const stack = process.env.STACK_INFO_FILE && fs.existsSync(process.env.STACK_INFO_FILE) ? JSON.parse(fs.readFileSync(process.env.STACK_INFO_FILE, "utf8")) : null;
 const planMod = await import(pathToFileURL(path.resolve(planPath)).href);
 const plan = await planMod.default({ stack, env: process.env });
-const inGroup = (g) => !GROUPS.length || GROUPS.includes(g);
+// Las rutas pedidas con `rutas`/`rutas_fichero` (grupo «rutas») se miden SIEMPRE; con grupos=rutas, solo ellas
+const inGroup = (g) => g === "rutas" || !GROUPS.length || GROUPS.includes(g);
 
 const isLocalFor = (hosts) => (u) => { try { const x = new URL(u); return hosts.has(x.host) || x.hostname.endsWith(".localhost") || x.hostname === "localhost" || x.hostname === "127.0.0.1" || ["data:", "blob:", "about:"].includes(x.protocol); } catch { return true; } };
 
@@ -100,9 +101,20 @@ function measureInPage() {
   // Contraste: color del texto frente al fondo calculado (se salta si hay imagen/degradado). Informativo.
   const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
   const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  // Fondo REAL bajo el texto: se recorre la pila de elementos pintados en el punto del texto (de arriba abajo, desde el propio
+  // elemento), de modo que capas fijas (fixed inset-0), superposiciones hermanas y contenedores con fondo propio cuentan.
+  const stackAt = (el) => {
+    const rc = el.getBoundingClientRect();
+    const x = Math.min(Math.max(rc.left + Math.min(rc.width / 2, 40), 0), innerWidth - 1), y = Math.min(Math.max(rc.top + rc.height / 2, 0), innerHeight - 1);
+    if (!(rc.width > 0 && rc.height > 0) || rc.bottom < 0 || rc.top > innerHeight) return null;
+    const st = document.elementsFromPoint(x, y);
+    const i = st.findIndex((n) => n === el || el.contains(n) || n.contains(el));
+    return i < 0 ? null : st.slice(i);
+  };
   const bgOf = (el) => {
     const layers = [];
-    for (let n = el; n; n = n.parentElement) {
+    const pila = stackAt(el);
+    for (const n of (pila ?? (function* () { for (let q = el; q; q = q.parentElement) yield q; })())) {
       const cs = getComputedStyle(n);
       if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
       const c = parse(cs.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
@@ -135,7 +147,8 @@ function measureInPage() {
     nSmall, small, shellClipped: shell, inner: inner.length, innerSample: inner.slice(0, 8),
     blankPage: (document.body.innerText || "").trim().length < 20,
     // Señales de que NO se está validando la pantalla pedida: login, contenido vacío, sin controles ni cabecera.
-    loginForm: !!document.querySelector("input[type=password]"),
+    // Login real = campo de contraseña SIN el armazón del panel (menú lateral/navegación) o en una ruta /login; un campo de contraseña legítimo dentro de una pantalla del panel (token, credenciales de integración) no es login
+    loginForm: !!document.querySelector("input[type=password]") && (/\/login|\/entrar|\/acceso/.test(location.pathname) || !document.querySelector("aside, nav, [role=navigation]")),
     contentChars: ((document.querySelector("main") || document.body).innerText || "").trim().length,
     controls: document.querySelectorAll("button,a[href],input,select,textarea,[role=tab],table").length,
     headings: document.querySelectorAll("h1,h2,h3,[role=heading]").length,
