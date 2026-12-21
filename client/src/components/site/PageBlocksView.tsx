@@ -2050,13 +2050,13 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-<<<<<<< HEAD
   // La categoría se filtra en el servidor ANTES del límite de 50: si sus productos caen después del 50.º del catálogo, se ven igual
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), ...(d.categorySlug ? { categorySlug: d.categorySlug } : {}) };
   // Productos puestos delante a mano (de cualquier categoría), en el orden escrito
   const firstList = useMemo(() => (d.categorySlug ? (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9-]{1,128}$/.test(x)).slice(0, 12) : []), [d.categorySlug, d.firstSlugs]);
   const firstQ = trpc.public.getExperiences.useQuery({ limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), slugs: firstList }, { staleTime: 60_000, enabled: firstList.length > 0 });
-  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
+  // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
+  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000, retry: 1 });
 =======
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
   // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
@@ -5412,7 +5412,6 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-<<<<<<< HEAD
   // La categoría se filtra en el servidor ANTES del límite de 50: si sus productos caen después del 50.º del catálogo, se ven igual
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), ...(d.categorySlug ? { categorySlug: d.categorySlug } : {}) };
   // Productos puestos delante a mano (de cualquier categoría), en el orden escrito
@@ -8775,13 +8774,13 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
-<<<<<<< HEAD
   // La categoría se filtra en el servidor ANTES del límite de 50: si sus productos caen después del 50.º del catálogo, se ven igual
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), ...(d.categorySlug ? { categorySlug: d.categorySlug } : {}) };
   // Productos puestos delante a mano (de cualquier categoría), en el orden escrito
   const firstList = useMemo(() => (d.categorySlug ? (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9-]{1,128}$/.test(x)).slice(0, 12) : []), [d.categorySlug, d.firstSlugs]);
   const firstQ = trpc.public.getExperiences.useQuery({ limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), slugs: firstList }, { staleTime: 60_000, enabled: firstList.length > 0 });
-  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
+  // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
+  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000, retry: 1 });
 =======
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
   // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
