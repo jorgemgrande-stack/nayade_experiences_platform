@@ -219,7 +219,7 @@ export default async function plan({ stack, env }) {
           return out;
         }, "lab-precios");
         try { await page.locator('[data-testid="precio-catalogo"]').first().waitFor({ state: "attached", timeout: 15000 }); }
-        catch { throw new Error("la tabla de precios no se pinta en /lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
+        catch { if ((await page.locator("body").innerText()).includes(MANUAL_VIEJO)) throw new Error("un plan enlazado pinta el precio manual en lugar del catálogo (regla de oro rota)"); throw new Error("la tabla de precios no se pinta en /lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         const card = (n) => page.locator("article", { hasText: n }).first();
         const estado = async (n) => card(n).locator('[data-testid="precio-catalogo"]').getAttribute("data-estado");
