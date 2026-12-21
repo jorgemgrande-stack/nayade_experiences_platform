@@ -1409,12 +1409,14 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
         </div>
       )}
       {toggle && (
-        <div role="group" aria-label={bw.monthly + " / " + bw.annual} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
           {([false, true] as const).map((isAnnual) => (
             <button
               key={String(isAnnual)}
               type="button"
-              aria-pressed={annual === isAnnual}
+              role="radio"
+              aria-checked={annual === isAnnual}
+              tabIndex={annual === isAnnual ? 0 : -1}
               data-testid={isAnnual ? "periodo-anual" : "periodo-mensual"}
               onClick={() => setPeriod(isAnnual ? "yearly" : "monthly")}
               className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-1.5 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", annual === isAnnual ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}

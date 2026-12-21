@@ -44,7 +44,7 @@ for (const [name, viewport] of [["escritorio", { width: 1440, height: 900 }], ["
 
         // El selector aparece aunque ningún plan tenga precio anual manual real: hay planes enlazados
         const mensual = page.getByTestId("periodo-mensual"), anual = page.getByTestId("periodo-anual");
-        await expect(mensual).toHaveAttribute("aria-pressed", "true");
+        await expect(mensual).toHaveAttribute("aria-checked", "true");
         const sim = (await cards.first().getAttribute("data-estado")) === "available";
         const links = page.locator("article a[href^='/contratacion']");
 
@@ -62,10 +62,11 @@ for (const [name, viewport] of [["escritorio", { width: 1440, height: 900 }], ["
         }
 
         // Anual (con teclado: foco + Intro)
-        await anual.focus();
+        await mensual.focus();
+        await expect(mensual).toBeFocused();
+        await page.keyboard.press("ArrowRight");
         await expect(anual).toBeFocused();
-        await page.keyboard.press("Enter");
-        await expect(anual).toHaveAttribute("aria-pressed", "true");
+        await expect(anual).toHaveAttribute("aria-checked", "true");
         await expect.poll(async () => cards.evaluateAll((els) => els.every((e) => e.getAttribute("data-tarifa") === "yearly" && e.getAttribute("data-estado") !== "loading")), { timeout: 60_000 }).toBe(true);
         await expect(body).not.toContainText(MANUAL);
         if (sim) {
@@ -83,7 +84,7 @@ for (const [name, viewport] of [["escritorio", { width: 1440, height: 900 }], ["
 
         // La elección se recuerda en la sesión al recargar y no crea cookies
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(page.getByTestId("periodo-anual")).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
+        await expect(page.getByTestId("periodo-anual")).toHaveAttribute("aria-checked", "true", { timeout: 60_000 });
         await expect(page.locator("[data-testid='precio-catalogo']").first()).toHaveAttribute("data-tarifa", "yearly");
         expect((await page.context().cookies()).filter((c) => /periodo|billing/i.test(c.name))).toHaveLength(0);
 

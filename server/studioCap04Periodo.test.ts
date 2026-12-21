@@ -78,8 +78,9 @@ describe("CAP-04 · el bloque lo cablea sin pintar el precio manual", () => {
     const block = v.slice(v.indexOf("function PricingBlock"), v.indexOf("function PricingPlanCard"));
     expect(block).toContain("useBillingPeriod()");
     expect(block).not.toContain("useState(false)");
-    expect(block).toContain("aria-pressed={annual === isAnnual}");
-    expect(block).toContain('role="group"');
+    expect(block).toContain("aria-checked={annual === isAnnual}");
+    expect(block).toContain('role="radiogroup"');
+    expect(block).toContain("ArrowRight");
     expect(block).toContain("focus-visible:ring-2");
     expect(block).toContain("motion-reduce:transition-none");
     expect(block).toContain('aria-live="polite"');
