@@ -997,6 +997,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               </span>
             </p>
           )}
+          <span style={{ color: "#d0d0d0", background: "#ffffff" }}>Defecto deliberado: contraste 1.5 a 1</span><button type="button" aria-label="defecto" style={{ width: 20, height: 20 }}>x</button>
           {children}
         </main>
         <ConfirmHost />
