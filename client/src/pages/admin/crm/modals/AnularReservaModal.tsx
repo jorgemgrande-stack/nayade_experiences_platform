@@ -55,8 +55,8 @@ export function AnularReservaModal({
             <h2 className="text-foreground font-semibold">{t("crmReservations.iniciarAnulacion")}</h2>
             <p className="text-muted-foreground text-xs mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap max-w-[280px]">{reservationName}</p>
           </div>
-          <button onClick={onClose} className="ml-auto text-muted-foreground hover:text-foreground">
-            <X className="w-5 h-5" />
+          <button onClick={onClose} aria-label={t("crmReservations.cerrar")} className="ml-auto text-muted-foreground hover:text-foreground">
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 

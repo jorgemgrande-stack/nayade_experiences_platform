@@ -153,16 +153,16 @@ export function QuoteEditModal({
         <CrmFormSection title={t("crmOpps.seccionDatos")}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Label className="text-foreground/65 text-xs">{t("crmQuotes.titulo")}</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="quote-edit-1" className="text-foreground/65 text-xs">{t("crmQuotes.titulo")}</Label>
+            <Input id="quote-edit-1" value={title} onChange={(e) => setTitle(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{voc.serviceDateLabel}</Label>
-            <Input type="date" value={activityDate} onChange={(e) => setActivityDate(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="quote-edit-2" className="text-foreground/65 text-xs">{voc.serviceDateLabel}</Label>
+            <Input id="quote-edit-2" type="date" value={activityDate} onChange={(e) => setActivityDate(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmQuotes.validoHasta")}</Label>
-            <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="quote-edit-3" className="text-foreground/65 text-xs">{t("crmQuotes.validoHasta")}</Label>
+            <Input id="quote-edit-3" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
         </div>
         </CrmFormSection>
@@ -321,12 +321,12 @@ export function QuoteEditModal({
 
         <CrmFormSection title={t("crmOpps.seccionCondiciones")}>
         <div>
-          <Label className="text-foreground/65 text-xs">{t("crmQuotes.notasParaElCliente")}</Label>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-16 text-sm" />
+          <Label htmlFor="quote-edit-4" className="text-foreground/65 text-xs">{t("crmQuotes.notasParaElCliente")}</Label>
+          <Textarea id="quote-edit-4" value={notes} onChange={(e) => setNotes(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-16 text-sm" />
         </div>
         <div>
-          <Label className="text-foreground/65 text-xs">{t("crmQuotes.condiciones")}</Label>
-          <Textarea value={conditions} onChange={(e) => setConditions(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-12 text-sm" />
+          <Label htmlFor="quote-edit-5" className="text-foreground/65 text-xs">{t("crmQuotes.condiciones")}</Label>
+          <Textarea id="quote-edit-5" value={conditions} onChange={(e) => setConditions(e.target.value)} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-12 text-sm" />
         </div>
         </CrmFormSection>
       </div>

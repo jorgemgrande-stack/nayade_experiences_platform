@@ -78,6 +78,7 @@ export default {
   ganada: "Gewonnen",
   perdida: "Verloren",
   eliminar: "Löschen",
+  quitarLinea: "Zeile entfernen",
   recibido: "Eingegangen",
   cliente: "Kunde",
   origen: "Herkunft",
