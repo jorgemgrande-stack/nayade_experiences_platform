@@ -59,7 +59,7 @@ describe("órdenes de operación permitidas", () => {
     ])
       expect(isAllowedDrill(bad), bad).toBe(false);
     // Lista cerrada: añadir una orden obliga a pasar por aquí y justificarla
-    expect(DRILL_ALLOWED.length).toBe(25); // +6: studio-import (importación remota de Studio, 21/12/2026)
+    expect(DRILL_ALLOWED.length).toBe(27); // +8: studio-import (importación remota de Studio, 21/12/2026)
     // La purga de empresas de prueba nunca se aplica sin la huella autorizada y la referencia de auditoría
     const hash = "a".repeat(64);
     expect(isAllowedDrill("node dist-cp/backup-job.js purge-test-companies")).toBe(true);

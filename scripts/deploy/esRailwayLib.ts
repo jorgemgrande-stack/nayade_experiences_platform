@@ -51,7 +51,10 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} invoice-integrity${ONLY}$`),
   // Importación remota de Studio (empresa y operador fijos en el código; solo borradores). Escribir exige --apply, la huella autorizada y el
   // commit; no admite nombres de fichero ni de empresa en la orden.
-  new RegExp(`^${BJ} studio-import preparar --source-ref=[0-9a-f]{7,40} --docs-hash=[0-9a-f]{64}$`),
+  new RegExp(`^${BJ} studio-import preparar --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64}$`),
+  // Ejecuciones agrupadas: A = preparar+validar+ensayo+piloto+verificar (huella calculada dentro); B = lotes 1..N (exige A con la misma huella)
+  new RegExp(`^${BJ} studio-import piloto-completo --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import lotes --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
   new RegExp(`^${BJ} studio-import (validar|estado)$`),
   new RegExp(`^${BJ} studio-import ensayo --sha=[0-9a-f]{40}$`),
   new RegExp(`^${BJ} studio-import (piloto|verificar) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),

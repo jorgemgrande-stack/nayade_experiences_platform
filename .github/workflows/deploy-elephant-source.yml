@@ -96,6 +96,8 @@ on:
           - studio-import-verificar
           - studio-import-estado
           - studio-import-revertir
+          - studio-import-piloto-completo
+          - studio-import-lotes
           - integridad-facturas
           - avisos-solicitudes-estado
           - avisos-solicitudes-activar
@@ -209,12 +211,12 @@ jobs:
           if [ -n "${ES_EXPECTED_PLAN_HASH}" ] && ! printf '%s' "${ES_EXPECTED_PLAN_HASH}" | grep -Eq '^[0-9a-f]{64}$'; then echo "expected_plan_hash no válido: 64 caracteres hexadecimales en minúsculas"; exit 1; fi
           if [ "${ES_ACTION}" = "purgar-empresas-prueba" ] && [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "purgar-empresas-prueba exige expected_plan_hash (el planHash autorizado por Dirección): no se hace nada"; exit 1; fi
           case "${ES_ACTION}" in
-            studio-import-preparar|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir)
+            studio-import-preparar|studio-import-piloto-completo|studio-import-lotes|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir)
               if [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "${ES_ACTION} exige expected_plan_hash (huellaEnsayo, o la huella de documentos en preparar): no se hace nada"; exit 1; fi ;;
           esac
           if [ "${ES_ACTION}" = "studio-import-lote" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^[1-9][0-9]?$'; then echo "studio-import-lote exige el número de lote (1, 2, …)"; exit 1; fi
           if [ "${ES_ACTION}" = "studio-import-revertir" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^(piloto|todo|[1-9][0-9]?)$'; then echo "studio-import-revertir exige lote: piloto, todo o un número"; exit 1; fi
-          if [ "${ES_ACTION}" = "studio-import-preparar" ] && ! printf '%s' "${ES_FUENTE}" | grep -Eq '^[0-9a-f]{7,40}$'; then echo "studio-import-preparar exige fuente: commit del repositorio privado (7-40 hex)"; exit 1; fi
+          case "${ES_ACTION}" in studio-import-preparar|studio-import-piloto-completo) if ! printf '%s' "${ES_FUENTE}" | grep -Eq '^([0-9a-f]{7,40}|bandeja)$'; then echo "${ES_ACTION} exige fuente: commit del repositorio privado (7-40 hex) o bandeja"; exit 1; fi ;; esac
 
       - uses: actions/checkout@v4
         with:
@@ -498,6 +500,8 @@ jobs:
           drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js studio-import $1"; }
           P="--plan-hash=${ES_EXPECTED_PLAN_HASH} --sha=${ES_DEPLOY_SHA}"
           case "${ES_ACTION}" in
+            studio-import-piloto-completo) drill "piloto-completo --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH} --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-lotes) drill "lotes $P" ;;
             studio-import-preparar) drill "preparar --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH}" ;;
             studio-import-validar) drill "validar" ;;
             studio-import-estado) drill "estado" ;;
