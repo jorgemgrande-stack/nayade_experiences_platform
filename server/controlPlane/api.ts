@@ -36,6 +36,7 @@ import type { TenantRegistryReader } from "../_core/tenantRegistry/store";
 import { verifyDomainOwnership, type VerificationResult } from "../_core/tenantRegistry/domainVerification";
 import type { CommerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits } from "./jobCircuits";
+import { collectWhatsappSupervision } from "./whatsappSupervision";
 import { manualDomainProvider, type DomainProvider } from "./domainProvider";
 import { CustomDomainService, type Allowance } from "./customDomains";
 import { createPanelDomainsRouter } from "../commerce/panelDomains";
@@ -87,6 +88,10 @@ import type { SupportDirectory } from "../_core/support/directory";
 import { createTicketsRouter } from "./tickets";
 import { createTicketRepliesRouter } from "./ticketReplies";
 import { TICKET_UPLOAD_PATHS, createTicketAttachmentsRouter } from "./ticketAttachments";
+import { createAttachmentAccessRouter } from "./attachmentAccessRouter";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { createAttachmentAntivirusRouter } from "./attachmentAntivirusRouter";
+import type { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import type { AttachmentService } from "../_core/support/attachments";
 import type { CannedReplyStore } from "../_core/support/cannedReplies";
 import { createCustomerTicketsRouter } from "../support/customerTickets";
@@ -135,6 +140,10 @@ import { saleGuard } from "../licensing/heldCapabilities";
 import { addedByTerms, paidNetOpener, withPaidNet, type PaidNetOpener } from "../implementation/paidNet";
 import { CourtesyService } from "../courtesy/service";
 import { createCourtesyRouter } from "../courtesy/api";
+import { createDataSourcesRouter } from "../dataSources/api";
+import { DataGrantService } from "../dataSources/service";
+import { SOURCE_DESCRIPTORS, type SourceDescriptor } from "../dataSources/descriptors";
+import type { DataGrantStore } from "../dataSources/store";
 import { InternalTenantService } from "../internalTenants/service";
 import { createInternalTenantsRouter, type CorporateServices } from "../internalTenants/api";
 import { pickEntryDomain } from "../internalTenants/entryDomain";
@@ -375,6 +384,10 @@ export interface ControlPlaneDeps {
   supportScanStatus?: (() => Promise<unknown>) | null;
   /** Personas y equipos a los que se puede asignar un ticket (sin él, el responsable sigue siendo texto libre). */
   supportDirectory?: SupportDirectory | null;
+  /** Control por empresa de los adjuntos (denegación por defecto). Sin él, el servidor de producción no monta adjuntos. */
+  supportAttachmentAccess?: AttachmentAccess | null;
+  /** Control del análisis antivirus (activación por superadmin). Independiente de que los adjuntos estén montados. */
+  supportAttachmentAntivirus?: AttachmentAntivirus | null;
   /** SSO corporativo (OIDC → sesión corta). */
   sso?: SsoService;
   /** Dominio base de los subdominios de plataforma (onboarding desde el CRM). */
@@ -439,6 +452,10 @@ export interface ControlPlaneDeps {
   limits?: TenantLimitStore;
   /** Concesiones sin cargo (registro 0020). Sin ellas no existen las rutas `/courtesy`. */
   courtesy?: CourtesyStore;
+  /** Concesiones de fuentes de datos de Studio (registro 0025). Sin ellas no existen las rutas `/data-sources`. */
+  dataSources?: DataGrantStore;
+  /** Fuentes AUTORIZADAS para conceder (lista permitida). Por defecto la de `descriptors.ts`, hoy vacía: cerrado por defecto. Solo las pruebas la sustituyen. */
+  dataSourceDescriptors?: readonly SourceDescriptor[];
   /** Empresas corporativas internas (registro 0021). Sin él no existen las rutas de empresas internas y nada se excluye. */
   internalTenants?: InternalTenantStore;
   /** Excepciones comerciales de cuota con caducidad (registro 0016). Sin ellas, las rutas de excepciones responden 501. */
@@ -2414,6 +2431,19 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     }),
   );
 
+  // Supervisión de WhatsApp IA por empresa (solo lectura, sin secretos): licencia, conexión con Meta, webhook, mensajería,
+  // proveedor de IA y créditos. Viaja con el estado técnico de la empresa (acción `modules` del canal interno).
+  router.get(
+    "/whatsapp/health",
+    requireScope("ops:read"),
+    wrap(async (req, res) => {
+      const only = typeof req.query.tenant === "string" ? idSchema.parse(req.query.tenant) : null;
+      const a = getAuth(req)!.actor;
+      const view = await collectWhatsappSupervision({ client: d.tenantAccess?.client ?? null, listTenants: () => d.reader.listTenants(), operator: `${a.type}:${a.id}`, only });
+      res.json(view);
+    }),
+  );
+
   // Integraciones de la empresa sin secretos (ficha 360°): proveedor, campos configurados y obligatorios que faltan
   const integrationRows = d.integrationRows ?? mysqlIntegrationRows((id) => d.registry.getActiveDsn(id), (dsn) => mysql.createConnection({ uri: dsn, connectTimeout: 5_000 }));
   router.get(
@@ -2922,6 +2952,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
           now: d.subscriptions.now,
         });
         router.use(createCourtesyRouter(courtesyRef.service));
+      }
+      if (d.dataSources) {
+        router.use(createDataSourcesRouter({ service: new DataGrantService(d.dataSources), store: d.dataSources, sources: () => d.dataSourceDescriptors ?? SOURCE_DESCRIPTORS, tenantExists: async (tid) => !!(await d.reader.getTenant(tid)), audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) }));
       }
       if (d.internalTenants) {
         const internalSvc = new InternalTenantService({ store: d.internalTenants, tenants: d.reader, audit: (tenantId, actor, action, details) => d.registry.recordEvent(tenantId, actor, action, details) });
@@ -4236,11 +4269,13 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
   if (d.tickets) {
     const tickets = d.tickets;
     router.use("/tickets", createTicketRepliesRouter(tickets, d.supportReplies ?? null));
-    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null));
-    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null }));
+    router.use("/tickets", createTicketAttachmentsRouter(tickets, d.supportAttachments ?? null, { scanStatus: d.supportScanStatus ?? null, access: d.supportAttachmentAccess }));
+    if (d.supportAttachmentAntivirus) router.use("/", createAttachmentAntivirusRouter(d.supportAttachmentAntivirus));
+    if (d.supportAttachments && d.supportAttachmentAccess) router.use("/", createAttachmentAccessRouter(d.supportAttachmentAccess, async (t) => (await d.reader.getTenant(t)) !== null));
+    router.use("/tickets", createTicketsRouter(tickets, { ledger: d.mail?.ledger ?? null, directory: d.supportDirectory ?? null }));
     // Soporte desde el panel de cada empresa (token del Core; nunca notas internas ni datos del equipo)
-    router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null));
-    router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
+    router.use("/commerce", createCustomerAttachmentsRouter(tickets, d.supportAttachments ?? null, { access: d.supportAttachmentAccess }));
+    router.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: d.supportAttachments ?? null, attachmentAccess: d.supportAttachmentAccess, grants: d.capabilities ? (t) => d.capabilities!.list(t) : undefined }));
     // Vista por empresa: el tenant de la ruta fuerza el filtro y valida su existencia.
     router.get(
       "/tenants/:id/tickets",

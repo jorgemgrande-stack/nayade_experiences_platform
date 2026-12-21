@@ -1167,3 +1167,19 @@ header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-pri
 .fx-pause { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 20; display: inline-flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; border-radius: 9999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 0.8rem; }
 .fx-pause:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { [data-fx-wait] { animation: none; } }
+
+/* Elephant Studio · «Textos largos» (opcional por bloque): botones, pestañas, desplegables y celdas parten la palabra que no cabe en vez de salirse de la pantalla. Solo dentro del bloque que lo activa. */
+.studio-wrap :is([data-slot="button"], [data-slot="tabs-trigger"], [data-slot="accordion-trigger"], summary, th, td, label) { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.studio-wrap [data-slot="button"] { height: auto; min-height: 2.25rem; text-align: center; }
+.studio-wrap :is(a, span, p, h1, h2, h3, h4, li) { overflow-wrap: anywhere; }
+/* Página pública cargando: el pie no se pinta hasta tener el contenido, para que no salte de sitio al llegar (no cambia el diseño final) */
+[data-site-root][data-page-loading] footer {
+  visibility: hidden;
+}
+/* Si el foco ya está dentro del pie, nunca se oculta */
+[data-site-root][data-page-loading] footer:focus-within {
+  visibility: visible;
+}
+/* Elephant Studio · botones «sobrios» (opcional por bloque): contorno del color de acento y texto del color del contenido */
+.studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent) { background: transparent; color: var(--foreground); border: 2px solid var(--primary); box-shadow: none; }
+.studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent):hover { background: color-mix(in srgb, var(--primary) 14%, transparent); }

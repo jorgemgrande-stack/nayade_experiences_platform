@@ -32,6 +32,8 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
+  "site_reviews",
   // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
@@ -137,6 +139,8 @@ export interface BlockDataMap {
     cardLabel: string; requestLabel: string;
     /** Direcciones de producto (separadas por comas) que se muestran al principio aunque sean de otra categoría */
     firstSlugs: string;
+    /** Mensaje opcional para el visitante cuando no hay productos publicados (vacío: el bloque no se muestra, como siempre) */
+    emptyText?: string;
   };
   /** Últimas entradas publicadas del blog de la empresa (las del CMS; la web se actualiza sola al publicar) */
   blog_posts: { title: string; intro: string; limit: "3" | "6" | "9"; showExcerpt: OnOff; buttonLabel: string; layout: "grid" | "carousel" };
@@ -165,6 +169,8 @@ export interface BlockDataMap {
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
     errorMessage: string; consentText: string;
+    /** CAP-07: consentimiento COMERCIAL opcional, casilla propia y separada de la de privacidad (apagado por defecto); nunca bloquea el envío */
+    marketingConsent?: OnOff; marketingConsentText?: string;
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
@@ -186,6 +192,15 @@ export interface BlockDataMap {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
     consentText: string; privacyLabel: string; successMessage: string; invalidEmailMessage: string; noConsentMessage: string; errorMessage: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
+  site_reviews: {
+    eyebrow: string; title: string; intro: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    /** Presentación (rejilla o carrusel), enlaces a «todos los testimonios» y a «dejar una reseña», y textos de lectura (todos opcionales) */
+    layout?: "grid" | "carousel"; viewAllLabel?: string; viewAllUrl?: string; writeLabel?: string; writeUrl?: string;
+    moreLabel?: string; readMoreLabel?: string; readLessLabel?: string;
+    showForm: "on" | "off"; formTitle: string; nameLabel: string; emailLabel: string; ratingLabel: string; bodyLabel: string;
+    consentText: string; privacyLabel: string; buttonLabel: string; successMessage: string; noConsentMessage: string; errorMessage: string;
   };
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
@@ -391,6 +406,9 @@ export interface FeatureItem {
   icon: string;
   title: string;
   text: string;
+  /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
+  imageUrl?: string;
+  imageAlt?: string;
 }
 export interface TestimonialItem {
   quote: string;
@@ -498,6 +516,10 @@ export interface BlockStyle {
   minHeightM: number;
   /** Portada y presentación: la foto llena la altura mínima del bloque. Apagado, se ven como siempre (lo ya publicado no cambia). */
   coverFill: "off" | "on";
+  /** Contraste (opcional, «keep» = como siempre): texto de los botones, intensidad del texto secundario y variante sobria de los botones */
+  btnText: "keep" | "auto" | "light" | "dark";
+  textStrength: "keep" | "100" | "90" | "80";
+  btnLook: "keep" | "sober";
   contentY: (typeof BLOCK_CONTENT_YS)[number];
   contentWidth: (typeof BLOCK_CONTENT_WIDTHS)[number];
   /** Capa sobre la foto: dirección y fuerza (0 = la de la capa elegida) */
@@ -516,15 +538,17 @@ export interface BlockStyle {
   bgMotion: (typeof BLOCK_BG_MOTIONS)[number];
   bgMotionAmount: number;
   bgMotionSeconds: number;
+  /** Opcional: los botones, pestañas y resúmenes de este bloque parten las palabras largas en vez de salirse (400 % de zoom, alemán). «off» = como siempre. */
+  longText: "off" | "wrap";
 }
 export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
   bgColor2: "", gradAngle: "180", textColor: "", accentColor: "", tone: "auto", padX: "0",
-  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
+  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", btnText: "keep", textStrength: "keep", btnLook: "keep", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
-  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
+  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20, longText: "off",
 };
 /** Campos de composición que solo cuentan con su opción activa (el resto se guarda como el de serie) */
 const STYLE_ONLY_WITH_IMAGE: ReadonlyArray<keyof BlockStyle> = ["bgImage", "overlay", "overlayDir", "overlayOpacity", "bgX", "bgY", "bgZoom", "bgMobile", "bgMotion", "bgMotionAmount", "bgMotionSeconds"];
@@ -638,6 +662,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
+  { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
@@ -705,7 +730,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     spacer: { size: "m", mobileSize: "same" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
     accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
-    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
+    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "", emptyText: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
       slides: [newSlide("Tu titular principal", "Explica en una frase qué ofreces y a quién"), newSlide("Segunda diapositiva", "Destaca un servicio, una promoción o una novedad")],
@@ -745,6 +770,8 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       consent: "on",
       errorMessage: "",
       consentText: "",
+      marketingConsent: "off",
+      marketingConsentText: "",
       notifyOwner: "off",
       captcha: "off",
     },
@@ -769,11 +796,18 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
     upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
     newsletter: {
-      eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
+      eyebrow: "Newsletter", title: "Recibe nuestras novedades", intro: "Suscríbete y te contaremos lo más interesante directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
+    },
+    site_reviews: {
+      eyebrow: "", title: "Lo que dicen nuestros clientes", intro: "", limit: "6", emptyText: "",
+      showForm: "on", formTitle: "Deja tu opinión", nameLabel: "Tu nombre", emailLabel: "Tu correo (opcional, no se publica)", ratingLabel: "Valoración (opcional)",
+      bodyLabel: "Tu opinión", consentText: "Acepto que mi opinión se publique en la web con mi nombre, una vez revisada, y la política de privacidad.", privacyLabel: "Política de privacidad",
+      buttonLabel: "Enviar mi opinión", successMessage: "¡Gracias! Hemos recibido tu opinión; se publicará cuando la hayamos revisado.",
+      noConsentMessage: "Para enviar tu opinión tienes que aceptar que se publique.", errorMessage: "No hemos podido enviar tu opinión. Revisa los datos e inténtalo de nuevo.",
     },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
     section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },
@@ -832,8 +866,20 @@ export function newCard(title = "Nueva tarjeta"): CardItem {
   return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
 
+/** Bloques con botones: solo en ellos tiene sentido calcular el color del texto del botón. */
+export const BUTTON_BLOCK_TYPES: readonly BlockType[] = ["hero", "button", "button_group", "columns", "cta", "countdown", "products", "blog_posts", "newsletter", "contact_form", "form", "pricing", "cards", "slideshow"];
+
+/**
+ * Diseño de un bloque recién añadido (ST-08): el texto del botón sale «Automático» (blanco u oscuro, el de más contraste con el color de marca).
+ * Solo vale para altas nuevas: los bloques ya guardados conservan su valor («Sin cambios» si nunca se tocó), y la persona puede cambiarlo en el inspector.
+ */
+export function newBlockStyle(type: BlockType): BlockStyle | undefined {
+  return BUTTON_BLOCK_TYPES.includes(type) ? { ...DEFAULT_BLOCK_STYLE, btnText: "auto" } : undefined;
+}
+
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {
-  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) } } as unknown as BlockOf<K>;
+  const style = newBlockStyle(type);
+  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) }, ...(style ? { style } : {}) } as unknown as BlockOf<K>;
 }
 
 /** Copia de un bloque con otro identificador (duplicar). */
@@ -962,7 +1008,7 @@ export const PAGE_TEMPLATES = [
 export type PageTemplateKey = (typeof PAGE_TEMPLATES)[number]["key"];
 
 /** Bloque con diseño propio (el resto, el de serie). */
-const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...DEFAULT_BLOCK_STYLE, ...style } });
+const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...(b.style ?? DEFAULT_BLOCK_STYLE), ...style } });
 
 /** Sección con columnas ya rellena (las plantillas no dependen del editor). */
 function sectionWith(layout: SectionLayout, columns: PageBlock[][], data: Partial<Omit<BlockDataMap["section"], "layout" | "columns">> = {}): BlockOf<"section"> {
@@ -1073,5 +1119,7 @@ export function templateBlocks(key: PageTemplateKey, title: string): PageBlock[]
 
 /** Texto de la casilla de privacidad de los formularios si la empresa no escribe uno propio (E-7). */
 export const DEFAULT_FORM_CONSENT_TEXT = "He leído y acepto la política de privacidad.";
+/** Casilla comercial opcional de un formulario (CAP-07): texto de serie si la empresa no escribe el suyo. */
+export const DEFAULT_FORM_MARKETING_TEXT = "Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras).";
 /** Mensajes por defecto de los formularios (la empresa puede sustituirlos; cadenas separadas para traducirlas). */
 export const DEFAULT_FORM_ERROR_MESSAGE = "No hemos podido enviar el formulario. Inténtalo de nuevo en unos minutos.";

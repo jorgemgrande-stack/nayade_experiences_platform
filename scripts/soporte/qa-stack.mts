@@ -25,7 +25,7 @@ const CRM_DIST = path.resolve(process.env.QA_CRM_DIST ?? "../wt-soporte-crm/dist
 const CORE_DIST = path.resolve("dist/public");
 const PW = "Panel-Segura-2026-qa!";
 
-const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, supportAttachments: process.env.QA_ADJUNTOS !== "off", humanOrigin: `http://localhost:${PORT}` });
+const s = await startElephantStack(URL_, { label: "soporteqa", humanOperators: true, support: true, supportAttachments: process.env.QA_ADJUNTOS !== "off", attachmentAccess: process.env.QA_ACCESS === "on", antivirus: process.env.QA_AV === "unconfigured" ? "unconfigured" : undefined, humanOrigin: `http://localhost:${PORT}` });
 const kit = s.support!;
 
 const signUp = async (company: string, email: string) => {
@@ -67,6 +67,30 @@ const server = http.createServer((req, res) => {
     if (url.startsWith("/__qa/mail")) {
       const rows = kit.mailStore.rows.map((r) => ({ id: r.id, key: r.idempotencyKey, status: r.status, reason: r.reason, to: r.recipientMasked, subject: r.subject, tenant: r.tenantId }));
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ rows, sent: kit.provider.sent.length }));
+    } else if (url.startsWith("/__qa/seed-cliente")) {
+      // Solo pruebas: incidencias SINTÉTICAS de la empresa indicada (caso de cinco mensajes y otros estados). Sin correo real.
+      void (async () => {
+        const q = new URL(url, "http://x").searchParams;
+        const tenantId = String(q.get("tenant")), email = String(q.get("email"));
+        const cust = `customer:${tenantId}/${email}`, team = "agente-ana";
+        const T = kit.tickets;
+        const five = await T.create({ tenantId, title: "Las facturas no se envían", description: "Desde ayer las facturas salen sin enviar.", category: "billing", priority: "normal", requester: email }, cust);
+        await T.reply(five.id, "Recibido, lo estamos mirando.", team, { silent: true });
+        await T.reply(five.id, "Nota PRIVADA del equipo: sospecho del proveedor SMTP.", team, { internal: true, silent: true });
+        await T.reply(five.id, "Gracias, quedo atenta.", cust, { tenantId, silent: true });
+        await T.reply(five.id, "Seguimos con la revisión.", team, { silent: true });
+        await T.reply(five.id, "¿Puedes enviarnos el identificador de la última factura y el correo de envío?", team, { silent: true });
+        const waiting = await T.create({ tenantId, title: "Cambio de correo de facturación", description: "Quiero cambiar el correo de facturación.", category: "account", priority: "normal", requester: email }, cust);
+        await T.reply(waiting.id, "¿Cuál es el nuevo correo?", team, { silent: true });
+        await T.setStatus(waiting.id, "waiting_customer", team);
+        const fresh = await T.create({ tenantId, title: "Duda sobre exportaciones", description: "No encuentro cómo exportar clientes.", category: "data", priority: "normal", requester: email }, cust);
+        const done = await T.create({ tenantId, title: "Usuario sin acceso", description: "Un compañero no puede entrar.", category: "account", priority: "normal", requester: email }, cust);
+        await T.replyAndResolve(done.id, "Restablecido el acceso.", team);
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ five: five.id, waiting: waiting.id, fresh: fresh.id, resolved: done.id }));
+      })().catch((e) => res.writeHead(500).end(String(e?.message ?? e)));
+    } else if (url.startsWith("/__qa/av")) {
+      kit.av.down = url.includes("down=1");
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ avDown: kit.av.down }));
     } else if (url.startsWith("/__qa/fail")) {
       kit.provider.failWith = url.includes("on=1") ? new MailProviderError("rejected", false, 400) : null;
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ failing: !!kit.provider.failWith }));
@@ -80,7 +104,7 @@ const server = http.createServer((req, res) => {
   serveFrom(CORE_DIST, req, res);
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
-console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
+console.log(JSON.stringify({ ready: true, crm: `http://localhost:${PORT}/`, operators: { root: "Raiz-Segura-Prado-2026!", marta: "Soporte-Alba-Mar-5521", sara: "Monte-Gestion-Roble-7731" }, password: PW, companies: [a, b], panels: [a, b].map((x) => `http://${x.tenantId}.localhost:${PORT}/`) }));
 
 const stop = async () => {
   server.close();

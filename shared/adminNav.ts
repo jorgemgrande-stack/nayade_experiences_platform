@@ -264,6 +264,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Marca y tema", href: "/admin/configuracion/marca" },
       { label: "Integraciones", href: "/admin/configuracion/integraciones" },
       { label: "Comprobar cookies", href: "/admin/configuracion/cookies" },
+      { label: "Consentimientos", href: "/admin/configuracion/consentimientos" },
       { label: "Cobros con Stripe", href: "/admin/configuracion/cobros" },
       { label: "Estado del sistema", href: "/admin/configuracion/estado" },
       { label: "Onboarding", href: "/admin/onboarding" },
@@ -447,6 +448,7 @@ export const TASK_NAV: NavSection[] = [
         children: [
           { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
           { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Consumo de llamadas", href: "/admin/atencion-comercial/telefonia/consumo", capabilities: ["phone", "voice-ai"], roles: ADMIN },
         ],
       },
       { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
@@ -497,6 +499,7 @@ export const TASK_NAV: NavSection[] = [
           { label: "Correo transaccional (Postmark)", href: "/admin/configuracion/postmark", capabilities: ["comms-email"] },
           { label: "Plantillas de email", href: "/admin/plantillas-email", capabilities: ["comms-email"] },
           { label: "Comprobar cookies", href: "/admin/configuracion/cookies", capabilities: ["admin-panel"] },
+          { label: "Consentimientos", href: "/admin/configuracion/consentimientos", capabilities: ["admin-panel"] },
           { label: "Estado del sistema", href: "/admin/configuracion/estado", capabilities: ["admin-panel"] },
         ],
       },
@@ -768,6 +771,10 @@ export const EXTRA_ROUTE_CAPABILITIES: ReadonlyArray<{ path: string; capabilitie
   { path: "/admin/contabilidad/gastos/categorias", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/gastos/centros-coste", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/cuenta-resultados", capabilities: ["bill-reports"] },
+  // «Abrir Integraciones» del asistente de WhatsApp Business: la empresa con ese módulo (aunque esté pendiente de configurar)
+  // y sin plan de pasarela de pago llegaba a «No incluido en tu plan». La pantalla solo enseña lo que su licencia sirve
+  // (el servidor filtra la lista) y, sin plan general, la página la acota al servicio pedido (focusIntegration)
+  { path: "/admin/configuracion/integraciones", capabilities: ["whatsapp-ai"] },
 ];
 
 /** Ruta del panel → capacidades que la licencian (unión si varias entradas comparten ruta). */

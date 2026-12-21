@@ -181,6 +181,7 @@ const BrandTheme = lazy(() => import("./pages/admin/settings/BrandTheme"));
 const CustomDomains = lazy(() => import("./pages/admin/settings/CustomDomains"));
 const IntegrationsSettings = lazy(() => import("./pages/admin/settings/Integrations"));
 const CookieCheck = lazy(() => import("./pages/admin/settings/CookieCheck"));
+const ConsentPolicy = lazy(() => import("./pages/admin/settings/ConsentPolicy"));
 const CobrosSettings = lazy(() => import("./pages/admin/settings/Cobros"));
 const PostmarkSettings = lazy(() => import("./pages/admin/settings/PostmarkSettings"));
 const AdvancedSettings = lazy(() => import("./pages/admin/settings/AdvancedSettings"));
@@ -261,6 +262,7 @@ const TelefoniaPanel = lazy(() => import("./pages/admin/telefonia/TelefoniaPanel
 const TelefoniaAsistente = lazy(() => import("./pages/admin/telefonia/TelefoniaAsistente"));
 const Centralita = lazy(() => import("./pages/admin/telefonia/Centralita"));
 const SmsPage = lazy(() => import("./pages/admin/telefonia/Sms"));
+const ConsumoLlamadas = lazy(() => import("./pages/admin/telefonia/ConsumoLlamadas"));
 const VoiceSetup = lazy(() => import("./pages/admin/commercial/VoiceSetup"));
 const ReceptionAi = lazy(() => import("./pages/admin/commercial/ReceptionAi"));
 const Copilot = lazy(() => import("./pages/admin/Copilot"));
@@ -584,6 +586,7 @@ function Router() {
       <Route path="/admin/atencion-comercial/whatsapp">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppGHLInbox /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/whatsapp-business">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppCloud /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/mis-numeros">{() => <Suspense fallback={<AdminLoadingFallback />}><MisNumeros /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/telefonia/consumo">{() => <Suspense fallback={<AdminLoadingFallback />}><ConsumoLlamadas /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/telefonia/configurar">{() => <Suspense fallback={<AdminLoadingFallback />}><TelefoniaAsistente /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/telefonia">{() => <Suspense fallback={<AdminLoadingFallback />}><TelefoniaPanel /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/centralita">{() => <Suspense fallback={<AdminLoadingFallback />}><Centralita /></Suspense>}</Route>
@@ -657,6 +660,7 @@ function Router() {
       <Route path="/admin/configuracion">{() => <Suspense fallback={<AdminLoadingFallback />}><ConfigPanel /></Suspense>}</Route>
       <Route path="/admin/configuracion/marca">{() => <Suspense fallback={<AdminLoadingFallback />}><BrandTheme /></Suspense>}</Route>
       <Route path="/admin/configuracion/dominios">{() => <Suspense fallback={<AdminLoadingFallback />}><CustomDomains /></Suspense>}</Route>
+      <Route path="/admin/configuracion/consentimientos">{() => <Suspense fallback={<AdminLoadingFallback />}><ConsentPolicy /></Suspense>}</Route>
       <Route path="/admin/configuracion/cookies">{() => <Suspense fallback={<AdminLoadingFallback />}><CookieCheck /></Suspense>}</Route>
       <Route path="/admin/configuracion/integraciones">{() => <Suspense fallback={<AdminLoadingFallback />}><IntegrationsSettings /></Suspense>}</Route>
       <Route path="/admin/configuracion/cobros">{() => <Suspense fallback={<AdminLoadingFallback />}><CobrosSettings /></Suspense>}</Route>

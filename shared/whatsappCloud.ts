@@ -79,15 +79,19 @@ export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = { received: 
 export type AiLogMode = "suggest" | "auto";
 /** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · discarded: borrador sin enviar porque
  * una persona tomó el control mientras la IA lo escribía · skipped_*: no respondió · error. */
-export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "discarded", "skipped_hours", "skipped_quota", "skipped_window", "error"] as const;
+export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_credits", "skipped_window", "error"] as const;
 export type AiLogOutcome = (typeof AI_LOG_OUTCOMES)[number];
 export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   suggested: "Sugerencia al equipo",
   sent: "Respondida sola",
   handoff: "Pasada a una persona",
+  handoff_asked: "Pasada a una persona: el cliente lo ha pedido",
+  handoff_ai: "Pasada a una persona: la IA no sabe responder a la consulta",
+  handoff_limit: "Pasada a una persona: máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»)",
   discarded: "Borrador descartado: la tomó una persona",
-  skipped_hours: "Fuera de su horario",
-  skipped_quota: "Tope diario alcanzado",
+  skipped_hours: "Fuera del horario de la IA: no respondió; atiende una persona (el horario se ajusta en «Modo de la IA»)",
+  skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
+  skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
   skipped_window: "Fuera de la ventana de 24 h",
   error: "La IA no respondió",
 };
@@ -99,8 +103,10 @@ export const WHATSAPP_LIMITS = {
   autoDailyMin: 1,
   autoDailyMax: 2000,
   autoDailyDefault: 50,
-  /** Respuestas automáticas por conversación (después pasa a una persona). */
-  autoPerConversation: 5,
+  /** Respuestas automáticas por conversación (después pasa a una persona): por defecto, mínimo y máximo configurables. */
+  autoPerConversation: 10,
+  autoPerConversationMin: 1,
+  autoPerConversationMax: 30,
   /** Mensajes anteriores que se envían a la IA. */
   historyMax: 12,
   keywordsMax: 400,
@@ -240,15 +246,52 @@ export function handoffNotice(customerTexts: readonly string[]): string {
   return lang ? HANDOFF_NOTICES[lang] : `${HANDOFF_NOTICES.es}\n\n${HANDOFF_NOTICES.en}`;
 }
 
+/** Máximo de respuestas automáticas por conversación (valor guardado por la empresa o el de por defecto, siempre dentro de los límites). */
+export function parseAutoPerConversation(input: unknown): number {
+  const n = Number(String(input ?? "").trim());
+  if (!Number.isInteger(n) || n < WHATSAPP_LIMITS.autoPerConversationMin || n > WHATSAPP_LIMITS.autoPerConversationMax) return WHATSAPP_LIMITS.autoPerConversation;
+  return n;
+}
+
+/** Correos que reciben el aviso de derivación (además del propietario): como mucho 5, sin repetir. Devuelve null si alguno no es válido. */
+export const HANDOFF_EMAILS_MAX = 5;
+export function parseHandoffEmails(input: string | readonly string[] | null | undefined): string[] | null {
+  const raw = Array.isArray(input) ? input : String(input ?? "").split(/[,;\s]+/);
+  const out: string[] = [];
+  for (const e of raw.map((x) => String(x).trim().toLowerCase()).filter(Boolean)) {
+    if (!/^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(e) || e.length > 120) return null;
+    if (!out.includes(e)) out.push(e);
+  }
+  return out.length > HANDOFF_EMAILS_MAX ? null : out;
+}
+
 /** Por qué una conversación pasó sola a una persona (texto del aviso al equipo). */
 export const HANDOFF_REASON_LABELS = {
   requested: "El cliente ha pedido hablar con una persona.",
   ai: "La IA no sabe responder a la consulta del cliente.",
-  limit: "La conversación ha llegado al máximo de respuestas automáticas.",
-  quota: "Se ha alcanzado el tope diario de respuestas automáticas.",
-  error: "La IA no ha podido responder.",
+  limit: "La conversación ha llegado al máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»).",
+  quota: "Se ha alcanzado el tope diario de respuestas automáticas (se ajusta en «Modo de la IA»).",
+  error: "Fallo del servicio de IA: no ha podido responder (revisa el registro de la IA).",
 } as const;
 export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
+
+/** Resultado que se anota en el registro de la IA cuando la conversación pasa a una persona, según el motivo. */
+export const HANDOFF_OUTCOME_BY_REASON = { requested: "handoff_asked", ai: "handoff_ai", limit: "handoff_limit" } as const satisfies Partial<Record<HandoffReason, AiLogOutcome>>;
+
+/** Motivo vigente del traspaso a partir del registro de la IA de la conversación (el más reciente primero); null si no consta (p. ej. lo pasó una persona a mano). */
+export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; createdAt?: string }>, sinceIso?: string | null): HandoffReason | null {
+  for (const l of log) {
+    // Solo cuenta lo ocurrido desde el último mensaje del cliente (un traspaso antiguo no explica el actual)
+    if (sinceIso && l.createdAt && l.createdAt < sinceIso) break;
+    if (l.outcome === "handoff_asked") return "requested";
+    if (l.outcome === "handoff_ai") return "ai";
+    if (l.outcome === "handoff_limit") return "limit";
+    if (l.outcome === "skipped_quota") return "quota";
+    if (l.outcome === "error") return "error";
+    if (l.outcome === "sent" || l.outcome === "suggested") return null;
+  }
+  return null;
+}
 
 // ─── Asistente de conexión ───────────────────────────────────────────────────
 

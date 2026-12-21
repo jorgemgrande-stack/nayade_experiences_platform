@@ -1115,6 +1115,10 @@ export const reviews = mysqlTable("reviews", {
   adminRepliedAt: timestamp("adminRepliedAt"),
   stayDate: varchar("stayDate", { length: 10 }), // YYYY-MM-DD (fecha de la estancia/tratamiento)
   verifiedBooking: boolean("verifiedBooking").default(false).notNull(),
+  /** Opiniones del sitio (se guardan como entityType 'experience', entityId 0 y source no nulo): idioma, origen (form | historic) y consentimiento. Migración 0104. */
+  locale: varchar("locale", { length: 8 }),
+  source: varchar("source", { length: 24 }),
+  consentPublish: boolean("consentPublish").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

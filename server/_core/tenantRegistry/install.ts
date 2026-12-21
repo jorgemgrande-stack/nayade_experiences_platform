@@ -42,6 +42,7 @@ import { sql } from "drizzle-orm";
 import { bindTenantMiddleware, resolveTenantMiddleware } from "./tenantMiddleware";
 import { suspendedPublicReadGuard } from "./suspendedReadGuard";
 import { centralLoginHost, createCentralAuthRouter, tenantUserFinder } from "../centralAuth";
+import { metaSignupCentralFromEnv } from "../../whatsappCloud/metaSignupPage";
 import { runWithTenant } from "../tenant";
 import { passwordFingerprint } from "../../localAuth";
 import { requestPasswordReset } from "../../passwordReset";
@@ -90,6 +91,14 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
       );
       console.log(JSON.stringify({ ctx: "CentralAuth", event: "enabled", host: central }));
     }
+    // Origen central de «Conectar con Meta» (p. ej. connect.bigelephant.es): su host no es de ninguna empresa
+    {
+      const signup = metaSignupCentralFromEnv(env);
+      if (signup) {
+        app.use(signup.router);
+        console.log(JSON.stringify({ ctx: "WhatsappSignup", event: "central_origin_enabled", host: signup.host }));
+      }
+    }
     // Accesos de una empresa desde el plano de control (red privada, token firmado de un solo uso): antes de resolver
     // la empresa por el host; la empresa sale del token y la acción corre en su contexto
     {
@@ -111,7 +120,8 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
               if (act === "modules") {
                 const lease = await leaseTenantDatabase().catch(() => null);
                 try {
-                  return { ok: true as const, action: act, modules: await modulesTechnicalReport(id, lease?.pool ?? null), jobs: jobHealth(id) };
+                  const whatsapp = await import("../../whatsappCloud/runtime").then((m) => m.whatsappHealthSnapshot()).catch(() => null);
+                  return { ok: true as const, action: act, modules: await modulesTechnicalReport(id, lease?.pool ?? null), jobs: jobHealth(id), whatsapp };
                 } finally {
                   lease?.release();
                 }

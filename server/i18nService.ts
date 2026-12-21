@@ -478,6 +478,8 @@ export const CONTENT_FIELDS: Record<ContentEntityType, Record<string, number>> =
   product: {
     title: 256, shortDescription: 2000, description: 20000, metaTitle: 256, metaDescription: 1000,
     duration: 128, requirements: 4000, includes: 4000, excludes: 4000, requestCtaLabel: 80,
+    /** Interruptor «No mostrar el precio en este idioma»: solo vale «1» (ver shared/offerMode.ts) */
+    hidePrice: 1,
   },
   variant: { name: 128, description: 2000 },
   edition: { label: 160, scheduleNote: 600, locationNote: 300 },
@@ -518,6 +520,7 @@ export async function saveContentTranslationDraft(
     if (input.entityType === "setting" && (text.length > TRANSLATABLE_SETTINGS[input.entityKey] || /[<>]/.test(text))) throw new I18nError("Texto no válido (sin < ni >, dentro del máximo).");
     if (text) fields[k] = text;
   }
+  if (input.entityType === "product" && fields.hidePrice !== undefined && fields.hidePrice !== "1") throw new I18nError("El campo «hidePrice» solo admite 1.");
   if (input.entityType === "menu_item" && fields.url && !/^(\/(?!\/)|https?:\/\/|mailto:|tel:)/i.test(fields.url)) throw new I18nError("El enlace debe empezar por /, http(s)://, mailto: o tel:.");
   if (input.entityType === "slide") {
     for (const k of ["ctaUrl", "reserveUrl"]) if (fields[k] && !/^(\/(?!\/)|https?:\/\/|mailto:|tel:)/i.test(fields[k])) throw new I18nError("El enlace debe empezar por /, http(s)://, mailto: o tel:.");

@@ -10,6 +10,7 @@ import { usePublicPhone } from "@/hooks/usePublicPhone";
 import CartIcon from "@/components/CartIcon";
 import CartDrawer from "@/components/CartDrawer";
 import { trackPhoneClick } from "@/lib/ga4";
+import { useHeaderCtaText } from "@/lib/useHeaderCtaText";
 import { TenantBrand, useTenantTheme } from "@/components/TenantTheme";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
@@ -17,6 +18,9 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { teamPreviewLocale } from "@/lib/teamPreviewLocale";
 import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
 import { useHeaderFit } from "@/lib/useHeaderFit";
+import { SocialIcon } from "@/components/site/SocialIcon";
+import { SOCIAL_LABELS } from "@shared/footer";
+import { siteUiText } from "@shared/siteUiText";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -186,6 +190,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Cabecera centrada (Studio › Cabecera y pie): logo al centro, sobre la portada y compacta al desplazarse
   const centered = !!overlay?.centered;
   const tone = tenantTheme?.header?.tone ?? "dark";
+  // Color del texto del botón destacado (opcional; sin elegir, el de siempre)
+  const ctaStyle = useHeaderCtaText(tenantTheme?.neutralSite ? tenantTheme.header?.ctaText : undefined);
   // Con color de cabecera propio no hay cabecera transparente sobre la portada
   const solid = !centered || !overlay?.overHero || overlay.scrolled || isOpen || !!tenantTheme?.appearance?.headerBg;
   // Cabecera clásica transparente: solo arriba del todo y con el menú cerrado
@@ -202,6 +208,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     <a href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} aria-label={phoneIcon ? headerPhone : undefined} title={phoneIcon ? headerPhone : undefined} className={cn(phoneIcon ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90" : "inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", !phoneIcon && className)}>
       <Phone className="h-4 w-4" aria-hidden />{phoneIcon ? null : headerPhone}
     </a>
+  );
+  // Redes sociales (las del pie) también en la cabecera y en el menú móvil, si la web lo pide (Studio › Cabecera y pie)
+  const headerSocial = tenantTheme?.neutralSite && headerCta?.showSocial ? tenantTheme.footer?.social ?? [] : [];
+  const socialLinks = (className: string) => headerSocial.length > 0 && (
+    <ul aria-label={siteUiText(site18n.locale).footerSocialLabel} className={cn("flex items-center gap-1", className)} data-testid="cabecera-redes">
+      {headerSocial.map((s) => (
+        <li key={s.network}>
+          <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_LABELS[s.network]} (${siteUiText(site18n.locale).footerNewTab})`} className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-muted hover:text-primary transition-colors">
+            <SocialIcon network={s.network} className="h-[18px] w-[18px]" />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
   const modeButton = (className: string) => showToggle && (
     <button onClick={toggleMode} title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className={cn("p-2 rounded-full hover:bg-muted transition-colors", className)}>
@@ -357,6 +376,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               </nav>
               <div className={cn("flex items-center gap-1", txt)}>
                 {phoneLink("px-1")}
+                {socialLinks("")}
                 {look?.choice && modeButton("")}
                 <LanguageSwitcher inherit short={editorial} />
                 {showCart && <CartIcon />}
@@ -447,49 +467,50 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* CTAs desktop */}
           <div ref={endRef} className={cn("hidden items-center gap-2", !collapsed && "lg:flex")}>
             {phoneLink("px-2 text-foreground")}
+            {socialLinks("text-foreground")}
             <LanguageSwitcher />
             {showShopLink && (
-              <Link href={siteText.shopHref}>
-                <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+              <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+                <Link href={siteText.shopHref}>
                   {siteText.shopLabel}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             )}
             {showContactLink && (
-            <Link href="/contacto">
-              <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+              <Link href="/contacto">
                 Contacto
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             )}
             {showCoupon && (
-            <Link href="/canjear-cupon">
-              <Button data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
+              <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             )}
             {showQuote && (
-            <Link href="/presupuesto">
-              <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+            <Button asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
+              <Link href="/presupuesto">
                 {siteText.quoteCta}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" asChild size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                <Button data-chrome="cta" style={ctaStyle} asChild size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
-                <Link href={customCta.href}>
-                  <Button data-chrome="cta" size="sm" className="bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full px-5 shadow-md">
+                <Button asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
+                  <Link href={customCta.href}>
                     {customCta.label}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               ))}
             {/* Toggle tema público */}
             {modeButton("text-foreground")}
@@ -500,7 +521,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Con el teléfono como icono o la cabecera sobre la portada, lo principal sigue a la vista junto al menú */}
           {phoneIcon && phoneLink("")}
           {(phoneIcon || overlay?.classic) && customCta && (
-            <Button data-chrome="cta" asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-white shadow-md hover:bg-accent/90 sm:inline-flex">
+            <Button data-chrome="cta" style={ctaStyle} asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-[color:var(--cta-fg,#fff)] shadow-md hover:bg-accent/90 sm:inline-flex">
               {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{customCta.label}</a> : <Link href={customCta.href}>{customCta.label}</Link>}
             </Button>
           )}
@@ -593,6 +614,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             {/* Selector de idioma también en el menú desplegable (antes solo existía en la cabecera de escritorio) */}
             <LanguageSwitcher className="px-2 text-foreground" />
             {phoneLink("px-4 py-2 text-foreground")}
+            {socialLinks("px-2 text-foreground")}
             {look?.choice && modeButton("text-foreground")}
             {showShopLink && (
               <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
@@ -611,19 +633,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showQuote && (
-            <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
+            <Button data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
               {siteText.quoteCta}
             </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" asChild className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full">
+                <Button data-chrome="cta" style={ctaStyle} asChild className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {customCta.label}
                   </a>
                 </Button>
               ) : (
-                <Button data-chrome="cta" className="w-full bg-accent hover:bg-accent/90 text-white font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
+                <Button data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
                   {customCta.label}
                 </Button>
               ))}

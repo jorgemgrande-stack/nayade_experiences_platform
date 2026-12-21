@@ -98,6 +98,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   // ── Reseñas ───────────────────────────────────────────────────────────────
   "reviews.getPublicReviews",
   "reviews.submitReview",
+  "reviews.getSiteReviews",
+  "reviews.submitSiteReview",
 
   // ── Restaurantes — router nuevo (sin 'e') ─────────────────────────────────
   "restaurants.getAll",

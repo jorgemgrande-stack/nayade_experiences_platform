@@ -58,7 +58,7 @@ export function BeforeAfter({ d }: { d: BlockDataMap["before_after"] }) {
   );
 }
 
-const TONE: Record<string, string> = { brand: "bg-primary text-primary-foreground", dark: "bg-slate-900 text-white", soft: "bg-muted text-foreground" };
+const TONE: Record<string, string> = { brand: "bg-primary text-primary-foreground", dark: "bg-[linear-gradient(#0f172a,#0f172a)] text-white", soft: "bg-muted text-foreground" };
 
 export function AnnouncementBar({ d, text, renderLink, editing }: { d: BlockDataMap["announcement"]; text: ReactNode; renderLink: RenderLink; editing: boolean }) {
   const key = `elephant-aviso:${d.text}`;

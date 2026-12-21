@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_ERROR_MESSAGE, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "@shared/pageBlocks";
+import { DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_ERROR_MESSAGE, DEFAULT_FORM_MARKETING_TEXT, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "@shared/pageBlocks";
 import { useMarketingConsent } from "@/hooks/useMarketingConsent";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -101,7 +101,7 @@ const toBase64 = (file: File) =>
     r.readAsDataURL(file);
   });
 
-export function StudioFormFields({ blockId, form, preview, pageTitle, editing }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean }) {
+export function StudioFormFields({ blockId, form, preview, pageTitle, editing, simulate }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean; /** «Probar formulario» (ST-18): en lugar de enviar, pide al servidor una simulación sin efectos */ simulate?: (values: Record<string, string | string[] | boolean>, consent: boolean) => Promise<{ ok: boolean; errors?: Record<string, string> }> }) {
   const id = useId();
   // Textos fijos en el idioma de la página y la política de privacidad real de la empresa en ese idioma
   const ui = siteUiText(useSiteLocale().locale);
@@ -111,6 +111,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
   const [values, setValues] = useState<Values>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [trap, setTrap] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<string | null>(null);
@@ -180,6 +181,11 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
       document.getElementById(`${id}-${Object.keys(found).find((k) => found[k])}`)?.focus();
       return;
     }
+    if (simulate) {
+      const r = await simulate(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent);
+      if (!r.ok) setErrors(r.errors ?? {});
+      return;
+    }
     if (preview) {
       toast.info(ui.previewNotSent);
       return;
@@ -202,7 +208,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
         email: EMAIL_RE.test(email) ? email : "sin-correo@formulario.invalid",
         message: pageTitle ? `Página: ${pageTitle}` : undefined,
         source: "web_formulario",
-        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, utm: currentUtm() }, ...(captchaToken ? { captchaToken } : {}), ...(attached.length ? { files: attached } : {}) },
+        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, ...(form.marketingConsent === "on" ? { marketingConsent: marketing } : {}), website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, utm: currentUtm() }, ...(captchaToken ? { captchaToken } : {}), ...(attached.length ? { files: attached } : {}) },
       });
       const studio = (r as { studio?: { ok: boolean; errors?: Record<string, string>; message?: string; redirectUrl?: string } }).studio;
       if (studio && !studio.ok) {
@@ -405,6 +411,14 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
               {errors.consent}
             </p>
           )}
+        </div>
+      )}
+      {form.marketingConsent === "on" && (
+        <div className="flex items-start gap-2">
+          <Checkbox id={`${id}-marketing`} checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} className="mt-0.5" />
+          <Label htmlFor={`${id}-marketing`} className="block text-sm font-normal leading-snug">
+            {(form.marketingConsentText ?? "").trim() || DEFAULT_FORM_MARKETING_TEXT}
+          </Label>
         </div>
       )}
       {errors.files && (

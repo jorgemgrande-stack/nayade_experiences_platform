@@ -98,9 +98,13 @@ export interface CommerceClient {
   /** Adjuntos de la incidencia (solo los de mensajes públicos): subir, listar y descargar. Opcionales en los dobles de prueba. */
   uploadTicketFile?(tenantId: string, id: number, input: { filename: string; contentBase64: string; requestedBy: string }): Promise<unknown>;
   ticketFiles?(tenantId: string, id: number): Promise<unknown>;
-  downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean }): Promise<{ status: number; contentType: string; disposition: string; variant?: string | null; neutralized?: number; body: Buffer }>;
+  requestFileWithdrawal?(tenantId: string, id: number, fileId: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
+  downloadTicketFile?(tenantId: string, id: number, fileId: number, o?: { original?: boolean; acceptUnscanned?: boolean }): Promise<{ status: number; contentType: string; disposition: string; scan?: string | null; variant?: string | null; neutralized?: number; body: Buffer }>;
   reopenTicket(tenantId: string, id: number, input: { reason: string; requestedBy: string }): Promise<unknown>;
   readTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
+  /** Confirmar la resolución y valorar el servicio (solo la empresa de la sesión; el plano de control valida estado y duplicados). */
+  confirmTicket(tenantId: string, id: number, input: { requestedBy: string }): Promise<unknown>;
+  rateTicket(tenantId: string, id: number, input: { score: number; comment?: string; requestedBy: string }): Promise<unknown>;
   /** Catálogo de módulos y ampliaciones para el panel de la empresa (solo lectura). */
   catalog(tenantId: string): Promise<unknown>;
   /** Solicitud de información o «me interesa» sobre un producto → oportunidad en el CRM (idempotente por clave). */
@@ -225,17 +229,18 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     openTicket: async (tenantId, input) => await call("POST", `${seg(tenantId)}/tickets`, input),
     replyTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/comments`, input),
     uploadTicketFile: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/attachments`, input),
+    requestFileWithdrawal: async (tenantId, id, fileId, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/attachments/${fileId}/withdraw-request`, input),
     ticketFiles: async (tenantId, id) => await call("GET", `${seg(tenantId)}/tickets/${id}/attachments`),
     downloadTicketFile: async (tenantId, id, fileId, o) => {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 30_000);
       try {
-        const r = await fetchImpl(`${base}/cp/v1/commerce${seg(tenantId)}/tickets/${id}/attachments/${fileId}${o?.original ? "?variant=original" : ""}`, { method: "GET", headers: { authorization: `Bearer ${token}` }, signal: ctrl.signal });
+        const r = await fetchImpl(`${base}/cp/v1/commerce${seg(tenantId)}/tickets/${id}/attachments/${fileId}${[o?.original ? "variant=original" : "", o?.acceptUnscanned ? "ack=unscanned" : ""].filter(Boolean).length ? `?${[o?.original ? "variant=original" : "", o?.acceptUnscanned ? "ack=unscanned" : ""].filter(Boolean).join("&")}` : ""}`, { method: "GET", headers: { authorization: `Bearer ${token}` }, signal: ctrl.signal });
         if (r.status >= 400) {
           const j = (await r.json().catch(() => null)) as { error?: string; message?: string } | null;
           throw new CommerceError(r.status, j?.error ?? "error", j?.message ?? DEFAULT_ERROR);
         }
-        return { status: r.status, contentType: r.headers.get("content-type") ?? "application/octet-stream", disposition: r.headers.get("content-disposition") ?? "attachment", variant: r.headers.get("x-attachment-variant"), neutralized: Number(r.headers.get("x-csv-cells-neutralized") ?? 0) || 0, body: Buffer.from(await r.arrayBuffer()) };
+        return { status: r.status, contentType: r.headers.get("content-type") ?? "application/octet-stream", disposition: r.headers.get("content-disposition") ?? "attachment", scan: r.headers.get("x-scan-status"), variant: r.headers.get("x-attachment-variant"), neutralized: Number(r.headers.get("x-csv-cells-neutralized") ?? 0) || 0, body: Buffer.from(await r.arrayBuffer()) };
       } catch (e) {
         if (e instanceof CommerceError) throw e;
         throw new CommerceError(503, "unreachable", "El servicio de compras no responde. Inténtalo de nuevo en unos minutos.");
@@ -245,6 +250,8 @@ export function commerceClientFromEnv(env: NodeJS.ProcessEnv = process.env, fetc
     },
     reopenTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/reopen`, input),
     readTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/read`, input),
+    confirmTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/confirm`, input),
+    rateTicket: async (tenantId, id, input) => await call("POST", `${seg(tenantId)}/tickets/${id}/rate`, input),
     catalog: async (tenantId) => {
       const r = (await call("GET", `${seg(tenantId)}/catalog`)) as { catalog: unknown; marketplace?: unknown; requests?: unknown };
       // Las cabeceras del escaparate y el aviso de solicitudes pueden venir junto al catálogo: se adjuntan a él

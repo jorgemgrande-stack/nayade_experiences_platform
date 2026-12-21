@@ -81,15 +81,29 @@ export function LeftPanel(props: {
     { key: "structure", label: tx("Estructura") },
     { key: "site", label: tx("Sitio") },
   ];
+  // Patrón de pestañas WAI-ARIA: una sola parada de tabulador (la activa), flechas/Inicio/Fin para moverse, y cada pestaña ligada a su panel
+  const tabId = (k: LeftTab) => `studio-left-tab-${k}`;
+  const panelId = (k: LeftTab) => `studio-left-panel-${k}`;
+  const moveTab = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const to = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    props.onTab(tabs[to].key);
+    document.getElementById(tabId(tabs[to].key))?.focus();
+  };
   return (
     <div data-studio-library className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-3 gap-1 border-b border-border p-2" role="tablist" aria-label={tx("Panel")}>
-        {tabs.map((t) => (
+        {tabs.map((t, i) => (
           <button
             key={t.key}
+            id={tabId(t.key)}
             type="button"
             role="tab"
             aria-selected={props.tab === t.key}
+            aria-controls={panelId(t.key)}
+            tabIndex={props.tab === t.key ? 0 : -1}
+            onKeyDown={(e) => moveTab(e, i)}
             onClick={() => props.onTab(t.key)}
             className={cn("rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", props.tab === t.key ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
           >
@@ -98,10 +112,16 @@ export function LeftPanel(props: {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <div role="tabpanel" id={panelId("add")} aria-labelledby={tabId("add")} hidden={props.tab !== "add"}>
         {props.tab === "add" && props.guide}
         {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} onImportHtml={props.onImportHtml} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
+        </div>
+        <div role="tabpanel" id={panelId("structure")} aria-labelledby={tabId("structure")} hidden={props.tab !== "structure"}>
         {props.tab === "structure" && <Structure {...props} />}
+        </div>
+        <div role="tabpanel" id={panelId("site")} aria-labelledby={tabId("site")} hidden={props.tab !== "site"}>
         {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
+        </div>
       </div>
     </div>
   );
@@ -372,7 +392,7 @@ function Library({
             {g.key === "sections" &&
               categories.map((c) => (
                 <div key={c.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h2>
                   <div className="grid grid-cols-2 gap-2">
                     {c.presetList.map((p) => {
                       const blocks = presetSamples.get(p.key) ?? [];
@@ -397,7 +417,7 @@ function Library({
             {g.key === "elements" &&
               elements.map((cat) => (
                 <div key={cat.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h2>
                   <div className={cn("grid", columns === 3 ? "grid-cols-3 gap-1" : "grid-cols-2 gap-2")}>
                 {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
@@ -651,7 +671,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
   const sub = (title: string, list: SitePage[]) =>
     list.length > 0 && (
       <div className="space-y-0.5">
-        <h4 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h4>
+        <h3 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h3>
         {list.map((p) => (
           <PageRow key={p.slug} p={p} current={p.slug === currentSlug} onOpen={() => onOpenPage(p.slug)} />
         ))}
@@ -662,7 +682,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
     <div className="space-y-4 p-3">
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-paginas">
         <div className="flex items-center justify-between px-2 pb-1 pt-1">
-          <h3 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h3>
+          <h2 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h2>
           <Link href="/admin/cms/paginas?nueva=1" className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary hover:bg-muted">
             <Plus className="h-3.5 w-3.5" />{" "}{tx("Nueva página")}</Link>
         </div>
@@ -672,7 +692,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
         <Link href="/admin/cms/paginas" className="mt-1 block rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">{tx("Gestionar páginas: crear, duplicar y eliminar")}</Link>
       </section>
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-ajustes">
-        <h3 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h3>
+        <h2 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h2>
         <p className="px-2 pb-1 text-xs text-muted-foreground">{tx("Afecta a todas las páginas de tu web.")}</p>
         <button type="button" onClick={onGlobalStyle} className={settingClass}>
           <Palette className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />

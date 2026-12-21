@@ -19,6 +19,8 @@ import { COUNTDOWN_ZONES } from "./countdown";
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
   onlyKind?: string;
+  /** Igual que `onlyKind`, para varios tipos: solo se muestra en los elementos cuyo `kind` es uno de estos */
+  onlyKinds?: readonly string[];
   /** Solo se muestra cuando otra opción del bloque tiene este valor (no cambia lo que se guarda) */
   onlyWhen?: { key: string; value: string };
 };
@@ -34,6 +36,8 @@ type FieldDefBase =
   /** Fecha y hora sin zona (la zona va en otro campo) */
   | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
+  /** Origen del precio de un plan: escrito a mano o enlazado al catálogo publicado (`priceRefPlan`, `priceRefTariff`, `priceRefV`) */
+  | { key: string; label: string; kind: "priceRef"; sparse?: boolean; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
@@ -271,7 +275,7 @@ export const MODULES: readonly ModuleDef[] = [
       key: "slides", label: "Diapositivas", kind: "list", max: 10, itemLabel: "Diapositiva",
       newItem: { imageUrl: "", mobileImageUrl: "", imageAlt: "", eyebrow: "", title: "Nueva diapositiva", text: "Escribe aquí el texto de la diapositiva", buttonLabel: "Más información", buttonUrl: "/contacto", button2Label: "", button2Url: "", align: "left", valign: "center", focus: "center" },
       fields: [
-        { key: "imageUrl", label: "Imagen de fondo", kind: "image" },
+        { key: "imageUrl", label: "Imagen de fondo", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "mobileImageUrl", label: "Imagen para móvil (opcional)", kind: "image", advanced: true },
         { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", max: 80 },
@@ -358,6 +362,10 @@ export const MODULES: readonly ModuleDef[] = [
       newItem: { name: "Nuevo plan", price: "0 €", period: "al mes", description: "", features: "Una ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off" },
       fields: [
         { key: "name", label: "Nombre del plan", kind: "text", max: 80 },
+        { key: "priceRefPlan", label: "Origen del precio", kind: "priceRef", sparse: true },
+        // Parte de la misma referencia (la edita «Origen del precio»; el inspector no las muestra aparte)
+        { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
+        { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
         { key: "price", label: "Precio", kind: "text", max: 40, hint: "Tal como quieres que se vea: «49 €», «Desde 20 €», «Consúltanos»…" },
         { key: "period", label: "Periodo (opcional)", kind: "text", max: 40 },
         { key: "description", label: "Descripción breve (opcional)", kind: "text", max: 200 },
@@ -409,7 +417,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link" },
     { key: "tone", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "dark", label: "Oscuro" }, { value: "soft", label: "Suave" }] },
     { key: "dismissible", label: "El visitante puede cerrarlo", kind: "select", options: ON_OFF },
-  ], { note: "Para que se muestre solo entre dos fechas, usa «Comportamiento › Mostrar desde / hasta»." }),
+  ], { note: "Para que se muestre solo entre dos fechas, usa «Avanzado › Vigencia programada» (modo profesional)." }),
   mod("countdown", "marketing", "countdown", "cuenta atras contador plazo oferta lanzamiento evento fecha limite reloj", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "endsAt", label: "Fecha y hora en que termina", kind: "datetime" },
@@ -505,7 +513,7 @@ export const MODULES: readonly ModuleDef[] = [
         },
         { key: "label", label: "Pregunta o etiqueta", kind: "text", max: 200 },
         { key: "required", label: "Obligatorio", kind: "select", options: ON_OFF },
-        { key: "options", label: "Opciones (una por línea)", kind: "text", max: 1500, multiline: true, hint: "Para desplegables, botones de opción y varias opciones." },
+        { key: "options", label: "Opciones (una por línea)", kind: "text", max: 1500, multiline: true, hint: "Para desplegables, botones de opción y varias opciones.", onlyKinds: ["select", "radio", "multi"] },
         { key: "help", label: "Texto de ayuda bajo el campo (opcional)", kind: "text", max: 200, onlyKind: "file" },
         { key: "accept", label: "Formatos permitidos", kind: "checks", options: FORM_FILE_FORMATS.map((f) => ({ value: f.value, label: f.label })), onlyKind: "file" },
         { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
@@ -517,7 +525,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "width", label: "Ancho", kind: "select", options: [{ value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthTablet", label: "Ancho en tableta", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
         { key: "widthMobile", label: "Ancho en móvil", kind: "select", options: [{ value: "auto", label: "Heredado" }, { value: "full", label: "Completo" }, { value: "half", label: "Mitad" }], advanced: true },
-        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, advanced: true },
+        { key: "value", label: "Valor fijo (solo campos ocultos)", kind: "text", max: 200, onlyKinds: ["hidden"] },
         { key: "showIf", label: "Mostrar solo si la pregunta…", kind: "fieldRef", advanced: true },
         { key: "showValue", label: "…tiene la respuesta", kind: "fieldValue", refKey: "showIf", advanced: true },
       ],
@@ -527,6 +535,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "redirectUrl", label: "Después de enviar, llevar a (opcional)", kind: "link", advanced: true },
     { key: "consent", label: "Pedir aceptar la política de privacidad", kind: "select", options: ON_OFF },
     { key: "consentText", label: "Texto de la casilla de privacidad (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Vacío: «He leído y acepto la política de privacidad». Se guarda con cada envío tal como lo vio la persona." },
+    { key: "marketingConsent", label: "Casilla opcional de novedades comerciales (separada de la privacidad)", kind: "select", options: ON_OFF, advanced: true },
+    { key: "marketingConsentText", label: "Texto de la casilla comercial (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Vacío: «Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras)». Se guarda con cada envío tal como lo vio la persona, con su fecha." },
     { key: "errorMessage", label: "Mensaje si el envío falla (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Texto sin formato. Vacío: el mensaje habitual." },
     { key: "notifyOwner", label: "Avisarme por correo de cada envío (al correo de reservas de la empresa)", kind: "select", options: ON_OFF, advanced: true },
     { key: "captcha", label: "Verificación antirrobots Turnstile (necesita sus claves en Integraciones; solo con cookies aceptadas)", kind: "select", options: ON_OFF, advanced: true },
@@ -570,7 +580,7 @@ export const MODULES: readonly ModuleDef[] = [
     {
       key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
-        { key: "imageUrl", label: "Imagen", kind: "image" },
+        { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
         { key: "imageFocus", label: "Encuadre de la foto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "upper", label: "Parte alta" }, { value: "center", label: "Centro" }, { value: "lower", label: "Parte baja" }, { value: "bottom", label: "Abajo" }] },
         { key: "iconUrl", label: "Icono", kind: "image" },
@@ -589,7 +599,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", hint: "Para abrir un formulario de la página ya rellenado: #solicitud?experiencia=Nombre%20de%20la%20opción" },
         { key: "backTitle", label: "Reverso: título", kind: "text", max: 120, onlyWhen: { key: "variant", value: "flip" } },
         { key: "backText", label: "Reverso: texto", kind: "text", max: 500, multiline: true, onlyWhen: { key: "variant", value: "flip" } },
-        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
+        { key: "backImageUrl", label: "Reverso: imagen", kind: "image", altKey: "backImageAlt", onlyWhen: { key: "variant", value: "flip" } },
         { key: "backImageAlt", label: "Reverso: descripción de la imagen", kind: "text", max: 300, onlyWhen: { key: "variant", value: "flip" } },
         { key: "backIconUrl", label: "Reverso: icono", kind: "image", onlyWhen: { key: "variant", value: "flip" } },
         { key: "backButtonLabel", label: "Reverso: texto del botón (opcional)", kind: "text", max: 80, onlyWhen: { key: "variant", value: "flip" } },
@@ -611,6 +621,8 @@ export const MODULES: readonly ModuleDef[] = [
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
+        { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
+        { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "text", label: "Texto", kind: "text", max: 400, multiline: true },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
@@ -658,6 +670,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "cardLabel", label: "Botón de cada tarjeta (opcional)", kind: "text", max: 40 },
     { key: "requestLabel", label: "Botón de las que se piden (opcional)", kind: "text", max: 40 },
     { key: "firstSlugs", label: "Mostrar primero estos productos (direcciones separadas por comas, opcional)", kind: "text", max: 200, advanced: true },
+    { key: "emptyText", label: "Texto si no hay productos (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío, el bloque no se muestra mientras no haya productos publicados. Si lo escribes, tus visitantes verán este mensaje." },
   ], { capability: "shop-catalog", note: "Muestra los productos publicados en tu tienda, con su foto y su precio reales. Cuando cambias un producto en el catálogo, la web lo refleja sola." }),
   mod("upcoming_dates", "comercio", "calendar", "fechas convocatorias ediciones calendario plazas inscripcion cursos formacion retiros talleres proximas", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
@@ -683,6 +696,33 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "errorMessage", label: "Mensaje si falla el envío", kind: "text", max: 300, multiline: true, advanced: true },
     { key: "tone", label: "Aspecto", kind: "select", options: [{ value: "soft", label: "Suave (fondo claro)" }, { value: "dark", label: "Oscuro" }, { value: "brand", label: "Color de la marca" }] },
   ], { note: "La persona escribe su correo y acepta el consentimiento; recibe un correo de confirmación y, al confirmar, otro de bienvenida. Solo funciona si la newsletter está activada en Newsletter › Suscriptores. Los textos se traducen como el resto de la página." }),
+  mod("site_reviews", "marketing", "testimonials", "opiniones clientes reseñas valoraciones testimonios formulario enviar opinion", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", max: 80, inline: true },
+    { key: "title", label: "Título", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "limit", label: "Cuántas opiniones", kind: "select", options: [{ value: "3", label: "3" }, { value: "6", label: "6" }, { value: "9", label: "9" }, { value: "12", label: "12" }] },
+    { key: "layout", label: "Presentación", kind: "select", optional: true, options: LAYOUT_GRID_CAROUSEL },
+    { key: "viewAllLabel", label: "Texto del enlace «ver todos» (opcional)", kind: "text", optional: true, max: 80 },
+    { key: "viewAllUrl", label: "Dirección de «ver todos» (opcional)", kind: "text", optional: true, max: 300 },
+    { key: "writeLabel", label: "Texto del enlace «dejar una reseña» (opcional)", kind: "text", optional: true, max: 80 },
+    { key: "writeUrl", label: "Dirección de «dejar una reseña» (opcional)", kind: "text", optional: true, max: 300 },
+    { key: "moreLabel", label: "Texto de «Mostrar más»", kind: "text", optional: true, max: 60, advanced: true },
+    { key: "readMoreLabel", label: "Texto de «Leer más»", kind: "text", optional: true, max: 60, advanced: true },
+    { key: "readLessLabel", label: "Texto de «Leer menos»", kind: "text", optional: true, max: 60, advanced: true },
+    { key: "emptyText", label: "Texto si todavía no hay opiniones (opcional)", kind: "text", max: 300, multiline: true, hint: "Si lo dejas vacío y el formulario está apagado, el módulo no se muestra mientras no haya opiniones." },
+    { key: "showForm", label: "Mostrar el formulario para dejar una opinión", kind: "select", options: ON_OFF },
+    { key: "formTitle", label: "Título del formulario", kind: "text", max: 120 },
+    { key: "nameLabel", label: "Etiqueta del nombre", kind: "text", max: 80, advanced: true },
+    { key: "emailLabel", label: "Etiqueta del correo", kind: "text", max: 120, advanced: true },
+    { key: "ratingLabel", label: "Etiqueta de la valoración", kind: "text", max: 80, advanced: true },
+    { key: "bodyLabel", label: "Etiqueta de la opinión", kind: "text", max: 80, advanced: true },
+    { key: "consentText", label: "Texto del consentimiento (casilla)", kind: "text", max: 400, multiline: true, hint: "La casilla nace desmarcada y es obligatoria: sin ella no se envía la opinión." },
+    { key: "privacyLabel", label: "Texto del enlace a la política de privacidad", kind: "text", max: 80, advanced: true },
+    { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80 },
+    { key: "successMessage", label: "Mensaje tras enviar", kind: "text", max: 300, multiline: true },
+    { key: "noConsentMessage", label: "Mensaje si falta el consentimiento", kind: "text", max: 200, advanced: true },
+    { key: "errorMessage", label: "Mensaje si falla el envío", kind: "text", max: 300, multiline: true, advanced: true },
+  ], { note: "Muestra las opiniones aprobadas, en el idioma de la página. Cada opinión nueva llega a Reseñas como pendiente y solo se publica cuando tú la apruebas; no se muestra el correo. Las valoraciones sin estrellas no se inventan." }),
   mod("blog_posts", "contenido", "blog", "blog entradas noticias articulos novedades", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
@@ -843,7 +883,7 @@ export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
   { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"] },
-  { key: "confianza", label: "Confianza", types: ["testimonials", "logos", "stats"] },
+  { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "cta", "announcement", "countdown"] },
   { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison"] },
 ];

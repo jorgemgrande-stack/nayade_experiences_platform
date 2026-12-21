@@ -73,6 +73,15 @@ export const CIRCUIT: Readonly<Record<string, TemplateCircuit>> = {
   "admin.ticket_escalated": "programada",
   // Traza de las altas de pago (vigilancia periódica tras el primer cobro)
   "admin.sale_trace": "programada",
+  // Vigilancia periódica del antivirus (AntivirusWatcher, una pasada por ciclo del plano de control)
+  "admin.antivirus_down": "programada",
+  "admin.antivirus_signatures_stale": "programada",
+  "admin.antivirus_backlog": "programada",
+  "admin.antivirus_timeouts": "programada",
+  "admin.antivirus_saturation": "programada",
+  "admin.antivirus_threat": "programada",
+  "admin.antivirus_recovered": "programada",
+  "admin.attachments_scope_review": "programada",
   // Envíos de una persona del equipo desde el CRM
   "contract.invitation": "manual",
   "contract.payment_setup": "manual",

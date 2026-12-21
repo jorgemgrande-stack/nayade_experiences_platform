@@ -15,12 +15,17 @@ import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
+import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
+import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
+import { primaryOf } from "@/lib/colorProbe";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { linkedPriceView, readPriceRef } from "@shared/priceRef";
+import { usePriceProjection } from "@/lib/priceCatalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +44,8 @@ import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
-import { blockLabel, DEFAULT_BLOCK_STYLE, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { SiteReviewsView } from "@/components/site/SiteReviews";
+import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -55,6 +61,9 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { useTestSale } from "@/components/site/TestSale";
+import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
+import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
+import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
@@ -86,6 +95,8 @@ export interface StudioEdit {
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
   onText: (id: string, key: string, value: string) => void;
+  /** Aviso de que se está escribiendo un texto sin confirmar (true) o de que ya se confirmó (false) */
+  onTyping?: (pending: boolean) => void;
   /** Elemento del bloque en el que se trabaja (diapositiva, tarjeta…) y aviso al navegarlo sobre la página */
   itemFocus?: { blockId: string; index: number } | null;
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
@@ -141,11 +152,37 @@ const rawField = (ed: StudioEdit, block: PageBlock, k: string, fallback: string)
   return readBlockText(ed.raw.get(block.id)?.data, k) ?? fallback;
 };
 
+/** Confirma lo escrito tras una pausa aunque el campo siga activo (ver liveCommit.ts) */
+function useLiveCommit(ed: StudioEdit, commit: () => void) {
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const edRef = useRef(ed);
+  edRef.current = ed;
+  const live = useRef<LiveCommit | null>(null);
+  if (!live.current) live.current = createLiveCommit(() => commitRef.current(), (p) => edRef.current.onTyping?.(p));
+  useEffect(() => () => live.current?.cancel(), []);
+  return live.current;
+}
+
 function EditableText({ ed, block, k, value, as: Tag, className, style, multiline, placeholder }: { ed: StudioEdit; block: PageBlock; k: string; value: string; as: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ref = useRef<HTMLElement | null>(null);
   const cancelled = useRef(false);
   const editable = ed.selectedId === block.id && !ed.readOnly;
   const raw = rawField(ed, block, k, value);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  // Lo que había al empezar a editar: con Esc se vuelve a ello aunque ya se hubiera confirmado una parte
+  const startRaw = useRef(raw);
+  const typedOf = (el: HTMLElement) => {
+    const typed = (el.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
+  };
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = typedOf(el);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
@@ -171,20 +208,23 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
       spellCheck={editable}
       data-placeholder={placeholder || "Escribe aquí"}
       onFocus={(e) => {
+        startRaw.current = raw;
         if (raw !== value) e.currentTarget.textContent = raw;
       }}
       onDoubleClick={() => {
         if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
       }}
+      onInput={() => live.schedule()}
       onBlur={(e) => {
+        live.cancel();
         if (cancelled.current) {
           cancelled.current = false;
-          e.currentTarget.textContent = value;
+          if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+          e.currentTarget.textContent = startRaw.current === rawRef.current ? value : startRaw.current;
           return;
         }
-        const typed = (e.currentTarget.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
-        const next = multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
-        if (next !== raw) ed.onText(block.id, k, next);
+        const next = typedOf(e.currentTarget);
+        if (next !== rawRef.current) ed.onText(block.id, k, next);
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
@@ -263,10 +303,13 @@ function Rich({ html, className, k = "html" }: { html: string; className?: strin
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   const cls = cn(RICH_TEXT_CLASS, "[&>*:first-child]:mt-0", className);
+  // Mismo objeto mientras el HTML no cambie: React vuelve a escribir el contenido en cada render si recibe uno nuevo,
+  // y eso deshace lo que el motor de efectos había preparado (ids, atributos) en esos párrafos
+  const inner = useMemo(() => ({ __html: html }), [html]);
   if (!ed || !block) {
     if (!html) return null;
     // HTML saneado en servidor con lista blanca
-    return <div className={cls} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <div className={cls} dangerouslySetInnerHTML={inner} />;
   }
   return <EditableRich ed={ed} block={block} k={k} html={html} className={cls} />;
 }
@@ -281,6 +324,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const [, refresh] = useState(0);
   const editable = ed.selectedId === block.id && !ed.readOnly;
   const raw = rawField(ed, block, k, html);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  const startRaw = useRef(raw);
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (el && el.innerHTML !== rawRef.current) ed.onText(block.id, k, el.innerHTML);
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     // El HTML del documento llega saneado del servidor; lo que se escribe aquí se sanea al guardar el borrador
@@ -304,15 +354,17 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   };
   /** Terminar de editar: se guarda (o, con Esc, se descarta) y se oculta la barra */
   const finish = (el: HTMLDivElement) => {
+    live.cancel();
     setFocused(false);
     setLinkDraft(null);
     if (cancelled.current) {
       cancelled.current = false;
-      el.innerHTML = html;
+      if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+      el.innerHTML = startRaw.current === rawRef.current ? html : startRaw.current;
       return;
     }
     const next = el.innerHTML;
-    if (next !== raw) ed.onText(block.id, k, next);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
     else el.innerHTML = html;
   };
   const applyLink = () => {
@@ -398,8 +450,10 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onDoubleClick={() => {
           if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
         }}
+        onInput={() => live.schedule()}
         onFocus={(e) => {
           setFocused(true);
+          startRaw.current = raw;
           if (raw !== html && e.currentTarget.innerHTML === html) e.currentTarget.innerHTML = raw;
         }}
         onBlur={(e) => {
@@ -1299,7 +1353,7 @@ function ContactFormBlock({ b, first, preview, pageTitle }: { b: BlockOf<"contac
                 {error}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={submit.isPending}>
+            <Button type="submit" size="lg" disabled={submit.isPending} className="h-auto max-w-full whitespace-normal py-2 [overflow-wrap:anywhere]">
               {submit.isPending ? "Enviando…" : b.data.buttonLabel || "Enviar mensaje"}
             </Button>
           </form>
@@ -1359,56 +1413,83 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
         </div>
       )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
-        {d.plans.map((p, i) => {
-          const hl = p.highlighted === "on";
-          const useAnnual = toggle && annual && !!p.priceAnnual;
-          const price = useAnnual ? p.priceAnnual! : p.price;
-          const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
-          const note = useAnnual ? (p.noteAnnual || p.note) : p.note;
-          const b1 = PLAN_BUTTON[p.buttonStyle && p.buttonStyle !== "auto" ? p.buttonStyle : hl ? "primary" : "outline"];
-          const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
-          const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
-          return (
-            <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
-              {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
-              <Txt k={`plans.${i}.name`} value={p.name} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
-              <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
-              <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
-                <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
-              </p>
-              {(note || (ed && ed.selectedId === b.id)) && (
-                <Txt k={useAnnual ? `plans.${i}.noteAnnual` : `plans.${i}.note`} value={note ?? ""} as="p" multiline className="mt-1 break-words text-xs text-muted-foreground" placeholder="Nota de facturación (opcional)" />
-              )}
-              {feats.length > 0 && (
-                <ul className="mt-5 flex-1 space-y-2 text-sm">
-                  {feats.map((x, j) => (
-                    <li key={j} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-                      <span className="text-foreground">{x}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
-                <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
-                  <SmartLink href={p.buttonUrl || "#"} preview={preview}>
-                    <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
-                  </SmartLink>
-                </Button>
-              )}
-              {itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
-                <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
-                  <SmartLink href={p.button2Url || "#"} preview={preview}>
-                    <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
-                  </SmartLink>
-                </Button>
-              )}
-            </article>
-          );
-        })}
+        {d.plans.map((p, i) => (
+          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
+        ))}
       </div>
     </section>
+  );
+}
+
+/** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
+function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended, lang, first }: { first: boolean; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
+  const read = readPriceRef(p as unknown as Record<string, unknown>);
+  const linked = read.kind !== "none";
+  const status = usePriceProjection(read, lang);
+  const view = linked ? linkedPriceView(read, status, lang) : null;
+        const hl = p.highlighted === "on";
+        // Un plan enlazado resuelve su propia tarifa: el selector mensual/anual no le afecta
+        const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
+        const price = useAnnual ? p.priceAnnual! : p.price;
+        const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
+        const note = useAnnual ? (p.noteAnnual || p.note) : p.note;
+        const b1 = PLAN_BUTTON[p.buttonStyle && p.buttonStyle !== "auto" ? p.buttonStyle : hl ? "primary" : "outline"];
+        const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
+        const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
+  const contract = !view || view.canContract;
+  return (
+          <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
+            {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
+            <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
+            <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
+            {view ? (
+              <>
+                <p className="mt-4 flex min-h-9 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-testid="precio-catalogo" data-estado={view.state} aria-busy={view.state === "loading" || undefined}>
+                  {view.priceText ? (
+                    <>
+                      <span className="font-heading text-3xl font-bold text-foreground">{view.priceText}</span>
+                      <span className="min-w-0 max-w-full break-words text-sm text-muted-foreground">{view.periodText}</span>
+                    </>
+                  ) : (
+                    <span className="font-heading text-xl font-semibold text-foreground">{view.statusText}</span>
+                  )}
+                </p>
+                {view.noteText && <p className="mt-1 break-words text-xs text-muted-foreground">{view.noteText}</p>}
+              </>
+            ) : (
+              <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <Txt k={useAnnual ? `plans.${i}.priceAnnual` : `plans.${i}.price`} value={price} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-2xl font-bold text-foreground lg:text-3xl" placeholder="Precio" />
+                <Txt k={useAnnual ? `plans.${i}.periodAnnual` : `plans.${i}.period`} value={period} className="min-w-0 max-w-full break-words text-sm text-muted-foreground" placeholder="/ mes" />
+              </p>
+            )}
+            {!view && (note || (ed && ed.selectedId === b.id)) && (
+              <Txt k={useAnnual ? `plans.${i}.noteAnnual` : `plans.${i}.note`} value={note ?? ""} as="p" multiline className="mt-1 break-words text-xs text-muted-foreground" placeholder="Nota de facturación (opcional)" />
+            )}
+            {feats.length > 0 && (
+              <ul className="mt-5 flex-1 space-y-2 text-sm">
+                {feats.map((x, j) => (
+                  <li key={j} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                    <span className="text-foreground">{x}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
+              <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
+                <SmartLink href={p.buttonUrl || "#"} preview={preview}>
+                  <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
+                </SmartLink>
+              </Button>
+            )}
+            {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
+              <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
+                <SmartLink href={p.button2Url || "#"} preview={preview}>
+                  <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
+                </SmartLink>
+              </Button>
+            )}
+          </article>
   );
 }
 
@@ -1456,11 +1537,11 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
         {d.items.map((s, i) => (
           <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
             <dt className="sr-only">{s.label}</dt>
-            <dd className="font-heading text-4xl font-bold text-primary md:text-5xl">
+            <dd className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
               {/^[A-Za-zÀ-ÿ]/.test(s.suffix) ? ` ${s.suffix}` : s.suffix}
             </dd>
-            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
+            <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
           </div>
         ))}
       </dl>
@@ -1657,13 +1738,17 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
         {d.items.map((it, i) => {
           const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
           return (
-            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : "rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm"}>
+            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
+              {it.imageUrl ? (
+                <img src={it.imageUrl} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+              ) : (
               <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
+              )}
               <div className="min-w-0">
-              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título" />
-              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
+              <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
+              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
                   {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
@@ -1859,8 +1944,8 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   return (
     <section className="container py-12 md:py-16">
       <div className="mx-auto max-w-3xl text-center">
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
-        <Txt k="text" value={d.text} as="p" multiline className="mt-4 text-lg text-muted-foreground" placeholder="Texto" />
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
+        <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {showMain && (
@@ -1900,6 +1985,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
     const sheet = m ? sanitizeCss(m[1], `[data-html-scope="${b.id.replace(/[^\w-]/g, "")}"]`).css : "";
     return { html: m ? clean.slice(m[0].length) : clean, css: sheet };
   }, [b.data.html, b.id]);
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
   if (!html && !ed) return null;
   return (
     <section className="container py-6 md:py-8" data-html-block="">
@@ -1909,7 +1995,7 @@ function HtmlBlock({ b }: { b: BlockOf<"html"> }) {
           data-html-scope={b.id.replace(/[^\w-]/g, "")}
           className={cn(RICH_TEXT_CLASS, "min-w-0 max-w-full [&>*:first-child]:mt-0 [&_img]:h-auto [&_img]:max-w-full [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_pre]:overflow-x-auto")}
           // HTML estático saneado con lista blanca (sin scripts, estilos, iframes ni formularios)
-          dangerouslySetInnerHTML={{ __html: html }}
+          dangerouslySetInnerHTML={innerHtml}
         />
       ) : (
         <EmptyMedia>Pega tu código HTML en el panel de la derecha</EmptyMedia>
@@ -1964,12 +2050,18 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // traducidos y validados; las insignias y el «Desde» salen en ese idioma
   const site = useSiteLocale();
   const ui = siteUiText(site.locale);
+<<<<<<< HEAD
   // La categoría se filtra en el servidor ANTES del límite de 50: si sus productos caen después del 50.º del catálogo, se ven igual
   const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), ...(d.categorySlug ? { categorySlug: d.categorySlug } : {}) };
   // Productos puestos delante a mano (de cualquier categoría), en el orden escrito
   const firstList = useMemo(() => (d.categorySlug ? (d.firstSlugs ?? "").split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9-]{1,128}$/.test(x)).slice(0, 12) : []), [d.categorySlug, d.firstSlugs]);
   const firstQ = trpc.public.getExperiences.useQuery({ limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}), slugs: firstList }, { staleTime: 60_000, enabled: firstList.length > 0 });
   const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000 });
+=======
+  const catalogArgs = { limit: 50, includeSoldOut: true, withFromPrice: true, ...(site.prefix ? { locale: site.prefix } : {}) };
+  // retry acotado: un fallo se muestra en segundos como error (no como esqueleto eterno ni como bloque vacío)
+  const products = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 0 }, { staleTime: 60_000, retry: 1 });
+>>>>>>> origin/integration/elephant-source
   // Una categoría completa: si el catálogo no cabe en una página, se pide también la siguiente
   const rest = trpc.public.getExperiences.useQuery({ ...catalogArgs, offset: 50 }, { staleTime: 60_000, enabled: d.limit === "all" && (products.data as unknown[] | undefined)?.length === 50 });
   const categories = trpc.public.getCategories.useQuery(site.prefix ? { locale: site.prefix } : undefined, { staleTime: 300_000, enabled: !!d.categorySlug });
@@ -1994,7 +2086,15 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
   // Sin título escrito, las tarjetas de tienda llevan el nombre de su categoría en el idioma de la página
   const categoryName = d.categorySlug ? (categories.data as Array<{ slug: string; name: string }> | undefined)?.find((c) => c.slug === d.categorySlug)?.name : undefined;
   const title = d.title || (offerCards && !ed ? categoryName ?? "" : "");
-  if (!products.isLoading && !items.length && !ed) return null;
+  const failed = products.isError && !products.data;
+  const emptyMessage = (d.emptyText ?? "").trim();
+  // Pista de «vacío la última vez»: sin mensaje y sin edición, no se reserva esqueleto que luego se colapsaría (salto de diseño)
+  // El estado calculado por el servidor manda; sin él (servidor antiguo) vale la pista local
+  const serverState = useServerBlockState(b.id);
+  const localHint = useCatalogEmptyHint(`products:${site.locale}:${d.categorySlug ?? ""}:${limit}`, !products.isLoading && !failed, !items.length);
+  const knownEmpty = knownEmptyFrom(serverState, localHint);
+  if (!products.isLoading && !failed && !items.length && !ed && !emptyMessage) return null;
+  if (products.isLoading && knownEmpty && !ed && !emptyMessage) return <div role="status" aria-live="polite" className="sr-only">{ui.blockLoading}</div>;
   return (
     <section className="container py-10 md:py-14" data-testid="bloque-productos" data-categoria={d.categorySlug || undefined}>
       {(title || d.intro || ed) && (
@@ -2008,13 +2108,25 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
           const n = Math.min(limit, offerCards ? 3 : 4);
           const g = cardGridClasses(n, 4);
           return (
-            <div className={g.wrap} aria-hidden>
-              {Array.from({ length: n }, (_, i) => (
-                <div key={i} className={cn(g.item, "h-96 animate-pulse rounded-2xl bg-muted")} />
-              ))}
+            <div aria-busy="true">
+              <p role="status" className="sr-only">{ui.blockLoading}</p>
+              <div className={cn(g.wrap, "max-h-64 overflow-hidden")} aria-hidden>
+                {Array.from({ length: n }, (_, i) => (
+                  <div key={i} className={cn(g.item, "h-96 animate-pulse rounded-2xl bg-muted")} />
+                ))}
+              </div>
             </div>
           );
         })()
+      ) : failed ? (
+        <div role="alert" data-testid="bloque-error" className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-sm text-muted-foreground">
+          <p>{ui.blockLoadError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={(e) => retryKeepFocus(e.currentTarget, () => products.refetch())}>{ui.blockRetry}</Button>
+        </div>
+      ) : !items.length && emptyMessage ? (
+        <div data-testid="bloque-vacio" className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/50 px-6 py-10 text-center text-muted-foreground">
+          <p className="max-w-prose whitespace-pre-line">{emptyMessage}</p>
+        </div>
       ) : !items.length ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 px-6 py-12 text-center text-sm text-muted-foreground">
           <ShoppingBag className="h-7 w-7" aria-hidden />
@@ -2134,13 +2246,31 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
   return (
     <section className="container py-10 md:py-16">
       <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 text-center shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
-        <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
-        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
-        <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
+        <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
+        <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
         <div className="mx-auto mt-8 max-w-xl text-left">
           <NewsletterSignupForm blockId={b.id} data={d} preview={preview || !!ed} editing={!!ed} />
         </div>
       </div>
+    </section>
+  );
+}
+
+/** Opiniones de clientes del sitio: las aprobadas en el idioma de la página + formulario opcional (nada se publica sin aprobar). */
+function SiteReviewsBlock({ b, first, preview }: { b: BlockOf<"site_reviews">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  return (
+    <section className="container py-10 md:py-16">
+      {(d.title || d.intro || d.eyebrow || ed) && (
+        <div className="mx-auto mb-8 max-w-2xl text-center">
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className="mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em] text-primary" placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+          <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
+        </div>
+      )}
+      <SiteReviewsView data={d} preview={preview} editing={!!ed} />
     </section>
   );
 }
@@ -2447,6 +2577,22 @@ function DeviceCss({ block, css, children }: { block: PageBlock; css: string; ch
   );
 }
 
+/**
+ * Contraste opcional de la sección: texto de los botones calculado según su color («auto»), intensidad del texto secundario y
+ * botones sobrios. Sin ninguna de estas opciones no se añade nada (lo publicado se ve igual).
+ */
+function ContrastInner({ style, sober, auto, children }: { style?: CSSProperties; sober: boolean; auto: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fg, setFg] = useState<string | null>(null);
+  const key = JSON.stringify(style ?? {});
+  useEffect(() => {
+    if (!auto || !ref.current) { setFg(null); return; }
+    const c = primaryOf(ref.current);
+    setFg(c ? bestTextColor(c) : null);
+  }, [auto, key]);
+  return <div ref={ref} className={sober ? "studio-sober" : undefined} style={{ ...style, ...(auto && fg ? { "--primary-foreground": fg } : {}) } as CSSProperties}>{children}</div>;
+}
+
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const css = blockDeviceCss(block) + partCss(block);
   if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
@@ -2467,11 +2613,18 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
       ...(s.accentColor ? { "--primary": s.accentColor } : {}),
     } as CSSProperties;
   }
+  const sober = s.btnLook === "sober";
+  const autoText = s.btnText === "auto";
+  const contrastVars: Record<string, string> = {};
+  if (s.btnText === "light") contrastVars["--primary-foreground"] = LIGHT_TEXT;
+  if (s.btnText === "dark") contrastVars["--primary-foreground"] = DARK_TEXT;
+  if (s.textStrength !== "keep") contrastVars["--muted-foreground"] = `color-mix(in srgb, var(--foreground) ${s.textStrength}%, transparent)`;
+  if (Object.keys(contrastVars).length) bg.inner = { ...(bg.inner ?? {}), ...contrastVars } as CSSProperties;
   const less = s.mobileSpacing === "less";
   const pads = cn((less ? PAD_TOP_LESS : PAD_TOP)[s.padTop], (less ? PAD_BOTTOM_LESS : PAD_BOTTOM)[s.padBottom], PAD_X[s.padX]);
-  const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner ? <div style={bg.inner}>{children}</div> : children}</AnimateIn>;
+  const content = <AnimateIn kind={edit ? "none" : s.animation}>{bg.inner || sober || autoText ? <ContrastInner style={bg.inner} sober={sober} auto={autoText}>{children}</ContrastInner> : children}</AnimateIn>;
   const boxed = s.border !== "none" || s.radius !== "0" || s.shadow !== "none";
-  const outerCls = cn("scroll-mt-24", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
+  const outerCls = cn("scroll-mt-24 [overflow-wrap:break-word]", s.longText === "wrap" && "studio-wrap", MARGIN_TOP[s.marginTop], MARGIN_BOTTOM[s.marginBottom], !edit && hiddenClasses(s));
   const ownWidth = block.type === "hero" && !!(block.data.imageUrl || block.data.videoUrl);
   const comp = compositionOf(ownWidth ? { ...s, contentWidth: "auto" } : s);
   const cover = (block.type === "hero" || block.type === "slideshow") && s.coverFill === "on" && !!comp.outerStyle;
@@ -2887,6 +3040,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <UpcomingDatesBlock b={b} first={first} preview={preview} />;
     case "newsletter":
       return <NewsletterBlock b={b} first={first} preview={preview} />;
+    case "site_reviews":
+      return <SiteReviewsBlock b={b} first={first} preview={preview} />;
     case "slideshow":
       return <SlideshowBlock b={b} first={first} preview={preview} />;
     case "carousel":

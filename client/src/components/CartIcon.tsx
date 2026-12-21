@@ -19,7 +19,7 @@ export default function CartIcon({ className, light = false }: CartIconProps) {
       onClick={toggleCart}
       aria-label={`Carrito de la compra${totalItems > 0 ? ` (${totalItems} artículo${totalItems !== 1 ? "s" : ""})` : ""}`}
       className={cn(
-        "relative flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200",
+        "relative flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         light
           ? "text-white hover:bg-white/20"
           : "text-foreground hover:bg-muted",

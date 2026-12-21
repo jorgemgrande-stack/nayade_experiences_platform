@@ -5,6 +5,7 @@ import {
   type RecurringSchedule,
 } from "../shared/recurringSessions";
 import { utcMsToLocal } from "../shared/editions";
+import { sameStartTime } from "../shared/recurringSessions";
 import { invoiceLinesFor } from "./shopOrdersDb";
 import { chargedInvoiceAmounts } from "./invoiceCalc";
 
@@ -315,5 +316,69 @@ describe("elegir la primera sesión · cuatro semanas seguidas (calendario lunes
     const first = (now: number) => startOptions(now, SCHED, calendar())[0].slots[0].startsOn;
     expect(first(at("2026-12-07") - 59 * 60_000)).toBe("2026-12-14");
     expect(first(at("2026-12-07") - 61 * 60_000)).toBe("2026-12-07");
+  });
+});
+
+describe("INCIDENCIA 19/12/2026 · cambiar la hora de UNA convocatoria no la retira de la venta (oferta lunes 07:30, convocatoria 21/12 a las 08:00)", () => {
+  const SCHED = { weekday: 1, startTime: "07:30", timezone: "Europe/Madrid", durationMinutes: 30, sessionsCount: 4, leadMinutes: 60 };
+  const mondays: string[] = [];
+  for (let t = Date.UTC(2026, 11, 7); t <= Date.UTC(2027, 4, 31); t += 7 * 86_400_000) mondays.push(new Date(t).toISOString().slice(0, 10));
+  const at = (d: string, hm = "07:30") => localToUtcMs(`${d}T${hm}`, "Europe/Madrid") as number;
+  const calendar = (hours: Record<string, string> = {}, over: Record<string, { open?: boolean; seatsLeft?: number | null }> = {}) =>
+    mondays.map((d) => {
+      const s = at(d, hours[d] ?? "07:30");
+      return { startsAt: s, endsAt: s + 30 * 60_000, open: true, seatsLeft: null as number | null, ...(over[d] ?? {}) };
+    });
+  const NOW = Date.parse("2026-12-19T10:00:00Z");
+  const hm = (ms: number) => utcMsToLocal(ms, "Europe/Madrid").slice(11, 16);
+
+  it("el 21/12 a las 08:00 SE OFRECE como inicio, con sus cuatro fechas y cada una a su hora", () => {
+    const o = startOptions(NOW, SCHED, calendar({ "2026-12-21": "08:00" }));
+    expect(o[0].slots.map((s) => `${s.startsOn} ${s.startTime}`)).toEqual(["2026-12-21 08:00", "2026-12-28 07:30", "2027-01-04 07:30", "2027-01-11 07:30"]);
+    expect(o[0].slots[0].endsAt - o[0].slots[0].startsAt).toBe(30 * 60_000);
+    expect(o.map((x) => x.slots[0].startsOn).slice(0, 3)).toEqual(["2026-12-21", "2026-12-28", "2027-01-04"]);
+  });
+  it("el 28/12 a las 07:30 sigue funcionando y no depende de la hora del 21/12", () => {
+    for (const hours of [{}, { "2026-12-21": "08:00" }, { "2026-12-21": "09:15" }]) {
+      const b = weeklyBlock(at("2026-12-28"), SCHED, calendar(hours));
+      expect(b?.map((s) => s.startsOn)).toEqual(["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"]);
+    }
+  });
+  it("un inicio anterior arrastra la sesión retocada con su hora nueva (14/12 → 21/12 a las 08:00)", () => {
+    const b = weeklyBlock(at("2026-12-14"), SCHED, calendar({ "2026-12-21": "08:00" }))!;
+    expect(b.map((s) => s.startTime)).toEqual(["07:30", "08:00", "07:30", "07:30"]);
+  });
+  it("horas distintas en varias semanas y a través del cambio de hora de primavera (28/03/2027): cada una conserva su hora LOCAL", () => {
+    const hours = { "2027-03-15": "08:00", "2027-03-22": "08:30", "2027-03-29": "09:00", "2027-04-05": "07:45" };
+    const b = weeklyBlock(at("2027-03-15", "08:00"), SCHED, calendar(hours))!;
+    expect(b.map((s) => `${s.startsOn} ${hm(s.startsAt)}`)).toEqual(["2027-03-15 08:00", "2027-03-22 08:30", "2027-03-29 09:00", "2027-04-05 07:45"]);
+    expect(b[1].startsAt - b[0].startsAt).toBe(7 * 86_400_000 + 30 * 60_000); // invierno → invierno
+    expect(b[2].startsAt - b[1].startsAt).toBe(7 * 86_400_000 + 30 * 60_000 - 3_600_000); // cruza el cambio: 1 h menos en UTC
+  });
+  it("sigue sin saltar semanas ni aceptar días que no son el de la oferta, y la restricción de plazas/estado se mantiene", () => {
+    expect(weeklyBlock(at("2026-12-22", "08:00"), SCHED, calendar())).toBeNull();
+    expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, calendar({ "2026-12-21": "08:00" }, { "2027-01-04": { open: false } }))).toBeNull();
+    expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, calendar({ "2026-12-21": "08:00" }, { "2027-01-04": { seatsLeft: 0 } }))).toBeNull();
+    const sinSemana = calendar({ "2026-12-21": "08:00" }).filter((c) => hm(c.startsAt) !== "x" && utcMsToLocal(c.startsAt, "Europe/Madrid").slice(0, 10) !== "2027-01-04");
+    expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, sinSemana)).toBeNull();
+  });
+  it("una hora retocada que no coincide con ninguna convocatoria (hora que no existe) no se ofrece como inicio", () => {
+    expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, calendar())).toBeNull(); // el calendario dice 07:30: 08:00 no es una convocatoria
+  });
+  it("dos convocatorias el mismo día (una cancelada y otra abierta): vale la abierta", () => {
+    const cal = [...calendar({ "2026-12-21": "08:00" }), { startsAt: at("2027-01-04", "06:00"), endsAt: at("2027-01-04", "06:30"), open: false, seatsLeft: null as number | null }];
+    expect(weeklyBlock(at("2026-12-21", "08:00"), SCHED, cal)?.map((s) => s.startsOn)).toEqual(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11"]);
+  });
+});
+
+describe("línea del carrito del bono: la hora de cada sesión", () => {
+  it("todas a la misma hora → una sola hora para la línea", () => {
+    expect(sameStartTime([{ startTime: "07:30" }, { startTime: "07:30" }, { startTime: "07:30" }])).toBe(true);
+  });
+  it("21/12 movida a las 08:00 y el resto a las 07:30 → no se puede mostrar la hora de la primera para todas", () => {
+    expect(sameStartTime([{ startTime: "08:00" }, { startTime: "07:30" }, { startTime: "07:30" }, { startTime: "07:30" }])).toBe(false);
+  });
+  it("sin sesiones no rompe", () => {
+    expect(sameStartTime([])).toBe(true);
   });
 });

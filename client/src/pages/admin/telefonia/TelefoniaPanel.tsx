@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
-import { NUMBERS_PATH, PBX_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
+import { NUMBERS_PATH, PBX_PATH, TELEPHONY_SETUP_PATH, TELEPHONY_USAGE_PATH } from "@shared/zadarma";
 import { UPGRADE_PATH } from "@shared/adminNav";
 import { NumberStatusBadge, SimulatedBanner, money, when } from "./telefoniaUi";
 
@@ -139,6 +139,23 @@ const DIAG_TONE: Record<string, string> = {
   not_licensed: "bg-muted text-muted-foreground",
 };
 
+/** Acceso a la revisión de discrepancias del consumo de llamadas (solo se muestra si el módulo está en vigor para quien lo ve). */
+function UsageReviewLink() {
+  const { t } = useI18n();
+  const q = trpc.zadarma.usageConflicts.useQuery(undefined, { retry: false });
+  if (q.isLoading || q.isError || !q.data) return null;
+  const n = q.data.length;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">
+      <div>
+        <p className="font-semibold text-foreground">{t("telefoniaConsumo.openFromPanel")} · {n === 0 ? t("telefoniaConsumo.openNone") : t("telefoniaConsumo.openCount", { count: n })}</p>
+        <p className="text-muted-foreground">{t("telefoniaConsumo.openFromPanelHelp")}</p>
+      </div>
+      <Button asChild size="sm" variant={n === 0 ? "outline" : "default"}><Link href={TELEPHONY_USAGE_PATH}>{t("telefoniaConsumo.openFromPanel")}</Link></Button>
+    </div>
+  );
+}
+
 /** Qué funciona y qué falta, servicio a servicio: conexión, configuración y funcionamiento verificado por separado. */
 function Diagnosis() {
   const q = trpc.zadarma.diagnosis.useQuery(undefined, { retry: false });
@@ -199,6 +216,7 @@ export default function TelefoniaPanel() {
               </div>
             </div>
             <Diagnosis />
+            <UsageReviewLink />
             <Content d={d} />
           </>
         )}

@@ -13,13 +13,18 @@ import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { completeSignup, continueSignup, metaPlatform, signupEnabledFor, readState, signState, signupProgress } from "./metaSignup";
 import { resolveAiProvider } from "../ai/provider";
-import { META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
+import { HANDOFF_EMAILS_MAX, META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPABILITY, WHATSAPP_LIMITS, WHATSAPP_PROVIDER, parseAutoPerConversation, parseHandoffEmails } from "../../shared/whatsappCloud";
+import { getVault } from "../_core/credentials/runtime";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS } from "../../shared/receptionAi";
 import { ReceptionError } from "../receptionAi/service";
 import { receptionService } from "../receptionAi/runtime";
 import { ReceptionNotInstalled, TenantDbReceptionStore } from "../receptionAi/store";
 import { WhatsappError } from "./service";
-import { metaSignupDeps, whatsappService } from "./runtime";
+import { getCapabilityAccess } from "../_core/capabilities/access";
+import { CommerceError, commerceClientFromEnv } from "../commerceClient";
+import { readActivationRequest, requestActivation } from "./activationRequest";
+import { exportConversationData, metaSignupDeps, privacyDeps, whatsappCredentials, whatsappService } from "./runtime";
+import { RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, eraseConversation, parseRetentionDays } from "./privacy";
 import { WhatsappNotInstalled } from "./store";
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
@@ -69,6 +74,18 @@ const requireSignup = () => {
   return p;
 };
 const id = z.number().int().positive();
+const TICKET_CODE: Record<number, TRPCError["code"]> = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 503: "PRECONDITION_FAILED" };
+/** Canal de soporte con el plano de control: la empresa y el correo salen de la sesión, nunca del navegador. */
+async function withSupportChannel<T>(fn: (c: NonNullable<ReturnType<typeof commerceClientFromEnv>>, tenantId: string) => Promise<T>): Promise<T> {
+  const client = commerceClientFromEnv();
+  if (!client) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La solicitud desde el panel no está disponible ahora mismo. Escríbenos por correo y te activamos el módulo." });
+  try {
+    return await fn(client, getTenantId());
+  } catch (e) {
+    if (e instanceof CommerceError) throw new TRPCError({ code: TICKET_CODE[e.status] ?? "INTERNAL_SERVER_ERROR", message: "No hemos podido registrar o consultar tu solicitud. Inténtalo de nuevo en unos minutos." });
+    throw e;
+  }
+}
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora no válida (HH:MM).");
 const L = WHATSAPP_LIMITS;
 const knowledgeInput = z.object({ kind: z.enum(KNOWLEDGE_KINDS), question: z.string().max(RECEPTION_LIMITS.questionMax + 50), answer: z.string().max(RECEPTION_LIMITS.answerMax + 100) });
@@ -80,6 +97,28 @@ export const whatsappCloudRouter = router({
   setup: admin.query(() => handle(() => svc().setup())),
   metaRequirements: admin.query(() => handle(() => svc().metaRequirements())),
   subscribe: admin.mutation(() => handle(() => svc().setup({ subscribe: true }))),
+  /** ¿Hay ya una solicitud de activación abierta en el soporte de la empresa? (sin datos de la cuenta ni claves). */
+  activationRequest: admin.query(() =>
+    handle(() =>
+      withSupportChannel(async (c, t) => {
+        // «Comprobar si ya está activado»: si el equipo ya la activó, la licencia nueva se ve sin esperar a que caduque la caché
+        getCapabilityAccess().invalidate(t);
+        return readActivationRequest(c, t);
+      }),
+    ),
+  ),
+  /** «Pedir la activación»: abre (una sola vez) la solicitud en el soporte, identificada y sin credenciales. */
+  requestActivation: admin.mutation(({ ctx }) =>
+    handle(async () => {
+      // Solo mientras el módulo espera su activación; el equipo la hace desde la ficha de la empresa (con registro)
+      const access = await getCapabilityAccess().check(WHATSAPP_CAPABILITY, { write: false, setup: true });
+      if (!access.allowed || access.status !== "pending_setup") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El módulo no está pendiente de activación." });
+      const report = await svc().setup();
+      if (!report.ready) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Termina antes los pasos de conexión: la activación se pide con la conexión verificada." });
+      const email = typeof ctx.user.email === "string" ? ctx.user.email.trim() : "";
+      if (!z.string().email().safeParse(email).success) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Tu usuario no tiene un correo válido para que podamos responderte." });
+      return withSupportChannel((c, t) => requestActivation(c, { tenantId: t, requestedBy: email, steps: report.steps }));
+    })),
   templates: staff.query(() => handle(() => svc().templates())),
 
   // ── «Conectar con Meta» (administración) ─────────────────────────────────────
@@ -126,6 +165,44 @@ export const whatsappCloudRouter = router({
       }
       return handle(() => svc().saveSettings({ ...input, autoHours: input.autoHours as any, handoffKeywords: input.handoffKeywords ?? null, extraRules: input.extraRules ?? null }, ctx.user.id));
     }),
+
+  // ── Avisos de derivación a una persona: correos de la empresa (además del propietario) ──────────
+  handoffEmails: admin.query(() => handle(async () => {
+      const v = await whatsappCredentials();
+      return { emails: parseHandoffEmails(v.handoffEmails ?? "") ?? [], autoPerConversation: parseAutoPerConversation(v.autoPerConversation) };
+    })),
+  saveHandoffEmails: admin.input(z.object({ emails: z.array(z.string().max(120)).max(10), autoPerConversation: z.number().int().optional() })).mutation(async ({ ctx, input }) => {
+    if (input.autoPerConversation !== undefined && (input.autoPerConversation < WHATSAPP_LIMITS.autoPerConversationMin || input.autoPerConversation > WHATSAPP_LIMITS.autoPerConversationMax))
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Las respuestas automáticas por conversación van de ${WHATSAPP_LIMITS.autoPerConversationMin} a ${WHATSAPP_LIMITS.autoPerConversationMax}.` });
+    const emails = parseHandoffEmails(input.emails);
+    if (!emails) throw new TRPCError({ code: "BAD_REQUEST", message: `Escribe como mucho ${HANDOFF_EMAILS_MAX} correos válidos.` });
+    await getVault().save(WHATSAPP_PROVIDER, { handoffEmails: emails.join(","), ...(input.autoPerConversation !== undefined ? { autoPerConversation: String(input.autoPerConversation) } : {}) }, `user:${ctx.user.id}`);
+    return { emails, autoPerConversation: input.autoPerConversation ?? parseAutoPerConversation((await whatsappCredentials()).autoPerConversation) };
+  }),
+
+  // ── Privacidad (RGPD): retención configurable, exportación y eliminación de los datos de un contacto
+  retentionPolicy: admin.query(() => handle(async () => ({ days: parseRetentionDays((await whatsappCredentials()).retentionDays), min: RETENTION_MIN_DAYS, max: RETENTION_MAX_DAYS }))),
+  saveRetentionPolicy: admin.input(z.object({ days: z.number().int() })).mutation(({ ctx, input }) =>
+    handle(async () => {
+      if (input.days !== 0 && (input.days < RETENTION_MIN_DAYS || input.days > RETENTION_MAX_DAYS)) throw new TRPCError({ code: "BAD_REQUEST", message: `El plazo va de ${RETENTION_MIN_DAYS} a ${RETENTION_MAX_DAYS} días (0 = sin límite).` });
+      await getVault().save(WHATSAPP_PROVIDER, { retentionDays: String(input.days) }, `user:${ctx.user.id}`);
+      return { days: input.days };
+    }),
+  ),
+  exportConversation: admin.input(z.object({ id })).query(({ input }) =>
+    handle(async () => {
+      const data = await exportConversationData(input.id);
+      if (!data) throw new TRPCError({ code: "NOT_FOUND", message: "Esa conversación no existe." });
+      return data;
+    }),
+  ),
+  eraseConversation: admin.input(z.object({ id, confirm: z.literal(true) })).mutation(({ ctx, input }) =>
+    handle(async () => {
+      const r = await eraseConversation(privacyDeps(), input.id, `user:${ctx.user.id}`);
+      if (!r.deleted) throw new TRPCError({ code: "NOT_FOUND", message: "Esa conversación no existe." });
+      return r;
+    }),
+  ),
 
   // ── Bandeja (administración y ventas) ────────────────────────────────────────
   conversations: staff

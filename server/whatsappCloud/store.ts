@@ -37,6 +37,8 @@ export interface WaConversation {
   customerName: string | null;
   status: "open" | "closed";
   needsHuman: boolean;
+  /** Solo en el listado: pasó a una persona y nadie del equipo ha respondido desde el último mensaje del cliente. */
+  awaitingHuman?: boolean;
   unreadCount: number;
   lastPreview: string | null;
   lastInboundAt: string | null;
@@ -142,6 +144,10 @@ export interface WhatsappStore {
   releaseAutoReply(conversationId: number): Promise<void>;
   addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }): Promise<void>;
   aiLog(f: { conversationId?: number; limit: number }): Promise<WaAiLogEntry[]>;
+  /** Privacidad: elimina la conversación, sus mensajes y su registro de IA. */
+  deleteConversation(id: number): Promise<{ deleted: boolean; messages: number; aiLog: number }>;
+  /** Privacidad: conversaciones cuyo último mensaje es anterior a la fecha (las más antiguas primero). */
+  expiredConversationIds(beforeIso: string, limit: number): Promise<number[]>;
 }
 
 // ── Conversión de filas ──────────────────────────────────────────────────────────
@@ -175,6 +181,7 @@ function toConversation(r: Row): WaConversation {
     customerName: str(r.customer_name),
     status: r.status === "closed" ? "closed" : "open",
     needsHuman: bool(r.needs_human),
+    ...(r.awaiting_human === undefined ? {} : { awaitingHuman: bool(r.awaiting_human) }),
     unreadCount: Number(r.unread_count ?? 0),
     lastPreview: str(r.last_preview),
     lastInboundAt: iso(r.last_inbound_at),
@@ -247,7 +254,8 @@ export class MemoryWhatsappStore implements WhatsappStore {
     let rows = [...this.convs].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || b.id - a.id);
     if (f.needsHuman) rows = rows.filter((c) => c.needsHuman);
     if (f.search) rows = rows.filter((c) => `${c.customerName ?? ""} ${c.waId}`.toLowerCase().includes(f.search!.toLowerCase()));
-    return { rows: rows.slice(f.offset, f.offset + f.limit), total: rows.length };
+    const awaiting = (c: WaConversation) => c.needsHuman && !this.msgs.some((m) => m.conversationId === c.id && m.direction === "out" && (m.origin === "agent" || m.origin === "ai_suggested") && (!c.lastInboundAt || m.createdAt >= c.lastInboundAt));
+    return { rows: rows.slice(f.offset, f.offset + f.limit).map((c) => ({ ...c, awaitingHuman: awaiting(c) })), total: rows.length };
   }
   async addInbound(conversationId: number, m: InboundInput) {
     if (this.msgs.some((x) => x.wamid === m.wamid)) return null;
@@ -332,6 +340,22 @@ export class MemoryWhatsappStore implements WhatsappStore {
   async aiLog(f: { conversationId?: number; limit: number }) {
     return this.logs.filter((l) => f.conversationId == null || l.conversationId === f.conversationId).slice(-f.limit).reverse();
   }
+  async deleteConversation(id: number) {
+    const had = this.convs.some((c) => c.id === id);
+    const m = this.msgs.filter((x) => x.conversationId === id).length;
+    const l = this.logs.filter((x) => x.conversationId === id).length;
+    this.convs = this.convs.filter((c) => c.id !== id);
+    this.msgs = this.msgs.filter((x) => x.conversationId !== id);
+    this.logs = this.logs.filter((x) => x.conversationId !== id);
+    return { deleted: had, messages: m, aiLog: l };
+  }
+  async expiredConversationIds(beforeIso: string, limit: number) {
+    return this.convs
+      .filter((c) => c.lastMessageAt < beforeIso)
+      .sort((a, b) => a.lastMessageAt.localeCompare(b.lastMessageAt))
+      .slice(0, limit)
+      .map((c) => c.id);
+  }
 }
 
 // ── BD de la empresa ─────────────────────────────────────────────────────────────
@@ -396,7 +420,8 @@ export class TenantDbWhatsappStore implements WhatsappStore {
         where.push(sql`(customer_name LIKE ${s} OR wa_id LIKE ${s} OR last_preview LIKE ${s})`);
       }
       const w = sql.join(where, sql` AND `);
-      const rows = rowsOf(await db.execute(sql`SELECT * FROM whatsapp_conversations WHERE ${w} ORDER BY last_message_at DESC, id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
+      const awaiting = sql`(c.needs_human = 1 AND NOT EXISTS (SELECT 1 FROM whatsapp_messages m WHERE m.conversation_id = c.id AND m.direction = 'out' AND m.origin IN ('agent', 'ai_suggested') AND m.created_at >= COALESCE(c.last_inbound_at, '1970-01-02')))`;
+      const rows = rowsOf(await db.execute(sql`SELECT c.*, ${awaiting} AS awaiting_human FROM whatsapp_conversations c WHERE ${w} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
       const total = Number(rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE ${w}`))[0]?.n ?? 0);
       return { rows, total };
     });
@@ -497,6 +522,20 @@ export class TenantDbWhatsappStore implements WhatsappStore {
     return this.exec(async (db) => {
       await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${e.reply ? e.reply.slice(0, 4096) : null}, ${e.actor})`);
     });
+  }
+  deleteConversation(id: number) {
+    // Una sola transacción: si cualquiera de los tres DELETE falla, se revierte todo (nunca un borrado parcial).
+    return this.exec((db) =>
+      db.transaction(async (tx) => {
+        const aiLog = affected(await tx.execute(sql`DELETE FROM whatsapp_ai_log WHERE conversation_id = ${id}`));
+        const messages = affected(await tx.execute(sql`DELETE FROM whatsapp_messages WHERE conversation_id = ${id}`));
+        const deleted = affected(await tx.execute(sql`DELETE FROM whatsapp_conversations WHERE id = ${id}`)) > 0;
+        return { deleted, messages, aiLog };
+      }),
+    );
+  }
+  expiredConversationIds(beforeIso: string, limit: number) {
+    return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT id FROM whatsapp_conversations WHERE last_message_at < ${toDbTime(beforeIso)} ORDER BY last_message_at ASC LIMIT ${limit}`)).map((r) => Number(r.id)));
   }
   aiLog(f: { conversationId?: number; limit: number }) {
     return this.exec(async (db) =>
