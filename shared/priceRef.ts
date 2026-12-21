@@ -17,6 +17,22 @@ export interface PriceProjection { state: PriceState; amountMinor?: number; curr
 /** Estado de la consulta en el cliente: cargando, error técnico o respuesta. */
 export type ProjectionStatus = "loading" | "error" | PriceProjection | undefined;
 
+/**
+ * Valida la respuesta de la fuente pública de precios (`GET /api/public/plan-price`). Cualquier forma rara se convierte en
+ * `unavailable`; con `available` exige importe entero >= 0, moneda ISO de tres letras e IVA booleano, y solo conserva los cuatro campos públicos.
+ */
+export function parsePublicProjection(raw: unknown): PriceProjection {
+  const UNAVAILABLE: PriceProjection = { state: "unavailable" };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return UNAVAILABLE;
+  const r = raw as Record<string, unknown>;
+  const state = r.state;
+  if (typeof state !== "string" || !(PRICE_STATES as readonly string[]).includes(state)) return UNAVAILABLE;
+  if (state !== "available") return { state: state as PriceState };
+  const { amountMinor, currency, taxIncluded } = r;
+  if (typeof amountMinor !== "number" || !Number.isInteger(amountMinor) || amountMinor < 0 || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof taxIncluded !== "boolean") return UNAVAILABLE;
+  return { state: "available", amountMinor, currency, taxIncluded };
+}
+
 export const PLAN_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
