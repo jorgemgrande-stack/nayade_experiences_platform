@@ -206,7 +206,7 @@ export default async function plan({ stack, env }) {
         const page = await h.page(await h.ctx(tA));
         const errs = [];
         page.on("pageerror", (e) => errs.push(String(e).slice(0, 160)));
-        await page.goto(`${A.origin}/pagina/lab-precios`, { waitUntil: "load" });
+        await page.goto(`${A.origin}/lab-precios`, { waitUntil: "load" });
         await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
         await page.evaluate(() => window.scrollTo(0, 400));
         const dx = await page.evaluate(async (slug) => {
@@ -219,7 +219,7 @@ export default async function plan({ stack, env }) {
           return out;
         }, "lab-precios");
         try { await page.locator('[data-testid="precio-catalogo"]').first().waitFor({ state: "attached", timeout: 15000 }); }
-        catch { throw new Error("la tabla de precios no se pinta en /pagina/lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
+        catch { throw new Error("la tabla de precios no se pinta en /lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         const card = (n) => page.locator("article", { hasText: n }).first();
         const estado = async (n) => card(n).locator('[data-testid="precio-catalogo"]').getAttribute("data-estado");
@@ -234,7 +234,7 @@ export default async function plan({ stack, env }) {
         // La empresa B (sin esa página ni concesión) no ve nada de A
         const stB = await tB.login(h.browser);
         const pb = await h.page(await h.ctx(tB, { state: stB }));
-        await pb.goto(`${B.origin}/pagina/lab-precios`, { waitUntil: "load" });
+        await pb.goto(`${B.origin}/lab-precios`, { waitUntil: "load" });
         await pb.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
         const tb = await pb.locator("body").innerText();
         h.assert(!tb.includes("Plan Pro") && !tb.includes("29 €") && !tb.includes("Tarifas de laboratorio"), "B ve la tabla de precios de A (fuga entre empresas)");
