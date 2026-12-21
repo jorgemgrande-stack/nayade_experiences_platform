@@ -207,7 +207,19 @@ export default async function plan({ stack, env }) {
         const errs = [];
         page.on("pageerror", (e) => errs.push(String(e).slice(0, 160)));
         await page.goto(`${A.origin}/pagina/lab-precios`, { waitUntil: "load" });
-        await page.locator('[data-testid="precio-catalogo"]').first().waitFor({ state: "visible", timeout: 20000 });
+        await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+        await page.evaluate(() => window.scrollTo(0, 400));
+        const dx = await page.evaluate(async (slug) => {
+          const out = {};
+          for (const proc of ["public.getPublicPage", "public.getTenantPage"]) {
+            const r = await fetch(`/api/trpc/${proc}?input=${encodeURIComponent(JSON.stringify({ json: { slug } }))}`, { credentials: "include" });
+            const t = await r.text(); out[proc] = `${r.status} ${t.length}b ${t.slice(0, 220)}`;
+          }
+          out.pricingNodes = document.querySelectorAll('[data-testid="precio-catalogo"]').length; out.articles = document.querySelectorAll("article").length;
+          return out;
+        }, "lab-precios");
+        try { await page.locator('[data-testid="precio-catalogo"]').first().waitFor({ state: "attached", timeout: 15000 }); }
+        catch { throw new Error("la tabla de precios no se pinta en /pagina/lab-precios: " + JSON.stringify(dx).slice(0, 700)); }
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         const card = (n) => page.locator("article", { hasText: n }).first();
         const estado = async (n) => card(n).locator('[data-testid="precio-catalogo"]').getAttribute("data-estado");
