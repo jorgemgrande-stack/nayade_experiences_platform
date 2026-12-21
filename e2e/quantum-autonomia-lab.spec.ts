@@ -186,7 +186,7 @@ test.describe("Autonomia cliente laboratorio", () => {
       return slug;
     };
     const draft = await mk(0, "draft");
-    await expect(trpcQuery(req, "blog.publicGet", { slug: draft }), "un borrador no es público").rejects.toThrow();
+    expect(await trpcQuery(req, "blog.publicGet", { slug: draft }), "un borrador no es público (publicGet devuelve null)").toBeNull();
     expect((await publicList()).total).toBe(0);
 
     const one = await mk(1, "published");
