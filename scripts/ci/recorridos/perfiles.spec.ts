@@ -7,16 +7,31 @@ test("recorrido por perfil de empresa", async ({ browser }) => {
   const A = s.companies[0]; const r = new Recorrido(`perfil-${s.perfil}`);
   const x = await sesion(browser, A, A.adminEmail, PW_A);
   if (s.perfil === "suspendida") {
-    await r.paso("P1 login de empresa suspendida", "el acceso queda bloqueado según el producto (4xx) o el panel avisa del estado; nunca 5xx", async () => { exige(x.status < 500, `HTTP ${x.status}`); return `login HTTP ${x.status}`; });
+    // Política INTENCIONADA (aceptada por el Director): con sesión = consulta (lectura OK + aviso «panel en consulta»); anónimo public.* = 503; mutación = 403 («reactivar»); GET / del Core = 503.
+    await r.paso("P1 login de empresa suspendida", "el login funciona (HTTP 200): el panel queda en consulta", async () => { exige(x.status === 200, `HTTP ${x.status}`); return `login HTTP ${x.status}`; });
     const c = await ctx(browser, x.st); const p = await c.newPage(); const errs = vigilar(p);
-    for (const ruta of ["/", "/admin", "/admin/crm/clientes"]) {
-      await r.paso(`P2 ${ruta}`, "muestra bloqueo/aviso de suspensión o la web; nunca blanco; no filtra datos privados", async () => {
-        const v = await ver(p, `${A.origin}${ruta}`); exige(await montada(p), "blanco"); if (ruta !== "/") exige(!(A.client && v.texto.includes(A.client)), "muestra datos privados de empresa suspendida"); return `${v.url.replace(A.origin, "")} · «${v.texto.slice(0, 90)}»`;
-      });
-    }
-    await r.paso("P3 API privada", "la API privada de una empresa suspendida no sirve datos", async () => {
-      const y = await c.request.get(trpc(A.origin, "crm.clients.list", { limit: 5, offset: 0 })); const t = await y.text(); exige(!t.includes("exclusivo"), `HTTP ${y.status()} devuelve datos`); return `HTTP ${y.status()}`;
+    await r.paso("P2 /admin con sesión", "el panel carga y muestra el aviso «panel en consulta»", async () => {
+      const v = await ver(p, `${A.origin}/admin`); exige(await montada(p), "blanco"); const aviso = /en consulta|modo consulta|solo lectura|solo consulta/i.test(v.texto);
+      exige(aviso, `sin aviso de consulta; texto: «${v.texto.slice(0, 160)}»`); return `aviso presente · «${(v.texto.match(/.{0,50}(en consulta|modo consulta|solo lectura|solo consulta).{0,60}/i) ?? [""])[0]}»`;
     });
+    await r.paso("P2b /admin/crm/clientes con sesión (lectura)", "la lectura sigue disponible: aparece el cliente de A", async () => {
+      const v = await ver(p, `${A.origin}/admin/crm/clientes`); exige(A.client && v.texto.includes(A.client), "la lectura no está disponible"); return "lectura OK";
+    });
+    await r.paso("P3a API lectura con sesión", "crm.clients.list → 200 con datos", async () => { const y = await c.request.get(trpc(A.origin, "crm.clients.list", { limit: 5, offset: 0 })); exige(y.status() === 200, `HTTP ${y.status()}`); return `HTTP ${y.status()}`; });
+    await r.paso("P3b mutación con sesión", "crm.clients.create → 403 (aviso de reactivar)", async () => {
+      const y = await c.request.post(`${A.origin}/api/trpc/crm.clients.create`, { data: { json: { name: "Cliente suspendida lab", email: "susp@lab.invalid" } } }); const t = (await y.text()).slice(0, 200);
+      exige(y.status() === 403, `HTTP REAL ${y.status()} · ${t}`); return `HTTP ${y.status()} · ${t}`;
+    });
+    await r.paso("P3c lectura pública anónima public.*", "public.getPublicPage sin sesión → 503", async () => {
+      const an = await ctx(browser); const y = await an.request.get(trpc(A.origin, "public.getPublicPage", { slug: A.page ?? "inicio" })); const t = (await y.text()).slice(0, 160); await an.close();
+      exige(y.status() === 503, `HTTP REAL ${y.status()} · ${t}`); return `HTTP ${y.status()} · ${t}`;
+    });
+    await r.paso("P3d rutas que el laboratorio reenvía al Core sin sesión", "robots.txt/sitemap.xml del Core de empresa suspendida (código REAL registrado)", async () => {
+      const an = await ctx(browser); const out: string[] = [];
+      for (const rt of ["/robots.txt", "/sitemap.xml"]) { const y = await an.request.get(`${A.origin}${rt}`); out.push(`${rt}=${y.status()}`); }
+      await an.close(); return out.join(" ");
+    });
+    r.nota("P3e GET / de la web pública cerrada", "GET / contra el Core → 503", "NO MEDIBLE en el laboratorio: visual-stack.mts (l.207-208) sirve «/» como estático del cliente (serveFrom), sin pasar por el Core; la web pública cerrada de una empresa suspendida no se ejercita. Solo las rutas /api, /sitemap, /robots… se reenvían al Core.", "no-medible");
     await r.paso("P4 consola/red", "sin excepciones", async () => { exige(errs.filter((e) => e.startsWith("pageerror")).length === 0, errs.join(" | ")); return "limpio"; });
     await c.close(); r.cerrar(); return;
   }
