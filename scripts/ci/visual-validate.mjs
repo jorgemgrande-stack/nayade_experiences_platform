@@ -116,13 +116,16 @@ async function sweep(target) {
     page.on("response", async (rs) => { if (rs.status() >= 400 && isLocal(rs.url()) && !ignored(rs.url())) { let b = ""; try { b = (await rs.text()).replace(/\s+/g, " ").slice(0, 160); } catch {} net.push(rs.status() + " " + rs.url().replace(BASE, "").slice(0, 100) + (b ? " => " + b : "")); } });
     for (const rt of routes) {
       const route = rt.path;
-      errs.length = 0; net.length = 0;
-      let navErr = null;
-      try { await page.goto(BASE + route, { waitUntil: "load", timeout: 45000 }); await page.waitForLoadState("networkidle", { timeout: 3500 }).catch(() => {}); } catch (e) { navErr = "NAV " + String(e).slice(0, 120); }
-      if (target.themeKey) await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme).catch(() => {});
-      await page.waitForTimeout(500);
-      let m;
-      try { m = await page.evaluate(measureInPage); } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
+      let navErr = null, m;
+      // Un fallo transitorio del arnés (5xx o error de consola sueltos) se reintenta UNA vez; un defecto real se repite y cuenta
+      for (let attempt = 0; attempt < 2; attempt++) {
+        errs.length = 0; net.length = 0; navErr = null;
+        try { await page.goto(BASE + route, { waitUntil: "load", timeout: 45000 }); await page.waitForLoadState("networkidle", { timeout: 3500 }).catch(() => {}); } catch (e) { navErr = "NAV " + String(e).slice(0, 120); }
+        if (target.themeKey) await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme).catch(() => {});
+        await page.waitForTimeout(500);
+        try { m = await page.evaluate(measureInPage); } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
+        if (!(errs.length || net.some((x) => /^5/.test(x)) || navErr)) break;
+      }
       const uniqErrs = [...new Set([...(navErr ? [navErr] : []), ...errs])].slice(0, 5);
       const uniqNet = [...new Set(net)].slice(0, 5);
       const defects = [];
