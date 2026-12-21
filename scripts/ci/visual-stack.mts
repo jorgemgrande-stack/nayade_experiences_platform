@@ -166,6 +166,7 @@ const SONDAS_LICENCIA: [string, unknown, "m" | "q"][] = [
   ["crm.clients.create", { name: "[LAB] sonda", email: "sonda@lab.invalid" }, "m"],          // Essential (crm-contacts)
   ["discounts.create", { code: "SONDA1", name: "[LAB] sonda", discountPercent: 5, maxUses: 1 }, "m"], // Essential (shop-coupons)
   ["tpv.createRegister", { name: "[LAB] sonda" }, "m"],                                     // Essential (bill-cash)
+  ["tpv.createRegister", { name: "[LAB] sonda 2" }, "m"],                                   // cupo del plan: Essential = 1 caja activa (la segunda debe fallar)
   ["tpvAdvanced.setRule", { kind: "discount", enabled: true, threshold: 10 }, "m"],        // Connect (pos-advanced): NO contratada en Essential
   ["hotel.adminCreateRoomType", { slug: "sonda", name: "[LAB] sonda", basePrice: "90.00", maxAdults: 2, maxOccupancy: 2, totalUnits: 1, fiscalRegime: "general", productType: "own" }, "m"], // Net (hotel)
   ["accountingGeneral.createAccount", { code: "5720999", name: "[LAB] sonda" }, "m"],      // Business (accounting-general)
