@@ -12,7 +12,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../../../server/routers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
+import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { NUMBERS_PATH, PBX_PATH, TELEPHONY_SETUP_PATH, TELEPHONY_USAGE_PATH } from "@shared/zadarma";
@@ -202,7 +202,11 @@ export default function TelefoniaPanel() {
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-4">
         <PanelPageHeader className="mb-0" icon={<PhoneCall />} title={t("telefoniaA.panel.title")} description={t("telefoniaA.panel.description")} />
-        {q.isLoading ? <PanelLoading /> : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
+        {q.isLoading ? <PanelLoading /> : (q.error as { data?: { code?: string } } | null)?.data?.code === "FORBIDDEN" ? (
+          <PanelEmpty icon={<PhoneCall className="h-5 w-5" />} title="Telefonía no está disponible para tu empresa" description="Tu plan no incluye Telefonía o tu usuario no tiene permiso para verla. Puedes ampliar tu plan o pedir acceso a un administrador.">
+            <Button asChild variant="outline" size="sm"><Link href={UPGRADE_PATH}>Ver planes y ampliaciones</Link></Button>
+          </PanelEmpty>
+        ) : q.isError || !d ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
           <>
             <SimulatedBanner mode={d.mode} />
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">
