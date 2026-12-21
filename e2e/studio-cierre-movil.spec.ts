@@ -7,7 +7,7 @@
  *
  * Las credenciales solo se leen del entorno. Sin ellas, las pruebas se omiten.
  */
-import { test, expect, devices, type Page } from "@playwright/test";
+import { test, expect, devices, type Page, type BrowserContext } from "@playwright/test";
 
 const BASE = process.env.BASE_URL ?? "";
 const EMAIL = process.env.ADMIN_EMAIL ?? "";
@@ -16,6 +16,7 @@ test.skip(!BASE || !EMAIL || !PASS, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWO
 // Solo el perfil (ventana, táctil, agente): el motor sigue siendo Chromium
 const { defaultBrowserType: _a, ...pixel } = devices["Pixel 7"];
 const { defaultBrowserType: _b, ...iphone } = devices["iPhone 13"];
+test.use({ trace: "off", video: "off", screenshot: "only-on-failure" });
 test.setTimeout(180_000);
 
 async function login(page: Page) {
@@ -45,9 +46,16 @@ async function draft(page: Page, title: string, blocks: unknown[]) {
 
 for (const [name, profile] of [["Pixel 7 (emulado)", pixel], ["iPhone 13 (emulado)", iphone]] as const) {
   test.describe(`Studio móvil · ${name}`, () => {
-    test.use({ ...profile, baseURL: BASE || undefined, trace: "off", video: "off", screenshot: "only-on-failure" });
+    // El perfil móvil se aplica a un contexto propio (test.use con isMobile/táctil dentro de un grupo no está permitido)
+    let ctx: BrowserContext;
+    let page: Page;
+    test.beforeEach(async ({ browser }) => {
+      ctx = await browser.newContext({ ...profile, baseURL: BASE });
+      page = await ctx.newPage();
+    });
+    test.afterEach(async () => { await ctx.close(); });
 
-    test("ST-08: el visitante puede ampliar (sin maximum-scale ni user-scalable=no) en la web y en el panel", async ({ page }) => {
+    test("ST-08: el visitante puede ampliar (sin maximum-scale ni user-scalable=no) en la web y en el panel", async () => {
       await page.goto("/login");
       for (const path of ["/login", "/"]) {
         await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -57,7 +65,7 @@ for (const [name, profile] of [["Pixel 7 (emulado)", pixel], ["iPhone 13 (emulad
       }
     });
 
-    test("ST-14: carrusel en móvil — flechas táctiles, paginación, detener el avance y reducir movimiento", async ({ page }) => {
+    test("ST-14: carrusel en móvil — flechas táctiles, paginación, detener el avance y reducir movimiento", async () => {
       await login(page);
       const images = Array.from({ length: 6 }, (_, i) => ({ url: `/qa-e2e-${i + 1}.png`, alt: `Foto ${i + 1}` }));
       const slug = await draft(page, "QA e2e carrusel móvil", [
@@ -105,7 +113,7 @@ for (const [name, profile] of [["Pixel 7 (emulado)", pixel], ["iPhone 13 (emulad
       }
     });
 
-    test("ST-12: «Mover a…» con toques en el editor móvil", async ({ page }) => {
+    test("ST-12: «Mover a…» con toques en el editor móvil", async () => {
       await login(page);
       const slug = await draft(page, "QA e2e mover móvil", [text("a1", "Uno"), text("a2", "Dos"), text("a3", "Tres")]);
       await page.goto("/admin/studio/" + slug, { waitUntil: "domcontentloaded" });
