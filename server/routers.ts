@@ -438,6 +438,8 @@ export const appRouter = router({
       .input(z.object({
         categorySlug: z.string().optional(),
         locationSlug: z.string().optional(),
+        /** Estos productos por su dirección, de cualquier categoría (el bloque «Productos» los pone delante). */
+        slugs: z.array(z.string().regex(/^[a-z0-9-]{1,128}$/)).max(12).optional(),
         limit: z.number().min(1).max(50).default(12),
         offset: z.number().min(0).default(0),
         /** Tienda de una pyme: también los publicados que no están a la venta, para mostrarlos como agotados. */
