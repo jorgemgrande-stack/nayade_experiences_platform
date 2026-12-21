@@ -15,7 +15,8 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   const out = (r: R) => r.json?.result?.data?.json;
   const m = async (proc: string, input: unknown) => {
     const r = await ess.m(co, proc, input, ck);
-    if (r.status === 200) rep.ok++; else rep.fallos.push(`${proc}: ${r.status} ${r.text.slice(0, 160)}`);
+    if (r.status === 200) rep.ok++; else rep.fallos.push(`${proc}: ${r.status} ${r.text.slice(0, 220)}`);
+    console.log(`[seed] ${r.status === 200 ? "ok   " : "FALLA"} ${proc} ${r.status}`);
     return r.status === 200 ? out(r) : undefined;
   };
   const sql = async (what: string, q: string, params: unknown[] = []) => {
@@ -73,7 +74,7 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   await m("seoControl.upsertKeyword", { keyword: "[LAB] clases de esquí", targetUrl: null });
   await m("multichannel.upsertChannel", { name: "[LAB] Canal de ejemplo", kind: "marketplace", provider: "generic", commissionPct: 15, commissionFixedCents: 0, settlementDays: 7 });
   // ── Tanda 2: venta de referencia (reserva pagada + factura + operativa + transacción, sin pasarela ni correo) y Configuración ──
-  const prod = await first("SELECT id FROM products ORDER BY id LIMIT 1");
+  const prod = await first("SELECT id FROM experiences ORDER BY id LIMIT 1");
   if (prod) {
     for (const [i, metodo] of (["efectivo", "transferencia", "otro"] as const).entries()) {
       await m("crm.reservations.createManual", { customerName: `[LAB] Cliente venta ${i + 1}`, customerEmail: `venta-lab-${i + 1}@lab.invalid`, productId: prod, productName: "Producto de laboratorio", bookingDate: dia(-i * 3), people: 2, amountTotal: 48.4, amountPaid: 48.4, paymentMethod: metodo, channel: "VENTA_DELEGADA", sendConfirmationEmail: false });
@@ -84,5 +85,154 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   await m("cms.updateSiteSettings", { settings: { businessName: "Empresa Lab SL", businessPhone: "+34000000000", businessEmail: "info@lab.invalid", businessAddress: "Calle Ejemplo 1", paymentVat: "21" } });
   // Credenciales FALSAS en la bóveda (nunca se llama a integrations.test: no sondea a ningún proveedor)
   await m("integrations.save", { provider: "brevo_marketing", values: { apiKey: "xkeysib-labfalsa0000000000000000" } });
+  await seedTanda3({ ess, co, rep, m, sql, first, dia, hoy, periodo, prod });
   return rep;
+}
+
+/**
+ * Tanda 3 (laboratorio A, solo con LAB_DATOS_MINIMOS=true): resto de módulos con la vía real del producto.
+ * Reglas: nada que envíe correo, cobre o llame a un tercero (sin `integrations.test`, `sendNow`, `sendEmail`, pasarela, IA ni IMAP).
+ * Todo con la marca [LAB] y correos @lab.invalid. Mejor esfuerzo: un alta que falla se cuenta y se avisa, no tumba la pila.
+ */
+async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallos: string[] }; m: (p: string, i: unknown) => Promise<any>; sql: (w: string, q: string, p?: unknown[]) => Promise<void>; first: (q: string) => Promise<number | undefined>; dia: (d: number) => string; hoy: Date; periodo: string; prod?: number }) {
+  const { m, sql, first, dia, prod } = c;
+  const idOf = (r: any) => (r?.id ?? r?.insertId ?? r?.[0]?.id) as number | undefined;
+  const cat = await first("SELECT id FROM categories ORDER BY id LIMIT 1");
+  const loc = await first("SELECT id FROM locations ORDER BY id LIMIT 1");
+
+  // ── CRM: etiquetas, propuesta, presupuesto directo (sin enviar), factura directa, anulación manual ─────────
+  await m("crmTags.create", { name: "[LAB] VIP", color: "#2563eb" });
+  await m("crmTags.create", { name: "[LAB] Grupo", color: "#16a34a" });
+  const lead = await first("SELECT id FROM leads ORDER BY id LIMIT 1");
+  if (lead) await m("proposals.create", { leadId: lead, title: "[LAB] Propuesta de ejemplo", mode: "configurable", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100 }], subtotal: 82.64, tax: 17.36, total: 100, currency: "EUR" });
+  await m("crm.quotes.createDirect", { clientName: "[LAB] Cliente presupuesto", clientEmail: "presupuesto-lab@lab.invalid", title: "[LAB] Presupuesto de ejemplo", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100, taxRate: 21 }], subtotal: 82.64, discount: 0, taxRate: 21, total: 100, sendNow: false });
+  await m("crm.invoices.createDirect", { client: { name: "[LAB] Cliente directo", email: "directo-lab@lab.invalid", nif: "B00000055" }, lines: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, taxRate: 21 }], pricesIncludeTax: false });
+  await m("cancellations.createManualRequest", { fullName: "[LAB] Cliente anulación", email: "anulacion-lab@lab.invalid", activityDate: dia(-5), reason: "otra" });
+
+  // ── Tienda → Pedidos: solo alta pública con pasarela; SQL de laboratorio con canal ONLINE_DIRECTO ─────────
+  if (prod) {
+    const ahora = Date.now();
+    for (const [i, st] of (["paid", "pending_payment", "cancelled"] as const).entries()) {
+      await sql(`reservations online ${i}`, "INSERT INTO reservations (product_id, product_name, booking_date, people, amount_total, amount_paid, status, customer_name, customer_email, merchant_order, reservation_number, channel, created_at, updated_at) VALUES (?, ?, ?, 2, 4840, ?, ?, ?, ?, ?, ?, 'ONLINE_DIRECTO', ?, ?)", [prod, "Producto de laboratorio", dia(-7 - i), st === "paid" ? 4840 : 0, st, `[LAB] Pedido tienda ${i + 1}`, `tienda-lab-${i + 1}@lab.invalid`, `LAB00000000${i + 1}`, `RES-LAB-${i + 1}`, ahora - i * 3_600_000, ahora - i * 3_600_000]);
+    }
+  }
+
+  // ── TPV: producto presencial, caja, sesión abierta y una venta en efectivo con importe ≠ 0 ────────────
+  if (cat && loc) await m("products.create", { slug: "producto-tpv-lab", title: "[LAB] Producto TPV", categoryId: cat, locationId: loc, basePrice: "12.10", taxRate: "21", productType: "own", isPresentialSale: true });
+  const tpvProd = await first("SELECT id FROM experiences WHERE slug = 'producto-tpv-lab'");
+  const reg = idOf(await m("tpv.createRegister", { name: "[LAB] Caja principal" }));
+  let ses: number | undefined;
+  if (reg) {
+    const s = await m("tpv.openSession", { registerId: reg, openingAmount: 100, idempotencyKey: "lab-open-0001" });
+    ses = idOf(s) ?? s?.sessionId;
+  }
+  if (ses && tpvProd) {
+    await m("tpv.createSale", { sessionId: ses, items: [{ productType: "experience", productId: tpvProd, productName: "[LAB] Producto TPV", quantity: 2, unitPrice: 12.1, participants: 2 }], payments: [{ method: "cash", amount: 24.2 }], idempotencyKey: "lab-sale-0001" });
+    await m("tpvAdvanced.startShift", { sessionId: ses, openingCash: 100, idempotencyKey: "lab-shift-0001" });
+    await m("tpvAdvanced.createCount", { sessionId: ses, kind: "intermediate", denominations: { "20": 2, "10": 3 }, idempotencyKey: "lab-count-0001" });
+    await m("tpvAdvanced.setRule", { kind: "discount", enabled: true, threshold: 10 });
+  }
+
+  // ── Personal: remesa cerrada, saldo y solicitud de vacaciones (SQL: la solicitud es del empleado) ────────
+  const emp = await first("SELECT id FROM hr_employees ORDER BY id LIMIT 1");
+  if (emp) {
+    await m("hr.leaves.setBalance", { employeeId: emp, year: c.hoy.getFullYear(), accruedDays: 22 });
+    await sql("hr_leave_requests", "INSERT INTO hr_leave_requests (employee_id, type, from_date, to_date, days, status, reason) VALUES (?, 'vacaciones', ?, ?, 3, 'pendiente', '[LAB] Solicitud de laboratorio'), (?, 'asuntos_propios', ?, ?, 1, 'aprobada', '[LAB] Asunto propio')", [emp, dia(-20), dia(-22), emp, dia(-30), dia(-30)]);
+  }
+
+  // ── Contabilidad general: cuenta, asiento y sincronización de las ventas/gastos ─────────────────────
+  await m("accountingGeneral.createAccount", { code: "5720001", name: "[LAB] Banco" });
+  await m("accountingGeneral.createAccount", { code: "7000001", name: "[LAB] Ventas" });
+  await m("accountingGeneral.createEntry", { date: dia(1), journal: "GEN", description: "[LAB] Asiento de laboratorio", lines: [{ accountCode: "5720001", debitCents: 12100, creditCents: 0 }, { accountCode: "7000001", debitCents: 0, creditCents: 12100 }] });
+  await m("accountingGeneral.sync", { origin: "manual" });
+
+  // ── REAV y Travel ────────────────────────────────────────────────────────────────────────────────
+  const reav = await m("reav.create", { serviceDescription: "[LAB] Viaje de ejemplo", serviceDate: dia(-30), destination: "Destino Lab", numberOfPax: 2, saleAmountTotal: "1000.00", providerCostEstimated: "700.00", agencyMarginEstimated: "300.00" });
+  const reavId = idOf(reav) ?? (await first("SELECT id FROM reav_expedients ORDER BY id LIMIT 1"));
+  if (reavId) { await m("reav.addCost", { expedientId: reavId, description: "[LAB] Hotel", amount: "700.00", category: "alojamiento", providerName: "[LAB] Proveedor" }); await m("reav.recalculate", { id: reavId }); }
+  const sup = idOf(await m("travel.createSupplier", { fiscalName: "[LAB] Proveedor de Viajes SL", connectionMode: "manual", serviceKinds: ["alojamiento"] }));
+  const file = idOf(await m("travel.createFile", { title: "[LAB] Viaje de ejemplo", clientName: "[LAB] Cliente de viaje", startDate: dia(-40), endDate: dia(-35), adults: 2, fiscalRegime: "reav", taxRateBp: 2100 }));
+  if (file && sup) {
+    await m("travel.addService", { fileId: file, service: { kind: "alojamiento", source: "proveedor", supplierId: sup, title: "[LAB] Hotel", quantity: 1, pricingMode: "neto", amountCents: 100000, netCents: 70000 } });
+    await m("travel.generateQuote", { id: file });
+    await m("travel.convertToReservation", { id: file });
+  }
+
+  // ── Marketing: cupones (ticketing), plataformas y liquidaciones, GEO/SEO con observaciones ──────────
+  await m("ticketing.createProduct", { name: "[LAB] Producto cupón", provider: "Groupon", expectedPrice: "30.00" });
+  for (const [i, code] of ["LAB-CUP-0001", "LAB-CUP-0002"].entries()) await m("ticketing.createManualRedemption", { provider: "Groupon", customerName: `[LAB] Cliente cupón ${i + 1}`, email: `cupon-lab-${i + 1}@lab.invalid`, couponCode: code, participants: 2, requestedDate: dia(-10 - i), channelEntry: "manual" });
+  const plat = idOf(await m("ticketing.createPlatform", { name: "[LAB] Plataforma", slug: "plataforma-lab", commissionPct: "20.00", settlementFrequency: "mensual" }));
+  if (plat) {
+    await m("ticketing.createPlatformProduct", { platformId: plat, externalProductName: "[LAB] Pack", pvpPrice: "50.00", netPrice: "40.00" });
+    await m("ticketing.createSettlement", { platformId: plat, periodLabel: "[LAB] Periodo", periodFrom: dia(40), periodTo: dia(10), totalCoupons: 2, totalAmount: "100.00", netTotal: "80.00" });
+  }
+  await m("geoControl.saveSettings", { brandName: "[LAB] Marca", domain: "lab.invalid", sector: "Turismo", zone: "Ciudad Ejemplo" });
+  const q = await first("SELECT id FROM geo_queries ORDER BY id LIMIT 1");
+  if (q) await m("geoControl.recordObservation", { queryId: q, surface: "CHATGPT", observedOn: dia(2), brandMentioned: true, domainCited: false });
+  const kw = await first("SELECT id FROM seo_keywords ORDER BY id LIMIT 1");
+  if (kw) { await m("seoControl.recordPosition", { keywordId: kw, observedOn: dia(1), position: 7 }); await m("seoControl.recordPosition", { keywordId: kw, observedOn: dia(8), position: 9 }); }
+
+  // ── Proveedores y liquidaciones ───────────────────────────────────────────────────────────────────
+  const prv = idOf(await m("suppliers.create", { fiscalName: "[LAB] Proveedor liquidable SL", commercialName: "[LAB] Prov", nif: "B00000044", adminEmail: "prov-liq@lab.invalid", standardCommissionPercent: 20, settlementFrequency: "mensual" }));
+  if (prv) await m("settlements.create", { supplierId: prv, periodFrom: dia(40), periodTo: dia(10), lines: [{ productName: "[LAB] Producto", paxCount: 2, saleAmount: 100, commissionPercent: 20, costType: "comision_sobre_venta" }] });
+
+  // ── Hotel y Spa ───────────────────────────────────────────────────────────────────────────────────
+  const rt = idOf(await m("hotel.adminCreateRoomType", { slug: "doble-lab", name: "[LAB] Habitación doble", basePrice: "90.00", maxAdults: 2, maxOccupancy: 2, totalUnits: 3, fiscalRegime: "general", productType: "own" }));
+  if (rt) {
+    const room = idOf(await m("hotel.adminCreateRoom", { roomTypeId: rt, code: "101" }));
+    await m("hotel.adminCreateRateSeason", { name: "[LAB] Temporada", startDate: `${c.hoy.getFullYear()}-01-01`, endDate: `${c.hoy.getFullYear() + 1}-12-31` });
+    const rsv = await m("hotel.adminCreateReservation", { roomTypeId: rt, checkIn: dia(0), checkOut: dia(-2), adults: 2, totalEuros: 180, channel: "MANUAL", customerName: "[LAB] Huésped de ejemplo", customerEmail: "huesped-lab@lab.invalid", ...(room ? { hotelRoomId: room } : {}) });
+    const rid = idOf(rsv) ?? rsv?.reservationId;
+    if (rid) await m("hotel.adminCheckIn", { reservationId: rid });
+    await m("hotel.adminCreateReservation", { roomTypeId: rt, checkIn: dia(-10), checkOut: dia(-12), adults: 2, totalEuros: 180, channel: "MANUAL", customerName: "[LAB] Huésped futuro", customerEmail: "huesped2-lab@lab.invalid" });
+  }
+  const spaCat = idOf(await m("spa.adminCreateCategory", { slug: "masajes-lab", name: "[LAB] Masajes" }));
+  const spaTr = spaCat ? idOf(await m("spa.adminCreateTreatment", { slug: "masaje-lab", name: "[LAB] Masaje", categoryId: spaCat, durationMinutes: 60, price: "60.00", fiscalRegime: "general" })) : undefined;
+  await m("spa.adminCreateResource", { type: "cabina", name: "[LAB] Cabina 1" });
+  if (spaTr) {
+    await m("spa.adminCreateTemplate", { treatmentId: spaTr, dayOfWeek: 1, startTime: "10:00", endTime: "14:00", capacity: 1, slotIntervalMinutes: 60 });
+    await m("spa.adminGenerateSlots", { treatmentId: spaTr, startDate: dia(0), endDate: dia(-14) });
+    await m("careNet.upsertPack", { name: "[LAB] Bono 5 sesiones", sessions: 5, validityDays: 180, price: 200, treatmentIds: [spaTr], categoryIds: [] });
+  }
+
+  // ── Restaurantes: turno y reserva sin pago ──────────────────────────────────────────────────────────
+  const restId = await first("SELECT id FROM restaurants WHERE slug = 'restaurante-lab'");
+  if (restId) {
+    const sh = idOf(await m("restaurants.adminCreateShift", { restaurantId: restId, name: "[LAB] Comida", startTime: "13:00", endTime: "16:00", maxCapacity: 40 }));
+    if (sh) await m("restaurants.adminCreateBooking", { restaurantId: restId, shiftId: sh, date: dia(-1), time: "13:30", guests: 2, guestName: "[LAB] Comensal", guestEmail: "comensal-lab@lab.invalid", requiresPayment: false });
+    const ord = await first("SELECT id FROM restaurant_orders ORDER BY id LIMIT 1");
+    const mi = await first("SELECT id FROM restaurant_menu_items ORDER BY id LIMIT 1");
+    if (ord && mi) { await m("restaurantNet.addItem", { orderId: ord, menuItemId: mi, quantity: 2 }); await m("restaurantNet.fireItems", { orderId: ord }); }
+  }
+
+  // ── Fidelización, comunidades, Life Net ─────────────────────────────────────────────────────────────
+  await m("loyalty.saveProgram", { enabled: true, pointsName: "[LAB] Puntos", eqPoints: 100, eqEuros: 1, expiryMonths: 12 });
+  await m("loyalty.saveRule", { id: null, rule: { name: "[LAB] Compra", trigger: "purchase", actionKey: null, scope: "all", scopeId: null, calc: "per_euro", rate: 1, fixedPoints: null, minSpend: null, maxPoints: null, limitCount: null, limitPeriod: null, priority: 0, active: true, startsAt: null, endsAt: null } });
+  const cli = await first("SELECT id FROM clients ORDER BY id LIMIT 1");
+  if (cli) await m("loyalty.adjust", { clientId: cli, direction: "credit", amount: 500, reason: "[LAB] Siembra", key: "lab-loy-0001" });
+  const com = idOf(await m("communities.admin.create", { name: "[LAB] Comunidad", visibility: "open", allowMemberPosts: true, postModeration: "none" }));
+  if (com) await m("communities.admin.posts.create", { communityId: com, title: "[LAB] Publicación", body: "Dato de laboratorio", announcement: true });
+  await m("lifeNet.saveHousehold", { householdName: "[LAB] Hogar", holderFirstName: "Titular", holderLastName: "Lab" });
+  const mem = idOf(await m("lifeNet.upsertMember", { displayName: "[LAB] Miembro", relationship: "hijo", color: "azul", userId: null }));
+  if (mem) await m("lifeNet.upsertTask", { title: "[LAB] Tarea", dueDate: dia(-2), assigneeIds: [mem] });
+
+  // ── Contratos ───────────────────────────────────────────────────────────────────────────────────────
+  const tpl = idOf(await m("contractsEsign.saveTemplate", { title: "[LAB] Plantilla de contrato", body: "Contrato de {{cliente}} (dato de laboratorio)." }));
+  if (tpl && cli) await m("contractsEsign.create", { templateId: tpl, clientId: cli, amount: 100 });
+
+  // ── Automatizaciones, plantillas de correo, buzón comercial (cuenta sin sincronizar + mensajes por SQL) ──
+  await m("automations.createFromTemplate", { key: "recordatorio-reserva" });
+  await m("emailTemplates.create", { id: "lab-bienvenida", name: "[LAB] Bienvenida", subject: "Hola", bodyHtml: "<p>Hola</p>" });
+  const acc = idOf(await m("emailAccounts.create", { name: "[LAB] Buzón", email: "buzon-lab@lab.invalid", imapHost: "imap.lab.invalid", imapUser: "u", imapPassword: "x", smtpHost: "smtp.lab.invalid", smtpUser: "u", smtpPassword: "x", fromName: "Lab", fromEmail: "buzon-lab@lab.invalid", syncEnabled: false }));
+  const accId = acc ?? (await first("SELECT id FROM email_accounts ORDER BY id LIMIT 1"));
+  if (accId) for (let i = 1; i <= 3; i++) await sql(`commercial_emails ${i}`, "INSERT INTO commercial_emails (account_id, message_id, from_email, to_emails, subject, body_text, snippet, sent_at, is_read, folder) VALUES (?, ?, ?, ?, ?, 'Mensaje de laboratorio', 'Mensaje de laboratorio', NOW(), ?, 'INBOX')", [accId, `<lab-${i}@lab.invalid>`, `remitente-lab${i}@lab.invalid`, JSON.stringify(["buzon-lab@lab.invalid"]), `[LAB] Consulta ${i}`, i === 1 ? 0 : 1]);
+  // Copilot: conversación por SQL (la alta real exige IA central)
+  await sql("copilot_conversations", "INSERT INTO copilot_conversations (user_id, kind, title) VALUES (1, 'chat', '[LAB] Conversación de ejemplo')");
+
+  // ── Numeración de documentos ─────────────────────────────────────────────────────────────────────────
+  await m("documentNumbers.updatePrefix", { documentType: "factura", year: c.hoy.getFullYear(), newPrefix: "LAB-F" });
+
+  // ── Configuración: integraciones con credenciales FALSAS (nunca `test`), Postmark y buzón de tickets ───
+  await m("integrations.save", { provider: "imap_tpv", values: { host: "imap.lab.invalid", port: "993", secure: "true", user: "tickets-lab@lab.invalid", pass: "labfalsa-0000-0000", allowedSender: "copia@lab.invalid" } });
+  await m("postmarkTenant.save", { serverToken: "labfalsa0000000000000000", messageStream: "outbound", fromEmail: "reservas-lab@lab.invalid" });
 }

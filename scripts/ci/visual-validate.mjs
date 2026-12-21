@@ -166,6 +166,8 @@ function measureInPage() {
     controls: document.querySelectorAll("button,a[href],input,select,textarea,[role=tab],table").length,
     headings: document.querySelectorAll("h1,h2,h3,[role=heading]").length,
     // Datos visibles: filas de tabla/lista/tarjeta y texto de estado vacío («no hay…», «sin …»)
+    // Campos de formulario visibles en el contenido: una pantalla de configuración con varios campos no es una lista vacía
+    formFields: [...document.querySelectorAll("main input:not([type=hidden]), main select, main textarea")].filter((e) => e.getClientRects().length).length,
     dataRows: document.querySelectorAll("main tbody tr, main [role=row], main [data-row], main [data-testid*=row], main ul > li, main [data-testid*=card]").length,
     emptyText: /\b(no hay|sin (datos|resultados|registros|clientes|elementos)|a[uú]n no|todav[ií]a no|no se (han )?encontr|vac[ií]o|no results)\b/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 4000)),
   };
@@ -253,7 +255,7 @@ async function sweep(target) {
       else if (m.loginForm && !rt.allowLogin) scr = "login";
       else if (defects.some((d) => d.startsWith("redirección"))) scr = "redireccion";
       else if (rt.allowEmpty) scr = "vacio-legitimo";
-      else if (m.contentChars < 60 || m.controls < 2 || m.headings < 1 || (m.emptyText && m.dataRows < 2)) scr = "sin-datos";
+      else if (m.contentChars < 60 || m.controls < 2 || m.headings < 1 || (m.emptyText && m.dataRows < 2 && m.formFields < 6)) scr = "sin-datos";
       else scr = "funcional";
       if (scr === "sin-datos" && REQUIRE_DATA && !defects.some((d) => d.startsWith("pantalla sin contenido"))) defects.push("pantalla sin contenido real: sin datos de laboratorio suficientes (no acreditada)");
       let shot = null;

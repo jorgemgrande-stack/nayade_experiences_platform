@@ -142,7 +142,7 @@ for (const co of ["a", "b"] as const) {
   if (co === "a" && process.env.LAB_DATOS_MINIMOS === "true") {
     const rep = await seedMinimos(ess, co, ck);
     console.log(`Datos mínimos [LAB] (${co}): ${rep.ok} altas correctas, ${rep.fallos.length} fallidas`);
-    for (const f of rep.fallos.slice(0, 40)) console.log(`::warning title=Dato mínimo no creado::${f}`);
+    for (const f of rep.fallos.slice(0, 120)) console.log(`::warning title=Dato mínimo no creado::${f}`);
   }
   seeded[co] = { client, lead };
 }
@@ -155,6 +155,35 @@ if (PERFIL !== "vacia") {
   void data;
 }
 
+
+// ── Sondas de API del perfil (evidencia licencia ↔ rol): solo escritura de laboratorio, se registran en stack.log ──────
+// [sonda] proc → estado HTTP y mensaje: 403 con «licencia/capacidad» = restricción de LICENCIA; 403 «permiso/rol» = restricción de USUARIO.
+const sonda = async (etiqueta: string, ck: string, proc: string, input: unknown, tipo: "m" | "q" = "m") => {
+  const r = await (tipo === "m" ? ess.m("a", proc, input, ck) : ess.q("a", proc, input, ck));
+  console.log(`[sonda:${etiqueta}] ${tipo === "m" ? "escribe" : "lee   "} ${proc} -> ${r.status} ${String(r.json?.error?.json?.message ?? r.text).replace(/\s+/g, " ").slice(0, 140)}`);
+};
+const SONDAS_LICENCIA: [string, unknown, "m" | "q"][] = [
+  ["crm.clients.create", { name: "[LAB] sonda", email: "sonda@lab.invalid" }, "m"],          // Essential (crm-contacts)
+  ["discounts.create", { code: "SONDA1", name: "[LAB] sonda", discountPercent: 5, maxUses: 1 }, "m"], // Essential (shop-coupons)
+  ["tpv.createRegister", { name: "[LAB] sonda" }, "m"],                                     // Essential (bill-cash)
+  ["tpvAdvanced.setRule", { kind: "discount", enabled: true, threshold: 10 }, "m"],        // Connect (pos-advanced): NO contratada en Essential
+  ["hotel.adminCreateRoomType", { slug: "sonda", name: "[LAB] sonda", basePrice: "90.00", maxAdults: 2, maxOccupancy: 2, totalUnits: 1, fiscalRegime: "general", productType: "own" }, "m"], // Net (hotel)
+  ["accountingGeneral.createAccount", { code: "5720999", name: "[LAB] sonda" }, "m"],      // Business (accounting-general)
+  ["hr.settings.update", { ssCompanyPercent: 31.4, defaultHolidayDays: 22, defaultWeeklyHours: 40, irpfDefaultPercent: 15 }, "m"], // people-hr
+  ["multichannel.upsertChannel", { name: "[LAB] sonda", kind: "marketplace", provider: "generic", commissionPct: 1, commissionFixedCents: 0, settlementDays: 7 }, "m"], // multichannel
+];
+const SONDAS_ROL: [string, unknown, "m" | "q"][] = [
+  ["crm.clients.create", { name: "[LAB] sonda", email: "sonda-rol@lab.invalid" }, "m"],
+  ["config.updateSystemSetting", { key: "site_name", value: "sonda" }, "m"],
+  ["integrations.save", { provider: "brevo_marketing", values: { apiKey: "xkeysib-sondafalsa000000000000000" } }, "m"],
+  ["hr.employees.create", { fullName: "[LAB] sonda", dni: "00000002R", email: "sonda-hr@lab.invalid", contractType: "indefinido", contractStart: "2026-01-01", position: "x", department: "x", weeklyHours: 40, irpfPercent: 12, isActive: true }, "m"],
+  ["financial.expenses.create", { date: "2026-12-01", concept: "[LAB] sonda", amount: "1.00" }, "m"],
+];
+if (PERFIL === "limitada") { const ck = await ess.login("a", "admin"); for (const [p, i, t] of SONDAS_LICENCIA) await sonda("limitada", ck, p, i, t); }
+if (PERFIL === "rol-acotado") {
+  const ckA = await ess.login("a", "admin"), ckU = await ess.login("a", "agente");
+  for (const [p, i, t] of SONDAS_ROL) { await sonda("rol-admin", ckA, p, i, t); await sonda("rol-agente", ckU, p, i, t); }
+}
 // ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
 for (const co of ["a", "b"] as const) {
   const hash = await bcrypt.hash(PW[co]!, 4);
@@ -178,6 +207,11 @@ if (PERFIL === "suspendida") {
   // Estado «suspended» en el registro (como lo dejaría el operador): el acceso queda bloqueado según el producto
   await ess.registry.service.setStatus(ess.ids.a, "suspended", { type: "operator", id: "laboratorio" }, { reason: "Laboratorio: empresa suspendida" });
   ess.refreshTenant("a");
+  // Sondas tras suspender: lectura (panel con sesión) y escritura, para distinguir lo que bloquea el producto de lo que es del laboratorio
+  const ckS = await ess.login("a", "admin");
+  await sonda("suspendida", ckS, "crm.clients.list", {}, "q");
+  await sonda("suspendida", ckS, "crm.clients.create", { name: "[LAB] sonda", email: "sonda-susp@lab.invalid" }, "m");
+  await sonda("suspendida", ckS, "tpv.createRegister", { name: "[LAB] sonda" }, "m");
 }
 // ── Origen único para el navegador ─────────────────────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".map": "application/json" };
