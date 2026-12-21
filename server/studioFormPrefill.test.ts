@@ -64,3 +64,18 @@ describe("tarjeta comercial (precio, datos clave, segundo botón, encuadre)", ()
     expect(b.data.items[0].imageFocus).toBe("center");
   });
 });
+
+describe("preselección tolerante a espacios (retiros)", () => {
+  const f = [
+    { kind: "select", label: "Erlebnis", options: "Natur Retreat\nSeelenweg Retreat\nDía de Naturaleza\nRetiro en la Naturaleza" },
+  ];
+  it("«NaturRetreat» y «DíadeNaturaleza» eligen la opción con espacios", () => {
+    expect(formPrefill(f, "erlebnis=NaturRetreat")).toEqual({ f0: "Natur Retreat" });
+    expect(formPrefill(f, "erlebnis=SeelenwegRetreat")).toEqual({ f0: "Seelenweg Retreat" });
+    expect(formPrefill(f, "erlebnis=D%C3%ADadeNaturaleza")).toEqual({ f0: "Día de Naturaleza" });
+    expect(formPrefill(f, "erlebnis=RetiroenlaNaturaleza")).toEqual({ f0: "Retiro en la Naturaleza" });
+  });
+  it("un valor que no coincide sigue sin preseleccionar nada", () => {
+    expect(formPrefill(f, "erlebnis=Otro")).toEqual({});
+  });
+});

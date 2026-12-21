@@ -53,7 +53,9 @@ export function formPrefill(fields: PrefillField[], query: string): Record<strin
     const want = wanted.get(i);
     if (!want) return;
     const options = (f.options ?? "").split(/\r?\n/).map((o) => o.trim()).filter(Boolean);
-    const hit = options.find((o) => plain(o) === plain(want));
+    // Coincidencia exacta normalizada; si no, sin espacios («NaturRetreat» = «Natur Retreat», «DíadeNaturaleza» = «Día de Naturaleza»)
+    const compact = (x: string): string => plain(x).replace(/ /g, "");
+    const hit = options.find((o) => plain(o) === plain(want)) ?? options.find((o) => compact(o) !== "" && compact(o) === compact(want));
     if (hit) out[`f${i}`] = hit;
   });
   return out;
