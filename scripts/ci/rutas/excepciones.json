@@ -1,0 +1,6 @@
+{
+  "_nota": "Pantallas cuyo estado vacío es legítimo en el laboratorio porque su contenido depende de un servicio externo que el laboratorio no puede (ni debe) llamar. Se miden como «vacio-legitimo» y el informe lista motivo y propietario. Quitar una entrada si el laboratorio pasa a poder sembrarla.",
+  "/admin/atencion-comercial/email": { "motivo": "Con una cuenta de buzón la pantalla abre una conexión IMAP al cargar (emailAccounts.listFolders): sin red responde 500. Sin cuenta es el estado inicial legítimo. Los mensajes solo entran por IMAP.", "propietario": "Director operativo (producto)" },
+  "/admin/configuracion/cookies": { "motivo": "El informe nace de un rastreo por red de los dominios de la empresa (cookieAudit.start); con la red bloqueada el informe queda en error. Sin informe es el estado inicial legítimo.", "propietario": "Infraestructura remota" },
+  "/admin/configuracion/cobros": { "motivo": "El estado de cobros exige una cuenta de Stripe Connect real (connect/connectLive/completeLive); sembrar una cuenta falsa por SQL cambiaría el comportamiento del checkout. Sin cuenta es el estado inicial legítimo.", "propietario": "Director operativo (pagos)" }
+}

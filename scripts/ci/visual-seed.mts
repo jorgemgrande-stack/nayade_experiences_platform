@@ -101,8 +101,8 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   const loc = await first("SELECT id FROM locations ORDER BY id LIMIT 1");
 
   // ── CRM: etiquetas, propuesta, presupuesto directo (sin enviar), factura directa, anulación manual ─────────
-  await m("crmTags.create", { name: "[LAB] VIP", color: "#2563eb" });
-  await m("crmTags.create", { name: "[LAB] Grupo", color: "#16a34a" });
+  await m("crmTags.create", { name: "[LAB] VIP", color: "azul" });
+  await m("crmTags.create", { name: "[LAB] Grupo", color: "verde" });
   const lead = await first("SELECT id FROM leads ORDER BY id LIMIT 1");
   if (lead) await m("proposals.create", { leadId: lead, title: "[LAB] Propuesta de ejemplo", mode: "configurable", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100 }], subtotal: 82.64, tax: 17.36, total: 100, currency: "EUR" });
   await m("crm.quotes.createDirect", { clientName: "[LAB] Cliente presupuesto", clientEmail: "presupuesto-lab@lab.invalid", title: "[LAB] Presupuesto de ejemplo", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100, taxRate: 21 }], subtotal: 82.64, discount: 0, taxRate: 21, total: 100, sendNow: false });
@@ -137,7 +137,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   const emp = await first("SELECT id FROM hr_employees ORDER BY id LIMIT 1");
   if (emp) {
     await m("hr.leaves.setBalance", { employeeId: emp, year: c.hoy.getFullYear(), accruedDays: 22 });
-    await sql("hr_leave_requests", "INSERT INTO hr_leave_requests (employee_id, type, from_date, to_date, days, status, reason) VALUES (?, 'vacaciones', ?, ?, 3, 'pendiente', '[LAB] Solicitud de laboratorio'), (?, 'asuntos_propios', ?, ?, 1, 'aprobada', '[LAB] Asunto propio')", [emp, dia(-20), dia(-22), emp, dia(-30), dia(-30)]);
+    await sql("hr_leave_requests", "INSERT INTO hr_leave_requests (employee_id, type, from_date, to_date, days, status, reason) VALUES (?, 'vacaciones', ?, ?, 3, 'pendiente', '[LAB] Solicitud de laboratorio'), (?, 'asuntos_propios', ?, ?, 1, 'aprobada', '[LAB] Asunto propio')", [emp, dia(12), dia(10), emp, dia(30), dia(30)]);
   }
 
   // ── Contabilidad general: cuenta, asiento y sincronización de las ventas/gastos ─────────────────────
@@ -151,7 +151,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   const reavId = idOf(reav) ?? (await first("SELECT id FROM reav_expedients ORDER BY id LIMIT 1"));
   if (reavId) { await m("reav.addCost", { expedientId: reavId, description: "[LAB] Hotel", amount: "700.00", category: "alojamiento", providerName: "[LAB] Proveedor" }); await m("reav.recalculate", { id: reavId }); }
   const sup = idOf(await m("travel.createSupplier", { fiscalName: "[LAB] Proveedor de Viajes SL", connectionMode: "manual", serviceKinds: ["alojamiento"] }));
-  const file = idOf(await m("travel.createFile", { title: "[LAB] Viaje de ejemplo", clientName: "[LAB] Cliente de viaje", startDate: dia(-40), endDate: dia(-35), adults: 2, fiscalRegime: "reav", taxRateBp: 2100 }));
+  const file = idOf(await m("travel.createFile", { title: "[LAB] Viaje de ejemplo", clientName: "[LAB] Cliente de viaje", startDate: dia(-35), endDate: dia(-40), adults: 2, fiscalRegime: "reav", taxRateBp: 2100 }));
   if (file && sup) {
     await m("travel.addService", { fileId: file, service: { kind: "alojamiento", source: "proveedor", supplierId: sup, title: "[LAB] Hotel", quantity: 1, pricingMode: "neto", amountCents: 100000, netCents: 70000 } });
     await m("travel.generateQuote", { id: file });
@@ -187,12 +187,20 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
     await m("hotel.adminCreateReservation", { roomTypeId: rt, checkIn: dia(-10), checkOut: dia(-12), adults: 2, totalEuros: 180, channel: "MANUAL", customerName: "[LAB] Huésped futuro", customerEmail: "huesped2-lab@lab.invalid" });
   }
   const spaCat = idOf(await m("spa.adminCreateCategory", { slug: "masajes-lab", name: "[LAB] Masajes" }));
+  let carePack: number | undefined;
   const spaTr = spaCat ? idOf(await m("spa.adminCreateTreatment", { slug: "masaje-lab", name: "[LAB] Masaje", categoryId: spaCat, durationMinutes: 60, price: "60.00", fiscalRegime: "general" })) : undefined;
   await m("spa.adminCreateResource", { type: "cabina", name: "[LAB] Cabina 1" });
   if (spaTr) {
-    await m("spa.adminCreateTemplate", { treatmentId: spaTr, dayOfWeek: 1, startTime: "10:00", endTime: "14:00", capacity: 1, slotIntervalMinutes: 60 });
+    for (const d of [0, 1, 2, 3, 4, 5, 6]) await m("spa.adminCreateTemplate", { treatmentId: spaTr, dayOfWeek: d, startTime: "10:00", endTime: "14:00", capacity: 1, slotIntervalMinutes: 60 });
     await m("spa.adminGenerateSlots", { treatmentId: spaTr, startDate: dia(0), endDate: dia(-14) });
-    await m("careNet.upsertPack", { name: "[LAB] Bono 5 sesiones", sessions: 5, validityDays: 180, price: 200, treatmentIds: [spaTr], categoryIds: [] });
+    carePack = idOf(await m("careNet.upsertPack", { name: "[LAB] Bono 5 sesiones", sessions: 5, validityDays: 180, price: 200, treatmentIds: [spaTr], categoryIds: [] }));
+  }
+
+  if (carePack && ses) {
+    const cl = await first("SELECT id FROM clients ORDER BY id LIMIT 1");
+    const compra = cl ? await m("careNet.sellPack", { packId: carePack, clientId: cl, sessionId: ses, payments: [{ method: "cash", amount: 200 }], requestKey: "lab-pack-0001" }) : undefined;
+    const slot = await first("SELECT id FROM spa_slots ORDER BY id LIMIT 1");
+    if (cl && slot) await m("careNet.counterAppointment", { clientId: cl, slotId: slot, persons: 1, ...(compra ? { purchaseId: idOf(compra) ?? compra.purchaseId } : {}) });
   }
 
   // ── Restaurantes: turno y reserva sin pago ──────────────────────────────────────────────────────────
@@ -217,15 +225,13 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   if (mem) await m("lifeNet.upsertTask", { title: "[LAB] Tarea", dueDate: dia(-2), assigneeIds: [mem] });
 
   // ── Contratos ───────────────────────────────────────────────────────────────────────────────────────
-  const tpl = idOf(await m("contractsEsign.saveTemplate", { title: "[LAB] Plantilla de contrato", body: "Contrato de {{cliente}} (dato de laboratorio)." }));
+  const tpl = idOf(await m("contractsEsign.saveTemplate", { title: "[LAB] Plantilla de contrato", body: "Contrato de {{cliente.nombre}} con {{empresa.nombre}} por {{importe}} el {{fecha}} (dato de laboratorio)." }));
   if (tpl && cli) await m("contractsEsign.create", { templateId: tpl, clientId: cli, amount: 100 });
 
   // ── Automatizaciones, plantillas de correo, buzón comercial (cuenta sin sincronizar + mensajes por SQL) ──
   await m("automations.createFromTemplate", { key: "recordatorio-reserva" });
   await m("emailTemplates.create", { id: "lab-bienvenida", name: "[LAB] Bienvenida", subject: "Hola", bodyHtml: "<p>Hola</p>" });
-  const acc = idOf(await m("emailAccounts.create", { name: "[LAB] Buzón", email: "buzon-lab@lab.invalid", imapHost: "imap.lab.invalid", imapUser: "u", imapPassword: "x", smtpHost: "smtp.lab.invalid", smtpUser: "u", smtpPassword: "x", fromName: "Lab", fromEmail: "buzon-lab@lab.invalid", syncEnabled: false }));
-  const accId = acc ?? (await first("SELECT id FROM email_accounts ORDER BY id LIMIT 1"));
-  if (accId) for (let i = 1; i <= 3; i++) await sql(`commercial_emails ${i}`, "INSERT INTO commercial_emails (account_id, message_id, from_email, to_emails, subject, body_text, snippet, sent_at, is_read, folder) VALUES (?, ?, ?, ?, ?, 'Mensaje de laboratorio', 'Mensaje de laboratorio', NOW(), ?, 'INBOX')", [accId, `<lab-${i}@lab.invalid>`, `remitente-lab${i}@lab.invalid`, JSON.stringify(["buzon-lab@lab.invalid"]), `[LAB] Consulta ${i}`, i === 1 ? 0 : 1]);
+  // Buzón comercial: NO se siembra cuenta (la pantalla abre el IMAP al cargar y una cuenta de laboratorio provoca un 500 de red; ver excepciones.json)
   // Copilot: conversación por SQL (la alta real exige IA central)
   await sql("copilot_conversations", "INSERT INTO copilot_conversations (user_id, kind, title) VALUES (1, 'chat', '[LAB] Conversación de ejemplo')");
 

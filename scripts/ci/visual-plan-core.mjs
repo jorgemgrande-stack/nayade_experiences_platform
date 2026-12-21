@@ -52,7 +52,10 @@ export default async function plan({ stack, env }) {
   // `rutas_fichero`: ruta (relativa a la raíz del repositorio validado) de un fichero con una ruta por línea; # = comentario
   const fromFile = env.ROUTES_FILE ? parseRutasFichero(fs.readFileSync(env.ROUTES_FILE, "utf8")) : [];
   const custom = unirRutas(fromFile, parseRutasLista(env.ROUTES ?? ""));
-  if (custom.length) tA.routes = custom.map((entrada) => { const { path, expect } = rutaConRedireccion(entrada); return { group: "rutas", path, expect, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }; });
+  // Excepciones documentadas (motivo + propietario): estado vacío legítimo por depender de un servicio externo
+  let excepciones = {};
+  try { excepciones = JSON.parse(fs.readFileSync("scripts/ci/rutas/excepciones.json", "utf8")); } catch {}
+  if (custom.length) tA.routes = custom.map((entrada) => { const { path, expect } = rutaConRedireccion(entrada); const exc = excepciones[path.split("?")[0]]; return { group: "rutas", path, expect, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) || !!exc, excepcion: exc ? `${exc.motivo} [propietario: ${exc.propietario}]` : undefined }; });
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
 

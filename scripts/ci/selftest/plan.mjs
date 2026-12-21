@@ -16,6 +16,8 @@ const pages = {
   // Formulario de configuración con valores y un texto de ayuda con "todavía no": NO es una lista vacía (antes salía sin-datos)
   "/formulario-config": `<body><main><h1>Ajustes del sitio</h1><p>Datos de la empresa. Si todavía no has indicado la dirección, se usa la fiscal; con contenido suficiente.</p><form><label>Campo 1 <input value="dato 1"></label><label>Campo 2 <input value="dato 2"></label><label>Campo 3 <input value="dato 3"></label><label>Campo 4 <input value="dato 4"></label><label>Campo 5 <input value="dato 5"></label><label>Campo 6 <input value="dato 6"></label><label>Campo 7 <input value="dato 7"></label><button>Guardar</button></form></main></body>`,
   // Lista realmente vacía: sin filas y con texto de estado vacío => sin-datos
+  // Pantalla con datos sembrados [LAB] y otra zona con «no hay…» (recepción, sala, GEO): funcional
+  "/con-marca-lab": `<body><main><h1>Recepción</h1><p>[LAB] Huésped de ejemplo en casa con contenido suficiente.</p><p>No hay salidas previstas hoy.</p><button>Salida</button><a href="#x">Reservas</a></main></body>`,
   "/lista-vacia": `<body><main><h1>Clientes</h1><p>No hay clientes todavía en esta lista de laboratorio con texto suficiente.</p><input aria-label="Buscar"><button>Nuevo</button></main></body>`,
   "/ruta-extra": `<body><main><h1>Ruta extra de lote</h1><p>Pantalla con contenido suficiente para medir como funcional en el laboratorio de autoprueba.</p><button>Ok</button><a href="#x">a</a></main></body>`,
 };
@@ -27,6 +29,6 @@ export default async function plan() {
   return {
     title: "Autoprueba del validador",
     journeys: [],
-    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/formulario-config" }, { group: "core", path: "/lista-vacia" }, { group: "core", path: "/pantalla-login" }, { group: "core", path: "/anim-entrada" }, { group: "core", path: "/oklch-oscuro" }, { group: "core", path: "/viejo" }, { group: "core", path: "/viejo", expect: /^\/ruta-extra/ }] }],
+    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/formulario-config" }, { group: "core", path: "/lista-vacia" }, { group: "core", path: "/con-marca-lab" }, { group: "core", path: "/pantalla-login" }, { group: "core", path: "/anim-entrada" }, { group: "core", path: "/oklch-oscuro" }, { group: "core", path: "/viejo" }, { group: "core", path: "/viejo", expect: /^\/ruta-extra/ }] }],
   };
 }

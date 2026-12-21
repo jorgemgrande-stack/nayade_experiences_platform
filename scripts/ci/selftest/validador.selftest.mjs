@@ -43,4 +43,5 @@ ok(cs("/viejo").includes("redireccion") && cs("/viejo").includes("funcional"), `
 ok(c("/oklch-oscuro") === 0, `fondo oscuro en oklch/color-mix: sin falso 1,00 (avisos: ${c("/oklch-oscuro")})`);
 ok(st("/formulario-config") === "funcional", `formulario de configuración con valores no es «sin datos» (estado: ${st("/formulario-config")})`);
 ok(st("/lista-vacia") === "sin-datos", `lista realmente vacía sigue siendo sin-datos (estado: ${st("/lista-vacia")})`);
+ok(st("/con-marca-lab") === "funcional", `datos sembrados [LAB] visibles + «no hay…» en otra zona = funcional (estado: ${st("/con-marca-lab")})`);
 process.exit(fallos.length ? 1 : 0);
