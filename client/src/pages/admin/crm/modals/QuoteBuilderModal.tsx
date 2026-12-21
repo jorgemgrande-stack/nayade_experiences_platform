@@ -204,8 +204,8 @@ export function QuoteBuilderModal({
         <CrmFormSection title={t("crmOpps.seccionDatos")}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Label className="text-foreground/65 text-xs">{t("crmQuotes.asuntoDelPresupuesto")}</Label>
-            <Input
+            <Label htmlFor="quote-builder-1" className="text-foreground/65 text-xs">{t("crmQuotes.asuntoDelPresupuesto")}</Label>
+            <Input id="quote-builder-1"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground placeholder:text-foreground/40 mt-1"
@@ -213,8 +213,8 @@ export function QuoteBuilderModal({
             <p className="text-foreground/40 text-xs mt-1">{t("crmQuotes.generadoAutomaticamentePuedesE")}</p>
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{voc.serviceDateLabel}</Label>
-            <Input
+            <Label htmlFor="quote-builder-2" className="text-foreground/65 text-xs">{voc.serviceDateLabel}</Label>
+            <Input id="quote-builder-2"
               type="date"
               value={activityDate}
               onChange={(e) => setActivityDate(e.target.value)}
@@ -225,8 +225,8 @@ export function QuoteBuilderModal({
             )}
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmQuotes.validoHasta")}</Label>
-            <Input
+            <Label htmlFor="quote-builder-3" className="text-foreground/65 text-xs">{t("crmQuotes.validoHasta")}</Label>
+            <Input id="quote-builder-3"
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
@@ -378,8 +378,8 @@ export function QuoteBuilderModal({
 
         <CrmFormSection title={t("crmOpps.seccionCondiciones")}>
         <div>
-          <Label className="text-foreground/65 text-xs">{t("crmQuotes.notasParaElCliente")}</Label>
-          <Textarea
+          <Label htmlFor="quote-builder-4" className="text-foreground/65 text-xs">{t("crmQuotes.notasParaElCliente")}</Label>
+          <Textarea id="quote-builder-4"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder={t("crmQuotes.informacionAdicionalVisiblePar")}
@@ -387,8 +387,8 @@ export function QuoteBuilderModal({
           />
         </div>
         <div>
-          <Label className="text-foreground/65 text-xs">{t("crmQuotes.condiciones")}</Label>
-          <Textarea
+          <Label htmlFor="quote-builder-5" className="text-foreground/65 text-xs">{t("crmQuotes.condiciones")}</Label>
+          <Textarea id="quote-builder-5"
             value={conditions}
             onChange={(e) => setConditions(e.target.value)}
             className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-12 text-sm"

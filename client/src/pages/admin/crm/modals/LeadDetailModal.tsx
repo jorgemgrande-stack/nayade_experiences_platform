@@ -11,6 +11,7 @@ import { LeadWebRequestBlock } from "../LeadWebRequestBlock";
 import { LeadConsentsBlock } from "../LeadConsentsBlock";
 import { FileText, XCircle, Phone, Mail, MessageSquare, RefreshCw, BellOff, Bell } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { DT_FULL, EUR2, OpportunityStatus, Priority, QuoteStatus, OpportunityBadge, QuoteStatusBadge, PriorityDot, ScheduledJobsMini } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -381,7 +382,7 @@ export function LeadDetailModal({
           variant="outline"
           size="sm"
           className="border-danger/30 text-danger hover:bg-danger/10"
-          onClick={() => markLost.mutate({ id: leadId })}
+          onClick={async () => { if (!(await confirmAction({ description: t("crmLeads.confirmMarcarPerdido"), destructive: true }))) return; markLost.mutate({ id: leadId }); }}
         >
           <XCircle className="w-4 h-4 mr-1" />{" "}{t("crmLeads.marcarPerdido")}</Button>
         {/* Botón 'Generar presupuesto' eliminado — flujo correcto es 'Crear Presupuesto' que abre el modal */}

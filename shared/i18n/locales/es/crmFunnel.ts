@@ -27,6 +27,7 @@ export default {
     moveDown: "Bajar la etapa {name}",
     editAria: "Editar la etapa {name}",
     deleteAria: "Eliminar la etapa {name}",
+    confirmDelete: "¿Eliminar la etapa {name}? Esta acción no se puede deshacer.",
     close: "Cerrar",
     newStage: "Nueva etapa",
   },

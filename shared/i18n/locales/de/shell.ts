@@ -45,6 +45,8 @@ export default {
     markAll: "Alle als gelesen markieren",
     markSection: "Gesamten Abschnitt als gesehen markieren",
     markSeen: "Als gesehen markieren (ändert nicht den tatsächlichen Status)",
+    loading: "Benachrichtigungen werden geladen…",
+    loadError: "Die Benachrichtigungen konnten nicht geladen werden",
     seeRemaining: "Die übrigen {count} ansehen →",
     seeAllCrm: "Alle im CRM ansehen",
     kind: {

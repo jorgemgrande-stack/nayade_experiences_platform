@@ -36,7 +36,7 @@ export function PartnerRegistration({ open, issuedAt, contracted, simulated, onC
       <SetupNotice tone="warning" title={t("telefoniaA.partner.meaningTitle")}>{t("telefoniaA.partner.meaningText")}</SetupNotice>
       <div className="flex flex-wrap gap-2">
         <Button disabled={issue.isPending} onClick={() => issue.mutate()}>{issue.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}{issuedAt ? t("telefoniaA.partner.openAgain") : t("telefoniaA.partner.register")}</Button>
-        <Button variant={contracted ? "outline" : "default"} disabled={save.isPending || !issuedAt || contracted} onClick={() => save.mutate({ contractedOnProvider: true, accountPath: "create" })}>{contracted ? t("telefoniaA.partner.confirmed") : t("telefoniaA.partner.confirm")}</Button>
+        <Button variant={contracted ? "outline" : "default"} disabled={save.isPending || !issuedAt || contracted} onClick={() => save.mutate({ contractedOnProvider: true, accountPath: "create" })}>{contracted ? t("telefoniaA.partner.confirmed") : simulated ? t("telefoniaA.partner.confirmSim") : t("telefoniaA.partner.confirm")}</Button>
       </div>
       {!issuedAt && <p className="text-xs text-muted-foreground">{t("telefoniaA.partner.openFirst")}</p>}
       {url && (

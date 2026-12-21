@@ -63,7 +63,7 @@ export async function eraseConversation(d: PrivacyDeps, id: number, actor: strin
 export type RetentionOutcome = "off" | "none" | "purged" | "unreadable";
 
 /** Una pasada de retención en la empresa en curso. Sin plazo configurado, no hace nada. */
-export async function runRetentionPass(d: PrivacyDeps): Promise<{ outcome: RetentionOutcome; conversations: number }> {
+export async function runRetentionPass(d: PrivacyDeps): Promise<{ outcome: RetentionOutcome; conversations: number; failed?: number }> {
   let days = 0;
   try {
     days = parseRetentionDays((await d.credentials()).retentionDays);
@@ -75,14 +75,21 @@ export async function runRetentionPass(d: PrivacyDeps): Promise<{ outcome: Reten
   const ids = await d.store.expiredConversationIds(before, RETENTION_BATCH);
   let n = 0;
   let msgs = 0;
+  let failed = 0;
   for (const id of ids) {
-    const r = await d.store.deleteConversation(id);
-    if (r.deleted) {
-      n++;
-      msgs += r.messages;
+    // Cada borrado es atómico y se aísla: el fallo de una conversación no detiene las demás ni deja sin auditar lo ya borrado.
+    try {
+      const r = await d.store.deleteConversation(id);
+      if (r.deleted) {
+        n++;
+        msgs += r.messages;
+      }
+    } catch {
+      failed++;
     }
   }
-  if (!n) return { outcome: "none", conversations: 0 };
+  if (failed) await d.audit({ outcome: "error", message: `Retención de ${days} días: ${failed} conversaciones no se han podido eliminar (se reintentarán en la siguiente pasada)`, actor: "system:retention" }).catch(() => undefined);
+  if (!n) return failed ? { outcome: "none", conversations: 0, failed } : { outcome: "none", conversations: 0 };
   await d.audit({ outcome: "ok", message: `Retención de ${days} días: ${n} conversaciones y ${msgs} mensajes eliminados`, actor: "system:retention" });
-  return { outcome: "purged", conversations: n };
+  return failed ? { outcome: "purged", conversations: n, failed } : { outcome: "purged", conversations: n };
 }

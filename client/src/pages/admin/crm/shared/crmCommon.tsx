@@ -13,6 +13,7 @@ import { CatalogConceptSelector, type CatalogProduct } from "@/components/Catalo
 import { Globe, Ticket, Store, Handshake, Users, Plus, Phone, Mail, RefreshCw, AlertCircle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 
 export const PAGE_SIZE = 50;
 
@@ -410,7 +411,7 @@ export function ScheduledJobsMini({ entityType, entityId }: { entityType: string
                 {job.recipientEmail && <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">{job.recipientEmail}</div>}
               </div>
               <button
-                onClick={() => cancelJob.mutate({ id: job.id })}
+                onClick={async () => { if (!(await confirmAction({ description: t("crmQuotes.confirmCancelarEnvio"), destructive: true }))) return; cancelJob.mutate({ id: job.id }); }}
                 disabled={cancelJob.isPending}
                 className="text-xs text-danger hover:text-danger shrink-0 px-2 py-1 rounded hover:bg-foreground/[0.06] transition-colors"
               >{t("crmQuotes.cancelar")}</button>
