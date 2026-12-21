@@ -147,7 +147,8 @@ function measureInPage() {
     nSmall, small, shellClipped: shell, inner: inner.length, innerSample: inner.slice(0, 8),
     blankPage: (document.body.innerText || "").trim().length < 20,
     // Señales de que NO se está validando la pantalla pedida: login, contenido vacío, sin controles ni cabecera.
-    loginForm: !!document.querySelector("input[type=password]"),
+    // Login real = campo de contraseña SIN el armazón del panel (menú lateral/navegación) o en una ruta /login; un campo de contraseña legítimo dentro de una pantalla del panel (token, credenciales de integración) no es login
+    loginForm: !!document.querySelector("input[type=password]") && (/\/login|\/entrar|\/acceso/.test(location.pathname) || !document.querySelector("aside, nav, [role=navigation]")),
     contentChars: ((document.querySelector("main") || document.body).innerText || "").trim().length,
     controls: document.querySelectorAll("button,a[href],input,select,textarea,[role=tab],table").length,
     headings: document.querySelectorAll("h1,h2,h3,[role=heading]").length,

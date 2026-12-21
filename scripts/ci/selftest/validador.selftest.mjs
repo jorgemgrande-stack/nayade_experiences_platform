@@ -28,4 +28,7 @@ const m2 = JSON.parse(fs.readFileSync(path.join(out2, "measurements.json"), "utf
 const c = (p) => m2.find((x) => x.route === p)?.counts?.contrast ?? -1;
 ok(c("/ok-fixed") === 0, `fondo oscuro fijo (inset-0): sin falso positivo de contraste (avisos: ${c("/ok-fixed")})`);
 ok(c("/mal-contraste") > 0, `gris claro sobre blanco: contraste insuficiente detectado (avisos: ${c("/mal-contraste")})`);
+const st = (p) => m2.find((x) => x.route === p)?.state;
+ok(st("/panel-con-password") === "funcional", `contraseña legítima dentro del panel no es login (estado: ${st("/panel-con-password")})`);
+ok(st("/pantalla-login") === "login", `formulario de login real sí se marca (estado: ${st("/pantalla-login")})`);
 process.exit(fallos.length ? 1 : 0);
