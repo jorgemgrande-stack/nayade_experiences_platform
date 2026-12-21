@@ -185,18 +185,7 @@ if (PERFIL === "rol-acotado") {
   const ckA = await ess.login("a", "admin"), ckU = await ess.login("a", "agente");
   for (const [p, i, t] of SONDAS_ROL) { await sonda("rol-admin", ckA, p, i, t); await sonda("rol-agente", ckU, p, i, t); }
 }
-// ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
-for (const co of ["a", "b"] as const) {
-  const hash = await bcrypt.hash(PW[co]!, 4);
-  await ess.sql(co, "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE role = 'admin'", [hash]);
-}
-// ── Perfiles que alteran a la empresa A después de sembrarla ─────────────────────────────────────
-let adminEmailA = adminEmail("a");
-if (PERFIL === "rol-acotado") {
-  // Rol acotado = usuario «agente» (rol heredado del producto con menos permisos que el administrador); entra con la contraseña efímera de A
-  adminEmailA = `agente@${ess.ids.a}.example`;
-  await ess.sql("a", "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE email = ?", [await bcrypt.hash(PW.a!, 4), adminEmailA]);
-}
+// Marca propia y suspensión se aplican con la sesión de administrador vigente (cambiar la contraseña la invalida): por eso van antes del cambio de contraseña
 if (PERFIL === "marca") {
   const ck = await ess.login("a", "admin");
   for (const [key, value] of Object.entries({ brand_primary_color: "#b4234a", brand_accent_color: "#0b7285", brand_location: "Valle de Ejemplo", brand_website_url: "https://marca-lab.invalid", brand_support_phone: "+34 900 000 000", site_name: "Marca Propia Laboratorio" })) {
@@ -213,6 +202,18 @@ if (PERFIL === "suspendida") {
   await sonda("suspendida", ckS, "crm.clients.list", {}, "q");
   await sonda("suspendida", ckS, "crm.clients.create", { name: "[LAB] sonda", email: "sonda-susp@lab.invalid" }, "m");
   await sonda("suspendida", ckS, "tpv.createRegister", { name: "[LAB] sonda" }, "m");
+}
+// ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
+for (const co of ["a", "b"] as const) {
+  const hash = await bcrypt.hash(PW[co]!, 4);
+  await ess.sql(co, "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE role = 'admin'", [hash]);
+}
+// ── Perfiles que alteran a la empresa A después de sembrarla ─────────────────────────────────────
+let adminEmailA = adminEmail("a");
+if (PERFIL === "rol-acotado") {
+  // Rol acotado = usuario «agente» (rol heredado del producto con menos permisos que el administrador); entra con la contraseña efímera de A
+  adminEmailA = `agente@${ess.ids.a}.example`;
+  await ess.sql("a", "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE email = ?", [await bcrypt.hash(PW.a!, 4), adminEmailA]);
 }
 // ── Rutas dinámicas con instancias sembradas (las lee el plan con «@dinamicas» en el fichero de rutas) ──────────────
 const dinamicas: string[] = [];

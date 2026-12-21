@@ -173,6 +173,9 @@ function measureInPage() {
     texto: (((document.querySelector("main") || document.body).innerText || "").slice(0, 8000) + "\n" + [...document.querySelectorAll("main input, main select, main textarea")].map((e) => e.value).filter(Boolean).join(" | ")),
     // Pantalla de «No incluido en tu plan» (restricción de LICENCIA): el producto la muestra en lugar de la sección
     noContratada: /No incluido en tu plan/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 1500)),
+    // Identidad gráfica en vigor (variables CSS de marca): sirve para acreditar el perfil «marca propia» frente al de serie
+    cssPrimary: (getComputedStyle(document.documentElement).getPropertyValue("--primary") || "").trim().slice(0, 60),
+    cssBrand: (getComputedStyle(document.documentElement).getPropertyValue("--brand-primary") || getComputedStyle(document.documentElement).getPropertyValue("--color-primary") || "").trim().slice(0, 60),
     formFields: [...document.querySelectorAll("main input:not([type=hidden]), main select, main textarea")].filter((e) => e.getClientRects().length).length,
     dataRows: document.querySelectorAll("main tbody tr, main [role=row], main [data-row], main [data-testid*=row], main ul > li, main [data-testid*=card]").length,
     emptyText: /\b(no hay|sin (datos|resultados|registros|clientes|elementos)|a[uú]n no|todav[ií]a no|no se (han )?encontr|vac[ií]o|no results)\b/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 4000)),
