@@ -106,7 +106,7 @@ export default function TravelOperations() {
           description="Cada servicio reservado se gestiona con su proveedor: envío, confirmación, alternativas y localizador. La gestión es manual (correo o teléfono) y aquí queda registrada."
         />
         <Tabs value={bucket} onValueChange={(v) => setBucket(v as typeof bucket)}>
-          <TabsList className="flex-wrap h-auto">{BUCKETS.map((b) => <TabsTrigger key={b.value} value={b.value}>{b.label}</TabsTrigger>)}</TabsList>
+          <TabsList className="flex-wrap h-auto max-sm:h-auto max-sm:[&>button]:min-h-8">{BUCKETS.map((b) => <TabsTrigger key={b.value} value={b.value}>{b.label}</TabsTrigger>)}</TabsList>
         </Tabs>
         {isTravelNotInstalled(q.error) ? <TravelNotInstalled /> : (
           <Card>
