@@ -30,7 +30,7 @@ export default function BlogPost() {
   useDocumentMeta(
     post
       ? {
-          title: `${post.metaTitle || post.title}${brand ? ` | ${brand}` : ""}`,
+          title: ((t) => (brand && !t.toLowerCase().includes(brand.toLowerCase()) ? `${t} | ${brand}` : t))(post.metaTitle || post.title),
           description: post.metaDescription || post.excerpt || post.title,
           image: post.featuredImageUrl && /^https?:\/\//i.test(post.featuredImageUrl) ? post.featuredImageUrl : null,
         }
