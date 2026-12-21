@@ -21,6 +21,8 @@ const VOICE = "voice-ai";
 const PATH = "/api/whatsapp/webhook";
 const CENTRAL = { mode: "simulated" as const, modalities: ["existing_account" as const], orderingCountries: ["ES"], partnerPublicUrl: null, pilotTenants: [] };
 const CRED = (n: string) => ({ phoneNumberId: `11100000009${n}`, wabaId: `21100000009${n}`, accessToken: `EAAG-token-de-prueba-lab-${n}-0001`, appSecret: `secretoapplab${n}000000000000000001`, verifyToken: `verificacion-lab-${n}-000000000001` });
+const ENV_KEYS = ["ZADARMA_MODE", "ZADARMA_MODALITIES", "ZADARMA_REAL_ACTIONS", "ZADARMA_PILOT_TENANTS"];
+const keepEnv: Record<string, string | undefined> = {};
 type St = "active" | "read_only" | "suspended" | null;
 interface Profile { id: string; wa: St; voice: St }
 const PROFILES: Profile[] = [
@@ -60,6 +62,11 @@ describe.skipIf(!URL_)("Aislamiento multiempresa · telefonía y WhatsApp IA (la
   };
 
   beforeAll(async () => {
+    for (const k of ENV_KEYS) keepEnv[k] = process.env[k];
+    process.env.ZADARMA_MODE = "simulated"; // Zadarma simulado: nada sale a la red
+    process.env.ZADARMA_MODALITIES = "existing_account";
+    delete process.env.ZADARMA_REAL_ACTIONS;
+    delete process.env.ZADARMA_PILOT_TENANTS;
     setCentralReader(async () => CENTRAL);
     ess = await startEssentialApp(URL_!, "aislalab");
     adA = await ess.login("a", "admin");
@@ -79,6 +86,10 @@ describe.skipIf(!URL_)("Aislamiento multiempresa · telefonía y WhatsApp IA (la
 
   afterAll(async () => {
     setCentralReader(null);
+    for (const k of ENV_KEYS) {
+      if (keepEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = keepEnv[k];
+    }
     await ess?.close();
   });
 
