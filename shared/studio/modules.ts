@@ -23,6 +23,8 @@ export type FieldDef = FieldDefBase & {
   onlyKinds?: readonly string[];
   /** Solo se muestra cuando otra opción del bloque tiene este valor (no cambia lo que se guarda) */
   onlyWhen?: { key: string; value: string };
+  /** Dentro de una lista: valor de la columna N (desde 0) de la lista `cols` del bloque; solo se muestra si esa columna existe y se titula con su nombre */
+  colCell?: number;
 };
 type FieldDefBase =
   | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
@@ -45,7 +47,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
   /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
   | { key: string; label: string; kind: "location"; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
+  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
@@ -473,22 +475,40 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
   ]),
-  mod("comparison", "marketing", "comparison", "comparativa comparar planes tabla tarifas precios diferencias caracteristicas opciones", [
+  mod("comparison", "marketing", "comparison", "comparativa comparar planes tabla tarifas precios diferencias caracteristicas opciones grupos columnas", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
-    { key: "plan1", label: "Nombre de la opción 1", kind: "text", max: 40 },
-    { key: "plan2", label: "Nombre de la opción 2", kind: "text", max: 40 },
-    { key: "plan3", label: "Nombre de la opción 3 (opcional)", kind: "text", max: 40 },
     {
-      key: "rows", label: "Características", kind: "list", max: 30, itemLabel: "Característica", newItem: { feature: "Nueva característica", a: "sí", b: "sí", c: "" },
+      key: "cols", label: "Columnas (opciones que se comparan)", kind: "list", max: 8, itemLabel: "Columna", newItem: { name: "Nueva opción", summary: "" },
       fields: [
-        { key: "feature", label: "Característica", kind: "text", max: 120 },
-        { key: "a", label: "Opción 1", kind: "text", max: 60, hint: "Escribe «sí», «no» o un texto corto." },
-        { key: "b", label: "Opción 2", kind: "text", max: 60 },
-        { key: "c", label: "Opción 3", kind: "text", max: 60 },
+        { key: "name", label: "Nombre de la opción", kind: "text", max: 40 },
+        { key: "summary", label: "Resumen breve (opcional)", kind: "text", max: 200, multiline: true },
+        { key: "highlighted", label: "Columna destacada", kind: "select", sparse: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí, la recomendada" }] },
+        // El precio de la columna sale del catálogo publicado: con referencia no se pinta nunca un precio escrito a mano
+        { key: "priceRefPlan", label: "Precio de esta opción", kind: "priceRef", sparse: true },
+        { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
+        { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
       ],
     },
-  ]),
+    {
+      key: "rows", label: "Filas y grupos", kind: "list", max: 60, big: true, itemLabel: "Fila", newItem: { kind: "text", feature: "Nueva característica", a: "sí", b: "sí", c: "" },
+      addKinds: [{ label: "Añadir grupo", item: { kind: "group", feature: "Nuevo grupo" } }, { label: "Añadir fila de precio del catálogo", item: { kind: "price", feature: "Precio" } }],
+      fields: [
+        { key: "kind", label: "Tipo de fila", kind: "select", options: [{ value: "text", label: "Fila de texto" }, { value: "price", label: "Precio del catálogo" }, { value: "group", label: "Grupo (título que agrupa las filas siguientes)" }] },
+        { key: "feature", label: "Nombre de la fila o del grupo", kind: "text", max: 120 },
+        { key: "key", label: "Diferencia clave (se destaca arriba, hasta 8)", kind: "select", sparse: true, onlyKinds: ["text", "price"], options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+        { key: "a", label: "Valor de la opción 1", kind: "text", max: 60, onlyKinds: ["text"], colCell: 0, hint: "Escribe «sí» (marca), «no» (ausente), «parcial» o un valor corto como «5 usuarios»." },
+        { key: "b", label: "Valor de la opción 2", kind: "text", max: 60, onlyKinds: ["text"], colCell: 1 },
+        { key: "c", label: "Valor de la opción 3", kind: "text", max: 60, onlyKinds: ["text"], colCell: 2 },
+        { key: "d", label: "Valor de la opción 4", kind: "text", sparse: true, max: 60, onlyKinds: ["text"], colCell: 3 },
+        { key: "e", label: "Valor de la opción 5", kind: "text", sparse: true, max: 60, onlyKinds: ["text"], colCell: 4 },
+        { key: "f", label: "Valor de la opción 6", kind: "text", sparse: true, max: 60, onlyKinds: ["text"], colCell: 5 },
+        { key: "g", label: "Valor de la opción 7", kind: "text", sparse: true, max: 60, onlyKinds: ["text"], colCell: 6 },
+        { key: "h", label: "Valor de la opción 8", kind: "text", sparse: true, max: 60, onlyKinds: ["text"], colCell: 7 },
+      ],
+    },
+    { key: "startOpen", label: "Grupos al abrir la página", kind: "select", options: [{ value: "open", label: "Abiertos" }, { value: "closed", label: "Cerrados" }] },
+  ], { note: "Los grupos plegables, «solo diferencias» y los avisos para lectores de pantalla funcionan solos. El precio de una columna se enlaza al catálogo; los límites y demás valores se escriben a mano." }),
   mod("logos", "marketing", "logos", "logos clientes marcas partners confian", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "logos", label: "Logos", kind: "images", max: 24 },
