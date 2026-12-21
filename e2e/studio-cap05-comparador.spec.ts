@@ -96,6 +96,7 @@ async function exercise(page: Page, where: string) {
   expect(page.url()).toMatch(/#cmp-cmp1-f4$/);
   // Valores: icono (sí), ausente (no), parcial y texto
   await only.uncheck();
+  await root.getByTestId("comparador-abrir").click();
   const dobleFactor = root.getByRole("row", { name: /Doble factor/ });
   await expect(dobleFactor.getByText("Incluido")).toHaveCount(3);
   await expect(dobleFactor.getByText("No incluido")).toHaveCount(1);
