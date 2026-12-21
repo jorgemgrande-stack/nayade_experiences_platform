@@ -38,6 +38,10 @@ on:
         description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa). Vacío = todos; «ninguno» = omite el barrido"
         required: false
         default: ""
+      rutas:
+        description: "Rutas /admin de la empresa A a medir (coma o salto de línea); sustituye al conjunto por defecto. Una ruta inexistente aparece como redirección/404"
+        required: false
+        default: ""
       spec:
         description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
@@ -147,6 +151,7 @@ jobs:
         env:
           WIDTHS: ${{ inputs.anchos || '360,390,768,1366,1440,1920' }}
           GROUPS: ${{ inputs.grupos }}
+          ROUTES: ${{ inputs.rutas }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
           WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json

@@ -44,6 +44,9 @@ export default async function plan({ stack, env }) {
     { group: "administracion", path: "/admin/configuracion/integraciones", allowLogin: true },
     ...r("administracion", "/admin/usuarios", "/admin/configuracion", "/admin/suscripcion", "/admin/numeracion", "/admin/contabilidad", "/admin/soporte", "/admin/ayuda"),
   ];
+  // `rutas` (coma o salto de línea): sustituye el conjunto de rutas /admin de la empresa A (p. ej. el inventario real de Soporte/UX)
+  const custom = (env.ROUTES ?? "").split(/[\s,]+/).filter((x) => x.startsWith("/"));
+  if (custom.length) tA.routes = custom.map((path) => ({ group: "rutas", path, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }));
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
 
