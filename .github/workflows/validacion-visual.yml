@@ -57,9 +57,6 @@ on:
         default: true
   pull_request:
     types: [labeled]
-  # TEMPORAL (prueba del propio flujo en su rama; se retira antes de fusionar)
-  push:
-    branches: [chore/ci-validacion-playwright]
 
 concurrency:
   group: validacion-visual-${{ inputs.pr || github.event.pull_request.number || inputs.ref || github.ref }}

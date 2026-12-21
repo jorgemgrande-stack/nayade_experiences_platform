@@ -25,10 +25,6 @@ on:
         type: boolean
         required: false
         default: false
-  # TEMPORAL (registro y prueba del flujo en su rama; se retira antes de fusionar)
-  push:
-    branches: [chore/ci-validacion-playwright]
-    paths: [".github/workflows/public-url-audit.yml", "scripts/ci/public-url-audit.mjs"]
 
 permissions:
   contents: read
@@ -52,9 +48,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Auditoría
         env:
-          URLS: ${{ inputs.urls || 'https://t12-quantum-soulrise.app.bigelephant.es/' }}
+          URLS: ${{ inputs.urls }}
           ALLOW: ${{ inputs.allow }}
-          WIDTHS: ${{ inputs.anchos || '360,1440' }}
+          WIDTHS: ${{ inputs.anchos }}
           STRICT: ${{ inputs.estricto }}
           OUT_DIR: ${{ github.workspace }}/ci-out
         run: node scripts/ci/public-url-audit.mjs
