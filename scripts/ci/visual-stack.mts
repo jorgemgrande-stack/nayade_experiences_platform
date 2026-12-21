@@ -14,12 +14,14 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 
 (globalThis as any).__dirname = path.resolve("server");
 const { startEssentialApp, data } = await import("../../server/essentialApp.testkit");
 const { CAPABILITY_IDS } = await import("../../server/catalog/capabilities");
 const { getModuleRegistry } = await import("../../server/_core/modules/runtime");
+const { seedMinimos } = await import("./visual-seed.mts");
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 if (!URL_) throw new Error("Falta REGISTRY_TEST_DATABASE_URL");
@@ -29,13 +31,70 @@ const PORT = Number(process.env.STACK_PORT ?? 8100);
 const CORE_DIST = path.resolve(process.env.CORE_DIST ?? "dist/public");
 const INFO = path.resolve(process.env.STACK_INFO_FILE ?? "ci-out/stack.json");
 
+// Perfil de laboratorio de la empresa A (LAB_PERFIL). Por defecto «a» = comportamiento de siempre.
+//   a | limitada (solo Essential) | vacia (sin datos) | suspendida (estado «suspended» en el registro) | marca (marca propia)
+//   volumen (datos de volumen) | rol-acotado (el administrador del laboratorio es el usuario con rol «agente»)
+const PERFIL = (process.env.LAB_PERFIL || "a").trim().toLowerCase();
+if (!["a", "limitada", "vacia", "suspendida", "marca", "volumen", "rol-acotado"].includes(PERFIL)) throw new Error(`LAB_PERFIL desconocido: ${PERFIL}`);
+console.log(`Perfil de laboratorio: ${PERFIL}`);
+
+const realFetch = globalThis.fetch; // antes de que el arnés bloquee la red de salida
 const ess = await startEssentialApp(URL_, "visual", { realVoucherPdf: false });
 
-// ── Empresa A: todo concedido ──────────────────────────────────────────────────────────────────
-for (const cap of CAPABILITY_IDS) await ess.setCapability("a", cap, "active");
-for (const m of getModuleRegistry().list()) {
-  if (m.includedInBase) continue;
-  await ess.grantModule("a", m.id).catch(() => undefined);
+// ── Soporte con plano de control SIMULADO (solo LAB_SOPORTE=true; por defecto la pila no cambia) ───────────────
+// Hace que `support.available` sea true: el Core exige TENANT_MODE=multi (ya lo pone el arnés) y CP_COMMERCE_URL +
+// CP_COMMERCE_TOKEN. El «plano de control» es un servidor en 127.0.0.1 con los routers reales de incidencias y adjuntos
+// sobre almacenes EN MEMORIA (sin MySQL, sin correo, sin ClamAV: adjuntos con análisis «skipped»). El resto de
+// /cp/v1/commerce responde 404 (el Core lo trata como error de servicio; nunca sale a la red).
+let supportLab: { origin: string } | undefined;
+let supportLabServer: http.Server | undefined;
+if (process.env.LAB_SOPORTE === "true") {
+  const { default: express } = await import("express");
+  const { authenticate, hashToken } = await import("../../server/controlPlane/auth");
+  const { MemoryTicketStore, TicketService } = await import("../../server/_core/support/tickets");
+  const { AttachmentService, MemoryAttachmentStore } = await import("../../server/_core/support/attachments");
+  const { createCustomerTicketsRouter } = await import("../../server/support/customerTickets");
+  const { createCustomerAttachmentsRouter } = await import("../../server/support/customerAttachments");
+  const token = crypto.randomBytes(24).toString("hex");
+  const tickets = new TicketService(new MemoryTicketStore(), async () => true);
+  const files = new AttachmentService(new MemoryAttachmentStore(), { initialScan: "skipped" });
+  const app = express();
+  app.use(express.json({ limit: "8mb" }));
+  const cp = express.Router();
+  cp.use(authenticate([{ id: "lab-core", sha256: hashToken(token), scopes: ["commerce:support"] }]));
+  cp.use("/commerce", createCustomerAttachmentsRouter(tickets, files));
+  cp.use("/commerce", createCustomerTicketsRouter(tickets, { attachments: files }));
+  cp.use("/commerce", (_req, res) => void res.status(404).json({ error: "not_found", message: "No disponible en el laboratorio" }));
+  app.use("/cp/v1", cp);
+  // Lado «equipo» para los specs (solo loopback del runner; los specs lo leen de stack.json → supportLab.origin)
+  const team = (fn: (id: number, body: { text?: string }) => Promise<unknown>) => async (req: any, res: any) => {
+    try { await fn(Number(req.params.id), req.body ?? {}); res.json({ ok: true }); } catch (e) { res.status(409).json({ ok: false, message: e instanceof Error ? e.message : "error" }); }
+  };
+  app.post("/lab/tickets/:id/team-reply", team((id, b) => tickets.reply(id, String(b.text ?? "Respuesta sintética del equipo"), "agent:lab", { silent: true })));
+  app.post("/lab/tickets/:id/resolve", team(async (id) => {
+    await tickets.setStatus(id, "in_progress", "agent:lab").catch(() => undefined);
+    await tickets.setStatus(id, "resolved", "agent:lab", "Resuelta (laboratorio)");
+  }));
+  supportLabServer = http.createServer(app);
+  await new Promise<void>((r) => supportLabServer!.listen(Number(process.env.SUPPORT_LAB_PORT ?? 8101), "127.0.0.1", r));
+  supportLab = { origin: `http://127.0.0.1:${(supportLabServer.address() as { port: number }).port}` };
+  process.env.CP_COMMERCE_URL = supportLab.origin;
+  process.env.CP_COMMERCE_TOKEN = token;
+  // El arnés bloquea todo fetch salvo el correo falso: se deja pasar SOLO este servidor local
+  const blocked = globalThis.fetch;
+  globalThis.fetch = ((input: unknown, init?: unknown) => {
+    const target = String(input instanceof URL ? input.href : typeof input === "string" ? input : (input as { url: string }).url);
+    return target.startsWith(supportLab!.origin) ? (realFetch as any)(input, init) : (blocked as any)(input, init);
+  }) as typeof fetch;
+}
+
+// ── Empresa A: todo concedido (salvo el perfil «limitada») ─────────────────────────────────────
+if (PERFIL !== "limitada") {
+  for (const cap of CAPABILITY_IDS) await ess.setCapability("a", cap, "active");
+  for (const m of getModuleRegistry().list()) {
+    if (m.includedInBase) continue;
+    await ess.grantModule("a", m.id).catch(() => undefined);
+  }
 }
 await ess.markPaid("a");
 
@@ -50,6 +109,7 @@ const seeded: Record<string, { client: string; lead: string; page?: string }> = 
 for (const co of ["a", "b"] as const) {
   const up = co.toUpperCase();
   const ck = await ess.login(co, "admin");
+  if (co === "a" && PERFIL === "vacia") { seeded[co] = { client: "", lead: "" }; continue; } // empresa nueva: sin ningún dato
   const client = `Cliente exclusivo ${up}`;
   ok(await ess.m(co, "crm.clients.create", { name: client, email: `cliente-${co}@lab.invalid`, company: `Laboratorio ${up} SL`, nif: co === "a" ? "B00000011" : "B00000022", city: "Ciudad Ejemplo" }, ck), "crm.clients.create");
   ok(await ess.m(co, "crm.clients.create", { name: `Segundo cliente ${up}`, email: `segundo-${co}@lab.invalid` }, ck), "crm.clients.create 2");
@@ -78,10 +138,16 @@ for (const co of ["a", "b"] as const) {
   }
   console.log(`Datos sintéticos extra (${co}): ${extra.ok} altas correctas, ${extra.fallos.length} fallidas`);
   for (const f of extra.fallos.slice(0, 5)) console.log(`::warning title=Dato sintético extra no creado::${f}`);
+  // Datos mínimos de las pantallas «sin datos» (LAB_DATOS_MINIMOS=true; solo empresa A). Mejor esfuerzo, ver visual-seed.mts
+  if (co === "a" && process.env.LAB_DATOS_MINIMOS === "true") {
+    const rep = await seedMinimos(ess, co, ck);
+    console.log(`Datos mínimos [LAB] (${co}): ${rep.ok} altas correctas, ${rep.fallos.length} fallidas`);
+    for (const f of rep.fallos.slice(0, 40)) console.log(`::warning title=Dato mínimo no creado::${f}`);
+  }
   seeded[co] = { client, lead };
 }
 // Página del sitio en borrador (la publica el recorrido de Studio, desde la interfaz)
-{
+if (PERFIL !== "vacia") {
   const ck = await ess.login("a", "admin");
   const r = await ess.m("a", "cms.createSitePage", { title: "Página de laboratorio", slug: "lab-pagina", template: "landing", addToMenu: false }, ck);
   if (r.status !== 200) throw new Error(`createSitePage: ${r.status} ${r.text.slice(0, 300)}`);
@@ -93,6 +159,25 @@ for (const co of ["a", "b"] as const) {
 for (const co of ["a", "b"] as const) {
   const hash = await bcrypt.hash(PW[co]!, 4);
   await ess.sql(co, "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE role = 'admin'", [hash]);
+}
+// ── Perfiles que alteran a la empresa A después de sembrarla ─────────────────────────────────────
+let adminEmailA = adminEmail("a");
+if (PERFIL === "rol-acotado") {
+  // Rol acotado = usuario «agente» (rol heredado del producto con menos permisos que el administrador); entra con la contraseña efímera de A
+  adminEmailA = `agente@${ess.ids.a}.example`;
+  await ess.sql("a", "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE email = ?", [await bcrypt.hash(PW.a!, 4), adminEmailA]);
+}
+if (PERFIL === "marca") {
+  const ck = await ess.login("a", "admin");
+  for (const [key, value] of Object.entries({ brand_primary_color: "#b4234a", brand_accent_color: "#0b7285", brand_location: "Valle de Ejemplo", brand_website_url: "https://marca-lab.invalid", brand_support_phone: "+34 900 000 000", site_name: "Marca Propia Laboratorio" })) {
+    const r = await ess.m("a", "config.updateSystemSetting", { key, value }, ck);
+    if (r.status !== 200) console.log(`::warning title=Marca propia no aplicada::${key}: ${r.status} ${r.text.slice(0, 120)}`);
+  }
+}
+if (PERFIL === "suspendida") {
+  // Estado «suspended» en el registro (como lo dejaría el operador): el acceso queda bloqueado según el producto
+  await ess.registry.service.setStatus(ess.ids.a, "suspended", { type: "operator", id: "laboratorio" }, { reason: "Laboratorio: empresa suspendida" });
+  ess.refreshTenant("a");
 }
 // ── Origen único para el navegador ─────────────────────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".map": "application/json" };
@@ -127,14 +212,17 @@ await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", r));
 fs.mkdirSync(path.dirname(INFO), { recursive: true });
 const info = {
   ready: true,
+  perfil: PERFIL,
   port: PORT,
-  companies: (["a", "b"] as const).map((co) => ({ co, tenantId: ess.ids[co], origin: `http://${ess.ids[co]}.localhost:${PORT}`, adminEmail: adminEmail(co), ...seeded[co] })),
+  ...(supportLab ? { supportLab } : {}),
+  companies: (["a", "b"] as const).map((co) => ({ co, tenantId: ess.ids[co], origin: `http://${ess.ids[co]}.localhost:${PORT}`, adminEmail: co === "a" ? adminEmailA : adminEmail(co), ...seeded[co] })),
 };
 fs.writeFileSync(INFO, JSON.stringify(info, null, 1));
 console.log(JSON.stringify({ ready: true, port: PORT, companies: info.companies.map((c) => c.tenantId) }));
 
 const stop = async () => {
   server.close();
+  supportLabServer?.close();
   await ess.close().catch(() => undefined);
   process.exit(0);
 };

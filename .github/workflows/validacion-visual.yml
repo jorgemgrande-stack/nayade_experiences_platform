@@ -65,6 +65,22 @@ on:
         type: boolean
         required: false
         default: false
+      laboratorio:
+        description: "Perfil de la empresa A del laboratorio: A (por defecto, todo concedido con datos), limitada (solo Essential), vacia (empresa nueva sin datos), suspendida (estado suspended en el registro), marca (marca propia), volumen (datos de volumen), rol-acotado (entra el usuario con rol agente)"
+        type: choice
+        options: [A, limitada, vacia, suspendida, marca, volumen, rol-acotado]
+        required: false
+        default: A
+      datos_minimos:
+        description: "Siembra datos sintéticos mínimos [LAB] por la vía real del producto para pantallas que salían «sin datos» (tanda 1: Contabilidad, Personal, Restaurant-net, Marketing). Por defecto no"
+        type: boolean
+        required: false
+        default: false
+      soporte:
+        description: "Soporte disponible en la empresa A (plano de control simulado en loopback; support.available=true). Usar en un dispatch aparte: con él, suscripción/conectar/dominios/sedes pasan de «sin canal» a 404 del stub"
+        type: boolean
+        required: false
+        default: false
       spec_capturas:
         description: "Conservar captura de pantalla y vídeo de los specs e2e también cuando pasan (retención 7 días)"
         type: boolean
@@ -169,6 +185,9 @@ jobs:
       - name: Pila aislada (MySQL temporal, empresas A y B, datos sintéticos)
         env:
           LAB_VOLUMEN: ${{ inputs.datos_volumen }}
+          LAB_PERFIL: ${{ inputs.laboratorio || 'A' }}
+          LAB_DATOS_MINIMOS: ${{ inputs.datos_minimos }}
+          LAB_SOPORTE: ${{ inputs.soporte }}
         run: |
           mkdir -p "$OUT_DIR"
           nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
@@ -215,6 +234,7 @@ jobs:
           path: |
             ci-out/summary.md
             ci-out/cobertura.json
+            ci-out/estado-rutas.json
             ci-out/measurements.json
             ci-out/visual-baseline.generated.json
             ci-out/screens/
