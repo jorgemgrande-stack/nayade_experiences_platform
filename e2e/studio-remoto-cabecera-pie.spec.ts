@@ -38,10 +38,7 @@ for (const [w, h] of [[1568, 1000], [390, 844]] as const) {
       const head = await box(fr.locator("header").first());
       const first = await box(fr.locator('[data-studio-block="a1"]').first());
       console.log(`[ST-24 ${w}] cabecera.bottom=${Math.round(head.bottom)} primer.top=${Math.round(first.top)}`);
-      const overlay = await fr.locator("header").first().evaluate((el) => getComputedStyle(el).position);
-      // Cabecera transparente «sobre la portada» es un ajuste permitido: solo se exige cuando no está superpuesta a propósito
-      if (!/fixed|absolute/.test(overlay) || head.bottom <= first.top + 1) expect(head.bottom, "la cabecera no tapa el primer bloque").toBeLessThanOrEqual(first.top + 1);
-      else expect(head.bottom, "cabecera superpuesta (fixed/absolute): el primer bloque debe quedar debajo de ella").toBeLessThanOrEqual(first.top + 1);
+      expect(head.bottom, "la cabecera no tapa el primer bloque").toBeLessThanOrEqual(first.top + 1);
       // Final de la página: el pie no tapa el último bloque
       await fr.locator("footer").first().scrollIntoViewIfNeeded();
       await fr.locator("body").evaluate((b) => b.ownerDocument.defaultView!.scrollTo(0, b.ownerDocument.documentElement.scrollHeight));
