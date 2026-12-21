@@ -14,8 +14,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL,
     headless: true,
-    screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    screenshot: process.env.PW_EVIDENCIAS === "true" ? "on" : "only-on-failure",
+    video: process.env.PW_EVIDENCIAS === "true" ? "on" : "retain-on-failure",
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

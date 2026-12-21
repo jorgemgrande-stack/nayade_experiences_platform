@@ -65,6 +65,11 @@ on:
         type: boolean
         required: false
         default: false
+      spec_capturas:
+        description: "Conservar captura de pantalla y vídeo de los specs e2e también cuando pasan (retención 7 días)"
+        type: boolean
+        required: false
+        default: false
       capturas:
         description: "Guardar captura de TODAS las rutas y anchos (retención 7 días), además de las de error"
         type: boolean
@@ -191,6 +196,7 @@ jobs:
         if: always() && inputs.spec != ''
         env:
           SPECS: ${{ inputs.spec }}
+          PW_EVIDENCIAS: ${{ inputs.spec_capturas }}
         run: |
           export BASE_URL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].origin")"
           export ADMIN_EMAIL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].adminEmail")"
@@ -208,6 +214,7 @@ jobs:
           name: validacion-visual-${{ inputs.pr || github.event.pull_request.number || github.run_id }}
           path: |
             ci-out/summary.md
+            ci-out/cobertura.json
             ci-out/measurements.json
             ci-out/visual-baseline.generated.json
             ci-out/screens/
