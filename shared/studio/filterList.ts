@@ -5,7 +5,7 @@
 import type { FilterListItem } from "../pageBlocks";
 
 /** Texto para comparar: sin tildes (NFD), sin mayúsculas y con los espacios recogidos */
-export const foldText = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+export const foldText = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Trozo de dirección legible y estable («Formación en línea» → «formacion-en-linea») */
 export const slugify = (s: string): string => foldText(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
