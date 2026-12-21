@@ -1,0 +1,10 @@
+{
+  "_nota": "Evidencia positiva de datos sembrados por ruta cuando el marcador [LAB] no es visible en la pantalla (p. ej. cifras, valores de formulario). Expresión regular (sin distinguir mayúsculas) sobre el texto del contenido y los valores de los campos. Si coincide, la pantalla cuenta como funcional aunque otra zona diga «no hay…».",
+  "/admin/personal/configuracion": "31[.,]4",
+  "/admin/configuracion/consentimientos": "\\b24\\b",
+  "/admin/marketing/geo": "ChatGPT\\s+100\\s*%",
+  "/admin/marketing/seo": "Posici[oó]n media\\s+7",
+  "/admin/care-net/reservas": "Cliente exclusivo A|Masaje",
+  "/admin/travel/informes": "Expedientes creados\\s+[1-9]",
+  "/admin/restaurant-net/informes": "Comandas cobradas\\s+[1-9]"
+}

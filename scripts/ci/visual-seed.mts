@@ -134,7 +134,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   }
 
   // ── Personal: remesa cerrada, saldo y solicitud de vacaciones (SQL: la solicitud es del empleado) ────────
-  const emp = await first("SELECT id FROM hr_employees ORDER BY id LIMIT 1");
+  const emp = await first("SELECT id FROM monitors ORDER BY id LIMIT 1");
   if (emp) {
     await m("hr.leaves.setBalance", { employeeId: emp, year: c.hoy.getFullYear(), accruedDays: 22 });
     await sql("hr_leave_requests", "INSERT INTO hr_leave_requests (employee_id, type, from_date, to_date, days, status, reason) VALUES (?, 'vacaciones', ?, ?, 3, 'pendiente', '[LAB] Solicitud de laboratorio'), (?, 'asuntos_propios', ?, ?, 1, 'aprobada', '[LAB] Asunto propio')", [emp, dia(12), dia(10), emp, dia(30), dia(30)]);
@@ -151,7 +151,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   const reavId = idOf(reav) ?? (await first("SELECT id FROM reav_expedients ORDER BY id LIMIT 1"));
   if (reavId) { await m("reav.addCost", { expedientId: reavId, description: "[LAB] Hotel", amount: "700.00", category: "alojamiento", providerName: "[LAB] Proveedor" }); await m("reav.recalculate", { id: reavId }); }
   const sup = idOf(await m("travel.createSupplier", { fiscalName: "[LAB] Proveedor de Viajes SL", connectionMode: "manual", serviceKinds: ["alojamiento"] }));
-  const file = idOf(await m("travel.createFile", { title: "[LAB] Viaje de ejemplo", clientName: "[LAB] Cliente de viaje", startDate: dia(-35), endDate: dia(-40), adults: 2, fiscalRegime: "reav", taxRateBp: 2100 }));
+  const file = idOf(await m("travel.createFile", { title: "[LAB] Viaje de ejemplo", clientName: "[LAB] Cliente de viaje", clientEmail: "viaje-lab@lab.invalid", startDate: dia(-35), endDate: dia(-40), adults: 2, fiscalRegime: "reav", taxRateBp: 2100 }));
   if (file && sup) {
     await m("travel.addService", { fileId: file, service: { kind: "alojamiento", source: "proveedor", supplierId: sup, title: "[LAB] Hotel", quantity: 1, pricingMode: "neto", amountCents: 100000, netCents: 70000 } });
     await m("travel.generateQuote", { id: file });
@@ -183,7 +183,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
     await m("hotel.adminCreateRateSeason", { name: "[LAB] Temporada", startDate: `${c.hoy.getFullYear()}-01-01`, endDate: `${c.hoy.getFullYear() + 1}-12-31` });
     const rsv = await m("hotel.adminCreateReservation", { roomTypeId: rt, checkIn: dia(0), checkOut: dia(-2), adults: 2, totalEuros: 180, channel: "MANUAL", customerName: "[LAB] Huésped de ejemplo", customerEmail: "huesped-lab@lab.invalid", ...(room ? { hotelRoomId: room } : {}) });
     const rid = idOf(rsv) ?? rsv?.reservationId;
-    if (rid) await m("hotel.adminCheckIn", { reservationId: rid });
+    if (rid) { await m("hotel.adminCheckIn", { reservationId: rid }); await m("hotel.adminSaveStayGuest", { reservationId: rid, isLead: true, guest: { firstName: "[LAB] Huésped", lastName: "Ejemplo", nationality: "España", email: "huesped-lab@lab.invalid", phone: "600000001" } }); }
     await m("hotel.adminCreateReservation", { roomTypeId: rt, checkIn: dia(-10), checkOut: dia(-12), adults: 2, totalEuros: 180, channel: "MANUAL", customerName: "[LAB] Huésped futuro", customerEmail: "huesped2-lab@lab.invalid" });
   }
   const spaCat = idOf(await m("spa.adminCreateCategory", { slug: "masajes-lab", name: "[LAB] Masajes" }));
@@ -208,9 +208,10 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   if (restId) {
     const sh = idOf(await m("restaurants.adminCreateShift", { restaurantId: restId, name: "[LAB] Comida", startTime: "13:00", endTime: "16:00", maxCapacity: 40 }));
     if (sh) await m("restaurants.adminCreateBooking", { restaurantId: restId, shiftId: sh, date: dia(-1), time: "13:30", guests: 2, guestName: "[LAB] Comensal", guestEmail: "comensal-lab@lab.invalid", requiresPayment: false });
-    const ord = await first("SELECT id FROM restaurant_orders ORDER BY id LIMIT 1");
+    const ord = await first("SELECT id FROM hospo_orders ORDER BY id LIMIT 1");
     const mi = await first("SELECT id FROM restaurant_menu_items ORDER BY id LIMIT 1");
     if (ord && mi) { await m("restaurantNet.addItem", { orderId: ord, menuItemId: mi, quantity: 2 }); await m("restaurantNet.fireItems", { orderId: ord }); }
+    if (ord && ses) await m("restaurantNet.checkout", { orderId: ord, sessionId: ses, payments: [{ method: "cash", amount: 21 }] });
   }
 
   // ── Fidelización, comunidades, Life Net ─────────────────────────────────────────────────────────────

@@ -170,6 +170,7 @@ function measureInPage() {
     // Marca de datos sembrados: el laboratorio nombra todo con [LAB]; si se ve en el contenido, la pantalla muestra datos sembrados aunque otra zona diga «no hay…»
     labMarker: /\[LAB\]/.test(((document.querySelector("main") || document.body).innerText || "")),
     sample: ((document.querySelector("main") || document.body).innerText || "").replace(/\s+/g, " ").trim().slice(0, 260),
+    texto: (((document.querySelector("main") || document.body).innerText || "").slice(0, 8000) + "\n" + [...document.querySelectorAll("main input, main select, main textarea")].map((e) => e.value).filter(Boolean).join(" | ")),
     formFields: [...document.querySelectorAll("main input:not([type=hidden]), main select, main textarea")].filter((e) => e.getClientRects().length).length,
     dataRows: document.querySelectorAll("main tbody tr, main [role=row], main [data-row], main [data-testid*=row], main ul > li, main [data-testid*=card]").length,
     emptyText: /\b(no hay|sin (datos|resultados|registros|clientes|elementos)|a[uú]n no|todav[ií]a no|no se (han )?encontr|vac[ií]o|no results)\b/i.test(((document.querySelector("main") || document.body).innerText || "").slice(0, 4000)),
@@ -227,6 +228,7 @@ async function sweep(target) {
         } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
         if (!(errs.length || net.some((x) => /^5/.test(x)) || navErr)) break;
       }
+      if (m.texto !== undefined) { if (rt.evidencia) { try { if (new RegExp(rt.evidencia, "i").test(m.texto)) m.labMarker = true; } catch {} } delete m.texto; }
       const uniqErrs = [...new Set([...(navErr ? [navErr] : []), ...errs])].slice(0, 5);
       const uniqNet = [...new Set(net)].slice(0, 5);
       const defects = [];
