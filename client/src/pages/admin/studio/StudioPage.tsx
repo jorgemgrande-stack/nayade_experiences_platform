@@ -883,7 +883,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     : doc.status === "saving"
       ? { label: tx("Guardando…"), tone: "muted" as const, icon: Loader2 }
       : doc.status === "error"
-        ? { label: tx("No se ha guardado"), tone: "error" as const, icon: CircleAlert }
+        ? { label: doc.offline ? tx("Sin conexión: se guardará al volver") : tx("No se ha guardado"), tone: "error" as const, icon: CircleAlert }
         : doc.dirty
           ? { label: tx("Cambios sin guardar"), tone: "muted" as const, icon: null }
           : doc.hasDraft

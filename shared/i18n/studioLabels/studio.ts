@@ -29,6 +29,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Guarda el borrador antes de abrir la vista previa.": "Speichere den Entwurf, bevor du die Vorschau öffnest.",
   "Guardando…": "Wird gespeichert…",
   "No se ha guardado": "Nicht gespeichert",
+  "Sin conexión: se guardará al volver": "Keine Verbindung: Wird beim Wiederverbinden gespeichert",
+  "Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.": "Das Foto fehlt noch: Bis du es hochlädst, wird dieses Bild weder gespeichert noch auf deiner Website angezeigt.",
   "Cambios sin guardar": "Nicht gespeicherte Änderungen",
   Publicada: "Veröffentlicht",
   "Sin publicar": "Nicht veröffentlicht",

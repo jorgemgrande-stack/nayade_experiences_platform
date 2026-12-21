@@ -37,8 +37,12 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
         data: principalEditor.data && { ...principalEditor.data, hasDraft: principalEditor.data.source === "draft" },
         isFetching: principalEditor.isFetching, error: principalEditor.error, refetch: principalEditor.refetch,
       };
-  const saveDraft = trpc.cms.savePageDraft.useMutation();
-  const saveTranslation = trpc.cms.saveTranslationBlocks.useMutation();
+  // Sin conexión el guardado debe FALLAR al momento (y avisar), no quedarse esperando a que vuelva la red: con el modo de
+  // red por defecto de la biblioteca la petición se pausa y el indicador se queda para siempre en «Guardando…».
+  const saveDraft = trpc.cms.savePageDraft.useMutation({ networkMode: "always" });
+  const saveTranslation = trpc.cms.saveTranslationBlocks.useMutation({ networkMode: "always" });
+  // ¿Hay conexión? Lo avisa el navegador; al volver, lo que quedó sin guardar se guarda solo
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const [state, dispatch] = useReducer(docReducer, initial);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -133,6 +137,23 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     }
   }, [utils, locale, raiseConflict]);
 
+  // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
+  const saveAgain = useRef(save);
+  saveAgain.current = save;
+  useEffect(() => {
+    const goOffline = () => setOffline(true);
+    const goOnline = () => {
+      setOffline(false);
+      if (!conflictRef.current && stateRef.current.revision !== savedRevision.current) void saveAgain.current();
+    };
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
   // Al volver a la pestaña: si otra sesión ha cambiado la página, se detecta ya (sin esperar a guardar)
   useEffect(() => {
     if (locale || !slug) return;
@@ -222,6 +243,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     dirty,
     hasDraft,
     status,
+    /** El navegador dice que no hay conexión: el estado «No se ha guardado» es por eso y se resuelve solo al volver. */
+    offline,
     savedAt,
     error,
     save: saveNow,
