@@ -46,6 +46,7 @@ describe.skipIf(!URL_)("Importación de Studio: ensayo de laboratorio (adaptador
   const toLocal = (u: string) => u.replace("https://files.example.test", base);
   const localDownload = (u: string) => downloadMedia(toLocal(u), { unsafeTestMode: true, resolver: async () => ["127.0.0.1"] });
 
+  const removeCalls: string[] = [];
   type Over = { pages?: Partial<PageGateway>; store?: Partial<ImportStore> };
   const mkDeps = (over: Over = {}): ImportDeps => {
     const real = realImportDeps();
@@ -55,8 +56,11 @@ describe.skipIf(!URL_)("Importación de Studio: ensayo de laboratorio (adaptador
       saveDraft: (i) => real.pages.saveDraft(i),
       publish: (s, a) => real.pages.publish(s, a),
       setInMenu: (s, z) => real.pages.setInMenu(s, z),
-      remove: (s) => real.pages.remove!(s),
       ...over.pages,
+      remove: async (s) => {
+        removeCalls.push(s);
+        return (over.pages?.remove ?? real.pages.remove!)(s);
+      },
     };
     const store: ImportStore = {
       findMediaBySha: (s) => real.store.findMediaBySha(s),
@@ -504,6 +508,48 @@ describe.skipIf(!URL_)("Importación de Studio: ensayo de laboratorio (adaptador
     await untouched();
   });
 
+  it("8e. fallo DESPUÉS de publicar: la página publicada por esa ejecución NO se retira (error claro); repetir converge", async () => {
+    const slug = "ficha-lab-corte5";
+    const doc = ficha(slug, { status: "published" });
+    const r = await imp(doc, { publish: true }, { store: { upsertPageRecord: async () => { throw new Error("registro caído"); } } });
+    expect(r.pages[0].status).toBe("error");
+    expect(r.pages[0].published).toBe(true);
+    expect(r.pages[0].error).toMatch(/registro caído.*ya está publicada/);
+    // Sigue en la web, coherente (bloques publicados, sin borrador), y remove no se invocó
+    expect(await pageRows("a", slug)).toBe(1);
+    expect((await publicPage(slug)).blocks).toHaveLength(5);
+    const ed = await editor(slug);
+    expect(ed).toMatchObject({ source: "published" });
+    expect(ed.page.isPublished).toBe(true);
+    expect(removeCalls).not.toContain(slug);
+    // Sin huella no se pisa sin permiso; con --overwrite converge sin duplicados y sin despublicar
+    expect((await imp(doc, { publish: true })).pages[0].status).toBe("skipped");
+    const o = await imp(doc, { publish: true, overwrite: true });
+    expect(o.pages[0]).toMatchObject({ status: "updated", published: true });
+    expect((await publicPage(slug)).blocks).toHaveLength(5);
+    expect((await imp(doc, { publish: true })).pages[0].status).toBe("unchanged");
+    expect(await pageRows("a", slug)).toBe(1);
+    await untouched();
+  });
+
+  it("8f. fallo al enlazar el menú: el error queda en el informe de menú, la página se conserva y no se toca el menú", async () => {
+    const slug = "ficha-lab-menu";
+    const doc = { ...ficha(slug), menu: { header: [{ pageSlug: slug }] } };
+    const r = await imp(doc, {}, { pages: { setInMenu: async () => { throw new Error("menú caído"); } } });
+    expect(r.pages[0].status).toBe("created");
+    expect(r.menu[0]).toMatchObject({ zone: "header", pageSlug: slug, status: "error" });
+    expect(r.summary.errors).toBe(1);
+    expect(await pageRows("a", slug)).toBe(1);
+    await untouched();
+    // Repetir enlaza el menú; el menú del documento se deshace al eliminar la página
+    const again = await imp(doc);
+    expect(again.pages[0].status).toBe("unchanged");
+    expect(again.menu[0].status).toBe("linked");
+    expect(await n("a", "SELECT COUNT(*) c FROM menu_items WHERE url = ?", [`/${slug}`])).toBe(1);
+    expect((await ess.m("a", "cms.deleteSitePage", { slug }, admA)).status).toBe(200);
+    await untouched();
+  });
+
   // ── 9. Importaciones simultáneas ──────────────────────────────────────────────────────────────────────────────────
   it("9. dos importaciones simultáneas del mismo documento no duplican: una crea, la otra falla o se omite limpiamente", async () => {
     const doc = ficha("ficha-lab-carrera", {
@@ -585,6 +631,45 @@ describe.skipIf(!URL_)("Importación de Studio: ensayo de laboratorio (adaptador
     expect(await n("a", "SELECT COUNT(*) c FROM menu_items WHERE url LIKE '%ficha-lab-%'")).toBe(0);
   });
 
+  // ── Alcance de «eliminar página» (la reversión) ───────────────────────────────────────────────────────────────────
+  it("14b. eliminar una página importada solo borra SU página, borrador, versiones y enlaces de menú; nada compartido ni de otras páginas", async () => {
+    const X = "ficha-lab-borrar";
+    const Y = "ficha-lab-queda";
+    const docX = { ...ficha(X, { status: "published" }), menu: { header: [{ pageSlug: X }], footer: [{ pageSlug: X }] } };
+    const docY = { ...ficha(Y), menu: { header: [{ pageSlug: Y }] } };
+    expect((await imp(docX, { publish: true })).summary.menuLinks).toBe(2);
+    expect((await imp(docY)).summary.menuLinks).toBe(1);
+    expect(await blockRows("a", X)).toBeGreaterThanOrEqual(2); // publicada + versión
+    expect(await n("a", "SELECT COUNT(*) c FROM menu_items WHERE url = ?", [`/${X}`])).toBe(2);
+    const others = async () =>
+      JSON.stringify({
+        pages: await ess.sql("a", "SELECT * FROM static_pages WHERE slug <> ? ORDER BY id", [X]),
+        blocks: await ess.sql("a", "SELECT * FROM page_blocks WHERE pageSlug NOT LIKE ? ORDER BY id", [`%${X}`]),
+        menu: await ess.sql("a", "SELECT * FROM menu_items WHERE url <> ? ORDER BY id", [`/${X}`]),
+        settings: await ess.sql("a", "SELECT `key`, `value` FROM system_settings ORDER BY id"),
+        site: await ess.sql("a", "SELECT * FROM site_settings ORDER BY id"),
+        media: await ess.sql("a", "SELECT * FROM studio_import_media ORDER BY id"),
+        recs: await ess.sql("a", "SELECT * FROM studio_import_pages WHERE slug <> ? ORDER BY id", [X]),
+        runs: await ess.sql("a", "SELECT run_id FROM studio_import_runs ORDER BY id"),
+        objects: await ess.sql("a", "SELECT * FROM stored_objects ORDER BY object_id"),
+      });
+    const before = await others();
+    const img = (await editor(Y)).blocks[0].data.imageUrl as string;
+    expect((await ess.m("a", "cms.deleteSitePage", { slug: X }, admA)).status).toBe(200);
+    expect(await others()).toBe(before);
+    expect(await pageRows("a", X)).toBe(0);
+    expect(await blockRows("a", X)).toBe(0);
+    expect(await n("a", "SELECT COUNT(*) c FROM menu_items WHERE url = ?", [`/${X}`])).toBe(0);
+    expect(await publicPage(X)).toBeNull();
+    // La otra ficha, su menú y la imagen compartida siguen intactas
+    expect((await editor(Y)).blocks).toHaveLength(5);
+    expect(await n("a", "SELECT COUNT(*) c FROM menu_items WHERE url = ?", [`/${Y}`])).toBe(1);
+    expect((await ess.call("a", "GET", img)).status).toBe(200);
+    // Limpieza del laboratorio: el sitio vuelve a la foto inicial
+    expect((await ess.m("a", "cms.deleteSitePage", { slug: Y }, admA)).status).toBe(200);
+    await untouched();
+  });
+
   // ── 14. Reversión ─────────────────────────────────────────────────────────────────────────────────────────────────
   it("14. deshacer una importación = eliminar la página desde el CMS; el registro queda coherente y se puede reimportar", async () => {
     const slug = "ficha-lab-principal";
@@ -617,6 +702,8 @@ describe.skipIf(!URL_)("Importación de Studio: ensayo de laboratorio (adaptador
   // ── 13. Los cinco estados ─────────────────────────────────────────────────────────────────────────────────────────
   it("13. los cinco estados de página y los estados de medio aparecen en casos comprobados", () => {
     expect(Array.from(seen.pages).sort()).toEqual(["created", "error", "skipped", "unchanged", "updated"]);
+    // remove solo se invocó sobre páginas que esa misma ejecución acababa de crear (nunca sobre una existente ni publicada)
+    expect(Array.from(new Set(removeCalls)).sort()).toEqual(["ficha-lab-corte", "ficha-lab-corte2", "ficha-lab-corte3"]);
     for (const s of ["created", "reused", "reused_by_source", "duplicate_in_batch", "error"]) expect(seen.media.has(s)).toBe(true);
   });
 });

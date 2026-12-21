@@ -394,9 +394,10 @@ async function importPages(doc: ImportDocument, media: Map<string, ResolvedMedia
         await deps.store.upsertPageRecord({ slug: page.slug, contentHash, writtenHash: pageStateHash(after), locale: page.locale ?? null, importRunId: runId, updatedAt: now() });
       } catch (e) {
         // Una página que esta ejecución acaba de crear no se deja a medias: se retira para que repetir la importación la cree de nuevo
+        // Una página ya PUBLICADA por esta ejecución no se retira (ya es visible en la web): se deja tal cual y se informa
+        if (createdHere && item.published) throw new Error(`${errMsg(e)} (la página ya está publicada y se ha dejado tal cual; revísela y repita con --overwrite)`);
         if (createdHere && deps.pages.remove) {
           const removed = await deps.pages.remove(page.slug).then(() => true, () => false);
-          item.published = false;
           if (removed) throw new Error(`${errMsg(e)} (se ha retirado la página recién creada; puede repetir la importación)`);
         }
         throw e;
