@@ -1009,7 +1009,7 @@ html[data-admin-panel].dark [class~="hover:bg-primary/90"][class~="text-primary-
   }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)::before {
     content: attr(data-label); float: left; width: 7.25rem; margin-left: -7.75rem; padding-top: 0.125rem; overflow-wrap: anywhere;
-    font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; color: var(--muted-foreground);
+    font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--muted-foreground);
   }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)[data-label=""] { padding-left: 0 !important; }
   html[data-admin-panel] table[data-apilada] :is(tbody, tfoot) > tr > :is(td, th)[data-label=""]::before { display: none; }
@@ -1031,7 +1031,7 @@ html[data-admin-panel].dark [class~="hover:bg-primary/90"][class~="text-primary-
 html[data-admin-panel] main table thead tr { background-color: transparent; } /* el tinte va en <thead> (bloque «TABLAS DEL PANEL») */
 html[data-admin-panel] main table thead th,
 html[data-admin-panel] [data-slot="table-head"] {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
