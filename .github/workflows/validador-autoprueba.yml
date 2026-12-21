@@ -1,0 +1,26 @@
+# Autoprueba del validador visual (scripts/ci): defectos conocidos deben dar rojo y lo correcto verde.
+# Solo cuando cambian scripts/ci o este flujo, y a mano. Sin secretos, sin servicios; repositorio público.
+name: Autoprueba del validador visual
+on:
+  pull_request:
+    paths: ["scripts/ci/**", ".github/workflows/validador-autoprueba.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validador-autoprueba-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  autoprueba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/ci/selftest/validador.selftest.mjs
