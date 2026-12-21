@@ -1,0 +1,137 @@
+# Recorridos transversales con datos sintéticos (encargo de Dirección, overnight 21→22/12/2026).
+# Escenarios aislados (una pila/BD temporal por perfil de laboratorio): visitante, empresa cliente + administrador,
+# multiempresa (A/B), perfiles limitada/vacía/suspendida/rol-acotado y simulación de fallos de red / recursos antiguos.
+# Reutiliza scripts/ci/visual-stack.mts (#1581). NO toca producción, Railway ni credenciales; tráfico externo abortado.
+# Solo manual. Concurrencia: grupo propio por ref, SIN cancelar (no pisa a «Validación visual», que cancela por PR/ref).
+#   gh workflow run recorridos-transversales.yml --ref main -f ref=<SHA completo> [-f perfiles=a,rol-acotado]
+name: Recorridos transversales (bajo demanda)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Rama o SHA completo del Core a validar (por defecto integration/elephant-source)"
+        required: false
+        default: ""
+      perfiles:
+        description: "Perfiles de laboratorio, separados por coma (a,limitada,vacia,suspendida,rol-acotado)"
+        required: false
+        default: "a,limitada,vacia,suspendida,rol-acotado"
+
+concurrency:
+  group: recorridos-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  perfiles:
+    runs-on: ubuntu-24.04
+    outputs:
+      lista: ${{ steps.l.outputs.lista }}
+    steps:
+      - id: l
+        run: echo "lista=$(echo '${{ inputs.perfiles }}' | tr -d ' ' | jq -R -c 'split(",")')" >> "$GITHUB_OUTPUT"
+  recorridos:
+    needs: perfiles
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        perfil: ${{ fromJson(needs.perfiles.outputs.lista) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: public.ecr.aws/docker/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only
+          MYSQL_DATABASE: registry_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      NODE_OPTIONS: --max-old-space-size=6144
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+      REGISTRY_TEST_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/registry_test
+      STACK_INFO_FILE: ${{ github.workspace }}/ci-out/stack.json
+      OUT_DIR: ${{ github.workspace }}/ci-out
+      LAB_PERFIL: ${{ matrix.perfil }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Herramientas (de este flujo)
+        uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: |
+            scripts/ci
+      - name: Código a validar
+        uses: actions/checkout@v4
+        with:
+          path: app
+          ref: ${{ inputs.ref || 'integration/elephant-source' }}
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Superponer herramientas
+        run: |
+          mkdir -p scripts/ci
+          cp ../tools/scripts/ci/visual-* ../tools/scripts/ci/crm-stack.mts scripts/ci/
+          cp -r ../tools/scripts/ci/recorridos scripts/ci/
+          cp ../tools/scripts/ci/playwright.recorridos.config.ts scripts/ci/
+          git log -1 --format='Validando %H %s' || true
+          test -f server/essentialApp.testkit.ts || { echo "::error::El código validado no contiene server/essentialApp.testkit.ts (¿ref equivocada?)"; exit 1; }
+      - name: Navegador
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Credenciales de laboratorio efímeras
+        run: |
+          A="$(openssl rand -hex 16)"; B="$(openssl rand -hex 16)"
+          echo "::add-mask::$A"; echo "::add-mask::$B"
+          echo "LAB_PASSWORD_A=$A" >> "$GITHUB_ENV"
+          echo "LAB_PASSWORD_B=$B" >> "$GITHUB_ENV"
+      - name: Compilar el cliente del Core
+        run: pnpm exec vite build
+      - name: Pila aislada (perfil ${{ matrix.perfil }})
+        run: |
+          mkdir -p "$OUT_DIR"
+          nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
+          PID=$!
+          for i in $(seq 1 240); do
+            if ! kill -0 "$PID" 2>/dev/null; then echo "::error::La pila terminó antes de estar lista"; tail -n 40 "$OUT_DIR/stack.log" | grep -v "^\[config\]"; exit 1; fi
+            if [ -s "$STACK_INFO_FILE" ]; then echo "Pila lista tras ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "::error::La pila no estuvo lista en 240 s"; tail -n 60 "$OUT_DIR/stack.log"; exit 1
+      - name: Recorridos
+        run: pnpm exec playwright test -c scripts/ci/playwright.recorridos.config.ts
+      - name: Resumen
+        if: always()
+        run: node scripts/ci/recorridos/resumen.mjs >> "$GITHUB_STEP_SUMMARY"
+      - name: Resultados (retención 7 días)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recorridos-${{ matrix.perfil }}-${{ github.run_id }}
+          path: |
+            ci-out/recorridos.ndjson
+            ci-out/recorridos.json
+            ci-out/recorridos-pw/
+            ci-out/stack.log
+          retention-days: 7
+          if-no-files-found: ignore
