@@ -20,7 +20,7 @@ documentos JSON de importación (formato de `docs/studio/importacion.md`). Autor
   Nunca títulos, textos, slugs, nombres de fichero ni URLs.
 - Las credenciales (`REGISTRY_*`, `BACKUP_*`, `S3_*`) son variables del servicio en Railway; el servicio `restore-drill` ya hereda las del almacén por referencia
   (`esRailway.ts storage-fix`). El almacén de imágenes es el del Core (`S3_*`); sin él las imágenes se perderían.
-- Fuente de los documentos (referencia por defecto de esta importación: rama `studio-import-migracion-21-12`, commit `2c46e9b92587827af3d9ebe9b53f19321d3b2448` (paquete v2), huella de documentos `61263138f935552b34b7a5ed7c7c71663564c297c7b51fe88faf7a107f4eec02`; solo referencia, sin contenido): repositorio PRIVADO `jorgemgrande-stack/bigelephant-web`, carpeta `studio-import-privado/` (ficheros `*.json`, uno por ficha o página;
+- Fuente de los documentos (referencia por defecto de esta importación: rama `studio-import-migracion-21-12`, commit `2c46e9b92587827af3d9ebe9b53f19321d3b2448` (paquete v2), huella de documentos `da7e77296a52db67cd0371186ba7eb06fe485bc97de9b4d0b8a4e17b552d69d9`; solo referencia, sin contenido): repositorio PRIVADO `jorgemgrande-stack/bigelephant-web`, carpeta `studio-import-privado/` (ficheros `*.json`, uno por ficha o página;
   exactamente uno con «essential» en el nombre = piloto), leída a un commit concreto. El token (solo lectura de ese repositorio) se guarda como variable
   `STUDIO_IMPORT_GH_TOKEN` del servicio `restore-drill` en Railway, nunca en GitHub. Alternativa sin token: depositar los documentos cifrados en el prefijo privado por un
   mecanismo propio de Railway y omitir `preparar`.
@@ -74,5 +74,5 @@ Las acciones `studio-import-adicionales-{preparar,validar,ensayo,lotes,verificar
 - Sin piloto: no hay documento Essential ni `piloto`/`piloto-completo`. El orden es `preparar` (fuente = commit, `expected_plan_hash` = huella de documentos), `validar`, `ensayo` (imprime `huellaEnsayo`), `lotes` (`expected_plan_hash` = `huellaEnsayo`), `verificar`, `estado`.
 - `lotes` exige el ensayo correcto de esa huella, aplica los lotes en orden (hasta 8 fichas cada uno; simulación, aplicación y verificación por ficha), para ante el primer error y repetirla reanuda sin duplicar.
 - `revertir` con `lote=todo` o el número de lote, y `expected_plan_hash`; solo retira borradores creados por esa carpeta y sin editar.
-- Referencia de la importación vigente (solo parámetros, sin contenido): commit `2c46e9b92587827af3d9ebe9b53f19321d3b2448`, huella de documentos de esta carpeta `e858acaaabdcc5db1fea1e5dc73c934aced1a8911403a34e3f398b5d07b88c1e`.
+- Referencia de la importación vigente (solo parámetros, sin contenido): commit `2c46e9b92587827af3d9ebe9b53f19321d3b2448`, huella de documentos de esta carpeta `862eaba780c559885203d9504b428b73d969d6b4e0e00119135b4760da4ae457`.
 - Mismas garantías: empresa y operador fijos, solo borradores nuevos (sin publicar ni sobrescribir), aprobación protegida en production, salida con recuentos y huellas únicamente.
