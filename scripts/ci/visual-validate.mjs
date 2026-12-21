@@ -71,7 +71,7 @@ function measureInPage() {
     const el = n.parentElement; if (!el || ["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName)) continue;
     const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
     if (cs.visibility === "hidden" || cs.display === "none" || r.width === 0 || r.height === 0) continue;
-    if (el.closest(".sr-only")) continue;
+    if (el.closest(".sr-only,[class*=sr-only]")) continue;
     if (parseFloat(cs.fontSize) < 12) { nSmall++; if (small.length < 6) small.push(`${el.tagName}:${t.slice(0, 40)}@${cs.fontSize}`); }
   }
   const inner = []; let shell = 0;
@@ -81,7 +81,7 @@ function measureInPage() {
     if (c.webkitLineClamp && c.webkitLineClamp !== "none") continue; // recorte intencionado
     const clips = /hidden|clip/.test(c.overflowX + c.overflowY) || c.textOverflow === "ellipsis";
     const txt = (e.textContent || "").trim();
-    if (!clips || !txt || e.closest(".sr-only") || hiddenDeep(e)) continue; // texto solo para lectores de pantalla: no es visible
+    if (!clips || !txt || e.closest(".sr-only,[class*=sr-only]") || hiddenDeep(e)) continue; // texto solo para lectores de pantalla: no es visible
     if (e.closest("aside,[data-sidebar]") || /sidebar-/.test(String(e.className))) { shell++; continue; } // menú lateral global: se cuenta aparte
     const dv = e.scrollHeight - e.clientHeight, dh = e.scrollWidth - e.clientWidth;
     if (dv > 1 || dh > 1) inner.push({ el: (e.tagName + "." + String(e.className).split(" ").slice(0, 3).join(".")).slice(0, 70), dv, dh, text: txt.slice(0, 70) });
@@ -91,7 +91,7 @@ function measureInPage() {
   if (window.innerWidth <= 480) {
     for (const e of document.querySelectorAll("button,a[href],select,textarea,input:not([type=hidden]),[role=button],[role=tab],[role=menuitem]")) {
       const c = getComputedStyle(e); if (c.display === "inline" || c.visibility === "hidden" || c.display === "none") continue;
-      const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest(".sr-only") || hiddenDeep(e)) continue;
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest(".sr-only,[class*=sr-only]") || hiddenDeep(e)) continue;
       if (Math.min(r.width, r.height) < 32) { nTap++; if (tap.length < 6) tap.push(`${e.tagName}:${(e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 30)}@${Math.round(r.width)}x${Math.round(r.height)}`); }
     }
   }
@@ -116,7 +116,7 @@ function measureInPage() {
     const el = n.parentElement; if (!el || seen.has(el) || ["SCRIPT", "STYLE", "NOSCRIPT", "OPTION"].includes(el.tagName)) continue;
     seen.add(el);
     const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
-    if (cs.visibility === "hidden" || cs.display === "none" || !r.width || !r.height || el.closest(".sr-only") || hiddenDeep(el) || el.closest("[disabled],[aria-disabled=true]")) continue;
+    if (cs.visibility === "hidden" || cs.display === "none" || !r.width || !r.height || el.closest(".sr-only,[class*=sr-only]") || hiddenDeep(el) || el.closest("[disabled],[aria-disabled=true]")) continue;
     const fg = parse(cs.color), bg = bgOf(el); if (!fg || !bg) continue;
     checked++;
     let op = 1; for (let q = el; q; q = q.parentElement) op *= parseFloat(getComputedStyle(q).opacity);
