@@ -112,7 +112,7 @@ describe("confirmación de eliminación de datos del contacto", () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("client/src/pages/admin/commercial/WhatsAppCloud.tsx", "utf8");
     expect(src).not.toMatch(/window\.confirm/);
-    expect(src).toMatch(/if \(await confirmAction\(\{ description: "¿Eliminar de forma definitiva[^}]*destructive: true \}\)\) erase\.mutate\(\{ id, confirm: true \}\)/);
+    expect(src).toMatch(/if \(await confirmAction\(\{ description: t\("whatsappCloud\.conversation\.eraseConfirm"\), destructive: true \}\)\) erase\.mutate\(\{ id, confirm: true \}\)/);
   });
 });
 
