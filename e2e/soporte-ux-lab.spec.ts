@@ -207,7 +207,7 @@ test.describe("Confirmaciones · diálogos (laboratorio)", () => {
     await page.getByText("Cliente exclusivo A").first().click();
     await expect(page).toHaveURL(/\/admin\/crm\/clientes\/\d+/, { timeout: 20_000 });
     await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-    await page.getByRole("group", { name: "Historial" }).getByRole("button", { name: /^Notas/ }).click();
+    await page.getByRole("group", { name: "Historial" }).getByRole("button", { name: /^Notas/ }).first().click();
     if (await page.getByText("Las notas todavía no están disponibles").count()) {
       note("limitación", "Notas no disponibles en la cuenta de laboratorio"); test.skip(true, "notas no disponibles");
     }
@@ -238,7 +238,7 @@ test.describe("Campana de notificaciones (laboratorio)", () => {
   test("N1: la campana muestra un estado (cargando/error/lista/al día), nunca un contenedor vacío; descartar visible sin hover", async ({ page }) => {
     const errs = watchErrors(page);
     await login(page);
-    await go(page, "/admin");
+    await go(page, "/admin/crm/clientes");
     const bell = page.getByRole("button", { name: /^Notificaciones/ }).first();
     await expect(bell).toBeVisible({ timeout: 30_000 });
     await bell.click();

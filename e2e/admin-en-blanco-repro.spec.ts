@@ -142,7 +142,7 @@ test.describe("Diagnóstico /admin en blanco (laboratorio, solo lectura)", () =>
     const c = await classify(page);
     report("e) 401 en auth.me desde /admin/crm/clientes", c, e);
     const full = new URL(page.url());
-    note("e) ruta de retorno", /crm\/clientes/.test(full.search + full.hash) ? `conservada en ${full.search}${full.hash}` : `PERDIDA (URL final ${full.pathname}${full.search})`);
+    note("e) ruta de retorno", /crm\/clientes/.test(decodeURIComponent(full.search + full.hash)) ? `conservada en ${full.search}${full.hash}` : `PERDIDA (URL final ${full.pathname}${full.search})`);
     note("e) peticiones interceptadas", hit.join(", ") || "ninguna");
     expect(e.unexpected, e.unexpected.join("|")).toEqual([]);
   });
