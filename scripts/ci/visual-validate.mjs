@@ -96,6 +96,7 @@ async function sweep(target) {
   const isLocal = isLocalFor(new Set([new URL(BASE).host]));
   // Rutas que la pila de laboratorio no monta (artefactos del arnés, no del producto): no cuentan como defecto
   const ignored = (u) => (target.ignore ?? []).some((re) => re.test(String(u)));
+  const ignoredText = (t) => (target.ignoreText ?? []).some((re) => re.test(String(t)));
   const widths = target.widths ?? WIDTHS;
   let state;
   try { state = target.login ? await target.login(browser) : undefined; } catch (e) { results.push({ target: target.name, fatal: `login de ${target.name}: ${String(e).slice(0, 200)}` }); return; }
@@ -111,7 +112,7 @@ async function sweep(target) {
     }, [target.themeKey ?? "", target.themeDark ?? "dark", target.themeLight ?? "light", theme]);
     const page = await ctx.newPage();
     const errs = [], net = [];
-    page.on("console", (m) => { if (m.type() === "error" && isLocal(m.location()?.url || BASE) && !ignored(m.location()?.url)) errs.push(m.text().slice(0, 200)); });
+    page.on("console", (m) => { if (m.type() === "error" && isLocal(m.location()?.url || BASE) && !ignored(m.location()?.url) && !ignoredText(m.text())) errs.push(m.text().slice(0, 200)); });
     page.on("pageerror", (e) => errs.push("PAGEERR " + String(e).slice(0, 200)));
     page.on("response", async (rs) => { if (rs.status() >= 400 && isLocal(rs.url()) && !ignored(rs.url())) { let b = ""; try { b = (await rs.text()).replace(/\s+/g, " ").slice(0, 160); } catch {} net.push(rs.status() + " " + rs.url().replace(BASE, "").slice(0, 100) + (b ? " => " + b : "")); } });
     for (const rt of routes) {

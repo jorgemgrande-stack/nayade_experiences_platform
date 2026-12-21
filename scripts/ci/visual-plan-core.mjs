@@ -29,8 +29,10 @@ export default async function plan({ stack, env }) {
   const tB = { name: "B", co: "B", origin: B.origin, themeKey: THEME_KEY, login: login(B, PWB) };
   const r = (group, ...paths) => paths.map((path) => ({ group, path }));
   // La pila de laboratorio no monta estas dos rutas del servidor real (contexto corporativo y flujo de la bandeja GHL)
-  const ignore = [/\/_corp\/context/, /\/api\/ghl\/inbox\/stream/];
-  tA.ignore = ignore; tB.ignore = ignore;
+  const ignore = [/\/_corp\/context/, /\/api\/ghl\/inbox\/stream/, /connect\.catalog/, /cardTerminalBatches\.getCrmPaymentAlerts/];
+  // Servicios que el laboratorio no tiene (catálogo Connect, telefonía) y peticiones abortadas al navegar: no son defectos de la pantalla
+  const ignoreText = [/El catálogo no está disponible/, /La telefonía no está disponible/, /TRPCClientError: Failed to fetch/];
+  tA.ignore = ignore; tB.ignore = ignore; tA.ignoreText = ignoreText; tB.ignoreText = ignoreText;
 
   tA.routes = [
     ...r("core", "/admin", "/admin/primeros-pasos"),
