@@ -26,6 +26,7 @@ import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
 import { normalizeLocalDateTime } from "../../shared/studio/countdown";
+import { QUOTE_DEFAULT_NOTICE, normalizeDefaultPlan, normalizeVisibleKeys } from "../../shared/studio/quoteBlock";
 
 export class PageBlocksError extends Error {}
 
@@ -137,6 +138,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
       // El audio, solo por https o desde la propia web
       return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
+    }
+    case "quote": {
+      const q = normalizeBySchema(type, d) as unknown as BlockDataMap["quote"];
+      // Solo claves de catálogo válidas; el mensaje fijo nunca queda vacío (es una garantía hacia quien cotiza)
+      return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar" };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -560,6 +566,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "timeline":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.items.map((t) => `${h(3, [t.date, t.title].filter(Boolean).join(" · "))}<p>${esc(t.text)}</p>`));
+        break;
+      case "quote":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<p>${esc(b.data.notice)}</p>`);
         break;
       case "comparison":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
