@@ -88,6 +88,14 @@ on:
           - catalogo-fichas-revertir
           - catalogo-fichas-revertir-aplicar
           - catalogo-fichas-integridad
+          - studio-import-preparar
+          - studio-import-validar
+          - studio-import-ensayo
+          - studio-import-piloto
+          - studio-import-lote
+          - studio-import-verificar
+          - studio-import-estado
+          - studio-import-revertir
           - integridad-facturas
           - avisos-solicitudes-estado
           - avisos-solicitudes-activar
@@ -114,7 +122,15 @@ on:
         required: false
         type: string
       expected_plan_hash:
-        description: "Solo purgar-empresas-prueba (obligatorio) y simular-purga-empresas-prueba (opcional): huella del plan (planHash, 64 hex) autorizada por Dirección. La purga recalcula el plan y aborta antes de borrar si no coincide exactamente"
+        description: "Solo purgar-empresas-prueba (obligatorio) y simular-purga-empresas-prueba (opcional); también studio-import-piloto, -lote, -verificar y -revertir (obligatorio: la huellaEnsayo de studio-import-ensayo; en preparar, la huella de documentos autorizada): huella del plan (planHash, 64 hex) autorizada por Dirección. La purga recalcula el plan y aborta antes de borrar si no coincide exactamente"
+        required: false
+        type: string
+      lote:
+        description: "Solo studio-import-lote (1, 2, …; hasta 8 fichas por lote) y studio-import-revertir (piloto, todo o el número de lote)"
+        required: false
+        type: string
+      fuente:
+        description: "Solo studio-import-preparar: commit (7-40 hex) del repositorio PRIVADO que contiene los documentos. Nunca contenido"
         required: false
         type: string
       confirm:
@@ -173,6 +189,8 @@ jobs:
       ES_ACTION: ${{ inputs.action }}
       ES_CONFIRM: ${{ inputs.confirm }}
       ES_COMMIT: ${{ inputs.commit }}
+      ES_LOTE: ${{ inputs.lote }}
+      ES_FUENTE: ${{ inputs.fuente }}
       ES_EXPECTED_PLAN_HASH: ${{ inputs.expected_plan_hash }}
       ES_MAIL_ALLOW: ${{ inputs.destinatarios }}
       ES_AUTO: ${{ inputs.auto }}
@@ -190,6 +208,13 @@ jobs:
           case "${ES_SERVICES}" in todos|crm|web) ;; *) echo "Servicios no válidos: ${ES_SERVICES}"; exit 1;; esac
           if [ -n "${ES_EXPECTED_PLAN_HASH}" ] && ! printf '%s' "${ES_EXPECTED_PLAN_HASH}" | grep -Eq '^[0-9a-f]{64}$'; then echo "expected_plan_hash no válido: 64 caracteres hexadecimales en minúsculas"; exit 1; fi
           if [ "${ES_ACTION}" = "purgar-empresas-prueba" ] && [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "purgar-empresas-prueba exige expected_plan_hash (el planHash autorizado por Dirección): no se hace nada"; exit 1; fi
+          case "${ES_ACTION}" in
+            studio-import-preparar|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir)
+              if [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "${ES_ACTION} exige expected_plan_hash (huellaEnsayo, o la huella de documentos en preparar): no se hace nada"; exit 1; fi ;;
+          esac
+          if [ "${ES_ACTION}" = "studio-import-lote" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^[1-9][0-9]?$'; then echo "studio-import-lote exige el número de lote (1, 2, …)"; exit 1; fi
+          if [ "${ES_ACTION}" = "studio-import-revertir" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^(piloto|todo|[1-9][0-9]?)$'; then echo "studio-import-revertir exige lote: piloto, todo o un número"; exit 1; fi
+          if [ "${ES_ACTION}" = "studio-import-preparar" ] && ! printf '%s' "${ES_FUENTE}" | grep -Eq '^[0-9a-f]{7,40}$'; then echo "studio-import-preparar exige fuente: commit del repositorio privado (7-40 hex)"; exit 1; fi
 
       - uses: actions/checkout@v4
         with:
@@ -206,7 +231,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: CLI de Railway (versión fijada)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-')
         run: npm install -g @railway/cli@5.68.0
 
       - name: Verificar que el token es de Elephant Source y del entorno elegido
@@ -273,7 +298,7 @@ jobs:
         run: pnpm exec tsx scripts/deploy/esRailway.ts mail-live --env "${ES_ENV}" --allow "${ES_MAIL_ALLOW}"
 
       - name: Commit a desplegar (debe pertenecer a integration/elephant-source)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-')
         run: |
           SHA="${ES_COMMIT:-${GITHUB_SHA}}"
           git merge-base --is-ancestor "${SHA}" "${GITHUB_SHA}" || { echo "El commit ${SHA} no es de integration/elephant-source"; exit 1; }
@@ -376,7 +401,7 @@ jobs:
           esac
 
       - name: Export del commit (sin railway.toml ni datos de semilla)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-')
         run: pnpm exec tsx scripts/deploy/esRailway.ts export --sha "${ES_DEPLOY_SHA}" --out "${RUNNER_TEMP}/export"
 
       # Migraciones sueltas: viajan en la imagen de restore-drill, así que primero se despliega la de ESTE commit y cada
@@ -459,6 +484,29 @@ jobs:
           if [ "${ES_ACTION}" = "catalogo-fichas-aplicar" ]; then
             pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-commercial-import --apply"
           fi
+
+      # Importación remota de contenidos de Elephant Studio (docs/runbooks/STUDIO_IMPORT_REMOTO.md), autorizada por Dirección el 21/12/2026.
+      # Empresa big-elephant y operador FIJOS en el código (no hay entrada para cambiarlos), solo borradores nuevos (sin publicar ni
+      # sobrescribir), simulación antes de escribir, piloto Essential antes de los lotes de hasta 8 fichas. Estas acciones NO son ordinarias:
+      # en production usan «elephant-source-production» (con aprobación). Este flujo es PÚBLICO: los documentos, el estado y los informes
+      # viven cifrados en un prefijo privado del bucket de copias de Railway y NUNCA salen de restore-drill. El registro solo muestra
+      # recuentos, identificadores de lote y huellas; nada de títulos, textos, slugs ni URLs. Sin «set -x» ni impresión de variables.
+      - name: Importación remota de Studio (recuentos y huellas únicamente)
+        if: startsWith(inputs.action, 'studio-import-')
+        run: |
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js studio-import $1"; }
+          P="--plan-hash=${ES_EXPECTED_PLAN_HASH} --sha=${ES_DEPLOY_SHA}"
+          case "${ES_ACTION}" in
+            studio-import-preparar) drill "preparar --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH}" ;;
+            studio-import-validar) drill "validar" ;;
+            studio-import-estado) drill "estado" ;;
+            studio-import-ensayo) drill "ensayo --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-verificar) drill "verificar $P" ;;
+            studio-import-piloto) drill "piloto $P" && drill "piloto $P --apply" ;;
+            studio-import-lote) drill "lote --lote=${ES_LOTE} $P" && drill "lote --lote=${ES_LOTE} $P --apply" ;;
+            studio-import-revertir) drill "revertir --lote=${ES_LOTE} $P" && drill "revertir --lote=${ES_LOTE} $P --apply" ;;
+          esac
 
       # Publicación por lotes de las fichas (publishBatch.ts) o reversión del último lote, con simulación siempre antes y
       # foto de integridad (suscripciones, pedidos, pagos y licencias) antes y después. Solo vuelve a publicar fichas de

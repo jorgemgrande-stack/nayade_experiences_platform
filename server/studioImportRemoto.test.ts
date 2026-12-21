@@ -1,0 +1,289 @@
+/**
+ * Importación remota de Studio (server/controlPlane/studioImportOp.ts + acciones del flujo). Datos SINTÉTICOS, puertos en memoria,
+ * sin BD, sin red ni Railway. Comprueba las garantías: empresa fija, ensayo obligatorio, piloto antes de lotes (≤ 8), reanudación sin
+ * duplicados, reversión acotada, privacidad de la salida (solo recuentos) y que las acciones NO son ordinarias.
+ */
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { keyringFromEnv } from "./_core/tenantRegistry/crypto";
+import type { BackupStorage } from "./_core/ops/backupStorage";
+import { sha256Hex, type ImportDeps, type ImportStore, type MediaManifestEntry, type PageGateway, type PageRecord, type PageState } from "./studioImport/engine";
+import type { Downloaded } from "./studioImport/download";
+import { STUDIO_BATCH_SIZE, STUDIO_TENANT, docsHashOf, planHashOf, runStudioOp, type StudioIO, type StudioOp, type StudioParams } from "./controlPlane/studioImportOp";
+import { DRILL_ALLOWED, ORDINARY_PRODUCTION_ACTIONS, isAllowedDrill } from "../scripts/deploy/esRailwayLib";
+
+const SHA = "a".repeat(40);
+const ring = keyringFromEnv({ REGISTRY_KEYS: `k1:${crypto.randomBytes(32).toString("base64")}`, REGISTRY_ACTIVE_KEY_ID: "k1" } as NodeJS.ProcessEnv);
+const PNG = (tag: string) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(tag)]);
+
+const memStorage = (): BackupStorage & { objects: Map<string, Buffer> } => {
+  const objects = new Map<string, Buffer>();
+  return {
+    objects, kind: "fs", describe: () => "mem",
+    putFile: async () => undefined, getFile: async () => undefined,
+    putBuffer: async (k, d) => void objects.set(k, d),
+    getBuffer: async (k) => objects.get(k) ?? null,
+    hash: async () => ({ sha256: "", bytes: 0 }),
+    list: async (p) => [...objects.keys()].filter((k) => k.startsWith(p)).map((key) => ({ key, bytes: 1 })),
+    delete: async (k) => void objects.delete(k),
+  };
+};
+
+class Mem {
+  media: MediaManifestEntry[] = [];
+  records = new Map<string, PageRecord>();
+  pages = new Map<string, { title: string; metaTitle: string | null; metaDescription: string | null; isPublished: boolean; blocks: unknown[] }>();
+  published: string[] = [];
+  failUrl = new Set<string>();
+  deps(): ImportDeps {
+    let n = 0;
+    const store: ImportStore = {
+      findMediaBySha: async (s) => this.media.find((m) => m.sha256 === s) ?? null,
+      findMediaBySourceUrl: async (u) => this.media.find((m) => m.sourceUrl === u) ?? null,
+      insertMedia: async (m) => void this.media.push(m),
+      getPageRecord: async (s) => this.records.get(s) ?? null,
+      upsertPageRecord: async (r) => void this.records.set(r.slug, r),
+      insertRun: async () => undefined,
+    };
+    const pages: PageGateway = {
+      getState: async (slug) => {
+        const p = this.pages.get(slug);
+        return p ? ({ title: p.title, metaTitle: p.metaTitle, metaDescription: p.metaDescription, isPublished: p.isPublished, blocks: p.blocks } as PageState) : null;
+      },
+      create: async ({ slug, title }) => void this.pages.set(slug, { title, metaTitle: title, metaDescription: null, isPublished: false, blocks: [] }),
+      saveDraft: async (i) => void Object.assign(this.pages.get(i.slug)!, { title: i.title, metaTitle: i.metaTitle, metaDescription: i.metaDescription, blocks: i.blocks }),
+      publish: async (slug) => void this.published.push(slug),
+      setInMenu: async () => undefined,
+      remove: async (slug) => void this.pages.delete(slug),
+    };
+    const download = async (url: string): Promise<Downloaded> => {
+      if (this.failUrl.has(url)) throw new Error("fallo de red simulado");
+      const data = PNG(url);
+      return { data, sha256: sha256Hex(data), sizeBytes: data.length, contentType: "image/png", filename: "x.png", finalUrl: url, redirects: 0 };
+    };
+    return { store, pages, download, storage: { put: async () => { const id = String(++n).padStart(26, "0"); return { objectId: id, url: `/files/${id}/x.png` }; } } };
+  }
+}
+
+const ficha = (slug: string) => ({
+  schemaVersion: 1,
+  media: [{ id: "img", sourceUrl: `https://files.example.test/${slug}.png`, originalFilename: `${slug}.png`, alt: `Imagen ${slug}` }],
+  pages: [{ slug, title: `Titulo inedito ${slug}`, status: "draft", blocks: [{ type: "hero", data: { title: slug, subtitle: "", imageUrl: "media:img", imageAlt: "", buttonLabel: "", buttonUrl: "" } }] }],
+});
+const NAMES = ["documento-essential.json", ...Array.from({ length: 10 }, (_, i) => `documento-f${String(i + 1).padStart(2, "0")}.json`)];
+const slugOf = (name: string) => `secreto-${name.replace(/^documento-|\.json$/g, "")}`;
+const source = () => NAMES.map((name) => ({ name, data: Buffer.from(JSON.stringify(ficha(slugOf(name)))) }));
+
+let multi = true;
+function setup(src = source()) {
+  multi = true;
+  const storage = memStorage();
+  const mem = new Mem();
+  const lines: Array<Record<string, unknown>> = [];
+  const io: StudioIO = { storage, ring, fetchSource: async () => src, withDeps: (fn) => fn(mem.deps()), multiTenant: () => multi, out: (o) => void lines.push(o) };
+  const run = async (op: StudioOp, p: Partial<StudioParams> = {}) => {
+    const before = lines.length;
+    const r = await runStudioOp({ op, apply: false, ...p }, io);
+    return { code: r.code, out: lines[lines.length - 1], n: lines.length - before };
+  };
+  const docsHash = docsHashOf(src.map((f) => ({ name: f.name, sha256: crypto.createHash("sha256").update(f.data).digest("hex") })));
+  return { storage, mem, lines, io, run, plan: planHashOf(docsHash, SHA), docsHash };
+}
+
+/** Prepara, valida y ensaya: deja listo el entorno para escribir. */
+async function ready() {
+  const t = setup();
+  expect((await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash })).code).toBe(0);
+  expect((await t.run("validar")).code).toBe(0);
+  const e = await t.run("ensayo", { sha: SHA });
+  expect(e.code).toBe(0);
+  expect(e.out.huellaEnsayo).toBe(t.plan);
+  return t;
+}
+const W = (t: { plan: string }, extra: Partial<StudioParams> = {}) => ({ sha: SHA, planHash: t.plan, apply: true, ...extra });
+
+describe("canal privado y huellas", () => {
+  it("la huella de documentos equivale a «sha256sum *.json | sha256sum» ordenado y todo se guarda CIFRADO", async () => {
+    const t = setup();
+    await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash });
+    const manual = crypto.createHash("sha256").update([...NAMES].sort().map((n) => `${crypto.createHash("sha256").update(JSON.stringify(ficha(slugOf(n)))).digest("hex")}  ${n}\n`).join("")).digest("hex");
+    expect(t.lines[0].huellaDocumentos).toBe(manual);
+    expect(t.storage.objects.size).toBe(NAMES.length + 1);
+    for (const [k, v] of t.storage.objects) {
+      expect(k.startsWith(`studio-import/${STUDIO_TENANT}/`)).toBe(true);
+      expect(v.toString("utf8")).not.toContain("secreto-");
+    }
+  });
+  it("la salida pública contiene solo recuentos: ni slugs, ni títulos, ni nombres de fichero ni URLs", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    await t.run("lote", W(t, { lote: "1" }));
+    await t.run("estado");
+    await t.run("verificar", W(t));
+    const text = JSON.stringify(t.lines);
+    for (const bad of ["secreto-", "Titulo inedito", "documento-", "files.example.test", ".json"]) expect(text, bad).not.toContain(bad);
+  });
+  it("preparar exige exactamente un documento Essential y nombres admitidos", async () => {
+    const sinPiloto = setup(source().filter((f) => !/essential/i.test(f.name)));
+    expect((await sinPiloto.run("preparar", { sourceRef: "abc1234" })).code).toBe(1);
+    const raro = setup([...source(), { name: "../x.json", data: Buffer.from("{}") }]);
+    expect((await raro.run("preparar", { sourceRef: "abc1234" })).code).toBe(1);
+    const mal = setup();
+    expect((await mal.run("preparar", { sourceRef: "abc1234", docsHash: "e".repeat(64) })).code).toBe(1);
+    expect(mal.storage.objects.size).toBe(0);
+  });
+});
+
+describe("escritura: ensayo, huella, piloto y lotes", () => {
+  it("sin ensayo previo de esa huella no se escribe nada", async () => {
+    const t = setup();
+    await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash });
+    const r = await t.run("piloto", W(t));
+    expect(r.code).toBe(1);
+    expect(t.mem.pages.size).toBe(0);
+  });
+  it("una huella distinta (otros documentos u otro commit) se rechaza", async () => {
+    const t = await ready();
+    expect((await t.run("piloto", { ...W(t), planHash: "b".repeat(64) })).code).toBe(1);
+    expect((await t.run("piloto", { ...W(t), sha: "c".repeat(40) })).code).toBe(1);
+    expect(t.mem.pages.size).toBe(0);
+  });
+  it("los lotes exigen el piloto; la simulación del piloto no escribe; el piloto crea 1 página, 0 errores y verifica", async () => {
+    const t = await ready();
+    expect((await t.run("lote", W(t, { lote: "1" }))).code).toBe(1);
+    expect(t.mem.pages.size).toBe(0);
+    const sim = await t.run("piloto", W(t, { apply: false }));
+    expect(sim.out.simulacion).toBe(true);
+    expect(t.mem.pages.size).toBe(0);
+    const p = await t.run("piloto", W(t));
+    expect(p.code).toBe(0);
+    expect(p.out).toMatchObject({ pilotoCorrecto: true, errores: 0, documentos: 1 });
+    expect((p.out.paginas as Record<string, number>).created).toBe(1);
+    expect(t.mem.pages.size).toBe(1);
+    expect(t.mem.published).toEqual([]);
+    expect([...t.mem.pages.values()].every((x) => !x.isPublished)).toBe(true);
+    const again = await t.run("piloto", W(t));
+    expect(again.out.piloto).toBe("ya aplicado");
+    expect(t.mem.pages.size).toBe(1);
+  });
+  it("lote de hasta 8 fichas, el resto en el siguiente, sin duplicados al repetir y verificación individual", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    const l1 = await t.run("lote", W(t, { lote: "1" }));
+    expect(l1.code).toBe(0);
+    expect(l1.out.documentos).toBe(STUDIO_BATCH_SIZE);
+    expect(l1.out.verificadas).toBe(STUDIO_BATCH_SIZE);
+    expect(t.mem.pages.size).toBe(1 + STUDIO_BATCH_SIZE);
+    const repeat = await t.run("lote", W(t, { lote: "1" }));
+    expect(repeat.code).toBe(0);
+    expect(t.mem.pages.size).toBe(1 + STUDIO_BATCH_SIZE);
+    const l2 = await t.run("lote", W(t, { lote: "2" }));
+    expect(l2.out.documentos).toBe(2);
+    expect(t.mem.pages.size).toBe(NAMES.length);
+    expect((await t.run("lote", W(t, { lote: "3" }))).code).toBe(1);
+    const st = await t.run("estado");
+    expect(st.out).toMatchObject({ piloto: "correcto", lotesCompletos: 2, lotesTotales: 2 });
+    expect((await t.run("verificar", W(t))).code).toBe(0);
+  });
+  it("reanudación tras un error: se detiene, lo hecho no se repite y el reintento completa sin duplicar", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    t.mem.failUrl.add(`https://files.example.test/${slugOf("documento-f03.json")}.png`);
+    const l1 = await t.run("lote", W(t, { lote: "1" }));
+    expect(l1.code).toBe(1);
+    expect(t.mem.pages.size).toBeLessThan(1 + STUDIO_BATCH_SIZE);
+    const hechas = t.mem.pages.size;
+    t.mem.failUrl.clear();
+    const l1b = await t.run("lote", W(t, { lote: "1" }));
+    expect(l1b.code).toBe(0);
+    expect(t.mem.pages.size).toBe(1 + STUDIO_BATCH_SIZE);
+    expect(hechas).toBeGreaterThanOrEqual(1);
+  });
+  it("una página existente que no creó la importación bloquea el lote sin tocarla", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    t.mem.pages.set(slugOf("documento-f02.json"), { title: "A mano", metaTitle: null, metaDescription: null, isPublished: true, blocks: [] });
+    const l1 = await t.run("lote", W(t, { lote: "1" }));
+    expect(l1.code).toBe(1);
+    expect(t.mem.pages.get(slugOf("documento-f02.json"))!.title).toBe("A mano");
+    expect(t.mem.published).toEqual([]);
+  });
+});
+
+describe("reversión", () => {
+  it("simula primero; retira solo borradores creados por el lote y deja las ajenas, editadas o publicadas", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    await t.run("lote", W(t, { lote: "1" }));
+    const sim = await t.run("revertir", W(t, { apply: false, lote: "1" }));
+    expect(sim.out).toMatchObject({ simulacion: true, fichas: 8, retiradas: 8 });
+    expect(t.mem.pages.size).toBe(9);
+    // una editada a mano queda bloqueada
+    t.mem.pages.get(slugOf("documento-f01.json"))!.title = "Editada a mano";
+    const blocked = await t.run("revertir", W(t, { lote: "1" }));
+    expect(blocked.code).toBe(1);
+    expect(blocked.out.bloqueadas).toMatchObject({ editada: 1 });
+    expect(t.mem.pages.has(slugOf("documento-f01.json"))).toBe(true);
+    expect(t.mem.pages.size).toBe(2);
+    expect(t.mem.pages.has(slugOf("documento-essential.json"))).toBe(true);
+  });
+  it("una página publicada nunca se retira", async () => {
+    const t = await ready();
+    await t.run("piloto", W(t));
+    t.mem.pages.get(slugOf("documento-essential.json"))!.isPublished = true;
+    const r = await t.run("revertir", W(t, { lote: "piloto" }));
+    expect(r.code).toBe(1);
+    expect(t.mem.pages.size).toBe(1);
+  });
+});
+
+describe("acciones del flujo y órdenes permitidas en restore-drill", () => {
+  const wf = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/deploy-elephant-source.yml"), "utf8");
+  const H = "d".repeat(64);
+  it("solo existen las órdenes con empresa y operador fijos; sin overwrite, publish ni empresa", () => {
+    const ok = [
+      `preparar --source-ref=abc1234 --docs-hash=${H}`, "validar", "estado", `ensayo --sha=${SHA}`,
+      `piloto --plan-hash=${H} --sha=${SHA}`, `piloto --plan-hash=${H} --sha=${SHA} --apply`,
+      `lote --lote=3 --plan-hash=${H} --sha=${SHA} --apply`, `verificar --plan-hash=${H} --sha=${SHA}`,
+      `revertir --lote=piloto --plan-hash=${H} --sha=${SHA}`, `revertir --lote=todo --plan-hash=${H} --sha=${SHA} --apply`,
+    ];
+    for (const c of ok) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(true);
+    const bad = [
+      `piloto --sha=${SHA} --apply`, `lote --lote=0 --plan-hash=${H} --sha=${SHA}`, `lote --plan-hash=${H} --sha=${SHA} --apply`,
+      `piloto --plan-hash=${H} --sha=${SHA} --apply --publish`, `piloto --plan-hash=${H} --sha=${SHA} --overwrite`,
+      `piloto --plan-hash=${H} --sha=${SHA} --tenant=otra`, `ensayo`, "preparar", "estado; rm -rf /", "preparar --source-ref=abc1234",
+    ];
+    for (const c of bad) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(false);
+    expect(DRILL_ALLOWED.some((r) => r.source.includes("studio-import"))).toBe(true);
+  });
+  it("las acciones studio-import-* NO son ordinarias: en production usan el entorno con aprobación", () => {
+    const actions = [...wf.matchAll(/^ {10}- (studio-import-[a-z]+)$/gm)].map((m) => m[1]);
+    expect(actions.sort()).toEqual(["studio-import-ensayo", "studio-import-estado", "studio-import-lote", "studio-import-piloto", "studio-import-preparar", "studio-import-revertir", "studio-import-validar", "studio-import-verificar"]);
+    for (const a of actions) expect(ORDINARY_PRODUCTION_ACTIONS as readonly string[], a).not.toContain(a);
+    const env = wf.match(/^ {4}environment: .*$/m)![0];
+    expect(env).not.toContain("studio-import");
+  });
+  it("el flujo no interpola entradas, no usa set -x, no sube artefactos ni imprime variables en esos pasos", () => {
+    const i = wf.indexOf("name: Importación remota de Studio");
+    const step = wf.slice(i, wf.indexOf("# Publicación por lotes de las fichas", i));
+    expect(step).not.toMatch(/\$\{\{/);
+    expect(step).not.toMatch(/set -x|upload-artifact|printenv|\benv\b\s*$/m);
+    expect(wf).not.toMatch(/upload-artifact/);
+  });
+});
+
+describe("modo multiempresa", () => {
+  it("si el proceso no corre en modo multiempresa, las operaciones con la BD fallan sin escribir y sin asignar nada", async () => {
+    const t = setup();
+    await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash });
+    multi = false;
+    const r = await t.run("ensayo", { sha: SHA });
+    expect(r.code).toBe(1);
+    expect(String(r.out.motivo)).toContain("multiempresa");
+    expect(t.mem.pages.size + t.mem.media.length).toBe(0);
+    expect([...t.storage.objects.keys()].some((k) => k.includes("/ensayos/"))).toBe(false);
+    expect((await t.run("validar")).code).toBe(0);
+  });
+});
