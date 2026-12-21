@@ -418,7 +418,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
 }
 
 /** Fuente privada real: repositorio privado de GitHub, token SOLO en variables del servicio restore-drill (nunca en GitHub). */
-export function githubSource(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): (ref: string) => Promise<SourceFile[]> {
+export function githubSource(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): (ref: string, dir?: string) => Promise<SourceFile[]> {
   return async (ref, dirOverride) => {
     const token = env.STUDIO_IMPORT_GH_TOKEN;
     const repo = env.STUDIO_IMPORT_SOURCE_REPO || "jorgemgrande-stack/bigelephant-web";
