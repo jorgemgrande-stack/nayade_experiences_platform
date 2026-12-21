@@ -1,0 +1,5 @@
+# Perfil Soporte disponible (soporte=true)
+/admin/soporte
+/admin/suscripcion
+/admin/ayuda
+/admin/mi-cuenta
