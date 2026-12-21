@@ -72,5 +72,17 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   await m("geoControl.upsertQuery", { queryText: "[LAB] mejor escuela de esquí del valle", intent: "non_branded", priority: 2 });
   await m("seoControl.upsertKeyword", { keyword: "[LAB] clases de esquí", targetUrl: null });
   await m("multichannel.upsertChannel", { name: "[LAB] Canal de ejemplo", kind: "marketplace", provider: "generic", commissionPct: 15, commissionFixedCents: 0, settlementDays: 7 });
+  // ── Tanda 2: venta de referencia (reserva pagada + factura + operativa + transacción, sin pasarela ni correo) y Configuración ──
+  const prod = await first("SELECT id FROM products ORDER BY id LIMIT 1");
+  if (prod) {
+    for (const [i, metodo] of (["efectivo", "transferencia", "otro"] as const).entries()) {
+      await m("crm.reservations.createManual", { customerName: `[LAB] Cliente venta ${i + 1}`, customerEmail: `venta-lab-${i + 1}@lab.invalid`, productId: prod, productName: "Producto de laboratorio", bookingDate: dia(-i * 3), people: 2, amountTotal: 48.4, amountPaid: 48.4, paymentMethod: metodo, channel: "VENTA_DELEGADA", sendConfirmationEmail: false });
+    }
+  }
+  await m("hr.settings.update", { ssCompanyPercent: 31.4, defaultHolidayDays: 22, defaultWeeklyHours: 40, irpfDefaultPercent: 15 });
+  await m("crm.leads.setConsentPolicy", { retentionMonths: 24, destinations: { newsletter: true, analytics: false } });
+  await m("cms.updateSiteSettings", { settings: { businessName: "Empresa Lab SL", businessPhone: "+34000000000", businessEmail: "info@lab.invalid", businessAddress: "Calle Ejemplo 1", paymentVat: "21" } });
+  // Credenciales FALSAS en la bóveda (nunca se llama a integrations.test: no sondea a ningún proveedor)
+  await m("integrations.save", { provider: "brevo_marketing", values: { apiKey: "xkeysib-labfalsa0000000000000000" } });
   return rep;
 }
