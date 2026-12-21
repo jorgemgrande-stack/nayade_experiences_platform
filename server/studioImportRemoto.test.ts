@@ -247,20 +247,21 @@ describe("acciones del flujo y órdenes permitidas en restore-drill", () => {
       `preparar --source-ref=abc1234 --docs-hash=${H}`, "validar", "estado", `ensayo --sha=${SHA}`,
       `piloto --plan-hash=${H} --sha=${SHA}`, `piloto --plan-hash=${H} --sha=${SHA} --apply`,
       `lote --lote=3 --plan-hash=${H} --sha=${SHA} --apply`, `verificar --plan-hash=${H} --sha=${SHA}`,
+      `piloto-completo --source-ref=bandeja --docs-hash=${H} --sha=${SHA}`, `lotes --plan-hash=${H} --sha=${SHA}`, `preparar --source-ref=bandeja --docs-hash=${H}`,
       `revertir --lote=piloto --plan-hash=${H} --sha=${SHA}`, `revertir --lote=todo --plan-hash=${H} --sha=${SHA} --apply`,
     ];
     for (const c of ok) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(true);
     const bad = [
       `piloto --sha=${SHA} --apply`, `lote --lote=0 --plan-hash=${H} --sha=${SHA}`, `lote --plan-hash=${H} --sha=${SHA} --apply`,
       `piloto --plan-hash=${H} --sha=${SHA} --apply --publish`, `piloto --plan-hash=${H} --sha=${SHA} --overwrite`,
-      `piloto --plan-hash=${H} --sha=${SHA} --tenant=otra`, `ensayo`, "preparar", "estado; rm -rf /", "preparar --source-ref=abc1234",
+      `piloto --plan-hash=${H} --sha=${SHA} --tenant=otra`, `lotes --lote=2 --plan-hash=${H} --sha=${SHA}`, `lotes --plan-hash=${H}`, `piloto-completo --source-ref=bandeja --sha=${SHA}`, `ensayo`, "preparar", "estado; rm -rf /", "preparar --source-ref=abc1234",
     ];
     for (const c of bad) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(false);
     expect(DRILL_ALLOWED.some((r) => r.source.includes("studio-import"))).toBe(true);
   });
   it("las acciones studio-import-* NO son ordinarias: en production usan el entorno con aprobación", () => {
-    const actions = [...wf.matchAll(/^ {10}- (studio-import-[a-z]+)$/gm)].map((m) => m[1]);
-    expect(actions.sort()).toEqual(["studio-import-ensayo", "studio-import-estado", "studio-import-lote", "studio-import-piloto", "studio-import-preparar", "studio-import-revertir", "studio-import-validar", "studio-import-verificar"]);
+    const actions = [...wf.matchAll(/^ {10}- (studio-import-[a-z-]+)$/gm)].map((m) => m[1]);
+    expect(actions.sort()).toEqual(["studio-import-ensayo", "studio-import-estado", "studio-import-lote", "studio-import-lotes", "studio-import-piloto", "studio-import-piloto-completo", "studio-import-preparar", "studio-import-revertir", "studio-import-validar", "studio-import-verificar"]);
     for (const a of actions) expect(ORDINARY_PRODUCTION_ACTIONS as readonly string[], a).not.toContain(a);
     const env = wf.match(/^ {4}environment: .*$/m)![0];
     expect(env).not.toContain("studio-import");
@@ -285,5 +286,68 @@ describe("modo multiempresa", () => {
     expect(t.mem.pages.size + t.mem.media.length).toBe(0);
     expect([...t.storage.objects.keys()].some((k) => k.includes("/ensayos/"))).toBe(false);
     expect((await t.run("validar")).code).toBe(0);
+  });
+});
+
+describe("dos ejecuciones: piloto completo (A) y lotes (B), y bandeja privada", () => {
+  const A = (t: ReturnType<typeof setup>, extra: Partial<StudioParams> = {}) => t.run("piloto-completo", { sourceRef: "bandeja", docsHash: t.docsHash, sha: SHA, ...extra });
+  const putTray = async (t: ReturnType<typeof setup>) => {
+    for (const f of source()) await t.storage.putBuffer(`studio-import/${STUDIO_TENANT}/bandeja/${f.name}`, f.data);
+  };
+  it("A: lee la bandeja, borra los originales en claro y deja el piloto aplicado y verificado, sin contenido en la salida", async () => {
+    const t = setup();
+    await putTray(t);
+    const r = await A(t);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatchObject({ pilotoVerificado: true, huellaEnsayo: t.plan });
+    expect(t.mem.pages.size).toBe(1);
+    expect([...t.storage.objects.keys()].some((k) => k.includes("/bandeja/"))).toBe(false);
+    const text = JSON.stringify(t.lines);
+    for (const bad of ["secreto-", "Titulo inedito", "documento-", ".json"]) expect(text, bad).not.toContain(bad);
+  });
+  it("A con una huella de documentos distinta no copia ni escribe nada y conserva la bandeja", async () => {
+    const t = setup();
+    await putTray(t);
+    expect((await A(t, { docsHash: "e".repeat(64) })).code).toBe(1);
+    expect(t.mem.pages.size).toBe(0);
+    expect([...t.storage.objects.keys()].filter((k) => k.includes("/bandeja/")).length).toBe(NAMES.length);
+  });
+  it("B exige A con la misma huella; después aplica los lotes en orden y se puede repetir sin duplicar", async () => {
+    const t = setup();
+    await putTray(t);
+    expect((await t.run("lotes", { sha: SHA, planHash: t.plan })).code).toBe(1);
+    await A(t);
+    expect((await t.run("lotes", { sha: SHA, planHash: "f".repeat(64) })).code).toBe(1);
+    const b = await t.run("lotes", { sha: SHA, planHash: t.plan });
+    expect(b.code).toBe(0);
+    expect(b.out).toMatchObject({ lotes: 2, lotesCompletos: 2, ok: true });
+    expect(t.mem.pages.size).toBe(NAMES.length);
+    expect((await t.run("lotes", { sha: SHA, planHash: t.plan })).code).toBe(0);
+    expect(t.mem.pages.size).toBe(NAMES.length);
+  });
+  it("B se detiene ante el primer error y al repetirla reanuda sin duplicar", async () => {
+    const t = setup();
+    await putTray(t);
+    await A(t);
+    t.mem.failUrl.add(`https://files.example.test/${slugOf("documento-f09.json")}.png`);
+    const b = await t.run("lotes", { sha: SHA, planHash: t.plan });
+    expect(b.code).toBe(1);
+    expect(t.mem.pages.size).toBeLessThan(NAMES.length);
+    t.mem.failUrl.clear();
+    expect((await t.run("lotes", { sha: SHA, planHash: t.plan })).code).toBe(0);
+    expect(t.mem.pages.size).toBe(NAMES.length);
+  });
+  it("tras revertir el piloto, B deja de estar disponible", async () => {
+    const t = setup();
+    await putTray(t);
+    await A(t);
+    await t.run("revertir", { sha: SHA, planHash: t.plan, lote: "piloto", apply: true });
+    expect((await t.run("lotes", { sha: SHA, planHash: t.plan })).code).toBe(1);
+  });
+  it("estado sin paquete indica la bandeja (sin credenciales)", async () => {
+    const t = setup();
+    const r = await t.run("estado");
+    expect(r.code).toBe(0);
+    expect(String(r.out.bandeja)).toContain("studio-import/big-elephant/bandeja/");
   });
 });

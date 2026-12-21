@@ -30,9 +30,11 @@ const K = {
   state: `${PREFIX}/estado.json`,
   rehearsal: (hash: string) => `${PREFIX}/ensayos/${hash}.json`,
   report: (id: string) => `${PREFIX}/informes/${id}.json`,
+  /** Bandeja de entrada: documentos en claro depositados por Dirección en el bucket privado; `preparar` los cifra y los borra. */
+  tray: `${PREFIX}/bandeja/`,
 };
 
-export type StudioOp = "preparar" | "validar" | "ensayo" | "piloto" | "lote" | "verificar" | "estado" | "revertir";
+export type StudioOp = "preparar" | "validar" | "ensayo" | "piloto" | "lote" | "verificar" | "estado" | "revertir" | "piloto-completo" | "lotes";
 
 export interface StudioParams {
   op: StudioOp;
@@ -83,7 +85,8 @@ interface Rehearsal {
   at: string;
 }
 
-type StudioState = BatchState & { reverted?: number };
+/** `pilotoVerificado`: huella del plan con la que una pasada completa dejó el piloto aplicado y verificado (requisito de `lotes`). */
+type StudioState = BatchState & { reverted?: number; pilotoVerificado?: string };
 
 const sha256 = (b: Buffer | string) => crypto.createHash("sha256").update(b).digest("hex");
 const tally = <T>(xs: T[], f: (x: T) => string) => xs.reduce<Record<string, number>>((o, x) => ((o[f(x)] = (o[f(x)] ?? 0) + 1), o), {});
@@ -113,6 +116,7 @@ async function getJson<T>(io: StudioIO, key: string): Promise<T | null> {
 }
 
 class Refuse extends Error {}
+class Stop extends Error {}
 const refuse = (m: string): never => {
   throw new Refuse(m);
 };
@@ -182,8 +186,10 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
   const out = (o: Record<string, unknown>) => io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ...o });
   try {
     if (p.op === "preparar") {
-      if (!p.sourceRef || !/^[0-9a-f]{7,40}$/.test(p.sourceRef)) return refuse("Falta la referencia de la fuente privada (commit)") as never;
-      const src = await io.fetchSource(p.sourceRef);
+      const fromTray = p.sourceRef === "bandeja";
+      if (!p.sourceRef || (!fromTray && !/^[0-9a-f]{7,40}$/.test(p.sourceRef))) return refuse("Falta la fuente privada (commit o «bandeja»)") as never;
+      const trayObjs = fromTray ? (await io.storage.list(K.tray)).filter((o) => o.key.toLowerCase().endsWith(".json")) : [];
+      const src: SourceFile[] = fromTray ? await Promise.all(trayObjs.map(async (o) => ({ name: o.key.slice(K.tray.length), data: (await io.storage.getBuffer(o.key)) ?? Buffer.alloc(0) }))) : await io.fetchSource(p.sourceRef);
       if (!src.length || src.length > MAX_FILES) return refuse(`El paquete debe tener entre 1 y ${MAX_FILES} documentos`) as never;
       if (src.some((f) => !NAME_RE.test(f.name))) return refuse("Hay nombres de fichero no admitidos") as never;
       const pilots = src.filter((f) => /essential/i.test(f.name));
@@ -197,7 +203,39 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
       for (const f of src) await putPrivate(io, K.doc(f.name), f.data);
       const manifest: Manifest = { version: 1, tenant: STUDIO_TENANT, sourceRef: p.sourceRef, docsHash, pilotFile: pilots[0].name, files, preparedAt: new Date(now()).toISOString() };
       await putJson(io, K.manifest, manifest);
-      out({ documentos: files.length, bytes: files.reduce((s, f) => s + f.bytes, 0), huellaDocumentos: docsHash, ok: true });
+      // Los originales en claro de la bandeja se retiran en cuanto el paquete cifrado queda guardado
+      for (const o of trayObjs) await io.storage.delete(o.key);
+      out({ documentos: files.length, origen: fromTray ? "bandeja" : "repositorio privado", bytes: files.reduce((s, f) => s + f.bytes, 0), huellaDocumentos: docsHash, ok: true });
+      return { code: 0 };
+    }
+
+    if (p.op === "piloto-completo") {
+      // Ejecución A: preparar + validar + ensayo + piloto (simulación y aplicación) + verificar, con la huella calculada aquí
+      if (!p.docsHash || !p.sha || !p.sourceRef) return refuse("Faltan fuente, huella de documentos o commit") as never;
+      const step = async (op: StudioOp, extra: Partial<StudioParams> = {}) => {
+        const r = await runStudioOp({ ...p, op, apply: false, ...extra }, io);
+        if (r.code !== 0) throw new Stop(op);
+      };
+      const plan0 = planHashOf(p.docsHash, p.sha);
+      await step("preparar");
+      await step("validar");
+      await step("ensayo");
+      const w = { planHash: plan0 };
+      await step("piloto", w);
+      await step("piloto", { ...w, apply: true });
+      await step("verificar", w);
+      const st = await loadState(io);
+      if (!st) return refuse("Sin estado tras el piloto") as never;
+      st.pilotoVerificado = plan0;
+      await putJson(io, K.state, st);
+      out({ pilotoVerificado: true, huellaEnsayo: plan0, ok: true });
+      return { code: 0 };
+    }
+
+    // Ruta de la bandeja (bucket y prefijo, sin credenciales) para quien deposite los documentos
+    const tray = io.storage.describe().replace(/@.*$/, "") + K.tray;
+    if (p.op === "estado" && !(await getJson<Manifest>(io, K.manifest))) {
+      out({ paquete: "sin preparar", bandeja: tray, ok: true });
       return { code: 0 };
     }
 
@@ -243,6 +281,24 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
     const state = await loadState(io);
     const prepared = B.prepareBatch(inputs).docs;
     const pilotDone = !!state && Object.values(state.docs).some((d) => d.status === "done" && d.pilot && d.file === manifest.pilotFile);
+
+    if (p.op === "lotes") {
+      // Ejecución B: lotes 1..N en orden, cada uno con simulación, aplicación y verificación individual; para ante el primer error
+      if (!state?.pilotoVerificado || state.pilotoVerificado !== plan || !pilotDone) return refuse("El piloto debe estar aplicado y verificado con esta huella (ejecución previa del piloto completo)") as never;
+      const total = Math.ceil((manifest.files.length - 1) / STUDIO_BATCH_SIZE);
+      const step = async (op: StudioOp, extra: Partial<StudioParams> = {}) => {
+        const r = await runStudioOp({ ...p, op, apply: false, ...extra }, io);
+        if (r.code !== 0) throw new Stop(`${op} ${extra.lote ?? ""}`);
+      };
+      await step("verificar");
+      for (let n = 1; n <= total; n++) {
+        await step("lote", { lote: String(n) });
+        await step("lote", { lote: String(n), apply: true });
+      }
+      await step("verificar");
+      out({ lotes: total, lotesCompletos: total, ok: true });
+      return { code: 0 };
+    }
 
     if (p.op === "verificar") {
       if (!state) return refuse("No hay estado: no hay nada que verificar") as never;
@@ -331,6 +387,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
         }
       });
       if (p.apply) {
+        if (done.length) delete state.pilotoVerificado;
         for (const k of done) delete state.docs[k];
         state.reverted = (state.reverted ?? 0) + done.length;
         state.updatedAt = new Date(now()).toISOString();
@@ -343,7 +400,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
     return refuse("Orden no reconocida") as never;
   } catch (e) {
     // Nunca el mensaje de una excepción de la BD o del motor: puede citar un slug o un texto. Solo clase y código.
-    const kind = e instanceof Refuse ? e.message : `${e instanceof Error ? e.name : "Error"}${(e as { code?: string })?.code ? ` ${(e as { code?: string }).code}` : ""}`;
+    const kind = e instanceof Stop ? `detenido en ${e.message.trim()}` : e instanceof Refuse ? e.message : `${e instanceof Error ? e.name : "Error"}${(e as { code?: string })?.code ? ` ${(e as { code?: string }).code}` : ""}`;
     io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ok: false, motivo: kind });
     return { code: 1 };
   }

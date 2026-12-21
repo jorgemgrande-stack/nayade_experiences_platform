@@ -769,7 +769,7 @@ async function main() {
         const sub = args[1] ?? "";
         const argOf = (name: string) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
         const { runStudioOp, githubSource, STUDIO_TENANT } = await import("./studioImportOp");
-        const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir"] as const).find((o) => o === sub);
+        const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir", "piloto-completo", "lotes"] as const).find((o) => o === sub);
         if (!op) die("studio-import: orden no válida");
         const { storage } = backupStorageFromEnv(process.env);
         if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");

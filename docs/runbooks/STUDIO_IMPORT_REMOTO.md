@@ -54,3 +54,14 @@ Tras revertir, la ficha puede volver a importarse.
 
 El informe detallado (por ficha, con causas) de cada ejecución queda cifrado en `studio-import/big-elephant/informes/`; solo es legible desde Railway.
 Para depurar un documento sin salir del canal privado: validar en local con `pnpm exec tsx scripts/studio/import.ts batch validate <carpeta> --tenant big-elephant`.
+
+## Dos ejecuciones protegidas (recomendado)
+
+- A `studio-import-piloto-completo` (`fuente=bandeja` o commit del repositorio privado, `expected_plan_hash=<huella de documentos>`): preparar, validar, ensayo, piloto (simulación y aplicación) y verificación, en una sola orden. La huella del plan se calcula dentro con documentos + commit + empresa y se imprime como `huellaEnsayo`. Deja marcado el piloto como verificado con esa huella.
+- Revisión humana del piloto en Studio (no es una acción).
+- B `studio-import-lotes` (`expected_plan_hash=<huellaEnsayo de A>`): solo disponible si A dejó el piloto verificado con esa misma huella. Verifica el piloto, y por cada lote (hasta 8 fichas) simula, aplica y verifica cada ficha; se detiene ante el primer error y repetirla reanuda sin duplicar. Cierra con una verificación final.
+- Las acciones sueltas (preparar, validar, ensayo, piloto, lote, verificar, revertir, estado) siguen disponibles.
+
+## Canal alternativo sin token: bandeja privada
+
+En vez de leer el repositorio privado (`STUDIO_IMPORT_GH_TOKEN`), los documentos pueden depositarse en el bucket privado de copias, en `<prefijo de copias>/studio-import/big-elephant/bandeja/` (la ruta exacta la imprime `studio-import-estado` mientras no hay paquete), con `fuente=bandeja`. `preparar` los lee, comprueba la huella, guarda la copia cifrada y borra los originales en claro de la bandeja. Quien deposita lo hace desde su sesión autenticada del panel de Railway (sin credenciales en ningún equipo).
