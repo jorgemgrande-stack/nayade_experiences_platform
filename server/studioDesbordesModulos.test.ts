@@ -25,7 +25,20 @@ describe("módulos con textos largos", () => {
   it("llamada a la acción: título y texto parten palabras largas (300 % de zoom)", () => {
     expect(s).toContain(`className="${WRAP} font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />`);
   });
-  it("red de seguridad: el contenedor de cada bloque rompe palabras que no caben", () => {
+  it("ST-07: los títulos de bloque (headingClass) parten palabras largas con «anywhere» en lienzo y web", () => {
+    const m = s.match(/function headingClass\(first: boolean\) \{[\s\S]*?\n\}/);
+    expect(m).not.toBeNull();
+    expect(m![0]).toContain(`min-w-0 max-w-full ${WRAP}`);
+    // text, stats, features y pricing usan headingClass en su título; cta lleva la regla propia
+    for (const type of ["TextBlock", "StatsBlock", "FeaturesBlock", "PricingBlock"]) {
+      const i = s.indexOf(`function ${type}(`);
+      expect(i, type).toBeGreaterThan(-1);
+      expect(s.slice(i, i + 1500), type).toContain("headingClass(first)");
+    }
+    const c = s.indexOf("function CtaBlock(");
+    expect(s.slice(c, c + 1500)).toContain(WRAP);
+  });
+  it("red de seguridad:el contenedor de cada bloque rompe palabras que no caben", () => {
     // Tolera el modificador opcional de #1411 («Textos largos») entre la red de seguridad y el margen superior.
     expect(s).toMatch(/const outerCls = cn\("scroll-mt-24 \[overflow-wrap:break-word\]"(, s\.longText === "wrap" && "studio-wrap")?, MARGIN_TOP/);
   });

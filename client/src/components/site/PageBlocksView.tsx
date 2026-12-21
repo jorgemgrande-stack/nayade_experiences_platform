@@ -127,7 +127,9 @@ const HoverCtx = createContext<{ id: string | null; set: (id: string | null) => 
 const STUDIO_ACCENT = "#5b5bf6";
 
 function headingClass(first: boolean) {
-  return first ? "font-heading text-3xl md:text-4xl font-bold leading-tight text-primary" : "font-heading text-2xl md:text-3xl font-bold text-foreground";
+  // «anywhere» (no «break-word»): solo así la palabra larga reduce el ancho mínimo y no ensancha la página en móvil (ST-07)
+  const wrap = "min-w-0 max-w-full [overflow-wrap:anywhere]";
+  return first ? `${wrap} font-heading text-3xl md:text-4xl font-bold leading-tight text-primary` : `${wrap} font-heading text-2xl md:text-3xl font-bold text-foreground`;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────
