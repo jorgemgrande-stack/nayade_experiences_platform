@@ -58,13 +58,13 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   const restId = (rest?.id ?? rest?.restaurantId ?? (await first("SELECT id FROM restaurants WHERE slug = 'restaurante-lab'"))) as number | undefined;
   if (restId) {
     const room = await m("restaurantNet.createRoom", { restaurantId: restId, name: "[LAB] Salón principal", kind: "salon" });
-    const roomId = (room?.id ?? (await first("SELECT id FROM restaurant_rooms LIMIT 1"))) as number | undefined;
+    const roomId = (room?.id ?? (await first("SELECT id FROM dining_rooms LIMIT 1"))) as number | undefined;
     if (roomId) for (const [i, code] of ["M1", "M2", "M3"].entries()) await m("restaurantNet.createTable", { roomId, code, shape: i === 1 ? "round" : "square", capacity: 4, posX: 60 + i * 120, posY: 80 });
     await m("restaurantNet.upsertMenuItem", { restaurantId: restId, name: "[LAB] Ensalada de la casa", description: "Dato de laboratorio", category: "Entrantes", price: 9.5, taxRate: 10, station: "frio" });
     await m("restaurantNet.upsertMenuItem", { restaurantId: restId, name: "[LAB] Arroz del día", description: "Dato de laboratorio", category: "Principales", price: 16, taxRate: 10, station: "caliente" });
     await m("restaurantNet.upsertStation", { restaurantId: restId, name: "frio", tone: "neutral", slaMinutes: 10 });
     await m("restaurantNet.upsertStation", { restaurantId: restId, name: "caliente", tone: "neutral", slaMinutes: 15 });
-    const mesa = await first("SELECT id FROM restaurant_tables ORDER BY id LIMIT 1");
+    const mesa = await first("SELECT id FROM dining_tables ORDER BY id LIMIT 1");
     if (mesa) await m("restaurantNet.openOrder", { tableId: mesa, guests: 2, customerName: "[LAB] Mesa de laboratorio" });
   }
 
@@ -85,7 +85,7 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
   await m("cms.updateSiteSettings", { settings: { businessName: "Empresa Lab SL", businessPhone: "+34000000000", businessEmail: "info@lab.invalid", businessAddress: "Calle Ejemplo 1", paymentVat: "21" } });
   // Credenciales FALSAS en la bóveda (nunca se llama a integrations.test: no sondea a ningún proveedor)
   await m("integrations.save", { provider: "brevo_marketing", values: { apiKey: "xkeysib-labfalsa0000000000000000" } });
-  await seedTanda3({ ess, co, rep, m, sql, first, dia, hoy, periodo, prod });
+  await seedTanda3({ ess, co, ck, rep, m, sql, first, dia, hoy, periodo, prod });
   return rep;
 }
 
@@ -94,7 +94,7 @@ export async function seedMinimos(ess: Ess, co: "a" | "b", ck: string) {
  * Reglas: nada que envíe correo, cobre o llame a un tercero (sin `integrations.test`, `sendNow`, `sendEmail`, pasarela, IA ni IMAP).
  * Todo con la marca [LAB] y correos @lab.invalid. Mejor esfuerzo: un alta que falla se cuenta y se avisa, no tumba la pila.
  */
-async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallos: string[] }; m: (p: string, i: unknown) => Promise<any>; sql: (w: string, q: string, p?: unknown[]) => Promise<void>; first: (q: string) => Promise<number | undefined>; dia: (d: number) => string; hoy: Date; periodo: string; prod?: number }) {
+async function seedTanda3(c: { ess: Ess; co: "a" | "b"; ck: string; rep: { ok: number; fallos: string[] }; m: (p: string, i: unknown) => Promise<any>; sql: (w: string, q: string, p?: unknown[]) => Promise<void>; first: (q: string) => Promise<number | undefined>; dia: (d: number) => string; hoy: Date; periodo: string; prod?: number }) {
   const { m, sql, first, dia, prod } = c;
   const idOf = (r: any) => (r?.id ?? r?.insertId ?? r?.[0]?.id) as number | undefined;
   const cat = await first("SELECT id FROM categories ORDER BY id LIMIT 1");
@@ -155,6 +155,8 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
   if (file && sup) {
     await m("travel.addService", { fileId: file, service: { kind: "alojamiento", source: "proveedor", supplierId: sup, title: "[LAB] Hotel", quantity: 1, pricingMode: "neto", amountCents: 100000, netCents: 70000 } });
     await m("travel.generateQuote", { id: file });
+    // El presupuesto nace en borrador y solo sale con el envío del CRM (correo): en el laboratorio se marca enviado por SQL, sin enviar nada
+    await sql("quotes enviado", "UPDATE quotes SET status = 'enviado' WHERE status = 'borrador' ORDER BY id DESC LIMIT 1");
     await m("travel.convertToReservation", { id: file });
   }
 
@@ -201,6 +203,12 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; rep: { ok: number; fallo
     const compra = cl ? await m("careNet.sellPack", { packId: carePack, clientId: cl, sessionId: ses, payments: [{ method: "cash", amount: 200 }], requestKey: "lab-pack-0001" }) : undefined;
     const slot = await first("SELECT id FROM spa_slots ORDER BY id LIMIT 1");
     if (cl && slot) await m("careNet.counterAppointment", { clientId: cl, slotId: slot, persons: 1, ...(compra ? { purchaseId: idOf(compra) ?? compra.purchaseId } : {}) });
+  }
+
+  { // Diagnóstico de Care-net (se imprime en stack.log)
+    const f = await c.ess.q(c.co, "careNet.spaReservations", { from: dia(7), to: dia(-21) }, c.ck).catch((e: unknown) => ({ status: 0, text: String(e), json: null }) as any);
+    const sl = await c.ess.sql(c.co, "SELECT id, date, startTime, status FROM spa_slots ORDER BY id LIMIT 2").catch(() => []);
+    console.log(`[diag] careNet.spaReservations -> ${f.status} ${String(f.text).slice(0, 220)} | slots ${JSON.stringify(sl)}`);
   }
 
   // ── Restaurantes: turno y reserva sin pago ──────────────────────────────────────────────────────────
