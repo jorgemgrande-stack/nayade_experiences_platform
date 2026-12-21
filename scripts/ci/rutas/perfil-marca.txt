@@ -1,0 +1,5 @@
+# Perfil marca propia
+/admin
+/admin/crm/clientes
+/admin/configuracion
+/admin/configuracion/marca
