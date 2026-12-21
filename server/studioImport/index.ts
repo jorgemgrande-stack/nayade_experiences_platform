@@ -15,4 +15,5 @@ export function runStudioImport(tenant: string, document: unknown, opts: StudioI
 }
 
 export * from "./engine";
+export * from "./batch";
 export { downloadMedia, MEDIA_ALLOWED_MIME } from "./download";
