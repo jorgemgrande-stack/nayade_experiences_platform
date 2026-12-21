@@ -383,7 +383,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "highlighted", label: "Destacar este plan", kind: "select", options: ON_OFF },
       ],
     },
-    { key: "billing", label: "Selector mensual / anual", kind: "select", optional: true, options: [{ value: "off", label: "No mostrar" }, { value: "on", label: "Mostrar (usa el precio anual de cada plan)" }] },
+    { key: "billing", label: "Selector mensual / anual", kind: "select", optional: true, options: [{ value: "off", label: "No mostrar" }, { value: "on", label: "Mostrar (precio anual de cada plan; los enlazados al catálogo usan su tarifa anual)" }] },
     { key: "monthlyLabel", label: "Rótulo «mensual»", kind: "text", optional: true, max: 30 },
     { key: "annualLabel", label: "Rótulo «anual»", kind: "text", optional: true, max: 30 },
     { key: "annualBadge", label: "Etiqueta junto a «anual» (opcional)", kind: "text", optional: true, max: 30 },
