@@ -13,6 +13,10 @@ Este archivo proporciona a Claude (en VS Code o cualquier entorno de desarrollo)
 > - Si falta una función, se implementa; si un inspector se queda corto, se amplía; nada de APIs privadas, scripts ni JSON a mano para suplir carencias, ni excepciones para la web de un cliente concreto.
 > - Antes de dar algo por terminado: ¿lo hace una persona desde la interfaz?, ¿puede modificarlo después sin un desarrollador?, ¿puede repetirlo en otra página?, ¿está disponible para otros clientes?, ¿sin tocar código ni base de datos?
 
+> **Delimitación de alcance ([docs/elephant-source/DELIMITACION_ALCANCE_NAYADE.md](docs/elephant-source/DELIMITACION_ALCANCE_NAYADE.md)).**
+> - Náyade Experiences no forma parte del proyecto Big Elephant: no se comprueba su dominio, no se usa como entorno de pruebas ni como referencia funcional, y no se modifica su configuración, datos o infraestructura ni se le aplican migraciones o despliegues.
+> - La compatibilidad del código compartido se mantiene con pruebas automatizadas y entornos aislados; las verificaciones de Big Elephant, solo en sus propios entornos y empresas de prueba autorizadas.
+
 ---
 
 ## Identidad del Proyecto
@@ -24,7 +28,7 @@ Este repositorio (nombre histórico `nayade_experiences_platform`; destino: `ele
 - el **plano de control** (`/cp/v1`, Elephant Control): empresas, licencias, catálogo y tarifas, suscripciones, pruebas gratuitas.
 
 **Lo que hay que saber antes de tocar nada:**
-- **La aplicación sigue en producción** como la instalación histórica de **Náyade Experiences** (`www.nayadeexperiences.es`, una sola empresa, `TENANT_MODE=single`). Sirve tráfico real: las reglas operativas de abajo existen por eso.
+- **Histórico (fuera de alcance, ver la delimitación de arriba):** la aplicación nació como la instalación de **Náyade Experiences** (`www.nayadeexperiences.es`, una sola empresa, `TENANT_MODE=single`). Sirve tráfico real: las reglas operativas de abajo existen por eso.
 - **«Skicenter» no es este producto.** Aparece solo como marca y dominio por defecto heredados; no hay código de escuelas de esquí (eso será Elephant Ski Net, un módulo aparte). La identidad del producto vive en `server/_core/productIdentity.ts`; la marca de cada cliente, en su configuración.
 - **Catálogo y tarifas oficiales:** `server/catalog/` (ver `docs/runbooks/CATALOGO_ELEPHANT_SOURCE.md`).
 
