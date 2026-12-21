@@ -17,7 +17,7 @@ import { trpc } from "@/lib/trpc";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { Button } from "@/components/ui/button";
 import { NUMBERS_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
-import { PILOT_MODULES, pilotAction } from "@shared/connectPilot";
+import { PHONE_INCLUDES, PILOT_MODULES, VOICE_INCLUDES, numberOptionsCopy, pilotAction } from "@shared/connectPilot";
 import { panelTextNow as px } from "@/i18n/usePanelText";
 import { fichaPath } from "./LockedFeature";
 
@@ -76,20 +76,7 @@ export function PilotCards() {
   );
 }
 
-/**
- * Elephant Phone: qué funciona hoy y qué no, honesto. «Simulado» = probado solo contra un proveedor simulado; «Previsto» =
- * sin desarrollar. Ninguna de las dos se presenta como operativa contra el proveedor real.
- */
-export const PHONE_INCLUDES: ReadonlyArray<{ title: string; text: string; status: "simulated" | "planned" }> = [
-  { title: "Gestión de numeración", text: "Consulta el catálogo, conecta tu cuenta, sincroniza tus números y asígnalos a cada servicio compatible.", status: "simulated" },
-  { title: "Centralita virtual y extensiones", text: "Extensiones, grupo de atención, saludo y destino si nadie contesta.", status: "simulated" },
-  { title: "SMS", text: "Envío y bandeja de respuestas, cuando el proveedor y el número lo permiten.", status: "simulated" },
-  { title: "Diagnóstico de conexión", text: "Qué responde, qué falta configurar y desde cuándo se comprobó.", status: "simulated" },
-  { title: "Horarios, desvíos y grupos de llamadas", text: "Horarios de atención y reglas de desvío más allá del grupo básico.", status: "planned" },
-  { title: "Locuciones y menús IVR", text: "Mensajes de bienvenida y menús de opciones.", status: "planned" },
-  { title: "Buzón de voz", text: "Mensajes dejados fuera de horario.", status: "planned" },
-  { title: "Historial y estadísticas de llamadas", text: "Registro de llamadas y estadísticas.", status: "planned" },
-];
+export { PHONE_INCLUDES, VOICE_INCLUDES };
 export function PhoneIncludes() {
   return (
     <section aria-labelledby="cx-incluye-phone" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="phone-includes">
@@ -109,13 +96,6 @@ export function PhoneIncludes() {
   );
 }
 
-/** Qué incluye Elephant Voice, a simple vista: el cliente debe ver que la telefonía va dentro, no solo el agente de voz. */
-export const VOICE_INCLUDES: ReadonlyArray<{ title: string; text: string }> = [
-  { title: "Elephant Phone (telefonía)", text: "Incluye toda la telefonía convencional de Elephant Phone: llamadas con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor." },
-  { title: "Centralita virtual", text: "Extensiones, grupos, saludo, horarios y qué hacer si nadie contesta." },
-  { title: "Numeración", text: "Consulta el catálogo, usa tu número y asígnalo a cada servicio compatible." },
-  { title: "Agente de voz con IA", text: "Atiende llamadas, resuelve dudas y transfiere a una persona. Se configura aparte y se puede dejar para después." },
-];
 export function VoiceIncludes() {
   return (
     <section aria-labelledby="cx-incluye" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="voice-includes">
@@ -137,7 +117,8 @@ export function VoiceIncludes() {
 /** Fichas de Elephant WhatsApp AI y Elephant Voice: cómo conseguir el número y, si ya está contratado, en qué punto va. */
 export function NumberOptions({ productKey }: { productKey: string }) {
   const s = usePilotSituation();
-  const isWhatsapp = productKey === "connect-whatsapp-ai";
+  const copy = numberOptionsCopy(productKey);
+  const isWhatsapp = copy.isWhatsapp;
   const has = isWhatsapp ? s.hasWhatsapp : s.hasVoice;
   const step = trpc.zadarma.whatsappStep.useQuery(undefined, { enabled: isWhatsapp && has && s.telephonyOn, retry: false });
   const meta = trpc.whatsappCloud.status.useQuery(undefined, { enabled: isWhatsapp && has, retry: false });
@@ -147,16 +128,16 @@ export function NumberOptions({ productKey }: { productKey: string }) {
   return (
     <section aria-labelledby="cx-numero" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="number-options">
       <h2 id="cx-numero" className="flex items-center gap-2 text-lg font-semibold text-foreground">
-        <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(isWhatsapp ? "El número de WhatsApp" : "El número de tu agente de voz")}
+        <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(copy.title)}
       </h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Conseguir un número nuevo")}</p>
-          <p className="text-muted-foreground">{px("Si es un +34, lo contratas tú en Zadarma y queda a tu nombre; Elephant lo detecta y lo configura. Está en piloto, en simulación.")}</p>
+          <p className="text-muted-foreground">{px("Lo contratas tú directamente con tu proveedor de telefonía y queda a tu nombre; Elephant lo detecta y lo configura. La numeración española (+34) tiene requisitos y restricciones del proveedor: confírmalos con él antes de contratar. Hoy está en piloto, en simulación.")}</p>
         </div>
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Usar mi número")}</p>
-          <p className="text-muted-foreground">{px(isWhatsapp ? "Un número de WhatsApp Business o un móvil que ya tienes. La conexión con Meta es un paso aparte." : "Un número que ya tienes y que quieres que atienda tu agente de voz.")}</p>
+          <p className="text-muted-foreground">{px(copy.own)}</p>
         </div>
       </div>
       {has && (
@@ -185,7 +166,7 @@ export function NumberOptions({ productKey }: { productKey: string }) {
             </Button>
           )}
           <Button asChild size="sm" variant="outline" className="rounded-xl">
-            <Link href={managePath}>{px(isWhatsapp ? "Elegir o cambiar el número" : "Ver mis números")}</Link>
+            <Link href={managePath}>{px(copy.manage)}</Link>
           </Button>
         </>
       )}
