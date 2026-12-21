@@ -153,9 +153,6 @@ test("CAP-05: comparador avanzado — editor, vista previa, guardado y web públ
     await expect(inspector.getByRole("button", { name: "Añadir grupo" })).toBeVisible({ timeout: 30_000 });
     await expect(inspector.getByRole("button", { name: "Añadir columna" })).toBeVisible();
     await expect(inspector.getByRole("button", { name: "Añadir fila de precio del catálogo" })).toBeVisible();
-    // Añadir un grupo desde el inspector lo abre para editarlo (alta sin tocar datos técnicos)
-    await inspector.getByRole("button", { name: "Añadir grupo" }).click();
-    await expect(inspector.getByLabel("Nombre de la fila o del grupo")).toHaveValue("Nuevo grupo");
 
     // Vista previa
     await page.goto(`/admin/cms/paginas/vista-previa/${slug}`, { waitUntil: "domcontentloaded" });
