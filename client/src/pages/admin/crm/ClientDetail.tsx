@@ -25,6 +25,7 @@ import { toastError } from "@/lib/errorMessage";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { EntityTagsDialog, TagChip, useCrmCanWrite } from "@/components/admin/crm/CrmParts";
 import { ClientFormDialog } from "@/components/admin/crm/ClientFormDialog";
 import { CustomerEmailDeliveryList, CustomerEmailDeliveryWarning } from "@/components/admin/crm/CustomerEmailDelivery";
@@ -406,7 +407,7 @@ export default function ClientDetail({ id }: { id: number }) {
                           <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span>{n.authorName ?? t("crmClientDetail.team")} · {fmtDate(n.createdAt as unknown as string)}</span>
                             {canEdit && (
-                              <button type="button" onClick={() => deleteNote.mutate({ clientId: id, noteId: n.id })} disabled={deleteNote.isPending} className="font-medium text-destructive hover:underline">
+                              <button type="button" onClick={async () => { if (!(await confirmAction({ description: t("crmClientDetail.confirmDeleteNote"), destructive: true }))) return; deleteNote.mutate({ clientId: id, noteId: n.id }); }} disabled={deleteNote.isPending} className="font-medium text-destructive hover:underline">
                                 {t("crmClientDetail.deleteNote")}
                               </button>
                             )}

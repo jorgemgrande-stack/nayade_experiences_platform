@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogFo
 import { toast } from "sonner";
 import { FileText, Search, Eye, Send, CheckCircle, XCircle, Clock, Mail, Download, RefreshCw, Copy, ArrowUpRight, Banknote, FileDown, Sparkles, Receipt, CreditCard, Upload, ExternalLink, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { EUR2, toastQuoteMail, QuoteStatus, ConfirmDialog, QuoteStatusBadge, ScheduledJobsMini } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -911,7 +912,7 @@ export function QuoteDetailModal({
           <Copy className="w-3.5 h-3.5 mr-1" />{" "}{t("crmQuotes.duplicar")}</Button>
         {/* Marcar perdido */}
         {quote.status !== "aceptado" && quote.status !== "perdido" && (
-          <Button size="sm" variant="ghost" className="text-danger hover:text-danger text-xs" onClick={() => markLost.mutate({ id: quoteId })} disabled={markLost.isPending}>
+          <Button size="sm" variant="ghost" className="text-danger hover:text-danger text-xs" onClick={async () => { if (!(await confirmAction({ description: t("crmQuotes.confirmPerdido"), destructive: true }))) return; markLost.mutate({ id: quoteId }); }} disabled={markLost.isPending}>
             <XCircle className="w-3.5 h-3.5 mr-1" />{" "}{t("crmQuotes.perdido")}</Button>
         )}
       </DialogFooter>

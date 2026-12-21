@@ -56,6 +56,7 @@ export default {
   notesNone: "Es gibt noch keine Notizen.",
   team: "Team",
   deleteNote: "Notiz löschen",
+  confirmDeleteNote: "Diese Notiz löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
   history: "Verlauf",
   filterHistory: "Verlauf filtern",
   filter: { all: "Alle", quote: "Angebote", order: "Verkäufe", invoice: "Rechnungen", payment: "Zahlungen", email: "E-Mails", note: "Notizen" },
