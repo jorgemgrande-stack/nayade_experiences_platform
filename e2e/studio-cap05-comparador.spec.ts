@@ -147,10 +147,15 @@ test("CAP-05: comparador avanzado — editor, vista previa, guardado y web públ
     await expect(fr.getByTestId("comparador").first().getByTestId("comparador-resumen")).toHaveCount(4);
     await fr.getByTestId("comparador").first().getByTestId("comparador-cerrar").click();
     await expect(fr.getByTestId("comparador").first().getByTestId("comparador-grupo").first()).toHaveAttribute("aria-expanded", "false");
-    await page.locator("ol[aria-label='Bloques de la página'] > li").first().click();
-    await expect(page.getByRole("button", { name: "Añadir grupo" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("button", { name: "Añadir columna" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Añadir fila de precio del catálogo" })).toBeVisible();
+    await fr.locator('[data-studio-block="cmp1"]').first().click({ position: { x: 12, y: 12 } });
+    const inspector = page.locator("aside[aria-label='Inspector']");
+    await expect(inspector).toBeVisible({ timeout: 20_000 });
+    await expect(inspector.getByRole("button", { name: "Añadir grupo" })).toBeVisible({ timeout: 30_000 });
+    await expect(inspector.getByRole("button", { name: "Añadir columna" })).toBeVisible();
+    await expect(inspector.getByRole("button", { name: "Añadir fila de precio del catálogo" })).toBeVisible();
+    // Añadir un grupo desde el inspector lo abre para editarlo (alta sin tocar datos técnicos)
+    await inspector.getByRole("button", { name: "Añadir grupo" }).click();
+    await expect(inspector.getByLabel("Nombre de la fila o del grupo")).toHaveValue("Nuevo grupo");
 
     // Vista previa
     await page.goto(`/admin/cms/paginas/vista-previa/${slug}`, { waitUntil: "domcontentloaded" });
