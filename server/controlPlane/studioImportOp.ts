@@ -23,17 +23,24 @@ export const STUDIO_ACTOR = "Claude Migración (orden de Dirección 21/12)";
 export const STUDIO_BATCH_SIZE = 8;
 const MAX_FILES = 60;
 const NAME_RE = /^[A-Za-z0-9._-]{1,120}\.json$/;
-const PREFIX = `studio-import/${STUDIO_TENANT}`;
-const K = {
-  manifest: `${PREFIX}/paquete.json`,
-  doc: (name: string) => `${PREFIX}/docs/${name}`,
-  state: `${PREFIX}/estado.json`,
-  rehearsal: (hash: string) => `${PREFIX}/ensayos/${hash}.json`,
-  report: (id: string) => `${PREFIX}/informes/${id}.json`,
-  /** Bandeja de entrada: documentos en claro depositados por Dirección en el bucket privado; `preparar` los cifra y los borra. */
-  tray: `${PREFIX}/bandeja/`,
+/** Segunda carpeta de la fuente privada (`--set=adicionales`): prefijo, paquete, huella, estado y reversión PROPIOS e independientes; sin piloto. */
+export const STUDIO_SET = "adicionales";
+export const STUDIO_SET_DIR = "studio-import-privado-adicionales";
+const keysOf = (set?: StudioSet) => {
+  const PREFIX = set ? `studio-import/${STUDIO_TENANT}/${set}` : `studio-import/${STUDIO_TENANT}`;
+  return {
+    manifest: `${PREFIX}/paquete.json`,
+    doc: (name: string) => `${PREFIX}/docs/${name}`,
+    state: `${PREFIX}/estado.json`,
+    rehearsal: (hash: string) => `${PREFIX}/ensayos/${hash}.json`,
+    report: (id: string) => `${PREFIX}/informes/${id}.json`,
+    /** Bandeja de entrada: documentos en claro depositados por Dirección en el bucket privado; `preparar` los cifra y los borra. */
+    tray: `${PREFIX}/bandeja/`,
+  };
 };
+type Keys = ReturnType<typeof keysOf>;
 
+export type StudioSet = typeof STUDIO_SET;
 export type StudioOp = "preparar" | "validar" | "ensayo" | "piloto" | "lote" | "verificar" | "estado" | "revertir" | "piloto-completo" | "lotes";
 
 export interface StudioParams {
@@ -45,6 +52,8 @@ export interface StudioParams {
   /** `preparar`: huella de documentos autorizada (sha256sum de los .json); si no coincide, no se copia nada. */
   docsHash?: string;
   lote?: string;
+  /** Segunda carpeta de documentos (sin piloto); sin valor = la carpeta original con su piloto. */
+  set?: StudioSet;
 }
 
 export interface SourceFile {
@@ -56,7 +65,7 @@ export interface StudioIO {
   storage: BackupStorage;
   ring: Keyring;
   /** Lee los documentos de la fuente privada en un commit concreto (solo `preparar`). */
-  fetchSource: (ref: string) => Promise<SourceFile[]>;
+  fetchSource: (ref: string, dir?: string) => Promise<SourceFile[]>;
   /** ¿El proceso corre en modo multiempresa? Si no, las operaciones con la BD se rechazan (nunca se asigna el modo desde aquí). */
   multiTenant: () => boolean;
   /** Ejecuta `fn` con los puertos reales de la empresa (BD y almacén de `big-elephant`). */
@@ -98,8 +107,8 @@ export function docsHashOf(files: Array<{ name: string; sha256: string }>): stri
 }
 
 /** Huella del plan autorizado: documentos + commit del código + empresa. Ensayo y aplicación deben coincidir. */
-export function planHashOf(docsHash: string, sha: string): string {
-  return sha256(`studio-import-v1|${STUDIO_TENANT}|${docsHash}|${sha}`);
+export function planHashOf(docsHash: string, sha: string, set?: StudioSet): string {
+  return sha256(`studio-import-v1|${set ? `${set}|` : ""}${STUDIO_TENANT}|${docsHash}|${sha}`);
 }
 
 async function putPrivate(io: StudioIO, key: string, data: Buffer): Promise<void> {
@@ -121,7 +130,7 @@ const refuse = (m: string): never => {
   throw new Refuse(m);
 };
 
-async function loadPackage(io: StudioIO): Promise<{ manifest: Manifest; inputs: BatchInput[] }> {
+async function loadPackage(io: StudioIO, K: Keys): Promise<{ manifest: Manifest; inputs: BatchInput[] }> {
   const manifest = await getJson<Manifest>(io, K.manifest);
   if (!manifest) return refuse("No hay paquete de documentos preparado (ejecute studio-import-preparar)");
   const inputs: BatchInput[] = [];
@@ -138,15 +147,15 @@ async function loadPackage(io: StudioIO): Promise<{ manifest: Manifest; inputs: 
   return { manifest, inputs };
 }
 
-async function loadState(io: StudioIO): Promise<StudioState | null> {
+async function loadState(io: StudioIO, K: Keys): Promise<StudioState | null> {
   const s = await getJson<StudioState>(io, K.state);
   if (s && (s.version !== 1 || s.tenant !== STUDIO_TENANT)) return refuse("El estado privado no es de la empresa autorizada");
   return s;
 }
 
-function planOf(sha: string | undefined, planHash: string | undefined, manifest: Manifest): string {
+function planOf(sha: string | undefined, planHash: string | undefined, manifest: Manifest, set?: StudioSet): string {
   if (!sha || !/^[0-9a-f]{40}$/.test(sha)) return refuse("Falta el commit (--sha)");
-  const expected = planHashOf(manifest.docsHash, sha);
+  const expected = planHashOf(manifest.docsHash, sha, set);
   if (planHash !== undefined && planHash !== expected) return refuse("La huella autorizada no coincide con los documentos y el commit actuales");
   return expected;
 }
@@ -183,18 +192,20 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
   const now = io.now ?? Date.now;
   const guarded = io;
   io = { ...guarded, withDeps: (fn) => (guarded.multiTenant() ? guarded.withDeps(fn) : refuse("restore-drill no corre en modo multiempresa: no se toca ninguna base ni almacén")) };
-  const out = (o: Record<string, unknown>) => io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ...o });
+  const K = keysOf(p.set);
+  const out = (o: Record<string, unknown>) => io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ...(p.set ? { conjunto: p.set } : {}), ...o });
   try {
+    if (p.set && (p.op === "piloto" || p.op === "piloto-completo")) return refuse("La segunda carpeta no tiene piloto: use ensayo y lotes") as never;
     if (p.op === "preparar") {
       const fromTray = p.sourceRef === "bandeja";
       if (!p.sourceRef || (!fromTray && !/^[0-9a-f]{7,40}$/.test(p.sourceRef))) return refuse("Falta la fuente privada (commit o «bandeja»)") as never;
       const trayObjs = fromTray ? (await io.storage.list(K.tray)).filter((o) => o.key.toLowerCase().endsWith(".json")) : [];
-      const src: SourceFile[] = fromTray ? await Promise.all(trayObjs.map(async (o) => ({ name: o.key.slice(K.tray.length), data: (await io.storage.getBuffer(o.key)) ?? Buffer.alloc(0) }))) : await io.fetchSource(p.sourceRef);
+      const src: SourceFile[] = fromTray ? await Promise.all(trayObjs.map(async (o) => ({ name: o.key.slice(K.tray.length), data: (await io.storage.getBuffer(o.key)) ?? Buffer.alloc(0) }))) : await io.fetchSource(p.sourceRef, p.set ? STUDIO_SET_DIR : undefined);
       if (!src.length || src.length > MAX_FILES) return refuse(`El paquete debe tener entre 1 y ${MAX_FILES} documentos`) as never;
       if (src.some((f) => !NAME_RE.test(f.name))) return refuse("Hay nombres de fichero no admitidos") as never;
-      const pilots = src.filter((f) => /essential/i.test(f.name));
+      const pilots = p.set ? [{ name: "" }] : src.filter((f) => /essential/i.test(f.name));
       if (pilots.length !== 1) return refuse(`Debe haber exactamente un documento Essential (hay ${pilots.length})`) as never;
-      const prev = await loadState(io);
+      const prev = await loadState(io, K);
       const files = src.map((f) => ({ name: f.name, sha256: sha256(f.data), bytes: f.data.length }));
       const docsHash = docsHashOf(files);
       if (!p.docsHash || p.docsHash !== docsHash) return refuse("La huella de los documentos de la fuente no coincide con la autorizada: no se copia nada") as never;
@@ -224,7 +235,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
       await step("piloto", w);
       await step("piloto", { ...w, apply: true });
       await step("verificar", w);
-      const st = await loadState(io);
+      const st = await loadState(io, K);
       if (!st) return refuse("Sin estado tras el piloto") as never;
       st.pilotoVerificado = plan0;
       await putJson(io, K.state, st);
@@ -239,7 +250,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
       return { code: 0 };
     }
 
-    const { manifest, inputs } = await loadPackage(io);
+    const { manifest, inputs } = await loadPackage(io, K);
 
     if (p.op === "validar") {
       const r = B.validateBatch(inputs, { tenant: STUDIO_TENANT });
@@ -249,7 +260,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
     }
 
     if (p.op === "estado") {
-      const st = await loadState(io);
+      const st = await loadState(io, K);
       if (!st) {
         out({ aplicadas: 0, pendientes: manifest.files.length, huellaDocumentos: manifest.docsHash, piloto: "pendiente", ok: true });
         return { code: 0 };
@@ -258,14 +269,14 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
       const rest = manifest.files.map((f) => f.name).filter((f) => f !== manifest.pilotFile).sort();
       const doneFiles = new Set(Object.values(st.docs).filter((d) => d.status === "done").map((d) => d.file));
       const lotes = Array.from({ length: Math.ceil(rest.length / STUDIO_BATCH_SIZE) }, (_, i) => rest.slice(i * STUDIO_BATCH_SIZE, (i + 1) * STUDIO_BATCH_SIZE).every((f) => doneFiles.has(f)));
-      out({ ...counts(r), piloto: doneFiles.has(manifest.pilotFile) ? "correcto" : "pendiente", lotesCompletos: lotes.filter(Boolean).length, lotesTotales: lotes.length, revertidas: st.reverted ?? 0, huellaDocumentos: manifest.docsHash, loteId: st.batchId });
+      out({ ...counts(r), piloto: p.set ? "no aplica" : doneFiles.has(manifest.pilotFile) ? "correcto" : "pendiente", lotesCompletos: lotes.filter(Boolean).length, lotesTotales: lotes.length, revertidas: st.reverted ?? 0, huellaDocumentos: manifest.docsHash, loteId: st.batchId });
       return { code: 0 };
     }
 
-    const plan = planOf(p.sha, p.planHash, manifest);
+    const plan = planOf(p.sha, p.planHash, manifest, p.set);
 
     if (p.op === "ensayo") {
-      const st = await loadState(io);
+      const st = await loadState(io, K);
       const r = await io.withDeps((deps) => B.rehearseBatch(inputs, deps, { tenant: STUDIO_TENANT, actor: STUDIO_ACTOR, state: st }));
       const rec: Rehearsal = { planHash: plan, docsHash: manifest.docsHash, sha: p.sha!, ok: r.ok, documents: r.summary.documents, at: new Date(now()).toISOString() };
       await putJson(io, K.rehearsal(plan), rec);
@@ -278,19 +289,19 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
     if (!p.planHash) return refuse("Falta la huella autorizada (--plan-hash)") as never;
     const rehearsal = await getJson<Rehearsal>(io, K.rehearsal(plan));
     if (!rehearsal?.ok) return refuse("No hay un ensayo correcto previo para estos documentos y este commit (ejecute studio-import-ensayo)") as never;
-    const state = await loadState(io);
+    const state = await loadState(io, K);
     const prepared = B.prepareBatch(inputs).docs;
-    const pilotDone = !!state && Object.values(state.docs).some((d) => d.status === "done" && d.pilot && d.file === manifest.pilotFile);
+    const pilotDone = !p.set && !!state && Object.values(state.docs).some((d) => d.status === "done" && d.pilot && d.file === manifest.pilotFile);
 
     if (p.op === "lotes") {
       // Ejecución B: lotes 1..N en orden, cada uno con simulación, aplicación y verificación individual; para ante el primer error
-      if (!state?.pilotoVerificado || state.pilotoVerificado !== plan || !pilotDone) return refuse("El piloto debe estar aplicado y verificado con esta huella (ejecución previa del piloto completo)") as never;
-      const total = Math.ceil((manifest.files.length - 1) / STUDIO_BATCH_SIZE);
+      if (!p.set && (!state?.pilotoVerificado || state.pilotoVerificado !== plan || !pilotDone)) return refuse("El piloto debe estar aplicado y verificado con esta huella (ejecución previa del piloto completo)") as never;
+      const total = Math.ceil((manifest.files.length - (p.set ? 0 : 1)) / STUDIO_BATCH_SIZE);
       const step = async (op: StudioOp, extra: Partial<StudioParams> = {}) => {
         const r = await runStudioOp({ ...p, op, apply: false, ...extra }, io);
         if (r.code !== 0) throw new Stop(`${op} ${extra.lote ?? ""}`);
       };
-      await step("verificar");
+      if (!p.set || state) await step("verificar");
       for (let n = 1; n <= total; n++) {
         await step("lote", { lote: String(n) });
         await step("lote", { lote: String(n), apply: true });
@@ -319,7 +330,7 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
           return { code: 0 };
         }
         if (docs[0].doc.pages.length !== 1) return refuse("El documento piloto debe tener exactamente 1 página") as never;
-      } else if (!pilotDone) return refuse("El piloto Essential debe estar aplicado y correcto antes de los lotes") as never;
+      } else if (!pilotDone && !p.set) return refuse("El piloto Essential debe estar aplicado y correcto antes de los lotes") as never;
 
       if (!p.apply) {
         const r = await io.withDeps((deps) => B.rehearseBatch(scoped, deps, { tenant: STUDIO_TENANT, actor: STUDIO_ACTOR, state }));
@@ -401,17 +412,17 @@ export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code
   } catch (e) {
     // Nunca el mensaje de una excepción de la BD o del motor: puede citar un slug o un texto. Solo clase y código.
     const kind = e instanceof Stop ? `detenido en ${e.message.trim()}` : e instanceof Refuse ? e.message : `${e instanceof Error ? e.name : "Error"}${(e as { code?: string })?.code ? ` ${(e as { code?: string }).code}` : ""}`;
-    io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ok: false, motivo: kind });
+    io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ...(p.set ? { conjunto: p.set } : {}), ok: false, motivo: kind });
     return { code: 1 };
   }
 }
 
 /** Fuente privada real: repositorio privado de GitHub, token SOLO en variables del servicio restore-drill (nunca en GitHub). */
 export function githubSource(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): (ref: string) => Promise<SourceFile[]> {
-  return async (ref) => {
+  return async (ref, dirOverride) => {
     const token = env.STUDIO_IMPORT_GH_TOKEN;
     const repo = env.STUDIO_IMPORT_SOURCE_REPO || "jorgemgrande-stack/bigelephant-web";
-    const dir = (env.STUDIO_IMPORT_SOURCE_DIR || "studio-import-privado").replace(/^\/+|\/+$/g, "");
+    const dir = (dirOverride || env.STUDIO_IMPORT_SOURCE_DIR || "studio-import-privado").replace(/^\/+|\/+$/g, "");
     if (!token) return refuse("Falta STUDIO_IMPORT_GH_TOKEN en restore-drill (token de solo lectura del repositorio privado)");
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !/^[A-Za-z0-9_./-]+$/.test(dir)) return refuse("Fuente privada no válida");
     const headers = { Authorization: `Bearer ${token}`, "User-Agent": "es-studio-import", "X-GitHub-Api-Version": "2022-11-28" };
