@@ -53,7 +53,8 @@ describe("Elephant Connect: contratación directa o asistida", () => {
     // aún no tienen modalidad de contratación; Phone solo se activa por la licencia corporativa interna)
     for (const p of connect.filter((x) => x.key !== "connect-academy" && x.key !== "connect-phone")) expect(DIRECT.includes(p.key) || CONNECT_ASSISTED.some((a) => a.key === p.key), p.key).toBe(true);
     // Lo que necesita credenciales o la aprobación de un proveedor no se presenta como operativo
-    expect(netAvailabilitySplit("connect-voice").inImplementation.join(" ")).toMatch(/Netelip/);
+    expect(netAvailabilitySplit("connect-voice").inImplementation.join(" ")).toMatch(/centralita/i);
+    expect(netAvailabilitySplit("connect-voice").inImplementation.join(" ")).not.toMatch(/Netelip/);
     expect(netAvailabilitySplit("connect-ads-manager").inImplementation.join(" ")).toMatch(/Google Ads/);
     expect(netAvailabilitySplit("connect-whatsapp-ai").available.join(" ")).not.toMatch(/Verificación/);
   });
@@ -82,7 +83,7 @@ describe("Elephant Connect: contratación directa o asistida", () => {
     }
     const voice = out.find((i) => i.key === "connect-voice")!;
     expect(voice.assisted).toMatchObject({ monthly: { kind: "monthly", amountCents: 3900 } });
-    expect(voice.assisted!.inImplementation.join(" ")).toMatch(/Netelip/);
+    expect(voice.assisted!.inImplementation.join(" ")).toMatch(/centralita/i);
     // Contratado: no se vuelve a ofrecer
     const grants = [{ tenantId: "t", capabilityId: "voice-ai", siteId: "", status: "active" as const, validUntil: null, source: "subscription:1", updatedAt: NOW, updatedBy: "x" }];
     expect(buildConnectCatalog({ items }, grants, NOW, "essential").find((i) => i.key === "connect-voice")!.assisted).toBeNull();
@@ -109,10 +110,10 @@ describe("Elephant Connect: contratación directa o asistida", () => {
 
     const t = templateFor("connect-voice");
     expect(t).toMatchObject({ key: "connect-voice", generic: false, name: "Implantación de Elephant Voice" });
-    expect(t.items.some((i) => i.section === "en_implantacion" && /Netelip/.test(i.title))).toBe(true);
+    expect(t.items.some((i) => i.section === "en_implantacion" && /centralita/i.test(i.title))).toBe(true);
     const text = netCommitmentsText("connect-voice")!;
     expect(text).toMatch(/^Compromisos de implantación de Elephant Voice\./);
-    expect(text).toMatch(/En implantación \(incluido en el precio[\s\S]*Netelip/);
+    expect(text).toMatch(/En implantación \(incluido en el precio[\s\S]*centralita/i);
     expect(netCommitmentsText("connect-people")).toBeNull();
     expect(templateFor("connect-people").generic).toBe(true);
   });

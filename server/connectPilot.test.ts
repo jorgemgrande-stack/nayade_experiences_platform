@@ -56,7 +56,8 @@ describe("Connect · bloque «número» de cada ficha habla de su propio product
     expect(numberOptionsCopy(VOICE_PRODUCT_KEY)).toMatchObject({ isWhatsapp: false, title: "El número de tu agente de voz" });
     const w = numberOptionsCopy(WHATSAPP_PRODUCT_KEY);
     expect(w.isWhatsapp).toBe(true);
-    expect(w.own).toMatch(/Meta es un paso aparte/);
+    expect(w.own).toMatch(/conexión con Meta es un paso aparte/);
+    expect(w.own).not.toMatch(/nuevo|contratas/i);
   });
 });
 
