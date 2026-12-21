@@ -1,0 +1,70 @@
+# Auditoría bajo demanda de URLs PÚBLICAS (sin login ni datos privados) con Playwright, fuera del ordenador local.
+#   gh workflow run public-url-audit.yml --ref <rama> -f urls="https://t12-quantum-soulrise.app.bigelephant.es/,https://.../de" [-f anchos=360,1440] [-f allow=otro-dominio.es]
+# Mide por URL y ancho: desborde horizontal, texto <12 px, recortes, errores de consola/red, imágenes rotas y SEO básico
+# (title, meta description, h1 único, lang). Solo https en *.bigelephant.es y los dominios de `allow`; el resto se rechaza.
+# Repositorio PÚBLICO: los minutos de runners estándar de Actions no se facturan. Tope duro 25 min. Capturas solo ante fallo.
+name: Auditoría de URLs públicas (bajo demanda)
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "URLs públicas (una por línea o separadas por coma), https en *.bigelephant.es"
+        required: true
+        type: string
+      allow:
+        description: "Dominios adicionales permitidos (coma). Por defecto solo *.bigelephant.es"
+        required: false
+        default: ""
+      anchos:
+        description: "Anchos en px, separados por coma"
+        required: false
+        default: "360,390,768,1366,1440,1920"
+      estricto:
+        description: "Marcar el job como fallido si hay defectos"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-url-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auditar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Auditoría
+        env:
+          URLS: ${{ inputs.urls }}
+          ALLOW: ${{ inputs.allow }}
+          WIDTHS: ${{ inputs.anchos }}
+          STRICT: ${{ inputs.estricto }}
+          OUT_DIR: ${{ github.workspace }}/ci-out
+        run: node scripts/ci/public-url-audit.mjs
+      - name: Resumen
+        if: always()
+        run: |
+          if [ -f ci-out/public-url-audit.md ]; then cat ci-out/public-url-audit.md >> "$GITHUB_STEP_SUMMARY"; else echo "Sin resumen." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-url-audit-${{ github.run_id }}
+          path: |
+            ci-out/public-url-audit.json
+            ci-out/public-url-audit.md
+            ci-out/screens/
+          retention-days: 7
+          if-no-files-found: ignore
