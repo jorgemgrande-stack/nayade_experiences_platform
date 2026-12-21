@@ -11,6 +11,7 @@ import { ArrowLeft, CheckCircle2, Clock, LifeBuoy, MessageSquarePlus, Paperclip,
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -119,7 +120,7 @@ function TurnBadge({ turn }: { turn: "customer" | "team" | "none" }) {
   );
 }
 
-function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
+function NewTicketForm({ onCreated, onCancel }: { onCreated: (id: number) => void; onCancel: () => void }) {
   const { t, categoryLabel } = useSupportText();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("technical");
@@ -162,10 +163,15 @@ function NewTicketForm({ onCreated }: { onCreated: (id: number) => void }) {
         <Label htmlFor="soporte-detalle">{t("help.support.what")}</Label>
         <Textarea id="soporte-detalle" value={description} maxLength={10_000} rows={5} onChange={(e) => setDescription(e.target.value)} placeholder={t("help.support.whatPlaceholder")} />
       </div>
-      <Button type="submit" disabled={!valid || open.isPending}>
-        <Send className="w-4 h-4 mr-1.5" aria-hidden="true" />
-        {open.isPending ? t("help.support.sending") : t("help.support.send")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={!valid || open.isPending}>
+          <Send className="w-4 h-4 mr-1.5" aria-hidden="true" />
+          {open.isPending ? t("help.support.sending") : t("help.support.send")}
+        </Button>
+        <Button type="button" variant="outline" disabled={open.isPending} onClick={onCancel} data-testid="soporte-cancelar">
+          {t("common.cancel")}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -255,6 +261,10 @@ function TicketDetail({ id }: { id: number }) {
     onError: (e) => (toast.error(/analiz|bloquead|scan|restringid/i.test(String((e as { message?: string }).message)) ? String((e as { message?: string }).message) : /retirado|withdrawn|410|gone/i.test(String((e as { message?: string }).message)) ? t("help.support.fileWithdrawn") : t("help.support.fileDownloadError")), void files.refetch()),
   });
   const requestWithdrawal = trpc.support.requestFileWithdrawal.useMutation({ onSuccess: () => (toast.success(t("help.support.withdrawRequested")), void files.refetch()), onError: (e) => (toastError(e), void files.refetch()) });
+  const [withdrawFor, setWithdrawFor] = useState<number | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const closeWithdraw = () => { setWithdrawFor(null); setWithdrawReason(""); };
+  const withdrawValid = withdrawReason.trim().length >= 5;
   const reply = trpc.support.reply.useMutation({
     onSuccess: () => (setSendFailed(false), setText(""), setPending([]), refresh(), void files.refetch(), toast.success(t("help.support.sentOk"))),
     onError: (e) => (setSendFailed(true), toastError(e), void files.refetch()), // el texto escrito se conserva siempre
@@ -415,7 +425,7 @@ function TicketDetail({ id }: { id: number }) {
                       </button>
                     )}
                     {a.canRequestWithdrawal && (
-                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="solicitar-retirada" onClick={() => { const r = window.prompt(t("help.support.withdrawPrompt")); if (r && r.trim().length >= 5) requestWithdrawal.mutate({ id, fileId: a.id, reason: r.trim() }); else if (r !== null) toast.error(t("help.support.withdrawReasonShort")); }}>
+                      <button type="button" className="ml-1 text-xs text-muted-foreground underline" data-testid="solicitar-retirada" onClick={() => { setWithdrawReason(""); setWithdrawFor(a.id); }}>
                         {t("help.support.withdrawRequest")}
                       </button>
                     )}
@@ -513,6 +523,33 @@ function TicketDetail({ id }: { id: number }) {
           </div>
         </>
       )}
+      <Dialog open={withdrawFor !== null} onOpenChange={(o) => { if (!o) closeWithdraw(); }}>
+        <DialogContent>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (withdrawFor === null || !withdrawValid || requestWithdrawal.isPending) return;
+              requestWithdrawal.mutate({ id, fileId: withdrawFor, reason: withdrawReason.trim() });
+              closeWithdraw();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t("help.support.withdrawTitle")}</DialogTitle>
+              <DialogDescription>{t("help.support.withdrawPrompt")}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1">
+              <Label htmlFor="soporte-retirada-motivo">{t("help.support.withdrawReasonLabel")}</Label>
+              <Textarea id="soporte-retirada-motivo" data-testid="soporte-retirada-motivo" value={withdrawReason} rows={3} maxLength={500} onChange={(e) => setWithdrawReason(e.target.value)} aria-describedby="soporte-retirada-ayuda" />
+              <p id="soporte-retirada-ayuda" className={cn("text-xs", withdrawReason.length > 0 && !withdrawValid ? "text-destructive" : "text-muted-foreground")}>{t("help.support.withdrawReasonShort")}</p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeWithdraw}>{t("common.cancel")}</Button>
+              <Button type="submit" disabled={!withdrawValid || requestWithdrawal.isPending} data-testid="soporte-retirada-enviar">{t("help.support.withdrawSubmit")}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -569,11 +606,11 @@ export default function SupportTicketsPage() {
               </section>
             )}
 
-            {creating && <NewTicketForm onCreated={(id) => (setCreating(false), navigate(`/admin/soporte/${id}`))} />}
+            {creating && <NewTicketForm onCreated={(id) => (setCreating(false), navigate(`/admin/soporte/${id}`))} onCancel={() => setCreating(false)} />}
 
             {list.isLoading && <PanelLoading label={tr("help.support.loadingList")} />}
             {list.isError && <PanelError error={list.error} onRetry={() => list.refetch()} title={tr("help.support.loadListError")} />}
-            {list.isSuccess && tickets.length === 0 && !creating && <PanelEmpty icon={<LifeBuoy />} title={tr("help.support.empty")} />}
+            {list.isSuccess && rows.length === 0 && !creating && <PanelEmpty icon={<LifeBuoy />} title={tr("help.support.empty")} />}
 
             {rows.length > 0 && (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center" data-testid="soporte-barra">
