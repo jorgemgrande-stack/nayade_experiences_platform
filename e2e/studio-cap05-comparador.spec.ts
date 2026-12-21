@@ -111,6 +111,8 @@ const offenders = (p: Page, scope: "page" | "block") => p.evaluate((scopeName) =
   const out: string[] = [];
   for (const el of Array.from(root.querySelectorAll("*"))) {
     if (el.closest('[data-testid="comparador-tabla"]')) continue;
+    // El cajón del carrito de la web pública (fijo y fuera de pantalla) no es del comparador
+    if (scopeName === "page" && el.closest(".fixed")) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.right > window.innerWidth + 1) out.push(`${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").slice(0, 60)} right=${Math.round(r.right)}`);
     if (out.length >= 6) break;
@@ -126,7 +128,7 @@ async function widths(page: Page, where: string, strictPage: boolean) {
     const blk = await offenders(page, "block");
     expect(blk.out, `${where}: el comparador se sale de la ventana a ${w} px`).toEqual([]);
     const pg = await offenders(page, "page");
-    if (strictPage) expect(pg.page, `${where}: la página desborda en horizontal a ${w} px: ${pg.out.join(" | ")}`).toBeLessThanOrEqual(1);
+    if (strictPage) expect(pg.out, `${where}: algo de la página se sale de la ventana a ${w} px`).toEqual([]);
     else if (pg.page > 1) test.info().annotations.push({ type: `desborde-${where}-${w}`, description: `${pg.page}px: ${pg.out.join(" | ")}` });
     if (w === 390) {
       // 4 columnas no caben a 390 px: la tabla se desplaza dentro de su región, no la página
