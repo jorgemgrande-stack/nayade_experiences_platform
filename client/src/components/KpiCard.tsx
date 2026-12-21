@@ -67,20 +67,20 @@ export function KpiCard({ label, value, suffix = "", change, positive, subLabel,
     <div className={cn("group relative flex flex-col justify-between p-4 rounded-xl border transition-all duration-300 overflow-hidden h-full", s.bg, s.border, href && "cursor-pointer hover:scale-[1.02] hover:brightness-110")}>
       <div className={cn("absolute -top-3 -right-3 w-14 h-14 rounded-full blur-xl opacity-50 group-hover:opacity-80 transition-opacity", s.glow)} />
       <div className="flex items-center justify-between mb-3 relative z-10">
-        <span className={cn("text-[10px] font-semibold uppercase tracking-widest", s.label)}>{label}</span>
-        <div className={cn("p-1.5 rounded-lg border", s.glow, s.border)}>
+        <span className={cn("min-w-0 break-words text-xs font-semibold uppercase tracking-wider", s.label)}>{label}</span>
+        <div className={cn("p-1.5 rounded-lg border shrink-0 ml-2", s.glow, s.border)}>
           <Icon className={cn("w-3.5 h-3.5", s.icon)} />
         </div>
       </div>
       <div className="relative z-10">
         <div className={cn("text-2xl font-black tabular-nums tracking-tight leading-none mb-1", s.number)}>{animated}{suffix}</div>
         {change && (
-          <div className={cn("flex items-center gap-1 text-[10px] font-semibold mt-1", positive ? "text-emerald-400" : "text-rose-400")}>
+          <div className={cn("flex items-center gap-1 text-xs font-semibold mt-1", positive ? "text-emerald-400" : "text-rose-400")}>
             {positive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             {t("panelStates.kpiVsPrevious", { change })}
           </div>
         )}
-        {subLabel && <p className={cn("text-[10px] mt-1", s.label)}>{subLabel}</p>}
+        {subLabel && <p className={cn("text-xs mt-1 break-words", s.label)}>{subLabel}</p>}
       </div>
       <div className={cn("absolute bottom-0 left-0 right-0 h-0.5 opacity-60", s.dot)} />
     </div>

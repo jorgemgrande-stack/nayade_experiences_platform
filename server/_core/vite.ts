@@ -182,6 +182,8 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       try {
         _htmlCache = fs.readFileSync(indexPath, "utf-8");
       } catch {
+        // El HTML del índice nunca se reutiliza sin revalidar: un índice antiguo apunta a ficheros con hash que ya no existen
+        res.set("Cache-Control", "no-cache");
         return res.sendFile(indexPath);
       }
     }
@@ -319,6 +321,9 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
           res.setHeader("X-Robots-Tag", "noindex, nofollow");
         }
       }
+      // Solo el HTML (los ficheros con hash los sirve express.static con sus cabeceras de siempre): el navegador lo revalida
+      // en cada visita para no arrancar con un índice antiguo cuyo script de entrada ya no existe
+      if (!res.getHeader("Cache-Control")) res.set("Cache-Control", "no-cache");
       res.status(route.status).set("Content-Type", "text/html").send(html);
     }
   });

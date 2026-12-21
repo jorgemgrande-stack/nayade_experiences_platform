@@ -32,6 +32,53 @@
         ad_personalization: 'denied',
       });
     </script>
+    <!-- Guardián de arranque (ES5, sin dependencias): si la aplicación no llega a montar (p. ej. un index.html antiguo cuyo script
+         /assets/index-xxxx.js ya no existe), recarga UNA vez por pestaña cada 10 min o, si no puede, muestra un aviso con botón. -->
+    <script id="arranque-guardian">
+      (function () {
+        var KEY = 'be_arranque_recarga', VENTANA = 600000, ESPERA = 15000, hecho = false;
+        function montada() {
+          var r = document.getElementById('root');
+          return !!r && Object.keys(r).some(function (k) { return k.indexOf('__reactContainer') === 0; });
+        }
+        function aviso() {
+          var r = document.getElementById('root');
+          if (!r || montada()) return;
+          var de = String(navigator.language || '').toLowerCase().indexOf('de') === 0;
+          while (r.firstChild) r.removeChild(r.firstChild);
+          var caja = document.createElement('div');
+          caja.setAttribute('role', 'alert');
+          caja.style.cssText = 'max-width:480px;margin:20vh auto 0;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#111;text-align:center';
+          var p = document.createElement('p');
+          p.textContent = de ? 'Die Anwendung konnte nicht geladen werden.' : 'No se pudo cargar la aplicación.';
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = de ? 'Neu laden' : 'Recargar';
+          b.style.cssText = 'min-height:44px;min-width:140px;padding:10px 24px;font:600 16px system-ui,sans-serif;color:#fff;background:#111;border:0;border-radius:8px;cursor:pointer';
+          b.onclick = function () { location.reload(); };
+          caja.appendChild(p);
+          caja.appendChild(b);
+          r.appendChild(caja);
+        }
+        function recuperar() {
+          if (hecho || montada()) return;
+          hecho = true;
+          var puede = false;
+          try {
+            var antes = Number(sessionStorage.getItem(KEY));
+            var ahora = Date.now();
+            if (!antes || ahora - antes > VENTANA || ahora < antes) { sessionStorage.setItem(KEY, String(ahora)); puede = true; }
+          } catch (e) { puede = false; }
+          if (puede) { location.reload(); return; }
+          aviso();
+        }
+        window.addEventListener('error', function (e) {
+          var t = e && e.target;
+          if (t && t.tagName === 'SCRIPT' && (t.type === 'module' || String(t.src || '').indexOf('/assets/') !== -1)) recuperar();
+        }, true);
+        setTimeout(recuperar, ESPERA);
+      })();
+    </script>
     <link rel="preload" href="/fonts/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   </head>

@@ -298,7 +298,7 @@ export default function ClientsManager() {
                         <div className="flex items-center gap-3">
                           <PersonAvatar name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
                           <div className="min-w-0">
-                            <Link href={fichaHref(client)} className="block overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+                            <Link href={fichaHref(client)} className="block max-sm:-my-1.5 max-sm:py-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
                               {clientDisplayName(client)}
                             </Link>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -328,7 +328,7 @@ export default function ClientsManager() {
                     <PersonAvatar name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
                     <div className="min-w-0 flex-1">
                       {/* Nombre con hasta dos líneas: el contacto va debajo, no le quita ancho. */}
-                      <Link href={fichaHref(client)} className="line-clamp-2 break-words font-medium leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline">
+                      <Link href={fichaHref(client)} className="line-clamp-2 break-words max-sm:-my-1.5 max-sm:py-1.5 font-medium leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline">
                         {clientDisplayName(client)}
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
