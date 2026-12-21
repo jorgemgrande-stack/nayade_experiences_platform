@@ -126,8 +126,17 @@ const HoverCtx = createContext<{ id: string | null; set: (id: string | null) => 
 /** Color de la interfaz del editor sobre la página (independiente de los colores de la empresa). */
 const STUDIO_ACCENT = "#5b5bf6";
 
+/** ST-07: botones con etiqueta editable; una etiqueta larga sin espacios se parte en vez de ensanchar la página. Una línea mide lo mismo que el tamaño base. */
+const BW = {
+  sm: "h-auto min-h-8 max-w-full whitespace-normal py-1 text-center [overflow-wrap:anywhere]",
+  md: "h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-center [overflow-wrap:anywhere]",
+  lg: "h-auto min-h-10 max-w-full whitespace-normal py-2 text-center [overflow-wrap:anywhere]",
+};
+
 function headingClass(first: boolean) {
-  return first ? "font-heading text-3xl md:text-4xl font-bold leading-tight text-primary" : "font-heading text-2xl md:text-3xl font-bold text-foreground";
+  // «anywhere» (no «break-word»): solo así la palabra larga reduce el ancho mínimo y no ensancha la página en móvil (ST-07)
+  const wrap = "min-w-0 max-w-full [overflow-wrap:anywhere]";
+  return first ? `${wrap} font-heading text-3xl md:text-4xl font-bold leading-tight text-primary` : `${wrap} font-heading text-2xl md:text-3xl font-bold text-foreground`;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────
@@ -606,14 +615,14 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       {(showButton || showSecondary) && (
         <div className={cn("flex flex-wrap items-center gap-3", btn.className)} style={btn.style}>
           {showButton && (
-            <Button asChild size="lg" className={heroButtonClass(d.buttonStyle, media, split)}>
+            <Button asChild size="lg" className={cn(BW.lg, heroButtonClass(d.buttonStyle, media, split))}>
               <SmartLink href={d.buttonUrl || "#"} preview={preview}>
                 <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
               </SmartLink>
             </Button>
           )}
           {showSecondary && (
-            <Button asChild size="lg" className={heroButtonClass(d.secondaryStyle ?? "outline", media, split)}>
+            <Button asChild size="lg" className={cn(BW.lg, heroButtonClass(d.secondaryStyle ?? "outline", media, split))}>
               <SmartLink href={d.secondaryUrl || "#"} preview={preview}>
                 <Txt k="secondaryLabel" value={d.secondaryLabel ?? ""} placeholder="Botón secundario" />
               </SmartLink>
@@ -913,14 +922,14 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
             {((s.buttonLabel && s.buttonUrl) || (s.button2Label && s.button2Url)) && (
               <div className="mt-2 flex flex-wrap gap-3">
                 {s.buttonLabel && s.buttonUrl && (
-                  <Button asChild size="lg">
+                  <Button asChild className={BW.lg} size="lg">
                     <SmartLink href={s.buttonUrl} preview={preview}>
                       <Txt k={`slides.${i}.buttonLabel`} value={s.buttonLabel} />
                     </SmartLink>
                   </Button>
                 )}
                 {s.button2Label && s.button2Url && (
-                  <Button asChild size="lg" variant="outline" className="border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white">
+                  <Button asChild size="lg" variant="outline" className={cn(BW.lg, "border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white")}>
                     <SmartLink href={s.button2Url} preview={preview}>
                       <Txt k={`slides.${i}.button2Label`} value={s.button2Label} />
                     </SmartLink>
@@ -962,12 +971,12 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
         {(link || second) && (
           <div className="flex flex-wrap justify-center gap-2 pt-2 [text-shadow:none]">
             {link && (
-              <Button asChild variant="outline" size="sm" className={button}>
+              <Button asChild variant="outline" size="sm" className={cn(BW.sm, button)}>
                 <SmartLink href={c.buttonUrl || "#"} preview={preview}><Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" /></SmartLink>
               </Button>
             )}
             {second && (
-              <Button asChild variant="outline" size="sm" className={button}>
+              <Button asChild variant="outline" size="sm" className={cn(BW.sm, button)}>
                 <SmartLink href={c.button2Url || "#"} preview={preview}><Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" /></SmartLink>
               </Button>
             )}
@@ -1041,19 +1050,19 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
             <div className="mt-auto flex flex-wrap justify-center gap-2 pt-2">
               {isBack
                 ? back && (
-                    <Button asChild size="sm">
+                    <Button asChild className={BW.sm} size="sm">
                       <SmartLink href={c.backButtonUrl || "#"} preview={preview}><Txt k={`items.${i}.backButtonLabel`} value={c.backButtonLabel ?? ""} placeholder="Botón (opcional)" /></SmartLink>
                     </Button>
                   )
                 : (
                     <>
                       {front && (
-                        <Button asChild size="sm">
+                        <Button asChild className={BW.sm} size="sm">
                           <SmartLink href={c.buttonUrl || "#"} preview={preview}><Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" /></SmartLink>
                         </Button>
                       )}
                       {second && (
-                        <Button asChild size="sm" variant="outline">
+                        <Button asChild className={BW.sm} size="sm" variant="outline">
                           <SmartLink href={c.button2Url || "#"} preview={preview}><Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" /></SmartLink>
                         </Button>
                       )}
@@ -1131,14 +1140,14 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           {(itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) || second) && (
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
               {itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) && (
-                <Button asChild variant={second ? "default" : "outline"} size="sm">
+                <Button asChild className={BW.sm} variant={second ? "default" : "outline"} size="sm">
                   <SmartLink href={c.buttonUrl || "#"} preview={preview}>
                     <Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" />
                   </SmartLink>
                 </Button>
               )}
               {second && (
-                <Button asChild variant="outline" size="sm">
+                <Button asChild className={BW.sm} variant="outline" size="sm">
                   <SmartLink href={c.button2Url || "#"} preview={preview}>
                     <Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                   </SmartLink>
@@ -1222,7 +1231,7 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   return (
     <section className={cn("container", b.data.variant === "link" ? "!py-1" : "py-6", b.data.align === "center" && "text-center")}>
       {b.data.variant === "link" ? link : (
-        <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"} className="rounded-[5px] text-base max-md:h-12 max-md:w-full md:h-[52px] md:px-12">
+        <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"} className={cn(BW.lg, "rounded-[5px] text-base max-md:min-h-12 max-md:w-full md:min-h-[52px] md:px-12")}>
           {link}
         </Button>
       )}
@@ -1260,7 +1269,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título de la sección" />
           <Rich html={d.html} />
           {showButton && (
-            <Button asChild>
+            <Button asChild className={BW.md}>
               <SmartLink href={d.buttonUrl || "#"} preview={preview} className="studio-cta">
                 <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón (opcional)" />
               </SmartLink>
@@ -1476,14 +1485,14 @@ function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended,
               </ul>
             )}
             {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
-              <Button asChild className={cn("mt-6 w-full", b1.className)} variant={b1.variant}>
+              <Button asChild className={cn(BW.md, "mt-6 w-full", b1.className)} variant={b1.variant}>
                 <SmartLink href={p.buttonUrl || "#"} preview={preview}>
                   <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
                 </SmartLink>
               </Button>
             )}
             {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
-              <Button asChild className={cn("mt-3 w-full", b2.className)} variant={b2.variant}>
+              <Button asChild className={cn(BW.md, "mt-3 w-full", b2.className)} variant={b2.variant}>
                 <SmartLink href={p.button2Url || "#"} preview={preview}>
                   <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
@@ -1662,7 +1671,7 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
           return it.variant === "link" ? (
             <Fragment key={i}>{link}</Fragment>
           ) : (
-            <Button key={i} asChild size="lg" variant={it.variant === "outline" ? "outline" : "default"} className="h-12 rounded-[5px] px-8 text-base max-sm:w-full">
+            <Button key={i} asChild size="lg" variant={it.variant === "outline" ? "outline" : "default"} className={cn(BW.lg, "min-h-12 rounded-[5px] px-8 text-base max-sm:w-full")}>
               {link}
             </Button>
           );
@@ -1949,14 +1958,14 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
         {(showMain || showSecondary) && (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {showMain && (
-              <Button asChild size="lg">
+              <Button asChild className={BW.lg} size="lg">
                 <SmartLink href={d.buttonUrl || "#"} preview={preview}>
                   <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
                 </SmartLink>
               </Button>
             )}
             {showSecondary && (
-              <Button asChild size="lg" variant="outline" className="bg-transparent">
+              <Button asChild size="lg" variant="outline" className={cn(BW.lg, "bg-transparent")}>
                 <SmartLink href={d.secondaryUrl || "#"} preview={preview}>
                   <Txt k="secondaryLabel" value={d.secondaryLabel} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
@@ -2192,7 +2201,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
       )}
       {showButton && (
         <div className="mt-8 text-center">
-          <Button asChild variant="outline" size="lg">
+          <Button asChild className={BW.lg} variant="outline" size="lg">
             <SmartLink href={shopHref} preview={preview}>
               <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Botón a la tienda (opcional)" />
             </SmartLink>
@@ -2320,7 +2329,7 @@ function BlogPostsBlock({ b, first, preview }: { b: BlockOf<"blog_posts">; first
       )}
       {showButton && (
         <div className="mt-8 text-center">
-          <Button asChild variant="outline" size="lg">
+          <Button asChild className={BW.lg} variant="outline" size="lg">
             <SmartLink href="/blog" preview={preview}>
               <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Botón al blog (opcional)" />
             </SmartLink>
