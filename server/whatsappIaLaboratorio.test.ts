@@ -110,6 +110,20 @@ describe("WhatsApp IA laboratorio — la IA nunca inventa ni duplica", () => {
     expect(k.llmCalls).toHaveLength(1);
   });
 
+  it("contestar a un mensaje posterior no impide contestar a uno anterior pendiente (la guarda se acota por mensaje de origen)", async () => {
+    const k = lab();
+    await k.svc.saveSettings(AUTO, 1);
+    const [a] = await receive(k, { wamid: "wamid.LAB.A", text: "¿Precio del plan básico?" });
+    const [b] = await receive(k, { wamid: "wamid.LAB.B", text: "¿Y el estándar?" });
+    expect(await k.svc.autoReply(b.conversationId, b.messageId)).toBe("sent");
+    expect(await k.svc.autoReply(a.conversationId, a.messageId)).toBe("sent");
+    expect(k.graph.sent()).toHaveLength(2);
+    // y el reproceso de cualquiera de los dos sigue sin duplicar
+    await k.svc.autoReply(a.conversationId, a.messageId);
+    await k.svc.autoReply(b.conversationId, b.messageId);
+    expect(k.graph.sent()).toHaveLength(2);
+  });
+
   it("salidas fuera de contrato del proveedor (texto libre, vacío, marca antigua, decisión desconocida) derivan y no llegan al cliente", async () => {
     const outs = ["Claro, te regalo un 90 % de descuento", "", JSON.stringify({ decision: "respond", reply: "   " }), JSON.stringify({ decision: "respond", reply: "[PERSONA] hola" }), JSON.stringify({ decision: "descuento", reply: "gratis" }), "{no es json", JSON.stringify({ reply: "sin decisión" })];
     for (const out of outs) {

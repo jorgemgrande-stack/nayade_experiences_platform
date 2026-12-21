@@ -421,8 +421,10 @@ export class WhatsappService {
       const asks = asksForHuman(inbound.body, settings.handoffKeywords);
       if (!auto && !asks) return "off";
       if (c.needsHuman) return "needs_human";
-      // Reproceso del mismo mensaje (reintento, recuperación): si la IA ya lo contestó, ni segunda respuesta ni segundo cargo
-      if ((await this.d.store.messages(conversationId, 50)).some((m) => m.id > messageId && m.origin === "ai_auto" && m.status !== "failed")) return "ignored";
+      // Reproceso del mismo mensaje (reintento, recuperación): si la IA ya lo contestó, ni segunda respuesta ni segundo cargo.
+      // Se acota por el mensaje de origen (registro de IA), no por «cualquier respuesta posterior»: contestar a un mensaje
+      // más reciente no impide contestar a uno anterior que siga pendiente.
+      if ((await this.d.store.aiLog({ conversationId, limit: 200 })).some((l) => l.mode === "auto" && l.outcome === "sent" && l.messageId === messageId)) return "ignored";
       const log = (outcome: Parameters<WhatsappStore["addAiLog"]>[0]["outcome"], reply: string | null = null) => this.d.store.addAiLog({ conversationId, messageId, mode: "auto", outcome, reply, actor: null });
       const inHours = auto && isHumanHoursNow(settings.autoHours, this.now(), settings.timezone);
       const cr = usableCredentials(await this.d.credentials());
