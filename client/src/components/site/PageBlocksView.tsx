@@ -128,8 +128,8 @@ const STUDIO_ACCENT = "#5b5bf6";
 
 /** ST-07: botones con etiqueta editable; una etiqueta larga sin espacios se parte en vez de ensanchar la página. Una línea mide lo mismo que el tamaño base. */
 const BW = {
-  sm: "h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-center [overflow-wrap:anywhere]",
-  md: "h-auto min-h-9 max-w-full whitespace-normal py-2 text-center [overflow-wrap:anywhere]",
+  sm: "h-auto min-h-8 max-w-full whitespace-normal py-1 text-center [overflow-wrap:anywhere]",
+  md: "h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-center [overflow-wrap:anywhere]",
   lg: "h-auto min-h-10 max-w-full whitespace-normal py-2 text-center [overflow-wrap:anywhere]",
 };
 

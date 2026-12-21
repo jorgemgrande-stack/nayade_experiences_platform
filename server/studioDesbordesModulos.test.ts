@@ -48,7 +48,8 @@ describe("ST-07: botones con etiqueta editable", () => {
   it("la constante BW parte etiquetas largas y conserva el alto base", () => {
     const m = s.match(/const BW = \{[\s\S]*?\n\};/);
     expect(m).not.toBeNull();
-    for (const k of ["sm", "md", "lg"]) expect(m![0]).toMatch(new RegExp(`${k}: "h-auto min-h-\\d+ max-w-full whitespace-normal py-[\\d.]+ text-center \\[overflow-wrap:anywhere\\]"`));
+    const exact: Record<string, string> = { sm: "min-h-8 max-w-full whitespace-normal py-1", md: "min-h-9 max-w-full whitespace-normal py-1.5", lg: "min-h-10 max-w-full whitespace-normal py-2" };
+    for (const k of ["sm", "md", "lg"]) expect(m![0]).toContain(`${k}: "h-auto ${exact[k]} text-center ${WRAP}"`);
   });
   it("todo <Button asChild> de los bloques usa BW (hero, slideshow, cards, cta, pricing y button2, botón, grupo, etc.)", () => {
     const lines = s.split("\n").filter((l) => /<Button (key=\{i\} )?asChild/.test(l));
