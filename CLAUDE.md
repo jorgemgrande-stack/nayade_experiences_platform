@@ -340,3 +340,9 @@ Los archivos de componentes React usan **PascalCase** (`HotelRoom.tsx`). Los arc
 
 El ordenador local está saturado. Las validaciones pesadas (tsc completo, build, suites masivas de Vitest, integración con MySQL, Playwright/Chromium, pruebas responsive) se ejecutan en GitHub Actions (`ci.yml`; los cambios solo de `.md`/`docs/` no lo lanzan). En local solo: código, git, tests ligeros de los ficheros tocados y diagnósticos puntuales.
 Flujo: publica la rama → abre la PR → consulta con `gh pr checks <n>`, `gh run view <id> --log-failed` → corrige y vuelve a publicar. No repitas en local lo que GitHub ya pasó sobre el mismo código. Presupuesto de Actions: 80 USD/mes conjunto con SKICENTER; datos siempre sintéticos, sin secretos de producción, sin reintentos en bucle. Este repositorio es PÚBLICO: no incluir código ni datos privados de otros proyectos.
+
+---
+
+## Validación visual y funcional remota (GitHub Actions, 2026-12-21)
+
+Playwright pesado NO se ejecuta en local: `gh workflow run validacion-visual.yml --ref main -f ref=integration/elephant-source [-f pr=<n>] [-f grupos=studio,multiempresa] [-f rutas=/admin,/admin/crm] [-f spec=e2e/<fichero>.spec.ts] [-f anchos=360,390,768,1366,1440,1920]` (bajo demanda, nunca en cada push; el flujo vive en `main` y valida el `ref`/`pr` indicado con MySQL temporal, dos empresas de laboratorio y datos sintéticos). Para URLs públicas: `gh workflow run public-url-audit.yml --ref main -f urls="https://…"` (solo `*.bigelephant.es`). Detalle en los comentarios de `.github/workflows/validacion-visual.yml`.
