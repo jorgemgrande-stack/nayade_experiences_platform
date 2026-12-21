@@ -509,7 +509,7 @@ export default function DailyActivities() {
             <CalendarDays className="w-4 h-4 text-info shrink-0" />
             <input type="date" aria-label={t("opsDaily.pickDate")} value={dateStr}
               onChange={(e) => { if (e.target.value) { const [y, m, d] = e.target.value.split("-").map(Number); setCurrentDate(new Date(y, m - 1, d)); } }}
-              className="bg-transparent text-foreground/80 text-sm border-none outline-none cursor-pointer [color-scheme:light_dark]" />
+              className="bg-transparent text-foreground/80 text-sm border-none outline-none cursor-pointer max-sm:min-h-8 [color-scheme:light_dark]" />
           </div>
           <h2 className="text-base font-semibold text-foreground first-letter:uppercase" aria-live="polite">
             {f.date(currentDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}

@@ -25,7 +25,7 @@ export default function SeoControl() {
       <div className="mx-auto max-w-5xl space-y-6">
         <PanelPageHeader icon={<Search />} title={t("seoControl.title")} description={t("seoControl.description")} />
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-auto flex-wrap">
+          <TabsList className="h-auto flex-wrap max-sm:h-auto max-sm:[&>button]:min-h-8">
             <TabsTrigger value="panel">{t("seoControl.tabs.panel")}</TabsTrigger>
             <TabsTrigger value="palabras">{t("seoControl.tabs.keywords")}</TabsTrigger>
             <TabsTrigger value="gsc">{t("seoControl.tabs.gsc")}</TabsTrigger>

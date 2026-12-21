@@ -28,8 +28,8 @@ export const PILOT_MODULES: readonly PilotModule[] = [
   {
     id: "sms",
     name: "Elephant SMS",
-    lead: "Envía SMS desde un número móvil de tu empresa y consulta su estado.",
-    can: ["Enviar un SMS y ver si Zadarma lo aceptó, lo entregó o lo rechazó", "Recibir las respuestas en una bandeja", "Requiere un móvil +34 6 y puede pedir documentación"],
+    lead: "Envía SMS desde un número móvil de tu empresa. En piloto.",
+    can: ["Enviar un SMS desde el número de tu empresa (en piloto: hoy solo se comprueba que el proveedor lo ha aceptado, no que se haya entregado)", "Requiere un móvil +34 6 y puede pedir documentación"],
     path: SMS_PATH,
   },
 ];
@@ -52,7 +52,7 @@ export function pilotAction(m: Pick<PilotModule, "path">, o: { hasVoice: boolean
 export const PHONE_INCLUDES: ReadonlyArray<{ title: string; text: string; status: "simulated" | "planned" }> = [
   { title: "Gestión de numeración", text: "Consulta el catálogo, conecta tu cuenta, sincroniza tus números y asígnalos a cada servicio compatible.", status: "simulated" },
   { title: "Centralita virtual y extensiones", text: "Extensiones, grupo de atención, saludo y destino si nadie contesta.", status: "simulated" },
-  { title: "SMS", text: "Envío y bandeja de respuestas, cuando el proveedor y el número lo permiten.", status: "simulated" },
+  { title: "SMS", text: "Envío de SMS cuando el proveedor y el número lo permiten; solo se comprueba que el proveedor lo acepta, sin confirmación de entrega.", status: "simulated" },
   { title: "Diagnóstico de conexión", text: "Qué responde, qué falta configurar y desde cuándo se comprobó.", status: "simulated" },
   { title: "Horarios, desvíos y grupos de llamadas", text: "Horarios de atención y reglas de desvío más allá del grupo básico.", status: "planned" },
   { title: "Locuciones y menús IVR", text: "Mensajes de bienvenida y menús de opciones.", status: "planned" },
@@ -69,12 +69,12 @@ export const VOICE_INCLUDES: ReadonlyArray<{ title: string; text: string }> = [
   { title: "Elephant Phone (telefonía)", text: "Incluye la telefonía convencional de Elephant Phone, con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor. Hoy se prueba en simulación." },
   { title: "Centralita virtual", text: "Extensiones, grupo de atención, saludo y qué hacer si nadie contesta. Los horarios de atención se gestionan por ahora en el panel de tu proveedor." },
   { title: "Numeración", text: "Consulta el catálogo, usa tu número y asígnalo a cada servicio compatible." },
-  { title: "Agente de voz con IA", text: "Atiende llamadas, resuelve dudas y transfiere a una persona. Se configura aparte y se puede dejar para después." },
+  { title: "Agente de voz con IA", text: "Centralita con asistente de voz con IA (cuenta propia de Vapi): atiende llamadas y resuelve dudas. Se configura aparte y se puede dejar para después. La telefonía convencional integrada está en piloto y todavía no opera con el proveedor real." },
 ];
 
 /** Textos del bloque «número» de las fichas de WhatsApp AI, Elephant Voice y Elephant Phone (cada una habla de lo suyo). */
 export function numberOptionsCopy(productKey: string): { title: string; own: string; manage: string; isWhatsapp: boolean } {
-  if (productKey === WHATSAPP_PRODUCT_KEY) return { isWhatsapp: true, title: "El número de WhatsApp", own: "Un número de WhatsApp Business o un móvil que ya tienes. La conexión con Meta es un paso aparte.", manage: "Elegir o cambiar el número" };
+  if (productKey === WHATSAPP_PRODUCT_KEY) return { isWhatsapp: true, title: "El número de WhatsApp", own: "Usa un número de WhatsApp Business o un móvil que ya tengas. Meta lo verifica por SMS o llamada; la conexión con Meta es un paso aparte.", manage: "Elegir o cambiar el número" };
   if (productKey === PHONE_PRODUCT_KEY) return { isWhatsapp: false, title: "Los números de tu telefonía", own: "Un número que ya tienes con tu proveedor de telefonía y que quieres usar en tu centralita.", manage: "Ver mis números" };
   return { isWhatsapp: false, title: "El número de tu agente de voz", own: "Un número que ya tienes y que quieres que atienda tu agente de voz.", manage: "Ver mis números" };
 }

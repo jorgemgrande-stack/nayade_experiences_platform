@@ -72,7 +72,7 @@ function Participations() {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm"><Switch checked={onlyZoom} onCheckedChange={setOnlyZoom} />{px("Solo con Zoom pendiente")}</label>
+        <label className="flex items-center gap-2 text-sm"><Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={onlyZoom} onCheckedChange={setOnlyZoom} />{px("Solo con Zoom pendiente")}</label>
         {(offers.data ?? []).filter((o) => o.active && o.zoomUrl).map((o) => (
           <Button key={o.id} size="sm" variant="outline" disabled={zoomAll.isPending} onClick={() => zoomAll.mutate({ offerId: o.id })}>{px("Enviar Zoom a las pendientes")} · {o.title || o.productTitle}</Button>
         ))}
@@ -151,8 +151,8 @@ function OfferEditor({ initial, onDone }: { initial: OfferForm; onDone: () => vo
           <label className="space-y-1 text-sm"><span className="text-muted-foreground">{px("Antelación mínima (minutos)")}</span><Input type="number" min={0} value={f.leadMinutes} onChange={(e) => set("leadMinutes", num(e.target.value))} /></label>
           <label className="space-y-1 text-sm sm:col-span-2"><span className="text-muted-foreground">{px("Enlace de Zoom (solo https; déjalo vacío si aún no existe)")}</span><Input value={f.zoomUrl} placeholder="https://" onChange={(e) => set("zoomUrl", e.target.value)} /></label>
         </div>
-        <label className="flex items-center justify-between gap-3"><span><span className="font-medium text-foreground">{px("Zona horaria confirmada")}</span><span className="block text-sm text-muted-foreground">{px("Márcalo cuando la titular haya validado la zona horaria de la hora de inicio.")}</span></span><Switch checked={f.timezoneConfirmed} onCheckedChange={(v) => set("timezoneConfirmed", v)} /></label>
-        <label className="flex items-center justify-between gap-3"><span><span className="font-medium text-foreground">{px("Oferta activa")}</span><span className="block text-sm text-muted-foreground">{px("Con la oferta activa, cada compra pagada genera su participación y su aviso.")}</span></span><Switch checked={f.active} onCheckedChange={(v) => set("active", v)} /></label>
+        <label className="flex items-center justify-between gap-3"><span><span className="font-medium text-foreground">{px("Zona horaria confirmada")}</span><span className="block text-sm text-muted-foreground">{px("Márcalo cuando la titular haya validado la zona horaria de la hora de inicio.")}</span></span><Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={f.timezoneConfirmed} onCheckedChange={(v) => set("timezoneConfirmed", v)} /></label>
+        <label className="flex items-center justify-between gap-3"><span><span className="font-medium text-foreground">{px("Oferta activa")}</span><span className="block text-sm text-muted-foreground">{px("Con la oferta activa, cada compra pagada genera su participación y su aviso.")}</span></span><Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={f.active} onCheckedChange={(v) => set("active", v)} /></label>
         {f.active && !f.zoomUrl && <p className="rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">{px("Sin enlace de Zoom: los avisos dirán que los datos de acceso llegarán más tarde y las compras quedarán como «Zoom pendiente».")}</p>}
         {f.active && !f.timezoneConfirmed && <p className="rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">{px("La zona horaria todavía no está confirmada por la titular.")}</p>}
         <div className="flex gap-2">
@@ -200,7 +200,7 @@ export default function SesionesRecurrentes() {
       <div className="space-y-6">
         <PanelPageHeader icon={<CalendarClock />} title={px("Sesiones recurrentes")} description={px("Ofertas de compra permanente con sesiones semanales y las participaciones de quienes las compran. Telegram no se automatiza: las invitaciones las envía la titular.")} />
         <Tabs defaultValue="participaciones">
-          <TabsList>
+          <TabsList className="max-sm:h-auto max-sm:[&>button]:min-h-8">
             <TabsTrigger value="participaciones">{px("Participaciones")}</TabsTrigger>
             <TabsTrigger value="ofertas">{px("Ofertas")}</TabsTrigger>
           </TabsList>

@@ -299,7 +299,7 @@ export default function CrmFunnel() {
                           onDragEnd={() => setDragging(null)}
                           className={cn("rounded-xl border border-border bg-card p-3 text-sm shadow-sm", canMove && "cursor-grab active:cursor-grabbing", dragging === c.id && "opacity-50")}
                         >
-                          <Link href={`/admin/crm?tab=leads&search=${encodeURIComponent(c.email)}`} className="block font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring truncate">
+                          <Link href={`/admin/crm?tab=leads&search=${encodeURIComponent(c.email)}`} className="block max-sm:-my-1.5 max-sm:py-1.5 font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring truncate">
                             {c.name}
                           </Link>
                           {c.company && <p className="text-xs text-muted-foreground truncate">{c.company}</p>}
