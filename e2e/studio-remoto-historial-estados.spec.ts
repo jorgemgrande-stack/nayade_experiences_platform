@@ -92,7 +92,7 @@ test("ST-03: «Mis borradores» lista los puntos y «Recuperar este borrador» d
 
     await test.step("3. Historial → pestañas «Publicadas» y «Mis borradores»; en «Mis borradores» están los puntos", async () => {
       await openStudio(page, slug);
-      await expect(page.locator("body")).toContainText(DOS, { timeout: 30_000 });
+      await expect((await canvasReady(page, 1)).locator("body")).toContainText(DOS, { timeout: 30_000 });
       await openHistory(page);
       await expect(page.getByRole("tab", { name: "Publicadas" })).toHaveAttribute("aria-selected", "true");
       await page.getByRole("tab", { name: "Mis borradores" }).click();

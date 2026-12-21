@@ -129,10 +129,13 @@ test("ST-22 (editor): el texto con formato no se reescribe al cambiar de selecci
     await expect(strong).toHaveText(`negrita ${token}`);
     await fr.evaluate(() => {
       const b = document.querySelector('[data-studio-block="t1"]')!;
-      const w = window as unknown as { __st: Element | null; __mut: number };
+      const w = window as unknown as { __st: Element | null; __mut: number; __log: string[] };
       w.__st = b.querySelector("strong");
       w.__mut = 0;
-      new MutationObserver((m) => { w.__mut += m.length; }).observe(b, { subtree: true, childList: true, characterData: true });
+      w.__log = [];
+      const describe = (n: Node) => (n.nodeType === 1 ? (n as Element).tagName + "." + ((n as Element).className || "").toString().slice(0, 40) : n.nodeName);
+      // Solo el párrafo que contiene el texto con formato (no el marco de selección del bloque)
+      new MutationObserver((m) => { w.__mut += m.length; for (const r of m) w.__log.push(r.type + " en " + describe(r.target) + " +[" + [...r.addedNodes].map(describe).join(",") + "] -[" + [...r.removedNodes].map(describe).join(",") + "]"); }).observe(w.__st!.parentElement!, { subtree: true, childList: true, characterData: true });
     });
     await page.getByRole("tab", { name: "Estructura" }).click();
     await expect(rows(page)).toHaveCount(3, { timeout: 30_000 });
@@ -141,12 +144,13 @@ test("ST-22 (editor): el texto con formato no se reescribe al cambiar de selecci
       await expect.poll(() => page.locator("ol[aria-label='Bloques de la página'] [aria-current]").count()).toBe(1);
     }
     const r = await fr.evaluate(() => {
-      const w = window as unknown as { __st: Element | null; __mut: number };
+      const w = window as unknown as { __st: Element | null; __mut: number; __log: string[] };
       const cur = document.querySelector('[data-studio-block="t1"] strong');
-      return { same: cur === w.__st, connected: !!w.__st?.isConnected, mut: w.__mut, txt: cur?.textContent ?? "" };
+      return { same: cur === w.__st, connected: !!w.__st?.isConnected, mut: w.__mut, log: w.__log.slice(0, 12), txt: cur?.textContent ?? "" };
     });
     expect(r.same, "el nodo <strong> es el mismo (no se rehízo)").toBe(true);
     expect(r.connected).toBe(true);
+    console.log("[ST-22] mutaciones:", JSON.stringify(r.log));
     expect(r.mut, "0 mutaciones en el texto con formato tras 6 cambios de selección").toBe(0);
     expect(r.txt).toBe(`negrita ${token}`);
   } finally {

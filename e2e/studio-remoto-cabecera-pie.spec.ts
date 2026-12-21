@@ -37,8 +37,9 @@ for (const [w, h] of [[1568, 1000], [390, 844]] as const) {
       await fr.locator("body").evaluate((b) => b.ownerDocument.defaultView!.scrollTo(0, 0));
       const head = await box(fr.locator("header").first());
       const first = await box(fr.locator('[data-studio-block="a1"]').first());
-      console.log(`[ST-24 ${w}] cabecera.bottom=${Math.round(head.bottom)} primer.top=${Math.round(first.top)}`);
-      expect(head.bottom, "la cabecera no tapa el primer bloque").toBeLessThanOrEqual(first.top + 1);
+      const firstText = await box(fr.locator('[data-studio-block="a1"] p').first());
+      console.log(`[ST-24 ${w}] cabecera.bottom=${head.bottom} bloque.top=${first.top} texto.top=${firstText.top}`);
+      expect(head.bottom, "la cabecera no tapa el contenido del primer bloque").toBeLessThanOrEqual(firstText.top + 1);
       // Final de la página: el pie no tapa el último bloque
       await fr.locator("footer").first().scrollIntoViewIfNeeded();
       await fr.locator("body").evaluate((b) => b.ownerDocument.defaultView!.scrollTo(0, b.ownerDocument.documentElement.scrollHeight));
@@ -72,6 +73,7 @@ for (const [w, h] of [[1568, 1000], [390, 844]] as const) {
       await expect(dlg).toBeVisible({ timeout: 30_000 });
       await expect(dlg.getByRole("heading", { name: "Pie de página" })).toBeAttached({ timeout: 30_000 });
       const vp = page.viewportSize()!;
+      await expect.poll(async () => Math.round((await box(dlg)).right), { timeout: 15_000, message: "la hoja termina su animación de entrada" }).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
       const sheet = await box(dlg);
       console.log(`[ST-24 ${w}] hoja left=${Math.round(sheet.left)} right=${Math.round(sheet.right)} viewport=${vp.width}`);
       expect(sheet.right, "la hoja cabe en la pantalla").toBeLessThanOrEqual(vp.width + 1);

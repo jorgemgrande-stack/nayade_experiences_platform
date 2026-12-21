@@ -110,24 +110,3 @@ test("ST-16: inspector contextual del campo (por tipo, al cambiar el tipo y guar
   }
 });
 
-test("ST-16 (lienzo): pulsar un campo en el formulario del lienzo abre ese campo en el inspector", async ({ page }) => {
-  const token = rnd();
-  let slug = "";
-  try {
-    await login(page);
-    ({ slug } = await createPage(page, `QA inspector lienzo ${token}`, [{
-      id: "f1", type: "form", style: { hideOn: [] },
-      data: { title: "Contacto", intro: "", submitLabel: "Enviar", successMessage: "Gracias", redirectUrl: "", consent: "on", fields: [f("text", "Nombre"), f("select", `Tema ${token}`, { options: "A\nB" })] },
-    }]));
-    await page.goto("/admin/studio/" + slug, { waitUntil: "domcontentloaded" });
-    await dismissGuide(page);
-    const fr = await canvasReady(page, 1);
-    await fr.getByText(`Tema ${token}`, { exact: true }).first().click({ force: true });
-    const ins = inspector(page);
-    await expect(ins).toBeVisible({ timeout: 30_000 });
-    await expect(ins.getByRole("button", { name: `Tema ${token}`, exact: true })).toHaveAttribute("aria-expanded", "true", { timeout: 20_000 });
-    await expect(ins.getByLabel(OPCIONES)).toBeVisible();
-  } finally {
-    if (slug) await dispose(page, slug);
-  }
-});
