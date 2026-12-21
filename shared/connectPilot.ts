@@ -37,8 +37,10 @@ export const PILOT_MODULES: readonly PilotModule[] = [
 export const MY_NUMBERS_PATH = NUMBERS_PATH;
 
 /** `hasVoice`: la empresa tiene telefonía convencional: Elephant Phone o Elephant Voice, que la incluye. */
-export function pilotAction(m: Pick<PilotModule, "path">, o: { hasVoice: boolean; telephonyOn: boolean }, fichaOf: (key: string) => string): { label: string; href: string; note: string } {
+export function pilotAction(m: Pick<PilotModule, "path">, o: { hasVoice: boolean; telephonyOn: boolean; fichaPublished?: boolean }, fichaOf: (key: string) => string): { label: string; href: string; note: string } {
   if (o.hasVoice && o.telephonyOn) return { label: "Abrir vista simulada", href: m.path, note: "Funciona en modo de prueba, con un proveedor simulado: no se contrata nada ni se hace ninguna llamada o envío real." };
+  // Si la ficha de Elephant Phone aún no está en el catálogo de la empresa, no se manda a una página que no existe.
+  if (o.fichaPublished === false) return { label: "Consultar con el equipo", href: "/admin/soporte", note: "Elephant Phone aún no está en el catálogo de tu empresa: escríbenos desde Soporte y te informamos de cómo activarlo." };
   if (o.hasVoice) return { label: "Ver Elephant Phone", href: fichaOf(PHONE_PRODUCT_KEY), note: "Aún no está activado en tu empresa: pídelo desde la ficha de Elephant Phone." };
   return { label: "Ver Elephant Phone", href: fichaOf(PHONE_PRODUCT_KEY), note: "Forma parte de Elephant Phone (y de Elephant Voice, que la incluye): primero hay que activarlo." };
 }

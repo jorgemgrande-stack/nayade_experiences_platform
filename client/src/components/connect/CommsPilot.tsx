@@ -35,7 +35,7 @@ export function PilotCards() {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-5" aria-label={px("Módulos en piloto")} data-testid="pilot-cards">
       {PILOT_MODULES.map((m) => {
-        const a = pilotAction(m, s, fichaPath);
+        const a = pilotAction(m, { ...s, fichaPublished: false }, fichaPath); // PilotCards solo se muestra cuando la ficha de Phone no está en el catálogo
         const Icon = ICONS[m.id];
         return (
           <li key={m.id}>

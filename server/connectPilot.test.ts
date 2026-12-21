@@ -13,6 +13,13 @@ describe("Centralita y SMS en «Amplía tu empresa»: botón según la empresa",
   it("con Voice pero sin la telefonía activada, no abre una pantalla oculta: lleva a la ficha de Voice", () => {
     expect(pilotAction(pbx, { hasVoice: true, telephonyOn: false }, ficha)).toMatchObject({ label: "Ver Elephant Phone", href: "/admin/ampliar/connect-phone" });
   });
+  it("si la ficha de Elephant Phone no está en el catálogo, no se enlaza a ella: lleva a Soporte", () => {
+    for (const m of PILOT_MODULES) for (const hasVoice of [true, false]) {
+      const a = pilotAction(m, { hasVoice, telephonyOn: false, fichaPublished: false }, ficha);
+      expect(a.href).toBe("/admin/soporte");
+      expect(JSON.stringify(a)).not.toMatch(/connect-phone|Contratar|€/);
+    }
+  });
   it("sin Voice, lleva a su ficha y dice que primero hay que contratarlo", () => {
     const a = pilotAction(sms, { hasVoice: false, telephonyOn: true }, ficha);
     expect(a.href).toBe("/admin/ampliar/connect-phone");
