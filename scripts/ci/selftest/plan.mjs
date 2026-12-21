@@ -2,7 +2,7 @@
 import http from "node:http";
 const pages = {
   // Contraste correcto: texto blanco en un contenedor fixed inset-0 oscuro que cubre la página (el caso de /admin/tpv)
-  "/ok-fixed": `<body style="background:#fff"><div style="position:fixed;inset:0;background:#0b1020"></div><div style="position:fixed;inset:0;color:#fff"><main><h1>Terminal de venta</h1><p>Texto legible sobre fondo oscuro fijo con contenido suficiente para considerarse pantalla real del laboratorio.</p><button>Cobrar</button><a href="#x">Enlace</a></main></div>`,
+  "/ok-fixed": `<body style="background:#fff"><div style="position:fixed;inset:0;background:#0b1020"></div><div style="position:fixed;inset:0;color:#fff"><main><h1>Terminal de venta</h1><p>Texto legible sobre fondo oscuro fijo con contenido suficiente para considerarse pantalla real del laboratorio.</p><button>Cobrar</button><a href="#x" style="color:#fff">Enlace</a></main></div>`,
   // Defecto real: gris claro sobre blanco
   "/mal-contraste": `<body style="background:#fff"><main><h1 style="color:#444">Pantalla con contenido suficiente</h1><p style="color:#c8c8c8">Texto casi invisible sobre fondo blanco que debe contar como contraste insuficiente en la medición.</p><button>Aceptar</button><a href="#x">Enlace</a></main></body>`,
   "/ruta-extra": `<body><main><h1>Ruta extra de lote</h1><p>Pantalla con contenido suficiente para medir como funcional en el laboratorio de autoprueba.</p><button>Ok</button><a href="#x">a</a></main></body>`,
