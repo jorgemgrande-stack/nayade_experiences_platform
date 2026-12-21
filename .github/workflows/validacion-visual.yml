@@ -1,8 +1,11 @@
 # Validación visual y funcional con Playwright FUERA del ordenador local (encargo de Dirección, 21/12/2026).
 #
 # NO corre en cada push ni en cada PR. Solo:
-#   1) a mano:  gh workflow run validacion-visual.yml --ref <rama> [-f pr=<n>] [-f grupos=studio,multiempresa] [-f anchos=390,1440]
-#   2) al poner la etiqueta `validar-visual` en una PR.
+#   1) a mano (el flujo vive en `main`, rama predeterminada; el código validado lo elige `ref`/`pr`, por defecto integration/elephant-source):
+#        gh workflow run validacion-visual.yml --ref main -f ref=integration/elephant-source [-f pr=<n>] [-f grupos=studio,multiempresa] [-f anchos=390,1440] [-f spec=e2e/studio-st-lab.spec.ts]
+#   2) al poner la etiqueta `validar-visual` en una PR contra `main`. Para PRs contra integration/elephant-source usar (1) con `pr=<n>`:
+#      el flujo no existe en esa rama (no se toca) y GitHub solo lanza por etiqueta los flujos presentes en la base de la PR.
+# Este flujo NO se copia a integration/elephant-source: sus scripts (scripts/ci/visual-*) se superponen sobre el código validado.
 #
 # Qué hace (un solo job, sin matriz): levanta MySQL temporal, aprovisiona DOS empresas de laboratorio desde la baseline
 # (A con todas las capacidades, B solo Essential) con datos sintéticos, compila el cliente del Core y mide con Chromium:
@@ -28,7 +31,7 @@ on:
         required: false
         default: ""
       ref:
-        description: "Rama o SHA a validar si no se indica PR (por defecto, la del workflow)"
+        description: "Rama o SHA del Core a validar si no se indica PR (por defecto integration/elephant-source)"
         required: false
         default: ""
       grupos:
@@ -52,7 +55,7 @@ on:
     types: [labeled]
   # TEMPORAL (prueba del propio flujo en su rama; se retira antes de fusionar)
   push:
-    branches: [chore/ci-playwright-remoto, chore/ci-playwright-remoto-rojo]
+    branches: [chore/ci-validacion-playwright]
 
 concurrency:
   group: validacion-visual-${{ inputs.pr || github.event.pull_request.number || inputs.ref || github.ref }}
@@ -103,7 +106,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: app
-          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || inputs.ref || github.sha }}
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || inputs.ref || (github.event_name == 'pull_request' && github.sha) || 'integration/elephant-source' }}
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: app/package.json
@@ -116,8 +119,9 @@ jobs:
       - name: Superponer herramientas (versión de este flujo)
         run: |
           mkdir -p scripts/ci
-          cp ../tools/scripts/ci/visual-* scripts/ci/
+          cp ../tools/scripts/ci/visual-* ../tools/scripts/ci/crm-stack.mts ../tools/scripts/ci/playwright.remoto.config.ts scripts/ci/
           git log -1 --format='Validando %h %s' || true
+          test -f server/essentialApp.testkit.ts || { echo "::error::El código validado no contiene server/essentialApp.testkit.ts (¿ref equivocada?)"; exit 1; }
       - name: Navegador
         run: pnpm exec playwright install --with-deps chromium
       - name: Credenciales de laboratorio efímeras

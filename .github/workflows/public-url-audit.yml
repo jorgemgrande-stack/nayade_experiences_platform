@@ -1,5 +1,5 @@
 # Auditoría bajo demanda de URLs PÚBLICAS (sin login ni datos privados) con Playwright, fuera del ordenador local.
-#   gh workflow run public-url-audit.yml --ref <rama> -f urls="https://t12-quantum-soulrise.app.bigelephant.es/,https://.../de" [-f anchos=360,1440] [-f allow=otro-dominio.es]
+#   gh workflow run public-url-audit.yml --ref main -f urls="https://t12-quantum-soulrise.app.bigelephant.es/,https://.../de" [-f anchos=360,1440] [-f allow=otro-dominio.es]
 # Mide por URL y ancho: desborde horizontal, texto <12 px, recortes, errores de consola/red, imágenes rotas y SEO básico
 # (title, meta description, h1 único, lang). Solo https en *.bigelephant.es y los dominios de `allow`; el resto se rechaza.
 # Repositorio PÚBLICO: los minutos de runners estándar de Actions no se facturan. Tope duro 25 min. Capturas solo ante fallo.
