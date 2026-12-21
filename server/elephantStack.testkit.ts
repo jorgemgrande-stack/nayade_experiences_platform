@@ -246,7 +246,9 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   const { MysqlInternalTenantStore } = await import("./internalTenants/store");
   const internalTenants = new MysqlInternalTenantStore(regPool);
   const HUMAN_ORIGIN = o.humanOrigin ?? "https://crm.elephant.test";
-  const HUMAN_PW = { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821", marta: "Soporte-Alba-Mar-5521" };
+  // STACK_HUMAN_PASSWORD (solo CI de validación remota): una contraseña efímera para los cuatro operadores en lugar de las fijas de prueba
+  const EPH = process.env.STACK_HUMAN_PASSWORD;
+  const HUMAN_PW = EPH ? { root: EPH, sara: EPH, ana: EPH, marta: EPH } : { root: "Raiz-Segura-Prado-2026!", sara: "Monte-Gestion-Roble-7731", ana: "Ventas-Luna-Sol-4821", marta: "Soporte-Alba-Mar-5521" };
   let humanOps: import("./controlPlane/operatorAuth").OperatorAuthService | undefined;
   if (o.humanOperators) {
     const { OperatorAuthService } = await import("./controlPlane/operatorAuth");
