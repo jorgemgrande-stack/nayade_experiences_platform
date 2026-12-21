@@ -60,6 +60,11 @@ on:
         type: boolean
         required: false
         default: false
+      datos_volumen:
+        description: "Siembra volumen sintético (14 clientes, 12 solicitudes, 6 productos con textos largos e importes hasta 99999.99). Destapa defectos que 1-2 filas ocultan; la línea base no los incluye, así que pueden salir como regresión"
+        type: boolean
+        required: false
+        default: false
       capturas:
         description: "Guardar captura de TODAS las rutas y anchos (retención 7 días), además de las de error"
         type: boolean
@@ -157,6 +162,8 @@ jobs:
           VITE_PRICE_SIM: ${{ (inputs.grupos == '' || contains(inputs.grupos, 'precio') || github.event_name == 'pull_request') && '1' || '' }}
         run: pnpm exec vite build
       - name: Pila aislada (MySQL temporal, empresas A y B, datos sintéticos)
+        env:
+          LAB_VOLUMEN: ${{ inputs.datos_volumen }}
         run: |
           mkdir -p "$OUT_DIR"
           nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
