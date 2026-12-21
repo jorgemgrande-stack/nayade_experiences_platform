@@ -1430,7 +1430,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
       )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
-          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} period={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
+          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} billing={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
         ))}
       </div>
     </section>
@@ -1438,11 +1438,11 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
 }
 
 /** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
-function PricingPlanCard({ p, i, b, d, ed, annual, period, toggle, preview, recommended, lang, first }: { first: boolean; period: BillingPeriod; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
+function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, recommended, lang, first }: { first: boolean; billing: BillingPeriod; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
   const read = readPriceRef(p as unknown as Record<string, unknown>);
   const linked = read.kind !== "none";
   // Con el selector visible, el periodo elegido decide la tarifa que se consulta; sin selector, la guardada en el bloque
-  const effRead = readWithPeriod(read, toggle ? period : null);
+  const effRead = readWithPeriod(read, toggle ? billing : null);
   const status = usePriceProjection(effRead, lang);
   const view = linked ? linkedPriceView(effRead, status, lang) : null;
         const hl = p.highlighted === "on";

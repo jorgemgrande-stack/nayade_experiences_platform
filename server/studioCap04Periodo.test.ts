@@ -66,7 +66,7 @@ describe("CAP-04 · el bloque lo cablea sin pintar el precio manual", () => {
   const v = norm("client/src/components/site/PageBlocksView.tsx");
   const card = v.slice(v.indexOf("function PricingPlanCard"), v.indexOf("function CountUp"));
   it("la tarjeta consulta la referencia efectiva y reescribe solo con plan enlazado", () => {
-    expect(card).toContain("const effRead = readWithPeriod(read, toggle ? period : null);");
+    expect(card).toContain("const effRead = readWithPeriod(read, toggle ? billing : null);");
     expect(card).toContain("usePriceProjection(effRead, lang)");
     expect(card).toContain("linkedPriceView(effRead, status, lang)");
     expect(card).toContain("view ? contractHref(p.buttonUrl");
