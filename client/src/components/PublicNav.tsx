@@ -301,7 +301,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // selector de idioma no caben junto al menú y se cortaban; hasta entonces se usa el menú desplegable.
   const wide = navLinks.length + (showContactLink ? 1 : 0) > 5;
   // Cabecera clásica de la web de una empresa: si las opciones no caben, menú desplegable (antes se cortaba el carrito)
-  const fitted = !centered && !!tenantTheme?.neutralSite;
+  const fitted = centered || !!tenantTheme?.neutralSite;
   const { rowRef, endRef, collapsed } = useHeaderFit(
     fitted,
     JSON.stringify([navLinks.map((l) => l.label), customCta?.label, headerPhone, showCart, showQuote, showContactLink, showShopLink, showCoupon, showToggle, siteText.quoteCta, tenantTheme?.logoUrl]),
@@ -360,17 +360,17 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
 
       {centered && tenantTheme && (
         <div className="container">
-          <div className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]", solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
-            <nav className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", wide ? "xl:flex" : "lg:flex")} aria-label="Menú principal">
+          <div ref={rowRef} className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", !collapsed && (wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]"), solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
+            <nav className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", !collapsed && (wide ? "xl:flex" : "lg:flex"))} aria-label="Menú principal">
               {navLinks.slice(0, Math.ceil(navLinks.length / 2)).map(renderCentered)}
             </nav>
-            <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("justify-self-center", wide ? "xl:col-start-2" : "lg:col-start-2")}>
+            <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("shrink-0 justify-self-center", !collapsed && (wide ? "xl:col-start-2" : "lg:col-start-2"))}>
               {tenantTheme.logoUrl && (
-                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height,filter] duration-300 ease-out", solid ? (editorial ? (wide ? "h-14 xl:h-[74px]" : "h-14 lg:h-[74px]") : wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
+                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto max-w-none shrink-0 object-contain transition-[height,filter] duration-300 ease-out", solid ? (editorial ? (wide ? "h-14 xl:h-[74px]" : "h-14 lg:h-[74px]") : wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
                   !solid && (tone === "light" ? "[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_0_14px_rgba(0,0,0,0.45))]" : "[filter:drop-shadow(0_1px_2px_rgba(255,255,255,0.75))_drop-shadow(0_0_14px_rgba(255,255,255,0.6))]"))} />
               )}
             </Link>
-            <div className={cn("hidden items-center justify-start gap-6 pl-10 xl:gap-7 xl:pl-12", wide ? "xl:flex" : "lg:flex")}>
+            <div ref={endRef} className={cn("hidden items-center justify-start gap-6 pl-10 xl:gap-7 xl:pl-12", !collapsed && (wide ? "xl:flex" : "lg:flex"))}>
               <nav className="flex items-center gap-6 xl:gap-7" aria-label="Menú principal (continuación)">
                 {navLinks.slice(Math.ceil(navLinks.length / 2)).map(renderCentered)}
               </nav>
@@ -387,12 +387,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               onClick={() => setIsOpen(!isOpen)}
               aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
               aria-expanded={isOpen}
-              className={cn("absolute top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", editorial ? "left-0 flex h-11 w-11 items-center justify-center" : "right-0", wide ? "xl:hidden" : "lg:hidden", txt)}
+              className={cn("absolute top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", editorial ? "left-0 flex h-11 w-11 items-center justify-center" : "right-0", !collapsed && (wide ? "xl:hidden" : "lg:hidden"), txt)}
             >
               {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             {editorial && (
-              <div className={cn("absolute right-0 top-1/2 -translate-y-1/2", wide ? "xl:hidden" : "lg:hidden", txt)}>
+              <div className={cn("absolute right-0 top-1/2 -translate-y-1/2", !collapsed && (wide ? "xl:hidden" : "lg:hidden"), txt)}>
                 <LanguageSwitcher inherit short />
               </div>
             )}
