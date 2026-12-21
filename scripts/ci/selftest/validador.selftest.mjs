@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { parseRutasFichero, parseRutasLista, unirRutas } from "../visual-rutas.mjs";
+import { parseRutasFichero, parseRutasLista, unirRutas, rutaConRedireccion } from "../visual-rutas.mjs";
 
 const fallos = [];
 const ok = (c, m) => { if (!c) fallos.push(m); console.log(`${c ? "ok  " : "FAIL"} ${m}`); };
@@ -14,6 +14,12 @@ ok(JSON.stringify(unirRutas(f, [])) === JSON.stringify(["/admin/uno", "/admin/do
 const l = parseRutasLista('\uFEFF/admin/a, "/admin/b"\n/admin/c');
 ok(JSON.stringify(l) === JSON.stringify(["/admin/a", "/admin/b", "/admin/c"]), `lista con BOM/comillas: ${JSON.stringify(l)}`);
 
+// Entrada tal y como llega con `gh -f "rutas=$(cat f)"` desde Git Bash de Windows (MSYS reescribe la primera ruta) y variantes de BOM/CRLF/LF
+for (const [nom, v] of Object.entries({ msys: "C:/Program Files/Git/admin/marketing/campanas\n/admin/net/life\n/admin/otra", msysCRLF: "\uFEFFC:/Program Files/Git/admin/marketing/campanas\r\n/admin/net/life\r\n/admin/otra", limpia: "/admin/marketing/campanas\n/admin/net/life\n/admin/otra", prefijo: "rutas=/admin/marketing/campanas\n/admin/net/life\n/admin/otra" })) {
+  ok(JSON.stringify(parseRutasLista(v)) === JSON.stringify(["/admin/marketing/campanas", "/admin/net/life", "/admin/otra"]) && JSON.stringify(parseRutasFichero(v)) === JSON.stringify(["/admin/marketing/campanas", "/admin/net/life", "/admin/otra"]), `primera ruta conservada (${nom})`);
+}
+const rd = rutaConRedireccion("/admin/a=>/admin/b");
+ok(rd.path === "/admin/a" && rd.expect.test("/admin/b") && rd.expect.test("/admin/b/x") && !rd.expect.test("/admin/bx"), "ruta=>destino declara la redirección esperada");
 // 2) Validador contra páginas de prueba, con grupos=ninguno: las rutas del grupo «rutas» se miden siempre
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "vv-selftest-"));
 const r = spawnSync(process.execPath, ["scripts/ci/visual-validate.mjs", "--plan", "scripts/ci/selftest/plan.mjs"], { env: { ...process.env, OUT_DIR: out, WIDTHS: "1440", GROUPS: "ninguno", BLOCK_A11Y: "true" }, encoding: "utf8" });
@@ -31,4 +37,7 @@ ok(c("/mal-contraste") > 0, `gris claro sobre blanco: contraste insuficiente det
 const st = (p) => m2.find((x) => x.route === p)?.state;
 ok(st("/panel-con-password") === "funcional", `contraseña legítima dentro del panel no es login (estado: ${st("/panel-con-password")})`);
 ok(st("/pantalla-login") === "login", `formulario de login real sí se marca (estado: ${st("/pantalla-login")})`);
+const cs = (p) => m2.filter((x) => x.route === p).map((x) => x.state);
+ok(c("/anim-entrada") === 0, `animación de entrada: sin falso positivo de contraste (avisos: ${c("/anim-entrada")})`);
+ok(cs("/viejo").includes("redireccion") && cs("/viejo").includes("funcional"), `redirección sin declarar = redireccion; declarada = funcional (${cs("/viejo").join(",")})`);
 process.exit(fallos.length ? 1 : 0);

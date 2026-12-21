@@ -138,7 +138,7 @@ function measureInPage() {
     const eff = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
     const L1 = lum(eff), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
     const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.66 && parseInt(cs.fontWeight, 10) >= 700);
-    if (ratio < (large ? 3 : 4.5)) { nContrast++; if (low.length < 6) low.push(`${el.tagName}:${t.slice(0, 30)}@${ratio.toFixed(2)}`); }
+    if (ratio < (large ? 3 : 4.5)) { nContrast++; if (low.length < 6) low.push(`${el.tagName}:${t.slice(0, 30)}@${ratio.toFixed(2)}${op < 1 ? " op=" + op.toFixed(2) : ""}${fg.a < 1 ? " fa=" + fg.a.toFixed(2) : ""}`); }
   }
   return {
     nTap, tap, nContrast, low,
@@ -198,7 +198,15 @@ async function sweep(target) {
         try { await page.goto(BASE + route, { waitUntil: "load", timeout: 45000 }); await page.waitForLoadState("networkidle", { timeout: 3500 }).catch(() => {}); } catch (e) { navErr = "NAV " + String(e).slice(0, 120); }
         if (target.themeKey) await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme).catch(() => {});
         await page.waitForTimeout(500);
-        try { m = await page.evaluate(measureInPage); } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
+        // Animación de entrada a medias (opacidad parcial) = contraste falso: si hay avisos, se espera a que acaben y se vuelve a medir
+        try {
+          m = await page.evaluate(measureInPage);
+          if (m.nContrast > 0) {
+            await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 3000))])).catch(() => {});
+            await page.waitForTimeout(1500);
+            m = await page.evaluate(measureInPage);
+          }
+        } catch (e) { m = { fatal: String(e).slice(0, 150), overflowX: 0, nSmall: 0, inner: 0, innerSample: [], small: [] }; }
         if (!(errs.length || net.some((x) => /^5/.test(x)) || navErr)) break;
       }
       const uniqErrs = [...new Set([...(navErr ? [navErr] : []), ...errs])].slice(0, 5);

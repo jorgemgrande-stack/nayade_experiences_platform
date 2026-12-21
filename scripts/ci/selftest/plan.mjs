@@ -9,16 +9,18 @@ const pages = {
   "/panel-con-password": `<body><div style="display:flex"><aside><nav><a href="#a">Inicio</a><a href="#b">Ajustes</a></nav></aside><main><h1>Credenciales de integración</h1><p>Token de acceso del proveedor de correo con contenido suficiente para medir.</p><input type="password" aria-label="Token"><button>Guardar</button></main></div></body>`,
   // Login real: sin armazón de panel
   "/pantalla-login": `<body><main><h1>Acceder</h1><input type="email" aria-label="Correo"><input type="password" aria-label="Contraseña"><button>Entrar</button><a href="#x">Olvidé mi contraseña</a></main></body>`,
+  // Animación de entrada de 1,8 s (opacidad 0 -> 1): a los 500 ms el texto está a medias y NO es un defecto de contraste
+  "/anim-entrada": `<style>@keyframes ent{from{opacity:0}to{opacity:1}}.e{animation:ent 1.8s ease-in-out both}</style><body style="background:#0b1020;color:#fff"><main class="e"><h1>Punto de venta</h1><p>Texto blanco sobre fondo oscuro que aparece con una animación de entrada y contenido suficiente.</p><button style="color:#fff;background:#7f1d1d">Crear caja</button><a href="#x" style="color:#fff">Volver</a></main></body>`,
   "/ruta-extra": `<body><main><h1>Ruta extra de lote</h1><p>Pantalla con contenido suficiente para medir como funcional en el laboratorio de autoprueba.</p><button>Ok</button><a href="#x">a</a></main></body>`,
 };
 export default async function plan() {
-  const server = http.createServer((q, s) => { const p = pages[q.url.split("?")[0]]; s.writeHead(p ? 200 : 404, { "content-type": "text/html; charset=utf-8" }); s.end(p ?? "no"); });
+  const server = http.createServer((q, s) => { if (q.url === "/viejo") { s.writeHead(302, { location: "/ruta-extra" }); return s.end(); } const p = pages[q.url.split("?")[0]]; s.writeHead(p ? 200 : 404, { "content-type": "text/html; charset=utf-8" }); s.end(p ?? "no"); });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   process.on("exit", () => server.close());
   return {
     title: "Autoprueba del validador",
     journeys: [],
-    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/pantalla-login" }] }],
+    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/pantalla-login" }, { group: "core", path: "/anim-entrada" }, { group: "core", path: "/viejo" }, { group: "core", path: "/viejo", expect: /^\/ruta-extra/ }] }],
   };
 }
