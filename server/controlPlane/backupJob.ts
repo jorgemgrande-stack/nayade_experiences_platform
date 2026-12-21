@@ -774,15 +774,16 @@ async function main() {
         const { storage } = backupStorageFromEnv(process.env);
         if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");
         const { setConnectionResolver } = await import("../_core/dbRegistry");
+        const { isMultiTenant } = await import("../_core/tenant");
         const res = await runStudioOp(
           { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote") },
           {
             storage: storage!,
             ring: backupKeyringFromEnv(process.env),
             fetchSource: githubSource(),
+            multiTenant: isMultiTenant,
             out: (o) => console.log(JSON.stringify(o)),
             withDeps: async (fn) => {
-              process.env.TENANT_MODE = "multi";
               const dsn = await registry.getActiveDsn(STUDIO_TENANT);
               if (!dsn) throw new Error("empresa sin base activa");
               setConnectionResolver((id) => (id === STUDIO_TENANT ? dsn : null));

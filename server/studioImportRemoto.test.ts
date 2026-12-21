@@ -76,11 +76,13 @@ const NAMES = ["documento-essential.json", ...Array.from({ length: 10 }, (_, i) 
 const slugOf = (name: string) => `secreto-${name.replace(/^documento-|\.json$/g, "")}`;
 const source = () => NAMES.map((name) => ({ name, data: Buffer.from(JSON.stringify(ficha(slugOf(name)))) }));
 
+let multi = true;
 function setup(src = source()) {
+  multi = true;
   const storage = memStorage();
   const mem = new Mem();
   const lines: Array<Record<string, unknown>> = [];
-  const io: StudioIO = { storage, ring, fetchSource: async () => src, withDeps: (fn) => fn(mem.deps()), out: (o) => void lines.push(o) };
+  const io: StudioIO = { storage, ring, fetchSource: async () => src, withDeps: (fn) => fn(mem.deps()), multiTenant: () => multi, out: (o) => void lines.push(o) };
   const run = async (op: StudioOp, p: Partial<StudioParams> = {}) => {
     const before = lines.length;
     const r = await runStudioOp({ op, apply: false, ...p }, io);
@@ -269,5 +271,19 @@ describe("acciones del flujo y órdenes permitidas en restore-drill", () => {
     expect(step).not.toMatch(/\$\{\{/);
     expect(step).not.toMatch(/set -x|upload-artifact|printenv|\benv\b\s*$/m);
     expect(wf).not.toMatch(/upload-artifact/);
+  });
+});
+
+describe("modo multiempresa", () => {
+  it("si el proceso no corre en modo multiempresa, las operaciones con la BD fallan sin escribir y sin asignar nada", async () => {
+    const t = setup();
+    await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash });
+    multi = false;
+    const r = await t.run("ensayo", { sha: SHA });
+    expect(r.code).toBe(1);
+    expect(String(r.out.motivo)).toContain("multiempresa");
+    expect(t.mem.pages.size + t.mem.media.length).toBe(0);
+    expect([...t.storage.objects.keys()].some((k) => k.includes("/ensayos/"))).toBe(false);
+    expect((await t.run("validar")).code).toBe(0);
   });
 });

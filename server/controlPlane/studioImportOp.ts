@@ -55,6 +55,8 @@ export interface StudioIO {
   ring: Keyring;
   /** Lee los documentos de la fuente privada en un commit concreto (solo `preparar`). */
   fetchSource: (ref: string) => Promise<SourceFile[]>;
+  /** ¿El proceso corre en modo multiempresa? Si no, las operaciones con la BD se rechazan (nunca se asigna el modo desde aquí). */
+  multiTenant: () => boolean;
   /** Ejecuta `fn` con los puertos reales de la empresa (BD y almacén de `big-elephant`). */
   withDeps: <T>(fn: (deps: ImportDeps) => Promise<T>) => Promise<T>;
   /** Una línea con recuentos. NUNCA recibe contenido de los documentos. */
@@ -175,6 +177,8 @@ function scopeFiles(manifest: Manifest, prepared: PreparedDoc[], lote: string | 
 export async function runStudioOp(p: StudioParams, io: StudioIO): Promise<{ code: number }> {
   const B = await import("../studioImport/batch");
   const now = io.now ?? Date.now;
+  const guarded = io;
+  io = { ...guarded, withDeps: (fn) => (guarded.multiTenant() ? guarded.withDeps(fn) : refuse("restore-drill no corre en modo multiempresa: no se toca ninguna base ni almacén")) };
   const out = (o: Record<string, unknown>) => io.out({ orden: `studio-import-${p.op}`, tenant: STUDIO_TENANT, ...o });
   try {
     if (p.op === "preparar") {

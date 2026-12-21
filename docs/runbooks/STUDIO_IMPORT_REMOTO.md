@@ -26,6 +26,10 @@ documentos JSON de importación (formato de `docs/studio/importacion.md`). Autor
   mecanismo propio de Railway y omitir `preparar`.
 - La huella de documentos es reproducible en local: `cd carpeta && LC_ALL=C sha256sum *.json | LC_ALL=C sort -k2 | sha256sum`.
 
+## Requisito previo
+
+El servicio `restore-drill` debe correr en modo multiempresa (variable de modo de empresas del propio servicio, igual que `core`). La orden NO lo asigna: si el proceso no está en modo multiempresa, toda operación con la base falla cerrada («restore-drill no corre en modo multiempresa») sin escribir nada. Si falla, el Director o Jorge fijan esa variable en Railway (acción protegida) y se repite; `preparar`, `validar` y `estado` no dependen de ello.
+
 ## Pasos (workflow «Despliegue Elephant Source», entorno `production`, aprobación del revisor en cada ejecución)
 
 Todas las acciones se lanzan con `confirm=production`. Orden:
