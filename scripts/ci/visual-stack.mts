@@ -39,11 +39,6 @@ for (const m of getModuleRegistry().list()) {
 }
 await ess.markPaid("a");
 
-// ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
-for (const co of ["a", "b"] as const) {
-  const hash = await bcrypt.hash(PW[co]!, 4);
-  await ess.sql(co, "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE role = 'admin'", [hash]);
-}
 const adminEmail = (co: "a" | "b") => `admin@${ess.ids[co]}.example`;
 
 // ── Datos sintéticos propios de cada empresa (nombres distintos para comprobar el aislamiento) ───
@@ -76,6 +71,11 @@ for (const co of ["a", "b"] as const) {
   void data;
 }
 
+// ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
+for (const co of ["a", "b"] as const) {
+  const hash = await bcrypt.hash(PW[co]!, 4);
+  await ess.sql(co, "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE role = 'admin'", [hash]);
+}
 // ── Origen único para el navegador ─────────────────────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".map": "application/json" };
 function serveFrom(dir: string, req: http.IncomingMessage, res: http.ServerResponse) {

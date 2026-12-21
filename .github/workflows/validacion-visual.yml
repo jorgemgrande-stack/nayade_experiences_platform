@@ -128,7 +128,9 @@ jobs:
         run: |
           mkdir -p "$OUT_DIR"
           nohup pnpm exec tsx scripts/ci/visual-stack.mts > "$OUT_DIR/stack.log" 2>&1 &
+          PID=$!
           for i in $(seq 1 240); do
+            if ! kill -0 "$PID" 2>/dev/null; then echo "::error::La pila terminó antes de estar lista"; tail -n 40 "$OUT_DIR/stack.log" | grep -v "^\[config\]"; exit 1; fi
             if [ -s "$STACK_INFO_FILE" ]; then echo "Pila lista tras ${i}s"; exit 0; fi
             sleep 1
           done
