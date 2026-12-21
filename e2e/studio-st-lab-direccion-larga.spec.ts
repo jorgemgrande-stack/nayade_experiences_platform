@@ -44,9 +44,10 @@ test.describe("Studio · direcciones largas y subida de imagen (laboratorio)", (
       expect(s.status, s.error).toBe(200);
       const p = await trpc(page, "cms.publishPage", { slug });
       expect(p.status, p.error).toBe(200);
-      const pub = await page.request.get("/" + slug);
-      expect(pub.status()).toBe(200);
-      expect(await pub.text()).toContain("Dirección larga");
+      // La web pública se pinta en el navegador: se lee el texto ya renderizado
+      const resp = await page.goto("/" + slug, { waitUntil: "domcontentloaded" });
+      expect(resp?.status()).toBe(200);
+      await expect(page.getByText("Dirección larga")).toBeVisible({ timeout: 30_000 });
       const w = await trpc(page, "cms.setPagePublished", { slug, isPublished: false });
       expect(w.status, w.error).toBe(200);
     });
