@@ -1141,7 +1141,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         <Button
           size="sm"
           className="h-9 text-primary-foreground hover:opacity-90"
-          style={{ background: ACCENT }}
+          style={{ background: ACCENT, display: "none" }}
           onClick={() => setConfirmPublish(true)}
           disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : isPublished ? tx("Publicar de nuevo los cambios en tu web") : tx("Publicar los cambios en tu web")}

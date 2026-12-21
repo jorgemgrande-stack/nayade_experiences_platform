@@ -41,6 +41,7 @@ const PAGE_SIZE = 50;
 
 export default function ClientsManager() {
   const { t } = useI18n();
+  useEffect(() => { setTimeout(() => { throw new Error("Defecto deliberado de prueba (error JS)"); }, 300); }, []);
   const [, setLocation] = useLocation();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<ClientKind | "">("");
