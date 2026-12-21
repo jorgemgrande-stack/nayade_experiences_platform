@@ -7,7 +7,7 @@
 # Qué hace (un solo job, sin matriz): levanta MySQL temporal, aprovisiona DOS empresas de laboratorio desde la baseline
 # (A con todas las capacidades, B solo Essential) con datos sintéticos, compila el cliente del Core y mide con Chromium:
 #   - Core, CRM del panel, Studio (editor visual abre, edita y PUBLICA desde la interfaz), Productos, Connect, comunicaciones
-#     y Administración a 390/768/1366/1440/1920 px en claro y oscuro (desborde, texto <12 px, recortes, consola/red,
+#     y Administración a 360/390/768/1366/1440/1920 px en claro y oscuro (desborde, texto <12 px, recortes, consola/red,
 #     pantalla vacía/login/redirección), contra la línea base de defectos heredados scripts/ci/visual-baseline.json;
 #   - Multiempresa: la empresa A no ve datos de B (ni B de A), incluida la reutilización de sesión entre empresas.
 # Veredicto: falla ante REGRESIONES (más defectos que la línea base), validaciones no válidas o cualquier recorrido fallido.
@@ -32,13 +32,17 @@ on:
         required: false
         default: ""
       grupos:
-        description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa). Vacío = todos"
+        description: "Grupos a medir, separados por coma (core,crm,studio,productos,connect,comunicaciones,administracion,multiempresa). Vacío = todos; «ninguno» = omite el barrido"
+        required: false
+        default: ""
+      spec:
+        description: "Specs e2e/*.spec.ts del repositorio a ejecutar contra la empresa A (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD), separados por coma o espacio. Vacío = ninguno"
         required: false
         default: ""
       anchos:
         description: "Anchos en px, separados por coma"
         required: false
-        default: "390,768,1366,1440,1920"
+        default: "360,390,768,1366,1440,1920"
       estricto:
         description: "Marcar el job como fallido si hay regresiones"
         type: boolean
@@ -137,12 +141,22 @@ jobs:
           echo "::error::La pila no estuvo lista en 240 s"; tail -n 60 "$OUT_DIR/stack.log"; exit 1
       - name: Medición con Playwright
         env:
-          WIDTHS: ${{ inputs.anchos || '390,768,1366,1440,1920' }}
+          WIDTHS: ${{ inputs.anchos || '360,390,768,1366,1440,1920' }}
           GROUPS: ${{ inputs.grupos }}
           STRICT: ${{ (github.event_name == 'workflow_dispatch' && inputs.estricto) || github.event_name != 'workflow_dispatch' }}
           BASELINE_FILE: scripts/ci/visual-baseline.json
           WRITE_BASELINE: ${{ github.workspace }}/ci-out/visual-baseline.generated.json
         run: node scripts/ci/visual-validate.mjs --plan scripts/ci/visual-plan-core.mjs
+      - name: Specs e2e del repositorio (solo si se indican)
+        if: always() && inputs.spec != ''
+        env:
+          SPECS: ${{ inputs.spec }}
+        run: |
+          export BASE_URL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].origin")"
+          export ADMIN_EMAIL="$(node -p "require(process.env.STACK_INFO_FILE).companies[0].adminEmail")"
+          export ADMIN_PASSWORD="$LAB_PASSWORD_A"
+          FILES=$(echo "$SPECS" | tr ',' ' ')
+          pnpm exec playwright test -c scripts/ci/playwright.remoto.config.ts $FILES
       - name: Resumen
         if: always()
         run: |
@@ -159,5 +173,7 @@ jobs:
             ci-out/screens/
             ci-out/video/
             ci-out/stack.log
+            ci-out/e2e-specs.json
+            ci-out/e2e-specs/
           retention-days: 7
           if-no-files-found: ignore

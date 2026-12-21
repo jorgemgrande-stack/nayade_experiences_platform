@@ -28,15 +28,21 @@ export default async function plan({ stack, env }) {
   const tA = { name: "A", co: "A", origin: A.origin, themeKey: THEME_KEY, login: login(A, PWA) };
   const tB = { name: "B", co: "B", origin: B.origin, themeKey: THEME_KEY, login: login(B, PWB) };
   const r = (group, ...paths) => paths.map((path) => ({ group, path }));
+  // La pila de laboratorio no monta estas dos rutas del servidor real (contexto corporativo y flujo de la bandeja GHL)
+  const ignore = [/\/_corp\/context/, /\/api\/ghl\/inbox\/stream/];
+  tA.ignore = ignore; tB.ignore = ignore;
 
   tA.routes = [
-    ...r("core", "/admin", "/admin/mi-cuenta", "/admin/primeros-pasos"),
+    ...r("core", "/admin", "/admin/primeros-pasos"),
+    { group: "core", path: "/admin/mi-cuenta", allowLogin: true }, // formulario legítimo de cambio de contraseña
     ...r("crm", "/admin/crm", "/admin/crm/clientes", "/admin/crm/leads", "/admin/crm/presupuestos", "/admin/crm/tareas", "/admin/crm/etiquetas"),
-    ...r("studio", "/admin/cms", "/admin/cms/paginas", "/admin/cms/multimedia", `/admin/studio/${A.page}`),
+    ...r("studio", "/admin/cms", "/admin/cms/paginas", "/admin/cms/multimedia"),
+    { group: "studio", path: `/admin/studio/${A.page}`, allowEmpty: true }, // lienzo del editor: sin texto de página
     ...r("productos", "/admin/productos", "/admin/productos/experiencias", "/admin/productos/categorias"),
     ...r("connect", "/admin/atencion-comercial", "/admin/atencion-comercial/email", "/admin/atencion-comercial/whatsapp", "/admin/atencion-comercial/telefonia", "/admin/atencion-comercial/sms"),
     ...r("comunicaciones", "/admin/plantillas-email", "/admin/newsletter", "/admin/marketing"),
-    ...r("administracion", "/admin/usuarios", "/admin/configuracion", "/admin/configuracion/integraciones", "/admin/suscripcion", "/admin/numeracion", "/admin/contabilidad", "/admin/soporte", "/admin/ayuda"),
+    { group: "administracion", path: "/admin/configuracion/integraciones", allowLogin: true },
+    ...r("administracion", "/admin/usuarios", "/admin/configuracion", "/admin/suscripcion", "/admin/numeracion", "/admin/contabilidad", "/admin/soporte", "/admin/ayuda"),
   ];
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
