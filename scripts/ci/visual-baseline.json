@@ -1,0 +1,3786 @@
+{
+ "note": "Defectos heredados medidos con el código base (se tolera lo ya existente; solo falla lo nuevo)",
+ "generated": "2026-12-21",
+ "counts": {
+  "A|/admin|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 29,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 31,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|390": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|360": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|390": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|360": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|1366": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|768": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|light|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|1440": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|light|1920": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|light|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|light|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|light|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|light|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|light|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|light|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 2,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 31,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 29,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 3,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|360": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|390": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|360": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|390": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|1366": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|768": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|1366": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/primeros-pasos|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/mi-cuenta|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm|dark|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|1440": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/clientes|dark|1920": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/leads|dark|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/presupuestos|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/tareas|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/crm/etiquetas|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/paginas|dark|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/cms/multimedia|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/studio/lab-pagina|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos|dark|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/experiencias|dark|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/productos/categorias|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/email|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/whatsapp|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/telefonia|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/atencion-comercial/sms|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/plantillas-email|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 30,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/newsletter|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/marketing|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 1,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion/integraciones|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/usuarios|dark|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/configuracion|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/suscripcion|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 4,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|1440": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/numeracion|dark|1920": {
+   "overflowX": 0,
+   "small": 6,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/contabilidad|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/soporte|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "A|/admin/ayuda|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|360": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|390": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|1366": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|light|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|1440": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|light|1920": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|light|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|360": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|390": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|360": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|390": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 1,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|768": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|1366": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|768": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|1366": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|768": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|1366": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|1440": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin|dark|1920": {
+   "overflowX": 0,
+   "small": 0,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|1440": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/crm/clientes|dark|1920": {
+   "overflowX": 0,
+   "small": 3,
+   "clipped": 0,
+   "console": 0,
+   "net5xx": 0,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|1440": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  },
+  "B|/admin/usuarios|dark|1920": {
+   "overflowX": 0,
+   "small": 5,
+   "clipped": 0,
+   "console": 1,
+   "net5xx": 1,
+   "net4xx": 0,
+   "invalid": 0
+  }
+ }
+}
