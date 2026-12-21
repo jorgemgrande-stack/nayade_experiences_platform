@@ -763,6 +763,37 @@ async function main() {
         }
         break;
       }
+      case "studio-import": {
+        // Importación remota de Studio (empresa fija big-elephant; solo borradores). Documentos, estado e informes en un prefijo
+        // PRIVADO cifrado del bucket de copias; la salida son solo recuentos y huellas (server/controlPlane/studioImportOp.ts).
+        const sub = args[1] ?? "";
+        const argOf = (name: string) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
+        const { runStudioOp, githubSource, STUDIO_TENANT } = await import("./studioImportOp");
+        const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir"] as const).find((o) => o === sub);
+        if (!op) die("studio-import: orden no válida");
+        const { storage } = backupStorageFromEnv(process.env);
+        if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");
+        const { setConnectionResolver } = await import("../_core/dbRegistry");
+        const res = await runStudioOp(
+          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote") },
+          {
+            storage: storage!,
+            ring: backupKeyringFromEnv(process.env),
+            fetchSource: githubSource(),
+            out: (o) => console.log(JSON.stringify(o)),
+            withDeps: async (fn) => {
+              process.env.TENANT_MODE = "multi";
+              const dsn = await registry.getActiveDsn(STUDIO_TENANT);
+              if (!dsn) throw new Error("empresa sin base activa");
+              setConnectionResolver((id) => (id === STUDIO_TENANT ? dsn : null));
+              const { withStudioBatchDeps } = await import("../studioImport/batch");
+              return withStudioBatchDeps(STUDIO_TENANT, fn);
+            },
+          },
+        );
+        if (res.code !== 0) process.exitCode = 1;
+        break;
+      }
       case "commercial-integrity": {
         // Solo lectura: recuentos y huellas de suscripciones, partidas, pedidos, pagos, Stripe y licencias (sin datos
         // personales) para comprobar que una operación del catálogo no ha tocado nada de eso.
