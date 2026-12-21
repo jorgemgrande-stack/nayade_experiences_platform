@@ -82,8 +82,14 @@ export default async function plan({ stack, env }) {
         h.assert(enfocados >= 5, `el teclado solo alcanza ${enfocados} controles en 20 Tab (¿pantalla sin contenido o foco atrapado?)`);
         h.assert(sinFoco.length <= Math.floor(enfocados / 2), `foco no visible en ${sinFoco.length}/${enfocados} controles: ${[...new Set(sinFoco)].slice(0, 5).join(", ")}`);
         // 2) Trampa de foco en diálogos: se abre el primero que ofrezca la pantalla, el foco no sale con Tab y Escape lo cierra
-        const abre = page.getByRole("button", { name: /nuevo|nueva|añadir|crear|alta/i }).first();
-        if (!(await abre.count())) { console.log("Teclado: sin botón de alta en la pantalla; trampa de foco NO medida"); return; }
+        let abre = null;
+        for (const ruta of ["/admin/crm/clientes", "/admin/crm/leads", "/admin/crm/tareas", "/admin/productos/experiencias", "/admin/usuarios"]) {
+          await page.goto(`${A.origin}${ruta}`, { waitUntil: "load" });
+          await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+          const c = page.locator("main button, main a[role=button]").filter({ hasText: /nuevo|nueva|añadir|crear|alta|invitar|\+/i }).first();
+          if (await c.count()) { abre = c; break; }
+        }
+        if (!abre) { const nombres = await page.locator("button").allInnerTexts(); console.log("Teclado: sin botón de alta (botones: " + nombres.map((x) => x.trim()).filter(Boolean).slice(0, 12).join(" | ") + "); trampa de foco NO medida"); return; }
         await abre.click();
         const dlg = page.locator("[role=dialog], [role=alertdialog]").first();
         const abierto = await dlg.waitFor({ state: "visible", timeout: 4000 }).then(() => true).catch(() => false);
