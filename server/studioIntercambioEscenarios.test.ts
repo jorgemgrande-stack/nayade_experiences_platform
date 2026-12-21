@@ -66,7 +66,7 @@ describe("Intercambio de páginas: escenarios", () => {
       createBlock("button", { label: "Ir", url: "/tienda" } as never),
       createBlock("hero"), createBlock("cta"), createBlock("faq"), createBlock("features"), createBlock("gallery"), createBlock("separator"),
     ];
-    blocks[1].style = { ...(blocks[1].style ?? {}), bg: "color", bgColor: "#112233", pt: "l" } as never;
+    blocks[1].style = { ...(blocks[1].style ?? {}), background: "color", bgColor: "#112233", padTop: "l" } as never;
     const before = stored(blocks);
     const res = importFile(exportFile(before));
     expect(res.normalized).toEqual(before);
