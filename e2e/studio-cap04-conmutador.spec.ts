@@ -14,6 +14,7 @@ import { BASE, HAS_ENV, createPage, dispose, login, trpc } from "./studio-cierre
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.setTimeout(300_000);
+test.use({ trace: "off", video: "off", screenshot: "only-on-failure" });
 
 const MANUAL = "PRECIO-MANUAL-OBSOLETO";
 const plan = (name: string, key: string) => ({
@@ -23,7 +24,7 @@ const plan = (name: string, key: string) => ({
 
 for (const [name, viewport] of [["escritorio", { width: 1440, height: 900 }], ["móvil 390 px", { width: 390, height: 844 }]] as const) {
   test.describe(`CAP-04 · ${name}`, () => {
-    test.use({ baseURL: BASE || undefined, viewport, trace: "off", video: "off", screenshot: "only-on-failure" });
+    test.use({ baseURL: BASE || undefined, viewport });
 
     test("el selector gobierna los planes enlazados", async ({ page }: { page: Page }) => {
       await login(page);
