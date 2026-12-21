@@ -4,7 +4,7 @@
  * Contraseñas efímeras: LAB_PASSWORD_A / LAB_PASSWORD_B (generadas por el job; nunca se imprimen).
  */
 import fs from "node:fs";
-import { parseRutasFichero, parseRutasLista, unirRutas } from "./visual-rutas.mjs";
+import { parseRutasFichero, parseRutasLista, unirRutas, rutaConRedireccion } from "./visual-rutas.mjs";
 const THEME_KEY = "nayade-admin-theme";
 
 const trpcGet = (page, proc, input) =>
@@ -52,7 +52,7 @@ export default async function plan({ stack, env }) {
   // `rutas_fichero`: ruta (relativa a la raíz del repositorio validado) de un fichero con una ruta por línea; # = comentario
   const fromFile = env.ROUTES_FILE ? parseRutasFichero(fs.readFileSync(env.ROUTES_FILE, "utf8")) : [];
   const custom = unirRutas(fromFile, parseRutasLista(env.ROUTES ?? ""));
-  if (custom.length) tA.routes = custom.map((path) => ({ group: "rutas", path, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }));
+  if (custom.length) tA.routes = custom.map((entrada) => { const { path, expect } = rutaConRedireccion(entrada); return { group: "rutas", path, expect, allowLogin: /mi-cuenta|integraciones|login/.test(path), allowEmpty: /studio|lienzo/.test(path) }; });
   // La empresa B (solo Essential): su propio panel; garantiza que el aislamiento no se rompe a ningún ancho
   tB.routes = r("multiempresa", "/admin", "/admin/crm/clientes", "/admin/usuarios");
 
