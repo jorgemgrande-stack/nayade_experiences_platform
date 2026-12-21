@@ -99,8 +99,10 @@ test.describe("Studio · auditoría ST en navegador (laboratorio)", () => {
         { id: "c1", type: "cta", data: { title: L, text: L, buttonLabel: L, buttonUrl: "/", secondaryLabel: "", secondaryUrl: "" }, style: { hideOn: [] } },
         { id: "t1", type: "text", data: { title: L, html: `<p>${L} ${L}</p>`, align: "left" }, style: { hideOn: [] } },
       ]);
-      await openStudio(page, slug);
-      await page.waitForTimeout(3000);
+      await page.goto("/admin/studio/" + slug, { waitUntil: "domcontentloaded" });
+      // En anchos estrechos los paneles están plegados (no hay pestaña «Estructura»): se espera al lienzo
+      await expect.poll(() => page.frames().length, { timeout: 60_000 }).toBeGreaterThan(1);
+      await page.waitForTimeout(6000);
       for (const fr of page.frames()) {
         const r = await fr.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })).catch(() => null);
         if (r) expect(r.sw, `desborde horizontal a ${w} px`).toBeLessThanOrEqual(r.cw + 1);
