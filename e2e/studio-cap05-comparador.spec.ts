@@ -98,9 +98,9 @@ async function exercise(page: Page, where: string) {
   await only.uncheck();
   await root.getByTestId("comparador-abrir").click();
   const dobleFactor = root.getByRole("row", { name: /Doble factor/ });
-  await expect(dobleFactor.getByText("Incluido")).toHaveCount(3);
-  await expect(dobleFactor.getByText("No incluido")).toHaveCount(1);
-  await expect(root.getByRole("row", { name: /Auditoría/ }).getByText("Parcial")).toHaveCount(1);
+  await expect(dobleFactor.getByText("Incluido", { exact: true })).toHaveCount(3);
+  await expect(dobleFactor.getByText("No incluido", { exact: true })).toHaveCount(1);
+  await expect(root.getByRole("row", { name: /Auditoría/ }).getByText("Parcial", { exact: true })).toHaveCount(1);
   await expect(root.getByRole("row", { name: /Límite 1\b/ })).toContainText("ilimitado");
   // La columna destacada se distingue en la cabecera
   await expect(root.getByRole("columnheader", { name: "Pro" })).toHaveClass(/border-primary/);
