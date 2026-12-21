@@ -45,7 +45,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
   /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
   | { key: string; label: string; kind: "location"; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean }
+  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
@@ -571,6 +571,29 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "linkUrl", label: "Enlace de «Abrir mapa» (opcional)", kind: "text", max: 1000, hint: "Solo Google Maps u OpenStreetMap. Vacío: se crea a partir del mapa." },
     { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
   ], { note: "El mapa es de un proveedor externo: quien visita la web lo carga al pulsar (o directamente si ya aceptó las cookies de publicidad). Las sedes se editan en Lugares de servicio." }),
+  mod("filter_list", "contenido", "cards", "lista filtrable buscador filtros grupos catalogo modulos tipo modalidad tarjetas indice contadores", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "typeLabel", label: "Nombre del filtro por tipo", kind: "text", max: 40, hint: "Se muestra sobre el desplegable. El filtro solo aparece si algún elemento tiene tipo." },
+    { key: "modeLabel", label: "Nombre del filtro por modalidad o estado", kind: "text", max: 40, hint: "El filtro solo aparece si algún elemento tiene modalidad." },
+    { key: "layout", label: "Presentación", kind: "select", options: [{ value: "grid", label: "Tarjetas en cuadrícula" }, { value: "list", label: "Lista en una columna" }] },
+    { key: "showIndex", label: "Índice lateral de grupos", kind: "select", options: ON_OFF },
+    { key: "startOpen", label: "Grupos al abrir la página", kind: "select", options: [{ value: "open", label: "Abiertos" }, { value: "closed", label: "Cerrados" }] },
+    { key: "anchorPrefix", label: "Prefijo de las anclas de grupo (opcional)", kind: "text", max: 30, hint: "Letras minúsculas, números y guiones; por ejemplo «productos-». Cada grupo tendrá la ancla «prefijo + nombre del grupo»." },
+    {
+      key: "items", label: "Elementos", kind: "list", max: 120, big: true, itemLabel: "Elemento", newItem: { group: "", title: "Nuevo elemento", text: "", linkUrl: "", linkLabel: "", type: "", mode: "", tags: "" },
+      fields: [
+        { key: "title", label: "Título", kind: "text", max: 160 },
+        { key: "group", label: "Grupo", kind: "text", max: 80, hint: "Los elementos con el mismo grupo van juntos, en el orden en que aparecen." },
+        { key: "text", label: "Descripción (opcional)", kind: "text", max: 500, multiline: true },
+        { key: "type", label: "Tipo (opcional)", kind: "text", max: 40 },
+        { key: "mode", label: "Modalidad o estado (opcional)", kind: "text", max: 40 },
+        { key: "tags", label: "Etiquetas, separadas por comas (opcional)", kind: "text", max: 160 },
+        { key: "linkUrl", label: "A dónde lleva el enlace (opcional)", kind: "link" },
+        { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },
+      ],
+    },
+  ], { note: "El buscador, los filtros, los contadores, el índice y el estado en la dirección de la página funcionan solos a partir de lo que escribas en los elementos. La búsqueda no distingue tildes ni mayúsculas." }),
   mod("cards", "contenido", "cards", "tarjetas cards servicios destacados carrusel", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
@@ -882,7 +905,7 @@ export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
-  { key: "contenido", label: "Contenido", types: ["features", "cards", "timeline", "faq", "blog_posts"] },
+  { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "cta", "announcement", "countdown"] },
   { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison"] },
