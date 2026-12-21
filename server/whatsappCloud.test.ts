@@ -501,7 +501,8 @@ describe("revisión: base de conocimiento editable con whatsapp-ai", () => {
     for (const p of ["knowledge", "addKnowledge", "updateKnowledge", "archiveKnowledge"]) expect(procs, p).toContain(p);
     const page = (await import("node:fs")).readFileSync(new URL("../client/src/pages/admin/commercial/WhatsAppCloud.tsx", import.meta.url), "utf8");
     expect(page).toContain("trpc.whatsappCloud.addKnowledge");
-    expect(page).toContain("compartida con la Recepcionista IA");
+    const es = (await import("node:fs")).readFileSync(new URL("../shared/i18n/locales/es/whatsappCloud.ts", import.meta.url), "utf8");
+    expect(es).toContain("compartida con la Recepcionista IA");
   });
 });
 
