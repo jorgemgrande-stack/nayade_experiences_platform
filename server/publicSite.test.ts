@@ -148,4 +148,11 @@ describe("la web pública usa estas decisiones", () => {
     expect(layout).toContain('!fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]")');
     expect(layout).not.toContain("loading && centered");
   });
+
+  it("CLS: el contenido que llega tras la carga se mide en la misma microtarea y la tienda retiene el pie mientras carga", () => {
+    const layout = read("client/src/components/PublicLayout.tsx");
+    expect(layout).toContain("new MutationObserver(checkNow)");
+    expect(layout).toContain("flushSync(() => setOverHero(hero))");
+    expect(read("client/src/pages/Shop.tsx")).toContain("<PublicLayout loading={isLoading}>");
+  });
 });

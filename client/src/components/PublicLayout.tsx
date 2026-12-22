@@ -1,5 +1,6 @@
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
 import { useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import PublicNav from "./PublicNav";
 import PublicFooter from "./PublicFooter";
@@ -63,8 +64,19 @@ function useHeaderOverlay(enabled: boolean) {
       raf = requestAnimationFrame(() => setOverHero(measure()));
     };
     setOverHero(measure());
+    // Cuando el contenido llega con el diseño ya montado (p. ej. tras el indicador de carga), se mide en la misma microtarea y se aplica antes del pintado: con rAF el margen se retiraba un fotograma tarde (CLS)
+    let queued = false;
+    const checkNow = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        const hero = measure();
+        flushSync(() => setOverHero(hero));
+      });
+    };
     const main = document.querySelector("main");
-    const mo = main ? new MutationObserver(check) : null;
+    const mo = main ? new MutationObserver(checkNow) : null;
     if (main) mo!.observe(main, { childList: true, subtree: true });
     window.addEventListener("resize", check);
     return () => {
