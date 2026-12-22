@@ -25,6 +25,11 @@ on:
         description: "Perfiles de laboratorio, separados por coma (a,limitada,vacia,suspendida,rol-acotado)"
         required: false
         default: "a,limitada,vacia,suspendida,rol-acotado"
+      learning_license_enforced:
+        description: "Solo laboratorio: arranca el Core con LEARNING_LICENSE_ENFORCED=1 (gating de licencia de Formación). Por defecto apagado, como en producción"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: recorridos-${{ inputs.ref || github.ref }}
@@ -74,6 +79,7 @@ jobs:
       OUT_DIR: ${{ github.workspace }}/ci-out
       LAB_PERFIL: ${{ matrix.perfil }}
       LAB_DATOS_MINIMOS: ${{ inputs.datos_minimos }}
+      LEARNING_LICENSE_ENFORCED: ${{ inputs.learning_license_enforced && '1' || '' }}
     defaults:
       run:
         working-directory: app
