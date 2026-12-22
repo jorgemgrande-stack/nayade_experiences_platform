@@ -73,15 +73,22 @@ for (const status of [500, 403]) {
   test(`#1621 MaintenanceModeControl: getPublicSettings falla ${status}`, async ({ page }) => {
     await login(page);
     const est = await fallar(page, /^config\.getPublicSettings$/, status);
+    est.activo = false;
     await page.goto("/admin/configuracion/sitio", { waitUntil: "load" });
-    const btn = page.getByRole("button", { name: /reintentar/i }).first();
+    await page.waitForTimeout(3000);
+    const sw = page.locator("button:has(svg.lucide-wrench)");
+    const base = await sw.count();
+    note("referencia sin fallo", `controles de mantenimiento (llave) en cabecera=${base} · peticiones getPublicSettings=${est.pasaron}`);
+    if (base === 0) { note("NO MEDIDO", "el control de mantenimiento no se renderiza en la empresa A del laboratorio (solo admin con instalación única o multi con cms-editor)"); test.skip(true, "control no presente"); }
+    est.activo = true;
+    await page.reload({ waitUntil: "load" });
+    const btn = page.locator("button[aria-label*='eintentar'], button[title*='eintentar']").first();
     const vis = await espera(page, () => btn.isVisible(), 12_000);
-    const interr = await page.getByRole("button", { name: /mantenimiento/i }).count();
-    note(`fallo ${status}`, `peticiones falladas=${est.golpes} · botón de error con Reintentar visible=${vis} · botones «mantenimiento» (interruptor)=${interr}`);
-    if (est.golpes === 0) { note("NO MEDIDO", "no se llamó a config.getPublicSettings"); test.skip(true, "sin llamada"); }
+    const interr = await sw.count();
+    note(`fallo ${status}`, `peticiones falladas=${est.golpes} · botón de error con Reintentar visible=${vis} · interruptor (llave) visible=${interr}`);
     expect(vis, "sin botón de error").toBeTruthy(); expect(interr, "se ofrece el interruptor con lectura fallida").toBe(0);
     est.activo = false; await btn.click();
-    const rec = await espera(page, async () => (await page.getByRole("button", { name: /mantenimiento/i }).count()) > 0, 12_000);
+    const rec = await espera(page, async () => (await sw.count()) > 0, 12_000);
     note(`recuperación ${status}`, `interruptor visible=${rec} · peticiones tras reintentar=${est.pasaron}`);
     expect(rec).toBeTruthy();
   });
@@ -131,7 +138,7 @@ test("#1619 BonosTab: detalle de bono (getVoucherById)", async ({ page }) => {
     note("NO MEDIDO", "sin bonos sembrados en el laboratorio (tabla sin filas); no se cuenta como verificada");
     test.skip(true, "sin bonos");
   }
-  await fila.click({ timeout: 4000 }).catch(() => {});
+  await page.locator("tbody tr button:has(svg.lucide-eye)").first().click({ timeout: 4000 }).catch(() => {});
   if (!(await page.getByRole("dialog").first().isVisible().catch(() => false))) { note("NO MEDIDO", "no se abrió el detalle"); test.skip(true, "sin diálogo"); }
   const dlg = page.getByRole("dialog").first();
   const vis = await espera(page, () => dlg.getByRole("button", { name: /reintentar/i }).isVisible(), 10_000);
