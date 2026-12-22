@@ -20,6 +20,7 @@ import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
 import { useHeaderFit } from "@/lib/useHeaderFit";
 import { SocialIcon } from "@/components/site/SocialIcon";
 import { SOCIAL_LABELS } from "@shared/footer";
+import { isDarkColor } from "@shared/siteAppearance";
 import { siteUiText } from "@shared/siteUiText";
 
 // Fallback estático por si la BD no responde aún
@@ -198,6 +199,11 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const clear = !!overlay?.classic && overlay.overHero && !overlay.scrolled && !isOpen;
   // Selector claro/oscuro: con apariencia propia, solo si la web lo ofrece
   const look = useSiteAppearanceState();
+  // «Canjear cupón» (naranja): oscuro sobre fondo claro y claro sobre fondo oscuro, según el fondo real de la cabecera
+  // (color de cabecera propio si la paleta está activa; si no, el modo de la web). Sobre la portada, siempre el oscuro.
+  const ap = tenantTheme?.appearance;
+  const headerBgNow = ap && look && look.mode === ap.mode ? ap.headerBg : null;
+  const couponOnDark = clear || (centered && !solid) ? false : headerBgNow ? isDarkColor(headerBgNow) : look?.mode === "dark";
   const showToggle = !look || look.choice;
   const isDark = look ? look.mode === "dark" : publicTheme === "dark";
   const toggleMode = look ? look.toggle : togglePublicTheme;
@@ -484,7 +490,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-700 hover:text-orange-800 hover:bg-orange-50 [[data-site-mode=dark]_&]:text-orange-400 [[data-site-mode=dark]_&]:hover:text-orange-300">
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : "text-orange-700 hover:text-orange-800")}>
               <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
@@ -528,6 +534,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Sin sitio para el escritorio, el carrito sigue a la vista junto al menú */}
           {fitted && showCart && <CartIcon />}
           <button
+            ref={menuButton}
             onClick={() => setIsOpen(!isOpen)}
             aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
             aria-expanded={isOpen}
@@ -631,7 +638,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-700 hover:bg-orange-50 [[data-site-mode=dark]_&]:text-orange-400 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
+            <Button data-chrome="nav" variant="outline" className={cn("w-full font-display font-medium rounded-full border-orange-200 hover:bg-orange-50 gap-2", couponOnDark ? "text-orange-400" : "text-orange-700")} onClick={() => mobileNavigate("/canjear-cupon")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
               {siteText.couponCta}
             </Button>
