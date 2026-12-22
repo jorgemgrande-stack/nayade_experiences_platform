@@ -32,6 +32,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "auth.logout",
 
   // ── Router "public" — contenido público general ───────────────────────────
+  "public.contributionAvailable",
+  "public.contributionStart",
   "public.getFeaturedExperiences",
   "public.getExperiences",
   "public.getExperienceBySlug",

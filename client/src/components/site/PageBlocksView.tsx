@@ -49,6 +49,7 @@ import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
+import { ContributionForm } from "./ContributionForm";
 import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
@@ -2298,6 +2299,50 @@ const NEWSLETTER_TONE: Record<BlockOf<"newsletter">["data"]["tone"], string> = {
   brand: "bg-primary text-primary-foreground",
 };
 
+/** Aportación voluntaria: fotografía y texto de la persona, y debajo un módulo sencillo de importe libre (pago por Stripe). */
+function ContributionBlock({ b, first, preview }: { b: BlockOf<"contribution">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const paragraphs = String(d.body ?? "").split(/\n{2,}/).filter((p) => p.trim());
+  return (
+    <section className="container py-10 md:py-16">
+      <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start md:gap-12">
+        {(d.imageUrl || ed) && (
+          <div className="md:sticky md:top-28">
+            {d.imageUrl ? (
+              <img src={d.imageUrl} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" />
+            ) : (
+              <div className="flex aspect-[4/5] w-full items-center justify-center rounded-[2rem] border border-dashed border-border bg-muted/40 p-6 text-center text-sm text-muted-foreground">Añade una fotografía en el panel derecho</div>
+            )}
+          </div>
+        )}
+        <div className={cn(!(d.imageUrl || ed) && "md:col-span-2 mx-auto max-w-2xl")}>
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className="mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em] text-primary" placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-4xl font-bold leading-tight md:text-5xl" placeholder="Título" />
+          <Txt k="subtitle" value={d.subtitle} as="p" multiline className="mt-4 [overflow-wrap:anywhere] font-heading text-xl italic text-muted-foreground md:text-2xl" placeholder="Subtítulo" />
+          {ed ? (
+            <Txt k="body" value={d.body} as="div" multiline className="mt-6 whitespace-pre-line text-base leading-relaxed text-foreground/85 md:text-lg" placeholder="Texto" />
+          ) : (
+            <div className="mt-6 space-y-4 text-base leading-relaxed text-foreground/85 md:text-lg">
+              {paragraphs.map((p, i) => (
+                <p key={i} className="[overflow-wrap:anywhere]">{p}</p>
+              ))}
+            </div>
+          )}
+          <Txt k="signature" value={d.signature} as="p" multiline className="mt-6 whitespace-pre-line font-heading text-xl italic text-foreground" placeholder="Firma" />
+          <a href="#aportar" className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <Txt k="ctaLabel" value={d.ctaLabel} as="span" placeholder="Texto del botón" />
+          </a>
+        </div>
+      </div>
+      <div id="aportar" className="mx-auto mt-12 max-w-xl scroll-mt-28 rounded-[2rem] border border-border bg-muted/40 px-5 py-8 shadow-sm sm:px-8">
+        <Txt k="formTitle" value={d.formTitle} as="h2" className="mb-6 text-center font-heading text-2xl font-bold" placeholder="Título del módulo" />
+        <ContributionForm data={d} preview={preview || !!ed} />
+      </div>
+    </section>
+  );
+}
+
 /** Inscripción a la newsletter: panel premium con título, descripción y el formulario (consentimiento + doble confirmación). */
 function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; first: boolean; preview?: boolean }) {
   const d = b.data;
@@ -3100,6 +3145,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <UpcomingDatesBlock b={b} first={first} preview={preview} />;
     case "newsletter":
       return <NewsletterBlock b={b} first={first} preview={preview} />;
+    case "contribution":
+      return <ContributionBlock b={b} first={first} preview={preview} />;
     case "site_reviews":
       return <SiteReviewsBlock b={b} first={first} preview={preview} />;
     case "slideshow":

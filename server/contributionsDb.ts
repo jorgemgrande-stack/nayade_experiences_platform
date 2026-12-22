@@ -10,8 +10,7 @@ import { getDb } from "./db";
 import { PaymentsSchemaMissing } from "./paymentsConnect/store";
 
 /** Mínimo de Stripe para cobrar en euros y máximo admitido por Stripe (999.999,99 €). */
-export const CONTRIBUTION_MIN_CENTS = 50;
-export const CONTRIBUTION_MAX_CENTS = 99_999_999;
+export { CONTRIBUTION_MIN_CENTS, CONTRIBUTION_MAX_CENTS } from "../shared/contributionAmounts";
 export const CONTRIBUTION_LOCALES = ["de", "es"] as const;
 export type ContributionLocale = (typeof CONTRIBUTION_LOCALES)[number];
 export type ContributionStatus = "pending" | "paid" | "expired" | "failed";
