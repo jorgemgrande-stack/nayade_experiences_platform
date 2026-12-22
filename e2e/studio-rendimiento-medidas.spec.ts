@@ -13,6 +13,7 @@
  * Las credenciales solo se leen del entorno. Sin ellas, la prueba se omite.
  */
 import { writeFileSync } from "node:fs";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { test, expect, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import { createBlock } from "../shared/pageBlocks";
 import { BASE, HAS_ENV, canvasReady, createPage, dismissGuide, dispose, login, trpc } from "./studio-cierre-helpers";
@@ -49,7 +50,7 @@ const OBSERVER = `(() => {
 
 type Num = number | null;
 type Sample = Record<string, Num>;
-const r1 = (n: number) => Math.round(n * 10) / 10;
+const r1 = (n: number) => (Math.abs(n) < 10 ? Math.round(n * 10000) / 10000 : Math.round(n * 10) / 10);
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 function stat(vals: Array<Num | undefined>) {
   const v = vals.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
@@ -89,6 +90,7 @@ const readFrame = (f: Frame) => f.evaluate(() => {
     bytes: sum(own, "transferSize") + (nav?.transferSize ?? 0), decoded: sum(own, "decodedBodySize") + (nav?.decodedBodySize ?? 0),
     jsBytes: sum(own.filter((x) => /\.js(\?|$)/.test(x.name)), "transferSize"),
     req: own.length + 1, cached: own.filter((x) => x.transferSize === 0).length, cross: rs.length - own.length,
+    res: own.map((x) => x.name.replace(location.origin, "")),
     top: [...own].sort((a, b) => b.transferSize - a.transferSize).slice(0, 4).map((x) => ({ n: x.name.replace(location.origin, "").slice(0, 70), b: x.transferSize, d: x.decodedBodySize })),
   };
 }).catch(() => null);
@@ -217,7 +219,7 @@ async function measureEditor(ctx: BrowserContext, slug: string, n: number, limit
     peso_total_bytes: main.bytes + canvas.bytes, descomprimido_bytes: main.decoded + canvas.decoded, js_bytes: main.jsBytes + canvas.jsBytes,
     peticiones_total: main.req + canvas.req, peticiones_cache_0b: main.cached + canvas.cached, peticiones_otro_origen: main.cross + canvas.cross,
   });
-  const extra = { lcpEl: main.lcpEl, lcpElLienzo: canvas.lcpEl, lsLienzo: canvas.ls, lsMain: main.ls, top: main.top, topLienzo: canvas.top, ultimoEvento: ev.who };
+  const extra = { res: main.res, lcpEl: main.lcpEl, lcpElLienzo: canvas.lcpEl, lsLienzo: canvas.ls, lsMain: main.ls, top: main.top, topLienzo: canvas.top, ultimoEvento: ev.who };
   await page.close();
   return { s, extra };
 }
@@ -249,6 +251,26 @@ async function measurePublic(ctx: BrowserContext, slug: string, tag: string, lim
   return { s, extra };
 }
 
+/** Descarga los recursos propios del arranque y calcula qué pesarían comprimidos (gzip/brotli) y qué cabeceras de caché/compresión sirve el laboratorio. */
+async function compressionProbe(ctx: BrowserContext, names: string[]) {
+  const uniq = [...new Set(names)].filter((n) => !n.startsWith("/api/"));
+  let raw = 0, gz = 0, br = 0, noCache = 0, enc = 0;
+  const big: any[] = [];
+  for (const n of uniq) {
+    const r = await ctx.request.get(n).catch(() => null);
+    if (!r || !r.ok()) continue;
+    const body = await r.body();
+    const g = gzipSync(body).length, b = brotliCompressSync(body).length;
+    raw += body.length; gz += g; br += b;
+    const h = r.headers();
+    if (!h["cache-control"]) noCache++;
+    if (h["content-encoding"]) enc++;
+    big.push({ n: n.slice(0, 60), raw: body.length, gzip: g, brotli: b, cc: h["cache-control"] ?? "(sin cabecera)", ce: h["content-encoding"] ?? "(sin compresion)", ct: h["content-type"] });
+  }
+  big.sort((a, b) => b.raw - a.raw);
+  return { recursos: uniq.length, rawBytes: raw, gzipBytes: gz, brotliBytes: br, sinCacheControl: noCache, conContentEncoding: enc, mayores: big.slice(0, 6) };
+}
+
 function summarize(samples: Sample[]) {
   const keys = new Set<string>();
   samples.forEach((x) => Object.keys(x).forEach((k) => keys.add(k)));
@@ -263,6 +285,7 @@ async function suite(browser: Browser, page: Page, limited: boolean, only?: stri
   const slugs: string[] = [];
   const probe: Probe = { consoleErrors: [], pageErrors: [], badResponses: [], failed: [] };
   const results: Record<string, { muestras: Sample[]; resumen: any; extra: any[] }> = {};
+  const compresion: any = {};
   try {
     await login(page);
     const typical = await createPage(page, `${tag} T`, blocksFor(`${tag} T`, 12), "qa-e2e-perf-");
@@ -284,10 +307,11 @@ async function suite(browser: Browser, page: Page, limited: boolean, only?: stri
             // Calienta la sesión (cookies, tokens) sin medir, con la caché vaciada después para el «frío»
             if (kind === "editor") {
               const c = await measureEditor(ctx, d.slug, d.n, limited, true, probe); cold.push(c.s); ec.push(c.extra);
-              const w = await measureEditor(ctx, d.slug, d.n, limited, false, probe); warm.push(w.s); ew.push(w.extra);
+              if (i === 0 && !compresion.hecho) { compresion.hecho = true; Object.assign(compresion, await compressionProbe(ctx, c.extra.res ?? [])); }
+              if (!limited || i === 0) { const w = await measureEditor(ctx, d.slug, d.n, limited, false, probe); warm.push(w.s); ew.push(w.extra); }
             } else {
               const c = await measurePublic(ctx, d.slug, d.tag, limited, true, probe); cold.push(c.s); ec.push(c.extra);
-              const w = await measurePublic(ctx, d.slug, d.tag, limited, false, probe); warm.push(w.s); ew.push(w.extra);
+              if (!limited || i === 0) { const w = await measurePublic(ctx, d.slug, d.tag, limited, false, probe); warm.push(w.s); ew.push(w.extra); }
             }
           } finally { await ctx.close(); }
         }
@@ -303,6 +327,7 @@ async function suite(browser: Browser, page: Page, limited: boolean, only?: stri
     const dedupe = (a: string[]) => [...new Set(a)].slice(0, 25);
     const errs = { consola: dedupe(probe.consoleErrors), pagina: dedupe(probe.pageErrors), red: dedupe(probe.badResponses), fallidas: dedupe(probe.failed) };
     console.log(`[rendimiento] ${perfil} ERRORES ` + JSON.stringify(errs));
+    results["COMPRESION_Y_CACHE_DEL_SERVIDOR_DE_LABORATORIO"] = { muestras: [], resumen: null, extra: [compresion] };
     const all = { perfil, entorno: "LABORATORIO (runner de Actions, sin compresion ni CDN de produccion; NO son datos de campo)", repeticiones: REPS, resultados: results, errores: errs };
     const file = test.info().outputPath(`rendimiento-${perfil.toLowerCase()}.json`);
     writeFileSync(file, JSON.stringify(all, null, 1));
