@@ -136,10 +136,16 @@ describe("la web pública usa estas decisiones", () => {
     expect(nf).toMatch(/<PublicLayout>/);
   });
 
-  it("la carga con cabecera centrada no reserva el margen superior (CLS de la portada)", () => {
+  it("la cabecera centrada detecta la portada antes del primer pintado (CLS) y el resto de variantes no cambia", () => {
     const layout = read("client/src/components/PublicLayout.tsx");
-    expect(layout).toContain("!fullWidthHero && !overlaid && !(loading && centered) &&");
-    // Solo esa variante: el resto conserva su margen de siempre
-    expect(layout).toContain('centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"');
+    // Primera medición síncrona en useLayoutEffect; el rAF queda para scroll y mutaciones
+    expect(layout).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(!enabled\)/);
+    expect(layout).toContain("setOverHero(measure());");
+    expect(layout).toContain("requestAnimationFrame(() => setOverHero(measure()))");
+    // Sigue limitada a la cabecera centrada o a la clásica con superposición
+    expect(layout).toContain("useHeaderOverlay(centered || classicOverlay)");
+    // Márgenes por variante intactos (editorial, centrada, neutra, clásica) y sin el retoque anterior de la carga
+    expect(layout).toContain('!fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]")');
+    expect(layout).not.toContain("loading && centered");
   });
 });
