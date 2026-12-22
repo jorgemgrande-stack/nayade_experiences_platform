@@ -23,10 +23,13 @@ async function espera(p: Page, f: () => Promise<boolean>, ms: number) { const fi
 
 const s = pila(); const A = s.companies[0];
 const abrirFila = (texto: string) => async (p: Page) => {
-  const fila = p.getByText(texto).first(); await fila.waitFor({ state: "visible", timeout: 15_000 }); await fila.click();
-  if (await p.getByRole("dialog").first().waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false)) return;
+  const fila = p.getByText(texto).first(); await fila.waitFor({ state: "visible", timeout: 10_000 }); await fila.click({ timeout: 5000 });
+  if (await p.getByRole("dialog").first().waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false)) return "modal con clic en la fila";
   // Sin modal con el clic: botón «Ver ficha» / «Ver» de la fila
-  const fl = p.locator("tr, [role=row], li, div").filter({ hasText: texto }).last(); await fl.getByRole("button", { name: /ver ficha|ver detalle|^ver$|abrir/i }).first().click({ timeout: 4000 }).catch(() => fl.getByRole("link", { name: /ver ficha|ver/i }).first().click());
+  const fl = p.locator("tr, [role=row], li").filter({ hasText: texto }).last();
+  await fl.getByRole("button", { name: /ver ficha|ver detalle|^ver$|abrir/i }).first().click({ timeout: 4000 }).catch(() => fl.getByRole("link", { name: /ver ficha|ver/i }).first().click({ timeout: 4000 }));
+  await p.getByRole("dialog").first().waitFor({ state: "visible", timeout: 5000 });
+  return "modal con «Ver ficha»";
 };
 const dialogo = (p: Page) => p.getByRole("dialog").first();
 const sinReint = async (p: Page) => !(await reintentar(p).isVisible().catch(() => false));
@@ -44,18 +47,18 @@ const casos: Caso[] = [
 
 for (const status of [500, 403]) for (const cs of casos) {
   test(`[estado-error] ${cs.id} · fallo ${status}`, async ({ browser }) => {
-    test.setTimeout(90_000); test.skip(s.perfil !== (cs.perfil ?? "a"), "perfil del caso");
+    test.setTimeout(70_000); test.skip(s.perfil !== (cs.perfil ?? "a"), "perfil del caso");
     const r = new Recorrido("estado-error");
     const x = await sesion(browser, A, A.adminEmail, PW_A); exige(x.st, `login ${x.status}`);
     await r.paso(`${cs.id} · fallo ${status}`, "error visible con «Reintentar» (sin spinner eterno ni vacío engañoso); al reintentar con éxito se recupera", async () => {
       const c = await ctx(browser, x.st); const p = await c.newPage();
       const est = await fallar(p, cs.proc, status);
       await p.goto(`${A.origin}${cs.ruta}`, { waitUntil: "load" }).catch(() => {}); await p.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
-      if (cs.abre) await cs.abre(p).catch(() => {});
-      const vis = await espera(p, () => reintentar(p).isVisible(), 14_000);
-      const zona = cs.zona ? await cs.zona(p).innerText().catch(() => "") : await p.locator("body").innerText().catch(() => "");
+      const abrio = cs.abre ? await cs.abre(p).catch((e) => `NO ABRE: ${String(e).split("\n")[0].slice(0, 110)}`) : "n/a";
+      const vis = await espera(p, () => reintentar(p).isVisible(), 9_000);
+      const zona = cs.zona ? await cs.zona(p).innerText({ timeout: 2000 }).catch(async () => "(sin diálogo) " + (await p.locator("body").innerText({ timeout: 2000 }).catch(() => ""))) : await p.locator("body").innerText({ timeout: 2000 }).catch(() => "");
       const spinner = await p.locator("[role=status], .animate-spin").count().catch(() => 0);
-      const real = `golpes al fallo=${est.golpes} · reintentar visible=${vis} · spinners=${spinner} · texto=«${zona.replace(/\s+/g, " ").slice(-140)}»`;
+      const real = `apertura=${abrio} · golpes al fallo=${est.golpes} · reintentar visible=${vis} · spinners=${spinner} · texto=«${zona.replace(/\s+/g, " ").slice(-140)}»`;
       if (est.golpes === 0) { await c.close(); return `NO MEDIBLE: la pantalla no llamó a ${cs.proc} (ruta inexistente o sin datos) · ${real}`; }
       exige(vis, `sin «Reintentar» · ${real}`);
       est.activo = false; await reintentar(p).click(); const rec = await espera(p, () => cs.recuperado(p), 12_000);
