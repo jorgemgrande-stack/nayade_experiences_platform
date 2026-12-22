@@ -25,7 +25,8 @@ import { ProductRequestDialog } from "@/components/site/ProductRequestForm";
 import { requestDatesOfProduct } from "@shared/requestDates";
 import { ProductEditionsSection, type PublicEditionItem } from "@/components/site/Editions";
 import { editionLocalDate } from "@shared/editionPurchase";
-import { formatEditionDates } from "@shared/editions";
+import { type EditionDatePrecision } from "@shared/editions";
+import { editionDateLine } from "@shared/editionCard";
 import RecurringSessionDates, { RecurringStartBox, useRecurringPreview } from "@/components/site/RecurringSessionDates";
 import { TestSaleNotice, useTestSale } from "@/components/site/TestSale";
 import { offerModeOf, requestCtaLabel, showsPrice } from "@shared/offerMode";
@@ -357,7 +358,7 @@ export default function ProductDetail() {
                     <select id="convocatoria" value={editionId ?? ""} onChange={(e) => setEditionId(e.target.value ? Number(e.target.value) : undefined)} className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background">
                       <option value="">{t.chooseDateBeforeCart}</option>
                       {openEditions.map((e) => (
-                        <option key={e.id} value={e.id}>{e.label} · {formatEditionDates(e.startsAt, e.endsAt, e.timezone)}{e.seatsLeft != null ? ` · ${e.seatsLeft}` : ""}</option>
+                        <option key={e.id} value={e.id}>{e.label} · {editionDateLine(t, { startsAt: e.startsAt, endsAt: e.endsAt, timezone: e.timezone, datePrecision: (e as { datePrecision?: EditionDatePrecision }).datePrecision ?? "exact" }, { locale: site.locale === "de" ? "de-DE" : site.locale === "en" ? "en-GB" : "es-ES", withTime: false }).text}{e.seatsLeft != null ? ` · ${e.seatsLeft}` : ""}</option>
                       ))}
                     </select>
                   )}
