@@ -238,12 +238,12 @@ for (const c of COMBOS) {
       await step("F4 edicion en linea del texto (doble toque)", async () => {
         await open();
         const fr = canvasOf(page)!;
-        const antesDelTexto = await fr.locator("[data-studio-block=t9] p").first().innerText();
-        const p = await point(page, "[data-studio-block=t9] p", "start");
+        const antesDelTexto = await fr.locator("[data-studio-block=t1] p").first().innerText();
+        const p = await point(page, "[data-studio-block=t1] p", "start");
         await press(page, c.how, p.x, p.y);
         await page.waitForTimeout(900);
         const unToque = await observe(page);
-        const p2 = await point(page, "[data-studio-block=t9] p", "start");
+        const p2 = await point(page, "[data-studio-block=t1] p", "start");
         await press(page, c.how, p2.x, p2.y);
         await page.waitForTimeout(900);
         const segundoToque = await observe(page);
@@ -256,7 +256,7 @@ for (const c of COMBOS) {
           const b = (await page.getByRole("button", { name: /Mostrar inspector|Ocultar inspector/ }).boundingBox())!;
           await press(page, c.how, b.x + b.width / 2, b.y + b.height / 2); // fuera del texto: confirma
           await page.waitForTimeout(1200);
-          textoTras = await fr.locator("[data-studio-block=t9] p").first().innerText().catch(() => null);
+          textoTras = await fr.locator("[data-studio-block=t1] p").first().innerText().catch(() => null);
         }
         return { antesDelTexto, puntoPrimero: p, puntoSegundo: p2, unToqueEnfocado: (unToque as any).lienzo?.enfocado, segundoToque: (segundoToque as any).lienzo?.enfocado, editable, tecladoVisto: teclado, textoTras };
       });
