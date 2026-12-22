@@ -751,7 +751,7 @@ const RATIO_MOBILE: Record<string, string> = { auto: "", "1-1": "aspect-square",
 const RATIO_DESKTOP: Record<string, string> = { auto: "", "1-1": "md:aspect-square", "5-4": "md:aspect-[5/4]", "4-3": "md:aspect-[4/3]", "3-2": "md:aspect-[3/2]", "2-1": "md:aspect-[2/1]" };
 const cropped = (d: BlockOf<"image">["data"]): boolean => (d.ratio ?? "auto") !== "auto" || (d.ratioMobile ?? "auto") !== "auto";
 
-function ImageBlock({ b }: { b: BlockOf<"image"> }) {
+function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
   if (!b.data.url && !ed) return null;
@@ -770,7 +770,7 @@ function ImageBlock({ b }: { b: BlockOf<"image"> }) {
           ) : (
             <picture>
               {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
-              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading="lazy" onError={() => setBroken(b.data.url)} />
+              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
           )}
         </ImageSlot>
@@ -794,7 +794,9 @@ function GalleryThumb({ g, className, onOpen }: { g: GalleryImage; className: st
 function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [open, setOpen] = useState<number | null>(null);
-  const { images, layout } = b.data;
+  const { layout } = b.data;
+  // En la web una imagen sin archivo no se pinta (ni <img src=""> ni ranura vacía); en el editor se ve su ranura
+  const images = ed ? b.data.images : b.data.images.filter((g) => (g.url ?? "").trim());
   if (!images.length && !ed) return null;
   const zoom = b.data.lightbox === "on" && !ed;
   const thumb = (g: GalleryImage, i: number, cls: string) => <GalleryThumb key={i} g={g} className={cls} onOpen={zoom ? () => setOpen(i) : undefined} />;
@@ -832,7 +834,8 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const d = b.data;
   const [playing, setPlaying] = useState<number | null>(null);
   // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
-  const items = ed ? d.images : d.images.filter((g) => g.kind !== "video" || videoEmbedUrl(g.videoUrl ?? ""));
+  // Y una foto sin archivo tampoco
+  const items = ed ? d.images : d.images.filter((g) => (g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
   if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
   const photos = items.filter((g) => g.kind !== "video");
@@ -3064,7 +3067,7 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
     case "text":
       return <TextBlock b={b} first={first} />;
     case "image":
-      return <ImageBlock b={b} />;
+      return <ImageBlock b={b} first={first} />;
     case "gallery":
       return <GalleryBlock b={b} first={first} />;
     case "button":
