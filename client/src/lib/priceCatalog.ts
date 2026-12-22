@@ -1,10 +1,12 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { createHttpPriceSource } from "./priceHttpSource";
 import type { PriceProjection, PriceRef, PriceRefRead, PriceTariff, ProjectionStatus } from "@shared/priceRef";
 
 /**
- * Fuente de precios publicados (proyección de Web, D2 #1435). Hoy NO hay ruta real conectada: la fuente por defecto no tiene
- * planes y todo plan enlazado queda «no disponible» (nunca el precio manual). Con `VITE_PRICE_SIM=1` en la compilación de QA se
- * usa una fuente simulada; en una compilación normal ese código no existe.
+ * Fuente de precios publicados (proyección de Web, D2 #1435). En una compilación normal se usa la fuente HTTP real
+ * (`GET /api/public/plan-price`, ruta F): si el servidor no la monta o falla, todo plan enlazado queda «no disponible» (nunca el
+ * precio manual). Con `VITE_PRICE_SIM=1` en la compilación de QA se usa una fuente simulada.
+ * Limitación: la ruta pública no lista planes, así que `listPlans` queda vacío; los planes enlazados llegan por importación de documentos.
  */
 export interface CatalogPlanOption { key: string; label: string; tariffs: PriceTariff[] }
 export interface PriceCatalogSource {
@@ -12,10 +14,7 @@ export interface PriceCatalogSource {
   resolve(ref: PriceRef, locale: string): Promise<PriceProjection>;
 }
 
-const NO_SOURCE: PriceCatalogSource = {
-  listPlans: async () => [],
-  resolve: async () => ({ state: "unavailable" }),
-};
+const HTTP_SOURCE: PriceCatalogSource = createHttpPriceSource();
 
 // --- Fuente simulada (solo QA) -------------------------------------------------------------------------------------
 const SIM_PLANS: Array<CatalogPlanOption & { sim: Partial<Record<PriceTariff, PriceProjection>> }> = [
@@ -43,8 +42,9 @@ if (import.meta.env.VITE_PRICE_SIM === "1" && typeof window !== "undefined") {
   (window as unknown as { __priceSim?: typeof simState }).__priceSim = simState;
 }
 
-export const priceCatalogSource: PriceCatalogSource = import.meta.env.VITE_PRICE_SIM === "1" ? SIM_SOURCE : NO_SOURCE;
-export const priceCatalogConnected = import.meta.env.VITE_PRICE_SIM === "1";
+export const priceCatalogSource: PriceCatalogSource = import.meta.env.VITE_PRICE_SIM === "1" ? SIM_SOURCE : HTTP_SOURCE;
+/** Hay una fuente real a la que preguntar (HTTP o simulada). No garantiza que el servidor tenga la ruta montada: en ese caso cada plan se ve «No disponible». */
+export const priceCatalogConnected = true;
 
 /** Planes que se pueden elegir en el inspector (de la fuente; nunca escritos a mano). */
 export function usePlanOptions(locale: string) {
