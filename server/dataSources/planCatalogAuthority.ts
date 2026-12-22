@@ -18,11 +18,18 @@ export type PublishedSiteLoader = () => Promise<Pick<SiteDocument, "version" | "
  */
 export type VersionProbe = () => Promise<string>;
 
+/**
+ * Familias que proyecta la autoridad de la RUTA PÚBLICA de precio (`installPlanPriceRoute`). Los demás consumidores de
+ * `PlanCatalogAuthority` / `projectPlans` conservan su valor por defecto (solo `core_plan`). Cualquier otra familia
+ * (net_module, addon, extra, service…) sigue sin proyectarse.
+ */
+export const PUBLIC_PRICE_FAMILIES: readonly string[] = ["core_plan", "connect", "connect_bundle", "net_bundle"];
+
 export class PlanCatalogAuthority {
   private holder = new ProjectionHolder();
   private loadedAt = Number.NEGATIVE_INFINITY;
   private probeToken: string | null = null;
-  constructor(private load: PublishedSiteLoader, private opts: { ttlMs?: number; now?: () => number; probe?: VersionProbe } = {}) {}
+  constructor(private load: PublishedSiteLoader, private opts: { ttlMs?: number; now?: () => number; probe?: VersionProbe; families?: readonly string[] } = {}) {}
 
   private now() {
     return (this.opts.now ?? Date.now)();
@@ -30,7 +37,7 @@ export class PlanCatalogAuthority {
 
   /** Relee de la base y deja la caché al día (devuelve lo retirado respecto de la versión anterior). */
   async fresh(): Promise<PlanCatalogProjection> {
-    const next = projectPlans(await this.load());
+    const next = projectPlans(await this.load(), this.opts.families ? { families: this.opts.families } : {});
     if (this.holder.version !== next.version) this.holder.apply(next);
     this.loadedAt = this.now();
     return this.holder.projection!;
