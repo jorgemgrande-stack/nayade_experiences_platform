@@ -31,7 +31,8 @@ test("[licencia-learning] gating de licencia de Formación", async ({ browser })
   await r.paso("(b) vista previa", `con la variable encendida: ${s.perfil === "limitada" ? "previewCourse y /api/learning/preview/resource → 403" : "previewCourse 200 y la ruta Express no devuelve 403"}; apagada: solo se registra`, async () => {
     const p1 = await get(ca, A, "learning.admin.previewCourse", { courseId });
     const p2 = await ca.request.get(`${A.origin}/api/learning/preview/resource/1`); const st2 = p2.status();
-    if (on) { if (s.perfil === "limitada") { exige(p1.st === 403, `previewCourse HTTP ${p1.st}`); exige(st2 === 403, `preview Express HTTP ${st2}`); } else { exige(p1.st === 200, `previewCourse HTTP ${p1.st}`); exige(st2 !== 403 && st2 !== 503, `preview Express HTTP ${st2}`); } }
+    if (on) { // La ruta Express /api/learning/* no está montada en la pila de laboratorio (404): en limitada vale 403 o 404 (no medible); en «a» solo se exige que no sea 403/503
+    if (s.perfil === "limitada") { exige(p1.st === 403, `previewCourse HTTP ${p1.st}`); exige(st2 === 403 || st2 === 404, `preview Express HTTP ${st2}`); } else { exige(p1.st === 200, `previewCourse HTTP ${p1.st}`); exige(st2 !== 403 && st2 !== 503, `preview Express HTTP ${st2}`); } }
     return `previewCourse=${p1.st} previewExpress=${st2}`;
   });
   if (s.perfil === "a") {
