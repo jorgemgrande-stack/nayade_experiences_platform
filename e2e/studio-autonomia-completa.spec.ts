@@ -369,7 +369,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await expect(dlg).toBeHidden({ timeout: 30_000 });
       const r = await page.goto("/" + slug, { waitUntil: "domcontentloaded" });
       await expect.poll(async () => (await page.locator("body").innerText()).includes(marca), { timeout: 30_000 }).toBe(false);
-      ev.nota("20 estado HTTP de la página retirada", String(r?.status()));
+      ev.nota("20 estado HTTP de la página retirada", `${r?.status()} · texto: ${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
     });
   } finally {
     ev.nota("respuestas HTTP >= 400 durante el recorrido", recursos404.size ? [...recursos404].slice(0, 12).join(" | ") : "ninguna");
