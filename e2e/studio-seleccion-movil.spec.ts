@@ -36,8 +36,9 @@ const COMBOS = [
 const blocks = (tag: string) => [
   { ...createBlock("text"), id: "t1", data: { title: "", align: "left", html: `<p>${tag} texto con <a href="/contacto">un enlace</a> y más palabras para tocar.</p>` } },
   { ...createBlock("image"), id: "i1", data: { ...createBlock("image").data, url: "/brand/dominio-banner.webp", alt: "Banner de laboratorio", caption: "Pie de foto" } },
-  { ...createBlock("button"), id: "b1" },
   { ...createBlock("carousel"), id: "c1", data: { title: "Galería", images: [1, 2, 3, 4].map((i) => ({ url: "/brand/elephant-mark.png", alt: `Foto ${i}` })), perView: "2", autoplay: "off", lightbox: "off" } },
+  { ...createBlock("button"), id: "b1" },
+  { ...createBlock("form"), id: "f1" },
   { ...createBlock("text"), id: "t9", data: { title: "", align: "left", html: `<p>${tag} cierre</p>` } },
 ];
 
@@ -178,9 +179,10 @@ for (const c of COMBOS) {
     test(`flujos: ${name}`, async () => {
       await open();
       const out: Record<string, unknown> = {};
+      results[`flujos ${name}`] = out;
       const step = async (k: string, fn: () => Promise<unknown>) => {
         try { out[k] = await fn(); } catch (e: any) { out[k] = { error: String(e?.message ?? e).split("\n")[0].slice(0, 200) }; }
-        console.log(`[selmov] ${name} flujo ${k} ` + JSON.stringify(out[k]).slice(0, 600));
+        console.log(`[selmov] ${name} flujo ${k} ` + JSON.stringify(out[k]).slice(0, 2500));
       };
       const insp = page.locator("aside[aria-label='Inspector']");
       const controls = async () => insp.evaluate((a) => Array.from(a.querySelectorAll("button,[role=combobox],[role=tab],input,textarea,select")).map((e) => ((e.getAttribute("aria-label") || e.getAttribute("placeholder") || e.textContent || "").trim().slice(0, 28))).filter(Boolean).slice(0, 40)).catch(() => []);
@@ -274,3 +276,55 @@ for (const c of COMBOS) {
     });
   });
 }
+
+// Réplica de la secuencia de «studio-revision-responsive»: clic en (14,10), inspector, Escape, siguiente estado
+test.describe("Réplica del spec de revisión responsive a 390 px", () => {
+  test("secuencia t1, f1, b1 con click del localizador", async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: BASE, storageState: setup!.storageState, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    const out: Record<string, unknown> = {};
+    results["replica"] = out;
+    try {
+      await page.goto("/admin/studio/" + setup!.slug, { waitUntil: "domcontentloaded" });
+      await dismissGuide(page);
+      const fr = await canvasReady(page, 4, 90_000);
+      await dismissGuide(page);
+      await page.waitForTimeout(1500);
+      const INSPECTOR = "aside[aria-label='Inspector']";
+      const ensureInspector = async () => {
+        if (await page.locator(INSPECTOR).isVisible().catch(() => false)) return "ya";
+        await page.getByRole("button", { name: "Mostrar inspector" }).click({ timeout: 15_000 });
+        await expect(page.locator(INSPECTOR)).toBeVisible({ timeout: 15_000 });
+        return "abierto";
+      };
+      const selectBlock = async (id: string) => {
+        const g = page.getByRole("button", { name: "Ocultar panel izquierdo" });
+        if (await g.isVisible().catch(() => false)) await g.click();
+        await fr.locator(`[data-studio-block="${id}"]`).first().evaluate((e) => (e as HTMLElement).scrollIntoView({ block: "center" })).catch(() => undefined);
+        await page.waitForTimeout(250);
+        const antes = await observe(page);
+        let click = "ok";
+        try { await fr.locator(`[data-studio-block="${id}"]`).first().click({ position: { x: 14, y: 10 }, timeout: 20_000 }); } catch (e: any) { click = String(e.message).split("\n").slice(0, 3).join(" | ").slice(0, 300); }
+        await page.waitForTimeout(500);
+        const trasClic = await observe(page);
+        let via = "error";
+        try { via = await ensureInspector(); } catch (e: any) { via = "FALLO: " + String(e.message).split("\n")[0]; }
+        return { antes, click, trasClic, via, final: await observe(page) } as Record<string, unknown>;
+      };
+      for (const id of ["t1", "f1", "b1"]) {
+        const r = await selectBlock(id);
+        out[id] = r;
+        if (id === "b1") {
+          const combo = page.locator(INSPECTOR).getByRole("combobox", { name: "A dónde lleva" });
+          r.comboVisible = await combo.isVisible().catch(() => false);
+          r.controles = await page.locator(INSPECTOR).evaluate((a) => Array.from(a.querySelectorAll("button,[role=combobox],[role=tab]")).map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 28)).filter(Boolean).slice(0, 30)).catch(() => []);
+        }
+        console.log(`[selmov] replica ${id} ` + JSON.stringify(r).slice(0, 2000));
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await page.waitForTimeout(400);
+        out[id + " tras Escape"] = await observe(page);
+        console.log(`[selmov] replica ${id} tras Escape ` + JSON.stringify(out[id + " tras Escape"]).slice(0, 800));
+      }
+    } finally { await ctx.close(); }
+  });
+});
