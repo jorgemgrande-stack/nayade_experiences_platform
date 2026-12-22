@@ -223,7 +223,9 @@ export function composePageTitle(page: string | null | undefined, brand: string 
   const p = (page ?? "").trim();
   const b = (brand ?? "").trim();
   // Un título SEO que ya incluye el nombre de la empresa (lo habitual) no lo repite: «Taller | Empresa» no pasa a «Taller | Empresa · Empresa»
-  if (p && b && p !== b && !p.toLowerCase().includes(b.toLowerCase())) return `${p} · ${b}`;
+  const flat = (x: string): string => x.toLowerCase().replace(/\s+/g, "");
+  // Tampoco si solo difiere en los espacios («Quantum Soul Rise» frente a «Quantum Soulrise»)
+  if (p && b && p !== b && !flat(p).includes(flat(b))) return `${p} · ${b}`;
   return p || b;
 }
 

@@ -94,6 +94,7 @@ describe("secciones de la web según lo contratado", () => {
     expect(composePageTitle(null, "Asesoría Norte")).toBe("Asesoría Norte");
     expect(composePageTitle("Asesoría Norte", "Asesoría Norte")).toBe("Asesoría Norte");
     expect(composePageTitle("Taller | Asesoría Norte", "Asesoría Norte")).toBe("Taller | Asesoría Norte");
+    expect(composePageTitle("Ayurveda · Quantum Soul Rise", "Quantum Soulrise")).toBe("Ayurveda · Quantum Soul Rise");
     expect(composePageTitle("  ", null)).toBe("");
   });
 });
