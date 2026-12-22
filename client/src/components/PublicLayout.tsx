@@ -1,5 +1,5 @@
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useLocation } from "wouter";
 import PublicNav from "./PublicNav";
 import PublicFooter from "./PublicFooter";
@@ -32,7 +32,8 @@ function useHeaderOverlay(enabled: boolean) {
   const [overHero, setOverHero] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [location] = useLocation();
-  useEffect(() => {
+  // useLayoutEffect: la primera detección se hace antes del primer pintado; si no, el margen superior se reserva un instante y luego desaparece (CLS)
+  useLayoutEffect(() => {
     if (!enabled) {
       setOverHero(false);
       setScrolled(false);
@@ -42,9 +43,7 @@ function useHeaderOverlay(enabled: boolean) {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     let raf = 0;
-    const check = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
+    const measure = (): boolean => {
         const first = document.querySelector("main")?.firstElementChild as HTMLElement | null;
         let hero = false;
         if (first) {
@@ -57,10 +56,13 @@ function useHeaderOverlay(enabled: boolean) {
             return el.tagName === "IMG" || el.tagName === "VIDEO" || getComputedStyle(el).backgroundImage.includes("url(");
           });
         }
-        setOverHero(hero);
-      });
+        return hero;
     };
-    check();
+    const check = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setOverHero(measure()));
+    };
+    setOverHero(measure());
     const main = document.querySelector("main");
     const mo = main ? new MutationObserver(check) : null;
     if (main) mo!.observe(main, { childList: true, subtree: true });
@@ -140,8 +142,7 @@ export default function PublicLayout({
         style={brand ?? undefined}
       >
         <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
-        {/* Mientras carga, con cabecera centrada no se reserva el margen: si la página empieza por un héroe lo perdería y todo el contenido saltaría 64 px (CLS) */}
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && !(loading && centered) && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />
