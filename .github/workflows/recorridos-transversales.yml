@@ -13,6 +13,10 @@ on:
         description: "Rama o SHA completo del Core a validar (por defecto integration/elephant-source)"
         required: false
         default: ""
+      grep:
+        description: "Filtro de títulos de test (p. ej. [403], [estado-error], F11); vacío = todos"
+        required: false
+        default: ""
       perfiles:
         description: "Perfiles de laboratorio, separados por coma (a,limitada,vacia,suspendida,rol-acotado)"
         required: false
@@ -119,7 +123,9 @@ jobs:
           done
           echo "::error::La pila no estuvo lista en 240 s"; tail -n 60 "$OUT_DIR/stack.log"; exit 1
       - name: Recorridos
-        run: pnpm exec playwright test -c scripts/ci/playwright.recorridos.config.ts
+        env:
+          GREP: ${{ inputs.grep }}
+        run: pnpm exec playwright test -c scripts/ci/playwright.recorridos.config.ts ${GREP:+--grep "$GREP"}
       - name: Resumen
         if: always()
         run: node scripts/ci/recorridos/resumen.mjs >> "$GITHUB_STEP_SUMMARY"
