@@ -43,7 +43,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTRACT_MAIL_CATEGORY, LIVE_MAIL_SERVICES, MAIL_TEST_SERVICES, SANDBOX_EXTRA_CATEGORIES, productionMailPlan, POSTMARK_WEBHOOK_TRIGGERS, contractMailPlan, leadNoticesMailPlan, mailAccessPlan, mailSandboxPlan, parseMailAllowlist } from "./esRailwayLib";
-import { DRILL_END_TIMEOUT_MS, DRILL_IDLE, DRILL_WAITS_FOR_END, EXCLUDED_FROM_EXPORT, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, STORAGE_BUCKETS, STORAGE_VARS, describeStorageVar, guard, checkVerifyFilesOutput, isAllowedDrill, scrub, waitForFinOrden, meteringReferences, storageReferences, testTenantDomains, type DeployConfig, type TokenScope } from "./esRailwayLib";
+import { DRILL_END_TIMEOUT_MS, DRILL_IDLE, DRILL_WAITS_FOR_END, EXCLUDED_FROM_EXPORT, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, STORAGE_BUCKETS, STORAGE_VARS, describeStorageVar, guard, checkVerifyFilesOutput, isAllowedDrill, scrub, logLineText, waitForFinOrden, meteringReferences, storageReferences, testTenantDomains, type DeployConfig, type TokenScope } from "./esRailwayLib";
 import { ERM_DB_SERVICE, ERM_PASSWORD_VAR, LIVE_PLATFORM_DOMAIN_DEFAULT, livePlatformDomainProblems, meteringPlan, platformDomainsValue } from "./esRailwayLib";
 import { ACCESS_CHECKS, ACCESS_PROBE_USER, CATALOG_STAMP_FILE, WEB_CATALOG_SITE, accessProblems } from "./esRailwayLib";
 import { externalExtraordinaryChanges, extraordinaryChanges } from "./esRailwayLib";
@@ -148,8 +148,8 @@ async function redeploySameImage(serviceIdValue: string, environmentId: string, 
 }
 
 async function logs(deploymentId: string, limit = 400): Promise<string> {
-  const d = await api<{ deploymentLogs: Array<{ message: string }> }>("query($id:String!,$n:Int){ deploymentLogs(deploymentId:$id, limit:$n){ message } }", { id: deploymentId, n: limit });
-  const run = scrub(d.deploymentLogs.map((l) => l.message).join("\n"));
+  const d = await api<{ deploymentLogs: Array<{ message: string; attributes?: Array<{ key: string; value: string }> }> }>("query($id:String!,$n:Int){ deploymentLogs(deploymentId:$id, limit:$n){ message attributes { key value } } }", { id: deploymentId, n: limit });
+  const run = scrub(d.deploymentLogs.map((l) => logLineText(l)).join("\n"));
   if (run.trim()) return run;
   // Si falló la construcción no hay registro de ejecución: el motivo está en el de construcción
   const b = await api<{ buildLogs: Array<{ message: string }> }>("query($id:String!,$n:Int){ buildLogs(deploymentId:$id, limit:$n){ message } }", { id: deploymentId, n: limit }).catch(() => null);
