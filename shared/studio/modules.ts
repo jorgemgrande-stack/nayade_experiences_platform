@@ -509,6 +509,15 @@ export const MODULES: readonly ModuleDef[] = [
     },
     { key: "startOpen", label: "Grupos al abrir la página", kind: "select", options: [{ value: "open", label: "Abiertos" }, { value: "closed", label: "Cerrados" }] },
   ], { note: "Los grupos plegables, «solo diferencias» y los avisos para lectores de pantalla funcionan solos. El precio de una columna se enlaza al catálogo; los límites y demás valores se escriben a mano." }),
+  mod("quote", "marketing", "quote", "cotizador calculadora presupuesto cuota precio plan usuarios sedes modulos configurar contratar", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "text", max: 64, hint: "Clave del plan en el catálogo (por ejemplo «essential»). Si no existe, se elige el primero." },
+    { key: "visibleKeys", label: "Productos que se pueden elegir", kind: "text", max: 6500, multiline: true, hint: "Una clave del catálogo por línea. Déjalo vacío para ofrecer todos los productos publicados." },
+    { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
+    { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
+    { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
+  ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Sin catálogo disponible se muestra «Consultar precio». El botón solo lleva a la página de contratación; no se crea ningún pedido ni se envía nada. Si hay varios cotizadores en una página, solo el primero guarda su configuración en la dirección." }),
   mod("logos", "marketing", "logos", "logos clientes marcas partners confian", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "logos", label: "Logos", kind: "images", max: 24 },
@@ -928,7 +937,7 @@ export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "cta", "announcement", "countdown"] },
-  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison"] },
+  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison", "quote"] },
 ];
 
 export interface LibraryCategory {

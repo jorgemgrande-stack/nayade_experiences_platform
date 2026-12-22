@@ -321,6 +321,20 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           ))}
         </span>
       );
+    case "quote":
+      return (
+        <span className="flex gap-[4px]">
+          <span className="flex w-[60%] flex-col gap-[3px]">
+            {times(3, (i) => (
+              <Bar key={i} w="90%" h={5} color={C.border} />
+            ))}
+          </span>
+          <Box className="flex w-[40%] flex-col gap-[3px] p-[4px]">
+            <Bar w="70%" h={6} color={C.accent} />
+            <Bar w="50%" h={3} />
+          </Box>
+        </span>
+      );
     case "comparison":
       return (
         <span className="flex flex-col gap-[3px]">

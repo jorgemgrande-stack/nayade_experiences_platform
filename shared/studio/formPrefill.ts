@@ -25,6 +25,11 @@ export function hashQuery(hash: string): string {
   return i >= 0 ? hash.slice(i + 1) : "";
 }
 
+/** Lo que va tras «?» de la dirección (`/contratacion?plan=essential&periodo=anual` → `plan=essential&periodo=anual`); vacío si no hay. */
+export function searchQuery(search: string): string {
+  return search.startsWith("?") ? search.slice(1) : search;
+}
+
 /** Valores por posición de campo (`f0`, `f1`…) que el enlace deja elegidos. */
 export function formPrefill(fields: PrefillField[], query: string): Record<string, string> {
   const out: Record<string, string> = {};

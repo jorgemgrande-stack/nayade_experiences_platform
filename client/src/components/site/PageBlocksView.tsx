@@ -43,6 +43,7 @@ import { Slideshow } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
 import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
+import { QuoteCalculator } from "@/components/site/QuoteCalculator";
 import { FilterListView } from "@/components/site/FilterListView";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
@@ -1840,6 +1841,21 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   );
 }
 
+/** Cotizador (CAP-09): el mismo componente en el editor, la vista previa y la web; los textos de la cabecera se editan en el lienzo. */
+function QuoteBlock({ b, first, preview }: { b: BlockOf<"quote">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const siteLocale = useSiteLocale().locale;
+  const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
+  const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+  );
+  const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
+  const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
+  const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} />;
+}
+
 function FilterListBlock({ b, first, preview }: { b: BlockOf<"filter_list">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   // Idioma: el de la página (en la vista previa de una traducción, el de `?locale=`)
@@ -3107,6 +3123,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
     case "timeline":
     case "comparison":
       return <ExtraBlock b={b} first={first} preview={preview} />;
+    case "quote":
+      return <QuoteBlock b={b} first={first} preview={preview} />;
     case "filter_list":
       return <FilterListBlock b={b} first={first} preview={preview} />;
     case "icon":
