@@ -222,7 +222,8 @@ function localizePublicSiteText(base: PublicSiteText, t: SiteUiText, legacy: boo
 export function composePageTitle(page: string | null | undefined, brand: string | null | undefined): string {
   const p = (page ?? "").trim();
   const b = (brand ?? "").trim();
-  if (p && b && p !== b) return `${p} · ${b}`;
+  // Un título SEO que ya incluye el nombre de la empresa (lo habitual) no lo repite: «Taller | Empresa» no pasa a «Taller | Empresa · Empresa»
+  if (p && b && p !== b && !p.toLowerCase().includes(b.toLowerCase())) return `${p} · ${b}`;
   return p || b;
 }
 
