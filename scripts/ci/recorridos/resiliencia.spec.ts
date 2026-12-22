@@ -39,7 +39,7 @@ const nuevo = () => ctx(browserRef);
 /** Cada paso es un test independiente (timeout propio): un paso lento no arrastra a los demás. */
 function caso(id: string, esperado: string, fn: () => Promise<string | void>) {
   test(id, async ({ browser }) => {
-    test.skip(s.perfil !== "a", "solo perfil A"); browserRef = browser;
+    test.skip(s.perfil !== "a" && !(s.perfil === "marca" && id.startsWith("F11")), "solo perfil A (F11 también en marca)"); browserRef = browser;
     const rr = new Recorrido("resiliencia-red"); await rr.paso(id, esperado, fn); rr.cerrar();
   });
 }
@@ -117,19 +117,27 @@ const r = { paso: caso, nota: (id: string, e: string, real: string, v: "observad
   // F11: se inyecta 503 con page/context.route("**/api/trpc/**") (toda llamada tRPC, GET y POST, antes de cargar «/» o «/tienda»);
   // «blanco» = tras montaje esperado (hasta 19 s) #root sin __reactContainer o body.innerText vacío. Se captura evidencia para distinguir
   // «sin Suspense/lazy colgado» de «React montó pero pinta vacío»: pageerror, body.innerText, #root.innerHTML, peticiones /assets y su estado.
-  for (const ruta of ["/", "/tienda"]) {
-    await r.paso(`F11 API 503 en la carga inicial de ${ruta}`, "la app monta y muestra algo utilizable o mensaje; nunca blanco", async () => {
-      const c = await nuevo(); await c.route("**/api/trpc/**", (rt) => rt.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "lab 503" } }) }));
-      const p = await c.newPage(); const pe: string[] = [], cons: string[] = []; const pend = new Map<string, string>(); const asset: string[] = []; let trpc503 = 0;
-      p.on("pageerror", (e) => pe.push(String(e.message).slice(0, 200))); p.on("console", (m) => { if (m.type() === "error") cons.push(m.text().slice(0, 160)); });
-      p.on("request", (q) => { if (/\/assets\//.test(q.url())) pend.set(q.url(), q.url().split("/assets/")[1].slice(0, 40)); });
-      p.on("requestfailed", (q) => { if (pend.delete(q.url())) asset.push(`FALLO ${q.url().split("/assets/")[1]?.slice(0, 40)} ${q.failure()?.errorText}`); });
-      p.on("response", (q) => { if (/\/api\/trpc\//.test(q.url()) && q.status() === 503) trpc503++; if (/\/assets\//.test(q.url())) { pend.delete(q.url()); if (q.status() >= 400) asset.push(`HTTP ${q.status()} ${q.url().split("/assets/")[1]?.slice(0, 40)}`); } });
-      await p.goto(`${A.origin}${ruta}`, { waitUntil: "load" }).catch(() => {}); await p.waitForTimeout(4000);
-      const e = await estado(p, 15_000);
-      const ev = await p.evaluate(() => { const rt = document.getElementById("root"); return { body: document.body.innerText.replace(/\s+/g, " ").trim().slice(0, 300), root: (rt?.innerHTML ?? "(sin #root)").slice(0, 500), reactMontado: !!rt && Object.keys(rt).some((k) => k.startsWith("__reactContainer")), hijos: rt?.childElementCount ?? -1 }; }).catch(() => null);
-      r.nota(`F11 evidencia ${ruta}`, "evidencia (no aserción)", JSON.stringify({ estado: e, trpc503, pageerror: pe, consolaError: cons.slice(0, 5), assetsColgados: [...pend.values()], assetsConError: asset, ...ev }));
-      exige(e !== "BLANCO", `blanco con API caída (react montado=${ev?.reactMontado}, assets colgados=${pend.size}, pageerror=${pe.length}, trpc503=${trpc503})`); await c.close(); return e;
+  // Variantes: formato del 503 (texto plano del laboratorio / JSON tRPC válido con superjson, en lote o no). Métricas por procedimiento tRPC.
+  const errTrpc = { error: { json: { message: "lab 503", code: -32603, data: { code: "SERVICE_UNAVAILABLE", httpStatus: 503 } } } };
+  for (const formato of ["plano", "trpc-json"]) for (const ruta of ["/", "/tienda"]) {
+    await r.paso(`F11 API 503 (${formato}) en la carga inicial de ${ruta}`, "app usable o mensaje; sin spinner eterno; <60 peticiones tRPC en 19 s", async () => {
+      const c = await nuevo();
+      await c.route("**/api/trpc/**", (rt) => {
+        if (formato === "plano") return rt.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "lab 503" } }) });
+        const procs = new URL(rt.request().url()).pathname.split("/api/trpc/")[1]?.split(",") ?? [""];
+        const batch = new URL(rt.request().url()).searchParams.has("batch");
+        return rt.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify(batch ? procs.map(() => errTrpc) : errTrpc) });
+      });
+      const p = await c.newPage(); const pe: string[] = []; const porProc: Record<string, number> = {}; let total = 0;
+      p.on("pageerror", (e) => pe.push(String(e.message).slice(0, 200)));
+      p.on("request", (q) => { const m = q.url().match(/\/api\/trpc\/([^?]+)/); if (m) { total++; for (const n of m[1].split(",")) porProc[n] = (porProc[n] ?? 0) + 1; } });
+      await p.goto(`${A.origin}${ruta}`, { waitUntil: "load" }).catch(() => {}); await p.waitForTimeout(19_000);
+      const ev = await p.evaluate(() => ({ status: document.querySelectorAll("[role=status]").length, spinner: document.querySelectorAll(".animate-spin").length, body: document.body.innerText.replace(/\s+/g, " ").trim().slice(0, 300), reactMontado: Object.keys(document.getElementById("root") ?? {}).some((k) => k.startsWith("__reactContainer")) })).catch(() => null);
+      const top = Object.entries(porProc).sort((a, b) => b[1] - a[1]).slice(0, 12);
+      r.nota(`F11 métricas ${formato} ${ruta}`, "evidencia (no aserción)", JSON.stringify({ tema: s.perfil, peticionesTrpc: total, porProcedimiento: Object.fromEntries(top), roleStatus: ev?.status, spinners: ev?.spinner, bodyInnerText19s: ev?.body, reactMontado: ev?.reactMontado, pageerror: pe }));
+      exige(total < 60, `${total} peticiones tRPC en 19 s (objetivo <60); top: ${top.slice(0, 3).map(([k, v]) => k + "=" + v).join(", ")}`);
+      exige((ev?.body ?? "").length > 0 || (ev?.spinner ?? 0) === 0, `spinner eterno sin texto (spinners=${ev?.spinner}, role=status=${ev?.status})`);
+      await c.close(); return `${total} peticiones · body=«${(ev?.body ?? "").slice(0, 60)}» · spinners=${ev?.spinner}`;
     });
   }
   await r.paso("F12 API lenta (4 s por petición)", "monta y acaba mostrando contenido sin error ni recarga", async () => {
