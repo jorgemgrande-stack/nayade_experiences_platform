@@ -17,6 +17,10 @@ on:
         description: "Filtro de títulos de test (p. ej. [403], [estado-error], F11); vacío = todos"
         required: false
         default: ""
+      datos_minimos:
+        description: "Siembra los datos sintéticos [LAB] mínimos (presupuesto, reserva, anulación, etc.; ver visual-seed.mts)"
+        required: false
+        default: ""
       perfiles:
         description: "Perfiles de laboratorio, separados por coma (a,limitada,vacia,suspendida,rol-acotado)"
         required: false
@@ -69,6 +73,7 @@ jobs:
       STACK_INFO_FILE: ${{ github.workspace }}/ci-out/stack.json
       OUT_DIR: ${{ github.workspace }}/ci-out
       LAB_PERFIL: ${{ matrix.perfil }}
+      LAB_DATOS_MINIMOS: ${{ inputs.datos_minimos }}
     defaults:
       run:
         working-directory: app

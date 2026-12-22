@@ -22,17 +22,29 @@ const reintentar = (p: Page) => p.getByRole("button", { name: /reintentar|retry/
 async function espera(p: Page, f: () => Promise<boolean>, ms: number) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await f().catch(() => false)) return true; await p.waitForTimeout(250); } return false; }
 
 const s = pila(); const A = s.companies[0];
-const casos: Array<{ id: string; ruta: string; proc: RegExp; abre?: (p: Page) => Promise<void>; zona?: (p: Page) => ReturnType<Page["locator"]>; recuperado: (p: Page) => Promise<boolean> }> = [
-    { id: "Configuración · estado (#1600)", ruta: "/admin/configuracion/estado", proc: /listSystemSettings|setupWizard\.status/, recuperado: async (p) => !(await reintentar(p).isVisible().catch(() => false)) },
-    { id: "Configuración · avanzado (#1600)", ruta: "/admin/configuracion/avanzado", proc: /listSystemSettings|featureFlags|flags|getEnv/i, recuperado: async (p) => !(await reintentar(p).isVisible().catch(() => false)) },
-    { id: "Configuración · datos de empresa (#1600)", ruta: "/admin/configuracion", proc: /listSystemSettings/, recuperado: async (p) => !(await reintentar(p).isVisible().catch(() => false)) },
-    { id: "CRM · detalle de solicitud (#1601)", ruta: "/admin/crm/leads", proc: /^crm\.leads\.get$/, abre: async (p) => { await p.getByText(A.lead!).first().click(); }, zona: (p) => p.getByRole("dialog"), recuperado: async (p) => (await p.getByRole("dialog").innerText().catch(() => "")).includes(A.lead!) },
-    { id: "CRM · Anulaciones (lista) (#1601)", ruta: "/admin/crm/anulaciones", proc: /cancell|anulac/i, recuperado: async (p) => !(await reintentar(p).isVisible().catch(() => false)) },
-  ];
+const abrirFila = (texto: string) => async (p: Page) => {
+  const fila = p.getByText(texto).first(); await fila.waitFor({ state: "visible", timeout: 15_000 }); await fila.click();
+  if (await p.getByRole("dialog").first().waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false)) return;
+  // Sin modal con el clic: botón «Ver ficha» / «Ver» de la fila
+  const fl = p.locator("tr, [role=row], li, div").filter({ hasText: texto }).last(); await fl.getByRole("button", { name: /ver ficha|ver detalle|^ver$|abrir/i }).first().click({ timeout: 4000 }).catch(() => fl.getByRole("link", { name: /ver ficha|ver/i }).first().click());
+};
+const dialogo = (p: Page) => p.getByRole("dialog").first();
+const sinReint = async (p: Page) => !(await reintentar(p).isVisible().catch(() => false));
+type Caso = { id: string; perfil?: string; ruta: string; proc: RegExp; abre?: (p: Page) => Promise<void>; zona?: (p: Page) => ReturnType<Page["locator"]>; recuperado: (p: Page) => Promise<boolean> };
+const casos: Caso[] = [
+  { id: "Configuración · estado (#1600)", ruta: "/admin/configuracion/estado", proc: /listSystemSettings|setupWizard\.status/, recuperado: sinReint },
+  { id: "Configuración · avanzado (#1600)", ruta: "/admin/configuracion/avanzado", proc: /listSystemSettings|featureFlags|flags|getEnv/i, recuperado: sinReint },
+  { id: "Configuración · datos de empresa /sitio (#1600)", perfil: "limitada", ruta: "/admin/configuracion/sitio", proc: /listSystemSettings/, recuperado: sinReint },
+  { id: "CRM · ficha de solicitud (#1601)", ruta: "/admin/crm?tab=leads", proc: /^crm\.leads\.get$/, abre: abrirFila(A.lead ?? "Solicitud exclusiva A"), zona: dialogo, recuperado: sinReint },
+  { id: "CRM · ficha de presupuesto (#1601)", ruta: "/admin/crm?tab=quotes", proc: /^crm\.quotes\.get$/, abre: abrirFila("[LAB] Presupuesto de ejemplo"), zona: dialogo, recuperado: sinReint },
+  { id: "CRM · ficha de reserva (#1601)", ruta: "/admin/crm?tab=reservations", proc: /^crm\.reservations\.get$/, abre: abrirFila("[LAB] Cliente venta 1"), zona: dialogo, recuperado: sinReint },
+  { id: "CRM · ficha de anulación (#1601)", ruta: "/admin/crm?tab=anulaciones", proc: /^cancellations\.getRequest$/, abre: abrirFila("[LAB] Cliente anulación"), zona: dialogo, recuperado: sinReint },
+  { id: "CRM · lista de Anulaciones (#1601)", ruta: "/admin/crm?tab=anulaciones", proc: /^cancellations\.(?!getRequest$)(list|getRequests|listRequests|getStats|stats)/, recuperado: sinReint },
+];
 
 for (const status of [500, 403]) for (const cs of casos) {
   test(`[estado-error] ${cs.id} · fallo ${status}`, async ({ browser }) => {
-    test.setTimeout(90_000); test.skip(s.perfil !== "a", "solo perfil A");
+    test.setTimeout(90_000); test.skip(s.perfil !== (cs.perfil ?? "a"), "perfil del caso");
     const r = new Recorrido("estado-error");
     const x = await sesion(browser, A, A.adminEmail, PW_A); exige(x.st, `login ${x.status}`);
     await r.paso(`${cs.id} · fallo ${status}`, "error visible con «Reintentar» (sin spinner eterno ni vacío engañoso); al reintentar con éxito se recupera", async () => {
@@ -54,5 +66,5 @@ for (const status of [500, 403]) for (const cs of casos) {
 }
 test("[estado-error] nota de cobertura", async () => {
   test.skip(s.perfil !== "a", "solo perfil A");
-  new Recorrido("estado-error").nota("CRM · detalle/edición de presupuesto y de reserva, edición de solicitud", "error con Reintentar", "no medible: el laboratorio no siembra presupuestos ni reservas, y la edición exige abrir flujos sin datos sintéticos (lo cubre el test de contrato server/crmModalesEstadoError.test.ts)", "no-medible");
+  new Recorrido("estado-error").nota("CRM · edición de solicitud y de presupuesto (LeadEditModal/QuoteEditModal)", "error con Reintentar", "no medible en esta tanda: la edición exige abrir el flujo de edición de cada ficha; lo cubre el test de contrato server/crmModalesEstadoError.test.ts", "no-medible");
 });
