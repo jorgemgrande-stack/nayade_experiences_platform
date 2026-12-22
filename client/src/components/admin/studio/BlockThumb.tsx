@@ -303,6 +303,13 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           <Bar w="80%" h={2} />
         </span>
       );
+    case "filter_list":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          <Bar w="100%" h={5} color={C.soft} />
+          <span className="grid grid-cols-3 gap-[2px]">{times(6, (i) => <i key={i} className="block h-[7px] rounded-[1px]" style={{ background: C.card, border: `1px solid ${C.border}` }} />)}</span>
+        </span>
+      );
     case "timeline":
       return (
         <span className="flex flex-col gap-[4px] pl-[4px]">

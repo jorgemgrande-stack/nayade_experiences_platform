@@ -13,8 +13,9 @@ import { STUDIO_DE_IMPORTAR } from "./importar";
 import { STUDIO_DE_PARIDAD } from "./paridad";
 import { STUDIO_DE_COTIZADOR } from "./cotizador";
 import { STUDIO_DE_COMPARADOR } from "./comparador";
+import { STUDIO_DE_LISTA_FILTRABLE } from "./listaFiltrable";
 
-export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_COTIZADOR };
+export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
 export const studioText = (es: string, locale: Locale): string => (locale === "de" ? STUDIO_DE[es] ?? es : es);

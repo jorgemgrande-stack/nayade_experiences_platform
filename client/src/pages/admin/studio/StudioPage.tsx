@@ -25,6 +25,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
+import { studioRouteAccess } from "@shared/studio/routeAccess";
 import { useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,10 +105,34 @@ function readMode(): boolean {
 }
 
 export default function StudioPage({ slug }: { slug?: string }) {
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user } = useAuth();
   const [location] = useLocation();
+  const tx = useStudioText();
+  const role = (user as { role?: string } | null)?.role;
+  // Quien no es administrador solo consulta los permisos corporativos; el administrador no espera nada
+  const corp = trpc.cms.studioPermissions.useQuery(undefined, { enabled: isAuthenticated && !!role && role !== "admin", staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
+  // Mismo criterio que el servidor (settings.manage con caída a rol legacy), con el procedimiento que ya existe
+  const perms = trpc.auth.myPermissions.useQuery(undefined, { enabled: isAuthenticated && !!role && role !== "admin", staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
   if (loading) return <PanelSpinner />;
   if (!isAuthenticated) return <AuthRequired returnTo={location} />;
+  const access = studioRouteAccess({
+    role,
+    corporate: corp.data,
+    corporateSettled: corp.data !== undefined || corp.isError,
+    permissions: perms.data,
+    permissionsSettled: perms.data !== undefined || perms.isError,
+    permissionsFailed: perms.isError,
+  });
+  if (access === "loading") return <PanelSpinner />;
+  if (access === "denied") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-6" data-testid="studio-sin-acceso">
+        <PanelEmpty title={tx("Sin acceso a Elephant Studio")} description={tx("Tu usuario no tiene permiso para editar la web. Pide acceso a un administrador.")}>
+          <Button asChild variant="outline" size="sm"><Link href="/admin">{tx("Volver al panel")}</Link></Button>
+        </PanelEmpty>
+      </div>
+    );
+  }
   return <StudioForLanguage routeSlug={slug ?? null} />;
 }
 
