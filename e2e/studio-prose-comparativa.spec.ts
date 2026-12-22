@@ -61,6 +61,7 @@ async function medirGenerico(page: Page) {
 
 test("comparativa de tipografía del texto largo", async ({ browser }, testInfo) => {
   const results: Record<string, unknown> = {};
+  const log = (k: string) => console.log(`PROSE_MEDIDAS ${k} ${JSON.stringify(results[k])}`);
   const admin = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
   const ap = await admin.newPage();
   await login(ap);
@@ -82,19 +83,24 @@ test("comparativa de tipografía del texto largo", async ({ browser }, testInfo)
         new PerformanceObserver((l) => { for (const e of l.getEntries() as any[]) if (!e.hadRecentInput) (window as any).__cls += e.value; }).observe({ type: "layout-shift", buffered: true });
       });
       for (const [k, ruta] of Object.entries(rutas)) {
-        const r = await p.goto(ruta, { waitUntil: "networkidle" }).catch(() => null);
-        const ok = !!(await p.getByText(M).first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false));
+        const r = await p.goto(ruta, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null);
+        const ok = !!(await p.getByText(M).first().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false));
         results[`${k}@${w}`] = { http: r?.status() ?? null, ok, ...(ok ? await medir(p) : {}), cls: await p.evaluate(() => (window as any).__cls) };
+        log(`${k}@${w}`);
       }
       for (const ruta of ["/aviso-legal", "/privacidad", "/cookies", "/"]) {
-        const r = await p.goto(ruta, { waitUntil: "networkidle" }).catch(() => null);
+        const r = await p.goto(ruta, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null);
+        await p.waitForTimeout(1500);
         results[`${ruta}@${w}`] = { http: r?.status() ?? null, ...(await medirGenerico(p)), cls: await p.evaluate(() => (window as any).__cls) };
+        log(`${ruta}@${w}`);
       }
       // Una ficha, si el catálogo del laboratorio tiene alguna
-      await p.goto("/", { waitUntil: "networkidle" }).catch(() => null);
+      await p.goto("/", { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null);
+      await p.waitForTimeout(1500);
       const href = await p.locator("a[href*='/producto'], a[href*='/ficha'], a[href*='/experiencias/']").first().getAttribute("href").catch(() => null);
-      if (href) { await p.goto(href, { waitUntil: "networkidle" }).catch(() => null); results[`ficha@${w}`] = { href: href.replace(/[?#].*/, ""), ...(await medirGenerico(p)), cls: await p.evaluate(() => (window as any).__cls) }; }
+      if (href) { await p.goto(href, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null); results[`ficha@${w}`] = { href: href.replace(/[?#].*/, ""), ...(await medirGenerico(p)), cls: await p.evaluate(() => (window as any).__cls) }; }
       else results[`ficha@${w}`] = null;
+      log(`ficha@${w}`);
       await ctx.close();
     }
   } finally {
@@ -103,7 +109,6 @@ test("comparativa de tipografía del texto largo", async ({ browser }, testInfo)
     await admin.close();
   }
   const json = JSON.stringify(results);
-  console.log("PROSE_MEDIDAS " + json);
   await testInfo.attach("prose-medidas.json", { body: json, contentType: "application/json" });
   expect(results.blogCreate).toBe(200);
   expect(results.pagePublish).toBe(200);
