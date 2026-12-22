@@ -132,9 +132,8 @@ test("cabecera pública: menú móvil cerrado y contraste del cupón", async ({ 
   const original: Record<string, string> = {};
   for (const k of THEME_KEYS) original[k] = String(prev.data?.[k] ?? "");
   results.original = Object.fromEntries(Object.entries(original).filter(([, v]) => v).map(([k]) => [k, "(con valor)"]));
-  // Página de laboratorio con portada a todo el ancho (imagen sin archivo, con color de fondo) para la cabecera transparente
-  const heroHtml = (c: string) => `<img src="/qa-cab-hero.png" alt="QAHERO" width="2000" height="600" style="display:block;width:100%;height:600px;background:${c}">`;
-  const hero = await createPage(ap, "QA cabecera portada", [{ id: "h1", type: "html", data: { html: heroHtml(HERO_LIGHT) } }], "qa-cab-");
+  // Página de laboratorio con bloque de portada a todo el ancho (imagen https) para la cabecera transparente; el fondo de referencia del contraste se simula con HERO_LIGHT/HERO_DARK
+    const hero = await createPage(ap, "QA cabecera portada", [{ id: "h1", type: "hero", data: { title: "QAHERO", subtitle: "portada de laboratorio", imageUrl: LOGO, imageAlt: "QAHERO", buttonLabel: "", buttonUrl: "" } }], "qa-cab-");
   const pub = await trpc(ap, "cms.publishPage", { slug: hero.slug });
   results.heroPublish = pub.status;
 
