@@ -13,6 +13,7 @@ import { connectConfigState, connectLiveConfigState, type ConnectConfig } from "
 import { stripeConnectGateway, type ConnectGateway } from "./gateway";
 import { realQuotePort } from "./quotePort";
 import { realShopPort } from "./shopPort";
+import { realContributionPort } from "./contributionPort";
 import { createConnectWebhookRouter } from "./webhookRoute";
 import { mysqlPaymentStore } from "./store";
 import { httpAccountIndexClient, type AccountIndexReader } from "./accountIndex";
@@ -27,7 +28,7 @@ export function setConnectGatewayFactoryForTests(f: ((config: ConnectConfig) => 
 export function realPaymentsDeps(tenantId: string, config: ConnectConfig): PaymentsDeps {
   // La reserva global de la cuenta la hace el plano de control (el Core lee el registro con un usuario de solo lectura)
   const index = httpAccountIndexClient({ url: process.env.PAYMENT_ACCOUNT_CLAIM_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
-  return { store: mysqlPaymentStore(), gateway: gatewayFactory(config), config, quotes: realQuotePort(), shop: realShopPort(), index, tenantId };
+  return { store: mysqlPaymentStore(), gateway: gatewayFactory(config), config, quotes: realQuotePort(), shop: realShopPort(), contributions: realContributionPort(), index, tenantId };
 }
 
 /** Webhook central de cuentas conectadas: empresa servible según el registro, ejecución en su contexto y con sus ajustes. */

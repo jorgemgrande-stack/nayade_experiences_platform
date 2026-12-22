@@ -19,6 +19,7 @@ import {
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { shopOrderProcedures } from "./routers/shopOrders";
+import { contributionPublicProcedures, contributionStaffProcedures } from "./routers/contributions";
 import { editionsRouter } from "./routers/editions";
 import { saleReadinessRouter } from "./routers/saleReadiness";
 import { parseIsoDay } from "../shared/requestDates";
@@ -427,6 +428,8 @@ export const appRouter = router({
 
   // ─── PUBLIC ROUTES ────────────────────────────────────────────────────────
   public: router({
+    // Aportaciones voluntarias (server/routers/contributions.ts)
+    ...contributionPublicProcedures,
     getFeaturedExperiences: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
       const rows = await getFeaturedExperiences();
       if (!input?.locale) return rows;
@@ -2857,6 +2860,7 @@ export const appRouter = router({
   reservations: router({
     // Pedidos de la tienda online en el panel (server/routers/shopOrders.ts)
     ...shopOrderProcedures,
+    ...contributionStaffProcedures,
     /**
      * Crea una pre-reserva con estado pending_payment y devuelve los datos
      * necesarios para redirigir al TPV Redsys.
