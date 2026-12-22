@@ -105,7 +105,8 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; ck: string; rep: { ok: n
   await m("crmTags.create", { name: "[LAB] Grupo", color: "verde" });
   const lead = await first("SELECT id FROM leads ORDER BY id LIMIT 1");
   if (lead) await m("proposals.create", { leadId: lead, title: "[LAB] Propuesta de ejemplo", mode: "configurable", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100 }], subtotal: 82.64, tax: 17.36, total: 100, currency: "EUR" });
-  await m("crm.quotes.createDirect", { clientName: "[LAB] Cliente presupuesto", clientEmail: "presupuesto-lab@lab.invalid", title: "[LAB] Presupuesto de ejemplo", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100, taxRate: 21 }], subtotal: 82.64, discount: 0, taxRate: 21, total: 100, sendNow: false });
+  const quoteId = idOf(await m("crm.quotes.createDirect", { clientName: "[LAB] Cliente presupuesto", clientEmail: "presupuesto-lab@lab.invalid", title: "[LAB] Presupuesto de ejemplo", items: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, total: 100, taxRate: 21 }], subtotal: 82.64, discount: 0, taxRate: 21, total: 100, sendNow: false }));
+  if (quoteId) await m("crm.pendingPayments.create", { quoteId, clientName: "[LAB] Cliente presupuesto", clientEmail: "presupuesto-lab@lab.invalid", productName: "[LAB] Servicio pendiente", amountCents: 5000, dueDate: dia(-7), reason: "Resto del pago" });
   await m("crm.invoices.createDirect", { client: { name: "[LAB] Cliente directo", email: "directo-lab@lab.invalid", nif: "B00000055" }, lines: [{ description: "Servicio de laboratorio", quantity: 1, unitPrice: 100, taxRate: 21 }], pricesIncludeTax: false });
   await m("cancellations.createManualRequest", { fullName: "[LAB] Cliente anulación", email: "anulacion-lab@lab.invalid", activityDate: dia(-5), reason: "otra" });
 
@@ -139,6 +140,10 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; ck: string; rep: { ok: n
     await m("hr.leaves.setBalance", { employeeId: emp, year: c.hoy.getFullYear(), accruedDays: 22 });
     await sql("hr_leave_requests", "INSERT INTO hr_leave_requests (employee_id, type, from_date, to_date, days, status, reason) VALUES (?, 'vacaciones', ?, ?, 3, 'pendiente', '[LAB] Solicitud de laboratorio'), (?, 'asuntos_propios', ?, ?, 1, 'aprobada', '[LAB] Asunto propio')", [emp, dia(12), dia(10), emp, dia(30), dia(30)]);
   }
+
+  // Remesa del mes: se cierra para vincular las nóminas (crea los gastos automáticos de nómina y SS)
+  const remesa = await first("SELECT id FROM hr_payroll_batches ORDER BY id LIMIT 1");
+  if (remesa) await m("hr.batches.closeMonth", { id: remesa });
 
   // ── Contabilidad general: cuenta, asiento y sincronización de las ventas/gastos ─────────────────────
   await m("accountingGeneral.createAccount", { code: "5720001", name: "[LAB] Banco" });
@@ -219,7 +224,7 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; ck: string; rep: { ok: n
     const ord = await first("SELECT id FROM hospo_orders ORDER BY id LIMIT 1");
     const mi = await first("SELECT id FROM restaurant_menu_items ORDER BY id LIMIT 1");
     if (ord && mi) { await m("restaurantNet.addItem", { orderId: ord, menuItemId: mi, quantity: 2 }); await m("restaurantNet.fireItems", { orderId: ord }); }
-    if (ord && ses) await m("restaurantNet.checkout", { orderId: ord, sessionId: ses, payments: [{ method: "cash", amount: 21 }] });
+    if (ord && ses) await m("restaurantNet.checkout", { orderId: ord, sessionId: ses, payments: [{ method: "cash", amount: 19 }] });
   }
 
   // ── Fidelización, comunidades, Life Net ─────────────────────────────────────────────────────────────

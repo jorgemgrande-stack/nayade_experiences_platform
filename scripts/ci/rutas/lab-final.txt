@@ -66,7 +66,8 @@
 /admin/configuracion/cobros
 /admin/configuracion/sitio
 /admin/numeracion
-/admin/net/life/admin/crm?tab=quotes
+/admin/net/life
+/admin/crm?tab=quotes
 /admin/crm?tab=reservations
 /admin/crm?tab=invoices
 /admin/crm?tab=pagos_pendientes

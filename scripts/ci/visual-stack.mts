@@ -152,6 +152,12 @@ if (PERFIL !== "vacia") {
   const r = await ess.m("a", "cms.createSitePage", { title: "Página de laboratorio", slug: "lab-pagina", template: "landing", addToMenu: false }, ck);
   if (r.status !== 200) throw new Error(`createSitePage: ${r.status} ${r.text.slice(0, 300)}`);
   seeded.a.page = "lab-pagina";
+  if (process.env.LAB_DATOS_MINIMOS === "true") { // idioma adicional con una traducción sembrada (pantalla /admin/cms/idiomas/:slug/:locale)
+    for (const [proc, input] of [["cms.i18nAddLocale", { locale: "en" }], ["cms.savePageTranslation", { slug: "lab-pagina", locale: "en", title: "[LAB] Lab page", metaTitle: "[LAB] Lab page", metaDescription: "Laboratory data" }]] as const) {
+      const rr = await ess.m("a", proc, input, ck);
+      console.log(`[seed] ${rr.status === 200 ? "ok   " : "FALLA"} ${proc} ${rr.status} ${rr.status === 200 ? "" : rr.text.slice(0, 160)}`);
+    }
+  }
   void data;
 }
 
@@ -229,7 +235,7 @@ if (PERFIL !== "vacia") {
   add("/admin/cms/idiomas/lab-pagina/:x", "en");
   const com = await idDe("SELECT id FROM communities ORDER BY id LIMIT 1");
   add("/admin/comunidades/:x", com);
-  add("/admin/comunidades/apartado/:x", "miembros");
+  if (com !== undefined) dinamicas.push("/admin/comunidades/apartado/miembros=>/admin/comunidades/" + com + "/miembros"); // alias que el producto redirige a la comunidad
   if (com !== undefined) add("/admin/comunidades/" + com + "/:x", "miembros");
   add("/admin/fidelizacion/:x", "monederos");
   const ct = await idDe("SELECT id FROM esign_contracts ORDER BY id LIMIT 1") ?? await idDe("SELECT id FROM contracts ORDER BY id LIMIT 1");
