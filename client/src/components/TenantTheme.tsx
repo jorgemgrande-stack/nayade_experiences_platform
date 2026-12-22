@@ -7,6 +7,7 @@
  * - En un solo tenant (producción actual) `neutralSite` es falso y nada cambia.
  */
 import { useEffect } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useContentDocumentLang } from "@/lib/documentLang";
@@ -35,7 +36,7 @@ import { BlockStatesProvider } from "@/lib/blockStates";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export function useTenantTheme() {
-  const q = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   return { theme: q.data ?? null, isLoading: q.isLoading };
 }
 
