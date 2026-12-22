@@ -82,6 +82,7 @@ import { MARKETING_LISTINGS_2026_11_09, REVIEW_ID_2026_11_09_MARKETING } from ".
 import { REVIEW_ID_2026_11_09_WHATSAPP, WHATSAPP_LISTING_2026_11_09 } from "../catalog/review20261109whatsapp";
 import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../catalog/review20261211whatsapp";
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
+import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../catalog/review20261222voiceTextos";
 import { AUTOMATIONS_LISTING_2026_11_09, REVIEW_ID_2026_11_09_AUTOMATIONS } from "../catalog/review20261109automations";
 import { PACK_MARKETING_LISTING_2026_11_09, REVIEW_ID_2026_11_09_PACK_MARKETING } from "../catalog/review20261109packmarketing";
 import { REVIEW_ID_2026_11_09_TPV, TPV_LISTINGS_2026_11_09 } from "../catalog/review20261109tpv";
@@ -630,6 +631,9 @@ async function main() {
           // 15/12/2026: Elephant WhatsApp AI vuelve a contar que la IA responde (con Elephant IA y créditos); solo textos
           const repWhatsapp1215 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_15_WHATSAPP_IA}`, changes: WHATSAPP_LISTING_2026_12_15 });
           console.log(`WHATSAPP-IA ${JSON.stringify({ revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 })}`);
+          // 22/12/2026: Elephant Voice, textos que #1569 corrigió en el código y la BD aún conservaba (sin «Ninguna llamada sin atender» ni Netelip); sin precios ni estado
+          const repVoice1222 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_22_VOICE_TEXTOS}`, changes: VOICE_LISTING_2026_12_22 });
+          console.log(`VOICE-TEXTOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_22_VOICE_TEXTOS, ...repVoice1222 })}`);
           // 09/11/2026: Automatizaciones avanzadas en implantación acompañada (motor de reglas por empresa, migración 0062)
           const repAutomations = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_AUTOMATIONS}`, changes: AUTOMATIONS_LISTING_2026_11_09 });
           // 09/11/2026: Paquete Marketing en implantación acompañada (sus cuatro componentes ya se contratan; sin Price de Stripe)
@@ -699,6 +703,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_09_WHATSAPP, ...repWhatsapp },
                 { revision: REVIEW_ID_2026_12_11_WHATSAPP, ...repWhatsapp1211 },
                 { revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 },
+                { revision: REVIEW_ID_2026_12_22_VOICE_TEXTOS, ...repVoice1222 },
                 { revision: REVIEW_ID_2026_11_09_AUTOMATIONS, ...repAutomations },
                 { revision: REVIEW_ID_2026_11_09_PACK_MARKETING, ...repPackMarketing },
                 { revision: REVIEW_ID_2026_11_08_CONNECT, modoStripe: stripeMode, ...repConnect, preciosIntactos: pricesIntactConnect },

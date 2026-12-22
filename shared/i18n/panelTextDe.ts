@@ -324,4 +324,5 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Envía SMS desde un número móvil de tu empresa. En piloto.": "Sende SMS von einer Mobilnummer deines Unternehmens. In der Pilotphase.",
   "Envío de SMS cuando el proveedor y el número lo permiten; solo se comprueba que el proveedor lo acepta, sin confirmación de entrega.": "SMS-Versand, wenn Anbieter und Nummer es zulassen; geprüft wird nur, ob der Anbieter die SMS annimmt, ohne Zustellbestätigung.",
   "Centralita con asistente de voz con IA (cuenta propia de Vapi): atiende llamadas y resuelve dudas. Se configura aparte y se puede dejar para después. La telefonía convencional integrada está en piloto y todavía no opera con el proveedor real.": "Telefonzentrale mit KI-Sprachassistent (eigenes Vapi-Konto): nimmt Anrufe an und beantwortet Fragen. Wird separat eingerichtet und kann auf später verschoben werden. Die integrierte klassische Telefonie befindet sich in der Pilotphase und arbeitet noch nicht mit dem echten Anbieter.",
+  "Atiende llamadas con un asistente de IA": "Nimmt Anrufe mit einem KI-Assistenten entgegen",
 };
