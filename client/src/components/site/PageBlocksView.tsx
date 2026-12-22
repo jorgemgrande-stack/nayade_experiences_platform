@@ -40,7 +40,8 @@ import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
-import { AnnouncementBar, BeforeAfter, Comparison, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
+import { AdvancedComparison } from "@/components/site/ComparisonTable";
+import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
@@ -1783,6 +1784,10 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
 
 function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announcement" | "countdown" | "podcast" | "tabs" | "timeline" | "comparison">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
+  // Idioma del comparador: el de la página (en la vista previa de una traducción, el de `?locale=`)
+  const siteLocale = useSiteLocale().locale;
+  const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
+  const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
   const renderLink = (href: string, children: ReactNode, className?: string) => (
     <SmartLink href={href} preview={preview} className={className}>
       {children}
@@ -1821,7 +1826,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   }
   if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
-  if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
