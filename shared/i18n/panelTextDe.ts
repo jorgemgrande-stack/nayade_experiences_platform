@@ -325,4 +325,11 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Envío de SMS cuando el proveedor y el número lo permiten; solo se comprueba que el proveedor lo acepta, sin confirmación de entrega.": "SMS-Versand, wenn Anbieter und Nummer es zulassen; geprüft wird nur, ob der Anbieter die SMS annimmt, ohne Zustellbestätigung.",
   "Centralita con asistente de voz con IA (cuenta propia de Vapi): atiende llamadas y resuelve dudas. Se configura aparte y se puede dejar para después. La telefonía convencional integrada está en piloto y todavía no opera con el proveedor real.": "Telefonzentrale mit KI-Sprachassistent (eigenes Vapi-Konto): nimmt Anrufe an und beantwortet Fragen. Wird separat eingerichtet und kann auf später verschoben werden. Die integrierte klassische Telefonie befindet sich in der Pilotphase und arbeitet noch nicht mit dem echten Anbieter.",
   "Atiende llamadas con un asistente de IA": "Nimmt Anrufe mit einem KI-Assistenten entgegen",
+  "Asistente de voz con IA en tu cuenta de Vapi, cuando está conectada": "KI-Sprachassistent in deinem Vapi-Konto, sobald es verbunden ist",
+  "Registro de las llamadas que Vapi envía, con su transcripción": "Protokoll der Anrufe, die Vapi übermittelt, mit Transkription",
+  "Lead y presupuesto borrador a partir de las llamadas registradas": "Lead und Angebotsentwurf aus den erfassten Anrufen",
+  "Revisión de las llamadas registradas": "Prüfung der erfassten Anrufe",
+  "Recepcionista por teléfono con tu cuenta de Vapi (en preparación)": "Telefonische Rezeption mit deinem Vapi-Konto (in Vorbereitung)",
+  "Quién contesta cuando llaman a tu empresa. En piloto.": "Wer antwortet, wenn dein Unternehmen angerufen wird. In der Pilotphase.",
+  "Ver a dónde irá una llamada antes de aplicar (vista simulada)": "Vor dem Anwenden sehen, wohin ein Anruf geht (simulierte Ansicht)",
 };

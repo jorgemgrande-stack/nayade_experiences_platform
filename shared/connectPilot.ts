@@ -21,8 +21,8 @@ export const PILOT_MODULES: readonly PilotModule[] = [
   {
     id: "centralita",
     name: "Elephant Centralita",
-    lead: "Quién contesta cuando llaman a tu empresa, y el historial de llamadas.",
-    can: ["Elegir el número por el que entran las llamadas", "Configurar extensiones y un grupo de atención", "Ver a dónde irá una llamada antes de aplicar"],
+    lead: "Quién contesta cuando llaman a tu empresa. En piloto.",
+    can: ["Elegir el número por el que entran las llamadas", "Configurar extensiones y un grupo de atención", "Ver a dónde irá una llamada antes de aplicar (vista simulada)"],
     path: PBX_PATH,
   },
   {
