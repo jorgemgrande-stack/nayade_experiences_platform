@@ -76,7 +76,7 @@ describe("priceRef: bloque, inspector y fuente", () => {
   it("el bloque no pinta el precio manual de un plan enlazado ni ningún botón sin estado «available»", () => {
     const v = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
     const card = v.slice(v.indexOf("function PricingPlanCard"), v.indexOf("function CountUp"));
-    expect(card).toContain("const view = linked ? linkedPriceView(read, status, lang) : null;");
+    expect(card).toContain("const view = linked ? linkedPriceView(effRead, status, lang) : null;");
     expect(card).toContain("{view ? (");
     expect(card).toContain("{contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (");
     expect(card).toContain("{contract && itemButton(ed, b.id, p.button2Label");
@@ -91,9 +91,11 @@ describe("priceRef: bloque, inspector y fuente", () => {
   });
   it("sin fuente conectada no hay planes que elegir y todo enlace queda «no disponible» (ni precio manual ni simulación en producción)", () => {
     const c = readFileSync("client/src/lib/priceCatalog.ts", "utf8");
-    expect(c).toContain('listPlans: async () => []');
-    expect(c).toContain('resolve: async () => ({ state: "unavailable" })');
-    expect(c).toContain('import.meta.env.VITE_PRICE_SIM === "1" ? SIM_SOURCE : NO_SOURCE');
+    expect(c).toContain("createHttpPriceSource()");
+    expect(c).toContain('import.meta.env.VITE_PRICE_SIM === "1" ? SIM_SOURCE : HTTP_SOURCE');
+    const h = readFileSync("client/src/lib/priceHttpSource.ts", "utf8");
+    expect(h).toContain("listPlans: async (): Promise<never[]> => []");
+    expect(h).toContain('return { state: "unavailable" }');
   });
 });
 

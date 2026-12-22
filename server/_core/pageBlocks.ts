@@ -26,6 +26,7 @@ import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
 import { normalizeLocalDateTime } from "../../shared/studio/countdown";
+import { migrateLegacyComparison } from "../../shared/studio/comparison";
 
 export class PageBlocksError extends Error {}
 
@@ -132,6 +133,13 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Al reabrir el borrador el HTML ya está limpio: se conserva el aviso anterior hasta que el editor lo da por visto
       const before = Array.isArray(d.removed) ? (d.removed as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 160)).slice(0, 12) : [];
       return { html: clean.html, removed: clean.removed.length ? clean.removed : before };
+    }
+    case "comparison": {
+      // Bloque antiguo (plan1..3 + a..c): se lee como columnas sin perder nada; el espejo plan1..3 se mantiene por compatibilidad
+      const src = Array.isArray(d.cols) ? d : { ...d, ...migrateLegacyComparison(d) };
+      const c = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      const names = (c.cols ?? []).map((x) => x.name);
+      return { ...c, plan1: names[0] ?? "", plan2: names[1] ?? "", plan3: names[2] ?? "" };
     }
     case "podcast": {
       const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
@@ -253,7 +261,7 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     }
     case "list": {
       const raw = Array.isArray(v) ? v : [];
-      if (raw.length > Math.min(f.max, PAGE_LIMITS.listItems)) throw new PageBlocksError(`«${f.label}» admite hasta ${f.max} elementos.`);
+      if (raw.length > (f.big ? f.max : Math.min(f.max, PAGE_LIMITS.listItems))) throw new PageBlocksError(`«${f.label}» admite hasta ${f.max} elementos.`);
       return raw.filter(isObj).map((item) => {
         const o: Record<string, unknown> = {};
         for (const sub of f.fields) {
