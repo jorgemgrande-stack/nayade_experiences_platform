@@ -11,12 +11,13 @@ const root = path.resolve(__dirname, "..");
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
 
 describe("TPV y Bonos: estado de error", () => {
-  it("TpvCloseSession muestra PanelError con reintento y bloquea Cerrar Caja sin resumen", () => {
+  it("TpvCloseSession muestra PanelError con reintento y NO cambia la habilitacion de Cerrar Caja", () => {
     const src = read("client/src/pages/admin/tpv/TpvCloseSession.tsx");
     expect(src).toContain('import { PanelError } from "@/components/admin/PanelStates"');
     expect(src).toMatch(/isError: summaryError, error: summaryErr, refetch: refetchSummary \} = trpc\.tpv\.getSessionSummary/);
     expect(src).toMatch(/summaryError && !summary[\s\S]{0,200}<PanelError error=\{summaryErr\} onRetry=\{\(\) => \{ void refetchSummary\(\); \}\} \/>/);
-    expect(src).toContain("disabled={closeMut.isPending || !summary}");
+    expect(src).toContain("disabled={closeMut.isPending}");
+    expect(src).not.toContain("!summary}");
   });
 
   it("TpvReports muestra PanelError con reintento si falla planInfo", () => {

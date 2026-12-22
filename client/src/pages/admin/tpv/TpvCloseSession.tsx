@@ -190,7 +190,7 @@ export default function TpvCloseSession({ open, sessionId, onClose, onClosed }: 
                   idempotencyKey: attemptKey,
                 });
               }}
-              disabled={closeMut.isPending || !summary}
+              disabled={closeMut.isPending}
             >
               {closeMut.isPending ? "Cerrando..." : "Cerrar Caja"}
             </Button>
