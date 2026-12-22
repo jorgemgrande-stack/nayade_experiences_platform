@@ -226,7 +226,7 @@ export default function Shop() {
   const href = (slug: string) => (site.prefix ? `/${site.prefix}${productPath(slug)}` : productPath(slug));
 
   return (
-    <PublicLayout>
+    <PublicLayout loading={isLoading}>
       <section className={cn(WIDE, "pt-6 pb-4")}>
         <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground">{title}</h1>
         {items.length > 0 && (
