@@ -111,7 +111,7 @@ export default function ProductDetail() {
   if (isLoading) {
     return (
       <PublicLayout>
-        <div className="container py-20 flex items-center justify-center" role="status" aria-label="Cargando">
+        <div className="container py-20 min-h-screen flex items-start justify-center" role="status" aria-label="Cargando">
           <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
         </div>
       </PublicLayout>
