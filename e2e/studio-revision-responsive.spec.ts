@@ -73,6 +73,14 @@ function auditInPage(opts: { maxList: number }) {
     }
     return false;
   };
+  /** Dentro de un contenedor plegado (altura o anchura 0 con recorte): no se ve, pero puede seguir en el orden de tabulación. */
+  const collapsed = (el: any) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const st = cs(a);
+      if (st.overflowX !== "visible" || st.overflowY !== "visible") { const r = a.getBoundingClientRect(); if (r.height < 2 || r.width < 2) return true; }
+    }
+    return false;
+  };
   const owner = (el: any) => {
     const b = el.closest("[data-studio-block]");
     if (b) return "bloque:" + b.getAttribute("data-studio-block");
@@ -85,7 +93,7 @@ function auditInPage(opts: { maxList: number }) {
   const out: any = {
     vw, vh, docScrollW: document.documentElement.scrollWidth, bodyScrollW: document.body ? document.body.scrollWidth : 0,
     hOverflowPage: document.documentElement.scrollWidth > vw + 1,
-    offscreen: [], containerOverflow: [], covered: [], tiny: [], overlaps: [], fontSmall: [], noName: [], noLabel: [], contrast: [],
+    offscreen: [], hiddenFocusable: [], containerOverflow: [], covered: [], tiny: [], overlaps: [], fontSmall: [], noName: [], noLabel: [], contrast: [],
     counts: { interactive: 0, textEls: 0, contrastChecked: 0, contrastSkippedImage: 0, tiny44: 0 },
   };
 
@@ -122,6 +130,7 @@ function auditInPage(opts: { maxList: number }) {
       if (["button", "submit", "reset"].includes(t) && el.value) return el.value;
       if (t === "image" && el.alt) return el.alt;
     }
+    if (el.labels && el.labels.length) { const lt = Array.from(el.labels).map((l: any) => text(l)).join(" ").trim(); if (lt) return lt; }
     const tx = text(el);
     if (tx) return tx;
     const img = el.querySelector("img[alt]");
@@ -135,8 +144,11 @@ function auditInPage(opts: { maxList: number }) {
   const controls = (Array.from(document.querySelectorAll(INTERACTIVE)) as any[]).filter((el) => vis(el) && !hiddenByAria(el)).slice(0, 700);
   out.counts.interactive = controls.length;
   const rects = controls.map((el) => el.getBoundingClientRect());
+  const live = new Set<number>();
   controls.forEach((el, i) => {
     const r = rects[i];
+    if (collapsed(el)) { if (out.hiddenFocusable.length < MAX * 2) out.hiddenFocusable.push({ sel: sel(el), name: nameOf(el).slice(0, 30), tabindex: el.getAttribute("tabindex"), owner: owner(el) }); return; }
+    live.add(i);
     const tag = el.tagName.toLowerCase();
     const isField = ["input", "select", "textarea"].includes(tag) && !["button", "submit", "reset", "image"].includes((el.getAttribute("type") || "").toLowerCase());
     if (isField) {
@@ -158,7 +170,9 @@ function auditInPage(opts: { maxList: number }) {
   });
   // solapes entre controles visibles (ninguno contiene al otro; en la zona común manda uno de los dos)
   for (let i = 0; i < controls.length && out.overlaps.length < MAX; i++) {
+    if (!live.has(i)) continue;
     for (let j = i + 1; j < controls.length; j++) {
+      if (!live.has(j)) continue;
       const a = rects[i], b = rects[j];
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (w < 4 || h < 4) continue;
@@ -217,6 +231,8 @@ function auditInPage(opts: { maxList: number }) {
     if (["SCRIPT", "STYLE", "NOSCRIPT", "TITLE", "OPTION"].includes(el.tagName)) continue;
     if (!vis(el) || hiddenByAria(el)) continue;
     done.add(el);
+    const isCollapsed = collapsed(el);
+    if (isCollapsed) continue;
     out.counts.textEls++;
     const s = cs(el);
     const size = parseFloat(s.fontSize);
@@ -308,7 +324,7 @@ async function newCtx(browser: Browser, w: number) {
 
 const shortAudit = (a: any) => ({
   hOverflowPage: a.hOverflowPage, docScrollW: a.docScrollW, vw: a.vw,
-  fueraDePantalla: a.offscreen.length, contenedoresDesbordados: a.containerOverflow.length, tapados: a.covered.length, solapes: a.overlaps.length,
+  fueraDePantalla: a.offscreen.length, plegadosEnfocables: a.hiddenFocusable.length, contenedoresDesbordados: a.containerOverflow.length, tapados: a.covered.length, solapes: a.overlaps.length,
   objetivos24: a.tiny.length, objetivos44: a.counts.tiny44, textoMenor12: a.fontSmall.length, sinNombre: a.noName.length, camposSinEtiqueta: a.noLabel.length,
   contrasteInsuficiente: a.contrast.length, contrasteComprobados: a.counts.contrastChecked, contrasteSinCalcular: a.counts.contrastSkippedImage, controles: a.counts.interactive,
 });
@@ -326,11 +342,12 @@ async function runWidth(browser: Browser, w: number) {
   const tStart = performance.now();
   const detail = (name: string, where: string, a: any) => {
     const pick = (k: string, n: number) => (a[k] as any[]).slice(0, n);
-    const d = { fuera: pick("offscreen", 6), contenedores: pick("containerOverflow", 4), tapados: pick("covered", 5), solapes: pick("overlaps", 5), sinNombre: pick("noName", 6), sinEtiqueta: pick("noLabel", 4), objetivos24: pick("tiny", 5), fuente12: pick("fontSmall", 8), contraste: pick("contrast", 8) };
+    const d = { fuera: pick("offscreen", 6), plegados: pick("hiddenFocusable", 6), contenedores: pick("containerOverflow", 4), tapados: pick("covered", 5), solapes: pick("overlaps", 5), sinNombre: pick("noName", 6), sinEtiqueta: pick("noLabel", 4), objetivos24: pick("tiny", 5), fuente12: pick("fontSmall", 8), contraste: pick("contrast", 8) };
     console.log(`[responsive-det] ${w} ${name} ${where} ` + JSON.stringify(d));
   };
   const shot = async (name: string, full = false) => { await page.screenshot({ path: outPath(`${w}-${name}.jpg`), type: "jpeg", quality: 50, fullPage: full }).catch(() => undefined); };
   const audit = async (name: string, canvas?: Frame) => {
+    await page.waitForTimeout(450); // fin de las animaciones de entrada (menús, hojas laterales) antes de medir
     const main = await page.evaluate(auditInPage, { maxList: 12 });
     const entry: any = { main, resumen: shortAudit(main) };
     if (canvas) { entry.canvas = await canvas.evaluate(auditInPage, { maxList: 12 }).catch(() => null); if (entry.canvas) entry.resumenLienzo = shortAudit(entry.canvas); }
@@ -342,6 +359,7 @@ async function runWidth(browser: Browser, w: number) {
   const state = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e: any) { results[name] = { noAlcanzado: String(e?.message ?? e).split("\n")[0].slice(0, 200) }; console.log(`[responsive] ${w} ${name} NO ALCANZADO: ${results[name].noAlcanzado}`); }
     await page.keyboard.press("Escape").catch(() => undefined);
+    await page.waitForTimeout(400);
   };
   const ensureLeft = async (open: boolean) => {
     const hide = page.getByRole("button", { name: "Ocultar panel izquierdo" });
@@ -356,7 +374,8 @@ async function runWidth(browser: Browser, w: number) {
   };
   const selectBlock = async (fr: Frame, id: string) => {
     await ensureLeft(false);
-    await fr.locator(`[data-studio-block="${id}"]`).first().scrollIntoViewIfNeeded().catch(() => undefined);
+    await fr.locator(`[data-studio-block="${id}"]`).first().evaluate((e) => (e as HTMLElement).scrollIntoView({ block: "center" })).catch(() => undefined);
+    await page.waitForTimeout(250);
     await fr.locator(`[data-studio-block="${id}"]`).first().click({ position: { x: 14, y: 10 }, timeout: 20_000 });
     await ensureInspector();
   };
@@ -453,6 +472,17 @@ async function runWidth(browser: Browser, w: number) {
       results[name] = { main: a, resumen: shortAudit(a) };
       console.log(`[responsive] ${w} ${name} ` + JSON.stringify(results[name].resumen));
       await p.screenshot({ path: outPath(`${w}-${name}.jpg`), type: "jpeg", quality: 45, fullPage: true }).catch(() => undefined);
+      if (name === "publica" && w < 1024) {
+        // Menú móvil abierto: es el estado en que se ven (y se miden) sus enlaces
+        await p.evaluate(() => window.scrollTo(0, 0));
+        await p.getByRole("button", { name: "Abrir el menú" }).click({ timeout: 10_000 });
+        await p.waitForTimeout(700);
+        const a2 = await p.evaluate(auditInPage, { maxList: 12 });
+        results["publica/menu-movil-abierto"] = { main: a2, resumen: shortAudit(a2) };
+        console.log(`[responsive] ${w} publica/menu-movil-abierto ` + JSON.stringify(results["publica/menu-movil-abierto"].resumen));
+        detail("publica/menu-movil-abierto", "main", a2);
+        await p.screenshot({ path: outPath(`${w}-publica-menu-abierto.jpg`), type: "jpeg", quality: 50 }).catch(() => undefined);
+      }
       await p.close();
     });
   }
