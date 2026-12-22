@@ -71,4 +71,7 @@
 /admin/crm?tab=invoices
 /admin/crm?tab=pagos_pendientes
 /admin/crm?tab=anulaciones
+/admin/contabilidad/finance-sync
+/admin/configuracion/postmark
+/admin/configuracion/marca
 @dinamicas
