@@ -98,6 +98,13 @@ on:
           - studio-import-revertir
           - studio-import-piloto-completo
           - studio-import-lotes
+          - studio-import-adicionales-preparar
+          - studio-import-adicionales-validar
+          - studio-import-adicionales-ensayo
+          - studio-import-adicionales-lotes
+          - studio-import-adicionales-verificar
+          - studio-import-adicionales-estado
+          - studio-import-adicionales-revertir
           - integridad-facturas
           - avisos-solicitudes-estado
           - avisos-solicitudes-activar
@@ -211,12 +218,12 @@ jobs:
           if [ -n "${ES_EXPECTED_PLAN_HASH}" ] && ! printf '%s' "${ES_EXPECTED_PLAN_HASH}" | grep -Eq '^[0-9a-f]{64}$'; then echo "expected_plan_hash no válido: 64 caracteres hexadecimales en minúsculas"; exit 1; fi
           if [ "${ES_ACTION}" = "purgar-empresas-prueba" ] && [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "purgar-empresas-prueba exige expected_plan_hash (el planHash autorizado por Dirección): no se hace nada"; exit 1; fi
           case "${ES_ACTION}" in
-            studio-import-preparar|studio-import-piloto-completo|studio-import-lotes|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir)
+            studio-import-preparar|studio-import-piloto-completo|studio-import-lotes|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir|studio-import-adicionales-preparar|studio-import-adicionales-lotes|studio-import-adicionales-verificar|studio-import-adicionales-revertir)
               if [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "${ES_ACTION} exige expected_plan_hash (huellaEnsayo, o la huella de documentos en preparar): no se hace nada"; exit 1; fi ;;
           esac
           if [ "${ES_ACTION}" = "studio-import-lote" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^[1-9][0-9]?$'; then echo "studio-import-lote exige el número de lote (1, 2, …)"; exit 1; fi
-          if [ "${ES_ACTION}" = "studio-import-revertir" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^(piloto|todo|[1-9][0-9]?)$'; then echo "studio-import-revertir exige lote: piloto, todo o un número"; exit 1; fi
-          case "${ES_ACTION}" in studio-import-preparar|studio-import-piloto-completo) if ! printf '%s' "${ES_FUENTE}" | grep -Eq '^([0-9a-f]{7,40}|bandeja)$'; then echo "${ES_ACTION} exige fuente: commit del repositorio privado (7-40 hex) o bandeja"; exit 1; fi ;; esac
+          if { [ "${ES_ACTION}" = "studio-import-revertir" ] || [ "${ES_ACTION}" = "studio-import-adicionales-revertir" ]; } && ! printf '%s' "${ES_LOTE}" | grep -Eq '^(piloto|todo|[1-9][0-9]?)$'; then echo "${ES_ACTION} exige lote: piloto, todo o un número"; exit 1; fi
+          case "${ES_ACTION}" in studio-import-preparar|studio-import-piloto-completo|studio-import-adicionales-preparar) if ! printf '%s' "${ES_FUENTE}" | grep -Eq '^([0-9a-f]{7,40}|bandeja)$'; then echo "${ES_ACTION} exige fuente: commit del repositorio privado (7-40 hex) o bandeja"; exit 1; fi ;; esac
 
       - uses: actions/checkout@v4
         with:
@@ -510,6 +517,14 @@ jobs:
             studio-import-piloto) drill "piloto $P" && drill "piloto $P --apply" ;;
             studio-import-lote) drill "lote --lote=${ES_LOTE} $P" && drill "lote --lote=${ES_LOTE} $P --apply" ;;
             studio-import-revertir) drill "revertir --lote=${ES_LOTE} $P" && drill "revertir --lote=${ES_LOTE} $P --apply" ;;
+            # Segunda carpeta (sin piloto; huella, estado y reversión propios)
+            studio-import-adicionales-preparar) drill "preparar --set=adicionales --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH}" ;;
+            studio-import-adicionales-validar) drill "validar --set=adicionales" ;;
+            studio-import-adicionales-estado) drill "estado --set=adicionales" ;;
+            studio-import-adicionales-ensayo) drill "ensayo --set=adicionales --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-adicionales-lotes) drill "lotes --set=adicionales $P" ;;
+            studio-import-adicionales-verificar) drill "verificar --set=adicionales $P" ;;
+            studio-import-adicionales-revertir) drill "revertir --set=adicionales --lote=${ES_LOTE} $P" && drill "revertir --set=adicionales --lote=${ES_LOTE} $P --apply" ;;
           esac
 
       # Publicación por lotes de las fichas (publishBatch.ts) o reversión del último lote, con simulación siempre antes y

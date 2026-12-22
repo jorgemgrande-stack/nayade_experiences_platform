@@ -771,12 +771,13 @@ async function main() {
         const { runStudioOp, githubSource, STUDIO_TENANT } = await import("./studioImportOp");
         const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir", "piloto-completo", "lotes"] as const).find((o) => o === sub);
         if (!op) die("studio-import: orden no válida");
+        if (argOf("--set") !== undefined && argOf("--set") !== "adicionales") die("studio-import: conjunto no válido");
         const { storage } = backupStorageFromEnv(process.env);
         if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");
         const { setConnectionResolver } = await import("../_core/dbRegistry");
         const { isMultiTenant } = await import("../_core/tenant");
         const res = await runStudioOp(
-          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote") },
+          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote"), set: argOf("--set") === "adicionales" ? "adicionales" : undefined },
           {
             storage: storage!,
             ring: backupKeyringFromEnv(process.env),

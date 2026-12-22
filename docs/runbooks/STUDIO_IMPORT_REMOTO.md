@@ -20,11 +20,11 @@ documentos JSON de importación (formato de `docs/studio/importacion.md`). Autor
   Nunca títulos, textos, slugs, nombres de fichero ni URLs.
 - Las credenciales (`REGISTRY_*`, `BACKUP_*`, `S3_*`) son variables del servicio en Railway; el servicio `restore-drill` ya hereda las del almacén por referencia
   (`esRailway.ts storage-fix`). El almacén de imágenes es el del Core (`S3_*`); sin él las imágenes se perderían.
-- Fuente de los documentos (referencia por defecto de esta importación: rama `studio-import-migracion-21-12`, commit `b9fa26862cc59474f85abd54c127a42971412ac9`, huella de documentos `f117f711028759eb86998f4bb283c878224b230188ff980ba4df8c03fb622b5f`; solo referencia, sin contenido): repositorio PRIVADO `jorgemgrande-stack/bigelephant-web`, carpeta `studio-import-privado/` (ficheros `*.json`, uno por ficha o página;
+- Fuente de los documentos (referencia por defecto de esta importación: rama `studio-import-migracion-21-12`, commit `56bc2fdf1115bbe3aeb4094dd39a8180c85e02bc` (paquete v3), huella de documentos `ac91eaa15f0d9b2f2f9a4286cc1410ac4adeacfc7b19eda5769424fa856a6d0b`; solo referencia, sin contenido): repositorio PRIVADO `jorgemgrande-stack/bigelephant-web`, carpeta `studio-import-privado/` (ficheros `*.json`, uno por ficha o página;
   exactamente uno con «essential» en el nombre = piloto), leída a un commit concreto. El token (solo lectura de ese repositorio) se guarda como variable
   `STUDIO_IMPORT_GH_TOKEN` del servicio `restore-drill` en Railway, nunca en GitHub. Alternativa sin token: depositar los documentos cifrados en el prefijo privado por un
   mecanismo propio de Railway y omitir `preparar`.
-- La huella de documentos es reproducible en local: `cd carpeta && LC_ALL=C sha256sum *.json | LC_ALL=C sort -k2 | sha256sum`.
+- La huella cubre los BYTES de cada fichero tal cual están en el commit (sin normalizar saltos de línea, sin ruta ni carpeta; solo el nombre) y es la de `sha256sum *.json | LC_ALL=C sort -k2 | sha256sum`; calcúlela sobre el contenido del commit (checkout con LF, sin conversión CRLF de Windows), no sobre una copia de trabajo convertida. Reproducible en local: `cd carpeta && LC_ALL=C sha256sum *.json | LC_ALL=C sort -k2 | sha256sum`.
 
 ## Requisito previo
 
@@ -65,3 +65,14 @@ Para depurar un documento sin salir del canal privado: validar en local con `pnp
 ## Canal alternativo sin token: bandeja privada
 
 En vez de leer el repositorio privado (`STUDIO_IMPORT_GH_TOKEN`), los documentos pueden depositarse en el bucket privado de copias, en `<prefijo de copias>/studio-import/big-elephant/bandeja/` (la ruta exacta la imprime `studio-import-estado` mientras no hay paquete), con `fuente=bandeja`. `preparar` los lee, comprueba la huella, guarda la copia cifrada y borra los originales en claro de la bandeja. Quien deposita lo hace desde su sesión autenticada del panel de Railway (sin credenciales en ningún equipo).
+
+## Segunda carpeta de la fuente privada (`--set=adicionales`)
+
+Las acciones `studio-import-adicionales-{preparar,validar,ensayo,lotes,verificar,estado,revertir}` aplican el mismo procedimiento a una SEGUNDA carpeta del repositorio privado (`studio-import-privado-adicionales/`, solo `*.json` planos), sin tocar el piloto ni los lotes de la primera:
+
+- Prefijo privado, paquete, huella de documentos, huella de plan (incluye el conjunto), estado, ensayos e informes PROPIOS (`studio-import/big-elephant/adicionales/…`); nada se comparte con la primera carpeta.
+- Sin piloto: no hay documento Essential ni `piloto`/`piloto-completo`. El orden es `preparar` (fuente = commit, `expected_plan_hash` = huella de documentos), `validar`, `ensayo` (imprime `huellaEnsayo`), `lotes` (`expected_plan_hash` = `huellaEnsayo`), `verificar`, `estado`.
+- `lotes` exige el ensayo correcto de esa huella, aplica los lotes en orden (hasta 8 fichas cada uno; simulación, aplicación y verificación por ficha), para ante el primer error y repetirla reanuda sin duplicar.
+- `revertir` con `lote=todo` o el número de lote, y `expected_plan_hash`; solo retira borradores creados por esa carpeta y sin editar.
+- Referencia de la importación vigente (solo parámetros, sin contenido): commit `56bc2fdf1115bbe3aeb4094dd39a8180c85e02bc`, huella de documentos de esta carpeta `56beb144e3aec0d51fa4cc33602ea7f562b8c3bdf7f547aea24217f17133ae1d`.
+- Mismas garantías: empresa y operador fijos, solo borradores nuevos (sin publicar ni sobrescribir), aprobación protegida en production, salida con recuentos y huellas únicamente.
