@@ -96,6 +96,11 @@ if (PERFIL !== "limitada") {
     await ess.grantModule("a", m.id).catch(() => undefined);
   }
 }
+// Solo laboratorio con LEARNING_LICENSE_ENFORCED encendida: la empresa B también tiene `learning` concedido (aislamiento A/B con licencia en ambas)
+if (["1", "true", "on"].includes((process.env.LEARNING_LICENSE_ENFORCED ?? "").trim().toLowerCase())) {
+  await ess.setCapability("b", "learning", "active");
+  await ess.grantModule("b", "learning").catch(() => undefined);
+}
 await ess.markPaid("a");
 
 const adminEmail = (co: "a" | "b") => `admin@${ess.ids[co]}.example`;
@@ -276,6 +281,7 @@ fs.mkdirSync(path.dirname(INFO), { recursive: true });
 const info = {
   ready: true,
   perfil: PERFIL,
+  learningEnforced: ["1", "true", "on"].includes((process.env.LEARNING_LICENSE_ENFORCED ?? "").trim().toLowerCase()),
   port: PORT,
   dinamicas,
   ...(supportLab ? { supportLab } : {}),
