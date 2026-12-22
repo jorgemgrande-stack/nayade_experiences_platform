@@ -26,8 +26,6 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { studioRouteAccess } from "@shared/studio/routeAccess";
-import { PanelEmpty } from "@/components/admin/PanelStates";
-import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
