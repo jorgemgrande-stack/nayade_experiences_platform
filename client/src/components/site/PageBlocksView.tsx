@@ -24,7 +24,8 @@ import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { linkedPriceView, readPriceRef } from "@shared/priceRef";
+import { contractHref, hasLinkedPlan, linkedPriceView, readPriceRef, readWithPeriod, type BillingPeriod } from "@shared/priceRef";
+import { useBillingPeriod } from "@/lib/billingPeriod";
 import { usePriceProjection } from "@/lib/priceCatalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,8 @@ import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
-import { AnnouncementBar, BeforeAfter, Comparison, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
+import { AdvancedComparison } from "@/components/site/ComparisonTable";
+import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
 import { FilterListView } from "@/components/site/FilterListView";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
@@ -1390,14 +1392,16 @@ const PLAN_BUTTON: Record<string, { variant: "default" | "outline" | "secondary"
 function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
-  const [annual, setAnnual] = useState(false);
+  // Selector mensual/anual global por página: lo comparten todos los bloques de planes y se recuerda en la sesión
+  const [period, setPeriod] = useBillingPeriod();
+  const annual = period === "yearly";
   // La etiqueta «Recomendado» sigue el idioma de la página (en la vista previa de una traducción, el de `?locale=`)
   const site = useSiteLocale();
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? site.locale).slice(0, 2).toLowerCase();
   const recommended = RECOMMENDED_LABEL[lang] ?? RECOMMENDED_LABEL.es;
   const bw = BILLING_WORDS[lang] ?? BILLING_WORDS.es;
-  const toggle = d.billing === "on" && d.plans.some((p) => p.priceAnnual);
+  const toggle = d.billing === "on" && (d.plans.some((p) => p.priceAnnual) || hasLinkedPlan(d.plans as unknown as Array<Record<string, unknown>>));
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -1407,24 +1411,28 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
         </div>
       )}
       {toggle && (
-        <div role="group" aria-label={bw.monthly + " / " + bw.annual} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
           {([false, true] as const).map((isAnnual) => (
             <button
               key={String(isAnnual)}
               type="button"
-              aria-pressed={annual === isAnnual}
-              onClick={() => setAnnual(isAnnual)}
-              className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", annual === isAnnual ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              role="radio"
+              aria-checked={annual === isAnnual}
+              tabIndex={annual === isAnnual ? 0 : -1}
+              data-testid={isAnnual ? "periodo-anual" : "periodo-mensual"}
+              onClick={() => setPeriod(isAnnual ? "yearly" : "monthly")}
+              className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-1.5 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", annual === isAnnual ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               {isAnnual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}
               {isAnnual && d.annualBadge && <span className={cn("rounded-full px-2 py-0.5 text-[11px]", annual ? "bg-primary-foreground/20" : "bg-primary/10 text-primary")}>{d.annualBadge}</span>}
             </button>
           ))}
+          <span className="sr-only" role="status" aria-live="polite">{annual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}</span>
         </div>
       )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
-          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
+          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} billing={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
         ))}
       </div>
     </section>
@@ -1432,13 +1440,15 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
 }
 
 /** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
-function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended, lang, first }: { first: boolean; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
+function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, recommended, lang, first }: { first: boolean; billing: BillingPeriod; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
   const read = readPriceRef(p as unknown as Record<string, unknown>);
   const linked = read.kind !== "none";
-  const status = usePriceProjection(read, lang);
-  const view = linked ? linkedPriceView(read, status, lang) : null;
+  // Con el selector visible, el periodo elegido decide la tarifa que se consulta; sin selector, la guardada en el bloque
+  const effRead = readWithPeriod(read, toggle ? billing : null);
+  const status = usePriceProjection(effRead, lang);
+  const view = linked ? linkedPriceView(effRead, status, lang) : null;
         const hl = p.highlighted === "on";
-        // Un plan enlazado resuelve su propia tarifa: el selector mensual/anual no le afecta
+        // Un plan enlazado nunca usa los precios manuales (tampoco los anuales): su tarifa la gobierna el selector vía `effRead`
         const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
         const price = useAnnual ? p.priceAnnual! : p.price;
         const period = useAnnual ? (p.periodAnnual ?? "") : p.period;
@@ -1454,7 +1464,7 @@ function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended,
             <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
             {view ? (
               <>
-                <p className="mt-4 flex min-h-9 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-testid="precio-catalogo" data-estado={view.state} aria-busy={view.state === "loading" || undefined}>
+                <p className="mt-4 flex min-h-9 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-testid="precio-catalogo" data-tarifa={effRead.kind === "ref" ? effRead.ref.tariff : undefined} data-estado={view.state} aria-busy={view.state === "loading" || undefined}>
                   {view.priceText ? (
                     <>
                       <span className="font-heading text-3xl font-bold text-foreground">{view.priceText}</span>
@@ -1487,14 +1497,14 @@ function PricingPlanCard({ p, i, b, d, ed, annual, toggle, preview, recommended,
             )}
             {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
               <Button asChild className={cn(BW.md, "mt-6 w-full", b1.className)} variant={b1.variant}>
-                <SmartLink href={p.buttonUrl || "#"} preview={preview}>
+                <SmartLink href={view ? contractHref(p.buttonUrl || "#", effRead) : p.buttonUrl || "#"} preview={preview}>
                   <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
                 </SmartLink>
               </Button>
             )}
             {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
               <Button asChild className={cn(BW.md, "mt-3 w-full", b2.className)} variant={b2.variant}>
-                <SmartLink href={p.button2Url || "#"} preview={preview}>
+                <SmartLink href={view ? contractHref(p.button2Url || "#", effRead) : p.button2Url || "#"} preview={preview}>
                   <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
               </Button>
@@ -1775,6 +1785,10 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
 
 function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announcement" | "countdown" | "podcast" | "tabs" | "timeline" | "comparison">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
+  // Idioma del comparador: el de la página (en la vista previa de una traducción, el de `?locale=`)
+  const siteLocale = useSiteLocale().locale;
+  const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
+  const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
   const renderLink = (href: string, children: ReactNode, className?: string) => (
     <SmartLink href={href} preview={preview} className={className}>
       {children}
@@ -1813,7 +1827,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   }
   if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
-  if (b.type === "comparison") body = b.data.rows.length && (b.data.plan1 || b.data.plan2 || b.data.plan3) ? <Comparison d={b.data} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;

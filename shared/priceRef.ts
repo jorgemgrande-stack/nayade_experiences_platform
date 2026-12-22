@@ -17,6 +17,22 @@ export interface PriceProjection { state: PriceState; amountMinor?: number; curr
 /** Estado de la consulta en el cliente: cargando, error técnico o respuesta. */
 export type ProjectionStatus = "loading" | "error" | PriceProjection | undefined;
 
+/**
+ * Valida la respuesta de la fuente pública de precios (`GET /api/public/plan-price`). Cualquier forma rara se convierte en
+ * `unavailable`; con `available` exige importe entero >= 0, moneda ISO de tres letras e IVA booleano, y solo conserva los cuatro campos públicos.
+ */
+export function parsePublicProjection(raw: unknown): PriceProjection {
+  const UNAVAILABLE: PriceProjection = { state: "unavailable" };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return UNAVAILABLE;
+  const r = raw as Record<string, unknown>;
+  const state = r.state;
+  if (typeof state !== "string" || !(PRICE_STATES as readonly string[]).includes(state)) return UNAVAILABLE;
+  if (state !== "available") return { state: state as PriceState };
+  const { amountMinor, currency, taxIncluded } = r;
+  if (typeof amountMinor !== "number" || !Number.isInteger(amountMinor) || amountMinor < 0 || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof taxIncluded !== "boolean") return UNAVAILABLE;
+  return { state: "available", amountMinor, currency, taxIncluded };
+}
+
 export const PLAN_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -93,3 +109,37 @@ export function linkedPriceView(read: PriceRefRead, status: ProjectionStatus, lo
     state: "available",
   };
 }
+
+/** Periodo que elige el visitante con el selector mensual/anual de la página (global por página). */
+export type BillingPeriod = PriceTariff;
+export const parseBillingPeriod = (v: unknown): BillingPeriod => (v === "yearly" ? "yearly" : "monthly");
+
+/**
+ * Referencia efectiva de un plan enlazado: con el selector activo manda el periodo elegido (`monthly`/`yearly`); sin selector, la
+ * tarifa guardada en el bloque. Una referencia rota o ausente se devuelve tal cual: el periodo nunca la «repara».
+ * Solo cambia la tarifa que se consulta: no crea importes ni reglas; si el catálogo no publica esa tarifa, la proyección dice el estado.
+ */
+export function readWithPeriod(read: PriceRefRead, period: BillingPeriod | null): PriceRefRead {
+  if (read.kind !== "ref" || !period) return read;
+  return { kind: "ref", ref: { ...read.ref, tariff: period } };
+}
+
+const CONTRACT_PATH = /^(?:\/(?:es|de|en|fr))?\/contratacion\/?$/;
+export const CONTRACT_PERIOD_PARAM: Record<PriceTariff, "mensual" | "anual"> = { monthly: "mensual", yearly: "anual" };
+
+/**
+ * Destino de contratación de un plan enlazado: si el botón apunta a `/contratacion`, añade `plan=` (si falta) y `periodo=` con la
+ * tarifa de la referencia efectiva. Cualquier otro destino (otra ruta, otro sitio, ancla) queda intacto. Solo se llama con `canContract`.
+ */
+export function contractHref(url: string, read: PriceRefRead): string {
+  if (read.kind !== "ref") return url;
+  const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url.trim());
+  if (!m || !CONTRACT_PATH.test(m[1])) return url;
+  const qs = new URLSearchParams(m[2] ?? "");
+  if (!qs.get("plan")) qs.set("plan", read.ref.plan);
+  qs.set("periodo", CONTRACT_PERIOD_PARAM[read.ref.tariff]);
+  return `${m[1]}?${qs.toString()}${m[3] ?? ""}`;
+}
+
+/** Hay un plan enlazado (válido o roto): el selector mensual/anual tiene algo que gobernar aunque no haya precios anuales manuales. */
+export const hasLinkedPlan = (plans: Array<Record<string, unknown>>) => plans.some((p) => isLinked(p));

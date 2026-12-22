@@ -782,7 +782,12 @@ async function main() {
             ring: backupKeyringFromEnv(process.env),
             fetchSource: githubSource(),
             multiTenant: isMultiTenant,
-            out: (o) => console.log(JSON.stringify(o)),
+            out: (o) => {
+              console.log(JSON.stringify(o));
+              // Texto plano además del JSON: Railway guarda el JSON en «attributes» y deja «message» vacío.
+              const r = o as { ok?: boolean; motivo?: unknown };
+              if (r && r.ok === false) console.log(`studio-import FALLO motivo=${String(r.motivo ?? "sin motivo")}`);
+            },
             withDeps: async (fn) => {
               const dsn = await registry.getActiveDsn(STUDIO_TENANT);
               if (!dsn) throw new Error("empresa sin base activa");

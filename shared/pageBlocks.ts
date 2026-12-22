@@ -43,6 +43,8 @@ export const BLOCK_TYPES = [
   // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
   "filter_list",
 ] as const;
+export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string }
+export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
 export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
@@ -125,7 +127,8 @@ export interface BlockDataMap {
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
+  /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
   /** Hueco vertical con altura a elegir */
@@ -651,7 +654,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "podcast", label: "Audio y podcast", description: "Portada y episodios con reproductor" },
   { type: "tabs", label: "Pestañas", description: "Varios contenidos en el mismo sitio, uno cada vez" },
   { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
-  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara hasta tres opciones" },
+  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara varias opciones, con grupos y diferencias clave" },
   { type: "icon", label: "Icono", description: "Un icono suelto, con texto y enlace si quieres" },
   { type: "spacer", label: "Espaciador", description: "Un hueco entre bloques con la altura que elijas" },
   { type: "button_group", label: "Grupo de botones", description: "Varios botones juntos en la misma fila" },
@@ -731,7 +734,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     podcast: { title: "Escucha nuestro podcast", intro: "", coverUrl: "", coverAlt: "", episodes: [{ title: "Episodio 1", text: "De qué trata este episodio.", audioUrl: "" }] },
     tabs: { title: "", items: [{ label: "Primera pestaña", text: "Escribe aquí su contenido." }, { label: "Segunda pestaña", text: "Y aquí el de la segunda." }] },
     timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
-    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", rows: [{ feature: "Primera característica", a: "sí", b: "sí", c: "" }, { feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
+    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", cols: [{ name: "Básico", summary: "" }, { name: "Completo", summary: "" }], startOpen: "open", rows: [{ kind: "text", feature: "Primera característica", a: "sí", b: "sí", c: "" }, { kind: "text", feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
     icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
     spacer: { size: "m", mobileSize: "same" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
