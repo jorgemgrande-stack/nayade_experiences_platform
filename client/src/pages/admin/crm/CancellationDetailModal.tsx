@@ -17,6 +17,7 @@ import { toastError } from "@/lib/errorMessage";
 import { useVocabulary } from "@/lib/vocabulary";
 
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 // ─── Types ────────────────────────────────────────────────────────────────────
 type ActionPanel = "none" | "rechazar" | "aceptar" | "solicitar_docs" | "incidencia" | "cerrar" | "nota" | "vincular" | "reclamacion" | "marcar_devolucion" | "revertir_resolucion" | "cambiar_financiero" | "reenviar_emails";
 
@@ -225,7 +226,7 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
   // Map<lineIndex, quantityToCancel>
   const [selectedLineQuantities, setSelectedLineQuantities] = useState<Map<number, number>>(new Map());
 
-  const { data, isLoading } = trpc.cancellations.getRequest.useQuery({ id: requestId });
+  const { data, isLoading, isError, error, refetch } = trpc.cancellations.getRequest.useQuery({ id: requestId });
 
   useEffect(() => {
     if (!didAutoOpen.current && data && autoOpenAccept && data.request.resolutionStatus === "sin_resolver") {
@@ -328,6 +329,19 @@ export default function CancellationDetailModal({ requestId, onClose, onNavigate
 
   function togglePanel(panel: ActionPanel) {
     setActivePanel((prev) => (prev === panel ? "none" : panel));
+  }
+
+  if (isError) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 p-4" onClick={onClose}>
+        <div className="w-full max-w-md space-y-3 rounded-xl border border-border bg-card p-4" onClick={(e) => e.stopPropagation()}>
+          <PanelError error={error} onRetry={() => { void refetch(); }} />
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>{t("crmCancellations.cerrar")}</Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (isLoading || !data) {

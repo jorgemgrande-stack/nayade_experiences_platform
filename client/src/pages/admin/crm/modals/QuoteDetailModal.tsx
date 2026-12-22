@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogFo
 import { toast } from "sonner";
 import { FileText, Search, Eye, Send, CheckCircle, XCircle, Clock, Mail, Download, RefreshCw, Copy, ArrowUpRight, Banknote, FileDown, Sparkles, Receipt, CreditCard, Upload, ExternalLink, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { EUR2, toastQuoteMail, QuoteStatus, ConfirmDialog, QuoteStatusBadge, ScheduledJobsMini } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
@@ -97,7 +98,7 @@ export function QuoteDetailModal({
   const utils = trpc.useUtils();
   const voc = useVocabulary();
   const [confirmDeletePlan, setConfirmDeletePlan] = useState(false);
-  const { data, isLoading } = trpc.crm.quotes.get.useQuery({ id: quoteId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.quotes.get.useQuery({ id: quoteId });
   const [paymentLink, setPaymentLink] = useState("");
   const [showPaymentInput, setShowPaymentInput] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
@@ -388,6 +389,15 @@ export function QuoteDetailModal({
       toast.success(t("crmQuotes.pdfGeneradoCorrectamente"));
     } catch (_) { /* error ya mostrado */ }
   };
+
+  if (isError) {
+    return (
+      <DialogContent className="w-[95vw] max-w-2xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading) {
     return (

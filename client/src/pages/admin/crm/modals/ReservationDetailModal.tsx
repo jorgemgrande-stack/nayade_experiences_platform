@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { CalendarCheck, XCircle, RefreshCw, Pencil, FileDown, CreditCard, Paperclip, ExternalLink, FilePlus } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { DT_FULL, EUR2 } from "../shared/crmCommon";
 
 // ─── RESERVATION DETAIL MODAL ───────────────────────────────────────────────
@@ -22,7 +23,7 @@ export function ReservationDetailModal({
 }) {
   const { t, format } = useI18n();
   const voc = useVocabulary();
-  const { data, isLoading } = trpc.crm.reservations.get.useQuery({ id: reservationId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.reservations.get.useQuery({ id: reservationId });
   const planQuery = trpc.crm.paymentPlans.get.useQuery(
     { quoteId: data?.reservation?.quoteId ?? 0 },
     { enabled: !!data?.reservation?.quoteId }
@@ -83,6 +84,15 @@ export function ReservationDetailModal({
       </span>
     );
   };
+
+  if (isError) {
+    return (
+      <DialogContent className="w-[95vw] max-w-2xl bg-card border-border text-foreground" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading) {
     return (

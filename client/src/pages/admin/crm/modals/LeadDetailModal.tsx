@@ -11,6 +11,7 @@ import { LeadWebRequestBlock } from "../LeadWebRequestBlock";
 import { LeadConsentsBlock } from "../LeadConsentsBlock";
 import { FileText, XCircle, Phone, Mail, MessageSquare, RefreshCw, BellOff, Bell } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { confirmAction } from "@/components/admin/ConfirmHost";
 import { DT_FULL, EUR2, OpportunityStatus, Priority, QuoteStatus, OpportunityBadge, QuoteStatusBadge, PriorityDot, ScheduledJobsMini } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
@@ -32,7 +33,7 @@ export function LeadDetailModal({
   const utils = trpc.useUtils();
   const voc = useVocabulary();
 
-  const { data, isLoading } = trpc.crm.leads.get.useQuery({ id: leadId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.leads.get.useQuery({ id: leadId });
 
   const addNote = trpc.crm.leads.addNote.useMutation({
     onSuccess: () => {
@@ -88,6 +89,15 @@ export function LeadDetailModal({
     },
     onError: (e) => toast.error(errorToastMessage(e)),
   });
+
+  if (isError) {
+    return (
+      <DialogContent className="w-[95vw] max-w-2xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading) {
     return (
