@@ -54,6 +54,13 @@ const LEGACY_FOCUS = new Set(["focusX", "focusY"]);
 /** Las opciones del bloque abierto, para las que solo se muestran según otra (`onlyWhen`). */
 const BlockDataContext = createContext<Record<string, unknown>>({});
 const applies = (f: FieldDef, data: Record<string, unknown>) => !f.onlyWhen || data[f.onlyWhen.key] === f.onlyWhen.value;
+/** Columna del comparador a la que corresponde un campo de valor (`colCell`): sin esa columna, el campo no se muestra */
+const colOf = (f: FieldDef, data: Record<string, unknown>): { name: string } | null | undefined => {
+  if (f.colCell === undefined) return undefined;
+  const cols = Array.isArray(data.cols) ? (data.cols as Array<{ name?: string }>) : [];
+  const c = cols[f.colCell];
+  return c ? { name: (c.name ?? "").trim() } : null;
+};
 
 export function BlockInspector({
   block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null, effects,
@@ -831,7 +838,10 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
   // Nombre de cada elemento en la lista: su titular, pregunta, nombre… (no la descripción de la imagen)
   const textKeys = field.fields.filter((f) => f.kind === "text").map((f) => f.key);
   const NAME_KEYS = ["title", "label", "question", "quote", "author", "text"];
-  const itemName = (item: Record<string, string>) => [...NAME_KEYS.filter((k) => textKeys.includes(k)), ...textKeys].map((k) => item[k]).find((v) => v && v.trim());
+  const itemName = (item: Record<string, string>) => {
+    const n = [...NAME_KEYS.filter((k) => textKeys.includes(k)), ...textKeys].map((k) => item[k]).find((v) => v && v.trim());
+    return n && item.kind === "group" ? `▸ ${n}` : n;
+  };
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">{tx(field.label)}</span>
@@ -866,7 +876,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => applies(sub, blockData) && !(isLinked(item) && (MANUAL_PRICE_KEYS as readonly string[]).includes(sub.key)) && sub.key !== "priceRefTariff" && sub.key !== "priceRefV" && (!sub.onlyKind || item.kind === sub.onlyKind) && (!sub.onlyKinds || sub.onlyKinds.includes(String(item.kind ?? "text"))) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => applies(sub, blockData) && colOf(sub, blockData) !== null && !(isLinked(item) && (MANUAL_PRICE_KEYS as readonly string[]).includes(sub.key)) && sub.key !== "priceRefTariff" && sub.key !== "priceRefV" && (!sub.onlyKind || item.kind === sub.onlyKind) && (!sub.onlyKinds || sub.onlyKinds.includes(String(item.kind ?? "text"))) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}
@@ -881,7 +891,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   ) : (
                   <FieldControl
                     key={sub.key}
-                    field={sub}
+                    field={colOf(sub, blockData) ? { ...sub, label: tx("Valor de «{name}»", { name: colOf(sub, blockData)!.name || tx("{itemLabel} {v}", { itemLabel: tx("Columna"), v: (sub.colCell ?? 0) + 1 }) }) } : sub}
                     value={item[sub.key]}
                     targets={targets}
                     blockId={`${blockId}-${key}`}
@@ -923,6 +933,22 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir {item}", { item: tx.lower(tx(field.itemLabel)) })}
         </Button>
       )}
+      {value.length < field.max && field.addKinds?.map((k) => (
+        <Button
+          key={k.label}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full border-dashed"
+          onClick={() => {
+            const added = { ...k.item };
+            write((cur) => [...cur, added]);
+            setOpenKey(itemKey(added));
+          }}
+        >
+          <Plus className="mr-1 h-4 w-4" />{" "}{tx(k.label)}
+        </Button>
+      ))}
     </div>
   );
 }

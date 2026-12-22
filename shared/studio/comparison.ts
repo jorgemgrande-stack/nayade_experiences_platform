@@ -1,0 +1,88 @@
+/**
+ * Comparador avanzado (CAP-05): modelo común del bloque `comparison` para el servidor (normalización), el editor, la vista previa
+ * y la web publicada. Un bloque antiguo (`plan1..3` + filas con `a`, `b`, `c`) se lee como columnas sin perder nada.
+ *
+ * Lo enlazado al catálogo sigue la regla de oro de `priceRef`: una columna con referencia NUNCA pinta un precio escrito a mano.
+ * Solo el precio es enlazable hoy: la proyección publicada no expone límites ni cuotas, así que esos valores se escriben a mano.
+ */
+export const CMP_VALUE_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
+export const CMP_MAX_COLS = CMP_VALUE_KEYS.length;
+export const CMP_MAX_ROWS = 60;
+export const CMP_MAX_KEY_DIFFS = 8;
+export type CmpValueKey = (typeof CMP_VALUE_KEYS)[number];
+
+export interface CmpCol { name: string; summary: string; highlighted: boolean; ref: Record<string, unknown> }
+export type CmpRowKind = "text" | "price" | "group";
+export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[] }
+export interface CmpSection { id: number; name: string | null; rows: CmpRow[] }
+export interface CmpModel { cols: CmpCol[]; sections: CmpSection[]; keyDiffs: CmpRow[]; hasGroups: boolean; rowCount: number }
+
+const s = (v: unknown) => (typeof v === "string" ? v : "");
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+
+/** Columnas del bloque antiguo: las opciones con nombre, y cada fila recoge su valor en la posición nueva. */
+export function migrateLegacyComparison(d: Rec): { cols: Rec[]; rows: Rec[] } {
+  const legacy = (["plan1", "plan2", "plan3"] as const).map((k, i) => ({ name: s(d[k]).trim(), from: CMP_VALUE_KEYS[i] })).filter((p) => p.name);
+  const rows = (Array.isArray(d.rows) ? d.rows : []).map((r) => {
+    const row = rec(r);
+    const out: Rec = { ...row };
+    for (const k of CMP_VALUE_KEYS) delete out[k];
+    legacy.forEach((p, i) => { out[CMP_VALUE_KEYS[i]] = s(row[p.from]); });
+    return out;
+  });
+  return { cols: legacy.map((p) => ({ name: p.name })), rows };
+}
+
+export const cmpKind = (r: Rec): CmpRowKind => (r.kind === "group" ? "group" : r.kind === "price" ? "price" : "text");
+const norm = (v: string) => v.trim().toLowerCase();
+
+/** Una fila difiere si no todas las columnas dicen lo mismo. Una fila de precio enlazado cuenta siempre como diferencia. */
+export function rowDiffers(row: CmpRow): boolean {
+  if (row.kind === "price") return true;
+  if (row.cells.length < 2) return false;
+  return new Set(row.cells.map(norm)).size > 1;
+}
+
+export function comparisonModel(d: Rec): CmpModel {
+  const source = Array.isArray(d.cols) ? { cols: d.cols as unknown[], rows: Array.isArray(d.rows) ? (d.rows as unknown[]) : [] } : migrateLegacyComparison(d);
+  const cols: CmpCol[] = source.cols.slice(0, CMP_MAX_COLS).map((c) => {
+    const o = rec(c);
+    return { name: s(o.name).trim(), summary: s(o.summary).trim(), highlighted: o.highlighted === "on", ref: o };
+  });
+  const sections: CmpSection[] = [];
+  let current: CmpSection = { id: 0, name: null, rows: [] };
+  const flush = () => { if (current.name !== null || current.rows.length) sections.push(current); };
+  let hasGroups = false;
+  source.rows.forEach((raw, index) => {
+    const r = rec(raw);
+    const kind = cmpKind(r);
+    if (kind === "group") {
+      flush();
+      hasGroups = true;
+      current = { id: sections.length + 1, name: s(r.feature).trim() || "—", rows: [] };
+      return;
+    }
+    current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])) });
+  });
+  flush();
+  const all = sections.flatMap((x) => x.rows);
+  return { cols, sections, keyDiffs: all.filter((r) => r.keyDiff).slice(0, CMP_MAX_KEY_DIFFS), hasGroups, rowCount: all.length };
+}
+
+/** Tipo de contenido de una celda de texto. */
+export type CellKind = "yes" | "no" | "partial" | "empty" | "text";
+const YES = ["sí", "si", "x", "✓", "ja", "yes"];
+const NO = ["no", "-", "–", "—", "nein", "ausente"];
+const PARTIAL = ["parcial", "~", "teilweise", "partial"];
+export function cellKind(value: string): CellKind {
+  const v = norm(value);
+  if (!v) return "empty";
+  if (YES.includes(v)) return "yes";
+  if (NO.includes(v)) return "no";
+  if (PARTIAL.includes(v)) return "partial";
+  return "text";
+}
+
+/** Identificador de ancla de una fila (estable: depende del bloque y de la posición de la fila). */
+export const cmpAnchor = (blockId: string, rowIndex: number) => `cmp-${blockId.replace(/[^a-zA-Z0-9_-]/g, "")}-f${rowIndex + 1}`;
