@@ -6,11 +6,11 @@
  */
 import { test } from "@playwright/test";
 import { BASE, HAS_ENV } from "./studio-cierre-helpers";
-import { Evidencia } from "./studio-autonomia-helpers";
+import { Evidencia, nuevoContexto } from "./studio-autonomia-helpers";
 import { cicloFormulario, recorridoAdjuntos, recorridoPrecarga, type FormSpec } from "./studio-formularios-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(780_000);
+test.setTimeout(290_000);
 
 const presupuesto: FormSpec = {
   clave: "presupuesto", titulo: "Pide presupuesto QA", intro: "Adjunta lo que tengas.", enviar: "Pedir presupuesto QA", exito: "Presupuesto solicitado.",
@@ -41,7 +41,7 @@ const onboarding: FormSpec = {
 };
 
 test("Presupuesto: construir, probar sin efectos, publicar, recorrer y adjuntos", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("presupuesto", page);
   try {
@@ -51,7 +51,7 @@ test("Presupuesto: construir, probar sin efectos, publicar, recorrer y adjuntos"
 });
 
 test("Contratación: construir, publicar, recorrer con redirección y precarga (desplegable y botones)", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("contratación", page);
   try {
@@ -66,7 +66,7 @@ test("Contratación: construir, publicar, recorrer con redirección y precarga (
 });
 
 test("Onboarding: construir, probar sin efectos, publicar y recorrer", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("onboarding", page);
   try { await cicloFormulario(page, ev, onboarding); } finally { await ctx.close(); }

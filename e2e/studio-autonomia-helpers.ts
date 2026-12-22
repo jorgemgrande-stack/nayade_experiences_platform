@@ -3,8 +3,20 @@
  * Complementa a studio-cierre-helpers.ts. Las credenciales solo se leen del entorno.
  */
 import { deflateSync } from "node:zlib";
-import { expect, test, type Frame, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Page } from "@playwright/test";
+import { BASE } from "./studio-cierre-helpers";
 import { canvasReady, dismissGuide, trpc } from "./studio-cierre-helpers";
+
+/**
+ * Contexto propio de la prueba con tiempos de acción acotados: en un contexto creado a mano no rige `use.actionTimeout`, y una
+ * pulsación que no encuentra su botón se quedaría esperando hasta agotar la prueba entera (lo que ocurrió en el primer run).
+ */
+export async function nuevoContexto(browser: Browser, opciones: BrowserContextOptions = {}): Promise<BrowserContext> {
+  const ctx = await browser.newContext({ baseURL: BASE, ...opciones });
+  ctx.setDefaultTimeout(12_000);
+  ctx.setDefaultNavigationTimeout(45_000);
+  return ctx;
+}
 
 /** Registro de evidencias: cada paso se anota como OK / FALLA / NOTA y la prueba falla al final si hubo FALLA (así un solo run enseña todo). */
 export class Evidencia {

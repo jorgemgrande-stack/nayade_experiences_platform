@@ -8,11 +8,11 @@
  */
 import { test, expect } from "@playwright/test";
 import { BASE, HAS_ENV } from "./studio-cierre-helpers";
-import { Evidencia } from "./studio-autonomia-helpers";
+import { Evidencia, nuevoContexto } from "./studio-autonomia-helpers";
 import { cicloFormulario, formularioPublico, recorridoError, recorridoPrecarga, recorridoUtm, simularDestino, PERSONA, type FormSpec } from "./studio-formularios-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(780_000);
+test.setTimeout(290_000);
 
 const contacto: FormSpec = {
   clave: "contacto", titulo: "Escríbenos QA", intro: "Cuéntanos qué necesitas.", enviar: "Enviar consulta QA", exito: "Recibido: te respondemos en un día laborable.",
@@ -43,7 +43,7 @@ const demostracion: FormSpec = {
 };
 
 test("Formulario de contacto: construir, probar sin efectos, publicar y recorrer (1440, 768 y 390 px)", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("contacto", page);
   try {
@@ -76,7 +76,7 @@ test("Formulario de contacto: construir, probar sin efectos, publicar y recorrer
 });
 
 test("Solicitud de información: construir, probar sin efectos, publicar y recorrer", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("información", page);
   try { await cicloFormulario(page, ev, informacion); } finally { await ctx.close(); }
@@ -84,7 +84,7 @@ test("Solicitud de información: construir, probar sin efectos, publicar y recor
 });
 
 test("Prueba gratuita: construir, publicar, recorrer y precarga por enlace (?query y #ancla)", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("prueba-gratuita", page);
   try {
@@ -96,7 +96,7 @@ test("Prueba gratuita: construir, publicar, recorrer y precarga por enlace (?que
 });
 
 test("Demostración: construir, probar sin efectos, publicar y recorrer", async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("demostración", page);
   try { await cicloFormulario(page, ev, demostracion); } finally { await ctx.close(); }

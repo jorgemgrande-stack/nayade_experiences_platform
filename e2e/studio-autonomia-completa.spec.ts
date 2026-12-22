@@ -11,12 +11,12 @@
 import { test, expect, devices, type BrowserContext, type Page } from "@playwright/test";
 import { BASE, HAS_ENV, canvasReady, dismissGuide, dispose, login, rnd, trpc } from "./studio-cierre-helpers";
 import {
-  Evidencia, abrirIzquierdo, anadirBloque, bloquesDe, cerrarCapas, crearPaginaUI, desplegarItem, inspector, listaEstructura,
+  Evidencia, nuevoContexto, abrirIzquierdo, anadirBloque, bloquesDe, cerrarCapas, crearPaginaUI, desplegarItem, inspector, listaEstructura,
   modoProfesional, pngMuestra, publicarUI, seleccionar,
 } from "./studio-autonomia-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(840_000);
+test.setTimeout(420_000);
 
 const { defaultBrowserType: _t, ...pixel } = devices["Pixel 7"];
 const porTipo = (bs: any[], t: string) => bs.find((b) => b.type === t);
@@ -369,7 +369,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
 
 for (const ancho of [1440, 768]) {
   test(`Autonomía de edición · ${ancho} px`, async ({ browser }) => {
-    const context = await browser.newContext({ baseURL: BASE, viewport: { width: ancho, height: 900 } });
+    const context = await nuevoContexto(browser, { viewport: { width: ancho, height: 900 } });
     const page = await context.newPage();
     const ev = new Evidencia(`${ancho}px`, page);
     try { await recorrido(page, context, ev, ancho, false); } finally { await context.close(); }
@@ -378,7 +378,7 @@ for (const ancho of [1440, 768]) {
 }
 
 test("Autonomía de edición · 390 px (emulación táctil, recorrido reducido)", async ({ browser }) => {
-  const context = await browser.newContext({ ...pixel, baseURL: BASE });
+  const context = await nuevoContexto(browser, { ...pixel });
   const page = await context.newPage();
   const ev = new Evidencia("390px-tactil", page);
   try { await recorrido(page, context, ev, 390, true); } finally { await context.close(); }
