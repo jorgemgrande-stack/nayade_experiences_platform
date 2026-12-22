@@ -42,7 +42,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Nota de facturación anual": "Abrechnungshinweis jährlich",
   "Selector mensual / anual": "Auswahl monatlich / jährlich",
   "No mostrar": "Nicht anzeigen",
-  "Mostrar (usa el precio anual de cada plan)": "Anzeigen (nutzt den Jahrespreis jedes Tarifs)",
+  "Mostrar (precio anual de cada plan; los enlazados al catálogo usan su tarifa anual)": "Anzeigen (Jahrespreis jedes Tarifs; mit dem Katalog verknüpfte Tarife nutzen ihren Jahrestarif)",
   "Rótulo «mensual»": "Beschriftung „monatlich“",
   "Rótulo «anual»": "Beschriftung „jährlich“",
   "Etiqueta junto a «anual» (opcional)": "Label neben „jährlich“ (optional)",
