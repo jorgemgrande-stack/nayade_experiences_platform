@@ -771,18 +771,24 @@ async function main() {
         const { runStudioOp, githubSource, STUDIO_TENANT } = await import("./studioImportOp");
         const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir", "piloto-completo", "lotes"] as const).find((o) => o === sub);
         if (!op) die("studio-import: orden no válida");
+        if (argOf("--set") !== undefined && argOf("--set") !== "adicionales") die("studio-import: conjunto no válido");
         const { storage } = backupStorageFromEnv(process.env);
         if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");
         const { setConnectionResolver } = await import("../_core/dbRegistry");
         const { isMultiTenant } = await import("../_core/tenant");
         const res = await runStudioOp(
-          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote") },
+          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote"), set: argOf("--set") === "adicionales" ? "adicionales" : undefined },
           {
             storage: storage!,
             ring: backupKeyringFromEnv(process.env),
             fetchSource: githubSource(),
             multiTenant: isMultiTenant,
-            out: (o) => console.log(JSON.stringify(o)),
+            out: (o) => {
+              console.log(JSON.stringify(o));
+              // Texto plano además del JSON: Railway guarda el JSON en «attributes» y deja «message» vacío.
+              const r = o as { ok?: boolean; motivo?: unknown };
+              if (r && r.ok === false) console.log(`studio-import FALLO motivo=${String(r.motivo ?? "sin motivo")}`);
+            },
             withDeps: async (fn) => {
               const dsn = await registry.getActiveDsn(STUDIO_TENANT);
               if (!dsn) throw new Error("empresa sin base activa");

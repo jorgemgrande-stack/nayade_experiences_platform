@@ -15,7 +15,7 @@ import { SiteDocumentLang } from "./components/SiteDocumentLang";
 import { HomeGate, LocaleBlogGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
-// ── PUBLIC PAGES (lazy: fuera del chunk de entrada; el Suspense del Router los cubre) ──────────────
+// ── PUBLIC PAGES (lazy: fuera del chunk de entrada; mientras carga el chunk de una página, el Suspense del Router muestra su fallback. Las consultas de arranque (tema público) no las cubre el Suspense: cada gate gestiona su propio isLoading) ──────────────
 const Home = lazy(() => import("./pages/Home"));
 const TenantHome = lazy(() => import("./pages/TenantHome"));
 const Experiences = lazy(() => import("./pages/Experiences"));

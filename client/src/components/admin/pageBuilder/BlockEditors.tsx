@@ -165,10 +165,14 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Audio y podcast";
     case "tabs":
       return b.data.title || b.data.items.map((i) => i.label).join(" · ");
+    case "filter_list":
+      return b.data.title || "Lista filtrable";
     case "timeline":
       return b.data.title || "Línea temporal";
     case "comparison":
       return b.data.title || "Comparativa de planes";
+    case "quote":
+      return b.data.title || "Cotizador";
     case "icon":
       return b.data.label || b.data.alt || "Icono";
     case "spacer":

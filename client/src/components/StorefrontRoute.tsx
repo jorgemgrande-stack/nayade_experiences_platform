@@ -4,13 +4,14 @@
  * empresa (lógica en shared/storefront.ts).
  */
 import type { ComponentType } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { Redirect, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { canonicalCatalogPath, FALLBACK_GENERIC_STOREFRONT, type Storefront } from "@shared/storefront";
 
 export function useStorefront(): { storefront: Storefront | null; isLoading: boolean } {
   // Viaja con la identidad pública (`public.getTheme`), que ya carga toda página pública
-  const q = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   if (q.isLoading) return { storefront: null, isLoading: true };
   return { storefront: q.data?.storefront ?? FALLBACK_GENERIC_STOREFRONT, isLoading: false };
 }

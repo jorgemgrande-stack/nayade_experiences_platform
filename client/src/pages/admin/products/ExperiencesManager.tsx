@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import AdminLayout from "@/components/AdminLayout";
 import SupplierSelect from "@/components/SupplierSelect";
 import { trpc } from "@/lib/trpc";
+import { retryUnlessDenied } from "@/lib/retryUnlessDenied";
 import { useImageUploadLimit } from "@/hooks/useImageUploadLimit";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -210,7 +211,7 @@ export default function ExperiencesManager() {
   // estado de cada ficha en ese idioma, filtra pendientes y abre la ficha de traducción directamente en él.
   const cl = useCatalogLanguage("product");
 
-  const { data: experiences, refetch, isLoading: listLoading, isError: listIsError, error: listError } = trpc.products.getAll.useQuery();
+  const { data: experiences, refetch, isLoading: listLoading, isError: listIsError, error: listError } = trpc.products.getAll.useQuery(undefined, { retry: retryUnlessDenied });
 
   // Empresas con licencias por capacidad: vocabulario genérico y sin los campos que no aplican a su plan
   const sub = usePanelSubscription();
@@ -232,9 +233,9 @@ export default function ExperiencesManager() {
 
   // Sincronizar orden local cuando llegan datos
   const utils = trpc.useUtils();
-  const { data: categories } = trpc.products.getCategories.useQuery();
+  const { data: categories } = trpc.products.getCategories.useQuery(undefined, { retry: retryUnlessDenied });
   const { data: editorVariants } = trpc.products.getVariants.useQuery({ experienceId: editingId ?? 0 }, { enabled: showModal && !!editingId });
-  const { data: locations } = trpc.products.getLocations.useQuery();
+  const { data: locations } = trpc.products.getLocations.useQuery(undefined, { retry: retryUnlessDenied });
 
   // Acceso directo «Nuevo producto» (inicio del panel): ?nuevo=1
   useEffect(() => {

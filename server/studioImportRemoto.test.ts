@@ -11,7 +11,7 @@ import { keyringFromEnv } from "./_core/tenantRegistry/crypto";
 import type { BackupStorage } from "./_core/ops/backupStorage";
 import { sha256Hex, type ImportDeps, type ImportStore, type MediaManifestEntry, type PageGateway, type PageRecord, type PageState } from "./studioImport/engine";
 import type { Downloaded } from "./studioImport/download";
-import { STUDIO_BATCH_SIZE, STUDIO_TENANT, docsHashOf, planHashOf, runStudioOp, type StudioIO, type StudioOp, type StudioParams } from "./controlPlane/studioImportOp";
+import { STUDIO_BATCH_SIZE, STUDIO_SET_DIR, STUDIO_TENANT, docsHashOf, planHashOf, runStudioOp, type StudioIO, type StudioOp, type StudioParams } from "./controlPlane/studioImportOp";
 import { DRILL_ALLOWED, ORDINARY_PRODUCTION_ACTIONS, isAllowedDrill } from "../scripts/deploy/esRailwayLib";
 
 const SHA = "a".repeat(40);
@@ -256,12 +256,20 @@ describe("acciones del flujo y órdenes permitidas en restore-drill", () => {
       `piloto --plan-hash=${H} --sha=${SHA} --apply --publish`, `piloto --plan-hash=${H} --sha=${SHA} --overwrite`,
       `piloto --plan-hash=${H} --sha=${SHA} --tenant=otra`, `lotes --lote=2 --plan-hash=${H} --sha=${SHA}`, `lotes --plan-hash=${H}`, `piloto-completo --source-ref=bandeja --sha=${SHA}`, `ensayo`, "preparar", "estado; rm -rf /", "preparar --source-ref=abc1234",
     ];
+    const set = [
+      `preparar --set=adicionales --source-ref=abc1234 --docs-hash=${H}`, "validar --set=adicionales", "estado --set=adicionales", `ensayo --set=adicionales --sha=${SHA}`,
+      `lotes --set=adicionales --plan-hash=${H} --sha=${SHA}`, `verificar --set=adicionales --plan-hash=${H} --sha=${SHA}`,
+      `revertir --set=adicionales --lote=2 --plan-hash=${H} --sha=${SHA} --apply`,
+    ];
+    for (const c of set) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(true);
+    bad.push(`piloto --set=adicionales --plan-hash=${H} --sha=${SHA}`, `lote --set=adicionales --lote=1 --plan-hash=${H} --sha=${SHA}`, `piloto-completo --set=adicionales --source-ref=bandeja --docs-hash=${H} --sha=${SHA}`,
+      `ensayo --set=otro --sha=${SHA}`, `lotes --plan-hash=${H} --set=adicionales --sha=${SHA}`);
     for (const c of bad) expect(isAllowedDrill(`node dist-cp/backup-job.js studio-import ${c}`), c).toBe(false);
     expect(DRILL_ALLOWED.some((r) => r.source.includes("studio-import"))).toBe(true);
   });
   it("las acciones studio-import-* NO son ordinarias: en production usan el entorno con aprobación", () => {
     const actions = [...wf.matchAll(/^ {10}- (studio-import-[a-z-]+)$/gm)].map((m) => m[1]);
-    expect(actions.sort()).toEqual(["studio-import-ensayo", "studio-import-estado", "studio-import-lote", "studio-import-lotes", "studio-import-piloto", "studio-import-piloto-completo", "studio-import-preparar", "studio-import-revertir", "studio-import-validar", "studio-import-verificar"]);
+    expect(actions.sort()).toEqual(["studio-import-adicionales-ensayo", "studio-import-adicionales-estado", "studio-import-adicionales-lotes", "studio-import-adicionales-preparar", "studio-import-adicionales-revertir", "studio-import-adicionales-validar", "studio-import-adicionales-verificar", "studio-import-ensayo", "studio-import-estado", "studio-import-lote", "studio-import-lotes", "studio-import-piloto", "studio-import-piloto-completo", "studio-import-preparar", "studio-import-revertir", "studio-import-validar", "studio-import-verificar"]);
     for (const a of actions) expect(ORDINARY_PRODUCTION_ACTIONS as readonly string[], a).not.toContain(a);
     const env = wf.match(/^ {4}environment: .*$/m)![0];
     expect(env).not.toContain("studio-import");
@@ -349,5 +357,111 @@ describe("dos ejecuciones: piloto completo (A) y lotes (B), y bandeja privada", 
     const r = await t.run("estado");
     expect(r.code).toBe(0);
     expect(String(r.out.bandeja)).toContain("studio-import/big-elephant/bandeja/");
+  });
+});
+
+describe("huella de documentos frente al cálculo de shell", () => {
+  /** Reproduce «sha256sum *.json | LC_ALL=C sort -k2 | sha256sum»: sort -k2 compara desde el campo 2 (blancos incluidos) hasta el final, byte a byte. */
+  const shellHash = (files: Array<{ name: string; data: Buffer }>) => {
+    const lines = files.map((f) => `${crypto.createHash("sha256").update(f.data).digest("hex")}  ${f.name}`);
+    const key = (l: string) => Buffer.from(l.slice(64));
+    lines.sort((a, b) => Buffer.compare(key(a), key(b)));
+    return crypto.createHash("sha256").update(lines.map((l) => l + "\n").join("")).digest("hex");
+  };
+  const sha = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
+  it("coincide con el cálculo de shell, incluidos nombres con -, ., mayúsculas y dígitos", () => {
+    const names = ["a.json", "a-b.json", "a_b.json", "A1.json", "a10.json", "a2.json", "Zeta.json", "z-1.json", "b.json", "0.json", "a.b.json"];
+    const files = names.map((n, i) => ({ name: n, data: Buffer.from(`{"n":${i}}\n`) }));
+    expect(docsHashOf(files.map((f) => ({ name: f.name, sha256: sha(f.data) })))).toBe(shellHash(files));
+  });
+  it("no depende del orden de entrada ni de la carpeta, pero sí de los bytes (CRLF cambia la huella)", () => {
+    const f = [{ name: "x.json", data: Buffer.from("{}\n") }, { name: "y.json", data: Buffer.from("[]\n") }];
+    const h = (xs: typeof f) => docsHashOf(xs.map((x) => ({ name: x.name, sha256: sha(x.data) })));
+    expect(h([...f].reverse())).toBe(h(f));
+    expect(h([{ ...f[0], data: Buffer.from("{}\r\n") }, f[1]])).not.toBe(h(f));
+  });
+});
+
+describe("segunda carpeta (--set=adicionales): sin piloto, huella, estado y reversión independientes", () => {
+  const NAMES2 = Array.from({ length: 23 }, (_, i) => `ficha-adic-${String(i + 1).padStart(2, "0")}.json`);
+  const slug2 = (n: string) => `secreto-adic-${n.replace(/^ficha-adic-|\.json$/g, "")}`;
+  const source2 = () => NAMES2.map((name) => ({ name, data: Buffer.from(JSON.stringify(ficha(slug2(name)))) }));
+  const dirs: Array<string | undefined> = [];
+  function both() {
+    const t = setup();
+    const src2 = source2();
+    const io: StudioIO = { ...t.io, fetchSource: async (_r, dir) => (dirs.push(dir), dir === STUDIO_SET_DIR ? src2 : source()) };
+    const run = async (op: StudioOp, p: Partial<StudioParams> = {}) => {
+      const r = await runStudioOp({ op, apply: false, ...p }, io);
+      return { code: r.code, out: t.lines[t.lines.length - 1] };
+    };
+    const docsHash2 = docsHashOf(src2.map((f) => ({ name: f.name, sha256: crypto.createHash("sha256").update(f.data).digest("hex") })));
+    return { ...t, run, docsHash2, plan2: planHashOf(docsHash2, SHA, "adicionales") };
+  }
+  it("la huella del plan de la segunda carpeta es distinta de la de la original", () => {
+    expect(planHashOf("d".repeat(64), SHA, "adicionales")).not.toBe(planHashOf("d".repeat(64), SHA));
+  });
+  it("preparar lee la carpeta propia, exige su huella y no requiere Essential; ensayo obligatorio antes de lotes; 23 = 8+8+7", async () => {
+    const t = both();
+    expect((await t.run("preparar", { set: "adicionales", sourceRef: "abc1234", docsHash: t.docsHash })).code).toBe(1);
+    expect(t.storage.objects.size).toBe(0);
+    expect((await t.run("preparar", { set: "adicionales", sourceRef: "abc1234", docsHash: t.docsHash2 })).code).toBe(0);
+    expect(dirs.at(-1)).toBe(STUDIO_SET_DIR);
+    expect([...t.storage.objects.keys()].every((k) => k.startsWith(`studio-import/${STUDIO_TENANT}/adicionales/`))).toBe(true);
+    expect((await t.run("validar", { set: "adicionales" })).code).toBe(0);
+    expect((await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 })).code).toBe(1); // sin ensayo
+    expect(t.mem.pages.size).toBe(0);
+    const e = await t.run("ensayo", { set: "adicionales", sha: SHA });
+    expect(e.code).toBe(0);
+    expect(e.out).toMatchObject({ huellaEnsayo: t.plan2, conjunto: "adicionales" });
+    expect((await t.run("lotes", { set: "adicionales", sha: SHA, planHash: "f".repeat(64) })).code).toBe(1);
+    const b = await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 });
+    expect(b.out).toMatchObject({ lotes: 3, lotesCompletos: 3, ok: true });
+    expect(t.mem.pages.size).toBe(23);
+    expect(t.mem.published).toEqual([]);
+    expect(Object.values(JSON.parse(JSON.stringify([...t.mem.pages.values()]))).every((p: { isPublished: boolean }) => !p.isPublished)).toBe(true);
+    expect((await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 })).code).toBe(0); // repetir no duplica
+    expect(t.mem.pages.size).toBe(23);
+    const est = await t.run("estado", { set: "adicionales" });
+    expect(est.out).toMatchObject({ lotesCompletos: 3, lotesTotales: 3, piloto: "no aplica" });
+    expect((await t.run("verificar", { set: "adicionales", sha: SHA, planHash: t.plan2 })).code).toBe(0);
+  });
+  it("no admite piloto, y el piloto original queda intacto e independiente", async () => {
+    const t = both();
+    await t.run("preparar", { sourceRef: "abc1234", docsHash: t.docsHash });
+    await t.run("preparar", { set: "adicionales", sourceRef: "abc1234", docsHash: t.docsHash2 });
+    await t.run("ensayo", { sha: SHA });
+    await t.run("ensayo", { set: "adicionales", sha: SHA });
+    expect((await t.run("piloto", { set: "adicionales", sha: SHA, planHash: t.plan2, apply: true })).code).toBe(1);
+    expect((await t.run("lotes", { sha: SHA, planHash: t.plan })).code).toBe(1); // original: exige su piloto
+    await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 });
+    expect(t.mem.pages.size).toBe(23);
+    expect((await t.run("estado")).out).toMatchObject({ aplicadas: 0, piloto: "pendiente" });
+    expect((await t.run("piloto", { sha: SHA, planHash: t.plan, apply: true })).code).toBe(0);
+    expect(t.mem.pages.size).toBe(24);
+    // revertir un lote de la segunda carpeta no toca el piloto ni su estado
+    const r = await t.run("revertir", { set: "adicionales", sha: SHA, planHash: t.plan2, lote: "3", apply: true });
+    expect(r.code).toBe(0);
+    expect(t.mem.pages.size).toBe(24 - 7);
+    expect((await t.run("estado")).out).toMatchObject({ piloto: "correcto" });
+  });
+  it("parar al primer error y reanudar sin duplicados", async () => {
+    const t = both();
+    await t.run("preparar", { set: "adicionales", sourceRef: "abc1234", docsHash: t.docsHash2 });
+    await t.run("ensayo", { set: "adicionales", sha: SHA });
+    t.mem.failUrl.add(`https://files.example.test/${slug2(NAMES2[10])}.png`);
+    expect((await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 })).code).toBe(1);
+    expect(t.mem.pages.size).toBeLessThan(23);
+    t.mem.failUrl.clear();
+    expect((await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 })).code).toBe(0);
+    expect(t.mem.pages.size).toBe(23);
+  });
+  it("la salida pública no contiene contenido", async () => {
+    const t = both();
+    await t.run("preparar", { set: "adicionales", sourceRef: "abc1234", docsHash: t.docsHash2 });
+    await t.run("ensayo", { set: "adicionales", sha: SHA });
+    await t.run("lotes", { set: "adicionales", sha: SHA, planHash: t.plan2 });
+    const text = JSON.stringify(t.lines);
+    for (const bad of ["secreto-", "Titulo inedito", "ficha-adic", "files.example.test", ".json"]) expect(text, bad).not.toContain(bad);
   });
 });

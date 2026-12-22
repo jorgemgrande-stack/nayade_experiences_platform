@@ -26,6 +26,9 @@ import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
 import { normalizeLocalDateTime } from "../../shared/studio/countdown";
+import { QUOTE_DEFAULT_NOTICE, normalizeDefaultPlan, normalizeVisibleKeys } from "../../shared/studio/quoteBlock";
+import { cleanAnchorPrefix } from "../../shared/studio/filterList";
+import { migrateLegacyComparison } from "../../shared/studio/comparison";
 
 export class PageBlocksError extends Error {}
 
@@ -133,10 +136,26 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const before = Array.isArray(d.removed) ? (d.removed as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 160)).slice(0, 12) : [];
       return { html: clean.html, removed: clean.removed.length ? clean.removed : before };
     }
+    case "comparison": {
+      // Bloque antiguo (plan1..3 + a..c): se lee como columnas sin perder nada; el espejo plan1..3 se mantiene por compatibilidad
+      const src = Array.isArray(d.cols) ? d : { ...d, ...migrateLegacyComparison(d) };
+      const c = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      const names = (c.cols ?? []).map((x) => x.name);
+      return { ...c, plan1: names[0] ?? "", plan2: names[1] ?? "", plan3: names[2] ?? "" };
+    }
     case "podcast": {
       const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
       // El audio, solo por https o desde la propia web
       return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
+    }
+    case "quote": {
+      const q = normalizeBySchema(type, d) as unknown as BlockDataMap["quote"];
+      // Solo claves de catálogo válidas; el mensaje fijo nunca queda vacío (es una garantía hacia quien cotiza)
+      return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar" };
+    }
+    case "filter_list": {
+      const f = normalizeBySchema(type, d) as unknown as BlockDataMap["filter_list"];
+      return { ...f, anchorPrefix: cleanAnchorPrefix(f.anchorPrefix) };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -253,7 +272,7 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     }
     case "list": {
       const raw = Array.isArray(v) ? v : [];
-      if (raw.length > Math.min(f.max, PAGE_LIMITS.listItems)) throw new PageBlocksError(`«${f.label}» admite hasta ${f.max} elementos.`);
+      if (raw.length > (f.big ? f.max : Math.min(f.max, PAGE_LIMITS.listItems))) throw new PageBlocksError(`«${f.label}» admite hasta ${f.max} elementos.`);
       return raw.filter(isObj).map((item) => {
         const o: Record<string, unknown> = {};
         for (const sub of f.fields) {
@@ -561,6 +580,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "timeline":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.items.map((t) => `${h(3, [t.date, t.title].filter(Boolean).join(" · "))}<p>${esc(t.text)}</p>`));
         break;
+      case "quote":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<p>${esc(b.data.notice)}</p>`);
+        break;
       case "comparison":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
         break;
@@ -597,6 +619,10 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "carousel":
         parts.push(h(2, b.data.title), ...b.data.images.map((g) => (g.kind === "video" ? img(g.url, g.alt) + link(g.videoUrl ?? "", g.title || "Vídeo") : img(g.url, g.alt))));
+        break;
+      case "filter_list":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        b.data.items.forEach((it) => parts.push(h(3, it.title), it.text ? `<p>${esc(it.text)}</p>` : "", link(it.linkUrl, it.linkLabel || it.title)));
         break;
       case "map":
         parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));

@@ -57,6 +57,7 @@ import { ROLE_LABELS } from "@shared/roleLabels";
 import { useI18n } from "@/i18n/I18nProvider";
 import CustomRolesPanel from "@/components/admin/CustomRolesPanel";
 import UserSitesPanel from "@/components/admin/UserSitesPanel";
+import { retryUnlessDenied } from "@/lib/retryUnlessDenied";
 
 // ─── FASE 3: roleCapabilities — mapa estático de capacidades por rol (UI-only) ─
 const CAP_COUNT: Record<string, number> = {
@@ -377,7 +378,7 @@ export default function UsersManager() {
   const { user: currentUser } = useAuth();
   const utils = trpc.useUtils();
 
-  const { data: users = [], isLoading, isError: usersIsError, error: usersError, refetch: refetchUsers } = trpc.admin.getUsers.useQuery();
+  const { data: users = [], isLoading, isError: usersIsError, error: usersError, refetch: refetchUsers } = trpc.admin.getUsers.useQuery(undefined, { retry: retryUnlessDenied });
   // Empresas con licencias por capacidad: solo los roles que aplican a lo contratado
   const sub = usePanelSubscription();
   const availableRoles = ROLES.filter((r) => r.value !== "adminrest" || sub.can("restaurant-net"));

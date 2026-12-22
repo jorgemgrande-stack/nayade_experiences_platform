@@ -20,6 +20,7 @@ import { useSiteAppearanceState } from "@/lib/useSiteAppearance";
 import { useHeaderFit } from "@/lib/useHeaderFit";
 import { SocialIcon } from "@/components/site/SocialIcon";
 import { SOCIAL_LABELS } from "@shared/footer";
+import { isDarkColor } from "@shared/siteAppearance";
 import { siteUiText } from "@shared/siteUiText";
 
 // Fallback estático por si la BD no responde aún
@@ -198,6 +199,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const clear = !!overlay?.classic && overlay.overHero && !overlay.scrolled && !isOpen;
   // Selector claro/oscuro: con apariencia propia, solo si la web lo ofrece
   const look = useSiteAppearanceState();
+  // «Canjear cupón» (naranja): oscuro sobre fondo claro y claro sobre fondo oscuro, según el fondo real de la cabecera
+  // (color de cabecera propio si la paleta está activa; si no, el modo de la web). Sobre la portada decide el tono de la cabecera.
+  const ap = tenantTheme?.appearance;
+  const headerBgNow = ap && look && look.mode === ap.mode ? ap.headerBg : null;
+  const overHeroNow = clear || (centered && !solid);
+  const couponOnDark = overHeroNow ? tone === "light" : headerBgNow ? isDarkColor(headerBgNow) : look?.mode === "dark";
   const showToggle = !look || look.choice;
   const isDark = look ? look.mode === "dark" : publicTheme === "dark";
   const toggleMode = look ? look.toggle : togglePublicTheme;
@@ -301,7 +308,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // selector de idioma no caben junto al menú y se cortaban; hasta entonces se usa el menú desplegable.
   const wide = navLinks.length + (showContactLink ? 1 : 0) > 5;
   // Cabecera clásica de la web de una empresa: si las opciones no caben, menú desplegable (antes se cortaba el carrito)
-  const fitted = !centered && !!tenantTheme?.neutralSite;
+  const fitted = centered || !!tenantTheme?.neutralSite;
   const { rowRef, endRef, collapsed } = useHeaderFit(
     fitted,
     JSON.stringify([navLinks.map((l) => l.label), customCta?.label, headerPhone, showCart, showQuote, showContactLink, showShopLink, showCoupon, showToggle, siteText.quoteCta, tenantTheme?.logoUrl]),
@@ -360,17 +367,17 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
 
       {centered && tenantTheme && (
         <div className="container">
-          <div className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]", solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
-            <nav className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", wide ? "xl:flex" : "lg:flex")} aria-label="Menú principal">
+          <div ref={rowRef} className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", !collapsed && (wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]"), solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
+            <nav className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", !collapsed && (wide ? "xl:flex" : "lg:flex"))} aria-label="Menú principal">
               {navLinks.slice(0, Math.ceil(navLinks.length / 2)).map(renderCentered)}
             </nav>
-            <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("justify-self-center", wide ? "xl:col-start-2" : "lg:col-start-2")}>
+            <Link href={site18n.home} aria-label={tenantTheme.brandName ?? "Inicio"} className={cn("shrink-0 justify-self-center", !collapsed && (wide ? "xl:col-start-2" : "lg:col-start-2"))}>
               {tenantTheme.logoUrl && (
-                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto object-contain transition-[height,filter] duration-300 ease-out", solid ? (editorial ? (wide ? "h-14 xl:h-[74px]" : "h-14 lg:h-[74px]") : wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
+                <img src={!solid && tone === "light" && tenantTheme.header?.logoLight ? tenantTheme.header.logoLight : tenantTheme.logoUrl} alt={tenantTheme.brandName ?? ""} className={cn("w-auto max-w-none shrink-0 object-contain transition-[height,filter] duration-300 ease-out", solid ? (editorial ? (wide ? "h-14 xl:h-[74px]" : "h-14 lg:h-[74px]") : wide ? "h-11 xl:h-12" : "h-11 lg:h-12") : (wide ? "h-16 xl:h-28" : "h-16 lg:h-28"), // Sobre la fotografía de portada el logotipo lleva un halo suave del tono contrario para no perder contraste
                   !solid && (tone === "light" ? "[filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_0_14px_rgba(0,0,0,0.45))]" : "[filter:drop-shadow(0_1px_2px_rgba(255,255,255,0.75))_drop-shadow(0_0_14px_rgba(255,255,255,0.6))]"))} />
               )}
             </Link>
-            <div className={cn("hidden items-center justify-start gap-6 pl-10 xl:gap-7 xl:pl-12", wide ? "xl:flex" : "lg:flex")}>
+            <div ref={endRef} className={cn("hidden items-center justify-start gap-6 pl-10 xl:gap-7 xl:pl-12", !collapsed && (wide ? "xl:flex" : "lg:flex"))}>
               <nav className="flex items-center gap-6 xl:gap-7" aria-label="Menú principal (continuación)">
                 {navLinks.slice(Math.ceil(navLinks.length / 2)).map(renderCentered)}
               </nav>
@@ -387,12 +394,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               onClick={() => setIsOpen(!isOpen)}
               aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
               aria-expanded={isOpen}
-              className={cn("absolute top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", editorial ? "left-0 flex h-11 w-11 items-center justify-center" : "right-0", wide ? "xl:hidden" : "lg:hidden", txt)}
+              className={cn("absolute top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors", editorial ? "left-0 flex h-11 w-11 items-center justify-center" : "right-0", !collapsed && (wide ? "xl:hidden" : "lg:hidden"), txt)}
             >
               {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             {editorial && (
-              <div className={cn("absolute right-0 top-1/2 -translate-y-1/2", wide ? "xl:hidden" : "lg:hidden", txt)}>
+              <div className={cn("absolute right-0 top-1/2 -translate-y-1/2", !collapsed && (wide ? "xl:hidden" : "lg:hidden"), txt)}>
                 <LanguageSwitcher inherit short />
               </div>
             )}
@@ -484,7 +491,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : overHeroNow ? "text-orange-800 hover:text-orange-900" : "text-orange-700 hover:text-orange-800")}>
               <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
@@ -528,6 +535,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           {/* Sin sitio para el escritorio, el carrito sigue a la vista junto al menú */}
           {fitted && showCart && <CartIcon />}
           <button
+            ref={menuButton}
             onClick={() => setIsOpen(!isOpen)}
             aria-label={isOpen ? "Cerrar el menú" : "Abrir el menú"}
             aria-expanded={isOpen}
@@ -545,7 +553,11 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
         !collapsed && (centered && wide ? "xl:hidden" : "lg:hidden"),
         "bg-white border-t border-border shadow-xl overflow-hidden transition-all duration-300",
         isOpen ? "max-h-[80vh] overflow-y-auto" : "max-h-0"
-      )}>
+      )}
+        // Cerrado: los enlaces siguen en el DOM (animación) pero no se enfocan ni se leen
+        aria-hidden={!isOpen}
+        inert={!isOpen || undefined}
+      >
         <div className="container py-4 space-y-1">
           {navLinks.map((link) => (
             <div key={link.href}>
@@ -627,7 +639,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-500 hover:bg-orange-50 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
+            <Button data-chrome="nav" variant="outline" className={cn("w-full font-display font-medium rounded-full border-orange-200 hover:bg-orange-50 gap-2", couponOnDark ? "text-orange-400" : "text-orange-700")} onClick={() => mobileNavigate("/canjear-cupon")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
               {siteText.couponCta}
             </Button>

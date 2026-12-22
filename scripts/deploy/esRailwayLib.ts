@@ -12,6 +12,8 @@ export interface DeployConfig {
 
 
 const BJ = "node dist-cp/backup-job.js";
+/** Segunda carpeta de la importación de Studio (`--set=adicionales`), solo en las órdenes que la admiten. */
+const SET = "( --set=adicionales)?";
 const ONLY = "( --only [a-z0-9][a-z0-9-]{1,62}(,[a-z0-9][a-z0-9-]{1,62})*)?";
 /** Órdenes de operación que el flujo puede lanzar en restore-drill (nada de restauraciones ni retención). */
 export const DRILL_ALLOWED: RegExp[] = [
@@ -51,15 +53,15 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} invoice-integrity${ONLY}$`),
   // Importación remota de Studio (empresa y operador fijos en el código; solo borradores). Escribir exige --apply, la huella autorizada y el
   // commit; no admite nombres de fichero ni de empresa en la orden.
-  new RegExp(`^${BJ} studio-import preparar --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64}$`),
+  new RegExp(`^${BJ} studio-import preparar${SET} --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64}$`),
   // Ejecuciones agrupadas: A = preparar+validar+ensayo+piloto+verificar (huella calculada dentro); B = lotes 1..N (exige A con la misma huella)
   new RegExp(`^${BJ} studio-import piloto-completo --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
-  new RegExp(`^${BJ} studio-import lotes --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
-  new RegExp(`^${BJ} studio-import (validar|estado)$`),
-  new RegExp(`^${BJ} studio-import ensayo --sha=[0-9a-f]{40}$`),
-  new RegExp(`^${BJ} studio-import (piloto|verificar) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
+  new RegExp(`^${BJ} studio-import lotes${SET} --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import (validar|estado)${SET}$`),
+  new RegExp(`^${BJ} studio-import ensayo${SET} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import (piloto|verificar${SET}) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
   new RegExp(`^${BJ} studio-import lote --lote=[1-9][0-9]? --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
-  new RegExp(`^${BJ} studio-import revertir --lote=(piloto|todo|[1-9][0-9]?) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
+  new RegExp(`^${BJ} studio-import revertir${SET} --lote=(piloto|todo|[1-9][0-9]?) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
   // Foto de solo lectura de suscripciones, pedidos, pagos y licencias (recuentos y huellas)
   new RegExp(`^${BJ} commercial-integrity$`),
 ];
@@ -169,6 +171,25 @@ export function testTenantDomains(env: string, only: string): Array<{ service: s
 }
 
 /** Quita del registro cualquier cosa con forma de DSN, clave o token antes de mostrarlo. */
+/**
+ * Railway guarda las líneas de registro que son JSON con «message» vacío y los campos en «attributes» ([{key,value}] con el
+ * valor serializado en JSON). Reconstruye la línea JSON original para que no se pierda (p. ej. {orden, ok:false, motivo}).
+ */
+export function logLineText(l: { message?: string | null; attributes?: Array<{ key: string; value: string }> | null }): string {
+  if (l.message && l.message.trim()) return l.message;
+  const attrs = (l.attributes ?? []).filter((a) => a && typeof a.key === "string");
+  if (!attrs.length) return l.message ?? "";
+  const o: Record<string, unknown> = {};
+  for (const a of attrs) {
+    try {
+      o[a.key] = JSON.parse(a.value);
+    } catch {
+      o[a.key] = a.value;
+    }
+  }
+  return JSON.stringify(o);
+}
+
 export const scrub = (s: string) =>
   s
     .replace(/mysql:\/\/[^\s"']+/g, "mysql://***")
