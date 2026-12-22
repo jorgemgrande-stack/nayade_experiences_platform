@@ -215,11 +215,11 @@ export default function HRFiscalLedger() {
           </div>
           <div className="flex items-center gap-4 mt-3 text-xs text-foreground/60">
             <span>Total año IRPF: <strong className="text-info">{fmtEur(quarterSummary?.yearIrpfRetained)}</strong></span>
-            <span className="text-foreground/30">·</span>
+            <span className="text-muted-foreground">·</span>
             <span>SS estimada: <strong className="text-info">{fmtEur(quarterSummary?.yearSsEstimated)}</strong></span>
             {quarterSummary && quarterSummary.yearSsReal > 0 && (
               <>
-                <span className="text-foreground/30">·</span>
+                <span className="text-muted-foreground">·</span>
                 <span>SS real: <strong className="text-success">{fmtEur(quarterSummary.yearSsReal)}</strong></span>
               </>
             )}

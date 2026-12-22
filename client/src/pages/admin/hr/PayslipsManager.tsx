@@ -276,7 +276,7 @@ export default function PayslipsManager() {
                           <a href={r.pdfUrl} target="_blank" rel="noreferrer" className="text-primary hover:text-primary inline-flex items-center gap-1 text-xs">
                             <FileIcon className="w-3 h-3" /> PDF
                           </a>
-                        ) : <span className="text-foreground/30 text-xs">—</span>}
+                        ) : <span className="text-muted-foreground text-xs">—</span>}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className={cn("inline-block px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider border", STATUS_CLASS[r.status])}>
