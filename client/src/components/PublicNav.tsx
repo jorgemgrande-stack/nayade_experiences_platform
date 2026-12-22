@@ -200,10 +200,11 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Selector claro/oscuro: con apariencia propia, solo si la web lo ofrece
   const look = useSiteAppearanceState();
   // «Canjear cupón» (naranja): oscuro sobre fondo claro y claro sobre fondo oscuro, según el fondo real de la cabecera
-  // (color de cabecera propio si la paleta está activa; si no, el modo de la web). Sobre la portada, siempre el oscuro.
+  // (color de cabecera propio si la paleta está activa; si no, el modo de la web). Sobre la portada decide el tono de la cabecera.
   const ap = tenantTheme?.appearance;
   const headerBgNow = ap && look && look.mode === ap.mode ? ap.headerBg : null;
-  const couponOnDark = clear || (centered && !solid) ? false : headerBgNow ? isDarkColor(headerBgNow) : look?.mode === "dark";
+  const overHeroNow = clear || (centered && !solid);
+  const couponOnDark = overHeroNow ? tone === "light" : headerBgNow ? isDarkColor(headerBgNow) : look?.mode === "dark";
   const showToggle = !look || look.choice;
   const isDark = look ? look.mode === "dark" : publicTheme === "dark";
   const toggleMode = look ? look.toggle : togglePublicTheme;
@@ -490,7 +491,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : "text-orange-700 hover:text-orange-800")}>
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : overHeroNow ? "text-orange-800 hover:text-orange-900" : "text-orange-700 hover:text-orange-800")}>
               <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
