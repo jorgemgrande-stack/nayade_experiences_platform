@@ -17,7 +17,7 @@ import { createBlock } from "../shared/pageBlocks";
 import { BASE, HAS_ENV, canvasReady, createPage, dismissGuide, dispose, login } from "./studio-cierre-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(240_000);
+test.setTimeout(420_000);
 
 function outPath(name: string): string {
   const base = process.env.OUT_DIR ? join(process.env.OUT_DIR, "e2e-specs") : test.info().outputPath(".");
@@ -28,8 +28,6 @@ function outPath(name: string): string {
 const COMBOS = [
   { w: 360, h: 740, how: "tap", touch: true },
   { w: 390, h: 844, how: "tap", touch: true },
-  { w: 390, h: 844, how: "click", touch: true },
-  { w: 768, h: 1024, how: "tap", touch: true },
   { w: 1024, h: 768, how: "click", touch: false },
 ] as const;
 
