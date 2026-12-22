@@ -109,3 +109,37 @@ export function linkedPriceView(read: PriceRefRead, status: ProjectionStatus, lo
     state: "available",
   };
 }
+
+/** Periodo que elige el visitante con el selector mensual/anual de la página (global por página). */
+export type BillingPeriod = PriceTariff;
+export const parseBillingPeriod = (v: unknown): BillingPeriod => (v === "yearly" ? "yearly" : "monthly");
+
+/**
+ * Referencia efectiva de un plan enlazado: con el selector activo manda el periodo elegido (`monthly`/`yearly`); sin selector, la
+ * tarifa guardada en el bloque. Una referencia rota o ausente se devuelve tal cual: el periodo nunca la «repara».
+ * Solo cambia la tarifa que se consulta: no crea importes ni reglas; si el catálogo no publica esa tarifa, la proyección dice el estado.
+ */
+export function readWithPeriod(read: PriceRefRead, period: BillingPeriod | null): PriceRefRead {
+  if (read.kind !== "ref" || !period) return read;
+  return { kind: "ref", ref: { ...read.ref, tariff: period } };
+}
+
+const CONTRACT_PATH = /^(?:\/(?:es|de|en|fr))?\/contratacion\/?$/;
+export const CONTRACT_PERIOD_PARAM: Record<PriceTariff, "mensual" | "anual"> = { monthly: "mensual", yearly: "anual" };
+
+/**
+ * Destino de contratación de un plan enlazado: si el botón apunta a `/contratacion`, añade `plan=` (si falta) y `periodo=` con la
+ * tarifa de la referencia efectiva. Cualquier otro destino (otra ruta, otro sitio, ancla) queda intacto. Solo se llama con `canContract`.
+ */
+export function contractHref(url: string, read: PriceRefRead): string {
+  if (read.kind !== "ref") return url;
+  const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url.trim());
+  if (!m || !CONTRACT_PATH.test(m[1])) return url;
+  const qs = new URLSearchParams(m[2] ?? "");
+  if (!qs.get("plan")) qs.set("plan", read.ref.plan);
+  qs.set("periodo", CONTRACT_PERIOD_PARAM[read.ref.tariff]);
+  return `${m[1]}?${qs.toString()}${m[3] ?? ""}`;
+}
+
+/** Hay un plan enlazado (válido o roto): el selector mensual/anual tiene algo que gobernar aunque no haya precios anuales manuales. */
+export const hasLinkedPlan = (plans: Array<Record<string, unknown>>) => plans.some((p) => isLinked(p));

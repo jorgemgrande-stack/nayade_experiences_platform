@@ -76,7 +76,7 @@ describe("priceRef: bloque, inspector y fuente", () => {
   it("el bloque no pinta el precio manual de un plan enlazado ni ningún botón sin estado «available»", () => {
     const v = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
     const card = v.slice(v.indexOf("function PricingPlanCard"), v.indexOf("function CountUp"));
-    expect(card).toContain("const view = linked ? linkedPriceView(read, status, lang) : null;");
+    expect(card).toContain("const view = linked ? linkedPriceView(effRead, status, lang) : null;");
     expect(card).toContain("{view ? (");
     expect(card).toContain("{contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (");
     expect(card).toContain("{contract && itemButton(ed, b.id, p.button2Label");
