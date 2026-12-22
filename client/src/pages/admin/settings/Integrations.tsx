@@ -6,6 +6,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { PanelLoading, PanelError, PanelEmpty } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
+import { retryUnlessDenied } from "@/lib/retryUnlessDenied";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, CircleDashed, Loader2, ShieldCheck } from "lucide-react";
 import { Link, useSearch } from "wouter";
@@ -288,8 +289,8 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
 
 export default function Integrations() {
   const { t, locale } = useI18n();
-  const avail = trpc.integrations.available.useQuery();
-  const list = trpc.integrations.list.useQuery(undefined, { enabled: avail.data?.available === true });
+  const avail = trpc.integrations.available.useQuery(undefined, { retry: retryUnlessDenied });
+  const list = trpc.integrations.list.useQuery(undefined, { enabled: avail.data?.available === true, retry: retryUnlessDenied });
   // Sin plan general (ni administración ni pasarela de pago) solo se llega aquí por un módulo Connect: solo su servicio
   const sub = usePanelSubscription();
   const moduleOnly = sub.mode === "tasks" && !sub.can("admin-panel") && !sub.can("shop-checkout");
@@ -305,6 +306,8 @@ export default function Integrations() {
 
         {avail.isLoading || (avail.data?.available && list.isLoading) ? (
           <PanelLoading />
+        ) : avail.isError ? (
+          <PanelError title={t("settingsPayments.integrations.loadError")} error={avail.error} onRetry={() => void avail.refetch()} />
         ) : !avail.data?.available ? (
           <div className="bg-card border border-border/50 rounded-xl p-5 text-sm text-muted-foreground">
             {t("settingsPayments.integrations.technicalTeam")}
