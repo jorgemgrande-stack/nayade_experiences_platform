@@ -140,7 +140,8 @@ export default function PublicLayout({
         style={brand ?? undefined}
       >
         <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        {/* Mientras carga, con cabecera centrada no se reserva el margen: si la página empieza por un héroe lo perdería y todo el contenido saltaría 64 px (CLS) */}
+        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && !(loading && centered) && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />
