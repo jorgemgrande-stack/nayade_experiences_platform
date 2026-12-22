@@ -484,7 +484,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-50">
+            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full gap-1.5 text-orange-700 hover:text-orange-800 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300">
               <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                 {siteText.couponCta}
@@ -545,7 +545,11 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
         !collapsed && (centered && wide ? "xl:hidden" : "lg:hidden"),
         "bg-white border-t border-border shadow-xl overflow-hidden transition-all duration-300",
         isOpen ? "max-h-[80vh] overflow-y-auto" : "max-h-0"
-      )}>
+      )}
+        // Cerrado: los enlaces siguen en el DOM (animación) pero no se enfocan ni se leen
+        aria-hidden={!isOpen}
+        inert={!isOpen || undefined}
+      >
         <div className="container py-4 space-y-1">
           {navLinks.map((link) => (
             <div key={link.href}>
@@ -627,7 +631,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             </Button>
             )}
             {showCoupon && (
-            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-500 hover:bg-orange-50 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
+            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full border-orange-200 text-orange-700 hover:bg-orange-50 dark:text-orange-400 gap-2" onClick={() => mobileNavigate("/canjear-cupon")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
               {siteText.couponCta}
             </Button>
