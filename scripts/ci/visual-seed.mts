@@ -224,6 +224,13 @@ async function seedTanda3(c: { ess: Ess; co: "a" | "b"; ck: string; rep: { ok: n
     const ord = await first("SELECT id FROM hospo_orders ORDER BY id LIMIT 1");
     const mi = await first("SELECT id FROM restaurant_menu_items ORDER BY id LIMIT 1");
     if (ord && mi) { await m("restaurantNet.addItem", { orderId: ord, menuItemId: mi, quantity: 2 }); await m("restaurantNet.fireItems", { orderId: ord }); }
+    // Segunda comanda, con platos marchados y SIN cobrar: es la que ve la pantalla de cocina
+    const mesa2 = await first("SELECT id FROM dining_tables ORDER BY id DESC LIMIT 1");
+    if (mesa2 && mi) {
+      await m("restaurantNet.openOrder", { tableId: mesa2, guests: 2, customerName: "[LAB] Mesa cocina" });
+      const ord2 = await first("SELECT id FROM hospo_orders ORDER BY id DESC LIMIT 1");
+      if (ord2 && ord2 !== ord) { await m("restaurantNet.addItem", { orderId: ord2, menuItemId: mi, quantity: 1 }); await m("restaurantNet.fireItems", { orderId: ord2 }); }
+    }
     if (ord && ses) await m("restaurantNet.checkout", { orderId: ord, sessionId: ses, payments: [{ method: "cash", amount: 19 }] });
   }
 

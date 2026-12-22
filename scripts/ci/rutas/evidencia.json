@@ -7,6 +7,6 @@
   "/admin/care-net/reservas": "Cliente exclusivo A|Masaje",
   "/admin/travel/informes": "Expedientes creados\\s+[1-9]",
   "/admin/restaurant-net/informes": "Comandas cobradas\\s+[1-9]",
-  "/admin/configuracion/postmark": "reservas-lab@lab\\.invalid",
+  "/admin/configuracion/postmark": "Completado[\\s\\S]*Guardado:",
   "/admin/cms/idiomas/lab-pagina/en": "\\[LAB\\]"
 }
