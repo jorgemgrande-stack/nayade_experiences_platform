@@ -1,5 +1,6 @@
 import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { PanelError } from "@/components/admin/PanelStates";
 import { trpc } from "@/lib/trpc";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -96,6 +97,18 @@ export default function ConfigStatus() {
       <AdminLayout>
         <div className="flex justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  // Si falla la lectura de lo que se muestra, no se pinta todo como «pendiente»: error con reintento
+  const failed = settingsQ.isError ? settingsQ : technical && flagsQ.isError ? flagsQ : technical && envQ.isError ? envQ : null;
+  if (failed) {
+    return (
+      <AdminLayout>
+        <div className="max-w-4xl mx-auto px-4 py-8">
+          <PanelError error={failed.error} onRetry={() => failed.refetch()} />
         </div>
       </AdminLayout>
     );

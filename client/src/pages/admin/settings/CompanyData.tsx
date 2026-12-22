@@ -90,6 +90,10 @@ export default function CompanyData() {
   if (status.isError) {
     return <PanelError error={status.error} onRetry={() => status.refetch()} title={t("settingsCompany.loadError")} />;
   }
+  // Si falla la lectura de los ajustes (datos de contacto fiscal), no se deja un spinner infinito
+  if (settingsQ.isError) {
+    return <PanelError error={settingsQ.error} onRetry={() => settingsQ.refetch()} title={t("settingsCompany.loadError")} />;
+  }
   if (!v || !extra) {
     return (
       <div className="flex items-center justify-center h-64">
