@@ -13,13 +13,21 @@
  *
  * Las credenciales solo se leen del entorno. Sin ellas, la prueba se omite.
  */
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import { createBlock } from "../shared/pageBlocks";
 import { BASE, HAS_ENV, canvasReady, createPage, dismissGuide, dispose, login, trpc } from "./studio-cierre-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.use({ baseURL: BASE || undefined });
+
+/** Carpeta de artefactos: la que sube el flujo (OUT_DIR/e2e-specs) o, sin ella, la de la prueba. Nunca va a git. */
+function outPath(name: string): string {
+  const base = process.env.OUT_DIR ? join(process.env.OUT_DIR, "e2e-specs") : test.info().outputPath(".");
+  mkdirSync(base, { recursive: true });
+  return join(base, name);
+}
 
 const WIDTHS = [390, 768, 1366, 1440, 1920] as const;
 const KNOWN_404 = /\/_corp\/context|\/api\/ghl\/inbox\/stream/;
@@ -315,13 +323,21 @@ async function runWidth(browser: Browser, w: number) {
   page.on("pageerror", (e) => probe.pagina.push(String(e.message).slice(0, 160)));
   page.on("response", (r) => { if (r.status() >= 400 && !KNOWN_404.test(r.url())) probe.red.push(`${r.status()} ${r.url().replace(/\?.*/, "").slice(0, 120)}`); });
 
-  const shot = async (name: string, full = false) => { await page.screenshot({ path: info.outputPath(`${w}-${name}.jpg`), type: "jpeg", quality: 50, fullPage: full }).catch(() => undefined); };
+  const tStart = performance.now();
+  const detail = (name: string, where: string, a: any) => {
+    const pick = (k: string, n: number) => (a[k] as any[]).slice(0, n);
+    const d = { fuera: pick("offscreen", 6), contenedores: pick("containerOverflow", 4), tapados: pick("covered", 5), solapes: pick("overlaps", 5), sinNombre: pick("noName", 6), sinEtiqueta: pick("noLabel", 4), objetivos24: pick("tiny", 5), fuente12: pick("fontSmall", 8), contraste: pick("contrast", 8) };
+    console.log(`[responsive-det] ${w} ${name} ${where} ` + JSON.stringify(d));
+  };
+  const shot = async (name: string, full = false) => { await page.screenshot({ path: outPath(`${w}-${name}.jpg`), type: "jpeg", quality: 50, fullPage: full }).catch(() => undefined); };
   const audit = async (name: string, canvas?: Frame) => {
     const main = await page.evaluate(auditInPage, { maxList: 12 });
     const entry: any = { main, resumen: shortAudit(main) };
     if (canvas) { entry.canvas = await canvas.evaluate(auditInPage, { maxList: 12 }).catch(() => null); if (entry.canvas) entry.resumenLienzo = shortAudit(entry.canvas); }
     results[name] = entry;
-    console.log(`[responsive] ${w} ${name} ` + JSON.stringify(entry.resumen) + (entry.resumenLienzo ? " LIENZO " + JSON.stringify(entry.resumenLienzo) : ""));
+    console.log(`[responsive] ${w} ${name} ${((performance.now() - tStart) / 1000).toFixed(0)}s ` + JSON.stringify(entry.resumen) + (entry.resumenLienzo ? " LIENZO " + JSON.stringify(entry.resumenLienzo) : ""));
+    detail(name, "main", main);
+    if (entry.canvas) detail(name, "lienzo", entry.canvas);
   };
   const state = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e: any) { results[name] = { noAlcanzado: String(e?.message ?? e).split("\n")[0].slice(0, 200) }; console.log(`[responsive] ${w} ${name} NO ALCANZADO: ${results[name].noAlcanzado}`); }
@@ -436,14 +452,14 @@ async function runWidth(browser: Browser, w: number) {
       const a = await p.evaluate(auditInPage, { maxList: 12 });
       results[name] = { main: a, resumen: shortAudit(a) };
       console.log(`[responsive] ${w} ${name} ` + JSON.stringify(results[name].resumen));
-      await p.screenshot({ path: info.outputPath(`${w}-${name}.jpg`), type: "jpeg", quality: 45, fullPage: true }).catch(() => undefined);
+      await p.screenshot({ path: outPath(`${w}-${name}.jpg`), type: "jpeg", quality: 45, fullPage: true }).catch(() => undefined);
       await p.close();
     });
   }
 
   results["errores"] = { consola: [...new Set(probe.consola)].slice(0, 20), pagina: [...new Set(probe.pagina)].slice(0, 20), red: [...new Set(probe.red)].slice(0, 20) };
   console.log(`[responsive] ${w} ERRORES ` + JSON.stringify(results["errores"]));
-  const file = info.outputPath(`responsive-${w}.json`);
+  const file = outPath(`responsive-${w}.json`);
   writeFileSync(file, JSON.stringify({ ancho: w, emulacionMovil: w === 390, resultados: results }, null, 1));
   await info.attach(`responsive-${w}.json`, { path: file, contentType: "application/json" });
   await ctx.close();

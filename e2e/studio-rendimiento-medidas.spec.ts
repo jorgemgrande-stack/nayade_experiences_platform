@@ -12,7 +12,8 @@
  *
  * Las credenciales solo se leen del entorno. Sin ellas, la prueba se omite.
  */
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { test, expect, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import { createBlock } from "../shared/pageBlocks";
@@ -20,6 +21,13 @@ import { BASE, HAS_ENV, canvasReady, createPage, dismissGuide, dispose, login, t
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.use({ baseURL: BASE || undefined });
+
+/** Carpeta de artefactos: la que sube el flujo (OUT_DIR/e2e-specs) o, sin ella, la de la prueba. Nunca va a git. */
+function outPath(name: string): string {
+  const base = process.env.OUT_DIR ? join(process.env.OUT_DIR, "e2e-specs") : test.info().outputPath(".");
+  mkdirSync(base, { recursive: true });
+  return join(base, name);
+}
 
 const REPS = 3;
 const KNOWN_404 = /\/_corp\/context|\/api\/ghl\/inbox\/stream/;
@@ -329,7 +337,7 @@ async function suite(browser: Browser, page: Page, limited: boolean, only?: stri
     console.log(`[rendimiento] ${perfil} ERRORES ` + JSON.stringify(errs));
     results["COMPRESION_Y_CACHE_DEL_SERVIDOR_DE_LABORATORIO"] = { muestras: [], resumen: null, extra: [compresion] };
     const all = { perfil, entorno: "LABORATORIO (runner de Actions, sin compresion ni CDN de produccion; NO son datos de campo)", repeticiones: REPS, resultados: results, errores: errs };
-    const file = test.info().outputPath(`rendimiento-${perfil.toLowerCase()}.json`);
+    const file = outPath(`rendimiento-${perfil.toLowerCase()}.json`);
     writeFileSync(file, JSON.stringify(all, null, 1));
     // Una línea por bloque de resultados para leerlas desde el registro del job
     for (const [k, v] of Object.entries(results)) console.log(`[rendimiento-extra] ${k} ` + JSON.stringify(v.extra));
