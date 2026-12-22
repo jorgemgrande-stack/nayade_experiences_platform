@@ -537,7 +537,7 @@ export default function DailyActivities() {
               )}>
               {opt.label}
               {opt.value !== "all" && (
-                <span className="ml-1.5 opacity-60">
+                <span className="ml-1.5">
                   ({opt.value === "sin_monitor" ? sinMonitor
                     : opt.value === "sin_hora" ? sinHora
                     : opt.value === "incidencia" ? incidencias
