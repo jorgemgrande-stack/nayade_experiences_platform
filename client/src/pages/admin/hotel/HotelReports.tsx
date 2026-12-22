@@ -31,6 +31,14 @@ function TaxSetting() {
     onError: (e) => toast.error(e.message),
   });
   if (isPmsNotInstalled(q.error)) return null;
+  if (q.error) {
+    return (
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Percent className="h-4 w-4" /> IVA del alojamiento</CardTitle></CardHeader>
+        <CardContent><PanelError error={q.error} onRetry={() => void q.refetch()} /></CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Percent className="h-4 w-4" /> IVA del alojamiento</CardTitle></CardHeader>
@@ -39,7 +47,7 @@ function TaxSetting() {
           <Label className="text-xs">Tipo (%)</Label>
           <Input aria-label="Tipo (%)" inputMode="decimal" className="w-28" value={value} onChange={(e) => setValue(e.target.value)} />
         </div>
-        <Button size="sm" disabled={save.isPending} onClick={() => {
+        <Button size="sm" disabled={save.isPending || !q.data} onClick={() => {
           const bp = Math.round(Number(value.replace(",", ".")) * 100);
           if (!Number.isFinite(bp)) return toast.error("Valor no válido");
           save.mutate({ accommodationTaxBp: bp });
