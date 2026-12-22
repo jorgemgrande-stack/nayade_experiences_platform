@@ -10,7 +10,7 @@ import { Evidencia, nuevoContexto } from "./studio-autonomia-helpers";
 import { cicloFormulario, recorridoAdjuntos, recorridoPrecarga, type FormSpec } from "./studio-formularios-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(290_000);
+test.setTimeout(200_000);
 
 const presupuesto: FormSpec = {
   clave: "presupuesto", titulo: "Pide presupuesto QA", intro: "Adjunta lo que tengas.", enviar: "Pedir presupuesto QA", exito: "Presupuesto solicitado.",

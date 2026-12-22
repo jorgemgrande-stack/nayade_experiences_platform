@@ -23,7 +23,7 @@ export class Evidencia {
   rows: Array<{ id: string; estado: "OK" | "FALLA" | "NOTA"; detalle: string }> = [];
   constructor(readonly etiqueta: string, private readonly page?: Page) {}
   private push(estado: "OK" | "FALLA" | "NOTA", id: string, detalle: string) {
-    const d = detalle.replace(/\s+/g, " ").slice(0, 700);
+    const d = detalle.replace(/\x1b\[[0-9;]*m/g, "").replace(/\s+/g, " ").slice(0, 700);
     this.rows.push({ id, estado, detalle: d });
     console.log(`[EV] ${this.etiqueta} | ${estado} | ${id} | ${d}`);
   }
@@ -32,7 +32,7 @@ export class Evidencia {
       await test.step(id, fn as () => Promise<void>);
       this.push("OK", id, "");
     } catch (e) {
-      this.push("FALLA", id, (e as Error).message.split("\n").slice(0, 6).join(" ").slice(0, 600));
+      this.push("FALLA", id, (e as Error).message.split("\n").slice(0, 6).join(" ").slice(0, 900));
       // Un menú o diálogo abierto por el paso fallido no debe arrastrar al siguiente
       await this.page?.keyboard.press("Escape").catch(() => undefined);
       await this.page?.keyboard.press("Escape").catch(() => undefined);
@@ -94,6 +94,11 @@ export async function seleccionar(page: Page, id: string): Promise<Frame> {
   const fr = await canvasReady(page, 1);
   await fr.locator(`[data-studio-block="${id}"]`).first().click({ position: { x: 12, y: 12 } });
   const ins = inspector(page);
+  if (!(await ins.isVisible().catch(() => false))) {
+    // Con los paneles ocultos (anchos estrechos) seleccionar no abre el inspector: sale el botón flotante «Opciones de «…»»
+    const flotante = page.getByRole("button", { name: /^Opciones de «/ });
+    if (await flotante.isVisible().catch(() => false)) await flotante.click();
+  }
   if (!(await ins.isVisible().catch(() => false))) {
     const b = page.getByRole("button", { name: "Mostrar inspector", exact: true });
     if (await b.isVisible().catch(() => false)) await b.click();

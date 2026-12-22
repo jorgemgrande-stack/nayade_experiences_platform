@@ -12,7 +12,7 @@ import { Evidencia, nuevoContexto } from "./studio-autonomia-helpers";
 import { cicloFormulario, formularioPublico, recorridoError, recorridoPrecarga, recorridoUtm, simularDestino, PERSONA, type FormSpec } from "./studio-formularios-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
-test.setTimeout(290_000);
+test.setTimeout(200_000);
 
 const contacto: FormSpec = {
   clave: "contacto", titulo: "Escríbenos QA", intro: "Cuéntanos qué necesitas.", enviar: "Enviar consulta QA", exito: "Recibido: te respondemos en un día laborable.",
@@ -43,6 +43,7 @@ const demostracion: FormSpec = {
 };
 
 test("Formulario de contacto: construir, probar sin efectos, publicar y recorrer (1440, 768 y 390 px)", async ({ browser }) => {
+  test.setTimeout(300_000);
   const ctx = await nuevoContexto(browser, { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const ev = new Evidencia("contacto", page);

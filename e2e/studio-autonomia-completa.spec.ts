@@ -19,7 +19,7 @@ test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.setTimeout(420_000);
 
 const { defaultBrowserType: _t, ...pixel } = devices["Pixel 7"];
-const porTipo = (bs: any[], t: string) => bs.find((b) => b.type === t);
+const porId = (bs: any[], id: string) => bs.find((b) => b.id === id);
 
 async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, ancho: number, ligero: boolean) {
   const token = rnd();
@@ -31,6 +31,8 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
   const seoDesc = `Descripcion SEO de laboratorio ${token}`;
   let creada = false;
   const errores: string[] = [];
+  const recursos404 = new Set<string>();
+  page.on("response", (r) => { if (r.status() >= 400) recursos404.add(`${r.status()} ${new URL(r.url()).pathname}`.slice(0, 120)); });
   page.on("pageerror", (e) => errores.push(`pageerror: ${e.message.slice(0, 200)}`));
   page.on("console", (m) => { if (m.type() === "error") errores.push(`console: ${m.text().slice(0, 200)}`); });
   const ids: Record<string, string> = {};
@@ -60,7 +62,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await abrirIzquierdo(page, "Añadir");
       const buscar = page.getByLabel("Buscar en la biblioteca");
       const panel = page.locator("[data-studio-library]");
-      for (const q of ["filtrable", "cotizador", "calculadora", "filtro"]) {
+      for (const q of ["comparativa", "periodo", "filtrable", "cotizador", "calculadora", "filtro"]) {
         await buscar.fill(q);
         await page.waitForTimeout(400);
         const hay = await panel.getByRole("button", { name: /: / }).count();
@@ -80,7 +82,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await page.keyboard.press("Control+A");
       await page.keyboard.type(marca);
       await abrirIzquierdo(page, "Añadir"); // sacar el foco confirma el cambio
-      await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "text")?.data?.html ?? ""), { timeout: 30_000 }).toContain(marca);
+      await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.text)?.data?.html ?? ""), { timeout: 30_000 }).toContain(marca);
       await cerrarCapas(page);
     });
 
@@ -91,12 +93,15 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await inspector(page).getByRole("combobox", { name: "A dónde lleva" }).click();
       await page.getByRole("option", { name: /^Otra dirección/ }).click();
       await inspector(page).getByLabel("Dirección del enlace").fill("/contacto");
-      await expect.poll(async () => porTipo(await bloquesDe(page, slug), "button")?.data, { timeout: 30_000 }).toMatchObject({ label: "Contáctanos", url: expect.stringContaining("contacto") });
+      await expect.poll(async () => porId(await bloquesDe(page, slug), ids.button)?.data, { timeout: 30_000 }).toMatchObject({ label: "Contáctanos", url: expect.stringContaining("contacto") });
     });
     await ev.paso("04b Modificar el enlace del botón a otra dirección", async () => {
       await seleccionar(page, ids.button);
+      // Al reabrir, el enlace «/contacto» se muestra como la página «Contacto»: para otra dirección se vuelve a elegir «Otra dirección»
+      await inspector(page).getByRole("combobox", { name: "A dónde lleva" }).click();
+      await page.getByRole("option", { name: /^Otra dirección/ }).click();
       await inspector(page).getByLabel("Dirección del enlace").fill("/contacto?origen=qa");
-      await expect.poll(async () => String(porTipo(await bloquesDe(page, slug), "button")?.data?.url ?? ""), { timeout: 30_000 }).toContain("origen=qa");
+      await expect.poll(async () => String(porId(await bloquesDe(page, slug), ids.button)?.data?.url ?? ""), { timeout: 30_000 }).toContain("origen=qa");
     });
 
     if (!ligero) {
@@ -105,23 +110,23 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await ev.paso("05 Subir una imagen (login por formulario) y su descripción", async () => {
         await seleccionar(page, ids.image);
         await inspector(page).locator('input[type="file"]').first().setInputFiles({ name: "muestra-qa.png", mimeType: "image/png", buffer: pngMuestra(160) });
-        await expect.poll(async () => porTipo(await bloquesDe(page, slug), "image")?.data?.url ?? "", { timeout: 60_000 }).not.toBe("");
-        urlImagen = String(porTipo(await bloquesDe(page, slug), "image").data.url);
+        await expect.poll(async () => porId(await bloquesDe(page, slug), ids.image)?.data?.url ?? "", { timeout: 60_000 }).not.toBe("");
+        urlImagen = String(porId(await bloquesDe(page, slug), ids.image).data.url);
         const alt = inspector(page).getByLabel(/Descripción de la imagen|Texto alternativo|Descripción/i).first();
         if (await alt.isVisible().catch(() => false)) await alt.fill("Foto de muestra del laboratorio");
       });
       await ev.paso("05b Cambiar la imagen por otra", async () => {
         await seleccionar(page, ids.image);
         await inspector(page).locator('input[type="file"]').first().setInputFiles({ name: "muestra-qa-2.png", mimeType: "image/png", buffer: pngMuestra(40) });
-        await expect.poll(async () => String(porTipo(await bloquesDe(page, slug), "image")?.data?.url ?? ""), { timeout: 60_000 }).not.toBe(urlImagen);
+        await expect.poll(async () => String(porId(await bloquesDe(page, slug), ids.image)?.data?.url ?? ""), { timeout: 60_000 }).not.toBe(urlImagen);
       });
       await ev.paso("05c Carrusel: «Añadir imagen» + subida (fricción conocida: ranura vacía)", async () => {
         await seleccionar(page, ids.carousel);
         await inspector(page).getByRole("button", { name: "Añadir imagen" }).click();
-        const antes = (porTipo(await bloquesDe(page, slug), "carousel")?.data?.images ?? []).length;
+        const antes = (porId(await bloquesDe(page, slug), ids.carousel)?.data?.images ?? []).length;
         ev.nota("05c imágenes guardadas tras pulsar «Añadir imagen» (sin subir)", String(antes));
         await inspector(page).locator('input[type="file"]').last().setInputFiles({ name: "carrusel-qa.png", mimeType: "image/png", buffer: pngMuestra(90) });
-        await expect.poll(async () => (porTipo(await bloquesDe(page, slug), "carousel")?.data?.images ?? []).filter((i: any) => i.url).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+        await expect.poll(async () => (porId(await bloquesDe(page, slug), ids.carousel)?.data?.images ?? []).filter((i: any) => i.url).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
       });
 
       // ── Pestañas
@@ -129,7 +134,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
         await seleccionar(page, ids.tabs);
         await desplegarItem(page, "Primera pestaña");
         await inspector(page).getByLabel("Nombre de la pestaña").first().fill("Pestaña QA");
-        await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "tabs")?.data?.items ?? []), { timeout: 30_000 }).toContain("Pestaña QA");
+        await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.tabs)?.data?.items ?? []), { timeout: 30_000 }).toContain("Pestaña QA");
       });
 
       // ── Precios: editar plan, selector mensual/anual, origen del precio
@@ -138,12 +143,12 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
         await desplegarItem(page, "Básico");
         await inspector(page).getByLabel("Nombre del plan").first().fill("Plan QA");
         await inspector(page).getByLabel("Precio", { exact: true }).first().fill("19 €");
-        await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "pricing")?.data?.plans ?? []), { timeout: 30_000 }).toContain("Plan QA");
+        await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.pricing)?.data?.plans ?? []), { timeout: 30_000 }).toContain("Plan QA");
       });
       await ev.paso("07b Selector mensual/anual: activarlo y escribir el precio anual", async () => {
         await seleccionar(page, ids.pricing);
         await inspector(page).getByRole("radiogroup", { name: "Selector mensual / anual" }).getByRole("radio", { name: /^Mostrar/ }).click();
-        await expect.poll(async () => porTipo(await bloquesDe(page, slug), "pricing")?.data?.billing, { timeout: 30_000 }).toBe("on");
+        await expect.poll(async () => porId(await bloquesDe(page, slug), ids.pricing)?.data?.billing, { timeout: 30_000 }).toBe("on");
         await desplegarItem(page, "Plan QA");
         const anual = inspector(page).getByLabel(/Precio anual/).first();
         if (await anual.isVisible().catch(() => false)) await anual.fill("190 €");
@@ -165,7 +170,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
         await seleccionar(page, ids.comparison);
         await desplegarItem(page, "Básico");
         await inspector(page).getByLabel("Nombre de la opción").first().fill("Opción QA");
-        await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "comparison")?.data?.cols ?? []), { timeout: 30_000 }).toContain("Opción QA");
+        await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.comparison)?.data?.cols ?? []), { timeout: 30_000 }).toContain("Opción QA");
       });
       await ev.paso("08b Comparativa: «Precio de esta opción» (Del catálogo) y qué se ve sin fuente", async () => {
         await seleccionar(page, ids.comparison);
@@ -179,10 +184,10 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       });
       await ev.paso("08c Comparativa: añadir un grupo y una fila", async () => {
         await seleccionar(page, ids.comparison);
-        const n0 = (porTipo(await bloquesDe(page, slug), "comparison")?.data?.rows ?? []).length;
+        const n0 = (porId(await bloquesDe(page, slug), ids.comparison)?.data?.rows ?? []).length;
         await inspector(page).getByRole("button", { name: "Añadir grupo" }).click();
         await inspector(page).getByRole("button", { name: /^Añadir fila$/ }).click();
-        await expect.poll(async () => (porTipo(await bloquesDe(page, slug), "comparison")?.data?.rows ?? []).length, { timeout: 30_000 }).toBe(n0 + 2);
+        await expect.poll(async () => (porId(await bloquesDe(page, slug), ids.comparison)?.data?.rows ?? []).length, { timeout: 30_000 }).toBe(n0 + 2);
       });
     }
 
@@ -200,20 +205,19 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
 
     // ── Duplicar, eliminar, deshacer
     await ev.paso("10 Duplicar, eliminar y deshacer", async () => {
-      await abrirIzquierdo(page, "Estructura");
+      // En anchos estrechos cada acción cierra el panel (se abre el inspector del bloque): se vuelve a abrir antes de cada paso
+      const filas = async () => { await abrirIzquierdo(page, "Estructura"); await expect(listaEstructura(page).first()).toBeVisible({ timeout: 30_000 }); return listaEstructura(page); };
       const bloques = await bloquesDe(page, slug);
       const n0 = bloques.length;
-      const idx = bloques.findIndex((b) => b.type === "text");
-      await expect(listaEstructura(page).first()).toBeVisible({ timeout: 30_000 });
-      await listaEstructura(page).nth(idx).getByRole("button", { name: "Duplicar bloque" }).click();
-      await expect(listaEstructura(page)).toHaveCount(n0 + 1);
+      const idx = bloques.findIndex((b) => b.id === ids.text);
+      await (await filas()).nth(idx).getByRole("button", { name: "Duplicar bloque" }).click();
       await expect.poll(async () => (await bloquesDe(page, slug)).length, { timeout: 30_000 }).toBe(n0 + 1);
-      await listaEstructura(page).nth(idx + 1).getByRole("button", { name: "Eliminar bloque" }).click();
-      await expect(listaEstructura(page)).toHaveCount(n0);
+      await expect(await filas()).toHaveCount(n0 + 1);
+      await (await filas()).nth(idx + 1).getByRole("button", { name: "Eliminar bloque" }).click();
+      await expect.poll(async () => (await bloquesDe(page, slug)).length, { timeout: 30_000 }).toBe(n0);
       await page.getByRole("button", { name: "Deshacer", exact: true }).first().click();
-      await expect(listaEstructura(page), "Deshacer devuelve el bloque eliminado").toHaveCount(n0 + 1);
-      await listaEstructura(page).nth(idx + 1).getByRole("button", { name: "Eliminar bloque" }).click();
-      await expect(listaEstructura(page)).toHaveCount(n0);
+      await expect.poll(async () => (await bloquesDe(page, slug)).length, { timeout: 30_000, message: "Deshacer devuelve el bloque eliminado" }).toBe(n0 + 1);
+      await (await filas()).nth(idx + 1).getByRole("button", { name: "Eliminar bloque" }).click();
       await expect.poll(async () => (await bloquesDe(page, slug)).length, { timeout: 30_000 }).toBe(n0);
       await cerrarCapas(page);
     });
@@ -231,7 +235,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await seleccionar(page, ids.button);
       await inspector(page).getByRole("tab", { name: "Avanzado" }).click();
       await inspector(page).getByRole("switch", { name: "Móvil" }).click();
-      await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "button")?.style?.hideOn ?? []), { timeout: 30_000 }).toContain("mobile");
+      await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.button)?.style?.hideOn ?? []), { timeout: 30_000 }).toContain("mobile");
     });
 
     // ── Guardar, cerrar, reabrir
@@ -264,7 +268,13 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
 
     // ── Vista previa
     await ev.paso("14 Vista previa del borrador", async () => {
-      const [pv] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Vista previa", exact: true }).click()]);
+      // Por debajo de 640 px el botón no está en la barra: sale en «Más opciones»
+      const abrir = async () => {
+        const boton = page.getByRole("button", { name: "Vista previa", exact: true });
+        if (await boton.isVisible().catch(() => false)) await boton.click();
+        else { await page.getByRole("button", { name: "Más opciones", exact: true }).click(); await page.getByRole("menuitem", { name: "Vista previa del borrador" }).click(); }
+      };
+      const [pv] = await Promise.all([context.waitForEvent("page"), abrir()]);
       await pv.waitForLoadState("domcontentloaded");
       await expect(pv.locator("body")).toContainText(marca, { timeout: 60_000 });
       await pv.close();
@@ -317,7 +327,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await page.keyboard.press("Control+A");
       await page.keyboard.type(corregido);
       await abrirIzquierdo(page, "Añadir");
-      await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "text")?.data?.html ?? ""), { timeout: 30_000 }).toContain(corregido);
+      await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.text)?.data?.html ?? ""), { timeout: 30_000 }).toContain(corregido);
       await cerrarCapas(page);
       await publicarUI(page);
       await page.goto("/" + slug, { waitUntil: "domcontentloaded" });
@@ -338,7 +348,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       await expect(dlg).toBeVisible({ timeout: 15_000 });
       await dlg.getByRole("button", { name: /Recuperar/ }).last().click();
       await expect(dlg).toBeHidden({ timeout: 30_000 });
-      await expect.poll(async () => JSON.stringify(porTipo(await bloquesDe(page, slug), "text")?.data?.html ?? ""), { timeout: 30_000 }).toContain(marca);
+      await expect.poll(async () => JSON.stringify(porId(await bloquesDe(page, slug), ids.text)?.data?.html ?? ""), { timeout: 30_000 }).toContain(marca);
       await page.keyboard.press("Escape");
       await cerrarCapas(page);
       await publicarUI(page);
@@ -362,6 +372,7 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       ev.nota("20 estado HTTP de la página retirada", String(r?.status()));
     });
   } finally {
+    ev.nota("respuestas HTTP >= 400 durante el recorrido", recursos404.size ? [...recursos404].slice(0, 12).join(" | ") : "ninguna");
     ev.nota("errores de consola/página", errores.length ? errores.slice(0, 6).join(" || ") : "ninguno");
     if (creada) await dispose(page, slug);
   }

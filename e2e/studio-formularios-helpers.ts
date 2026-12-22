@@ -6,7 +6,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEFAULT_FORM_ERROR_MESSAGE } from "../shared/pageBlocks";
 import { BASE, canvasReady, dismissGuide, dispose, login, rnd, trpc } from "./studio-cierre-helpers";
-import { Evidencia, abrirIzquierdo, anadirBloque, bloquesDe, cerrarCapas, crearPaginaUI, inspector, modoProfesional, publicarUI, segmentado, seleccionar } from "./studio-autonomia-helpers";
+import { Evidencia, abrirIzquierdo, anadirBloque, bloquesDe, cerrarCapas, crearPaginaUI, desplegarItem, inspector, modoProfesional, publicarUI, segmentado, seleccionar } from "./studio-autonomia-helpers";
 
 export const PERSONA = { nombre: "Persona Ficticia QA", correo: "persona.ficticia@qa-ficticio.invalid", telefono: "000 000 000" };
 
@@ -60,8 +60,8 @@ export async function construirFormulario(page: Page, slug: string, ev: Evidenci
       await seleccionar(page, id);
       const ins = inspector(page);
       await ins.getByRole("button", { name: /^Añadir campo$/ }).click();
-      const ultimo = ins.locator("button[aria-expanded]").last();
-      if ((await ultimo.getAttribute("aria-expanded")) !== "true") await ultimo.click();
+      // El campo nuevo nace con el nombre «Nuevo campo» (los desplegables del inspector también llevan aria-expanded: no sirve «el último»)
+      await desplegarItem(page, "Nuevo campo");
       await ins.getByLabel("Tipo de campo").click();
       await page.getByRole("option", { name: c.tipo, exact: true }).click();
       await ins.getByLabel("Pregunta o etiqueta").fill(c.etiqueta);
@@ -216,8 +216,11 @@ export async function recorridoPublico(page: Page, slug: string, ev: Evidencia, 
   await ev.paso(`${f.clave} · antispam visible: campo trampa invisible y fuera de pantalla`, async () => {
     const trampa = form.locator('input[name="website"]');
     await expect(trampa).toHaveCount(1);
-    expect(await trampa.isVisible(), "el campo trampa no debe verse").toBe(false);
+    // Está fuera de pantalla (a la izquierda) y mide 1 px: ni se ve ni se alcanza con el tabulador
+    const caja = await trampa.boundingBox();
+    expect(caja === null || caja.x + caja.width <= 0, `el campo trampa debe quedar fuera de pantalla: ${JSON.stringify(caja)}`).toBe(true);
     expect(await trampa.getAttribute("tabindex")).toBe("-1");
+    expect(await trampa.evaluate((e) => !!e.closest("[aria-hidden='true']")), "oculto a lectores de pantalla").toBe(true);
   });
   await ev.paso(`${f.clave} · validación: enviar vacío muestra errores y NO envía`, async () => {
     await form.getByRole("button", { name: f.enviar, exact: true }).click();
