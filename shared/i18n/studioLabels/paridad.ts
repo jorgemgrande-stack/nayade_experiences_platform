@@ -221,6 +221,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Hay {n} campos con el uso «{role}»: el CRM solo usará el primero.": "Es gibt {n} Felder mit der Verwendung „{role}“: Das CRM verwendet nur das erste.",
   "El campo obligatorio «{label}» no tiene opciones: nadie podría enviar el formulario.": "Das Pflichtfeld „{label}“ hat keine Optionen: Niemand könnte das Formular absenden.",
   "El campo «{label}» no tiene opciones que elegir.": "Das Feld „{label}“ hat keine Optionen zur Auswahl.",
+  "La verificación antirrobots está activada pero la empresa no tiene sus claves en Integraciones: el servidor rechazaría todos los envíos de este formulario.": "Die Anti-Roboter-Prüfung ist aktiviert, aber das Unternehmen hat keine Schlüssel unter Integrationen: Der Server würde alle Einsendungen dieses Formulars ablehnen.",
   "El campo «{label}» solo se muestra si «{ref}», pero esa pregunta no existe antes de él: se mostrará siempre.": "Das Feld „{label}“ wird nur angezeigt, wenn „{ref}“, aber diese Frage steht nicht davor: Es wird immer angezeigt.",
   "Correo": "E-Mail",
   "Nombre": "Name",
