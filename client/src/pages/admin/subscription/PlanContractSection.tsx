@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
+import { PanelError } from "@/components/admin/PanelStates";
 import { CustomTermsSection } from "./CustomTermsSection";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@shared/i18n/core";
@@ -60,6 +61,7 @@ export function PlanContractSection({ isTrial }: { isTrial: boolean }) {
   const plan = trpc.subscription.plan.useQuery(undefined, { retry: false, staleTime: 60_000 });
   const [viewing, setViewing] = useState<number | null>(null);
   const p = plan.data;
+  if (plan.isError && !p) return <PanelError error={plan.error} onRetry={() => { void plan.refetch(); }} />;
   if (!p) return null;
   const c = p.contract;
   const st = c ? orderState(t)[c.state] : undefined;
