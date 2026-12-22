@@ -56,7 +56,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
     onError: (e) => toast.error(errorToastMessage(e)),
   });
 
-  const { data: voucherDetail } = trpc.cancellations.getVoucherById.useQuery(
+  const { data: voucherDetail, isError: voucherDetailError, error: voucherDetailErr, refetch: refetchVoucherDetail } = trpc.cancellations.getVoucherById.useQuery(
     { id: viewModal! },
     { enabled: !!viewModal }
   );
@@ -377,7 +377,9 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <DialogTitle className="flex items-center gap-2 text-foreground">
               <Eye className="w-4 h-4 text-primary" />{" "}{t("crmVouchers.detalleDelBono")}</DialogTitle>
           </DialogHeader>
-          {voucherDetail ? (
+          {voucherDetailError && !voucherDetail ? (
+            <PanelError error={voucherDetailErr} onRetry={() => { void refetchVoucherDetail(); }} />
+          ) : voucherDetail ? (
             <div className="space-y-4 py-1">
               {/* Código y estado */}
               <div className="flex items-center justify-between">

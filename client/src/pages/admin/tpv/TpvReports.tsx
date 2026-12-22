@@ -290,7 +290,9 @@ export default function TpvReports() {
           {query.siteId ? ` · Sede: ${companySites.nameOf(query.siteId)}` : ""}
         </p>
 
-        {reportQ.isLoading ? (
+        {planQ.isError ? (
+          <PanelError error={planQ.error} onRetry={() => planQ.refetch()} title="No se ha podido comprobar el plan del terminal de venta" />
+        ) : reportQ.isLoading ? (
           <PanelLoading label="Calculando informe…" className="py-10" />
         ) : reportQ.isError ? (
           <PanelError error={reportQ.error} onRetry={() => reportQ.refetch()} title="No se ha podido calcular el informe" />

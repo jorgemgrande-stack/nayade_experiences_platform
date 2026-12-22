@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Lock, Banknote, AlertTriangle } from "lucide-react";
+import { PanelError } from "@/components/admin/PanelStates";
 
 interface Props {
   open: boolean;
@@ -30,7 +31,7 @@ export default function TpvCloseSession({ open, sessionId, onClose, onClosed }: 
   const [attemptKey, setAttemptKey] = useState(newAttemptKey);
   useEffect(() => { if (open) setAttemptKey(newAttemptKey()); }, [open]);
 
-  const { data: summary } = trpc.tpv.getSessionSummary.useQuery(
+  const { data: summary, isError: summaryError, error: summaryErr, refetch: refetchSummary } = trpc.tpv.getSessionSummary.useQuery(
     { sessionId },
     { enabled: open }
   );
@@ -75,6 +76,9 @@ export default function TpvCloseSession({ open, sessionId, onClose, onClosed }: 
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
+          {summaryError && !summary && (
+            <PanelError error={summaryErr} onRetry={() => { void refetchSummary(); }} />
+          )}
           {summary && (
             <div className="bg-gray-800 rounded-lg p-3 space-y-2 text-sm">
               <div className="flex justify-between text-gray-400">
@@ -186,7 +190,7 @@ export default function TpvCloseSession({ open, sessionId, onClose, onClosed }: 
                   idempotencyKey: attemptKey,
                 });
               }}
-              disabled={closeMut.isPending}
+              disabled={closeMut.isPending || !summary}
             >
               {closeMut.isPending ? "Cerrando..." : "Cerrar Caja"}
             </Button>
