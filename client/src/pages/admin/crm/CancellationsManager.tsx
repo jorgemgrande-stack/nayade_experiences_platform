@@ -41,6 +41,7 @@ import CancellationDetailModal from "./CancellationDetailModal";
 import { toastError } from "@/lib/errorMessage";
 
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 // ─── Types ────────────────────────────────────────────────────────────────────
 type OperationalStatus =
   | "recibida" | "en_revision" | "pendiente_documentacion"
@@ -272,7 +273,7 @@ export default function CancellationsManager() {
 
   const utils = trpc.useUtils();
 
-  const { data, isLoading, refetch } = trpc.cancellations.listRequests.useQuery({
+  const { data, isLoading, isError, error, refetch } = trpc.cancellations.listRequests.useQuery({
     search: search || undefined,
     operationalStatus: opFilter !== "all" ? opFilter : undefined,
     resolutionStatus: resFilter !== "all" ? resFilter : undefined,
@@ -462,7 +463,14 @@ export default function CancellationsManager() {
                   <td colSpan={10} className="text-center py-12 text-muted-foreground">{t("crmCancellations.cargandoSolicitudes")}</td>
                 </tr>
               )}
-              {!isLoading && rows.length === 0 && (
+              {isError && (
+                <tr>
+                  <td colSpan={10} className="p-4">
+                    <PanelError error={error} onRetry={() => { void refetch(); }} />
+                  </td>
+                </tr>
+              )}
+              {!isLoading && !isError && rows.length === 0 && (
                 <tr>
                   <td colSpan={10} className="text-center py-12">
                     <AlertTriangle className="w-8 h-8 text-muted-foreground mx-auto mb-2" />

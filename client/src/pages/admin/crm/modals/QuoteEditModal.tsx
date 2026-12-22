@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { CatalogConceptSelector, type CatalogProduct } from "@/components/CatalogConceptSelector";
 import { Search, Plus, CheckCircle, RefreshCw, Trash2, Pencil, Gift } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { EUR2, QuoteLineItem, RegimeCell } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -24,7 +25,7 @@ export function QuoteEditModal({
   const { t, format } = useI18n();
   const utils = trpc.useUtils();
   const voc = useVocabulary();
-  const { data, isLoading } = trpc.crm.quotes.get.useQuery({ id: quoteId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.quotes.get.useQuery({ id: quoteId });
   const [title, setTitle] = useState("");
   const [conditions, setConditions] = useState("");
   const [notes, setNotes] = useState("");
@@ -132,6 +133,15 @@ export function QuoteEditModal({
     },
     onError: (e) => toast.error(errorToastMessage(e)),
   });
+
+  if (isError) {
+    return (
+      <DialogContent className="w-[95vw] max-w-2xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading || !initialized) {
     return (

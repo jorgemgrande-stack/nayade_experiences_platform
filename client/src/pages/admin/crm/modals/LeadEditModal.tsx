@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Plus, CheckCircle, RefreshCw, Trash2, Pencil } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { EUR2, FieldError, invalidProps } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -26,7 +27,7 @@ export function LeadEditModal({
   const utils = trpc.useUtils();
   const voc = useVocabulary();
   const [submitted, setSubmitted] = React.useState(false);
-  const { data, isLoading } = trpc.crm.leads.get.useQuery({ id: leadId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.leads.get.useQuery({ id: leadId });
   const { data: leadSources } = trpc.crm.leadSources.list.useQuery();
 
   type ActivityLine = {
@@ -115,6 +116,15 @@ export function LeadEditModal({
     },
     onError: (e) => toast.error(errorToastMessage(e)),
   });
+
+  if (isError) {
+    return (
+      <DialogContent className="max-w-xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading || !form) {
     return (
