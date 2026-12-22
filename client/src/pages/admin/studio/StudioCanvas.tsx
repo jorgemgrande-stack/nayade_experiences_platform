@@ -360,6 +360,8 @@ export default function StudioCanvas() {
     >
       <style>{EDITABLE_CSS}</style>
       <style data-chrome-live>{chromeStyle}</style>
+      {/* Hasta que llega el documento el pie no se pinta: con el marcador de carga el pie quedaba a la vista y, al pintar los bloques, salía de pantalla (CLS 0,16 medido en laboratorio). Un nodo que aparece no cuenta como desplazamiento. */}
+      {(!state || !edit) && <style data-canvas-loading>{"footer{display:none!important}"}</style>}
       <button
         type="button"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded-md focus:px-3 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
