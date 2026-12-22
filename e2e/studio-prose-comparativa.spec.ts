@@ -97,7 +97,7 @@ test("comparativa de tipografía del texto largo", async ({ browser }, testInfo)
       // Una ficha, si el catálogo del laboratorio tiene alguna
       await p.goto("/", { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null);
       await p.waitForTimeout(1500);
-      const href = await p.locator("a[href*='/producto'], a[href*='/ficha'], a[href*='/experiencias/']").first().getAttribute("href").catch(() => null);
+      const href = await p.locator("a[href*='/producto'], a[href*='/ficha'], a[href*='/experiencias/']").first().getAttribute("href", { timeout: 3000 }).catch(() => null);
       if (href) { await p.goto(href, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => null); results[`ficha@${w}`] = { href: href.replace(/[?#].*/, ""), ...(await medirGenerico(p)), cls: await p.evaluate(() => (window as any).__cls) }; }
       else results[`ficha@${w}`] = null;
       log(`ficha@${w}`);
