@@ -46,10 +46,10 @@ const VOICE: NetArea[] = [
   area(
     "Centralita con IA",
     A("Puesta en marcha guiada con tu cuenta de Vapi"),
-    A("Llamadas atendidas por tu asistente de IA"),
-    A("Registro de llamadas con transcripción"),
-    A("Lead y presupuesto borrador desde cada llamada"),
-    A("Estadísticas y revisión de llamadas"),
+    A("Asistente de voz con IA en tu cuenta de Vapi, cuando está conectada"),
+    A("Registro de las llamadas que Vapi envía, con su transcripción"),
+    A("Lead y presupuesto borrador a partir de las llamadas registradas"),
+    A("Revisión de las llamadas registradas"),
     S("Telefonía y centralita convencionales integradas (en piloto: pendiente de la autorización del proveedor)"),
   ),
 ];
@@ -61,7 +61,7 @@ const RECEPTION: NetArea[] = [
     A("Disponibilidad orientativa con tu catálogo y horarios"),
     A("Cada solicitud llega a tu CRM"),
     A("Registro de llamadas y chats con su resultado"),
-    A("Recepcionista por teléfono (cuenta propia de Vapi)"),
+    S("Recepcionista por teléfono con tu cuenta de Vapi (en preparación)"),
     S("Confirmar reservas en firme desde la conversación"),
     S("Atención por WhatsApp desde la recepción"),
   ),
