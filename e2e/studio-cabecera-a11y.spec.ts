@@ -21,15 +21,17 @@ const THEMES: Record<string, Record<string, string>> = {
 const HEADER_KEYS = ["site_header_style", "site_header_tone", "site_header_overlay", "site_header_bg_color", "site_header_text_color", "brand_logo_url"];
 const THEME_KEYS = ["site_appearance", "site_bg_color", "site_text_color", "site_muted_color", "site_accent_color", "site_font_heading", "site_font_body", ...HEADER_KEYS];
 /** Casos de cabecera: portada transparente, centrada con degradado y fondo de cabecera propio oscuro (sin tema oscuro de la web). */
+const LOGO = "https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png";
 const HERO_LIGHT = "#e5e7eb";
 const HERO_DARK = "#1f2937";
 const HEADER_CASES: Record<string, { vals: Record<string, string>; hero?: string }> = {
   "sobre-portada-claro": { vals: { site_header_style: "classic", site_header_overlay: "true", site_header_tone: "dark" }, hero: HERO_LIGHT },
   "sobre-portada-oscuro": { vals: { site_header_style: "classic", site_header_overlay: "true", site_header_tone: "light" }, hero: HERO_DARK },
-  "centrada-tono-dark": { vals: { site_header_style: "centered", site_header_tone: "dark", brand_logo_url: `${BASE}/favicon.ico` }, hero: HERO_LIGHT },
-  "centrada-tono-light": { vals: { site_header_style: "centered", site_header_tone: "light", brand_logo_url: `${BASE}/favicon.ico` }, hero: HERO_DARK },
+  "centrada-tono-dark": { vals: { site_header_style: "centered", site_header_tone: "dark", brand_logo_url: LOGO }, hero: HERO_LIGHT },
+  "centrada-tono-light": { vals: { site_header_style: "centered", site_header_tone: "light", brand_logo_url: LOGO }, hero: HERO_DARK },
   "cabecera-oscura-1": { vals: { site_header_bg_color: "#0f172a" } },
   "cabecera-oscura-2": { vals: { site_header_bg_color: "#4a0d1f" } },
+  "web-oscura-cabecera-clara": { vals: { site_appearance: "fixed", site_bg_color: "#0f172a", site_text_color: "#e2e8f0", site_accent_color: "#38bdf8", site_header_bg_color: "#f8fafc" } },
 };
 const FOC = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
@@ -111,6 +113,7 @@ async function teclado(page: Page) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
   r.trasEscape = { foco: await act(), inert: (await superficie(page) as any).inert, tabulables: (await superficie(page) as any).tabulables };
+  await page.getByRole("button", { name: "Abrir el menú" }).focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
   await page.keyboard.press("Enter");
