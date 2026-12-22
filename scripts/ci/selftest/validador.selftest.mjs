@@ -41,4 +41,8 @@ const cs = (p) => m2.filter((x) => x.route === p).map((x) => x.state);
 ok(c("/anim-entrada") === 0, `animación de entrada: sin falso positivo de contraste (avisos: ${c("/anim-entrada")})`);
 ok(cs("/viejo").includes("redireccion") && cs("/viejo").includes("funcional"), `redirección sin declarar = redireccion; declarada = funcional (${cs("/viejo").join(",")})`);
 ok(c("/oklch-oscuro") === 0, `fondo oscuro en oklch/color-mix: sin falso 1,00 (avisos: ${c("/oklch-oscuro")})`);
+ok(st("/formulario-config") === "funcional", `formulario de configuración con valores no es «sin datos» (estado: ${st("/formulario-config")})`);
+ok(st("/lista-vacia") === "sin-datos", `lista realmente vacía sigue siendo sin-datos (estado: ${st("/lista-vacia")})`);
+ok(st("/con-marca-lab") === "funcional", `datos sembrados [LAB] visibles + «no hay…» en otra zona = funcional (estado: ${st("/con-marca-lab")})`);
+ok(st("/con-evidencia") === "funcional", `evidencia positiva por ruta (cifra sembrada) = funcional (estado: ${st("/con-evidencia")})`);
 process.exit(fallos.length ? 1 : 0);

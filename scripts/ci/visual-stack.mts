@@ -142,7 +142,7 @@ for (const co of ["a", "b"] as const) {
   if (co === "a" && process.env.LAB_DATOS_MINIMOS === "true") {
     const rep = await seedMinimos(ess, co, ck);
     console.log(`Datos mínimos [LAB] (${co}): ${rep.ok} altas correctas, ${rep.fallos.length} fallidas`);
-    for (const f of rep.fallos.slice(0, 40)) console.log(`::warning title=Dato mínimo no creado::${f}`);
+    for (const f of rep.fallos.slice(0, 120)) console.log(`::warning title=Dato mínimo no creado::${f}`);
   }
   seeded[co] = { client, lead };
 }
@@ -152,9 +152,63 @@ if (PERFIL !== "vacia") {
   const r = await ess.m("a", "cms.createSitePage", { title: "Página de laboratorio", slug: "lab-pagina", template: "landing", addToMenu: false }, ck);
   if (r.status !== 200) throw new Error(`createSitePage: ${r.status} ${r.text.slice(0, 300)}`);
   seeded.a.page = "lab-pagina";
+  if (process.env.LAB_DATOS_MINIMOS === "true") { // idioma adicional con una traducción sembrada (pantalla /admin/cms/idiomas/:slug/:locale)
+    for (const [proc, input] of [["cms.i18nAddLocale", { locale: "en" }], ["cms.savePageTranslation", { slug: "lab-pagina", locale: "en", title: "[LAB] Lab page", metaTitle: "[LAB] Lab page", metaDescription: "Laboratory data" }]] as const) {
+      const rr = await ess.m("a", proc, input, ck);
+      console.log(`[seed] ${rr.status === 200 ? "ok   " : "FALLA"} ${proc} ${rr.status} ${rr.status === 200 ? "" : rr.text.slice(0, 160)}`);
+    }
+  }
   void data;
 }
 
+
+// ── Sondas de API del perfil (evidencia licencia ↔ rol): solo escritura de laboratorio, se registran en stack.log ──────
+// [sonda] proc → estado HTTP y mensaje: 403 con «licencia/capacidad» = restricción de LICENCIA; 403 «permiso/rol» = restricción de USUARIO.
+const sonda = async (etiqueta: string, ck: string, proc: string, input: unknown, tipo: "m" | "q" = "m") => {
+  const r = await (tipo === "m" ? ess.m("a", proc, input, ck) : ess.q("a", proc, input, ck));
+  console.log(`[sonda:${etiqueta}] ${tipo === "m" ? "escribe" : "lee   "} ${proc} -> ${r.status} ${String(r.json?.error?.json?.message ?? r.text).replace(/\s+/g, " ").slice(0, 140)}`);
+};
+const SONDAS_LICENCIA: [string, unknown, "m" | "q"][] = [
+  ["crm.clients.create", { name: "[LAB] sonda", email: "sonda@lab.invalid" }, "m"],          // Essential (crm-contacts)
+  ["discounts.create", { code: "SONDA1", name: "[LAB] sonda", discountPercent: 5, maxUses: 1 }, "m"], // Essential (shop-coupons)
+  ["tpv.createRegister", { name: "[LAB] sonda" }, "m"],                                     // Essential (bill-cash)
+  ["tpv.createRegister", { name: "[LAB] sonda 2" }, "m"],                                   // cupo del plan: Essential = 1 caja activa (la segunda debe fallar)
+  ["tpvAdvanced.setRule", { kind: "discount", enabled: true, threshold: 10 }, "m"],        // Connect (pos-advanced): NO contratada en Essential
+  ["hotel.adminCreateRoomType", { slug: "sonda", name: "[LAB] sonda", basePrice: "90.00", maxAdults: 2, maxOccupancy: 2, totalUnits: 1, fiscalRegime: "general", productType: "own" }, "m"], // Net (hotel)
+  ["accountingGeneral.createAccount", { code: "5720999", name: "[LAB] sonda" }, "m"],      // Business (accounting-general)
+  ["hr.settings.update", { ssCompanyPercent: 31.4, defaultHolidayDays: 22, defaultWeeklyHours: 40, irpfDefaultPercent: 15 }, "m"], // people-hr
+  ["multichannel.upsertChannel", { name: "[LAB] sonda", kind: "marketplace", provider: "generic", commissionPct: 1, commissionFixedCents: 0, settlementDays: 7 }, "m"], // multichannel
+];
+const SONDAS_ROL: [string, unknown, "m" | "q"][] = [
+  ["crm.clients.create", { name: "[LAB] sonda", email: "sonda-rol@lab.invalid" }, "m"],
+  ["config.updateSystemSetting", { key: "site_name", value: "sonda" }, "m"],
+  ["integrations.save", { provider: "brevo_marketing", values: { apiKey: "xkeysib-sondafalsa000000000000000" } }, "m"],
+  ["hr.employees.create", { fullName: "[LAB] sonda", dni: "00000002R", email: "sonda-hr@lab.invalid", contractType: "indefinido", contractStart: "2026-01-01", position: "x", department: "x", weeklyHours: 40, irpfPercent: 12, isActive: true }, "m"],
+  ["financial.expenses.create", { date: "2026-12-01", concept: "[LAB] sonda", amount: "1.00" }, "m"],
+];
+if (PERFIL === "limitada") { const ck = await ess.login("a", "admin"); for (const [p, i, t] of SONDAS_LICENCIA) await sonda("limitada", ck, p, i, t); }
+if (PERFIL === "rol-acotado") {
+  const ckA = await ess.login("a", "admin"), ckU = await ess.login("a", "agente");
+  for (const [p, i, t] of SONDAS_ROL) { await sonda("rol-admin", ckA, p, i, t); await sonda("rol-agente", ckU, p, i, t); }
+}
+// Marca propia y suspensión se aplican con la sesión de administrador vigente (cambiar la contraseña la invalida): por eso van antes del cambio de contraseña
+if (PERFIL === "marca") {
+  const ck = await ess.login("a", "admin");
+  for (const [key, value] of Object.entries({ brand_primary_color: "#b4234a", brand_accent_color: "#0b7285", brand_location: "Valle de Ejemplo", brand_website_url: "https://marca-lab.invalid", brand_support_phone: "+34 900 000 000", site_name: "Marca Propia Laboratorio" })) {
+    const r = await ess.m("a", "config.updateSystemSetting", { key, value }, ck);
+    if (r.status !== 200) console.log(`::warning title=Marca propia no aplicada::${key}: ${r.status} ${r.text.slice(0, 120)}`);
+  }
+}
+if (PERFIL === "suspendida") {
+  // Estado «suspended» en el registro (como lo dejaría el operador): el acceso queda bloqueado según el producto
+  await ess.registry.service.setStatus(ess.ids.a, "suspended", { type: "operator", id: "laboratorio" }, { reason: "Laboratorio: empresa suspendida" });
+  ess.refreshTenant("a");
+  // Sondas tras suspender: lectura (panel con sesión) y escritura, para distinguir lo que bloquea el producto de lo que es del laboratorio
+  const ckS = await ess.login("a", "admin");
+  await sonda("suspendida", ckS, "crm.clients.list", {}, "q");
+  await sonda("suspendida", ckS, "crm.clients.create", { name: "[LAB] sonda", email: "sonda-susp@lab.invalid" }, "m");
+  await sonda("suspendida", ckS, "tpv.createRegister", { name: "[LAB] sonda" }, "m");
+}
 // ── Contraseñas efímeras de los administradores (el arnés pone otras que no se exponen) ────────
 for (const co of ["a", "b"] as const) {
   const hash = await bcrypt.hash(PW[co]!, 4);
@@ -167,17 +221,26 @@ if (PERFIL === "rol-acotado") {
   adminEmailA = `agente@${ess.ids.a}.example`;
   await ess.sql("a", "UPDATE users SET passwordHash = ?, inviteAccepted = 1 WHERE email = ?", [await bcrypt.hash(PW.a!, 4), adminEmailA]);
 }
-if (PERFIL === "marca") {
-  const ck = await ess.login("a", "admin");
-  for (const [key, value] of Object.entries({ brand_primary_color: "#b4234a", brand_accent_color: "#0b7285", brand_location: "Valle de Ejemplo", brand_website_url: "https://marca-lab.invalid", brand_support_phone: "+34 900 000 000", site_name: "Marca Propia Laboratorio" })) {
-    const r = await ess.m("a", "config.updateSystemSetting", { key, value }, ck);
-    if (r.status !== 200) console.log(`::warning title=Marca propia no aplicada::${key}: ${r.status} ${r.text.slice(0, 120)}`);
-  }
-}
-if (PERFIL === "suspendida") {
-  // Estado «suspended» en el registro (como lo dejaría el operador): el acceso queda bloqueado según el producto
-  await ess.registry.service.setStatus(ess.ids.a, "suspended", { type: "operator", id: "laboratorio" }, { reason: "Laboratorio: empresa suspendida" });
-  ess.refreshTenant("a");
+// ── Rutas dinámicas con instancias sembradas (las lee el plan con «@dinamicas» en el fichero de rutas) ──────────────
+const dinamicas: string[] = [];
+if (PERFIL !== "vacia") {
+  const idDe = async (q: string) => { try { const r = await ess.sql("a", q); return r[0]?.id ?? r[0]?.n; } catch { return undefined; } };
+  const add = (ruta: string, v: unknown) => { if (v !== undefined && v !== null && v !== "") dinamicas.push(ruta.replace(":x", String(v))); };
+  add("/admin/crm/clientes/:x", await idDe("SELECT id FROM clients ORDER BY id LIMIT 1"));
+  add("/admin/personal/empleados/:x", await idDe("SELECT id FROM monitors ORDER BY id LIMIT 1"));
+  add("/admin/personal/remesas/:x", await idDe("SELECT id FROM hr_payroll_batches ORDER BY id LIMIT 1"));
+  add("/admin/restaurant-net/sala/comanda/:x", await idDe("SELECT id FROM hospo_orders ORDER BY id LIMIT 1"));
+  add("/admin/tienda/pedidos/:x", await idDe("SELECT merchant_order AS id FROM reservations WHERE channel = 'ONLINE_DIRECTO' ORDER BY id LIMIT 1"));
+  add("/admin/cms/paginas/vista-previa/:x", seeded.a?.page);
+  add("/admin/cms/idiomas/lab-pagina/:x", "en");
+  const com = await idDe("SELECT id FROM communities ORDER BY id LIMIT 1");
+  add("/admin/comunidades/:x", com);
+  if (com !== undefined) dinamicas.push("/admin/comunidades/apartado/miembros=>/admin/comunidades/" + com + "/miembros"); // alias que el producto redirige a la comunidad
+  if (com !== undefined) add("/admin/comunidades/" + com + "/:x", "miembros");
+  add("/admin/fidelizacion/:x", "monederos");
+  const ct = await idDe("SELECT id FROM esign_contracts ORDER BY id LIMIT 1") ?? await idDe("SELECT id FROM contracts ORDER BY id LIMIT 1");
+  add("/admin/contratos/:x", ct);
+  add("/admin/net/:x", "life");
 }
 // ── Origen único para el navegador ─────────────────────────────────────────────────────────────
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".map": "application/json" };
@@ -214,6 +277,7 @@ const info = {
   ready: true,
   perfil: PERFIL,
   port: PORT,
+  dinamicas,
   ...(supportLab ? { supportLab } : {}),
   companies: (["a", "b"] as const).map((co) => ({ co, tenantId: ess.ids[co], origin: `http://${ess.ids[co]}.localhost:${PORT}`, adminEmail: co === "a" ? adminEmailA : adminEmail(co), ...seeded[co] })),
 };

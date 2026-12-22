@@ -1,0 +1,20 @@
+# Perfil limitada (Essential): 8 rutas de capacidades CONTRATADAS (las 29 de Essential) y 10 de capacidades NO contratadas.
+/admin/crm/clientes
+/admin/crm/leads
+/admin/crm/presupuestos
+/admin/productos
+/admin/tienda/pedidos
+/admin/marketing/descuentos
+/admin/tpv
+/admin/numeracion
+# no contratadas (Business/Connect/Net/Extras)
+/admin/hotel
+/admin/spa
+/admin/contabilidad/general
+/admin/personal/empleados
+/admin/multicanal
+/admin/tpv/avanzado
+/admin/copilot
+/admin/fidelizacion
+/admin/restaurant-net/sala
+/admin/contratos

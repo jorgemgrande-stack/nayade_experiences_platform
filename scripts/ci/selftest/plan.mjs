@@ -13,6 +13,13 @@ const pages = {
   "/anim-entrada": `<style>@keyframes ent{from{opacity:0}to{opacity:1}}.e{animation:ent 1.8s ease-in-out both}</style><body style="background:#0b1020;color:#fff"><main class="e"><h1>Punto de venta</h1><p>Texto blanco sobre fondo oscuro que aparece con una animación de entrada y contenido suficiente.</p><button style="color:#fff;background:#7f1d1d">Crear caja</button><a href="#x" style="color:#fff">Volver</a></main></body>`,
   // Tailwind 4: fondos en oklch/color-mix (no rgb): el validador los ignoraba y medía contra blanco (/admin/tpv, 1,00)
   "/oklch-oscuro": `<body style="background:#fff"><div style="position:fixed;inset:0;background:color-mix(in oklab, oklch(0.14 0.03 265) 96%, transparent)"></div><div style="position:fixed;inset:0;color:#fff"><main><h1 style="color:#fff">Punto de venta</h1><p>Todavía no tienes ninguna caja. Texto claro sobre fondo oscuro en espacio de color moderno con contenido suficiente.</p><button style="color:#fff;background:#7f1d1d">Crear caja</button><a href="#x" style="color:#fff">Volver</a></main></div>`,
+  // Formulario de configuración con valores y un texto de ayuda con "todavía no": NO es una lista vacía (antes salía sin-datos)
+  "/formulario-config": `<body><main><h1>Ajustes del sitio</h1><p>Datos de la empresa. Si todavía no has indicado la dirección, se usa la fiscal; con contenido suficiente.</p><form><label>Campo 1 <input value="dato 1"></label><label>Campo 2 <input value="dato 2"></label><label>Campo 3 <input value="dato 3"></label><label>Campo 4 <input value="dato 4"></label><label>Campo 5 <input value="dato 5"></label><label>Campo 6 <input value="dato 6"></label><label>Campo 7 <input value="dato 7"></label><button>Guardar</button></form></main></body>`,
+  // Lista realmente vacía: sin filas y con texto de estado vacío => sin-datos
+  // Pantalla con datos sembrados [LAB] y otra zona con «no hay…» (recepción, sala, GEO): funcional
+  "/con-marca-lab": `<body><main><h1>Recepción</h1><p>[LAB] Huésped de ejemplo en casa con contenido suficiente.</p><p>No hay salidas previstas hoy.</p><button>Salida</button><a href="#x">Reservas</a></main></body>`,
+  "/con-evidencia": `<body><main><h1>SEO</h1><p>Posición media 7 de 1 palabra clave con datos.</p><p>Aún sin auditoría. No hay reseñas.</p><button>Ok</button><a href="#x">x</a></main></body>`,
+  "/lista-vacia": `<body><main><h1>Clientes</h1><p>No hay clientes todavía en esta lista de laboratorio con texto suficiente.</p><input aria-label="Buscar"><button>Nuevo</button></main></body>`,
   "/ruta-extra": `<body><main><h1>Ruta extra de lote</h1><p>Pantalla con contenido suficiente para medir como funcional en el laboratorio de autoprueba.</p><button>Ok</button><a href="#x">a</a></main></body>`,
 };
 export default async function plan() {
@@ -23,6 +30,6 @@ export default async function plan() {
   return {
     title: "Autoprueba del validador",
     journeys: [],
-    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/pantalla-login" }, { group: "core", path: "/anim-entrada" }, { group: "core", path: "/oklch-oscuro" }, { group: "core", path: "/viejo" }, { group: "core", path: "/viejo", expect: /^\/ruta-extra/ }] }],
+    targets: [{ name: "T", origin, routes: [{ group: "core", path: "/ok-fixed" }, { group: "core", path: "/mal-contraste" }, { group: "rutas", path: "/ruta-extra" }, { group: "core", path: "/panel-con-password" }, { group: "core", path: "/formulario-config" }, { group: "core", path: "/lista-vacia" }, { group: "core", path: "/con-marca-lab" }, { group: "core", path: "/con-evidencia", evidencia: "Posici[oó]n media\\s+7" }, { group: "core", path: "/pantalla-login" }, { group: "core", path: "/anim-entrada" }, { group: "core", path: "/oklch-oscuro" }, { group: "core", path: "/viejo" }, { group: "core", path: "/viejo", expect: /^\/ruta-extra/ }] }],
   };
 }
