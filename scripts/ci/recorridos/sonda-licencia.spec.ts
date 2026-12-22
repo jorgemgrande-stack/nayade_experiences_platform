@@ -10,7 +10,7 @@ test("[sonda] Finance Sync y Bancos/TPV por perfil", async ({ browser }) => {
   for (const ruta of ["/admin/finance-sync", "/admin/bank-import-pos", "/admin/contabilidad/finance-sync", "/admin/contabilidad/movimientos-bancarios", "/admin/contabilidad/operaciones-tpv"]) {
     const v = await ver(p, `${A.origin}${ruta}`);
     const controles = await p.locator("main button, main input, main a, main select, main textarea").count().catch(() => -1);
-    const m = (await p.locator("main").first().innerText().catch(() => v.texto)).replace(/\s+/g, " ").trim();
+    const m = (await p.locator("main").first().innerText({ timeout: 2000 }).catch(() => v.texto)).replace(/\s+/g, " ").trim();
     r.nota(`sonda ${ruta}`, "evidencia", JSON.stringify({ perfil: s.perfil, urlFinal: v.url.replace(A.origin, ""), caracteresBody: v.texto.length, caracteresMain: m.length, controlesEnMain: controles, textoMain: m.slice(0, 220) }));
   }
   await c.close();
