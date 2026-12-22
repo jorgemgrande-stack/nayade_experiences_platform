@@ -113,9 +113,18 @@ export default function StudioPage({ slug }: { slug?: string }) {
   const role = (user as { role?: string } | null)?.role;
   // Quien no es administrador solo consulta los permisos corporativos; el administrador no espera nada
   const corp = trpc.cms.studioPermissions.useQuery(undefined, { enabled: isAuthenticated && !!role && role !== "admin", staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
+  // Mismo criterio que el servidor (settings.manage con caída a rol legacy), con el procedimiento que ya existe
+  const perms = trpc.auth.myPermissions.useQuery(undefined, { enabled: isAuthenticated && !!role && role !== "admin", staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
   if (loading) return <PanelSpinner />;
   if (!isAuthenticated) return <AuthRequired returnTo={location} />;
-  const access = studioRouteAccess({ role, corporate: corp.data, corporateSettled: corp.data !== undefined || corp.isError });
+  const access = studioRouteAccess({
+    role,
+    corporate: corp.data,
+    corporateSettled: corp.data !== undefined || corp.isError,
+    permissions: perms.data,
+    permissionsSettled: perms.data !== undefined || perms.isError,
+    permissionsFailed: perms.isError,
+  });
   if (access === "loading") return <PanelSpinner />;
   if (access === "denied") {
     return (
