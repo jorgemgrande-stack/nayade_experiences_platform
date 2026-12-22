@@ -60,9 +60,6 @@ export default function MaintenanceModeControl({ mode = "technical" }: { mode?: 
   const settingsQ = trpc.config.getPublicSettings.useQuery();
   const isEnabled = settingsQ.data?.site_maintenance_mode_enabled === "true";
 
-  // Sin lectura válida no se sabe el estado real: no se ofrece el interruptor (evita sobrescribirlo desde un «apagado» falso)
-  const readFailed = settingsQ.isError && !settingsQ.data;
-
   const updateMut = trpc.config.updateSystemSetting.useMutation();
 
   function handleOpen() {
@@ -81,23 +78,6 @@ export default function MaintenanceModeControl({ mode = "technical" }: { mode?: 
     } catch (e: any) {
       toast.error(tr("maintenance.errorPrefix", { message: e.message }));
     }
-  }
-
-  if (readFailed) {
-    const label = `${tr("panelStates.errorTitle")} · ${tr("panelStates.retry")}`;
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-xs gap-1.5 px-2.5 xl:px-3 whitespace-nowrap border-destructive/40 text-destructive"
-        onClick={() => { void settingsQ.refetch(); }}
-        title={label}
-        aria-label={label}
-      >
-        <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-        <span className="hidden xl:inline">{tr("panelStates.retry")}</span>
-      </Button>
-    );
   }
 
   return (
