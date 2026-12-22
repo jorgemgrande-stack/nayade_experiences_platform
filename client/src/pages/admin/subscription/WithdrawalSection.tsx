@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { FileCheck2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { PanelError } from "@/components/admin/PanelStates";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ export function WithdrawalSection() {
   });
 
   const s = q.data as Status | null | undefined;
+  if (q.isError && !s) return <PanelError error={q.error} onRetry={() => { void q.refetch(); }} />;
   if (!s || s.assessment.applicability !== "applicable") return null;
   const last = s.request;
 
