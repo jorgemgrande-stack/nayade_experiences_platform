@@ -14,7 +14,7 @@ const ALLOWED_PREFIXES = [
 
 export default function MaintenanceGate({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
-  const { data } = trpc.config.getPublicSettings.useQuery();
+  const { data } = trpc.config.getPublicSettings.useQuery(undefined, { retry: 1, retryOnMount: false, refetchOnWindowFocus: false });
 
   const isAllowedRoute = ALLOWED_PREFIXES.some((p) => location.startsWith(p));
   const maintenanceOn = data?.site_maintenance_mode_enabled === "true";

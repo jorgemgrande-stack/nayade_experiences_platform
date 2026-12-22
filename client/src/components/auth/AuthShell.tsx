@@ -7,6 +7,7 @@
  * imágenes van en <img>, nunca en CSS.
  */
 import type { CSSProperties, ReactNode } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { trpc } from "@/lib/trpc";
 import { loginLook, type LoginLook, type LoginThemeInput } from "@shared/loginBrand";
 import { siteUiText } from "@shared/siteUiText";
@@ -14,7 +15,7 @@ import { useSiteLocale } from "@/hooks/useSiteLocale";
 
 /** Aspecto del acceso para el dominio actual, con los textos por defecto en el idioma de la web. Mientras carga, `look` es null (no se muestra otra marca). */
 export function useLoginLook(): { look: LoginLook | null; isLoading: boolean } {
-  const q = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false });
+  const q = trpc.public.getTheme.useQuery(undefined, { ...PUBLIC_THEME_QUERY, retry: 1 });
   const site = useSiteLocale();
   if (q.isLoading || site.isLoading) return { look: null, isLoading: true };
   const texts = siteUiText(site.locale);

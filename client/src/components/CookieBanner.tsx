@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { Link, useLocation } from "wouter";
 import { Cookie, X, ChevronDown, ChevronUp, Shield, BarChart2, Megaphone, Settings } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -58,7 +59,7 @@ export default function CookieBanner() {
   const [marketing, setMarketing] = useState(false);
   const [preferences, setPreferences] = useState(false);
   // Solo las categorías que la web usa de verdad (misma consulta y caché que el tema de la web)
-  const { data: theme } = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const { data: theme } = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   const cats = cookieCategories(theme);
   // Textos y enlace a la política en el idioma de la página (el aviso solo informa si no hay cookies opcionales)
   const { locale } = useSiteLocale();
