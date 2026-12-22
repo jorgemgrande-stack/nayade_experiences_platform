@@ -290,7 +290,14 @@ async function recorrido(page: Page, context: BrowserContext, ev: Evidencia, anc
       const r = await page.goto("/" + slug, { waitUntil: "domcontentloaded" });
       expect(r?.status()).toBe(200);
       await expect(page.locator("body")).toContainText(marca, { timeout: 60_000 });
-      await expect(page.getByRole("link", { name: "Contáctanos" }).first()).toHaveAttribute("href", /contacto/);
+      if (ancho < 768) {
+        // El paso 11b oculta el botón en móvil: a este ancho no debe verse (el paso 17 lo confirma)
+        const visibleMovil = await page.getByRole("link", { name: "Contáctanos" }).first().isVisible().catch(() => false);
+        expect(visibleMovil, "oculto en móvil: no debe verse a este ancho").toBe(false);
+        ev.nota("16 enlace Contáctanos", "oculto en móvil (no se exige el href a " + ancho + " px)");
+      } else {
+        await expect(page.getByRole("link", { name: "Contáctanos" }).first()).toHaveAttribute("href", /contacto/);
+      }
       expect(await page.title()).toContain(seoTitulo);
       expect(await page.locator('meta[name="description"]').first().getAttribute("content")).toContain(seoDesc);
       if (!ligero) {
