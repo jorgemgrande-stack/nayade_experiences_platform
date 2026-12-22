@@ -40,10 +40,14 @@ export const BLOCK_TYPES = [
   "icon", "spacer", "button_group", "accordion",
   // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
   "map",
+  // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
+  "filter_list",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string }
 export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
+/** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
+export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
 
 export interface GalleryImage {
   url: string;
@@ -164,6 +168,7 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
+  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[] };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
   carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
@@ -667,6 +672,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
 ];
@@ -748,6 +754,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    filter_list: { title: "Todo lo que ofrecemos", intro: "", typeLabel: "Tipo", modeLabel: "Modalidad", layout: "grid", showIndex: "off", startOpen: "open", anchorPrefix: "", items: [{ group: "Primer grupo", title: "Primer elemento", text: "Describe aquí el elemento.", linkUrl: "", linkLabel: "", type: "", mode: "", tags: "" }] },
     map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },
     cards: {

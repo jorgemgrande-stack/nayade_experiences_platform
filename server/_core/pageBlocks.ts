@@ -26,6 +26,7 @@ import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
 import { normalizeLocalDateTime } from "../../shared/studio/countdown";
+import { cleanAnchorPrefix } from "../../shared/studio/filterList";
 import { migrateLegacyComparison } from "../../shared/studio/comparison";
 
 export class PageBlocksError extends Error {}
@@ -145,6 +146,10 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const p = normalizeBySchema(type, d) as unknown as BlockDataMap["podcast"];
       // El audio, solo por https o desde la propia web
       return { ...p, episodes: p.episodes.map((e) => ({ ...e, audioUrl: /^(https:\/\/|\/(?![\/\\]))/i.test(safeImage(e.audioUrl)) ? safeImage(e.audioUrl) : "" })) };
+    }
+    case "filter_list": {
+      const f = normalizeBySchema(type, d) as unknown as BlockDataMap["filter_list"];
+      return { ...f, anchorPrefix: cleanAnchorPrefix(f.anchorPrefix) };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -605,6 +610,10 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "carousel":
         parts.push(h(2, b.data.title), ...b.data.images.map((g) => (g.kind === "video" ? img(g.url, g.alt) + link(g.videoUrl ?? "", g.title || "Vídeo") : img(g.url, g.alt))));
+        break;
+      case "filter_list":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        b.data.items.forEach((it) => parts.push(h(3, it.title), it.text ? `<p>${esc(it.text)}</p>` : "", link(it.linkUrl, it.linkLabel || it.title)));
         break;
       case "map":
         parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));
