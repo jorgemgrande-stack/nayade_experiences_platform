@@ -57,7 +57,7 @@ function Field({ label, value, icon: Icon }: { label: string; value: React.React
         {Icon && <Icon className="w-3 h-3" />}{label}
       </span>
       <span className="text-sm text-foreground/90">
-        {value === null || value === undefined || value === "" ? <span className="text-foreground/30">—</span> : value}
+        {value === null || value === undefined || value === "" ? <span className="text-muted-foreground">—</span> : value}
       </span>
     </div>
   );
@@ -353,8 +353,8 @@ export default function EmployeeDetail() {
                 <h1 className="text-xl sm:text-2xl font-bold text-foreground">{employee.fullName}</h1>
                 <div className="flex items-center gap-2 text-xs text-foreground/60 mt-1 flex-wrap">
                   {employee.position && <span className="flex items-center gap-1"><Briefcase className="w-3 h-3" />{employee.position}</span>}
-                  {employee.department && <><span className="text-foreground/30">·</span><span className="flex items-center gap-1"><Building2 className="w-3 h-3" />{employee.department}</span></>}
-                  <span className="text-foreground/30">·</span>
+                  {employee.department && <><span className="text-muted-foreground">·</span><span className="flex items-center gap-1"><Building2 className="w-3 h-3" />{employee.department}</span></>}
+                  <span className="text-muted-foreground">·</span>
                   <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider",
                     employee.isActive ? "bg-success/15 text-success border border-success/30" : "bg-danger/15 text-danger border border-danger/30")}>
                     {employee.isActive ? "Activo" : "Inactivo"}
@@ -628,7 +628,7 @@ export default function EmployeeDetail() {
                           </td>
                           <td className="px-4 py-3 text-foreground/90">{d.name}</td>
                           <td className="px-4 py-3 hidden md:table-cell text-foreground/70">
-                            {d.expiresAt ? fmtDate(d.expiresAt) : <span className="text-foreground/30">—</span>}
+                            {d.expiresAt ? fmtDate(d.expiresAt) : <span className="text-muted-foreground">—</span>}
                           </td>
                           <td className="px-4 py-3 hidden md:table-cell text-foreground/70">{fmtDate(d.createdAt) ?? "—"}</td>
                           <td className="px-4 py-3 text-right">
@@ -691,7 +691,7 @@ export default function EmployeeDetail() {
                             </span>
                           </td>
                           <td className="px-4 py-3 hidden md:table-cell text-foreground/70 text-xs">
-                            {fmtDate(p.paidAt) ?? <span className="text-foreground/30">—</span>}
+                            {fmtDate(p.paidAt) ?? <span className="text-muted-foreground">—</span>}
                           </td>
                         </tr>
                       ))}

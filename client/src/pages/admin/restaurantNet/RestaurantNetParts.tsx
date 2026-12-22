@@ -145,7 +145,7 @@ export function PillTabs<T extends string | number>({
             )}
           >
             {o.label}
-            {o.count != null && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground")}>{o.count}</span>}
+            {o.count != null && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/5" : "bg-muted text-muted-foreground")}>{o.count}</span>}
           </button>
         );
       })}

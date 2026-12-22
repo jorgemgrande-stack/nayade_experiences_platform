@@ -88,7 +88,7 @@ export function OpportunityBadge({ status }: { status: OpportunityStatus }) {
 export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
   const { t } = useI18n();
   const map: Record<QuoteStatus, { label: string; className: string }> = {
-    borrador:           { label: t("crmQuotes.borrador"),         className: "bg-slate-500/15 text-slate-400 border-slate-500/30" },
+    borrador:           { label: t("crmQuotes.borrador"),         className: "bg-slate-500/15 text-muted-foreground border-slate-500/30" },
     enviado:            { label: t("crmQuotes.enviado"),           className: "bg-info/15 text-info border-info/30" },
     visualizado:        { label: t("crmQuotes.visualizado"),       className: "bg-info/15 text-info border-info/30" },
     convertido_carrito: { label: t("crmQuotes.pagoIniciado"),     className: "bg-primary/15 text-primary border-primary/30" },
@@ -98,7 +98,7 @@ export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
     expirado:           { label: t("crmQuotes.expirado"),          className: "bg-warning/15 text-warning border-warning/30" },
     perdido:            { label: t("crmQuotes.perdido"),           className: "bg-danger/15 text-danger border-danger/30" },
   };
-  const { label, className } = map[status] ?? { label: status, className: "bg-slate-500/15 text-slate-400 border-slate-500/30" };
+  const { label, className } = map[status] ?? { label: status, className: "bg-slate-500/15 text-muted-foreground border-slate-500/30" };
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${className}`}>{label}</span>;
 }
 
